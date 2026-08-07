@@ -1,0 +1,7 @@
+# Exclude vendor libraries, build assets, and SQL database dumps
+**/vendors/**
+**/assets/vendors/**
+**/node_modules/**
+*.sql
+*.bundle.js
+*.bundle.css
