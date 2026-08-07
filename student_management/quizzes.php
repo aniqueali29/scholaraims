@@ -545,12 +545,12 @@ tbody tr { position: relative; }
         <?php if ($total_pages > 1): ?>
         <div class="px-4 py-3 border-top bg-light d-flex justify-content-between align-items-center">
             <div class="text-muted small">
-                Showing <b><?php echo $offset + 1; ?></b> to <b><?php echo min($offset + $limit, $total_records); ?></b> of <b><?php echo $total_records; ?></b> entries
+                Showing <b><?php echo (int)($offset + 1); ?></b> to <b><?php echo (int)min($offset + $limit, $total_records); ?></b> of <b><?php echo (int)$total_records; ?></b> entries
             </div>
             <nav>
                 <ul class="pagination pagination-sm mb-0 gap-1">
                     <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="loadQuizzes(<?php echo $page - 1; ?>)">
+                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="loadQuizzes(<?php echo (int)($page - 1); ?>)">
                             <i class="fas fa-chevron-left small"></i>
                         </a>
                     </li>
@@ -560,11 +560,11 @@ tbody tr { position: relative; }
                     for ($i = $start_page; $i <= $end_page; $i++): 
                     ?>
                         <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="javascript:void(0)" onclick="loadQuizzes(<?php echo $i; ?>)"><?php echo $i; ?></a>
+                            <a class="page-link rounded-2 border-0 shadow-none <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="javascript:void(0)" onclick="loadQuizzes(<?php echo (int)$i; ?>)"><?php echo (int)$i; ?></a>
                         </li>
                     <?php endfor; ?>
                     <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : '' ?>">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="loadQuizzes(<?php echo $page + 1; ?>)">
+                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="loadQuizzes(<?php echo (int)($page + 1); ?>)">
                             <i class="fas fa-chevron-right small"></i>
                         </a>
                     </li>

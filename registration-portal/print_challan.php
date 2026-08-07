@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
 
@@ -150,7 +150,7 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Registration Challan - <?php echo $refId; ?></title>
+    <title>Registration Challan - <?php echo htmlspecialchars($refId, ENT_QUOTES, 'UTF-8'); ?></title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
         

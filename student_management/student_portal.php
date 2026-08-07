@@ -122,38 +122,36 @@ if (empty($profilePic) && !empty($student['student_image']) && $student['student
     }
 }
 
-// 2. Fallback to Favicon if no personal avatar
-if (empty($profilePic) && !empty($institution['favicon_path'])) {
-    $favicon_candidate = '../' . $institution['favicon_path'];
-    if (file_exists($favicon_candidate)) {
-        $profilePic = $favicon_candidate . '?v=' . time();
-    }
-}
-
-// 3. Fallback to Institution Logo if still empty
-if (empty($profilePic) && !empty($institution['logo_path'])) {
-    $logo_candidate = '../' . $institution['logo_path'];
-    if (file_exists($logo_candidate)) {
-        $profilePic = $logo_candidate;
-    }
-}
-
-// 4. Final Fallback to Dynamic Favicon Script
+// 2. Default Student Avatar Fallback
 if (empty($profilePic)) {
-    $profilePic = '../includes/favicon_icon.php';
+    $profilePic = 'assets/img/student_default.png';
 }
 
 $planType = $institution['plan_type'] ?? 'free';
 $isPaidPlan = true; 
 
 $base_url = str_replace('/student_management/student_portal.php', '', $_SERVER['SCRIPT_NAME']);
-$fallbackLogo = $base_url . '/student_management/assets/images/logo.png'; // Updated to point to more likely folder
+$fallbackLogo = $base_url . '/student_management/assets/img/scholaraims_logo.png';
+$fallbackFavicon = $base_url . '/student_management/assets/img/scholaraims_favicon.png';
 $logoPath = $fallbackLogo;
+$miniLogoPath = $fallbackFavicon;
 
 if (!empty($institution['logo_path'])) {
     $candidatePath = __DIR__ . '/../' . $institution['logo_path'];
     if (file_exists($candidatePath)) {
         $logoPath = $base_url . '/' . $institution['logo_path'];
+    }
+}
+
+if (!empty($institution['logo_small_path'])) {
+    $candidateSmall = __DIR__ . '/../' . $institution['logo_small_path'];
+    if (file_exists($candidateSmall)) {
+        $miniLogoPath = $base_url . '/' . $institution['logo_small_path'];
+    }
+} elseif (!empty($institution['favicon_path'])) {
+    $candidateFav = __DIR__ . '/../' . $institution['favicon_path'];
+    if (file_exists($candidateFav)) {
+        $miniLogoPath = $base_url . '/' . $institution['favicon_path'];
     }
 }
 
@@ -300,7 +298,21 @@ if (!empty($institution['logo_path'])) {
           }
 
           @media (max-width: 991px) {
-              .navbar .navbar-brand-wrapper .navbar-brand img { height: 38px !important; }
+              .navbar .navbar-brand-wrapper .brand-logo { display: none !important; }
+              .navbar .navbar-brand-wrapper .brand-logo-mini {
+                  display: flex !important;
+                  align-items: center;
+                  justify-content: center;
+                  width: 100% !important;
+              }
+              .navbar .navbar-brand-wrapper .brand-logo-mini img {
+                  width: 36px !important;
+                  height: 36px !important;
+                  max-width: 36px !important;
+                  max-height: 36px !important;
+                  object-fit: contain !important;
+                  margin: 0 auto !important;
+              }
               .navbar .navbar-brand-wrapper { width: 70px !important; }
           }
          /* ─── Sidebar ────────────────────────────────────────── */
@@ -432,7 +444,7 @@ if (!empty($institution['logo_path'])) {
          <nav class="navbar col-lg-12 col-12 p-0 fixed-top d-flex flex-row">
             <div class="text-center navbar-brand-wrapper d-flex align-items-center justify-content-center">
                <a class="navbar-brand brand-logo p-0" href="student_portal.php"><img src="<?php echo htmlspecialchars($logoPath); ?>" alt="logo" /></a>
-               <a class="navbar-brand brand-logo-mini p-0" href="student_portal.php"><img src="<?php echo htmlspecialchars($logoPath); ?>" alt="logo" /></a>
+               <a class="navbar-brand brand-logo-mini p-0" href="student_portal.php"><img src="<?php echo htmlspecialchars($miniLogoPath); ?>" alt="logo" /></a>
             </div>
             <div class="navbar-menu-wrapper d-flex align-items-center justify-content-end">
                <button class="navbar-toggler navbar-toggler align-self-center" type="button" data-toggle="minimize">
@@ -475,81 +487,81 @@ if (!empty($institution['logo_path'])) {
             <nav class="sidebar sidebar-offcanvas" id="sidebar">
                <ul class="nav">
                   <li class="nav-item active">
-                     <a class="nav-link" href="#student_overview.php">
+                     <a class="nav-link" href="#student_overview">
                      <i class="icon-grid menu-icon"></i>
                      <span class="menu-title">Dashboard</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_subjects_view.php">
+                     <a class="nav-link" href="#student_subjects_view">
                      <i class="icon-book menu-icon"></i>
                      <span class="menu-title">My Subjects</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_timetables.php">
+                     <a class="nav-link" href="#student_timetables">
                      <i class="ti-calendar menu-icon"></i>
                      <span class="menu-title">Timetable</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_attendance.php">
+                     <a class="nav-link" href="#student_attendance">
                      <i class="icon-clock menu-icon"></i>
                      <span class="menu-title">Attendance</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_fees_view.php">
+                     <a class="nav-link" href="#student_fees_view">
                      <i class="ti-wallet menu-icon"></i>
                      <span class="menu-title">My Fees</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_scan.php">
+                     <a class="nav-link" href="#student_scan">
                      <i class="icon-camera menu-icon"></i>
                      <span class="menu-title">Scan QR</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_performance.php">
+                     <a class="nav-link" href="#student_performance">
                      <i class="icon-bar-graph menu-icon"></i>
                      <span class="menu-title">Performance</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_homework.php">
+                     <a class="nav-link" href="#student_homework">
                      <i class="icon-briefcase menu-icon"></i>
                      <span class="menu-title">Homework</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_quizzes.php">
+                     <a class="nav-link" href="#student_quizzes">
                      <i class="icon-clipboard menu-icon"></i>
                      <span class="menu-title">Quizzes</span>
                      </a>
                   </li>
                   <?php if (isModuleEnabled('library', $institution)): ?>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_library.php">
+                     <a class="nav-link" href="#student_library">
                      <i class="icon-paper menu-icon"></i>
                      <span class="menu-title">Library</span>
                      </a>
                   </li>
                   <?php endif; ?>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_online_classes.php">
+                     <a class="nav-link" href="#student_online_classes">
                      <i class="icon-video menu-icon"></i>
                      <span class="menu-title">Online Classes</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_announcements.php">
+                     <a class="nav-link" href="#student_announcements">
                      <i class="icon-bell menu-icon"></i>
                      <span class="menu-title">Announcements</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_profile.php">
+                     <a class="nav-link" href="#student_profile">
                      <i class="icon-head menu-icon"></i>
                      <span class="menu-title">My Profile</span>
                      </a>
@@ -628,21 +640,35 @@ if (!empty($institution['logo_path'])) {
 
       // Handle hash-based navigation
       function handleHashChange() {
-          const hash = window.location.hash.substring(1); // Remove the #
+          let rawHash = window.location.hash.substring(1);
+          if (!rawHash) rawHash = 'student_overview';
           
-          let moduleUrl = 'student_overview.php';
-          
-          // Validate against whitelist - strip query params for check
-          const moduleOnly = hash.split('?')[0];
-          if (hash && ALLOWED_MODULES.includes(moduleOnly)) {
-              moduleUrl = hash;
-          } else if (hash) {
-              console.warn('Blocked unauthorized module load attempt:', hash);
+          let targetFile = rawHash;
+          const paramPos = targetFile.indexOf('?');
+          const pathOnly = paramPos !== -1 ? targetFile.substring(0, paramPos) : targetFile;
+          const queryStr = paramPos !== -1 ? targetFile.substring(paramPos) : '';
+
+          if (!pathOnly.endsWith('.php')) {
+              targetFile = pathOnly + '.php' + queryStr;
           }
           
-          // Find and activate the corresponding link
-          const moduleLink = document.querySelector(`a[href="#${moduleUrl}"]`);
-          loadModuleContent(moduleUrl, moduleLink);
+          const moduleOnly = targetFile.split('?')[0];
+          if (ALLOWED_MODULES.includes(moduleOnly)) {
+              const cleanHash = pathOnly.replace('.php', '');
+              const moduleLink = document.querySelector(`a[href="#${cleanHash}"]`) || document.querySelector(`a[href="#${rawHash}"]`) || document.querySelector(`a[href="#${targetFile}"]`);
+              
+              // Clean URL in browser address bar: remove .php from pathname AND hash
+              if (window.location.pathname.endsWith('.php')) {
+                  const cleanPath = window.location.pathname.slice(0, -4);
+                  history.replaceState(null, '', cleanPath + '#' + cleanHash + queryStr);
+              } else if (rawHash.includes('.php')) {
+                  history.replaceState(null, '', '#' + cleanHash + queryStr);
+              }
+
+              loadModuleContent(targetFile, moduleLink);
+          } else {
+              console.warn('Blocked unauthorized module load attempt:', rawHash);
+          }
       }
 
       // Listen for hash changes
@@ -652,14 +678,14 @@ if (!empty($institution['logo_path'])) {
       document.addEventListener("DOMContentLoaded", handleHashChange);
 
       function loadModule(url, element = null) {
-          if (element && (element.tagName === 'BUTTON' || element.tagName === 'A')) {
-            // Avoid duplicate spinners
-            if (!element.querySelector('.fa-spinner')) {
-               element.style.pointerEvents = 'none';
-               element.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>' + element.innerHTML;
-            }
+          let cleanHash = url;
+          if (cleanHash.startsWith('#')) cleanHash = cleanHash.substring(1);
+          if (cleanHash.endsWith('.php')) {
+              cleanHash = cleanHash.slice(0, -4);
+          } else if (cleanHash.includes('.php?')) {
+              cleanHash = cleanHash.replace('.php?', '?');
           }
-          window.location.hash = url;
+          window.location.hash = cleanHash;
       }
 
       function loadModuleContent(moduleUrl, element) {

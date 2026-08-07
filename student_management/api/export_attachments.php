@@ -89,8 +89,12 @@ while ($row = $proofRes->fetch_assoc()) {
 // Close the zip file
 $zip->close();
 
+$temp_dir = sys_get_temp_dir();
+
 if ($filesAdded === 0) {
-    if (file_exists($filepath)) unlink($filepath);
+    if (file_exists($filepath) && strpos(realpath($filepath) ?: '', realpath($temp_dir)) === 0) {
+        @unlink($filepath);
+    }
     ob_end_clean();
     echo "<script>alert('No attachments found for this application.'); window.close();</script>";
     exit;
@@ -109,7 +113,9 @@ if (file_exists($filepath)) {
     header('Expires: 0');
     
     readfile($filepath);
-    unlink($filepath);
+    if (strpos(realpath($filepath) ?: '', realpath($temp_dir)) === 0) {
+        @unlink($filepath);
+    }
     ob_end_flush();
     exit;
 } else {

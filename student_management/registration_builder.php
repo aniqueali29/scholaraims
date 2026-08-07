@@ -43,9 +43,13 @@ if (isset($_POST['action'])) {
         $is_conditional = (isset($_POST['is_conditional']) && $_POST['is_conditional'] == 1) ? 1 : 0;
         $logic_rules = ($is_conditional && isset($_POST['logic_rules'])) ? $_POST['logic_rules'] : null;
 
-        $res = $conn->query("SELECT MAX(sort_order) as max_sort FROM reg_form_fields WHERE step_id = " . intval($stepId));
-        $max = $res->fetch_assoc()['max_sort'] ?? 0;
+        $stmt_m = $conn->prepare("SELECT MAX(sort_order) as max_sort FROM reg_form_fields WHERE step_id = ?");
+        $stmt_m->bind_param("i", $stepId);
+        $stmt_m->execute();
+        $res = $stmt_m->get_result();
+        $max = ($res && $row = $res->fetch_assoc()) ? ($row['max_sort'] ?? 0) : 0;
         $next = $max + 1;
+        $stmt_m->close();
 
         $stmt = $conn->prepare("INSERT INTO reg_form_fields (step_id, field_label, field_name, field_type, placeholder, is_required, sort_order, field_options, is_conditional, logic_rules, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)");
         $stmt->bind_param("issssissis", $stepId, $label, $name, $type, $placeholder, $required, $next, $options, $is_conditional, $logic_rules);
@@ -57,7 +61,7 @@ if (isset($_POST['action'])) {
     }
 
     if ($action === 'update_field') {
-        $id = $_POST['id'];
+        $id = intval($_POST['id']);
         $label = $_POST['label'];
         $name = $_POST['name'];
         $type = $_POST['type'] ?? 'text';
@@ -79,11 +83,19 @@ if (isset($_POST['action'])) {
     if ($action === 'delete_field') {
         $id = intval($_POST['id']);
         // Fetch info for logging
-        $f_chk = $conn->query("SELECT field_label, field_name FROM reg_form_fields WHERE id = $id");
-        $f_info = $f_chk->fetch_assoc();
+        $stmt_chk = $conn->prepare("SELECT field_label, field_name FROM reg_form_fields WHERE id = ?");
+        $stmt_chk->bind_param("i", $id);
+        $stmt_chk->execute();
+        $f_chk = $stmt_chk->get_result();
+        $f_info = ($f_chk && $r = $f_chk->fetch_assoc()) ? $r : [];
         $f_label = $f_info['field_label'] ?? 'Unknown';
+        $stmt_chk->close();
 
-        $conn->query("DELETE FROM reg_form_fields WHERE id = $id");
+        $stmt_del = $conn->prepare("DELETE FROM reg_form_fields WHERE id = ?");
+        $stmt_del->bind_param("i", $id);
+        $stmt_del->execute();
+        $stmt_del->close();
+
         logAdminAction($conn, $inst_id, $_SESSION['email'], "REG_FIELD_DELETE", "Deleted registration field: $f_label (ID: $id)");
         echo json_encode(['success' => true]);
         exit;
@@ -92,10 +104,18 @@ if (isset($_POST['action'])) {
     if ($action === 'toggle_session') {
         $sessionId = intval($_POST['session_id']);
         $status = $_POST['status'] ? 1 : 0;
-        $conn->query("INSERT INTO reg_session_configs (session_id, is_registration_open) VALUES ($sessionId, $status) ON DUPLICATE KEY UPDATE is_registration_open = $status");
+        $stmt_cfg = $conn->prepare("INSERT INTO reg_session_configs (session_id, is_registration_open) VALUES (?, ?) ON DUPLICATE KEY UPDATE is_registration_open = ?");
+        $stmt_cfg->bind_param("iii", $sessionId, $status, $status);
+        $stmt_cfg->execute();
+        $stmt_cfg->close();
         
-        $s_chk = $conn->query("SELECT name FROM academic_sessions WHERE id = $sessionId");
-        $s_name = $s_chk->fetch_assoc()['name'] ?? "ID: $sessionId";
+        $stmt_s = $conn->prepare("SELECT name FROM academic_sessions WHERE id = ?");
+        $stmt_s->bind_param("i", $sessionId);
+        $stmt_s->execute();
+        $s_chk = $stmt_s->get_result();
+        $s_name = ($s_chk && $r = $s_chk->fetch_assoc()) ? $r['name'] : "ID: $sessionId";
+        $stmt_s->close();
+
         logAdminAction($conn, $inst_id, $_SESSION['email'], "REG_SESSION_TOGGLE", "Toggled registration " . ($status ? 'ON' : 'OFF') . " for session: $s_name");
         
         echo json_encode(['success' => true]);
@@ -104,13 +124,16 @@ if (isset($_POST['action'])) {
 
     if ($action === 'toggle_global_registration') {
         $status = $_POST['status'] ? 1 : 0;
-        if ($conn->query("UPDATE institutions SET is_registration_active = $status WHERE id = $inst_id")) {
+        $stmt_g = $conn->prepare("UPDATE institutions SET is_registration_active = ? WHERE id = ?");
+        $stmt_g->bind_param("ii", $status, $inst_id);
+        if ($stmt_g->execute()) {
             logAdminAction($conn, $inst_id, $_SESSION['email'], "REG_GLOBAL_TOGGLE", "Toggled global registration portal " . ($status ? 'ON' : 'OFF'));
             // Clear session cache
             if (isset($_SESSION['institution_cache'])) {
                 unset($_SESSION['institution_cache']);
             }
         }
+        $stmt_g->close();
         echo json_encode(['success' => true]);
         exit;
     }
@@ -120,17 +143,28 @@ if (isset($_POST['action'])) {
         $conn->begin_transaction();
         try {
             // Delete associated fields first
-            $conn->query("DELETE FROM reg_form_fields WHERE step_id = " . intval($id));
+            $stmt_f = $conn->prepare("DELETE FROM reg_form_fields WHERE step_id = ?");
+            $stmt_f->bind_param("i", $id);
+            $stmt_f->execute();
+            $stmt_f->close();
+
             // Delete the step
-            $conn->query("DELETE FROM reg_form_steps WHERE id = " . intval($id));
+            $stmt_s = $conn->prepare("DELETE FROM reg_form_steps WHERE id = ?");
+            $stmt_s->bind_param("i", $id);
+            $stmt_s->execute();
+            $stmt_s->close();
             
             // Reorder remaining steps
             $res = $conn->query("SELECT id FROM reg_form_steps ORDER BY step_number ASC");
+            $stmt_u = $conn->prepare("UPDATE reg_form_steps SET step_number = ? WHERE id = ?");
             $i = 1;
             while($row = $res->fetch_assoc()) {
-                $conn->query("UPDATE reg_form_steps SET step_number = $i WHERE id = " . intval($row['id']));
+                $step_id_val = intval($row['id']);
+                $stmt_u->bind_param("ii", $i, $step_id_val);
+                $stmt_u->execute();
                 $i++;
             }
+            $stmt_u->close();
             
             $conn->commit();
             logAdminAction($conn, $inst_id, $_SESSION['email'], "REG_STEP_DELETE", "Deleted registration step ID: $id and reordered remaining steps.");
@@ -144,10 +178,14 @@ if (isset($_POST['action'])) {
 
     if ($action === 'reorder_steps') {
         $order = $_POST['order']; // Array of step IDs
+        $stmt_o = $conn->prepare("UPDATE reg_form_steps SET step_number = ? WHERE id = ?");
         foreach ($order as $index => $id) {
             $stepNumber = $index + 1;
-            $conn->query("UPDATE reg_form_steps SET step_number = $stepNumber WHERE id = " . intval($id));
+            $step_id_val = intval($id);
+            $stmt_o->bind_param("ii", $stepNumber, $step_id_val);
+            $stmt_o->execute();
         }
+        $stmt_o->close();
         logAdminAction($conn, $inst_id, $_SESSION['email'], "REG_STEP_REORDER", "Reordered registration form steps.");
         echo json_encode(['success' => true]);
         exit;
@@ -155,10 +193,14 @@ if (isset($_POST['action'])) {
 
     if ($action === 'reorder_fields') {
         $order = $_POST['order']; // Array of field IDs
+        $stmt_rf = $conn->prepare("UPDATE reg_form_fields SET sort_order = ? WHERE id = ?");
         foreach ($order as $index => $id) {
             $sortOrder = $index + 1;
-            $conn->query("UPDATE reg_form_fields SET sort_order = $sortOrder WHERE id = " . intval($id));
+            $field_id_val = intval($id);
+            $stmt_rf->bind_param("ii", $sortOrder, $field_id_val);
+            $stmt_rf->execute();
         }
+        $stmt_rf->close();
         logAdminAction($conn, $inst_id, $_SESSION['email'], "REG_FIELD_REORDER", "Reordered fields in a registration step.");
         echo json_encode(['success' => true]);
         exit;

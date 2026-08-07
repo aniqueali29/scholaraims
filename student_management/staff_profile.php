@@ -46,7 +46,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $upload_dir = '../uploads/avatars/';
     if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
     // Remove old avatar
-    foreach (glob($upload_dir . $email_hash . '.*') as $old) unlink($old);
+    $real_dir = realpath($upload_dir);
+    foreach (glob($upload_dir . $email_hash . '.*') as $old) {
+        $real_old = realpath($old);
+        if ($real_dir && $real_old && strpos($real_old, $real_dir) === 0 && file_exists($real_old)) {
+            @unlink($real_old);
+        }
+    }
     $filename = $email_hash . '.' . $ext;
     if (move_uploaded_file($_FILES['avatar']['tmp_name'], $upload_dir . $filename)) {
         logAdminAction($conn, $institution_id, $_SESSION['email'], "STAFF_AVATAR_UPDATE", "Updated their own profile avatar/photo.");
@@ -514,7 +520,7 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
                 <div class="sp-panel-header">
                     <div class="sp-panel-icon" style="background:#f0fdf4;color:#059669;"><i class="ti ti-shield"></i></div>
                     <h5 class="sp-panel-title">My Permissions</h5>
-                    <span style="margin-left:auto;font-size:.72rem;font-weight:600;color:#94a3b8;"><?php echo count($perms); ?> modules</span>
+                    <span style="margin-left:auto;font-size:.72rem;font-weight:600;color:#94a3b8;"><?php echo (int)count($perms); ?> modules</span>
                 </div>
                 <div class="sp-panel-body">
                     <?php if (empty($perms)): ?>
@@ -528,9 +534,9 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
                             if (!isset($perm_labels[$perm])) continue;
                             [$label, $icon, $color] = $perm_labels[$perm];
                         ?>
-                        <div class="sp-perm-badge" style="color:<?php echo $color; ?>;">
-                            <i class="ti <?php echo $icon; ?>"></i>
-                            <span><?php echo $label; ?></span>
+                        <div class="sp-perm-badge" style="color:<?php echo htmlspecialchars($color, ENT_QUOTES, 'UTF-8'); ?>;">
+                            <i class="ti <?php echo htmlspecialchars($icon, ENT_QUOTES, 'UTF-8'); ?>"></i>
+                            <span><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></span>
                         </div>
                         <?php endforeach; ?>
                     </div>
@@ -634,14 +640,14 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
                                 [$url, $label, $icon, $color] = $module_links[$perm];
                             ?>
                             <button type="button"
-                                onclick="if(typeof loadModule==='function') loadModule('<?php echo $url; ?>', null)"
+                                onclick="if(typeof loadModule==='function') loadModule(<?php echo json_encode($url); ?>, null)"
                                 style="display:flex;align-items:center;gap:12px;width:100%;background:none;border:1.5px solid #f1f5f9;border-radius:10px;padding:10px 14px;cursor:pointer;text-align:left;transition:all .2s;font-family:'Inter',sans-serif;"
-                                onmouseover="this.style.borderColor='<?php echo $color; ?>';this.style.background='<?php echo $color; ?>12';"
+                                onmouseover="this.style.borderColor='<?php echo htmlspecialchars($color, ENT_QUOTES, 'UTF-8'); ?>';this.style.background='<?php echo htmlspecialchars($color, ENT_QUOTES, 'UTF-8'); ?>12';"
                                 onmouseout="this.style.borderColor='#f1f5f9';this.style.background='none';">
-                                <span style="width:30px;height:30px;border-radius:8px;background:<?php echo $color; ?>18;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                                    <i class="ti <?php echo $icon; ?>" style="color:<?php echo $color; ?>;font-size:.95rem;"></i>
+                                <span style="width:30px;height:30px;border-radius:8px;background:<?php echo htmlspecialchars($color, ENT_QUOTES, 'UTF-8'); ?>18;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                                    <i class="ti <?php echo htmlspecialchars($icon, ENT_QUOTES, 'UTF-8'); ?>" style="color:<?php echo htmlspecialchars($color, ENT_QUOTES, 'UTF-8'); ?>;font-size:.95rem;"></i>
                                 </span>
-                                <span style="font-size:.82rem;font-weight:600;color:#374151;"><?php echo $label; ?></span>
+                                <span style="font-size:.82rem;font-weight:600;color:#374151;"><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></span>
                                 <i class="ti ti-arrow-right" style="margin-left:auto;color:#cbd5e1;font-size:.8rem;"></i>
                             </button>
                             <?php endforeach; ?>

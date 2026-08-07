@@ -62,16 +62,18 @@ if (class_exists('ZipArchive')) {
 
 if (!$success) {
     // FALLBACK 1: Use Windows native 'tar' (Win10+)
-    $cmd = "tar -xf \"$temp_path\" -C \"$extract_temp\" 2>&1";
+    $safe_temp = escapeshellarg($temp_path);
+    $safe_extract = escapeshellarg($extract_temp);
+    $cmd = "tar -xf $safe_temp -C $safe_extract 2>&1";
     exec($cmd, $output, $return_var);
     
     if ($return_var === 0) {
         $success = true;
     } else {
         // FALLBACK 2: PowerShell
-        $ps_temp = str_replace(DIRECTORY_SEPARATOR, '/', $temp_path);
-        $ps_dest = str_replace(DIRECTORY_SEPARATOR, '/', $extract_temp);
-        $cmd = "powershell -Command \"Expand-Archive -Path '$ps_temp' -DestinationPath '$ps_dest' -Force\" 2>&1";
+        $ps_temp = escapeshellarg(str_replace(DIRECTORY_SEPARATOR, '/', $temp_path));
+        $ps_dest = escapeshellarg(str_replace(DIRECTORY_SEPARATOR, '/', $extract_temp));
+        $cmd = "powershell -Command \"Expand-Archive -Path $ps_temp -DestinationPath $ps_dest -Force\" 2>&1";
         exec($cmd, $output, $return_var);
         
         if ($return_var === 0) {

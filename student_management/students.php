@@ -1066,9 +1066,11 @@ if ($is_suspended && $_SERVER['REQUEST_METHOD'] === 'POST') {
                                         $old_img_stmt->execute();
                                         $old_img_res = $old_img_stmt->get_result();
                                         if ($or = $old_img_res->fetch_assoc()) {
-                                            $old_p = '../registration-portal/uploads/' . $or['student_image'];
-                                            if ($or['student_image'] && $or['student_image'] !== 'placeholder.png' && file_exists($old_p)) {
-                                                @unlink($old_p);
+                                            $up_dir = realpath('../registration-portal/uploads');
+                                            $safe_file = basename($or['student_image']);
+                                            $real_old_p = realpath($up_dir . '/' . $safe_file);
+                                            if ($or['student_image'] && $or['student_image'] !== 'placeholder.png' && $up_dir && $real_old_p && strpos($real_old_p, $up_dir) === 0 && file_exists($real_old_p)) {
+                                                @unlink($real_old_p);
                                             }
                                         }
                                         $old_img_stmt->close();
@@ -2681,7 +2683,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                             <select class="form-select rounded-pill" name="department_id" onchange="filterTechByDept(this.value, 'addStudentForm')" <?php if ($is_restricted_role) echo 'disabled'; ?>>
                                 <option value="">-- Select Department --</option>
                                 <?php foreach ($all_departments as $dept): ?>
-                                    <option value="<?php echo $dept['id']; ?>" <?php if ($is_restricted_role && isset($_SESSION['department_id']) && $_SESSION['department_id'] == $dept['id']) echo 'selected'; ?>><?php echo htmlspecialchars($dept['name']); ?></option>
+                                    <option value="<?php echo (int)$dept['id']; ?>" <?php if ($is_restricted_role && isset($_SESSION['department_id']) && (int)$_SESSION['department_id'] === (int)$dept['id']) echo 'selected'; ?>><?php echo htmlspecialchars($dept['name']); ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>

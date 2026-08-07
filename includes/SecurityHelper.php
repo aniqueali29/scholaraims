@@ -230,9 +230,14 @@ class SecurityHelper {
         $decoded = base64_decode($data);
         if ($decoded === false) return '';
         $iv_len = openssl_cipher_iv_length('aes-256-cbc');
+        if (strlen($decoded) < $iv_len) return '';
         $iv = substr($decoded, 0, $iv_len);
         $encrypted = substr($decoded, $iv_len);
-        return openssl_decrypt($encrypted, 'aes-256-cbc', self::getEncryptionKey(), 0, $iv);
+        $decrypted = openssl_decrypt($encrypted, 'aes-256-cbc', self::getEncryptionKey(), 0, $iv);
+        if ($decrypted === false) {
+            return '';
+        }
+        return $decrypted;
     }
 }
 ?>

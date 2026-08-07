@@ -177,7 +177,10 @@ if ($overdue_res && $row = $overdue_res->fetch_assoc()) {
 }
 
 // Lost count
-$lost_res = $conn->query("SELECT COUNT(*) as count FROM library_transactions WHERE institution_id = $inst_id AND status = 'lost'");
+$stmt_lost = $conn->prepare("SELECT COUNT(*) as count FROM library_transactions WHERE institution_id = ? AND status = 'lost'");
+$stmt_lost->bind_param("i", $inst_id);
+$stmt_lost->execute();
+$lost_res = $stmt_lost->get_result();
 if ($lost_res && $row = $lost_res->fetch_assoc()) {
     $stats['lost'] = intval($row['count']);
 }
@@ -186,14 +189,23 @@ if ($lost_res && $row = $lost_res->fetch_assoc()) {
 $search = trim($_GET['search'] ?? '');
 $category_filter = trim($_GET['category'] ?? '');
 
-$where_clauses = ["institution_id = $inst_id"];
+$where_clauses = ["institution_id = ?"];
+$types = "i";
+$params = [$inst_id];
+
 if (!empty($search)) {
-    $esc_search = $conn->real_escape_string($search);
-    $where_clauses[] = "(title LIKE '%$esc_search%' OR author LIKE '%$esc_search%' OR isbn LIKE '%$esc_search%' OR donated_by LIKE '%$esc_search%')";
+    $where_clauses[] = "(title LIKE ? OR author LIKE ? OR isbn LIKE ? OR donated_by LIKE ?)";
+    $like_search = '%' . $search . '%';
+    $types .= "ssss";
+    $params[] = $like_search;
+    $params[] = $like_search;
+    $params[] = $like_search;
+    $params[] = $like_search;
 }
 if (!empty($category_filter)) {
-    $esc_cat = $conn->real_escape_string($category_filter);
-    $where_clauses[] = "category = '$esc_cat'";
+    $where_clauses[] = "category = ?";
+    $types .= "s";
+    $params[] = $category_filter;
 }
 
 $where_sql = implode(' AND ', $where_clauses);
@@ -204,14 +216,25 @@ $books_per_page = in_array((int)($_GET['per_page'] ?? 25), $allowed_limits) ? (i
 $books_page     = max(1, (int)($_GET['page'] ?? 1));
 $books_offset   = ($books_page - 1) * $books_per_page;
 
-$q_count = $conn->query("SELECT COUNT(*) as total FROM library_books WHERE $where_sql");
+$stmt_cnt = $conn->prepare("SELECT COUNT(*) as total FROM library_books WHERE $where_sql");
+$stmt_cnt->bind_param($types, ...$params);
+$stmt_cnt->execute();
+$q_count = $stmt_cnt->get_result();
 $books_total = ($q_count && $r = $q_count->fetch_assoc()) ? (int)$r['total'] : 0;
 $books_total_pages = max(1, (int)ceil($books_total / $books_per_page));
 
-$books_res = $conn->query("SELECT * FROM library_books WHERE $where_sql ORDER BY title ASC LIMIT $books_per_page OFFSET $books_offset");
+$stmt_books = $conn->prepare("SELECT * FROM library_books WHERE $where_sql ORDER BY title ASC LIMIT ? OFFSET ?");
+$types_b = $types . "ii";
+$params_b = array_merge($params, [$books_per_page, $books_offset]);
+$stmt_books->bind_param($types_b, ...$params_b);
+$stmt_books->execute();
+$books_res = $stmt_books->get_result();
 
 // Fetch categories for filter dropdown
-$categories_res = $conn->query("SELECT DISTINCT category FROM library_books WHERE institution_id = $inst_id AND category IS NOT NULL AND category != ''");
+$stmt_cat = $conn->prepare("SELECT DISTINCT category FROM library_books WHERE institution_id = ? AND category IS NOT NULL AND category != ''");
+$stmt_cat->bind_param("i", $inst_id);
+$stmt_cat->execute();
+$categories_res = $stmt_cat->get_result();
 $categories = [];
 while ($cat_row = $categories_res->fetch_assoc()) {
     $categories[] = $cat_row['category'];

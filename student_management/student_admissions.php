@@ -34,13 +34,17 @@ if (isset($_POST['action'])) {
         if ($stmt->execute()) {
             if ($status === 'rejected') {
                 $reason = $_POST['reason'] ?? 'Not specified';
-                $q = $conn->query("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = $submissionId AND field_name IN ('email', 'full_name', 'name')");
+                $q_stmt = $conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ? AND field_name IN ('email', 'full_name', 'name')");
+                $q_stmt->bind_param("i", $submissionId);
+                $q_stmt->execute();
+                $q = $q_stmt->get_result();
                 $email = '';
                 $name = 'Applicant';
                 while ($rd = $q->fetch_assoc()) {
                     if ($rd['field_name'] == 'email') $email = $rd['field_value'];
                     if (strpos($rd['field_name'], 'name') !== false) $name = $rd['field_value'];
                 }
+                $q_stmt->close();
                 
                 logAdminAction($conn, $inst_id, $_SESSION['email'], "ADMISSION_STATUS_UPDATE", "Rejected admission application ID: $submissionId (Applicant: $name) for reason: $reason");
 
@@ -55,9 +59,13 @@ if (isset($_POST['action'])) {
                 logAdminAction($conn, $inst_id, $_SESSION['email'], "ADMISSION_STATUS_UPDATE", "Updated admission application ID: $submissionId status to: $status");
             }
             if (ob_get_length()) ob_clean();
+            header('Content-Type: application/json');
             echo json_encode(['success' => true]);
         }
-        else echo json_encode(['success' => false, 'message' => $conn->error]);
+        else {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => $conn->error]);
+        }
         exit;
     }
 
@@ -71,8 +79,12 @@ if (isset($_POST['action'])) {
             exit;
         }
 
-        $conn->query("DELETE FROM reg_submissions WHERE id = $submissionId");
+        $del_stmt = $conn->prepare("DELETE FROM reg_submissions WHERE id = ?");
+        $del_stmt->bind_param("i", $submissionId);
+        $del_stmt->execute();
+        $del_stmt->close();
         logAdminAction($conn, $inst_id, $_SESSION['email'], "ADMISSION_DELETE", "Deleted admission application ID: $submissionId");
+        header('Content-Type: application/json');
         echo json_encode(['success' => true]);
         exit;
     }
@@ -84,6 +96,7 @@ if (isset($_POST['action'])) {
         $stmt->execute();
         $res = $stmt->get_result();
         while($row = $res->fetch_assoc()) $data[] = $row;
+        header('Content-Type: application/json');
         echo json_encode(['success' => true, 'data' => $data]);
         exit;
     }
@@ -93,15 +106,23 @@ if (isset($_POST['action'])) {
         $inst_id = $inst['id'];
         
         // Fetch submission basic info
-        $sub = $conn->query("SELECT * FROM reg_submissions WHERE id = $submissionId")->fetch_assoc();
+        $sub_stmt = $conn->prepare("SELECT * FROM reg_submissions WHERE id = ?");
+        $sub_stmt->bind_param("i", $submissionId);
+        $sub_stmt->execute();
+        $sub = $sub_stmt->get_result()->fetch_assoc();
+        $sub_stmt->close();
         
         // Fetch submission data for prepopulation (normalized keys)
         $data = [];
-        $res = $conn->query("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = $submissionId");
+        $data_stmt = $conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ?");
+        $data_stmt->bind_param("i", $submissionId);
+        $data_stmt->execute();
+        $res = $data_stmt->get_result();
         while($r = $res->fetch_assoc()) {
             $key = strtolower(trim($r['field_name']));
             $data[$key] = $r['field_value'];
         }
+        $data_stmt->close();
         
         // Match Department explicitly if provided
         $dept_id = 0;
@@ -246,7 +267,8 @@ if (isset($_POST['action'])) {
 
         // Check roll no
         if (rollNumberExists($conn, $inst_id, $roll_no)) {
-            echo json_encode(['success' => false, 'message' => "Roll Number $roll_no is already taken."]);
+            $safe_roll = htmlspecialchars($roll_no, ENT_QUOTES, 'UTF-8');
+            echo json_encode(['success' => false, 'message' => "Roll Number $safe_roll is already taken."]);
             exit;
         }
 
@@ -280,7 +302,10 @@ if (isset($_POST['action'])) {
             $s_stmt->execute();
 
             // 3. Mark Submission as Approved & Ported
-            $conn->query("UPDATE reg_submissions SET status = 'approved' WHERE id = $sub_id");
+            $appr_stmt = $conn->prepare("UPDATE reg_submissions SET status = 'approved' WHERE id = ?");
+            $appr_stmt->bind_param("i", $sub_id);
+            $appr_stmt->execute();
+            $appr_stmt->close();
 
             $conn->commit();
 
@@ -349,12 +374,16 @@ $sql = "SELECT s.*, sess.name as session_name
         $limit_sql";
 $res = $conn->query($sql);
 if ($res) {
+    $nameStmt = $conn->prepare("SELECT field_value FROM reg_submission_data WHERE submission_id = ? AND (field_name LIKE '%name%' OR field_name LIKE '%full_name%') LIMIT 1");
     while($row = $res->fetch_assoc()) {
-        $sid = $row['id'];
-        $nameRes = $conn->query("SELECT field_value FROM reg_submission_data WHERE submission_id = $sid AND (field_name LIKE '%name%' OR field_name LIKE '%full_name%') LIMIT 1");
+        $sid = intval($row['id']);
+        $nameStmt->bind_param("i", $sid);
+        $nameStmt->execute();
+        $nameRes = $nameStmt->get_result();
         $row['applicant_name'] = ($nameRes && $nameRes->num_rows > 0) ? $nameRes->fetch_assoc()['field_value'] : 'Unknown Applicant';
         $submissions[] = $row;
     }
+    $nameStmt->close();
 }
 
 // Global Stats for Analytics Cards (unpaginated)

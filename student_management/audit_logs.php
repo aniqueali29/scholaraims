@@ -174,7 +174,7 @@ if ($tab === 'admin') {
         </div>
         <div class="d-flex gap-2 ms-md-auto">
 
-            <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1 text-nowrap d-flex align-items-center gap-1 shadow-sm" onclick="loadModule('audit_logs.php?tab=<?php echo $tab; ?>')" style="font-weight: 600 !important; font-size: 0.75rem;">
+            <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1 text-nowrap d-flex align-items-center gap-1 shadow-sm" onclick="loadModule('audit_logs.php?tab=<?php echo htmlspecialchars($tab, ENT_QUOTES, 'UTF-8'); ?>')" style="font-weight: 600 !important; font-size: 0.75rem;">
                 <i class="fas fa-sync-alt"></i> Refresh
             </button>
         </div>
@@ -383,12 +383,12 @@ if ($tab === 'admin') {
         <?php if ($total_pages > 1): ?>
         <div class="card-footer bg-white border-top-0 py-3 px-4 d-flex justify-content-between align-items-center">
             <div class="text-muted small">
-                Showing <b><?php echo $offset + 1; ?>-<?php echo min($offset + $limit, $total_records); ?></b> of <b><?php echo $total_records; ?></b> logs
+                Showing <b><?php echo (int)($offset + 1); ?>-<?php echo (int)min($offset + $limit, $total_records); ?></b> of <b><?php echo (int)$total_records; ?></b> logs
             </div>
             <nav>
                 <ul class="pagination pagination-sm mb-0 gap-1">
                     <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-                        <a class="page-link border-0 rounded-2 bg-light text-dark" href="javascript:void(0)" onclick="filterLogs(<?php echo $page-1; ?>)">
+                        <a class="page-link border-0 rounded-2 bg-light text-dark" href="javascript:void(0)" onclick="filterLogs(<?php echo (int)($page-1); ?>)">
                             <i class="fas fa-chevron-left"></i>
                         </a>
                     </li>
@@ -397,11 +397,11 @@ if ($tab === 'admin') {
                     $end = min($total_pages, $page+2);
                     for($i=$start; $i<=$end; $i++): ?>
                         <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                            <a class="page-link border-0 rounded-2 <?php echo $page == $i ? 'bg-primary text-white' : 'bg-light text-dark'; ?>" href="javascript:void(0)" onclick="filterLogs(<?php echo $i; ?>)"><?php echo $i; ?></a>
+                            <a class="page-link border-0 rounded-2 <?php echo $page == $i ? 'bg-primary text-white' : 'bg-light text-dark'; ?>" href="javascript:void(0)" onclick="filterLogs(<?php echo (int)$i; ?>)"><?php echo (int)$i; ?></a>
                         </li>
                     <?php endfor; ?>
                     <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : ''; ?>">
-                        <a class="page-link border-0 rounded-2 bg-light text-dark" href="javascript:void(0)" onclick="filterLogs(<?php echo $page+1; ?>)">
+                        <a class="page-link border-0 rounded-2 bg-light text-dark" href="javascript:void(0)" onclick="filterLogs(<?php echo (int)($page+1); ?>)">
                             <i class="fas fa-chevron-right"></i>
                         </a>
                     </li>
@@ -419,7 +419,7 @@ function filterLogs(p) {
     const actionEl = document.getElementById('logActionFilter');
     const action = actionEl ? actionEl.value : '';
     const limit = document.getElementById('logLimit').value;
-    const activeTab = '<?php echo $tab; ?>';
+    const activeTab = <?php echo json_encode($tab); ?>;
     
     const url = `audit_logs.php?tab=${activeTab}&page=${page}&limit=${limit}&search=${encodeURIComponent(search)}&action_filter=${encodeURIComponent(action)}`;
     if (typeof loadModule === 'function') {

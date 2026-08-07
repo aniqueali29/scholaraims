@@ -66,24 +66,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         if ($stmt->execute()) {
             // Deduct available stock
-            $conn->query("UPDATE library_books SET available_qty = available_qty - 1 WHERE id = $book_id");
+            $stmt_stock = $conn->prepare("UPDATE library_books SET available_qty = available_qty - 1 WHERE id = ? AND institution_id = ?");
+            $stmt_stock->bind_param("ii", $book_id, $inst_id);
+            $stmt_stock->execute();
+            $stmt_stock->close();
 
             // Fetch borrower details to send Checkout Email Notification
             $recipient_email = '';
             $recipient_name = '';
             
             if ($borrower_type === 'student' && $student_id) {
-                $q = $conn->query("SELECT name, email FROM students WHERE id = $student_id LIMIT 1");
+                $stmt_s = $conn->prepare("SELECT name, email FROM students WHERE id = ? AND institution_id = ? LIMIT 1");
+                $stmt_s->bind_param("ii", $student_id, $inst_id);
+                $stmt_s->execute();
+                $q = $stmt_s->get_result();
                 if ($q && $s_row = $q->fetch_assoc()) {
                     $recipient_email = $s_row['email'];
                     $recipient_name = $s_row['name'];
                 }
+                $stmt_s->close();
             } else if ($borrower_type === 'staff' && $staff_id) {
-                $q = $conn->query("SELECT name, email FROM users WHERE id = $staff_id LIMIT 1");
+                $stmt_u = $conn->prepare("SELECT name, email FROM users WHERE id = ? AND institution_id = ? LIMIT 1");
+                $stmt_u->bind_param("ii", $staff_id, $inst_id);
+                $stmt_u->execute();
+                $q = $stmt_u->get_result();
                 if ($q && $u_row = $q->fetch_assoc()) {
                     $recipient_email = $u_row['email'];
                     $recipient_name = $u_row['name'];
                 }
+                $stmt_u->close();
             }
 
             // Dispatch notification email

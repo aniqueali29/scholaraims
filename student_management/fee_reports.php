@@ -231,7 +231,7 @@ if (!$isAjax): ?>
                     <h3 class="fw-bolder text-dark mb-1">
                         <?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($total_collected, 2); ?>
                     </h3>
-                    <div class="small text-muted fw-bold">From <?php echo date('M d, Y', strtotime($start_date)); ?> to <?php echo date('M d, Y', strtotime($end_date)); ?></div>
+                    <div class="small text-muted fw-bold">From <?php echo htmlspecialchars(date('M d, Y', strtotime($start_date)), ENT_QUOTES, 'UTF-8'); ?> to <?php echo htmlspecialchars(date('M d, Y', strtotime($end_date)), ENT_QUOTES, 'UTF-8'); ?></div>
                 </div>
             </div>
             

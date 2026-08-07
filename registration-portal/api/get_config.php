@@ -18,7 +18,11 @@ if (!$sessionId) {
 // Check if registration is open for this session
 $isOpen = false;
 if ($sessionId) {
-    $configRes = $conn->query("SELECT is_registration_open FROM reg_session_configs WHERE session_id = " . intval($sessionId));
+    $stmt = $conn->prepare("SELECT is_registration_open FROM reg_session_configs WHERE session_id = ?");
+    $sess_id = (int)$sessionId;
+    $stmt->bind_param("i", $sess_id);
+    $stmt->execute();
+    $configRes = $stmt->get_result();
     if ($configRes && $configRes->num_rows > 0) {
         $isOpen = (bool)$configRes->fetch_assoc()['is_registration_open'];
     }
@@ -59,6 +63,7 @@ $fee = $inst['registration_fee'] ?? 0;
 $bank = $inst['bank_details'] ?? '';
 $isPayEnabled = (int)($inst['enable_registration_payment'] ?? 1);
 
+header('Content-Type: application/json');
 echo json_encode([
     'success' => true,
     'session_id' => $sessionId,

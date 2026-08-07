@@ -1302,15 +1302,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     // --- BULK DELETE INVOICES ---
     if ($action === 'bulk_delete_invoices') {
-        $ids = $_POST['ids'] ?? [];
+        $ids = array_values(array_map('intval', (array)($_POST['ids'] ?? [])));
+        header('Content-Type: application/json');
         if (empty($ids)) die(json_encode(['status' => 'error', 'message' => 'No invoices selected']));
         $ids_placeholders = implode(',', array_fill(0, count($ids), '?'));
         $types = str_repeat('i', count($ids)) . 'i';
-        $params = array_merge($ids, [$institution_id]);
+        $params = array_values(array_merge($ids, [$institution_id]));
         $stmt = $conn->prepare("DELETE FROM fee_invoices WHERE id IN ($ids_placeholders) AND institution_id = ? AND (status = 'unpaid' OR status = 'overdue')");
         $stmt->bind_param($types, ...$params);
         if ($stmt->execute()) {
-            $count = $stmt->affected_rows;
+            $count = (int)$stmt->affected_rows;
             logAdminAction($conn, $institution_id, $_SESSION['email'], "BULK_INVOICE_DELETE", "Deleted $count invoices.");
             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
             echo json_encode(['status' => 'success', 'message' => "$count invoices deleted.", 'new_csrf' => $_SESSION['csrf_token']]);
@@ -1322,7 +1323,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     // --- BULK MARK AS PAID ---
     if ($action === 'bulk_mark_paid') {
-        $ids = $_POST['ids'] ?? [];
+        $ids = array_values(array_map('intval', (array)($_POST['ids'] ?? [])));
         if (empty($ids)) die(json_encode(['status' => 'error', 'message' => 'No invoices selected']));
         
         $conn->begin_transaction();
@@ -1373,7 +1374,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     // --- BULK GET TOKENS (For Printing) ---
     if ($action === 'bulk_get_tokens') {
-        $ids = $_POST['ids'] ?? [];
+        $ids = array_values(array_map('intval', (array)($_POST['ids'] ?? [])));
         if (empty($ids)) die(json_encode(['status' => 'error', 'message' => 'No invoices selected']));
         $ids_placeholders = implode(',', array_fill(0, count($ids), '?'));
         $types = str_repeat('i', count($ids)) . 'i';

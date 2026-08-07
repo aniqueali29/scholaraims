@@ -17,11 +17,11 @@ if ($_SESSION['role'] !== 'student') {
 
 // 2. Validate Input
 $tokens_raw = trim($_GET['tokens'] ?? '');
-if (empty($tokens_raw))
-    die("No tokens provided for bulk printing.");
-
-$tokens = explode(',', $tokens_raw);
-$institution_id = $_SESSION['institution_id'] ?? 0;
+$tokens = array_values(array_filter(array_map('trim', explode(',', $tokens_raw)), function($t) {
+    return preg_match('/^[a-zA-Z0-9_\-]+$/', $t);
+}));
+if (empty($tokens)) die("Invalid tokens provided.");
+$institution_id = (int)($_SESSION['institution_id'] ?? 0);
 
 // 3. Fetch Invoices
 $placeholders = implode(',', array_fill(0, count($tokens), '?'));

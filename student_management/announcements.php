@@ -108,11 +108,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                                 $broadcast_count = 0;
                                 
                                 if ($audience === 'all' || $audience === 'students') {
-                                    $student_q = "SELECT id, name, roll_no, parent_phone, class_name, section FROM students WHERE institution_id = ? AND status = 'active'";
-                                    if ($target_class !== 'all') $student_q .= " AND class_name = '" . $conn->real_escape_string($target_class) . "'";
-                                    
-                                    $s_stmt = $conn->prepare($student_q . " AND (parent_phone IS NOT NULL AND parent_phone != '')");
-                                    $s_stmt->bind_param("i", $institution_id);
+                                    if ($target_class !== 'all') {
+                                        $s_stmt = $conn->prepare("SELECT id, name, roll_no, parent_phone, class_name, section FROM students WHERE institution_id = ? AND status = 'active' AND class_name = ? AND (parent_phone IS NOT NULL AND parent_phone != '')");
+                                        $s_stmt->bind_param("is", $institution_id, $target_class);
+                                    } else {
+                                        $s_stmt = $conn->prepare("SELECT id, name, roll_no, parent_phone, class_name, section FROM students WHERE institution_id = ? AND status = 'active' AND (parent_phone IS NOT NULL AND parent_phone != '')");
+                                        $s_stmt->bind_param("i", $institution_id);
+                                    }
                                     if ($s_stmt->execute()) {
                                         $s_res = $s_stmt->get_result();
                                         $q_stmt = $conn->prepare("INSERT INTO sms_queue (institution_id, student_id, phone_number, message, messaging_mode) VALUES (?, ?, ?, ?, ?)");
@@ -181,8 +183,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $qs->execute();
             $res = $qs->get_result();
             if ($r = $res->fetch_assoc()) {
-                if ($r['attachment_path'] && file_exists('../' . $r['attachment_path'])) {
-                    @unlink('../' . $r['attachment_path']);
+                if ($r['attachment_path']) {
+                    $upload_dir = realpath('../uploads');
+                    $file_basename = basename($r['attachment_path']);
+                    $targetFile = realpath($upload_dir . '/' . $file_basename);
+                    if ($upload_dir && $targetFile && strpos($targetFile, $upload_dir) === 0 && file_exists($targetFile)) {
+                        @unlink($targetFile);
+                    }
                 }
                 $ann_title = $r['title'] ?? 'Unknown';
             } else {

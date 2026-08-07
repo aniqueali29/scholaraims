@@ -307,7 +307,7 @@ if ($format === 'csv') {
                     <h4 class="mb-1"><?php echo htmlspecialchars($institution_name); ?></h4>
                 </div>
                 <div class="text-end">
-                    <p class="mb-0"><b>Period:</b> <?php echo $start_date; ?> to <?php echo $end_date; ?></p>
+                    <p class="mb-0"><b>Period:</b> <?php echo htmlspecialchars($start_date, ENT_QUOTES, 'UTF-8'); ?> to <?php echo htmlspecialchars($end_date, ENT_QUOTES, 'UTF-8'); ?></p>
                     <p class="mb-0 text-muted">Generated on: <?php echo date('Y-m-d H:i'); ?></p>
                 </div>
             </div>

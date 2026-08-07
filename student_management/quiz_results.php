@@ -121,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 
     if ($action === 'delete_attempts') {
-        $student_ids = isset($_POST['ids']) ? array_map('intval', $_POST['ids']) : [];
+        $student_ids = isset($_POST['ids']) ? array_values(array_map('intval', $_POST['ids'])) : [];
         if (empty($student_ids)) die(json_encode(['error' => 'No students selected']));
 
         $placeholders = implode(',', array_fill(0, count($student_ids), '?'));
@@ -130,16 +130,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 JOIN students s ON qa.student_id = s.id 
                 WHERE qa.quiz_id = ? AND qa.student_id IN ($placeholders) AND s.institution_id = ?";
         
-        $params = array_merge([$quiz_id], $student_ids, [$institution_id]);
+        $params = array_values(array_merge([$quiz_id], $student_ids, [$institution_id]));
         $types = 'i' . str_repeat('i', count($student_ids)) . 'i';
         
         $stmt = $conn->prepare($sql);
         $stmt->bind_param($types, ...$params);
         if ($stmt->execute()) {
             $deletedCount = $stmt->affected_rows;
-            echo json_encode(['success' => true, 'message' => 'Deleted ' . $deletedCount . ' attempts.']);
+            header('Content-Type: application/json');
+            echo json_encode(['success' => true, 'message' => 'Deleted ' . (int)$deletedCount . ' attempts.']);
             logAdminAction($conn, $institution_id, $_SESSION['email'], "QUIZ_ATTEMPT_DELETE", "Deleted $deletedCount student attempts for quiz: " . $quiz['title']);
         } else {
+            header('Content-Type: application/json');
             echo json_encode(['error' => 'Failed to delete attempts. ' . $conn->error]);
         }
         $stmt->close();
@@ -769,7 +771,7 @@ tbody tr { position: relative; }
             toggleLoading(true);
             const formData = new FormData();
             formData.append('action', 'delete_attempts');
-            formData.append('quiz_id', '<?php echo $quiz_id; ?>');
+            formData.append('quiz_id', '<?php echo intval($quiz_id); ?>');
             selected.forEach(id => formData.append('ids[]', id));
             formData.append('csrf_token', '<?php echo $_SESSION['csrf_token']; ?>');
 
@@ -786,7 +788,7 @@ tbody tr { position: relative; }
                 .finally(() => toggleLoading(false));
         } else if (type === 'export') {
             const studentIds = selected.join(',');
-            window.open(`quiz_results.php?quiz_id=<?php echo $quiz_id; ?>&ajax=1&export=csv&student_ids=${studentIds}`, '_blank');
+            window.open(`quiz_results.php?quiz_id=<?php echo intval($quiz_id); ?>&ajax=1&export=csv&student_ids=${encodeURIComponent(studentIds)}`, '_blank');
             showToast('Exporting selected results...', 'success');
             clearSelection();
         }
@@ -803,7 +805,7 @@ tbody tr { position: relative; }
         const formData = new FormData();
         formData.append('action', 'get_review_data');
         formData.append('attempt_id', attemptId);
-        formData.append('quiz_id', '<?php echo $quiz_id; ?>');
+        formData.append('quiz_id', '<?php echo intval($quiz_id); ?>');
         formData.append('csrf_token', '<?php echo $_SESSION['csrf_token']; ?>');
 
         fetch('quiz_results.php?ajax=1', { method: 'POST', body: formData })

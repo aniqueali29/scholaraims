@@ -17,18 +17,18 @@ $action = $_POST['action'] ?? '';
 $raw    = $_POST['ids']    ?? '';
 
 // Validate and sanitize IDs — integers only
-$ids = array_filter(array_map('intval', explode(',', $raw)), fn($id) => $id > 0);
+$ids = array_values(array_filter(array_map('intval', explode(',', $raw)), fn($id) => $id > 0));
 
 if (empty($ids)) {
     echo json_encode(['success' => false, 'message' => 'No valid IDs provided.']);
     exit;
 }
 
-$id_list = implode(',', $ids); // safe — all verified integers
+$placeholders = implode(',', array_fill(0, count($ids), '?'));
 
 // --- EXPORT CSV ---
 if ($action === 'export_csv') {
-    $q = $conn->query("
+    $sql = "
         SELECT t.id, b.title, t.issue_date, t.due_date, t.return_date, t.status, t.borrower_type,
                t.fine_amount, t.lost_penalty_fee,
                COALESCE(s.name, u.name) as borrower_name
@@ -36,9 +36,15 @@ if ($action === 'export_csv') {
         JOIN library_books b ON t.book_id = b.id
         LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student'
         LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff'
-        WHERE t.institution_id = $inst_id AND t.id IN ($id_list)
+        WHERE t.institution_id = ? AND t.id IN ($placeholders)
         ORDER BY t.id DESC
-    ");
+    ";
+    $stmt_csv = $conn->prepare($sql);
+    $types = "i" . str_repeat("i", count($ids));
+    $params = array_merge([$inst_id], $ids);
+    $stmt_csv->bind_param($types, ...$params);
+    $stmt_csv->execute();
+    $q = $stmt_csv->get_result();
 
     header('Content-Type: text/csv');
     header('Content-Disposition: attachment; filename="library_transactions_' . date('Y-m-d') . '.csv"');
@@ -76,6 +82,8 @@ if ($action === 'mark_returned') {
         SET status = 'returned', return_date = ?
         WHERE id = ? AND institution_id = ? AND status = 'issued'
     ");
+    $stmt_get_book = $conn->prepare("SELECT book_id FROM library_transactions WHERE id = ? AND institution_id = ?");
+    $stmt_upd_book = $conn->prepare("UPDATE library_books SET available_qty = available_qty + 1 WHERE id = ? AND institution_id = ?");
 
     $updated = 0;
     foreach ($ids as $id) {
@@ -83,14 +91,20 @@ if ($action === 'mark_returned') {
         $stmt->execute();
         if ($stmt->affected_rows > 0) {
             // Restore book stock
-            $r = $conn->query("SELECT book_id FROM library_transactions WHERE id = $id");
+            $stmt_get_book->bind_param('ii', $id, $inst_id);
+            $stmt_get_book->execute();
+            $r = $stmt_get_book->get_result();
             if ($r && $row = $r->fetch_assoc()) {
-                $conn->query("UPDATE library_books SET available_qty = available_qty + 1 WHERE id = {$row['book_id']} AND institution_id = $inst_id");
+                $book_id_to_restore = (int)$row['book_id'];
+                $stmt_upd_book->bind_param('ii', $book_id_to_restore, $inst_id);
+                $stmt_upd_book->execute();
             }
             $updated++;
         }
     }
     $stmt->close();
+    $stmt_get_book->close();
+    $stmt_upd_book->close();
 
     echo json_encode([
         'success' => true,
@@ -101,14 +115,21 @@ if ($action === 'mark_returned') {
 
 // --- DELETE ---
 if ($action === 'delete') {
-    $result = $conn->query("DELETE FROM library_transactions WHERE id IN ($id_list) AND institution_id = $inst_id");
-    $deleted = $conn->affected_rows;
+    $sql = "DELETE FROM library_transactions WHERE id IN ($placeholders) AND institution_id = ?";
+    $stmt_del = $conn->prepare($sql);
+    $types = str_repeat("i", count($ids)) . "i";
+    $params = array_values(array_merge($ids, [$inst_id]));
+    $stmt_del->bind_param($types, ...$params);
+    $result = $stmt_del->execute();
+    $deleted = (int)$stmt_del->affected_rows;
 
+    header('Content-Type: application/json');
     echo json_encode([
         'success' => $result !== false,
-        'message' => $result ? "$deleted transaction(s) deleted." : 'Delete failed: ' . $conn->error
+        'message' => $result ? "$deleted transaction(s) deleted." : 'Delete failed'
     ]);
     exit;
 }
 
+header('Content-Type: application/json');
 echo json_encode(['success' => false, 'message' => 'Unknown action.']);

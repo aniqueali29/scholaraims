@@ -75,6 +75,7 @@ class LicenseHelper {
         $iv = substr($combined, 0, $ivlen);
         $encrypted = substr($combined, $ivlen);
         $plaintext = openssl_decrypt($encrypted, 'aes-256-cbc', self::$secret_key, 0, $iv);
+        if ($plaintext === false) return false;
         
         $data = json_decode($plaintext, true);
         if (!$data) return false;
@@ -152,8 +153,8 @@ class LicenseHelper {
         curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($postData));
         curl_setopt($ch, CURLOPT_TIMEOUT, 15);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 
         $response = curl_exec($ch);
         $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -230,6 +231,7 @@ class LicenseHelper {
         $iv = substr($combined, 0, $ivlen);
         $encrypted = substr($combined, $ivlen);
         $plaintext = openssl_decrypt($encrypted, 'aes-256-cbc', self::$secret_key, 0, $iv);
+        if ($plaintext === false) return null;
         
         $data = json_decode($plaintext, true);
         if ($data) {

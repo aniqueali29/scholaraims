@@ -162,7 +162,7 @@ if ($format === 'csv') {
                     ?>
                         <p class="mb-0"><b>Student:</b> <?php echo htmlspecialchars($student_info['name']); ?> (<?php echo htmlspecialchars($student_info['roll_no']); ?>)</p>
                     <?php endif; endif; ?>
-                    <p class="mb-0"><b>Period:</b> <?php echo $start_date; ?> to <?php echo $end_date; ?></p>
+                    <p class="mb-0"><b>Period:</b> <?php echo htmlspecialchars($start_date, ENT_QUOTES, 'UTF-8'); ?> to <?php echo htmlspecialchars($end_date, ENT_QUOTES, 'UTF-8'); ?></p>
                     <p class="mb-0 text-muted">Generated on: <?php echo date('Y-m-d H:i'); ?></p>
                 </div>
             </div>

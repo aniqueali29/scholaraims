@@ -237,14 +237,13 @@ try {
 
         $technology_ids = $_POST['technology_ids'] ?? [];
         if (!is_array($technology_ids)) $technology_ids = [];
-        $technology_ids = array_map('intval', $technology_ids);
-        $technology_ids = array_filter($technology_ids);
+        $technology_ids = array_values(array_filter(array_map('intval', (array)$technology_ids)));
 
         // Ownership Verification for Techs (Point 11)
         if (!empty($technology_ids)) {
             $placeholders = implode(',', array_fill(0, count($technology_ids), '?'));
             $t_check = safePrepare($conn, "SELECT COUNT(*) as cnt FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id IN ($placeholders) AND d.institution_id = ?");
-            $t_check->bind_param(str_repeat('i', count($technology_ids)) . 'i', ...array_merge($technology_ids, [$institution_id]));
+            $t_check->bind_param(str_repeat('i', count($technology_ids)) . 'i', ...array_values(array_merge($technology_ids, [$institution_id])));
             safeExecute($t_check);
             if ($t_check->get_result()->fetch_assoc()['cnt'] != count($technology_ids)) {
                  throw new ValidationException("Access Denied: One or more selected technologies are invalid.");
@@ -447,9 +446,10 @@ try {
                     // Remove orphaned file (Safe Path Validation - Point 6)
                     $is_placeholder = in_array(strtolower($old_photo), ['staff', 'default', 'avatar', 'user', 'none']);
                     if (!empty($old_photo) && !$is_placeholder) {
+                        $up_dir = realpath('../../uploads');
                         $safe_file = basename($old_photo);
-                        $full_path = '../../uploads/' . $safe_file;
-                        if (file_exists($full_path)) {
+                        $full_path = realpath($up_dir . '/' . $safe_file);
+                        if ($up_dir && $full_path && strpos($full_path, $up_dir) === 0 && file_exists($full_path)) {
                             if (!@unlink($full_path)) error_log("Orphaned File Delete Failure: $full_path");
                         }
                     }
@@ -679,9 +679,10 @@ try {
                 // Restore Photo Deletion (Safe Path Validation - Point 6)
                 $is_placeholder = in_array(strtolower($staff_photo), ['staff', 'default', 'avatar', 'user', 'none']);
                 if (!empty($staff_photo) && !$is_placeholder) {
+                    $up_dir = realpath('../../uploads');
                     $safe_file = basename($staff_photo);
-                    $full_path = '../../uploads/' . $safe_file;
-                    if (file_exists($full_path)) {
+                    $full_path = realpath($up_dir . '/' . $safe_file);
+                    if ($up_dir && $full_path && strpos($full_path, $up_dir) === 0 && file_exists($full_path)) {
                         @unlink($full_path);
                     }
                 }
@@ -689,11 +690,11 @@ try {
                 // NEW: WIPE HASHED AVATARS (The Ghost Fix)
                 if (!empty($staff_email)) {
                     $email_hash = md5($staff_email);
-                    $avatar_dir = '../../uploads/avatars/';
+                    $avatar_dir = realpath('../../uploads/avatars');
                     $exts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
                     foreach ($exts as $ext) {
-                        $target_avatar = $avatar_dir . $email_hash . '.' . $ext;
-                        if (file_exists($target_avatar)) {
+                        $target_avatar = realpath($avatar_dir . '/' . $email_hash . '.' . $ext);
+                        if ($avatar_dir && $target_avatar && strpos($target_avatar, $avatar_dir) === 0 && file_exists($target_avatar)) {
                             if (!@unlink($target_avatar)) error_log("Avatar Wipe Failure: $target_avatar");
                         }
                     }

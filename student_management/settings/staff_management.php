@@ -490,10 +490,10 @@ function getSortIcon($col) {
                                                     $initials = strtoupper(substr($staff['name'] ?? 'U', 0, 1));
                                                     $colors = ['#EEF2FF', '#FEF2F2', '#ECFDF5', '#FFFBEB'];
                                                     $text_colors = ['#4F46E5', '#EF4444', '#10B981', '#F59E0B'];
-                                                    $bgIdx = ($staff['id'] % count($colors));
+                                                    $bgIdx = ((int)$staff['id'] % count($colors));
                                                 ?>
-                                                <div style="width:100%; height:100%; background:<?= $colors[$bgIdx] ?>; color:<?= $text_colors[$bgIdx] ?>; font-weight:700; display:flex; align-items:center; justify-content:center; font-size: 1rem;">
-                                                    <?= $initials ?>
+                                                <div style="width:100%; height:100%; background:<?= htmlspecialchars($colors[$bgIdx]) ?>; color:<?= htmlspecialchars($text_colors[$bgIdx]) ?>; font-weight:700; display:flex; align-items:center; justify-content:center; font-size: 1rem;">
+                                                    <?= htmlspecialchars($initials) ?>
                                                 </div>
                                                 <?php endif; ?>
                                             </div>
@@ -528,7 +528,7 @@ function getSortIcon($col) {
                                             ];
                                         }
                                     ?>
-                                    <span class="badge-role" style="background:<?= $style['bg'] ?>; color:<?= $style['text'] ?>; border: 1px solid rgba(0,0,0,0.05); min-width: 60px; display: inline-block; text-align: center;">
+                                    <span class="badge-role" style="background:<?= htmlspecialchars($style['bg']) ?>; color:<?= htmlspecialchars($style['text']) ?>; border: 1px solid rgba(0,0,0,0.05); min-width: 60px; display: inline-block; text-align: center;">
                                         <?= htmlspecialchars($style['label']) ?>
                                     </span>
                                 </td>
@@ -563,13 +563,13 @@ function getSortIcon($col) {
                                             <i class="fas fa-ellipsis-v"></i>
                                         </button>
                                         <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2" style="border-radius:16px; min-width:200px; font-size:0.875rem;">
-                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="loadModule('settings/staff_profile.php?id=<?= $staff['id'] ?>', null)"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</a></li>
-                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="openEditStaff(<?= $staff['id'] ?>)"><i class="ti ti-edit text-primary fs-5"></i>Edit Profile</a></li>
-                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="openManageAccess(<?= $staff['id'] ?>)"><i class="ti ti-shield-lock text-primary fs-5"></i>Module Permissions</a></li>
+                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="loadModule('settings/staff_profile.php?id=<?= (int)$staff['id'] ?>', null)"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</a></li>
+                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="openEditStaff(<?= (int)$staff['id'] ?>)"><i class="ti ti-edit text-primary fs-5"></i>Edit Profile</a></li>
+                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="openManageAccess(<?= (int)$staff['id'] ?>)"><i class="ti ti-shield-lock text-primary fs-5"></i>Module Permissions</a></li>
                                             <li><hr class="dropdown-divider opacity-50"></li>
-                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="resetStaffPassword(<?= $staff['id'] ?>)"><i class="ti ti-key text-warning fs-5"></i>Reset Password</a></li>
+                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="resetStaffPassword(<?= (int)$staff['id'] ?>)"><i class="ti ti-key text-warning fs-5"></i>Reset Password</a></li>
                                             <li><hr class="dropdown-divider opacity-50"></li>
-                                            <li><a class="dropdown-item text-danger d-flex align-items-center px-3 py-2" href="javascript:void(0)" onclick="deleteStaff(<?= $staff['id'] ?>, <?= htmlspecialchars(json_encode($staff['name'])) ?>)"><i class="ti ti-trash me-2"></i>Remove Access</a></li>
+                                            <li><a class="dropdown-item text-danger d-flex align-items-center px-3 py-2" href="javascript:void(0)" onclick="deleteStaff(<?= (int)$staff['id'] ?>, <?= htmlspecialchars(json_encode($staff['name'])) ?>)"><i class="ti ti-trash me-2"></i>Remove Access</a></li>
                                         </ul>
                                     </div>
                                 </td>

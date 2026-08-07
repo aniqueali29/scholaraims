@@ -14,7 +14,7 @@ $redirect_url = isset($_GET['redirect']) ? trim($_GET['redirect']) : '';
 // --- SECURITY: Already Logged In Redirect ---
 if (isset($_SESSION['user_id'])) {
     if (isset($_SESSION['role']) && $_SESSION['role'] === 'student' && !empty($_SESSION['student_id'])) {
-        header("Location: ../student_management/student_portal.php");
+        header("Location: ../student_management/student_portal");
     } else {
         header("Location: ../index.php");
     }
@@ -198,7 +198,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                         
                                         // 1. Force Students to their Portal (Highest Priority)
                                         if ($_SESSION['role'] === 'student' && !empty($_SESSION['student_id'])) {
-                                            header("Location: ../student_management/student_portal.php");
+                                            header("Location: ../student_management/student_portal");
                                         } 
                                         // 2. Handle specific redirection if set
                                         elseif (!empty($redirect_url) && strpos($redirect_url, '/') === 0) {
@@ -221,7 +221,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         }
                     } else {
                         $security->logFailedLogin($ip, $email); // Log Failure
-                        $error_message .= "No account found with that email or username.<br>";
+                        $error_message .= "No account found with that email or username.";
                     }
                 } else {
                     $error_message .= "Database error.<br>";
@@ -259,24 +259,21 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
           border-radius: 20px;
       }
       .form-control {
-          background: #f8fafc;
-          border: 1px solid #e2e8f0;
-          padding: 10px 14px;
           border-radius: 10px;
+          padding: 12px 15px;
       }
       .btn-primary {
-          background: #4b49ac;
-          border: none;
-          padding: 12px;
           border-radius: 10px;
+          padding: 12px;
           font-weight: 600;
       }
   </style>
 </head>
 
 <body>
-  <!-- Body Wrapper -->
-  <div class="page-wrapper" id="main-wrapper" data-layout="vertical" data-navbarbg="skin6" data-sidebartype="full" data-sidebar-position="fixed" data-header-position="fixed">
+  <!--  Body Wrapper -->
+  <div class="page-wrapper" id="main-wrapper" data-layout="vertical" data-navbarbg="skin6" data-sidebartype="full"
+    data-sidebar-position="fixed" data-header-position="fixed">
     <div class="position-relative overflow-hidden text-bg-light min-vh-100 d-flex align-items-center justify-content-center">
       <div class="d-flex align-items-center justify-content-center w-100">
         <div class="row justify-content-center w-100">
@@ -285,7 +282,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
               <div class="card-body">
                 <a href="../index.php" class="text-nowrap logo-img text-center d-block py-3 w-100">
                   <?php 
-                  $loginLogo = '../assets/img/logo.png';
+                  $loginLogo = '../student_management/assets/img/scholaraims_logo.png';
                   $l_res = $conn->query("SELECT logo_path FROM institutions LIMIT 1");
                   if ($l_res && $l_row = $l_res->fetch_assoc()) {
                       if (!empty($l_row['logo_path'])) {
@@ -300,7 +297,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 
                 <?php if (!empty($error_message)): ?>
                 <div class="alert alert-danger" role="alert">
-                  <?php echo htmlspecialchars($error_message, ENT_QUOTES, 'UTF-8'); ?>
+                  <?php echo $error_message; ?>
                 </div>
                 <?php endif; ?>
 

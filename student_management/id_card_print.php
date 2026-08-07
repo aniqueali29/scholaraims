@@ -14,7 +14,7 @@ $configRes->execute();
 $config = $configRes->get_result()->fetch_assoc();
 if (!$config) die("ID Card not configured.");
 
-$ids = array_filter(explode(',', $_GET['ids']), 'is_numeric');
+$ids = array_values(array_map('intval', array_filter(explode(',', $_GET['ids']), 'is_numeric')));
 if (empty($ids)) die("Invalid IDs.");
 
 $placeholders = implode(',', array_fill(0, count($ids), '?'));
@@ -343,7 +343,7 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
     <div class="tbar-l">
         <i class="fas fa-id-card"></i>
         ID Card Batch Preview
-        <small>&nbsp;—&nbsp;<?= count($students) ?> student<?= count($students) > 1 ? 's' : '' ?></small>
+        <small>&nbsp;—&nbsp;<?= (int)count($students) ?> student<?= count($students) > 1 ? 's' : '' ?></small>
     </div>
     <button class="btn-print" onclick="window.print()">
         <i class="fas fa-print"></i> Print Cards
@@ -353,8 +353,9 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
 <div class="canvas">
 <div class="id-grid">
 <?php foreach ($students as $s):
-    $photo_path = !empty($s['student_image']) && $s['student_image'] !== 'student_default.png' && file_exists('../registration-portal/uploads/' . $s['student_image']) 
-        ? '../registration-portal/uploads/' . $s['student_image'] 
+    $img_file = !empty($s['student_image']) ? basename($s['student_image']) : '';
+    $photo_path = !empty($img_file) && $img_file !== 'student_default.png' && file_exists('../registration-portal/uploads/' . $img_file) 
+        ? '../registration-portal/uploads/' . $img_file 
         : 'assets/img/student_default.png';
     $photo_data = b64img($photo_path);
 ?>
@@ -393,7 +394,7 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
         <div class="col-photo">
             <div class="photo-frame">
                 <?php if ($photo_data): ?>
-                    <img src="<?= $photo_data ?>" alt="">
+                    <img src="<?= htmlspecialchars($photo_data, ENT_QUOTES, 'UTF-8') ?>" alt="">
                 <?php else: ?>
                     <i class="fas fa-user"></i>
                 <?php endif; ?>
@@ -437,7 +438,7 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
         <?php if ($config['show_qr']): ?>
         <div class="col-right">
             <div class="qr-wrap">
-                <img src="<?= qrUrl($s['id'], $s['roll_no']) ?>"
+                <img src="<?= htmlspecialchars(qrUrl($s['id'], $s['roll_no']), ENT_QUOTES, 'UTF-8') ?>"
                      onerror="this.style.display='none';this.nextElementSibling.style.display='block';" alt="QR">
                 <i class="fas fa-qrcode" style="display:none;"></i>
             </div>
@@ -484,7 +485,7 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
         <?php endif; ?>
         
         <?php if ($show_b_dates): ?>
-            <div class="back-info-row"><span class="back-info-lbl">Issued:</span> <?= date('M d, Y', strtotime($s['created_at'])) ?> | <span class="back-info-lbl">Expires:</span> <?= date('M d, Y', strtotime($s['created_at'] . " + $exp_m months")) ?></div>
+            <div class="back-info-row"><span class="back-info-lbl">Issued:</span> <?= htmlspecialchars(date('M d, Y', strtotime($s['created_at'])), ENT_QUOTES, 'UTF-8') ?> | <span class="back-info-lbl">Expires:</span> <?= htmlspecialchars(date('M d, Y', strtotime($s['created_at'] . " + $exp_m months")), ENT_QUOTES, 'UTF-8') ?></div>
         <?php endif; ?>
 
         <?php if ($show_b_addr): ?>

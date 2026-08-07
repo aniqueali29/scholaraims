@@ -90,12 +90,19 @@ if ($messaging_mode === 'email') {
 }
 
 if ($success) {
+    $clean_recipient = ($messaging_mode === 'email') 
+        ? filter_var($email, FILTER_SANITIZE_EMAIL) 
+        : preg_replace('/[^\d+]/', '', $phone);
+    header('Content-Type: application/json');
     echo json_encode([
         'status' => 'success', 
         'message' => 'Message successfully ' . ($messaging_mode === 'email' ? 'sent' : 'queued') . ' for delivery.',
-        'recipient' => ($messaging_mode === 'email' ? $email : $phone)
+        'recipient' => $clean_recipient
     ]);
+    exit;
 } else {
+    header('Content-Type: application/json');
     echo json_encode(['status' => 'error', 'message' => 'Failed to ' . ($messaging_mode === 'email' ? 'send email' : 'queue message') . '. System error.']);
+    exit;
 }
 ?>

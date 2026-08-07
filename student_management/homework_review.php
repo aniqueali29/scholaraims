@@ -965,7 +965,7 @@ tbody tr { position: relative; }
 
         if(typeof $ !== 'undefined') $('#loader').show();
 
-        fetch('homework_review.php?ajax=1&id=<?php echo $hw_id; ?>', {
+        fetch('homework_review.php?ajax=1&id=<?php echo intval($hw_id); ?>', {
             method: 'POST',
             body: fd
         })
@@ -975,7 +975,7 @@ tbody tr { position: relative; }
             if(res.success) {
                 if (typeof showToast === 'function') showToast(res.message, 'success');
                 // Reload via module loader
-                loadModule(`homework_review.php?id=<?php echo $hw_id; ?>`);
+                loadModule(`homework_review.php?id=<?php echo intval($hw_id); ?>`);
             } else {
                 if (typeof showToast === 'function') showToast(res.error, 'danger');
             }
@@ -1064,7 +1064,7 @@ tbody tr { position: relative; }
         fd.append('status', document.getElementById('rev_status').value);
         fd.append('csrf_token', <?php echo json_encode($_SESSION['csrf_token']); ?>);
 
-        fetch('homework_review.php?id=<?php echo $hw_id; ?>&ajax=1', {
+        fetch('homework_review.php?id=<?php echo intval($hw_id); ?>&ajax=1', {
             method: 'POST',
             body: fd
         })
@@ -1072,7 +1072,7 @@ tbody tr { position: relative; }
         .then(res => {
             if(res.success) {
                 revModal.hide();
-                loadModule(`homework_review.php?id=<?php echo $hw_id; ?>`);
+                loadModule(`homework_review.php?id=<?php echo intval($hw_id); ?>`);
             } else {
                 if (typeof showToast === 'function') showToast(res.error || 'Update failed', 'danger');
                 btn.innerHTML = originalText;
@@ -1087,7 +1087,7 @@ tbody tr { position: relative; }
     };
 
     window.exportToCSV = function() {
-        const url = `homework_review.php?export=csv&id=<?php echo $hw_id; ?>`;
+        const url = `homework_review.php?export=csv&id=<?php echo intval($hw_id); ?>`;
         window.open(url, '_blank');
         if (typeof showToast === 'function') {
             showToast('Submission data exported to CSV.', 'success');

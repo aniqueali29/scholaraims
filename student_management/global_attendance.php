@@ -262,6 +262,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
         
         if (!$is_checkin && !$is_checkout) {
+            header('Content-Type: application/json');
             echo json_encode(['success' => false, 'message' => "Out of Time Window. Current Time: $now", "roll" => $roll_no]);
             exit;
         }

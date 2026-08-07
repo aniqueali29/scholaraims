@@ -393,10 +393,10 @@ $query = "SELECT qq.*, qa.selected_option, qa.is_flagged
           LEFT JOIN quiz_answers qa USE INDEX (idx_attempt_question) 
               ON qa.question_id = qq.id AND qa.attempt_id = ?
           WHERE qq.quiz_id = ? 
-          ORDER BY RAND($seed)";
+          ORDER BY RAND(?)";
 
 $q_stmt = $conn->prepare($query);
-$q_stmt->bind_param("ii", $attempt_id, $quiz_id); // Only bind attempt and quiz_id
+$q_stmt->bind_param("iii", $attempt_id, $quiz_id, $seed);
 $q_stmt->execute();
 $raw_questions = $q_stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
@@ -410,7 +410,7 @@ foreach ($raw_questions as $q) {
     if (!empty($q['selected_option'])) {
         $saved_answers[$q['id']] = $q['selected_option'];
     }
-    if (!empty($q['is_flagged']) && $q['is_flagged'] == 1) {
+    if (!empty($q['is_flagged']) && (int)$q['is_flagged'] === 1) {
         $flagged_questions[] = $q['id'];
     }
 }
@@ -873,14 +873,14 @@ foreach ($raw_questions as $q) {
     <script src="assets/js/template.js"></script>
     
     <script>
-        const attemptId = <?php echo $attempt_id; ?>;
-        const quizId = <?php echo $quiz_id; ?>;
-        const totalQuestions = <?php echo count($questions); ?>;
-        let remainingTime = <?php echo $remaining_seconds; ?>;
+        const attemptId = <?php echo (int)$attempt_id; ?>;
+        const quizId = <?php echo (int)$quiz_id; ?>;
+        const totalQuestions = <?php echo (int)count($questions); ?>;
+        let remainingTime = <?php echo (int)$remaining_seconds; ?>;
         let currentIdx = 0;
-        let violationCount = <?php echo $attempt['violations_count'] ?? 0; ?>;
+        let violationCount = <?php echo (int)($attempt['violations_count'] ?? 0); ?>;
         // 10. Hardcoded Violation Limit (Configurable)
-        const maxViolations = <?php echo isset($quiz['violation_limit']) ? $quiz['violation_limit'] : 2; ?>; 
+        const maxViolations = <?php echo (int)(isset($quiz['violation_limit']) ? $quiz['violation_limit'] : 2); ?>; 
         let isFullScreen = false;
         let timerInterval = null; // FIX: Global timer reference
         const csrfToken = "<?php echo $_SESSION['csrf_token']; ?>";
@@ -1080,7 +1080,7 @@ foreach ($raw_questions as $q) {
                 method: 'POST',
 		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 // Pass Token + Quiz ID (internal)
-                body: `action=log_violation&token=<?php echo $token; ?>&quiz_id=${quizId}&attempt_id=${attemptId}&csrf_token=${csrfToken}`
+                body: `action=log_violation&token=<?php echo urlencode($token); ?>&quiz_id=${quizId}&attempt_id=${attemptId}&csrf_token=${csrfToken}`
             })
             .then(r => r.json())
             .then(data => {

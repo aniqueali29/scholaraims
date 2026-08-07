@@ -238,9 +238,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                                         $chk = $conn->prepare("SELECT id FROM homework WHERE file_path = ?");
                                         $chk->bind_param("s", $db_path);
                                         $chk->execute();
-                                        if($chk->get_result()->num_rows == 0) {
-                                            @unlink($f); // Delete orphan
-                                        }
+                                         if($chk->get_result()->num_rows == 0) {
+                                             $hw_dir = realpath('uploads/homework');
+                                             $real_f = realpath($f);
+                                             if ($hw_dir && $real_f && strpos($real_f, $hw_dir) === 0 && file_exists($real_f)) {
+                                                 @unlink($real_f); // Delete orphan
+                                             }
+                                         }
                                         $chk->close();
                                     }
                                 }
@@ -394,7 +398,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                         
                         // Safe to delete old file now
                         if ($old_file_to_delete) {
-                            @unlink($old_file_to_delete);
+                            $hw_dir = realpath('uploads/homework');
+                            $real_old = realpath($old_file_to_delete);
+                            if ($hw_dir && $real_old && strpos($real_old, $hw_dir) === 0 && file_exists($real_old)) {
+                                @unlink($real_old);
+                            }
                         }
                     } else {
                         $message = "Error: " . $conn->error;
@@ -415,8 +423,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                 $qs->execute();
                 $res = $qs->get_result();
                 if ($r = $res->fetch_assoc()) {
-                    if ($r['file_path'] && file_exists('../' . $r['file_path'])) {
-                        unlink('../' . $r['file_path']);
+                    if ($r['file_path']) {
+                        $hw_dir = realpath('../uploads/homework');
+                        $targetFile = realpath($hw_dir . '/' . basename($r['file_path']));
+                        if ($hw_dir && $targetFile && strpos($targetFile, $hw_dir) === 0 && file_exists($targetFile)) {
+                            @unlink($targetFile);
+                        }
                     }
                 }
                 $qs->close();

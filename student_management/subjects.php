@@ -370,6 +370,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
     }
 
     if ($isAjax) {
+        header('Content-Type: application/json');
         echo json_encode([
             'status' => $messageType === 'success' ? 'success' : 'error',
             'message' => $message
@@ -573,7 +574,7 @@ sort($all_classes);
     <?php if ($message): ?>
         <script>
             (function() {
-                const msg = "<?php echo addslashes($message); ?>";
+                const msg = <?php echo json_encode($message); ?>;
                 const type = "<?php echo $messageType === 'success' ? 'success' : 'danger'; ?>";
                 if (typeof window.showToast === 'function') {
                     window.showToast(msg, type);

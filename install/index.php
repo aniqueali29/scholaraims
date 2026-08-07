@@ -5,7 +5,8 @@
  */
 
 error_reporting(E_ALL);
-ini_set('display_errors', 1);
+$is_dev = (getenv('APP_ENV') === 'development' || (isset($_SERVER['SERVER_NAME']) && ($_SERVER['SERVER_NAME'] === 'localhost' || strpos($_SERVER['SERVER_NAME'], '127.0.0.1') !== false)));
+ini_set('display_errors', $is_dev ? 1 : 0);
 
 $lock_file = __DIR__ . '/install.lock';
 require_once __DIR__ . '/../includes/license_helper.php';
@@ -68,8 +69,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
             throw new Exception("Database Connection Failed: " . $conn->connect_error);
         }
 
-        // 3. Create Database if exists
-        $conn->query("CREATE DATABASE IF NOT EXISTS `$db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
+        $escaped_db_name = str_replace('`', '``', $db_name);
+        $conn->query("CREATE DATABASE IF NOT EXISTS `$escaped_db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
         $conn->select_db($db_name);
 
         // 4. Import Schema

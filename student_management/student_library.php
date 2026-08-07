@@ -19,18 +19,24 @@ if (!$check['approved']) {
 }
 $inst_id = $check['institution']['id'];
 
-$isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'reserve_book') {
     $book_id = intval($_POST['book_id'] ?? 0);
     if ($book_id > 0) {
-        $chk = $conn->query("SELECT id FROM library_reservations WHERE student_id = $student_id AND book_id = $book_id AND status IN ('waiting', 'notified')");
-        if ($chk && $chk->num_rows > 0) {
+        $chk_stmt = $conn->prepare("SELECT id FROM library_reservations WHERE student_id = ? AND book_id = ? AND status IN ('waiting', 'notified')");
+        $chk_stmt->bind_param("ii", $student_id, $book_id);
+        $chk_stmt->execute();
+        $chk_res = $chk_stmt->get_result();
+        if ($chk_res && $chk_res->num_rows > 0) {
+            $chk_stmt->close();
+            header('Content-Type: application/json');
             echo json_encode(['success' => false, 'message' => 'You are already on the waitlist for this book.']);
             exit;
         }
+        $chk_stmt->close();
+
         $stmt = $conn->prepare("INSERT INTO library_reservations (institution_id, book_id, borrower_type, student_id) VALUES (?, ?, 'student', ?)");
         $stmt->bind_param("iii", $inst_id, $book_id, $student_id);
+        header('Content-Type: application/json');
         if ($stmt->execute()) {
             echo json_encode(['success' => true, 'message' => 'Successfully reserved! You will be emailed when it is available.']);
         } else {
@@ -191,7 +197,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                     <span class="text-muted small" style="font-size: 0.7rem;">Books issued historically</span>
                 </div>
                 <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; background: rgba(99, 102, 241, 0.08); color: #6366f1;">
-                    <i class="ti ti-book fs-4"></i>
+                    <i class="fa-solid fa-book fs-4"></i>
                 </div>
             </div>
         </div>
@@ -219,7 +225,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                     </span>
                 </div>
                 <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; background: <?php echo $total_fines > 0 ? 'rgba(239, 68, 68, 0.08)' : 'rgba(16, 185, 129, 0.08)'; ?>; color: <?php echo $total_fines > 0 ? '#ef4444' : '#10b981'; ?>;">
-                    <i class="ti ti-wallet fs-4"></i>
+                    <i class="fa-solid fa-wallet fs-4"></i>
                 </div>
             </div>
         </div>
@@ -228,10 +234,10 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
     <!-- Navigation Tabs -->
     <div class="d-flex gap-2 mb-4">
         <button class="btn library-nav-tab active" id="tabBooksBtn" onclick="switchLibraryTab('books')">
-            📖 Browse Books & Inventory
+            <i class="fa-solid fa-book-open me-2"></i> Browse Books & Inventory
         </button>
         <button class="btn library-nav-tab" id="tabHistoryBtn" onclick="switchLibraryTab('history')">
-            ⏳ My Borrow History (<?php echo $total_borrowed; ?>)
+            <i class="fa-solid fa-clock-rotate-left me-2"></i> My Borrow History (<?php echo $total_borrowed; ?>)
         </button>
     </div>
 
@@ -242,7 +248,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
             <form id="studentLibFilter" data-ajax-self="1" onsubmit="event.preventDefault(); applyStudentLibFilters();" class="row g-2 align-items-center">
                 <div class="col-md-6 position-relative">
                     <input type="text" id="studLibSearch" class="form-control-saas w-100" placeholder="Search book title, author, or ISBN..." value="<?php echo htmlspecialchars($search); ?>">
-                    <i class="ti ti-search position-absolute text-muted" style="right: 20px; top: 50%; transform: translateY(-50%);"></i>
+                    <i class="fa-solid fa-magnifying-glass position-absolute text-muted" style="right: 20px; top: 50%; transform: translateY(-50%);"></i>
                 </div>
                 <div class="col-md-3">
                     <select id="studLibCat" class="form-select-saas w-100">
@@ -284,7 +290,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                                     <td style="padding: 15px 10px;">
                                         <div class="d-flex align-items-center gap-3">
                                             <div class="rounded-3 d-flex align-items-center justify-content-center" style="width: 40px; height: 46px; background: rgba(99, 102, 241, 0.05); color: #6366f1; border: 1px solid rgba(99, 102, 241, 0.1);">
-                                                <i class="ti ti-book fs-5"></i>
+                                                <i class="fa-solid fa-book fs-5"></i>
                                             </div>
                                             <div>
                                                 <span class="fw-800 text-slate-800 d-block" style="font-size: 0.9rem;"><?php echo htmlspecialchars($book['title']); ?></span>
@@ -299,7 +305,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                                         <span class="badge bg-indigo-50 text-indigo-600 rounded-pill" style="font-size: 0.65rem; font-weight: 700;"><?php echo htmlspecialchars($book['category'] ?: 'General'); ?></span>
                                     </td>
                                     <td style="padding: 15px 10px;" class="fw-800 text-slate-600 small">
-                                        <i class="ti ti-layout-grid me-1 text-indigo-400"></i> <?php echo htmlspecialchars($book['location_rack'] ?: 'N/A'); ?>
+                                        <i class="fa-solid fa-border-all me-1 text-indigo-400"></i> <?php echo htmlspecialchars($book['location_rack'] ?: 'N/A'); ?>
                                     </td>
                                     <td style="padding: 15px 10px; text-align: center;">
                                         <?php if ($isAvailable): ?>
@@ -309,11 +315,11 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                                         <?php else: ?>
                                             <?php if (in_array($book['id'], $active_reservations)): ?>
                                                 <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1 rounded-pill" style="font-size: 0.7rem; font-weight: 800;">
-                                                    <i class="ti ti-clock me-1"></i> Waitlisted
+                                                    <i class="fa-solid fa-clock me-1"></i> Waitlisted
                                                 </span>
                                             <?php else: ?>
                                                 <button onclick="reserveBook(<?php echo $book['id']; ?>)" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1" style="font-size: 0.7rem; font-weight: 800; border-width: 2px; box-shadow: 0 4px 10px rgba(99, 102, 241, 0.1);">
-                                                    <i class="ti ti-bookmark me-1"></i> Reserve
+                                                    <i class="fa-solid fa-bookmark me-1"></i> Reserve
                                                 </button>
                                             <?php endif; ?>
                                         <?php endif; ?>
@@ -323,7 +329,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                         <?php else: ?>
                             <tr>
                                 <td colspan="5" class="text-center p-5 text-muted">
-                                    <i class="ti ti-book mb-2" style="font-size: 3rem; display: block; opacity: 0.3;"></i>
+                                    <i class="fa-solid fa-book mb-2" style="font-size: 3rem; display: block; opacity: 0.3;"></i>
                                     No books available in catalog matching current filters.
                                 </td>
                             </tr>
@@ -395,7 +401,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                         <?php else: ?>
                             <tr>
                                 <td colspan="6" class="text-center p-5 text-muted">
-                                    <i class="ti ti-timer mb-2" style="font-size: 3rem; display: block; opacity: 0.3;"></i>
+                                    <i class="fa-solid fa-clock-rotate-left mb-2" style="font-size: 3rem; display: block; opacity: 0.3;"></i>
                                     You have not checked out any books yet.
                                 </td>
                             </tr>

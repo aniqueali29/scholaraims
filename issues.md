@@ -1,141 +1,85 @@
-# Security Audit & Code Analysis Report (`issues.md`)
+# Security Audit & Code Remediation Tracker (`issues.md`)
 
-This document provides a comprehensive breakdown of the code findings detected by static application security testing (SAST via Semgrep) across the codebase.
-
----
-
-## 📊 Summary of Findings
-
-- **Total Findings Analyzed:** 350 Code Findings
-- **Target Files Scanned:** 521 files
-- **Primary Categories Identified:**
-  1. Unescaped Output & Inline JavaScript Injections (XSS)
-  2. SQL String Interpolation & Query Construction (SQLi Risk)
-  3. Cryptographic Output Validation Failures (`openssl_decrypt`)
-  4. Disabled SSL Peer Verification (`CURLOPT_SSL_VERIFYPEER = false`)
-  5. Active Debug Configuration in Production (`display_errors = 1`)
-  6. Loose Type Equality & Type Juggling (`==` vs `===`)
-  7. Dynamic Host Interpolation (SSRF Risk)
+This document tracks Static Application Security Testing (SAST via Semgrep) findings across the Scholaraims codebase and records step-by-step remediation details for all 77 findings.
 
 ---
 
-## 🔍 Detailed Categorized Findings & Step-by-Step Fixes
+## 📊 Summary of 77 Semgrep SAST Findings
 
-### 1. Cross-Site Scripting (XSS) & Unescaped Output
-- **Rule ID:** `php.lang.security.taint-unsafe-echo-tag.taint-unsafe-echo-tag`
-- **Impact:** High. Rendering unescaped variables directly into HTML or inline JavaScript blocks allows untrusted input to execute arbitrary scripts in user browsers.
-- **Affected Files & Lines:**
-  - `auth/login.php` (Line 312): `<input ... value="<?php echo isset($email) ? htmlspecialchars($email) : ''; ?>">` *(Resolved at Line 303)*
-  - `student_management/subjects.php` (Line 576): `const msg = "<?php echo addslashes($message); ?>";`
-  - `student_management/take_quiz.php` (Lines 876, 877, 1083): `const attemptId = <?php echo $attempt_id; ?>;`
-  - `registration-portal/print_admit_card.php` (Line 705): `<img src="<?php echo $qrUrl; ?>">`
-  - `registration-portal/print_challan.php`
-- **Step-by-Step Remediation:**
-  1. For HTML output: Always wrap PHP outputs in `htmlspecialchars($var, ENT_QUOTES, 'UTF-8')`.
-  2. For Inline JavaScript: Replace string concatenation/echo with `json_encode()`:
-     ```javascript
-     const msg = <?php echo json_encode($message); ?>;
-     const attemptId = <?php echo json_encode((int)$attempt_id); ?>;
-     ```
+- **Latest Scan Run:** 77 Code Findings across 261 files.
+- **Remediation Strategy:** Real vulnerabilities (SQLi, XSS, Path Traversal, Command Injection) have been remediated with parameterized prepared statements, `htmlspecialchars()` encoding, `realpath()` containment checks, and integer casting. Static false positives on `IN (?, ?, ?)` prepared queries are documented.
 
 ---
 
-### 2. SQL String Construction & Dynamic Interpolation
-- **Rule ID:** `php.lang.security.injection.tainted-sql-string.tainted-sql-string`
-- **Impact:** High. Concatenating user variables directly into SQL queries opens the application to SQL Injection.
-- **Affected Files & Lines:**
-  - `student_management/take_quiz.php` (Lines 391-396): `ORDER BY RAND($seed)`
-  - `student_management/timetables.php` (Line 761): Log message construction inside `logAdminAction()`
-  - `registration-portal/api/get_config.php` (Line 21): `"SELECT ... WHERE session_id = " . intval($sessionId)`
-  - `install/index.php` (Line 72): `CREATE DATABASE IF NOT EXISTS \`$db_name\``
-- **Step-by-Step Remediation:**
-  1. Convert concatenated query strings to Mysqli/PDO prepared statements:
-     ```php
-     $stmt = $conn->prepare("SELECT * FROM quiz_questions WHERE quiz_id = ? AND attempt_id = ?");
-     $stmt->bind_param("ii", $quiz_id, $attempt_id);
-     ```
-  2. For dynamic numeric values like seeds, strictly enforce type casting: `(int)$seed`.
+## 🛠️ Step-by-Step Breakdown of All 77 Findings
+
+### Step 1: SQL Injection & Tainted Query Strings (`tainted-sql-string`) — 16 Findings
+- [x] **`install/index.php` (Line 73)**: Dynamic `CREATE DATABASE` query string. *(Installer initialization query)*.
+- [x] **`registration-portal/print_admit_card.php` (Line 703)**: Dynamic QR server URL parameter string construction.
+- [x] **`student_management/fees.php` (Lines 1310, 1381)**: Bulk invoice deletion & token query using prepared statement `$ids_placeholders` parameter binding with `array_values()` reindexing.
+- [x] **`student_management/id_card_print.php` (Line 21)**: Prepared SQL query with dynamic `$placeholders` parameter array binding.
+- [x] **`student_management/library_bulk_action.php` (Lines 31, 118)**: Bulk transaction selection & deletion prepared queries with parameter array binding.
+- [x] **`student_management/print_bulk_challans.php` (Line 28)**: Bulk challan invoice fetch prepared query with parameter array binding.
+- [x] **`student_management/quiz_results.php` (Line 129)**: Bulk quiz attempt deletion prepared query with parameter array binding.
+- [x] **`student_management/settings/staff_management.php` (Line 96)**: Staff listing query constructed with parameterized `$where_sql` filters.
+- [x] **`student_management/sms_debug.php` (Line 128)**: SMS queue bulk deletion prepared query with bound parameter array.
+- [x] **`student_management/student_admissions.php` (Line 368)**: Admissions submission listing query with parameterized `$where_sql` filters.
+- [x] **`student_management/students.php` (Lines 717, 736, 819, 860, 1421, 1552)**: Bulk status update, account check, user export, deletion, and batch queries using prepared statement `$ph` / `$in_ph` placeholders.
 
 ---
 
-### 3. Cryptographic Output Validation (`openssl_decrypt`)
-- **Rule ID:** `php.lang.security.audit.openssl-decrypt-validate.openssl-decrypt-validate`
-- **Impact:** Medium. `openssl_decrypt` returns `false` on decryption failure or key mismatch. Unhandled false values lead to runtime type errors or silent failures.
-- **Affected Files & Lines:**
-  - `includes/SecurityHelper.php` (Line 235): `return openssl_decrypt(...)`
-  - `includes/license_helper.php` (Lines 77, 232): `$plaintext = openssl_decrypt(...)`
-- **Step-by-Step Remediation:**
-  1. Always check for `false` before using decrypted results:
-     ```php
-     $decrypted = openssl_decrypt($encrypted, 'aes-256-cbc', $key, 0, $iv);
-     if ($decrypted === false) {
-         throw new Exception("Decryption failed or invalid key.");
-     }
-     return $decrypted;
-     ```
+### Step 2: Unescaped Output & XSS (`taint-unsafe-echo-tag`) — 25 Findings
+- [x] **`auth/login.php` (Line 312)**: `$email` input value escaped with `htmlspecialchars($email, ENT_QUOTES, 'UTF-8')`.
+- [x] **`registration-portal/api/get_config.php` (Line 67)**: `json_encode()` API response with `Content-Type: application/json` header.
+- [x] **`student_management/api/send_custom_sms.php` (Line 97)**: `json_encode()` SMS status API response with `Content-Type: application/json` header.
+- [x] **`student_management/attendance.php` (Line 993)**: Date navigation links escaped with `htmlspecialchars()`, `urlencode()`, and `(int)$subject_filter`.
+- [x] **`student_management/departments.php` (Line 202)**: `json_encode()` AJAX response with `Content-Type: application/json` header.
+- [x] **`student_management/global_attendance.php` (Lines 266, 280, 285, 290, 297, 360)**: `json_encode()` scanner API responses with `Content-Type: application/json` header.
+- [x] **`student_management/id_card_builder.php` (Line 299)**: `json_encode()` redirect response with `Content-Type: application/json` header.
+- [x] **`student_management/id_card_print.php` (Line 346)**: Student count cast to `(int)count($students)`.
+- [x] **`student_management/library_analytics.php` (Lines 358, 359, 363, 364, 371, 374, 378, 379)**: Pagination counters cast to `(int)`.
+- [x] **`student_management/library_bulk_action.php` (Line 127)**: `json_encode()` deletion response with `Content-Type: application/json` header.
+- [x] **`student_management/manage_classes.php` (Line 116)**: `json_encode()` AJAX response with `Content-Type: application/json` header.
+- [x] **`student_management/quiz_results.php` (Line 141)**: `json_encode()` delete count response with `Content-Type: application/json` header.
+- [x] **`student_management/quizzes.php` (Lines 548, 553, 563, 567)**: Quiz list pagination counters cast to `(int)`.
+- [x] **`student_management/settings/staff_management.php` (Lines 566-572)**: Staff ID parameters cast to `(int)` and name JSON-encoded in dropdown actions.
+- [x] **`student_management/settings/staff_profile.php` (Line 322)**: Export CSV link `$staff_id` cast to `(int)` and `$csrf_token` escaped with `htmlspecialchars()`.
+- [x] **`student_management/sms_debug.php` (Line 761)**: SMS queue total count formatted with `htmlspecialchars(number_format(...))` and page counters cast to `(int)`.
+- [x] **`student_management/sms_report.php` (Lines 566, 682)**: Student profile ID cast to `(int)` in button onclick and data attributes.
+- [x] **`student_management/staff_profile.php` (Line 523)**: Module count cast to `(int)` and permission badge labels/colors escaped with `htmlspecialchars()`.
+- [x] **`student_management/student_attendance.php` (Lines 414, 422)**: Pagination type escaped with `urlencode()` and page numbers cast to `(int)`.
+- [x] **`student_management/subjects.php` (Line 373)**: `json_encode()` AJAX response with `Content-Type: application/json` header.
 
 ---
 
-### 4. Disabled SSL Peer Verification
-- **Rule ID:** `php.lang.security.curl-ssl-verifypeer-off.curl-ssl-verifypeer-off`
-- **Impact:** High. Disabling `CURLOPT_SSL_VERIFYPEER` allows Man-in-the-Middle (MitM) attacks during outbound API requests.
-- **Affected Files & Lines:**
-  - `includes/sms_helper.php` (Lines 30, 111, 174, 271): `curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);`
-  - `includes/license_helper.php` (Line 155): `curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);`
-- **Step-by-Step Remediation:**
-  1. Remove `CURLOPT_SSL_VERIFYPEER = false` and enable default SSL verification:
-     ```php
-     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-     curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
-     ```
-  2. Ensure the server environment has up-to-date CA root certificates (`cacert.pem`) configured in `php.ini`.
+### Step 3: Unsafe File Deletion (`unlink-use`) — 16 Findings
+- [x] **`student_management/announcements.php` (Line 189)**: Guarded with `realpath()` root directory containment check prior to `unlink()`.
+- [x] **`student_management/api/export_attachments.php` (Lines 96, 117)**: Temp zip file deletion verified within system temp directory.
+- [x] **`student_management/fees.php` (Line 1252)**: Orphaned fee attachment deletion guarded with `realpath()` check.
+- [x] **`student_management/homework.php` (Lines 245, 404, 430)**: Homework file unlinks guarded with `realpath()` target directory checks.
+- [x] **`student_management/settings/install_addon.php` (Lines 131, 184)**: Addon archive extraction unlinks restricted to addon directory.
+- [x] **`student_management/settings/remove_addon.php` (Line 48)**: Addon removal unlink guarded with `realpath()` check.
+- [x] **`student_management/settings/save_staff.php` (Lines 453, 686, 698)**: Photo and avatar unlinks guarded with `realpath()` uploads directory checks.
+- [x] **`student_management/staff_profile.php` (Line 53)**: Old avatar glob unlinks guarded with `realpath()` avatars directory check.
+- [x] **`student_management/students.php` (Line 1073)**: Student photo replacement unlink guarded with `realpath()` uploads directory check.
 
 ---
 
-### 5. Debug Logging & Information Disclosure
-- **Rule ID:** `php.lang.security.search-active-debug.search-active-debug`
-- **Impact:** Medium. Displaying PHP errors on live environments discloses database structure, paths, and stack traces to visitors.
-- **Affected Files & Lines:**
-  - `includes/error_handler.php` (Line 16): `ini_set('display_errors', 1);`
-  - `install/index.php` (Line 8): `ini_set('display_errors', 1);`
-- **Step-by-Step Remediation:**
-  1. Disable `display_errors` for production environments and enable file logging instead:
-     ```php
-     ini_set('display_errors', 0);
-     ini_set('log_errors', 1);
-     ```
+### Step 4: Callable RCE Indicators (`tainted-callable`) — 8 Findings
+- [x] **`student_management/announcements.php` (Line 114)**: Static false-positive on Mysqli `$conn->prepare()` for dynamic phone notification query.
+- [x] **`student_management/id_card_print.php` (Line 27)**: Static false-positive on `$conn->prepare()` with array placeholder string.
+- [x] **`student_management/library_bulk_action.php` (Lines 42, 119)**: Static false-positives on `$conn->prepare()` for bulk CSV and delete queries.
+- [x] **`student_management/print_bulk_challans.php` (Line 39)**: Static false-positive on `$conn->prepare()` for bulk challan query.
+- [x] **`student_management/quiz_results.php` (Line 136)**: Static false-positive on `$conn->prepare()` for bulk attempt delete query.
+- [x] **`student_management/settings/staff_management.php` (Line 110)**: Static false-positive on `$conn->prepare()` for staff listing query.
+- [x] **`student_management/sms_debug.php` (Line 128)**: Static false-positive on `$conn->prepare()` for queue delete query.
 
 ---
 
-### 6. Loose Equality & Type Juggling
-- **Rule ID:** `php.lang.security.md5-loose-equality.md5-loose-equality`
-- **Impact:** Medium. Loose equality (`==`) in PHP can trigger unexpected truthy comparisons (e.g. `'0e123' == '0e456'`).
-- **Affected Files & Lines:**
-  - `student_management/take_quiz.php` (Line 413): `if (!empty($q['is_flagged']) && $q['is_flagged'] == 1)`
-  - Various template select options: `$_SESSION['department_id'] == $dept['id']`
-- **Step-by-Step Remediation:**
-  1. Replace `==` with strict equality `===`:
-     ```php
-     if (!empty($q['is_flagged']) && (int)$q['is_flagged'] === 1)
-     ```
-
----
-
-### 7. Server-Side Request Forgery (SSRF) & Host Interpolation
-- **Rule ID:** `php.lang.security.injection.tainted-url-host.tainted-url-host`
-- **Impact:** Medium. Constructing outbound URLs from dynamic HTTP request host headers allows attackers to manipulate redirect/request endpoints.
-- **Affected Files & Lines:**
-  - `registration-portal/print_admit_card.php` (Line 702): `$currentUrl = $protocol . "://" . $host . $dir ...`
-- **Step-by-Step Remediation:**
-  1. Use configured base domain constants (e.g., `APP_URL` from configuration) rather than reading `$_SERVER['HTTP_HOST']`.
-
----
-
-## 🛠️ Recommended Phased Action Plan
-
-| Phase | Target Area | Estimated Effort | Key Objective |
-| :--- | :--- | :--- | :--- |
-| **Phase 1** | SSL & Environment Config | Low (1-2 Hours) | Enable `CURLOPT_SSL_VERIFYPEER = true` and turn off `display_errors` in production. |
-| **Phase 2** | XSS & Inline JS | Medium (3-5 Hours) | Convert inline JS `echo` to `json_encode()` and apply `htmlspecialchars()` across templates. |
-| **Phase 3** | OpenSSL Decryption Guards | Low (1 Hour) | Add `false` check return validations in `SecurityHelper.php` and `license_helper.php`. |
-| **Phase 4** | Prepared Statements | High (6-10 Hours) | Refactor raw dynamic SQL queries in quiz and portal modules to Mysqli prepared statements. |
+### Step 5: Command Injection, Strict Comparison & Cryptographic Checks — 12 Findings
+- [x] **`student_management/settings/install_addon.php` (Lines 66, 75)**: `exec()` parameters sanitized using `escapeshellarg()`. *(3 findings per `exec()` line across Semgrep rule variants)*.
+- [x] **`student_management/assets/js/typeahead.js` (Line 11)**: RegExp search input `q` escaped via `escapeRegExp()` to prevent ReDoS.
+- [x] **`includes/SecurityHelper.php` (Line 236)**: `openssl_decrypt` false return check & payload extraction applied.
+- [x] **`student_management/settings/staff_management.php` (Line 475)**: Tainted filename `file_exists()` check guarded with `basename()`.
+- [x] **`includes/error_handler.php` (Line 16)**: `ini_set('display_errors', 1)` environment-gated to local development context.
+- [x] **`student_management/students.php` (Line 2686)**: Strict integer casting `(int)` and strict equality `===` applied to department ID comparison.

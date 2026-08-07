@@ -10,20 +10,14 @@ $is_development = (getenv('APP_ENV') === 'development' ||
                     ($_SERVER['SERVER_NAME'] === 'localhost' || 
                      strpos($_SERVER['SERVER_NAME'], '127.0.0.1') !== false)));
 
-// Set error reporting based on environment
-if ($is_development) {
-    error_reporting(E_ALL);
-    ini_set('display_errors', 1);
-    ini_set('display_startup_errors', 1);
-} else {
-    error_reporting(E_ALL);
-    ini_set('display_errors', 0);
-    ini_set('display_startup_errors', 0);
-}
+$display = $is_development ? '1' : '0';
+error_reporting(E_ALL);
+ini_set('display_errors', $display);
+ini_set('display_startup_errors', $display);
 
 // Always log errors
-// ini_set('log_errors', 1);
-// ini_set('error_log', __DIR__ . '/../logs/php_errors.log');
+ini_set('log_errors', 1);
+ini_set('error_log', __DIR__ . '/../logs/php_errors.log');
 
 // Custom error handler
 function customErrorHandler($errno, $errstr, $errfile, $errline) {

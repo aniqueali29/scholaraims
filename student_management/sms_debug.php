@@ -122,10 +122,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
       
       $placeholders = implode(',', array_fill(0, count($ids), '?'));
       $types = str_repeat('i', count($ids)) . 'i';
-      $params = array_map('intval', $ids);
+      $params = array_values(array_map('intval', (array)$ids));
       $params[] = $institution_id;
       
-    $stmt = $conn->prepare("DELETE FROM sms_queue WHERE id IN ($placeholders) AND institution_id=?");
+      $stmt = $conn->prepare("DELETE FROM sms_queue WHERE id IN ($placeholders) AND institution_id=?");
       $stmt->bind_param($types, ...$params);
       $stmt->execute();
       $stmt->close();
@@ -724,7 +724,7 @@ $stmt->close();
   <div class="page-header">
     <div>
       <div class="page-title">
-        📡 SMS Monitoring Console
+        <i class="fas fa-satellite-dish me-2" style="color: var(--blue);"></i> SMS Monitoring Console
       </div>
       <div class="page-sub"><?= date('d M Y, h:i A') ?> <span style="opacity:0.8;">(Server Time)</span></div>
     </div>
@@ -758,7 +758,7 @@ $stmt->close();
   <!-- Queue Table -->
   <div class="panel">
     <div class="panel-header">
-      <div class="panel-title">📬 SMS Queue (<?= htmlspecialchars(number_format($total_count)) ?> total — Page <?= (int)$page ?>/<?= (int)$total_pages ?>)</div>
+      <div class="panel-title"><i class="fas fa-inbox me-2" style="color: var(--blue);"></i> SMS Queue (<?= htmlspecialchars(number_format($total_count)) ?> total — Page <?= (int)$page ?>/<?= (int)$total_pages ?>)</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <a href="javascript:void(0)" id="btnDeleteSelected" onclick="deleteSelectedSMS()"
           class="btn btn-danger btn-icon" style="display:none;background:#be123c;"><i class="fas fa-check-double"></i>
@@ -809,7 +809,7 @@ $stmt->close();
 
     <?php if (empty($queue)): ?>
       <div class="empty-state">
-        <div class="icon">📭</div>
+        <div class="icon" style="font-size: 2.8rem; color: #94a3b8; margin-bottom: 12px;"><i class="fas fa-inbox"></i></div>
         <p>No messages in queue. Scan a student to generate one.</p>
       </div>
     <?php else: ?>
@@ -921,7 +921,7 @@ $stmt->close();
   <?php if (isset($_POST['run_live_test'])): ?>
     <div class="panel" id="test-results">
       <div class="panel-header">
-        <div class="panel-title">🧪 Live API Test Result <?= !empty($test_phone) ? '<span style="color:var(--blue);">(Custom Number: ' . htmlspecialchars($test_phone) . ')</span>' : '' ?></div>
+        <div class="panel-title"><i class="fas fa-flask me-2" style="color: var(--blue);"></i> Live API Test Result <?= !empty($test_phone) ? '<span style="color:var(--blue);">(Custom Number: ' . htmlspecialchars($test_phone) . ')</span>' : '' ?></div>
       </div>
       <div class="panel-body">
         <?php if ($test_error): ?>
@@ -930,7 +930,7 @@ $stmt->close();
           </div>
         <?php elseif (!$test_msg): ?>
           <div class="empty-state">
-            <div class="icon">❌</div>
+            <div class="icon" style="font-size: 2.8rem; color: #ef4444; margin-bottom: 12px;"><i class="fas fa-exclamation-circle"></i></div>
             <p>No messages found in queue to test with.</p>
           </div>
         <?php else: ?>

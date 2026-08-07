@@ -679,7 +679,7 @@ $stmt->close();
 <div id="messenger-context" 
      data-name="<?php echo htmlspecialchars($person_name); ?>" 
      data-phone="<?php echo htmlspecialchars($phone); ?>" 
-     data-student-id="<?php echo $student_id ?: ''; ?>" 
+     data-student-id="<?php echo isset($student_id) && (int)$student_id > 0 ? (int)$student_id : ''; ?>" 
      style="display: none;"></div>
 
 <script>

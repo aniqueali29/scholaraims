@@ -72,34 +72,43 @@ $tx_per_page    = in_array((int)($_GET['per_page'] ?? 50), $allowed_limits) ? (i
 $tx_page        = max(1, (int)($_GET['tx_page'] ?? 1));
 $tx_offset      = ($tx_page - 1) * $tx_per_page;
 
-$q_count = $conn->query("SELECT COUNT(*) as total FROM library_transactions WHERE institution_id = $inst_id");
+$stmt_c = $conn->prepare("SELECT COUNT(*) as total FROM library_transactions WHERE institution_id = ?");
+$stmt_c->bind_param("i", $inst_id);
+$stmt_c->execute();
+$q_count = $stmt_c->get_result();
 $tx_total = ($q_count && $r = $q_count->fetch_assoc()) ? (int)$r['total'] : 0;
 $tx_total_pages = max(1, (int)ceil($tx_total / $tx_per_page));
 
 $recent_tx = [];
-$q = $conn->query("
+$stmt_t = $conn->prepare("
     SELECT t.id, b.title, t.issue_date, t.return_date, t.due_date, t.status, t.borrower_type,
            COALESCE(s.name, u.name) as borrower_name
     FROM library_transactions t
     JOIN library_books b ON t.book_id = b.id
     LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student'
     LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff'
-    WHERE t.institution_id = $inst_id
+    WHERE t.institution_id = ?
     ORDER BY t.id DESC
-    LIMIT $tx_per_page OFFSET $tx_offset
+    LIMIT ? OFFSET ?
 ");
+$stmt_t->bind_param("iii", $inst_id, $tx_per_page, $tx_offset);
+$stmt_t->execute();
+$q = $stmt_t->get_result();
 if ($q) while ($row = $q->fetch_assoc()) $recent_tx[] = $row;
 
 // 5. Inventory Status per book
 $inventory = [];
-$q = $conn->query("
+$stmt_inv = $conn->prepare("
     SELECT b.title, b.total_qty,
            (SELECT COUNT(*) FROM library_transactions t WHERE t.book_id = b.id AND t.status = 'issued') as checked_out
     FROM library_books b
-    WHERE b.institution_id = $inst_id
+    WHERE b.institution_id = ?
     ORDER BY b.title ASC
     LIMIT 10
 ");
+$stmt_inv->bind_param("i", $inst_id);
+$stmt_inv->execute();
+$q = $stmt_inv->get_result();
 if ($q) while ($row = $q->fetch_assoc()) $inventory[] = $row;
 
 // 6. Overdue count for KPI
@@ -346,28 +355,28 @@ $overdue_count = count($overdue_books);
                 <?php if ($tx_total_pages > 1): ?>
                 <div class="px-4 py-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2" style="background: #f8fafc; border-radius: 0 0 20px 20px;">
                     <span class="text-slate-500 fw-600" style="font-size: 0.78rem;">
-                        Page <?php echo $tx_page; ?> of <?php echo $tx_total_pages; ?> &mdash; 
-                        showing <?php echo number_format($tx_offset + 1); ?>–<?php echo number_format(min($tx_offset + $tx_per_page, $tx_total)); ?> of <?php echo number_format($tx_total); ?>
+                        Page <?php echo (int)$tx_page; ?> of <?php echo (int)$tx_total_pages; ?> &mdash; 
+                        showing <?php echo number_format((int)($tx_offset + 1)); ?>–<?php echo number_format((int)min($tx_offset + $tx_per_page, $tx_total)); ?> of <?php echo number_format((int)$tx_total); ?>
                     </span>
                     <div class="d-flex gap-1">
                         <?php if ($tx_page > 1): ?>
-                            <a href="?module=library_analytics&tx_page=1&per_page=<?php echo $tx_per_page; ?>" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevrons-left"></i></a>
-                            <a href="?module=library_analytics&tx_page=<?php echo $tx_page - 1; ?>&per_page=<?php echo $tx_per_page; ?>" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevron-left"></i></a>
+                            <a href="?module=library_analytics&tx_page=1&per_page=<?php echo (int)$tx_per_page; ?>" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevrons-left"></i></a>
+                            <a href="?module=library_analytics&tx_page=<?php echo (int)($tx_page - 1); ?>&per_page=<?php echo (int)$tx_per_page; ?>" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevron-left"></i></a>
                         <?php endif; ?>
                         <?php 
                             $start_p = max(1, $tx_page - 2);
                             $end_p   = min($tx_total_pages, $tx_page + 2);
                             for ($p = $start_p; $p <= $end_p; $p++): 
                         ?>
-                            <a href="?module=library_analytics&tx_page=<?php echo $p; ?>&per_page=<?php echo $tx_per_page; ?>" 
+                            <a href="?module=library_analytics&tx_page=<?php echo (int)$p; ?>&per_page=<?php echo (int)$tx_per_page; ?>" 
                                class="btn btn-sm rounded-2 fw-700 <?php echo $p === $tx_page ? 'btn-primary' : 'btn-light'; ?>" 
                                style="font-size: 0.75rem; <?php echo $p === $tx_page ? 'background:#4f46e5; border-color:#4f46e5;' : ''; ?>">
-                                <?php echo $p; ?>
+                                <?php echo (int)$p; ?>
                             </a>
                         <?php endfor; ?>
                         <?php if ($tx_page < $tx_total_pages): ?>
-                            <a href="?module=library_analytics&tx_page=<?php echo $tx_page + 1; ?>&per_page=<?php echo $tx_per_page; ?>" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevron-right"></i></a>
-                            <a href="?module=library_analytics&tx_page=<?php echo $tx_total_pages; ?>&per_page=<?php echo $tx_per_page; ?>" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevrons-right"></i></a>
+                            <a href="?module=library_analytics&tx_page=<?php echo (int)($tx_page + 1); ?>&per_page=<?php echo (int)$tx_per_page; ?>" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevron-right"></i></a>
+                            <a href="?module=library_analytics&tx_page=<?php echo (int)$tx_total_pages; ?>&per_page=<?php echo (int)$tx_per_page; ?>" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevrons-right"></i></a>
                         <?php endif; ?>
                     </div>
                 </div>

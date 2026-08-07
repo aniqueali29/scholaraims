@@ -295,6 +295,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         if (!empty($fee_filter)) {
             $redirect_url .= "&fee_filter=" . urlencode($fee_filter);
         }
+        header('Content-Type: application/json');
         echo json_encode(['success' => true, 'redirect' => $redirect_url]);
         exit;
     }

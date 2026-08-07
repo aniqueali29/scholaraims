@@ -1,7 +1,10 @@
 # Exclude vendor libraries, build assets, and SQL database dumps
 **/vendors/**
 **/assets/vendors/**
+**/flexy/libs/**
+**/libs/**
 **/node_modules/**
 *.sql
 *.bundle.js
 *.bundle.css
+*.min.js

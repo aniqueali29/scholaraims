@@ -199,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         } else { $resp = ['status' => 'error', 'message' => 'Unknown action.']; }
     }
-    if ($isAjax) { echo json_encode($resp); exit; }
+    if ($isAjax) { header('Content-Type: application/json'); echo json_encode($resp); exit; }
     $message = $resp['message']; $messageType = $resp['status'];
 }
 
