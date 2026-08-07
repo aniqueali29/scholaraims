@@ -1,10 +1,2 @@
-# Force GitHub Linguist to detect all PHP and extension files as PHP
+# Force GitHub Linguist to detect all .php files as PHP (prevents "Hack" misidentification)
 *.php linguist-language=PHP
-*.hh linguist-language=PHP
-*.hhi linguist-language=PHP
-
-# Ignore third-party vendor assets and SQL dumps from language breakdown statistics
-student_management/assets/** linguist-vendored
-student_management/flexy/** linguist-vendored
-install/** linguist-vendored
-connection/*.sql linguist-documentation
