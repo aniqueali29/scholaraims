@@ -1,115 +1,133 @@
-# 🎓 ScholarAIMS - School & Student Management System
+# 🎓 ScholarAIMS - Complete School & Student Management System
 
 [![PHP Version](https://img.shields.io/badge/PHP-8.1%2B-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://php.net)
 [![Database](https://img.shields.io/badge/MySQL-MariaDB-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://mysql.com)
 [![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](LICENSE)
 
-**ScholarAIMS** is an all-in-one, multi-tenant Academic Information & School Management System engineered to streamline educational institution administration. It provides intuitive management for students, staff, academics, attendance, fees, library, and communications.
+**ScholarAIMS** is an enterprise-grade, multi-tenant Academic Information & School Management System built with PHP & MySQL. Designed for modern educational institutions, it offers complete administrative control—from attendance scanning and online learning to library management, fee accounting, and real-time security auditing.
 
 ---
 
-## ✨ Key Features
+## 📸 System Overview & Dashboard
 
-### 👨‍🎓 Student Management & Portal
-- **Online Student Registration Portal**: Public admissions & registration interface with automated status checking.
-- **Student Profiles & Records**: Centralized database for personal details, department, class, and academic history.
-- **Admit Cards & ID Cards Builder**: Custom admit card and student ID card design and batch printing.
-- **QR Code Attendance**: Mark attendance manually or via automated QR code scanning.
+![Dashboard Overview](student_management/assets/images/dashboard_preview.png) *(or live portal view)*
 
-### 📚 Academics & E-Learning
-- **Quizzes & Examinations**: Online quiz creation, student submission review, and score analytics.
-- **Homework & Assignments**: Assign, track, and grade homework online.
-- **Online Classes & Schedules**: Manage timetable schedules and live virtual class links.
-
-### 💳 Fee Management & Financials
-- **Fee Structures**: Flexible fee setup per class, department, or session.
-- **Challan Generator & Bulk Printing**: Generate and print individual or batch fee challans.
-- **Financial Reporting**: Collection reports, outstanding fee tracking, and export utilities.
-
-### 📖 Library Management System
-- **Book Cataloging**: Manage book inventory, categories, and availability.
-- **Circulation Management**: Track book issues, returns, due dates, and fines.
-- **Automated Reminders**: Automated email & SMS reminders for overdue books.
-- **Analytics**: Comprehensive borrowing trends and reporting.
-
-### 💼 Staff & Payroll Management
-- **Staff Profiles & Roles**: Manage teachers, administrative staff, and custom permissions.
-- **Role-Based Access Control (RBAC)**: Fine-grained permissions per module.
-- **Payroll & Salary Slips**: Generate salary slips, manage payouts, and export payroll reports.
-
-### 💬 Communication & Notifications
-- **SMS Gateway Integration**: Send custom broadcast SMS, automated attendance alerts, and transaction receipts.
-- **SMTP Email Client**: Integrated email engine for password resets, admit cards, and notices.
+- **Session-Aware Management**: Easily switch between academic sessions (e.g., `2025–2026`).
+- **Live Executive Dashboard**: Real-time stats on total students, global daily attendance, active assessments, monthly fee collections, pending dues, and SMS gateway health.
 
 ---
 
-## 🛠️ Tech Stack
+## ⚡ Comprehensive Feature Breakdown
 
-- **Backend**: PHP 8.x
-- **Database**: MySQL / MariaDB
-- **Frontend**: HTML5, CSS3, SCSS, JavaScript (jQuery, Bootstrap, Flexy UI)
-- **Security**: Password hashing (BCrypt), OTP verification, CAPTCHA generation, CSRF protection, and activity logging.
-- **Server Environment**: Apache / Nginx (XAMPP / WAMP / Lamp compatible)
+### 📊 1. Core Management & Attendance Engine
+- **Academic Session Control**: Scope data, reports, and attendance by academic session.
+- **Student Information System (SIS)**: Detailed profiles, admission tracking, document attachments, and student lifecycle management.
+- **Subject-Wise Attendance**: Track attendance per class subject with historical logs.
+- **Card Scanning Attendance**: Real-time attendance logging via **QR Code, RFID, or Barcode card scanners**.
+- **Daily Scan Records**: Live stream of student arrivals/check-ins.
+- **Frequent Absentee Tracking**: Automatic 30-day absentee tracking and alerts.
+
+### 🎓 2. Academics & E-Learning
+- **Homework Manager**: Create, distribute, and grade student homework assignments online.
+- **Online Classes**: Schedule and host live virtual classrooms with direct meeting links.
+- **Quizzes & Online Assessments**: Build digital quizzes, conduct online exams, and evaluate student performance instantly.
+
+### 🪪 3. ID Cards & QR Code Printing
+- **Student ID Card Builder**: Design, customize, and print digital student ID cards.
+- **Bulk QR Generator**: Batch generate QR codes for student ID cards, admit cards, and instant scanning.
+
+### 📚 4. Library Manager
+- **Library Analytics**: Visual metrics on book circulation, popular genres, and overdue trends.
+- **Book Inventory**: Catalog books with ISBN, author, category, and available copies.
+- **Book Transactions**: Record book checkouts, returns, due dates, and fine calculations.
+- **Dedicated Library Portal**: Student & staff self-service portal to search and reserve books.
+
+### 💰 5. Finance & Accounts
+- **Fee & Expense Management**: Define custom fee structures, track operational expenses, and record payments.
+- **Invoices & Challan Printing**: Generate individual or bulk printable fee challans/invoices.
+- **Fee Reports**: In-depth reporting on monthly collections, pending dues, and financial health.
+
+### 🏫 6. Institutional Setup
+- **Departments**: Configure academic departments and faculties.
+- **Class & Section Management**: Manage grade levels, sections, and student capacity.
+- **Subjects**: Assign core and elective subjects to classes.
+- **Master Timetable**: Interactive schedule builder for teachers, classes, and time slots.
+
+### 📢 7. Communication Hub
+- **Announcements**: Broadcast campus-wide notices and announcements to students, parents, and staff.
+- **SMS Logs & Reports**: Comprehensive logs of outgoing SMS messages, delivery statuses, and provider responses.
+
+### ⚙️ 8. System Settings, Security & Intelligence
+- **Institution Profile**: Customize school logo, address, headers, and contact information.
+- **Staff Management**: Personnel records, teacher assignments, and staff profiles.
+- **Role Configuration (RBAC)**: Fine-grained, permission-based access control per role.
+- **Module Configuration**: Enable or disable specific system modules dynamically.
+- **License Intelligence**: License key verification, activation status, and tier monitoring.
+- **SMS Monitoring Console**: Live background SMS queue status, gateway health, and retry worker.
+- **Audit Logs**: System-wide security audit trail tracking user actions, IP addresses, and session timestamps.
 
 ---
 
-## 🚀 Quick Installation Guide
+## 🛠️ Tech Stack & Architecture
 
-### Prerequisites
-- PHP `>= 8.1` with `mysqli`, `pdo`, and `openssl` extensions enabled
-- MySQL / MariaDB Database Server
-- Apache web server (with `mod_rewrite` enabled)
-
-### Step 1: Clone Repository
-```bash
-git clone https://github.com/aniqueali29/scholaraims.git
-cd scholaraims
-```
-
-### Step 2: Configure Environment
-Copy `.env.example` (or create a `.env` file) in the root directory:
-```env
-DB_HOST=localhost
-DB_NAME=scholaraims_db
-DB_USER=root
-DB_PASS=
-```
-
-### Step 3: Run Built-in Installer
-Open your web browser and navigate to:
-```
-http://localhost/scholaraims/
-```
-The automated setup wizard (`install/index.php`) will guide you through database creation, table imports, and administrator account creation.
+| Layer | Technology |
+| :--- | :--- |
+| **Backend** | PHP 8.1+ (Object-Oriented Architecture) |
+| **Database** | MySQL / MariaDB (Prepared Statements & Indexed Schemas) |
+| **Frontend** | HTML5, CSS3, SCSS, JavaScript, jQuery, Flexy Admin / Bootstrap UI |
+| **Hardware Integration** | QR Code, Barcode & RFID Scanner Support |
+| **Notifications** | Native SMTP Mailer & HTTP REST SMS Gateway Integration |
+| **Security** | Password Hashing (BCrypt), RBAC, CSRF Protection, Input Sanitization, Audit Logs |
 
 ---
 
-## 📂 Project Structure
+## 🚀 Quick Setup & Installation
+
+### 1. Requirements
+- Web Server: Apache / Nginx (XAMPP, WAMP, LAMP compatible)
+- PHP: `>= 8.1` (`mysqli`, `pdo`, `openssl`, `gd`, `curl` extensions enabled)
+- Database: MySQL `5.7+` or MariaDB `10.4+`
+
+### 2. Installation Steps
+1. **Clone the repository**:
+   ```bash
+   git clone https://github.com/aniqueali29/scholaraims.git
+   cd scholaraims
+   ```
+2. **Configure environment**:
+   Create a `.env` file in the root directory:
+   ```env
+   DB_HOST=localhost
+   DB_NAME=scholaraims_db
+   DB_USER=root
+   DB_PASS=
+   ```
+3. **Launch Setup Wizard**:
+   Navigate to `http://localhost/scholaraims/` in your browser. The built-in installation wizard (`install/index.php`) will configure the database tables and set up your initial Administrator account.
+
+---
+
+## 📁 Repository Structure
 
 ```
 scholaraims/
-├── auth/                 # Authentication, OTP, & Password Reset logic
-├── config/               # Application configuration settings
-├── connection/           # Database configuration and connection scripts
-├── cron/                 # Automated background tasks (e.g. library reminders)
-├── includes/             # Shared helpers, SMTP client, app context
-├── install/              # Database schema files and setup wizard
-├── plugin/               # System plugins and extensions
-├── registration-portal/  # Public student admission & verification portal
-├── student_management/   # Main Administrative Portal & Dashboards
-└── uploads/              # Storage directory for student photos & documents
+├── auth/                 # Login, 2FA, OTP, Password Reset logic
+├── config/               # System & Database configuration
+├── connection/           # Database connections & raw SQL scripts
+├── cron/                 # Background cron scripts (library reminders, SMS workers)
+├── includes/             # Core helpers, Security, SMTP client, Session manager
+├── install/              # Database schema dump & automated installer wizard
+├── plugin/               # System plugins & extensions
+├── registration-portal/  # Public student admission & admit card portal
+├── student_management/   # Administrative portal, modules, and API endpoints
+│   ├── api/              # Live update APIs & search endpoints
+│   ├── assets/           # CSS, JS, SCSS, Vendors, and Themes
+│   └── settings/         # Staff, Role, and Module administration
+└── uploads/              # Document storage & student photo uploads
 ```
-
----
-
-## 🔒 Security & Best Practices
-
-- `.env` and sensitive credentials are automatically ignored by Git (`.gitignore`).
-- SQL queries utilize prepared statements to guard against SQL injection.
-- Role-based authorization checks are enforced on all administrative endpoints.
 
 ---
 
 ## 📜 License
 
-Distributed under the MIT License. See `LICENSE` for more information.
+Distributed under the MIT License. See `LICENSE` for details.
