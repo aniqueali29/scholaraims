@@ -1,0 +1,6 @@
+# Force GitHub Linguist to detect all .php files as PHP
+*.php linguist-language=PHP
+
+# Ignore vendor CSS/JS assets from language statistics
+student_management/assets/vendors/* linguist-vendored
+student_management/flexy/libs/* linguist-vendored
