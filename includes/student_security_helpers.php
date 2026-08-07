@@ -1,0 +1,420 @@
+<?php
+/**
+ * Security Helper Functions for Student Management
+ * Addresses critical security vulnerabilities identified in security audit
+ */
+
+// ============================================================================
+// CSV INJECTION PREVENTION (Issue #3)
+// ============================================================================
+
+/**
+ * Sanitize data for CSV export to prevent formula injection
+ * Protects against Excel/Sheets executing formulas from user input
+ * 
+ * @param string $value The value to sanitize
+ * @return string Sanitized value safe for CSV export
+ */
+function sanitizeCSVValue($value, $forFputcsv = false) {
+    if (empty($value)) return '';
+    
+    $value = (string)$value;
+    
+    // Check if value starts with dangerous characters
+    $dangerousChars = ['=', '+', '-', '@', "\t", "\r"];
+    
+    if (in_array(substr($value, 0, 1), $dangerousChars)) {
+        // Prefix with single quote to force text interpretation
+        $value = "'" . $value;
+    }
+    
+    if ($forFputcsv) {
+        // Return raw value (safe from injection) for fputcsv() to handle quoting
+        return $value;
+    }
+    
+    // Escape double quotes and wrap in quotes for manual CSV construction
+    return '"' . str_replace('"', '""', $value) . '"';
+}
+
+// ============================================================================
+// ENHANCED EMAIL VALIDATION (Issue #2)
+// ============================================================================
+
+/**
+ * Validate email with enhanced security checks
+ * Prevents disposable emails, homograph attacks, and injection patterns
+ * 
+ * @param string $email Email to validate
+ * @return array ['valid' => bool, 'error' => string|null]
+ */
+function validateEmailSecure($email) {
+    if (empty($email)) {
+        return ['valid' => true, 'error' => null]; // Email is optional
+    }
+    
+    // Basic format validation
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return ['valid' => false, 'error' => 'Invalid email format'];
+    }
+    
+    // Check for SQL injection patterns
+    $sqlPatterns = [
+        '/[\'\";]/',           // Quotes and semicolons
+        '/--/',                // SQL comments
+        '/\/\*/',              // Multi-line comments
+        '/union\s+select/i',   // Union injection
+        '/drop\s+table/i',     // Drop table
+        '/insert\s+into/i',    // Insert injection
+    ];
+    
+    foreach ($sqlPatterns as $pattern) {
+        if (preg_match($pattern, $email)) {
+            return ['valid' => false, 'error' => 'Email contains invalid characters'];
+        }
+    }
+    
+    // Check for homograph attacks (non-ASCII characters)
+    if (!mb_check_encoding($email, 'ASCII')) {
+        return ['valid' => false, 'error' => 'Email must contain only ASCII characters'];
+    }
+    
+    // Extract domain
+    $parts = explode('@', $email);
+    if (count($parts) !== 2) {
+        return ['valid' => false, 'error' => 'Invalid email format'];
+    }
+    
+    $domain = strtolower($parts[1]);
+    
+    // Block common disposable email domains
+    $disposableDomains = [
+        'temp-mail.org', 'tempmail.com', 'guerrillamail.com', 'mailinator.com',
+        '10minutemail.com', 'throwaway.email', 'fakeinbox.com', 'trashmail.com',
+        'yopmail.com', 'maildrop.cc', 'getnada.com', 'temp-mail.io'
+    ];
+    
+    if (in_array($domain, $disposableDomains)) {
+        return ['valid' => false, 'error' => 'Disposable email addresses are not allowed'];
+    }
+    
+    // Check domain has valid MX record (optional - can be slow)
+    // Uncomment if you want strict validation
+    // if (!checkdnsrr($domain, 'MX') && !checkdnsrr($domain, 'A')) {
+    //     return ['valid' => false, 'error' => 'Email domain does not exist'];
+    // }
+    
+    return ['valid' => true, 'error' => null];
+}
+
+// ============================================================================
+// RATE LIMITING (Issue #4)
+// ============================================================================
+
+/**
+ * Simple rate limiter using session storage
+ * For production, use Redis or Memcached for distributed systems
+ * 
+ * @param string $action Action identifier (e.g., 'bulk_delete', 'csv_import')
+ * @param int $maxAttempts Maximum attempts allowed
+ * @param int $windowSeconds Time window in seconds
+ * @return array ['allowed' => bool, 'retry_after' => int|null]
+ */
+function checkRateLimit($action, $maxAttempts = 5, $windowSeconds = 60) {
+    if (!isset($_SESSION['rate_limit'])) {
+        $_SESSION['rate_limit'] = [];
+    }
+    
+    $now = time();
+    $key = $action . '_' . ($_SESSION['email'] ?? 'anonymous');
+    
+    // Initialize or clean old entries
+    if (!isset($_SESSION['rate_limit'][$key])) {
+        $_SESSION['rate_limit'][$key] = ['attempts' => [], 'blocked_until' => 0];
+    }
+    
+    $rateData = &$_SESSION['rate_limit'][$key];
+    
+    // Check if currently blocked
+    if ($rateData['blocked_until'] > $now) {
+        return [
+            'allowed' => false,
+            'retry_after' => $rateData['blocked_until'] - $now
+        ];
+    }
+    
+    // Remove attempts outside the window
+    $rateData['attempts'] = array_filter($rateData['attempts'], function($timestamp) use ($now, $windowSeconds) {
+        return ($now - $timestamp) < $windowSeconds;
+    });
+    
+    // Check if limit exceeded
+    if (count($rateData['attempts']) >= $maxAttempts) {
+        // Block for the window duration
+        $rateData['blocked_until'] = $now + $windowSeconds;
+        return [
+            'allowed' => false,
+            'retry_after' => $windowSeconds
+        ];
+    }
+    
+    // Record this attempt
+    $rateData['attempts'][] = $now;
+    
+    return ['allowed' => true, 'retry_after' => null];
+}
+
+// ============================================================================
+// ENHANCED USERNAME GENERATION (Issue #1)
+// ============================================================================
+
+/**
+ * Generate unique username with database-level locking
+ * Uses SELECT FOR UPDATE to prevent race conditions
+ * 
+ * @param mysqli $conn Database connection
+ * @param int $institution_id Institution ID
+ * @return string|false Generated username or false on failure
+ */
+function generateUniqueUsername($conn, $institution_id) {
+    $maxRetries = 10;
+    
+    for ($attempt = 0; $attempt < $maxRetries; $attempt++) {
+        // Generate username with high entropy
+        $timestamp = substr(time(), -6); // Last 6 digits of timestamp
+        $random = bin2hex(random_bytes(4)); // 8 hex characters
+        $username = 'std' . $timestamp . $random;
+        
+        // Use SELECT FOR UPDATE to lock the row during check
+        $conn->begin_transaction();
+        
+        try {
+            $check = $conn->prepare("SELECT username FROM users WHERE username = ? FOR UPDATE");
+            $check->bind_param("s", $username);
+            $check->execute();
+            $result = $check->get_result();
+            
+            if ($result->num_rows === 0) {
+                // Username is available
+                $check->close();
+                $conn->commit();
+                return $username;
+            }
+            
+            $check->close();
+            $conn->rollback();
+            
+            // Add exponential backoff
+            usleep(random_int(1000, 5000) * ($attempt + 1));
+            
+        } catch (Exception $e) {
+            $conn->rollback();
+            error_log("Username generation error: " . $e->getMessage());
+        }
+    }
+    
+    return false;
+}
+
+// ============================================================================
+// INPUT SANITIZATION
+// ============================================================================
+
+/**
+ * Sanitize roll number to prevent injection
+ */
+function sanitizeRollNumber($rollNo) {
+    // Remove any non-alphanumeric characters except hyphens and underscores
+    return preg_replace('/[^a-zA-Z0-9\-_]/', '', trim($rollNo));
+}
+
+/**
+ * Sanitize student name
+ */
+function sanitizeStudentName($name) {
+    // Remove HTML tags and trim
+    $name = strip_tags(trim($name));
+    
+    // Remove any control characters
+    $name = preg_replace('/[\x00-\x1F\x7F]/u', '', $name);
+    
+    // Limit length
+    return mb_substr($name, 0, 100);
+}
+
+// ============================================================================
+// TRANSACTION SAFETY (Issue #6)
+// ============================================================================
+
+/**
+ * Safe transaction rollback that checks state
+ */
+function safeRollback($conn) {
+    try {
+        // Universal safe rollback for all PHP versions
+        // We suppress the warning if there is no active transaction
+        @$conn->rollback();
+    } catch (Exception $e) {
+        // error_log("Rollback error: " . $e->getMessage());
+    }
+}
+
+/**
+ * Safe transaction commit with error handling
+ */
+function safeCommit($conn) {
+    try {
+        // Universal safe commit for all PHP versions
+        return @$conn->commit();
+    } catch (Exception $e) {
+        error_log("Commit error: " . $e->getMessage());
+        safeRollback($conn);
+        return false;
+    }
+}
+
+// ============================================================================
+// DATABASE HELPERS
+// ============================================================================
+
+/**
+ * Check if roll number exists (excluding specific student ID)
+ */
+function rollNumberExists($conn, $institution_id, $rollNo, $excludeStudentId = null) {
+    if ($excludeStudentId) {
+        $stmt = $conn->prepare("SELECT id FROM students WHERE institution_id = ? AND roll_no = ? AND id != ?");
+        $stmt->bind_param("isi", $institution_id, $rollNo, $excludeStudentId);
+    } else {
+        $stmt = $conn->prepare("SELECT id FROM students WHERE institution_id = ? AND roll_no = ?");
+        $stmt->bind_param("is", $institution_id, $rollNo);
+    }
+    
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $exists = $result->num_rows > 0;
+    $stmt->close();
+    
+    return $exists;
+}
+
+/**
+ * Cascade delete student related records
+ * Prevents orphaned records (Issue #10)
+ */
+function cascadeDeleteStudent($conn, $studentId, $institutionId) {
+    $tables = [
+        'performance' => 'student_id',
+        'attendance' => 'student_id',
+        'student_promotion_history' => 'student_id',
+        // Add other related tables as needed
+    ];
+    
+    foreach ($tables as $table => $column) {
+        $stmt = $conn->prepare("DELETE FROM $table WHERE $column = ? AND institution_id = ?");
+        $stmt->bind_param("ii", $studentId, $institutionId);
+        $stmt->execute();
+        $stmt->close();
+    }
+}
+
+// ============================================================================
+// TIMEZONE HANDLING (Issue #23)
+// ============================================================================
+
+/**
+ * Get current date in institution timezone
+ */
+function getInstitutionDate($institution) {
+    $timezone = $institution['timezone'] ?? 'UTC';
+    
+    try {
+        $tz = new DateTimeZone($timezone);
+        $dt = new DateTime('now', $tz);
+        return $dt->format('Y-m-d');
+    } catch (Exception $e) {
+        // Fallback to UTC
+        return gmdate('Y-m-d');
+    }
+}
+
+/**
+ * Get current datetime in institution timezone
+ */
+function getInstitutionDateTime($institution) {
+    $timezone = $institution['timezone'] ?? 'UTC';
+    
+    try {
+        $tz = new DateTimeZone($timezone);
+        $dt = new DateTime('now', $tz);
+        return $dt->format('Y-m-d H:i:s');
+    } catch (Exception $e) {
+        return gmdate('Y-m-d H:i:s');
+    }
+}
+/**
+ * Robustly identify the current student ID for the session
+ * Handles both student role and admin demo preview mode
+ * 
+ * @param mysqli $conn Database connection
+ * @return int|null Found student ID or null
+ */
+function getStudentIdForSession($conn) {
+    // 1. Try session first
+    if (isset($_SESSION['student_id']) && !empty($_SESSION['student_id'])) {
+        $sid = (int)$_SESSION['student_id'];
+        
+        // Optional: Verify if this is an "Active" profile. 
+        // If it's graduated/inactive, we might want to re-check if a better one exists
+        // to handle cases where a student was promoted or re-enrolled.
+        $check = $conn->prepare("SELECT status FROM students WHERE id = ?");
+        $check->bind_param("i", $sid);
+        $check->execute();
+        $st = $check->get_result()->fetch_assoc();
+        $check->close();
+        
+        if ($st && $st['status'] === 'active') {
+             return $sid;
+        }
+        // If not active, flow down to re-lookup logic
+    }
+    
+    // 2. Fallback to lookup from User ID
+    if (isset($_SESSION['user_id'])) {
+        $uid = (int)$_SESSION['user_id'];
+        
+        $u_stmt = $conn->prepare("SELECT username, institution_id, role FROM users WHERE id = ?");
+        $u_stmt->bind_param("i", $uid);
+        $u_stmt->execute();
+        $u_res = $u_stmt->get_result();
+        
+        if ($u_row = $u_res->fetch_assoc()) {
+            $username = $u_row['username'];
+            $inst_id = (int)$u_row['institution_id'];
+            $role = $u_row['role'];
+            
+            // Sync institution_id in session if missing
+            if (!isset($_SESSION['institution_id'])) $_SESSION['institution_id'] = $inst_id;
+            
+            $found_id = null;
+            
+            // Find specific student for this user (Favoring Active profiles)
+            if ($role === 'student' && !empty($username)) {
+                $s_stmt = $conn->prepare("SELECT id FROM students WHERE username = ? AND institution_id = ? ORDER BY (status = 'active') DESC, id DESC LIMIT 1");
+                $s_stmt->bind_param("si", $username, $inst_id);
+                $s_stmt->execute();
+                if ($s_row = $s_stmt->get_result()->fetch_assoc()) {
+                    $found_id = (int)$s_row['id'];
+                    $_SESSION['student_id'] = $found_id; // Cache it
+                }
+                $s_stmt->close();
+            }
+            
+
+            $u_stmt->close();
+            return $found_id;
+        }
+        $u_stmt->close();
+    }
+    
+    return null;
+}

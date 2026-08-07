@@ -1,0 +1,135 @@
+<?php
+// auth/verify_2fa.php
+require_once('../connection/db_config.php');
+require_once('../includes/session_config.php');
+require_once('../includes/SecurityHelper.php');
+
+if (!isset($_SESSION['2fa_pending']) || !isset($_SESSION['2fa_user_id'])) {
+    header("Location: login.php");
+    exit;
+}
+
+$error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $code = trim($_POST['code']);
+    
+    // Fetch Secret
+    $userId = $_SESSION['2fa_user_id'];
+    $stmt = $conn->prepare("SELECT two_factor_secret, email, username, name, institution_id, role, is_verified, technology_id, department_id FROM users WHERE id = ?");
+    $stmt->bind_param("i", $userId);
+    $stmt->execute();
+    $res = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    
+    if ($res) {
+        $helper = new SecurityHelper($conn);
+        if ($helper->verifyTOTP($res['two_factor_secret'], $code)) {
+            // Success - Set Session
+            unset($_SESSION['2fa_pending']);
+            unset($_SESSION['2fa_user_id']);
+            
+            $_SESSION['user_id'] = $userId;
+            $_SESSION['email'] = $res['email'];
+            $_SESSION['username'] = $res['username'];
+            $_SESSION['name'] = $res['name'];
+            $_SESSION['institution_id'] = $res['institution_id'];
+            $_SESSION['role'] = $res['role'];
+            $_SESSION['technology_id'] = $res['technology_id'];
+            $_SESSION['department_id'] = $res['department_id'];
+            
+            // Student ID Resolution logic (Ported from login.php)
+            $db_username = $res['username'];
+            $db_email = $res['email'];
+            $is_student = false;
+            $resolved_student_id = null;
+            
+            // 1. Try finding in students table by Username
+            if (!empty($db_username)) {
+                $stu_q = $conn->prepare("SELECT id FROM students WHERE username = ?");
+                $stu_q->bind_param("s", $db_username);
+                $stu_q->execute();
+                $stu_res = $stu_q->get_result();
+                if ($stu_row = $stu_res->fetch_assoc()) {
+                    $resolved_student_id = $stu_row['id'];
+                    $is_student = true;
+                }
+                $stu_q->close();
+            }
+            
+            // 2. If not found, try by Email
+            if (!$is_student && !empty($db_email)) {
+                $stu_q = $conn->prepare("SELECT id FROM students WHERE email = ?");
+                $stu_q->bind_param("s", $db_email);
+                $stu_q->execute();
+                $stu_res = $stu_q->get_result();
+                if ($stu_row = $stu_res->fetch_assoc()) {
+                    $resolved_student_id = $stu_row['id'];
+                    $is_student = true;
+                }
+                $stu_q->close();
+            }
+
+            if ($is_student) {
+                $_SESSION['role'] = 'student';
+                $_SESSION['student_id'] = $resolved_student_id;
+            }
+            
+            // Log It
+            $helper->logActivity($userId, $res['email'], 'Login 2FA', '2FA Verification Successful');
+            
+            // Redirect
+            if ($res['role'] === 'student') {
+                 // Check for student specific ID logic here if needed, mimicking login.php
+                 header("Location: ../student_management/student_portal.php");
+            } else {
+                 header("Location: ../resources.php");
+            }
+            exit;
+        } else {
+            $error = "Invalid Code. Please try again.";
+            $helper->logActivity($userId, $res['email'], 'Login 2FA Fail', 'Invalid TOTP Code entered');
+        }
+    } else {
+        $error = "User not found.";
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Two-Factor Verification</title>
+    <?php include '../includes/favicons.php'; ?>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background: #f4f6f9; display: flex; align-items: center; justify-content: center; height: 100vh; }
+        .card { border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.1); border-radius: 15px; }
+        .otp-input { letter-spacing: 5px; text-align: center; font-size: 1.5rem; }
+    </style>
+</head>
+<body>
+    <div class="col-md-4">
+        <div class="card p-4">
+            <div class="text-center mb-4">
+                <h4 class="fw-bold">Two-Factor Authentication</h4>
+                <p class="text-muted">Enter the 6-digit code from your authenticator app.</p>
+            </div>
+            
+            <?php if ($error): ?>
+                <div class="alert alert-danger"><?php echo htmlspecialchars($error); ?></div>
+            <?php endif; ?>
+            
+            <form method="POST">
+                <div class="mb-4">
+                    <input type="text" name="code" class="form-control otp-input" placeholder="000000" maxlength="6" autofocus required>
+                </div>
+                <button type="submit" class="btn btn-primary w-100 py-2">Verify</button>
+            </form>
+            <div class="text-center mt-3">
+                <a href="login.php" class="text-decoration-none text-muted small">Back to Login</a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

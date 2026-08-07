@@ -1,0 +1,285 @@
+<?php
+/**
+ * License Verification Helper (Client Side)
+ * Author: Antigravity
+ */
+
+if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+    @session_start();
+} elseif (!isset($_SESSION)) {
+    $_SESSION = [];
+}
+
+class LicenseHelper {
+    private static $license_file = __DIR__ . '/../config/license.key';
+    private static $api_url = null; 
+    private static $secret_key = 'm0GVjJSfwmct9qwC+KXLrqctjSSFmEuxywUF+f1d5m8=';
+
+    private static function getApiUrl() {
+        if (self::$api_url !== null) return self::$api_url;
+        
+        // Point to the live secure server for all checks
+        // This ensures licenses registered on the live site are valid locally
+        self::$api_url = 'https://sharelimitless.com/license_server/api/verify-license.php';
+        
+        return self::$api_url;
+    }
+
+    private static $FAIL_SOFT = true; // If license server unreachable, allow access (fail open)
+
+    /**
+     * Store license locally with encryption
+     */
+    public static function saveLicense($data) {
+        if (!is_dir(dirname(self::$license_file))) {
+            mkdir(dirname(self::$license_file), 0755, true);
+        }
+
+        // Encryption
+        $data['domain'] = self::getHost();
+        $plaintext = json_encode($data);
+        $iv = openssl_random_pseudo_bytes(openssl_cipher_iv_length('aes-256-cbc'));
+        $encrypted = openssl_encrypt($plaintext, 'aes-256-cbc', self::$secret_key, 0, $iv);
+        
+        // Final storage (IV + Encrypted + Signature)
+        $payload = base64_encode($iv . $encrypted);
+        $signature = hash_hmac('sha256', $payload, self::$secret_key);
+
+        $storage = [
+            'payload' => $payload,
+            'signature' => $signature,
+            'timestamp' => time()
+        ];
+
+        return file_put_contents(self::$license_file, json_encode($storage));
+    }
+
+
+    /**
+     * Global License Check
+     * Verifies domain lock and server cache
+     */
+    public static function checkLicense() {
+        if (!file_exists(self::$license_file)) return false;
+
+        $storage = json_decode(file_get_contents(self::$license_file), true);
+        if (!$storage) return false;
+
+        // Verify local signature
+        $expected_sig = hash_hmac('sha256', $storage['payload'], self::$secret_key);
+        if (!hash_equals($expected_sig, $storage['signature'])) return false;
+
+        // Decrypt
+        $combined = base64_decode($storage['payload']);
+        $ivlen = openssl_cipher_iv_length('aes-256-cbc');
+        $iv = substr($combined, 0, $ivlen);
+        $encrypted = substr($combined, $ivlen);
+        $plaintext = openssl_decrypt($encrypted, 'aes-256-cbc', self::$secret_key, 0, $iv);
+        
+        $data = json_decode($plaintext, true);
+        if (!$data) return false;
+
+        // Legacy Support: Map old Envato keys to new Gumroad keys if present
+        $license_key = $data['license_key'] ?? $data['purchase_code'] ?? '';
+        $email = $data['email'] ?? $data['envato_username'] ?? '';
+
+        if (empty($license_key) || empty($email)) return false;
+
+        // Domain check
+        if (isset($data['domain']) && $data['domain'] !== self::getHost()) {
+            return self::remoteVerify($license_key, $email);
+        }
+
+        // Periodic Server Verification & Status Recovery
+        // We MUST verify if:
+        // 1. Manual sync requested
+        // 2. Session not yet verified
+        // 3. Last check was too old
+        // 4. Surprise check triggered
+        // 5. LOCAL STATUS IS BLOCKED (Crucial for recovery)
+        
+        $is_force_sync = isset($_GET['sync_license']) || isset($_GET['sync']);
+        $last_verify = $storage['timestamp'] ?? 0;
+        $session_verified = $_SESSION['license_v_session'] ?? false;
+        $is_locally_blocked = isset($data['status']) && $data['status'] === 'blocked';
+        $surprise_check = (mt_rand(1, 100) <= 1); // Reduced to 1%
+
+        // PERFORMANCE: Increase interval to 1 hour (3600s) to minimize latency
+        if ($is_force_sync || !$session_verified || (time() - $last_verify > 3600) || $surprise_check || $is_locally_blocked) {
+            $isValid = self::remoteVerify($license_key, $email);
+            if ($isValid === true) {
+                $_SESSION['license_v_session'] = true;
+            }
+            return $isValid;
+        }
+
+        return true;
+    }
+
+    /**
+     * Public Activation Entry Point (Used by forms)
+     */
+    public static function activate($license_key, $email) {
+        $isValid = self::remoteVerify($license_key, $email, 'activate');
+        if (!$isValid) {
+            throw new Exception($_SESSION['sync_error'] ?? 'License activation failed. Please check your details or contact support.');
+        }
+        return $isValid;
+    }
+
+    /**
+     * Remote verification with the license server
+     */
+    public static function remoteVerify($license_key, $email, $request_type = 'check') {
+        $apiUrl = self::getApiUrl();
+        $ch = curl_init($apiUrl);
+        
+        $timestamp = time();
+        $domain = self::getHost();
+        $token = hash_hmac('sha256', $license_key . $domain . $timestamp, self::$secret_key);
+
+        $postData = [
+            'license_key' => $license_key,
+            'email' => $email,
+            'domain' => $domain,
+            'timestamp' => $timestamp,
+            'token' => $token,
+            'request_type' => $request_type
+        ];
+
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($postData));
+        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+
+        $response = curl_exec($ch);
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curl_error = curl_error($ch);
+        curl_close($ch);
+
+        if ($curl_error || $http_code !== 200) {
+            $is_sync_request = isset($_GET['sync_license']) || isset($_GET['sync']) || $request_type === 'activate';
+            if ($is_sync_request) {
+                $error_msg = "Server Error ($http_code). ";
+                if (strpos($curl_error, 'Could not resolve host') !== false) {
+                    $error_msg .= "License server unreachable. Please check your internet connection and try again.";
+                } else {
+                    $error_msg .= ($curl_error ?: "License server unreachable.");
+                }
+                $_SESSION['sync_error'] = $error_msg;
+                return false; 
+            }
+            return self::$FAIL_SOFT; 
+        }
+
+        $result = json_decode($response, true);
+        if ($result && isset($result['status'])) {
+            if ($result['status'] === 'valid') {
+                $license_data = [
+                    'license_key' => $license_key,
+                    'email' => $email,
+                    'license_type' => $result['license_type'] ?? 'single',
+                    'expires' => $result['expires'] ?? 'lifetime',
+                    'domain' => $domain,
+                    'status' => 'active'
+                ];
+                self::saveLicense($license_data);
+                unset($_SESSION['sync_error']);
+                return true;
+            } elseif ($result['status'] === 'blocked') {
+                // Persistent Blocking: Update local file
+                $license_data = self::getLicenseData() ?: ['license_key' => $license_key, 'email' => $email];
+                $license_data['status'] = 'blocked';
+                self::saveLicense($license_data);
+                
+                unset($_SESSION['license_v_session']);
+                $_SESSION['sync_error'] = "Suspended: " . ($result['message'] ?? "This license has been blocked.");
+                return false;
+            } elseif ($result['status'] === 'migration_required') {
+                unset($_SESSION['license_v_session']);
+                $_SESSION['sync_error'] = "Domain Mismatch: Please re-activate this key for localhost.";
+                throw new Exception($result['message'] ?? "MIGRATION_REQUIRED");
+            } else {
+                $_SESSION['sync_error'] = $result['message'] ?? "Invalid license details.";
+                unset($_SESSION['license_v_session']);
+                return false;
+            }
+        }
+        
+        $is_sync_request = isset($_GET['sync_license']) || isset($_GET['sync']) || $request_type === 'activate';
+        if ($is_sync_request) {
+             $_SESSION['sync_error'] = "Invalid server response.";
+             return false;
+        }
+        return self::$FAIL_SOFT;
+    }
+
+    /**
+     * Get decrypted license data
+     */
+    public static function getLicenseData() {
+        if (!file_exists(self::$license_file)) return null;
+        $storage = json_decode(file_get_contents(self::$license_file), true);
+        if (!$storage) return null;
+
+        $combined = base64_decode($storage['payload']);
+        $ivlen = openssl_cipher_iv_length('aes-256-cbc');
+        $iv = substr($combined, 0, $ivlen);
+        $encrypted = substr($combined, $ivlen);
+        $plaintext = openssl_decrypt($encrypted, 'aes-256-cbc', self::$secret_key, 0, $iv);
+        
+        $data = json_decode($plaintext, true);
+        if ($data) {
+            $data['timestamp'] = $storage['timestamp'] ?? 0;
+        }
+        return $data;
+    }
+
+    /**
+     * Enforce License Check
+     * Redirects to license_failed.php if invalid, supports AJAX
+     */
+    public static function enforce() {
+        try {
+            $isValid = self::checkLicense();
+        } catch (Exception $e) {
+            $isValid = false;
+            // Capture the detailed exception message (e.g., domain lock details)
+            $_SESSION['sync_error'] = $e->getMessage();
+        }
+
+        if (!$isValid) {
+            $is_ajax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] == 'XMLHttpRequest');
+            
+            // Determine the path to license_failed.php
+            $current_script = $_SERVER['PHP_SELF'];
+            $is_in_subdir = (strpos($current_script, '/student_management/') !== false);
+            $redirect_url = $is_in_subdir ? 'license_failed.php' : 'student_management/license_failed.php';
+            
+            // Map common errors for the UI
+            $error_type = 'invalid_license';
+            if (isset($_SESSION['sync_error']) && (strpos($_SESSION['sync_error'], 'Domain') !== false || strpos($_SESSION['sync_error'], 'domain') !== false)) {
+                $error_type = 'domain_mismatch';
+            }
+
+            if ($is_ajax) {
+                http_response_code(402); // Payment Required
+                die(json_encode([
+                    'status' => 'license_error',
+                    'message' => $_SESSION['sync_error'] ?? 'License verification failed.',
+                    'redirect' => $redirect_url . '?error=' . $error_type
+                ]));
+            }
+            
+            header("Location: " . $redirect_url . "?error=" . $error_type);
+            exit;
+        }
+    }
+
+    public static function getHost() {
+        return $_SERVER['HTTP_HOST'] ?? 'localhost';
+    }
+}

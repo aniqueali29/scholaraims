@@ -1,0 +1,214 @@
+<?php
+require_once('../includes/security_headers.php');
+require_once('../includes/session_config.php');
+include('../connection/db_config.php');
+require_once('../includes/app_context.php');
+
+// REQUIRE LOGIN
+if (!isset($_SESSION['email']) || empty($_SESSION['email'])) {
+    die("Access Denied: Please login.");
+}
+
+// PERMISSION CHECK
+if (!checkPermission('attendance')) {
+     die("Access Denied: You do not have permission.");
+}
+
+// CSRF CHECK
+if (empty($_GET['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_GET['csrf_token'])) {
+    die("Access Denied: Invalid Security Token. Please return to the dashboard and try again.");
+}
+
+$institution = requireInstitutionApproval($conn, 'institution_register.php');
+$institution_id = $institution['id'];
+$institution_name = $institution['institution_name'];
+
+$format = $_GET['format'] ?? 'csv';
+$start_date = !empty($_GET['start_date']) ? $_GET['start_date'] : '2000-01-01';
+$end_date = !empty($_GET['end_date']) ? $_GET['end_date'] : '2050-12-31';
+$subject_id = intval($_GET['subject_id'] ?? 0);
+$class_name = $_GET['class_name'] ?? '';
+$section = $_GET['section'] ?? '';
+$student_id = intval($_GET['student_id'] ?? 0);
+
+// SESSION FILTER (Respect Global Session)
+$session_id = $institution['active_session_id'] ?? 0;
+
+// Build Query
+$where = "a.institution_id = ? AND a.date BETWEEN ? AND ?";
+$params = [$institution_id, $start_date, $end_date];
+$types = "iss";
+
+if ($session_id > 0) {
+    $where .= " AND a.session_id = ?";
+    $params[] = $session_id;
+    $types .= "i";
+}
+if ($subject_id > 0) {
+    $where .= " AND a.subject_id = ?";
+    $params[] = $subject_id;
+    $types .= "i";
+}
+if (!empty($class_name)) {
+    $where .= " AND a.class_name = ?";
+    $params[] = $class_name;
+    $types .= "s";
+}
+if (!empty($section)) {
+    $where .= " AND a.section = ?";
+    $params[] = $section;
+    $types .= "s";
+}
+if ($student_id > 0) {
+    $where .= " AND a.student_id = ?";
+    $params[] = $student_id;
+    $types .= "i";
+}
+
+$query = "SELECT 
+            a.date,
+            a.class_name,
+            a.section,
+            s.name as student_name,
+            s.roll_no,
+            sub.subject_name,
+            a.status,
+            a.check_in_time,
+            u.name as marked_by_name,
+            a.remarks
+          FROM attendance a
+          JOIN students s ON a.student_id = s.id
+          LEFT JOIN subjects sub ON a.subject_id = sub.id
+          LEFT JOIN users u ON a.marked_by = u.id
+          WHERE $where
+          ORDER BY a.date DESC, a.class_name ASC, s.roll_no ASC";
+
+$stmt = $conn->prepare($query);
+$stmt->bind_param($types, ...$params);
+$stmt->execute();
+$result = $stmt->get_result();
+
+if ($format === 'csv') {
+    $filename = "attendance_raw_" . date('Y-m-d_H-i') . ".csv";
+    header('Content-Type: text/csv');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    
+    $output = fopen('php://output', 'w');
+    fputcsv($output, ['Date', 'Class', 'Section', 'Roll No', 'Student Name', 'Subject', 'Status', 'Check-in', 'Marked By', 'Remarks']);
+    
+    while ($row = $result->fetch_assoc()) {
+        fputcsv($output, [
+            $row['date'],
+            $row['class_name'],
+            $row['section'],
+            $row['roll_no'],
+            $row['student_name'],
+            $row['subject_name'] ?? 'Manual/General',
+            ucfirst($row['status']),
+            $row['check_in_time'] ?: '--',
+            $row['marked_by_name'] ?: 'System',
+            $row['remarks']
+        ]);
+    }
+    fclose($output);
+    exit;
+} else if ($format === 'pdf') {
+    // Printable HTML version
+    ?>
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Attendance Export - <?php echo htmlspecialchars($institution_name); ?></title>
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+        <style>
+            @media print {
+                .no-print { display: none; }
+                @page { margin: 1cm; }
+            }
+            body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; font-size: 12px; }
+            .header-info { border-bottom: 2px solid #333; margin-bottom: 20px; padding-bottom: 10px; }
+            table { width: 100%; border-collapse: collapse; }
+            th { background-color: #f8f9fa !important; -webkit-print-color-adjust: exact; }
+            .status-present { color: #198754; font-weight: bold; }
+            .status-absent { color: #dc3545; font-weight: bold; }
+            .status-late { color: #fd7e14; font-weight: bold; }
+        </style>
+    </head>
+    <body onload="window.print()">
+        <div class="container-fluid py-4">
+            <div class="no-print mb-4 text-center">
+                <div class="alert alert-info">
+                    Generating print view. If print dialog doesn't open automatically, press <b>Ctrl+P</b>.
+                    <br>
+                    <button class="btn btn-primary mt-2" onclick="window.print()">Open Print Dialog</button>
+                    <button class="btn btn-secondary mt-2" onclick="window.close()">Close Window</button>
+                </div>
+            </div>
+
+            <div class="header-info d-flex justify-content-between align-items-end">
+                <div>
+                    <h2 class="mb-1"><?php echo htmlspecialchars($institution_name); ?></h2>
+                    <h4 class="text-muted mb-0">Attendance Raw Records</h4>
+                </div>
+                <div class="text-end">
+                    <?php if($student_id > 0): 
+                        // Fetch student name for header
+                        $st_stmt = $conn->prepare("SELECT name, roll_no FROM students WHERE id = ?");
+                        $st_stmt->bind_param("i", $student_id);
+                        $st_stmt->execute();
+                        $student_info = $st_stmt->get_result()->fetch_assoc();
+                        if($student_info):
+                    ?>
+                        <p class="mb-0"><b>Student:</b> <?php echo htmlspecialchars($student_info['name']); ?> (<?php echo htmlspecialchars($student_info['roll_no']); ?>)</p>
+                    <?php endif; endif; ?>
+                    <p class="mb-0"><b>Period:</b> <?php echo $start_date; ?> to <?php echo $end_date; ?></p>
+                    <p class="mb-0 text-muted">Generated on: <?php echo date('Y-m-d H:i'); ?></p>
+                </div>
+            </div>
+
+            <table class="table table-bordered table-striped table-sm">
+                <thead>
+                    <tr>
+                        <th width="80">Date</th>
+                        <th width="60">Class</th>
+                        <th width="80">Roll No</th>
+                        <th>Student Name</th>
+                        <th>Subject</th>
+                        <th width="70">Status</th>
+                        <th width="70">Check-in</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php 
+                    if ($result->num_rows === 0) {
+                        echo "<tr><td colspan='7' class='text-center py-4'>No records found for the selected filters.</td></tr>";
+                    } else {
+                        while ($row = $result->fetch_assoc()) {
+                            $statusClass = 'status-' . strtolower($row['status']);
+                            echo "<tr>
+                                    <td>{$row['date']}</td>
+                                    <td>" . htmlspecialchars($row['class_name']) . " " . htmlspecialchars($row['section']) . "</td>
+                                    <td>" . htmlspecialchars($row['roll_no']) . "</td>
+                                    <td><b>" . htmlspecialchars($row['student_name']) . "</b></td>
+                                    <td>" . htmlspecialchars($row['subject_name'] ?? 'Manual') . "</td>
+                                    <td><span class='{$statusClass}'>" . ucfirst(htmlspecialchars($row['status'])) . "</span></td>
+                                    <td>" . htmlspecialchars($row['check_in_time'] ?: '--') . "</td>
+                                  </tr>";
+                        }
+                    }
+                    ?>
+                </tbody>
+            </table>
+            
+            <div class="mt-4 text-center text-muted small">
+                End of Report
+            </div>
+        </div>
+    </body>
+    </html>
+    <?php
+    exit;
+} else {
+    die("Invalid format specified.");
+}

@@ -1,0 +1,58 @@
+[2026-05-05 13:14:02] Action: UPDATE | ID: 970 | Role: accountant | Success: YES | Affected: 0
+[2026-05-05 13:19:35] Action: UPDATE | ID: 970 | Role: accountant | Success: YES | Affected: 0
+[2026-05-05 13:23:14] Action: UPDATE | ID: 970 | InstID: 1 | Role: accountant | Success: YES | Affected: 0
+[2026-05-05 13:23:23] Action: UPDATE | ID: 970 | InstID: 1 | Role: accountant | Success: YES | Affected: 0
+[2026-05-05 13:30:40] Action: UPDATE | ID: 970 | InstID: 1 | Role: accountant | Success: YES | Affected: 0
+[2026-05-05 13:34:25] Action: UPDATE | ID: 970 | InstID: 1 | Role: accountant | Success: YES | Affected: 0
+[2026-05-05 13:35:26] Action: UPDATE | ID: 970 | InstID: 1 | Role: accountant | Success: YES | Affected: 0
+[2026-05-05 13:35:36] Action: UPDATE | ID: 970 | InstID: 1 | Role: accountant | Success: YES | Affected: 0
+[2026-05-05 13:38:09] ID: 970 | Role: accountant | Before:  | After:  | Main Aff: 0 | Force Aff: 0 | Success: YES
+[2026-05-05 13:38:19] ID: 970 | Role: accountant | Before:  | After:  | Main Aff: 0 | Force Aff: 0 | Success: YES
+[2026-05-05 13:39:20] ID: 970 | Req Inst: 1 | Actual Inst: 1 | Role: accountant | Before:  | After:  | Mismatch: NO
+SCHEMA: CREATE TABLE `users` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) NOT NULL,
+  `slug` varchar(255) DEFAULT NULL,
+  `email` varchar(255) DEFAULT NULL,
+  `credits` int(11) DEFAULT 0,
+  `institution_id` int(11) DEFAULT NULL,
+  `password` varchar(255) NOT NULL,
+  `blocked` tinyint(1) DEFAULT 0,
+  `suspension_reason` text DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `otp` varchar(6) DEFAULT NULL,
+  `is_verified` tinyint(1) DEFAULT 0,
+  `otp_generated_at` int(11) DEFAULT NULL,
+  `reputation` int(11) DEFAULT 0,
+  `username` varchar(50) DEFAULT NULL,
+  `verification_token` varchar(255) DEFAULT NULL,
+  `role` enum('admin','principal','teacher','student','parent','staff','institution_admin','hod','coordinator') DEFAULT 'admin',
+  `base_salary` decimal(10,2) DEFAULT 0.00,
+  `department_id` int(11) DEFAULT NULL,
+  `technology_id` int(11) DEFAULT NULL,
+  `is_demo` tinyint(1) DEFAULT 0,
+  `permissions` text DEFAULT NULL,
+  `two_factor_secret` varchar(255) DEFAULT NULL,
+  `two_factor_enabled` tinyint(1) DEFAULT 0,
+  `phone` varchar(30) DEFAULT NULL,
+  `bio` text DEFAULT NULL,
+  `cnic` varchar(20) DEFAULT NULL,
+  `joining_date` date DEFAULT NULL,
+  `gender` enum('male','female','other') DEFAULT 'male',
+  `dob` date DEFAULT NULL,
+  `designation` varchar(100) DEFAULT NULL,
+  `employment_type` enum('full_time','part_time','contract') DEFAULT 'full_time',
+  `bank_account` varchar(100) DEFAULT NULL,
+  `emergency_contact` varchar(50) DEFAULT NULL,
+  `subjects` text DEFAULT NULL,
+  `qualifications` text DEFAULT NULL,
+  `address` text DEFAULT NULL,
+  `profile_photo` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `email` (`email`),
+  UNIQUE KEY `slug` (`slug`),
+  UNIQUE KEY `unique_username` (`username`),
+  KEY `idx_institution` (`institution_id`),
+  KEY `idx_users_demo_created` (`is_demo`,`created_at`)
+) ENGINE=InnoDB AUTO_INCREMENT=971 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+[2026-05-05 13:41:09] ID: 970 | Req Inst: 1 | Actual Inst: 1 | Role: accountant | Before:  | After:  | Mismatch: NO

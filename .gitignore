@@ -1,0 +1,10 @@
+# Environment file (contains sensitive database/API credentials)
+.env
+
+# Uploads directory
+uploads/*
+!uploads/.gitkeep
+
+# Operating system files
+.DS_Store
+Thumbs.db
