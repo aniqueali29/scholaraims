@@ -8,9 +8,9 @@
 
 ---
 
-## 📸 System Overview & Dashboard
-
-![Dashboard Overview](student_management/assets/images/dashboard_preview.png) *(or live portal view)*
+<div align="center">
+  <img src="student_management/assets/img/scholaraims_logo.png" alt="ScholarAIMS Logo" width="220">
+</div>
 
 - **Session-Aware Management**: Easily switch between academic sessions (e.g., `2025–2026`).
 - **Live Executive Dashboard**: Real-time stats on total students, global daily attendance, active assessments, monthly fee collections, pending dues, and SMS gateway health.
