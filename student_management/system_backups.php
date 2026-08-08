@@ -162,17 +162,21 @@ $isProtected = ($settings['last_backup_status'] === 'success');
     </div>
 
     <?php if (isset($_SESSION['backup_msg'])): ?>
-        <div class="alert alert-success alert-dismissible fade show rounded-3 mb-4 border-0 shadow-sm" role="alert" style="background-color: #e8fbed; color: #166534;">
-            <i class="ti ti-circle-check me-2 fs-5"></i><?= htmlspecialchars($_SESSION['backup_msg']); unset($_SESSION['backup_msg']); ?>
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
+        <script>
+            if (typeof window.showToast === 'function') {
+                window.showToast(<?= json_encode($_SESSION['backup_msg']) ?>, 'success');
+            }
+        </script>
+        <?php unset($_SESSION['backup_msg']); ?>
     <?php endif; ?>
 
     <?php if (isset($_SESSION['backup_err'])): ?>
-        <div class="alert alert-danger alert-dismissible fade show rounded-3 mb-4 border-0 shadow-sm" role="alert" style="background-color: #fef2f2; color: #991b1b;">
-            <i class="ti ti-alert-triangle me-2 fs-5"></i><?= htmlspecialchars($_SESSION['backup_err']); unset($_SESSION['backup_err']); ?>
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
+        <script>
+            if (typeof window.showToast === 'function') {
+                window.showToast(<?= json_encode($_SESSION['backup_err']) ?>, 'danger');
+            }
+        </script>
+        <?php unset($_SESSION['backup_err']); ?>
     <?php endif; ?>
 
     <div id="backup-alert-box"></div>
@@ -431,51 +435,57 @@ function triggerInstantBackup(btn) {
             btnText.innerText = 'Backup Now';
 
             if (data.success) {
-                alertBox.innerHTML = `<div class="alert alert-success alert-dismissible fade show rounded-3 mb-4 border-0 shadow-sm" role="alert" style="background-color: #e8fbed; color: #166534;">
-                    <i class="ti ti-circle-check me-2 fs-5"></i> Backup created successfully! Archive: <strong>${data.file}</strong> (SHA-256 Verified)
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>`;
+                if (typeof window.showToast === 'function') {
+                    window.showToast(`Backup created successfully! Archive: ${data.file} (SHA-256 Verified)`, 'success');
+                }
                 setTimeout(() => {
                     loadModule('../student_management/system_backups.php', document.querySelector('.sidebar-link.active'));
                 }, 1000);
             } else {
-                alertBox.innerHTML = `<div class="alert alert-danger alert-dismissible fade show rounded-3 mb-4 border-0 shadow-sm" role="alert">
-                    <i class="ti ti-alert-triangle me-2 fs-5"></i> Backup execution failed.
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>`;
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Backup execution failed.', 'danger');
+                }
             }
         })
         .catch(err => {
             btn.disabled = false;
             icon.className = 'ti ti-player-play';
             btnText.innerText = 'Backup Now';
-            alertBox.innerHTML = `<div class="alert alert-danger alert-dismissible fade show rounded-3 mb-4 border-0 shadow-sm" role="alert">
-                <i class="ti ti-alert-triangle me-2 fs-5"></i> Backup execution error.
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>`;
+            if (typeof window.showToast === 'function') {
+                window.showToast('Backup execution error.', 'danger');
+            }
         });
 }
 
 function confirmDeleteBackup(filename) {
-    if (!confirm(`Are you sure you want to permanently delete backup archive "${filename}"?`)) {
-        return;
+    const doDelete = function() {
+        const formData = new FormData();
+        formData.append('file', filename);
+
+        fetch('../student_management/system_backups.php?action=delete_backup', {
+            method: 'POST',
+            body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Backup archive deleted successfully.', 'success');
+                }
+                loadModule('../student_management/system_backups.php', document.querySelector('.sidebar-link.active'));
+            } else {
+                if (typeof window.showToast === 'function') {
+                    window.showToast(data.message || 'Failed to delete backup file.', 'danger');
+                }
+            }
+        });
+    };
+
+    if (typeof window.smartConfirm === 'function') {
+        window.smartConfirm('Delete Backup Archive', `Are you sure you want to permanently delete backup archive "${filename}"?`, doDelete);
+    } else if (confirm(`Are you sure you want to permanently delete backup archive "${filename}"?`)) {
+        doDelete();
     }
-
-    const formData = new FormData();
-    formData.append('file', filename);
-
-    fetch('../student_management/system_backups.php?action=delete_backup', {
-        method: 'POST',
-        body: formData
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (data.success) {
-            loadModule('../student_management/system_backups.php', document.querySelector('.sidebar-link.active'));
-        } else {
-            alert(data.message || 'Failed to delete backup file.');
-        }
-    });
 }
 
 function openCronModal() {
