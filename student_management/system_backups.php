@@ -38,7 +38,7 @@ if (isset($_GET['action'])) {
             exit;
         } catch (Exception $e) {
             $_SESSION['backup_err'] = $e->getMessage();
-            header("Location: index.php?module=../student_management/system_backups.php");
+            header("Location: system-backups");
             exit;
         }
     }
@@ -54,7 +54,7 @@ if (isset($_GET['action'])) {
         $stmt->close();
 
         $_SESSION['backup_msg'] = "Google Drive API credentials saved successfully.";
-        header("Location: index.php?module=../student_management/system_backups.php");
+        header("Location: system-backups");
         exit;
     }
 
@@ -68,7 +68,7 @@ if (isset($_GET['action'])) {
         } catch (Exception $e) {
             $_SESSION['backup_err'] = "Google Drive Connection Failed: " . $e->getMessage();
         }
-        header("Location: index.php?module=../student_management/system_backups.php");
+        header("Location: system-backups");
         exit;
     }
 
@@ -76,7 +76,7 @@ if (isset($_GET['action'])) {
     if ($action === 'disconnect_gdrive') {
         GoogleDriveAdapter::disconnect($conn);
         $_SESSION['backup_msg'] = "Google Drive disconnected.";
-        header("Location: index.php?module=../student_management/system_backups.php");
+        header("Location: system-backups");
         exit;
     }
 
@@ -115,7 +115,7 @@ if (isset($_GET['action'])) {
         $stmt->close();
 
         $_SESSION['backup_msg'] = "Backup configuration updated successfully.";
-        header("Location: index.php?module=../student_management/system_backups.php");
+        header("Location: system-backups");
         exit;
     }
 }
@@ -327,7 +327,7 @@ $isProtected = ($settings['last_backup_status'] === 'success');
     <div class="card border-0 shadow-sm" style="border-radius: 16px; background: #ffffff;">
         <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
             <h5 class="fw-bold mb-0 text-dark">Backup History & Audit Logs</h5>
-            <button onclick="loadModule('../student_management/system_backups.php', this)" class="btn btn-light btn-sm rounded-pill px-3 border">
+            <button onclick="loadModule('system-backups', this)" class="btn btn-light btn-sm rounded-pill px-3 border">
                 <i class="ti ti-refresh me-1"></i> Refresh History
             </button>
         </div>
@@ -439,7 +439,7 @@ function triggerInstantBackup(btn) {
                     window.showToast(`Backup created successfully! Archive: ${data.file} (SHA-256 Verified)`, 'success');
                 }
                 setTimeout(() => {
-                    loadModule('../student_management/system_backups.php', document.querySelector('.sidebar-link.active'));
+                    loadModule('system-backups', document.querySelector('.sidebar-link.active'));
                 }, 1000);
             } else {
                 if (typeof window.showToast === 'function') {
@@ -472,7 +472,7 @@ function confirmDeleteBackup(filename) {
                 if (typeof window.showToast === 'function') {
                     window.showToast('Backup archive deleted successfully.', 'success');
                 }
-                loadModule('../student_management/system_backups.php', document.querySelector('.sidebar-link.active'));
+                loadModule('system-backups', document.querySelector('.sidebar-link.active'));
             } else {
                 if (typeof window.showToast === 'function') {
                     window.showToast(data.message || 'Failed to delete backup file.', 'danger');

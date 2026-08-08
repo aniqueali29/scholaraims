@@ -1447,7 +1447,7 @@ define('APP_SHELL_LOADED', true);
                 </li>
                 <li class="sidebar-item">
                   <a class="sidebar-link" href="javascript:void(0)"
-                    onclick="loadModule('../student_management/system_backups.php', this)" aria-expanded="false">
+                    onclick="loadModule('system-backups', this)" aria-expanded="false">
                     <span>
                       <i class="ti ti-database-export"></i>
                     </span>
