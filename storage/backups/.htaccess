@@ -1,0 +1,3 @@
+# Deny direct HTTP access to backup archives for security
+Order allow,deny
+Deny from all

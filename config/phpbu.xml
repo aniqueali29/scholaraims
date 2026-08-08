@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpbu xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="http://schema.phpbu.de/6.0/phpbu.xsd">
+    <backups>
+        <!-- 1. MySQL Database Backup -->
+        <backup name="ScholarAIMS_Database">
+            <source type="mysqldump">
+                <option name="databases" value="scholaraims"/>
+                <option name="user" value="root"/>
+                <option name="password" value=""/>
+                <option name="host" value="localhost"/>
+            </source>
+            <target dirname="storage/backups" filename="db-%Y%m%d-%H%i%s.sql" compress="gzip"/>
+            <check type="SizeMin" value="1k"/>
+            <cleanup type="Outdated">
+                <option name="olderThan" value="30D"/>
+            </cleanup>
+        </backup>
+
+        <!-- 2. Attachments & Uploads Backup -->
+        <backup name="ScholarAIMS_Uploads">
+            <source type="tar">
+                <option name="path" value="registration-portal/uploads"/>
+            </source>
+            <target dirname="storage/backups" filename="uploads-%Y%m%d-%H%i%s.tar" compress="gzip"/>
+            <cleanup type="Outdated">
+                <option name="olderThan" value="30D"/>
+            </cleanup>
+        </backup>
+    </backups>
+</phpbu>
