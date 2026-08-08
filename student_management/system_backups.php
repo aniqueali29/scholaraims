@@ -107,6 +107,18 @@ if (isset($_GET['action'])) {
         exit;
     }
 
+    // Restore System Snapshot
+    if ($action === 'restore_backup' && isset($_POST['file'])) {
+        header('Content-Type: application/json');
+        try {
+            BackupEngine::restoreBackup($_POST['file'], $conn);
+            echo json_encode(['success' => true, 'message' => 'System & database restored successfully!']);
+        } catch (Exception $e) {
+            echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+        }
+        exit;
+    }
+
     // Update Settings
     if ($action === 'save_settings' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $preferred_time = $_POST['preferred_time'] ?? '02:00';
@@ -403,9 +415,12 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                                     </td>
                                     <td class="py-3 text-muted small">
                                         <?= date('d M Y, h:i A', strtotime($j['created_at'])) ?>
-                                    </td>
-                                    <td class="text-end pe-4 py-3">
+                                                                 <td class="text-end pe-4 py-3">
                                         <?php if (!empty($j['file_path'])): ?>
+                                            <button onclick="confirmRestoreBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')" 
+                                                    class="btn btn-sm btn-outline-success rounded-pill px-3 me-1" title="Restore System Snapshot" style="border-color: #10b981; color: #10b981;">
+                                                <i class="ti ti-rotate-clockwise me-1"></i> Restore
+                                            </button>
                                             <a href="../student_management/system_backups.php?action=download&file=<?= urlencode($j['file_path']) ?>&token=<?= hash('sha256', $j['file_path'] . (defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025')) ?>" 
                                                class="btn btn-sm btn-outline-primary rounded-pill px-3 me-1" title="Download Archive" style="border-color: #4b49ac; color: #4b49ac;">
                                                 <i class="ti ti-download me-1"></i> Download
@@ -494,6 +509,45 @@ function confirmDeleteBackup(filename) {
         window.smartConfirm('Delete Backup Archive', `Are you sure you want to permanently delete backup archive "${filename}"?`, doDelete);
     } else if (confirm(`Are you sure you want to permanently delete backup archive "${filename}"?`)) {
         doDelete();
+    }
+}
+
+function confirmRestoreBackup(filename) {
+    const doRestore = function() {
+        if (typeof window.showToast === 'function') {
+            window.showToast('Decrypting archive & restoring database...', 'info', 10000);
+        }
+        const formData = new FormData();
+        formData.append('file', filename);
+
+        fetch('../student_management/system_backups.php?action=restore_backup', {
+            method: 'POST',
+            body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                if (typeof window.showToast === 'function') {
+                    window.showToast('System & Database restored successfully!', 'success');
+                }
+                setTimeout(() => { location.reload(); }, 1200);
+            } else {
+                if (typeof window.showToast === 'function') {
+                    window.showToast(data.message || 'Restore failed.', 'danger');
+                }
+            }
+        })
+        .catch(err => {
+            if (typeof window.showToast === 'function') {
+                window.showToast('Error executing system restore.', 'danger');
+            }
+        });
+    };
+
+    if (typeof window.smartConfirm === 'function') {
+        window.smartConfirm('Restore System Snapshot', `Warning: Restoring "${filename}" will overwrite current database records and uploads with this backup snapshot. Continue?`, doRestore);
+    } else if (confirm(`Restore system snapshot from "${filename}"?`)) {
+        doRestore();
     }
 }
 

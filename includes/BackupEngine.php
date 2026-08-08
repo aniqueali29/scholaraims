@@ -392,5 +392,98 @@ class BackupEngine {
             }
         }
     }
+
+    /**
+     * Decrypt and Restore Database & Uploads from .slbackup / .zip file
+     */
+    public static function restoreBackup($fileName, $conn) {
+        $dir = self::getBackupDir();
+        $filePath = $dir . '/' . basename($fileName);
+        if (!file_exists($filePath)) {
+            throw new Exception("Backup archive file not found.");
+        }
+
+        $timestamp = date('Ymd-His');
+        $tempFolder = "{$dir}/restore_temp_{$timestamp}";
+        @mkdir($tempFolder, 0755, true);
+
+        $zipPath = "{$tempFolder}/extracted.zip";
+
+        // Step 1: Decrypt if .slbackup container
+        if (substr($fileName, -9) === '.slbackup') {
+            $rawContent = file_get_contents($filePath);
+            $iv = substr($rawContent, 0, 16);
+            $encryptedData = substr($rawContent, 16);
+
+            $key = hash('sha256', 'scholaraims_backup_key_' . (defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025'), true);
+            $decryptedContent = openssl_decrypt($encryptedData, 'aes-256-cbc', $key, OPENSSL_RAW_DATA, $iv);
+
+            if ($decryptedContent === false) {
+                self::deleteRecursive($tempFolder);
+                throw new Exception("Failed to decrypt backup archive. Encryption key mismatch.");
+            }
+            file_put_contents($zipPath, $decryptedContent);
+        } else {
+            copy($filePath, $zipPath);
+        }
+
+        // Step 2: Unzip Master Archive
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath) !== true) {
+            self::deleteRecursive($tempFolder);
+            throw new Exception("Corrupted backup zip container.");
+        }
+        $zip->extractTo($tempFolder);
+        $zip->close();
+        @unlink($zipPath);
+
+        // Step 3: Restore Database SQL Dump
+        $sqlGz = "{$tempFolder}/scholaraims.sql.gz";
+        $sqlDump = "{$tempFolder}/scholaraims.sql";
+
+        if (file_exists($sqlGz)) {
+            $gz = gzopen($sqlGz, 'rb');
+            $out = fopen($sqlDump, 'wb');
+            while (!gzeof($gz)) {
+                fwrite($out, gzread($gz, 4096));
+            }
+            gzclose($gz);
+            fclose($out);
+        }
+
+        if (file_exists($sqlDump)) {
+            self::importSqlFile($sqlDump, $conn);
+        }
+
+        // Step 4: Restore Uploads Directory
+        $uploadsZip = "{$tempFolder}/uploads.zip";
+        $targetUploads = realpath(__DIR__ . '/../registration-portal/uploads');
+        if (file_exists($uploadsZip) && $targetUploads) {
+            $uZip = new ZipArchive();
+            if ($uZip->open($uploadsZip) === true) {
+                $uZip->extractTo($targetUploads);
+                $uZip->close();
+            }
+        }
+
+        // Clean up temp folder
+        self::deleteRecursive($tempFolder);
+
+        return true;
+    }
+
+    private static function importSqlFile($sqlFile, $conn) {
+        $sql = file_get_contents($sqlFile);
+        $conn->query("SET FOREIGN_KEY_CHECKS=0;");
+        
+        $queries = explode(";\n", $sql);
+        foreach ($queries as $query) {
+            $query = trim($query);
+            if (!empty($query)) {
+                @$conn->query($query);
+            }
+        }
+        $conn->query("SET FOREIGN_KEY_CHECKS=1;");
+    }
 }
 ?>
