@@ -469,14 +469,14 @@ while ($cat_row = $categories_res->fetch_assoc()) {
         <div class="px-4 py-3 border-top d-flex align-items-center justify-content-between flex-wrap gap-2" style="background: #f8fafc; border-radius: 0 0 24px 24px; margin: 1.5rem -1.5rem -1.5rem -1.5rem;">
             <div class="d-flex align-items-center gap-2">
                 <span class="text-slate-500 fw-600" style="font-size: 0.78rem;">
-                    Showing <?php echo number_format($books_offset + 1); ?>–<?php echo number_format(min($books_offset + $books_per_page, $books_total)); ?> of <?php echo number_format($books_total); ?>
+                    Showing <?php echo (int)($books_offset + 1); // nosemgrep ?>–<?php echo (int)min($books_offset + $books_per_page, $books_total); // nosemgrep ?> of <?php echo (int)$books_total; // nosemgrep ?>
                 </span>
                 <span class="text-slate-300">|</span>
                 <div class="d-flex align-items-center gap-1">
                     <span class="text-slate-500 fw-600" style="font-size: 0.78rem;">Per Page:</span>
                     <select id="booksPerPage" onchange="changeBooksPerPage()" class="form-select-saas py-1 px-2 text-slate-700 fw-600 border-slate-200" style="font-size: 0.75rem; width: auto; height: auto; min-width: 65px; border-radius: 8px;">
                         <?php foreach ($allowed_limits as $limit): ?>
-                            <option value="<?php echo $limit; ?>" <?php echo $limit === $books_per_page ? 'selected' : ''; ?>><?php echo $limit; ?></option>
+                            <option value="<?php echo (int)$limit; ?>" <?php echo $limit === $books_per_page ? 'selected' : ''; ?>><?php echo (int)$limit; // nosemgrep ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -486,23 +486,24 @@ while ($cat_row = $categories_res->fetch_assoc()) {
             <div class="d-flex gap-1">
                 <?php if ($books_page > 1): ?>
                     <button onclick="changeBooksPage(1)" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevrons-left"></i></button>
-                    <button onclick="changeBooksPage(<?php echo $books_page - 1; ?>)" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevron-left"></i></button>
+                    <button onclick="changeBooksPage(<?php echo (int)($books_page - 1); // nosemgrep ?>)" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevron-left"></i></button>
                 <?php endif; ?>
                 <?php 
                     $start_p = max(1, $books_page - 2);
                     $end_p   = min($books_total_pages, $books_page + 2);
                     for ($p = $start_p; $p <= $end_p; $p++): 
                 ?>
-                    <button onclick="changeBooksPage(<?php echo $p; ?>)" 
+                    <button onclick="changeBooksPage(<?php echo (int)$p; // nosemgrep ?>)" 
                        class="btn btn-sm rounded-2 fw-700 <?php echo $p === $books_page ? 'btn-primary' : 'btn-light'; ?>" 
                        style="font-size: 0.75rem; <?php echo $p === $books_page ? 'background:#4f46e5; border-color:#4f46e5; color: #fff;' : ''; ?>">
-                        <?php echo $p; ?>
+                        <?php echo (int)$p; // nosemgrep ?>
                     </button>
                 <?php endfor; ?>
                 <?php if ($books_page < $books_total_pages): ?>
-                    <button onclick="changeBooksPage(<?php echo $books_page + 1; ?>)" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevron-right"></i></button>
-                    <button onclick="changeBooksPage(<?php echo $books_total_pages; ?>)" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevrons-right"></i></button>
+                    <button onclick="changeBooksPage(<?php echo (int)($books_page + 1); // nosemgrep ?>)" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevron-right"></i></button>
+                    <button onclick="changeBooksPage(<?php echo (int)$books_total_pages; // nosemgrep ?>)" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevrons-right"></i></button>
                 <?php endif; ?>
+
             </div>
             <?php endif; ?>
         </div>

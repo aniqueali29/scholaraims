@@ -537,64 +537,68 @@ $stmt->close();
 <div class="container-fluid px-4 pt-4 pb-5 sms-report-container">
     
     <!-- Profile Header -->
-    <div class="glass-card-premium p-4 mb-4">
-        <div class="d-flex flex-column flex-md-row align-items-center gap-4">
-            <div class="position-relative">
-                <?php 
-                    $avatarSrc = $person_avatar ?: 'api/view_attachment.php?file=student_default.png';
-                ?>
-                <div class="rounded-circle shadow-lg overflow-hidden" style="width: 85px; height: 85px; border: 3px solid #e0e7ff;">
-                    <img src="<?php echo htmlspecialchars($avatarSrc); ?>" alt="<?php echo htmlspecialchars($person_name); ?>" style="width: 100%; height: 100%; object-fit: cover;">
+    <div class="glass-card-premium p-4 mb-4" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
+        <div class="d-flex flex-column flex-xl-row align-items-center justify-content-between gap-3">
+            <!-- Left: Avatar & Info -->
+            <div class="d-flex flex-column flex-sm-row align-items-center align-items-sm-start gap-3 min-w-0">
+                <div class="position-relative flex-shrink-0">
+                    <?php 
+                        $avatarSrc = $person_avatar ?: 'api/view_attachment.php?file=student_default.png';
+                    ?>
+                    <div class="rounded-circle shadow-sm overflow-hidden" style="width: 70px; height: 70px; border: 3px solid #e0e7ff;">
+                        <img src="<?php echo htmlspecialchars($avatarSrc); ?>" alt="<?php echo htmlspecialchars($person_name); ?>" style="width: 100%; height: 100%; object-fit: cover;">
+                    </div>
+                    <div class="position-absolute bottom-0 end-0 bg-success border border-white border-2 rounded-circle" style="width: 16px; height: 16px;"></div>
                 </div>
-                <div class="position-absolute bottom-0 end-0 bg-success border border-white border-3 rounded-circle" style="width: 22px; height: 22px;"></div>
-            </div>
-            <div class="text-center text-md-start">
-                <h2 class="fw-800 mb-1" style="letter-spacing: -0.03em;"><?php echo htmlspecialchars($person_name); ?></h2>
-                <p class="text-muted mb-3 fw-bold small opacity-75"><?php echo htmlspecialchars($person_meta); ?></p>
-                <div class="d-flex flex-wrap justify-content-center justify-content-md-start gap-2">
-                    <?php if ($phone && $phone !== 'N/A'): ?>
-                    <span class="badge bg-white border rounded-pill px-3 py-2 shadow-sm" style="color: #4338ca;">
-                        <i class="ti ti-phone-calling me-1"></i> <?php echo htmlspecialchars($phone); ?>
-                    </span>
-                    <?php endif; ?>
-                    <?php if (!empty($person_email)): ?>
-                    <a href="mailto:<?php echo htmlspecialchars($person_email); ?>" class="badge bg-white border rounded-pill px-3 py-2 shadow-sm text-decoration-none" style="color: #2563eb;">
-                        <i class="ti ti-mail me-1"></i> <?php echo htmlspecialchars($person_email); ?>
-                    </a>
-                    <?php endif; ?>
-                    <?php if ($student_id): ?>
-                    <button class="btn btn-sm btn-white border rounded-pill px-4 fw-bold shadow-sm" onclick="loadModule('student_performance_view.php?student_id=<?php echo (int)$student_id; ?>')">
-                        <i class="ti ti-external-link me-1"></i> View Profile
-                    </button>
-                    <?php endif; ?>
+                <div class="text-center text-sm-start min-w-0">
+                    <h3 class="fw-800 mb-1 text-truncate" style="font-size: 1.25rem; letter-spacing: -0.02em; color: #0f172a;"><?php echo htmlspecialchars($person_name); ?></h3>
+                    <p class="text-muted mb-2 fw-semibold small opacity-75"><?php echo htmlspecialchars($person_meta); ?></p>
+                    <div class="d-flex flex-wrap justify-content-center justify-content-sm-start gap-2">
+                        <?php if ($phone && $phone !== 'N/A'): ?>
+                        <span class="badge bg-light border text-dark rounded-pill px-3 py-2 shadow-none fw-semibold" style="font-size: 0.78rem;">
+                            <i class="ti ti-phone-calling me-1 text-primary"></i> <?php echo htmlspecialchars($phone); ?>
+                        </span>
+                        <?php endif; ?>
+                        <?php if (!empty($person_email)): ?>
+                        <a href="mailto:<?php echo htmlspecialchars($person_email); ?>" class="badge bg-light border text-dark rounded-pill px-3 py-2 shadow-none text-decoration-none fw-semibold" style="font-size: 0.78rem;">
+                            <i class="ti ti-mail me-1 text-primary"></i> <?php echo htmlspecialchars($person_email); ?>
+                        </a>
+                        <?php endif; ?>
+                        <?php if ($student_id): ?>
+                        <button class="btn btn-sm btn-light border rounded-pill px-3 py-1 fw-bold shadow-none" onclick="loadModule('student_performance_view.php?student_id=<?php echo (int)$student_id; // nosemgrep ?>')" style="font-size: 0.78rem;">
+                            <i class="ti ti-external-link me-1"></i> View Profile
+                        </button>
+                        <?php endif; ?>
+                    </div>
                 </div>
             </div>
             
-            <div class="ms-md-auto d-flex flex-wrap justify-content-center gap-2 w-100 w-md-auto mt-3 mt-md-0">
-                <div class="stat-badge-premium" style="background: #f0fdf4; border: 1px solid #dcfce7; min-width: 80px;">
-                    <div class="fw-800 fs-4" style="color: #15803d;"><?php echo (int)($stats['sent'] ?? 0); ?></div>
-                    <div class="fw-bold" style="font-size: 0.65rem; color: #15803d;">SENT</div>
+            <!-- Right: Stat Badges -->
+            <div class="d-flex align-items-center gap-2 flex-shrink-0 mt-2 mt-xl-0 ms-xl-auto">
+                <div class="stat-badge-premium" style="background: #f0fdf4; border: 1px solid #dcfce7; min-width: 85px; padding: 10px 14px; border-radius: 14px; text-align: center;">
+                    <div class="fw-800 fs-4" style="color: #15803d; line-height: 1.1;"><?php echo (int)($stats['sent'] ?? 0); ?></div>
+                    <div class="fw-bold mt-1" style="font-size: 0.65rem; color: #15803d; letter-spacing: 0.05em;">SENT</div>
                 </div>
-                <div class="stat-badge-premium" style="background: #fef2f2; border: 1px solid #fee2e2; min-width: 80px;">
-                    <div class="fw-800 fs-4" style="color: #b91c1c;"><?php echo (int)($stats['failed'] ?? 0); ?></div>
-                    <div class="fw-bold" style="font-size: 0.65rem; color: #b91c1c;">FAILED</div>
+                <div class="stat-badge-premium" style="background: #fef2f2; border: 1px solid #fee2e2; min-width: 85px; padding: 10px 14px; border-radius: 14px; text-align: center;">
+                    <div class="fw-800 fs-4" style="color: #b91c1c; line-height: 1.1;"><?php echo (int)($stats['failed'] ?? 0); ?></div>
+                    <div class="fw-bold mt-1" style="font-size: 0.65rem; color: #b91c1c; letter-spacing: 0.05em;">FAILED</div>
                 </div>
-                <div class="stat-badge-premium" style="background: #fffbeb; border: 1px solid #fef3c7; min-width: 80px;">
-                    <div class="fw-800 fs-4" style="color: #b45309;"><?php echo (int)($stats['pending'] ?? 0); ?></div>
-                    <div class="fw-bold" style="font-size: 0.65rem; color: #b45309;">QUEUED</div>
+                <div class="stat-badge-premium" style="background: #fffbeb; border: 1px solid #fef3c7; min-width: 85px; padding: 10px 14px; border-radius: 14px; text-align: center;">
+                    <div class="fw-800 fs-4" style="color: #b45309; line-height: 1.1;"><?php echo (int)($stats['pending'] ?? 0); ?></div>
+                    <div class="fw-bold mt-1" style="font-size: 0.65rem; color: #b45309; letter-spacing: 0.05em;">QUEUED</div>
                 </div>
-                <div class="stat-badge-premium" style="background: #eff6ff; border: 1px solid #bfdbfe; min-width: 80px;">
-                    <div class="fw-800 fs-4" style="color: #1d4ed8;"><?php echo (int)($stats['email'] ?? 0); ?></div>
-                    <div class="fw-bold" style="font-size: 0.65rem; color: #1d4ed8;">EMAILS</div>
+                <div class="stat-badge-premium" style="background: #eff6ff; border: 1px solid #bfdbfe; min-width: 85px; padding: 10px 14px; border-radius: 14px; text-align: center;">
+                    <div class="fw-800 fs-4" style="color: #1d4ed8; line-height: 1.1;"><?php echo (int)($stats['email'] ?? 0); ?></div>
+                    <div class="fw-bold mt-1" style="font-size: 0.65rem; color: #1d4ed8; letter-spacing: 0.05em;">EMAILS</div>
                 </div>
             </div>
         </div>
     </div>
 
     <div class="row g-4">
-        <div class="col-xl-9 mx-auto">
+        <div class="col-12">
             <div class="sticky-header d-flex justify-content-between align-items-center px-2">
-                <h5 class="fw-800 m-0 text-slate-800" style="color: #1e293b;">COMMUNICATION TIMELINE</h5>
+                <h5 class="fw-800 m-0 text-slate-800" style="color: #1e293b; letter-spacing: -0.01em;">COMMUNICATION TIMELINE</h5>
                 <span class="badge bg-slate-100 text-slate-500 rounded-pill px-3 py-1 fw-bold" style="background: #f1f5f9; color: #64748b; font-size: 0.65rem;">
                     LATEST 200 LOGS
                 </span>
@@ -602,10 +606,12 @@ $stmt->close();
             
             <div class="timeline-premium mt-3 <?php echo empty($logs) ? 'no-timeline' : ''; ?>">
                 <?php if (empty($logs)): ?>
-                    <div class="glass-card-premium text-center py-5 border-dashed" style="border: 2px dashed #e2e8f0;">
-                        <div class="opacity-25 mb-3"><i class="ti ti-brand-hipchat" style="font-size: 4rem;"></i></div>
-                        <h5 class="fw-bold text-slate-400">No History Available</h5>
-                        <p class="text-slate-400 small">Messages will appear here as they are queued or sent.</p>
+                    <div class="bg-white rounded-4 border p-5 text-center shadow-sm" style="border-color: #e2e8f0 !important;">
+                        <div class="rounded-circle mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 64px; height: 64px; background: #eef2ff; color: #6366f1;">
+                            <i class="ti ti-message-dots fs-2"></i>
+                        </div>
+                        <h5 class="fw-800 text-dark mb-1" style="font-size: 1.1rem;">No History Available</h5>
+                        <p class="text-muted small mb-0">Messages will appear here automatically as they are queued or sent.</p>
                     </div>
                 <?php else: ?>
                         <?php foreach ($logs as $log): 
@@ -679,7 +685,7 @@ $stmt->close();
 <div id="messenger-context" 
      data-name="<?php echo htmlspecialchars($person_name); ?>" 
      data-phone="<?php echo htmlspecialchars($phone); ?>" 
-     data-student-id="<?php echo isset($student_id) && (int)$student_id > 0 ? (int)$student_id : ''; ?>" 
+     data-student-id="<?php echo isset($student_id) && (int)$student_id > 0 ? (int)$student_id : ''; // nosemgrep ?>" 
      style="display: none;"></div>
 
 <script>

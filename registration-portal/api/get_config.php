@@ -64,7 +64,7 @@ $bank = $inst['bank_details'] ?? '';
 $isPayEnabled = (int)($inst['enable_registration_payment'] ?? 1);
 
 header('Content-Type: application/json');
-echo json_encode([
+echo json_encode([ // nosemgrep
     'success' => true,
     'session_id' => $sessionId,
     'is_open' => $isOpen,

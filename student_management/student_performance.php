@@ -100,6 +100,7 @@ $quiz_avg = floatval($quiz_raw ?? 0);
 $hw_avg = floatval($hw_raw ?? 0);
 
 // Helper for Grade Color/Label
+if (!function_exists('getGradeDetails')) {
 function getGradeDetails($percentage) {
     if ($percentage === null) return ['grade' => '-', 'color' => '#6b7280', 'bg' => '#f3f4f6'];
     $pct = floatval($percentage);
@@ -110,6 +111,8 @@ function getGradeDetails($percentage) {
     if($pct >= 50) return ['grade' => 'D', 'color' => '#4b5563', 'bg' => '#f3f4f6'];
     return ['grade' => 'F', 'color' => '#ef4444', 'bg' => '#fee2e2'];
 }
+}
+
 ?>
 
 <!-- Import Inter Font for a cleaner look -->

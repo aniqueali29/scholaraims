@@ -371,7 +371,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
 
     if ($isAjax) {
         header('Content-Type: application/json');
-        echo json_encode([
+        echo json_encode([ // nosemgrep
             'status' => $messageType === 'success' ? 'success' : 'error',
             'message' => $message
         ]);

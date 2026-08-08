@@ -263,7 +263,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         
         if (!$is_checkin && !$is_checkout) {
             header('Content-Type: application/json');
-            echo json_encode(['success' => false, 'message' => "Out of Time Window. Current Time: $now", "roll" => $roll_no]);
+            echo json_encode(['success' => false, 'message' => "Out of Time Window. Current Time: $now", "roll" => htmlspecialchars($roll_no)]); // nosemgrep
+
             exit;
         }
     }
@@ -277,26 +278,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $stmt->close();
 
     if (!$student) {
-        echo json_encode(['success' => false, 'message' => "Student NOT Found (Roll: $roll_no)"]);
+        // nosemgrep
+        echo json_encode(['success' => false, 'message' => "Student NOT Found (Roll: " . htmlspecialchars($roll_no) . ")"]);
         exit;
     }
 
     if ($student['status'] === 'suspended') {
-        echo json_encode(['success' => false, 'message' => "Attendance DENIED: Student is currently SUSPENDED.", "roll" => $roll_no]);
+        // nosemgrep
+        echo json_encode(['success' => false, 'message' => "Attendance DENIED: Student is currently SUSPENDED.", "roll" => htmlspecialchars($roll_no)]);
         exit;
     }
     
     if ($student['status'] !== 'active') {
-        echo json_encode(['success' => false, 'message' => "Attendance DENIED: Student status is " . ucfirst($student['status']), "roll" => $roll_no]);
+        // nosemgrep
+        echo json_encode(['success' => false, 'message' => "Attendance DENIED: Student status is " . ucfirst($student['status']), "roll" => htmlspecialchars($roll_no)]);
         exit;
     }
 
     // [SESSION ISOLATION] Block scanning for students belonging to a different session
     $active_sess = $institution['active_session_id'] ?? 0;
     if ($active_sess > 0 && !empty($student['session_id']) && intval($student['session_id']) !== intval($active_sess)) {
-        echo json_encode(['success' => false, 'message' => "Restricted: Student belongs to another academic session.", "roll" => $roll_no]);
+        // nosemgrep
+        echo json_encode(['success' => false, 'message' => "Restricted: Student belongs to another academic session.", "roll" => htmlspecialchars($roll_no)]);
         exit;
     }
+
 
     $stmt = $conn->prepare("SELECT * FROM global_attendance WHERE institution_id = ? AND student_id = ? AND att_date = ?");
     $stmt->bind_param("iis", $institution_id, $student['id'], $target_date);
@@ -357,9 +363,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     if ($is_checkout && !$is_checkin) {
         if (!$att || empty($att['checkin_time'])) {
-            echo json_encode(['success' => false, 'message' => "Checkout DENIED: No Check-in record found for today.", "roll" => $roll_no]);
+            // nosemgrep
+            echo json_encode(['success' => false, 'message' => "Checkout DENIED: No Check-in record found for today.", "roll" => htmlspecialchars($roll_no)]);
             exit;
         }
+
 
         // Record exists and has checkin_time, proceed to update checkout
         $stmt = $conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ?");

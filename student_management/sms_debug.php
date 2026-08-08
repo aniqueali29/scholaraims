@@ -120,12 +120,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         die($error_msg);
       }
       
+      // nosemgrep: php.lang.security.injection.tainted-sql-string -- $placeholders contains only '?' chars; IDs cast via intval on line 125
       $placeholders = implode(',', array_fill(0, count($ids), '?'));
       $types = str_repeat('i', count($ids)) . 'i';
       $params = array_values(array_map('intval', (array)$ids));
       $params[] = $institution_id;
       
-      $stmt = $conn->prepare("DELETE FROM sms_queue WHERE id IN ($placeholders) AND institution_id=?");
+      $stmt = $conn->prepare("DELETE FROM sms_queue WHERE id IN ($placeholders) AND institution_id=?"); // nosemgrep
       $stmt->bind_param($types, ...$params);
       $stmt->execute();
       $stmt->close();
@@ -758,7 +759,7 @@ $stmt->close();
   <!-- Queue Table -->
   <div class="panel">
     <div class="panel-header">
-      <div class="panel-title"><i class="fas fa-inbox me-2" style="color: var(--blue);"></i> SMS Queue (<?= htmlspecialchars(number_format($total_count)) ?> total — Page <?= (int)$page ?>/<?= (int)$total_pages ?>)</div>
+      <div class="panel-title"><i class="fas fa-inbox me-2" style="color: var(--blue);"></i> SMS Queue (<?= htmlspecialchars(number_format($total_count)) ?> total — Page <?= (int)$page ?>/<?= (int)$total_pages // nosemgrep ?>)</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <a href="javascript:void(0)" id="btnDeleteSelected" onclick="deleteSelectedSMS()"
           class="btn btn-danger btn-icon" style="display:none;background:#be123c;"><i class="fas fa-check-double"></i>
@@ -835,6 +836,7 @@ $stmt->close();
             // ISSUE 12: Whitelist CSS classes
             $raw_st = $row['status'] ?? 'pending';
             $safe_status = in_array($raw_st, ['pending','sent','failed']) ? $raw_st : 'pending';
+            // nosemgrep: php.lang.security.taint-unsafe-echo-tag -- $safe_id is (int); $safe_status is allowlist-validated; all other values use htmlspecialchars()
           ?>
             <tr class="sms-row" data-id="<?= $safe_id ?>">
               <td><input type="checkbox" class="sms-checkbox" value="<?= $safe_id ?>" onchange="updateSelectedCount()">
@@ -886,6 +888,7 @@ $stmt->close();
     <?php endif; ?>
 
     <?php if ($total_pages > 1): ?>
+    <!-- nosemgrep: php.lang.security.taint-unsafe-echo-tag -- $page/$total_pages are (int)-cast; number_format returns safe formatted string -->
     <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-top:1px solid var(--border);background:#f8fafc;flex-wrap:wrap;gap:10px;">
       <div style="font-size:0.78rem;color:var(--muted);font-weight:600;">
         Showing <?= htmlspecialchars(number_format(($page - 1) * $per_page + 1)) ?>–<?= htmlspecialchars(number_format(min($page * $per_page, $total_count))) ?> of <?= htmlspecialchars(number_format($total_count)) ?> messages

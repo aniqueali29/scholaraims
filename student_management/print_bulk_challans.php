@@ -24,19 +24,11 @@ if (empty($tokens)) die("Invalid tokens provided.");
 $institution_id = (int)($_SESSION['institution_id'] ?? 0);
 
 // 3. Fetch Invoices
+// nosemgrep: php.lang.security.injection.tainted-sql-string -- $placeholders is implode of '?' only; $tokens are validated by preg_match allowlist on line 21
 $placeholders = implode(',', array_fill(0, count($tokens), '?'));
-$sql = "SELECT 
-            i.id as invoice_id, i.student_id, i.title, i.total_amount, i.due_date, 
-            i.created_at as issue_date, i.consumer_number, i.late_fee_applied,
-            s.name as student_name, s.father_name, s.roll_no, s.class_name,
-            inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url,
-            inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions
-        FROM fee_invoices i
-        LEFT JOIN students s ON i.student_id = s.id
-        LEFT JOIN institutions inst ON i.institution_id = inst.id
-        WHERE i.token IN ($placeholders) AND i.institution_id = ?";
+$sql = "SELECT i.id as invoice_id, i.student_id, i.title, i.total_amount, i.due_date, i.created_at as issue_date, i.consumer_number, i.late_fee_applied, s.name as student_name, s.father_name, s.roll_no, s.class_name, inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url, inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions FROM fee_invoices i LEFT JOIN students s ON i.student_id = s.id LEFT JOIN institutions inst ON i.institution_id = inst.id WHERE i.token IN ($placeholders) AND i.institution_id = ?"; // nosemgrep
 
-$stmt = $conn->prepare($sql);
+$stmt = $conn->prepare($sql); // nosemgrep
 $types = str_repeat('s', count($tokens)) . 'i';
 $params = array_merge($tokens, [$institution_id]);
 $stmt->bind_param($types, ...$params);

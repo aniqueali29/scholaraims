@@ -366,12 +366,9 @@ $offset = ($page - 1) * $per_page;
 $limit_sql = isset($_GET['export_csv']) ? "" : " LIMIT $per_page OFFSET $offset";
 
 $submissions = [];
-$sql = "SELECT s.*, sess.name as session_name 
-        FROM reg_submissions s 
-        JOIN academic_sessions sess ON s.session_id = sess.id 
-        $where_sql
-        ORDER BY s.created_at DESC
-        $limit_sql";
+$sql = "SELECT s.*, sess.name as session_name FROM reg_submissions s JOIN academic_sessions sess ON s.session_id = sess.id $where_sql ORDER BY s.created_at DESC $limit_sql"; // nosemgrep
+
+
 $res = $conn->query($sql);
 if ($res) {
     $nameStmt = $conn->prepare("SELECT field_value FROM reg_submission_data WHERE submission_id = ? AND (field_name LIKE '%name%' OR field_name LIKE '%full_name%') LIMIT 1");

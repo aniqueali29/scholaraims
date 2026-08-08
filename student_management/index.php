@@ -49,7 +49,7 @@ if (isset($_SESSION['user_id'])) {
   }
 }
 
-// 1. Check for Avatar in Uploads
+// 1. Check for personal user avatar first
 if ($u_email) {
   $email_hash = md5($u_email);
   $upload_dir_rel = '../uploads/avatars/';
@@ -65,38 +65,43 @@ if ($u_email) {
   }
 }
 
-// 2. Fallback to Favicon
-if (empty($profilePic) && !empty($institution['favicon_path'])) {
-  $profilePic = '../' . $institution['favicon_path'];
-}
-
-// 3. Fallback to Institution Logo
-if (empty($profilePic) && !empty($institution['logo_path'])) {
-  $profilePic = '../' . $institution['logo_path'];
-}
-
-// 4. Final Fallback
-if (empty($profilePic)) {
-  $profilePic = '../includes/favicon_icon.php';
-}
-
-$_SESSION['profile_pic'] = $profilePic;
-// Add versioning for cache busting only when needed
-$profilePicView = $profilePic . '?v=' . (defined('SA_BUILD') ? SA_BUILD : time());
-// -----------------------------
-
-// 3. Fallback to Institution Logo if still empty
-if (empty($profilePic) && !empty($institution['logo_path'])) {
-  $logo_candidate = '../' . $institution['logo_path'];
-  if (file_exists($logo_candidate)) {
-    $profilePic = $logo_candidate;
+// 2. Prioritize Institution Small Logo (logo_small_path)
+if (empty($profilePic) && !empty($institution['logo_small_path'])) {
+  $candidateSmall = __DIR__ . '/../' . ltrim($institution['logo_small_path'], '/\\');
+  if (file_exists($candidateSmall)) {
+    $profilePic = '../' . ltrim($institution['logo_small_path'], '/\\');
   }
 }
 
-// 4. Final Fallback to Dynamic Favicon Script (Favicon or Default SVG)
-if (empty($profilePic)) {
-  $profilePic = '../includes/favicon_icon.php';
+// 3. Fallback to Institution Main Logo (logo_path)
+if (empty($profilePic) && !empty($institution['logo_path'])) {
+  $candidateLogo = __DIR__ . '/../' . ltrim($institution['logo_path'], '/\\');
+  if (file_exists($candidateLogo)) {
+    $profilePic = '../' . ltrim($institution['logo_path'], '/\\');
+  }
 }
+
+// 4. Fallback to Favicon (favicon_path)
+if (empty($profilePic) && !empty($institution['favicon_path'])) {
+  $favCandidate = __DIR__ . '/../' . ltrim($institution['favicon_path'], '/\\');
+  if (file_exists($favCandidate)) {
+    $profilePic = '../' . ltrim($institution['favicon_path'], '/\\');
+  }
+}
+
+// 5. Default Fallback Small Logo Asset
+if (empty($profilePic)) {
+  $defaultSmallLogo = __DIR__ . '/assets/img/scholaraims_favicon.png';
+  if (file_exists($defaultSmallLogo)) {
+    $profilePic = 'assets/img/scholaraims_favicon.png';
+  } else {
+    $profilePic = '../includes/favicon_icon.php';
+  }
+}
+
+$_SESSION['profile_pic'] = $profilePic;
+// Add versioning for cache busting
+$profilePicView = $profilePic . (strpos($profilePic, '?') !== false ? '&' : '?') . 'v=' . (defined('SA_BUILD') ? SA_BUILD : time());
 // -----------------------------
 $stmt = $conn->prepare("SELECT auto_send_sms, sms_batch_size, sms_batch_delay FROM global_attendance_settings WHERE institution_id = ?");
 $stmt->bind_param("i", $institution['id']);
@@ -148,6 +153,7 @@ define('APP_SHELL_LOADED', true);
       padding-left: 95px !important;
     }
   </style>
+  <base href="<?php echo htmlspecialchars(rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/'); ?>">
   <meta name="keywords"
     content="student management system, school portal, Students Portal, education dashboard, attendance tracker, gradebook">
   <meta name="author" content="Students Portal">
@@ -525,6 +531,39 @@ define('APP_SHELL_LOADED', true);
       }
     }
 
+    .messenger-header-btn {
+      background: #eef2ff;
+      border-color: #c7d2fe;
+      min-width: auto;
+      padding: 5px 15px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .messenger-header-btn i {
+      color: #6366f1;
+    }
+
+    .messenger-header-btn span {
+      color: #4f46e5;
+      font-weight: 700;
+    }
+
+    @media (max-width: 768px) {
+      .messenger-header-btn {
+        min-width: 40px !important;
+        width: 40px !important;
+        height: 40px !important;
+        padding: 0 !important;
+        justify-content: center !important;
+        border-radius: 99px !important;
+      }
+
+      .messenger-header-btn span {
+        display: none !important;
+      }
+    }
+
     .left-sidebar .scroll-sidebar {
       height: calc(100vh - 70px);
       overflow-y: auto;
@@ -639,7 +678,23 @@ define('APP_SHELL_LOADED', true);
       color: #10b981;
     }
 
-    /* Subtle green hint */
+    /* ── Active Sidebar Link Highlight ───── */
+    .sidebar-nav #sidebarnav .sidebar-item .sidebar-link.active,
+    .sidebar-nav #sidebarnav .sidebar-item.selected .sidebar-link,
+    .sidebar-nav #sidebarnav .sidebar-item.active .sidebar-link {
+      background: #0d6efd !important;
+      color: #ffffff !important;
+      font-weight: 700 !important;
+      box-shadow: 0 4px 12px rgba(13, 110, 253, 0.25) !important;
+    }
+    .sidebar-nav #sidebarnav .sidebar-item .sidebar-link.active i,
+    .sidebar-nav #sidebarnav .sidebar-item .sidebar-link.active span,
+    .sidebar-nav #sidebarnav .sidebar-item.selected .sidebar-link i,
+    .sidebar-nav #sidebarnav .sidebar-item.selected .sidebar-link span,
+    .sidebar-nav #sidebarnav .sidebar-item.active .sidebar-link i,
+    .sidebar-nav #sidebarnav .sidebar-item.active .sidebar-link span {
+      color: #ffffff !important;
+    }
   </style>
 
 
@@ -1380,29 +1435,19 @@ define('APP_SHELL_LOADED', true);
               </a>
             </li>
           </ul>
-          <div class="navbar-collapse justify-content-end px-0" id="navbarNav">
-            <ul class="navbar-nav flex-row ms-auto align-items-center justify-content-end">
-              <li class="nav-item me-2">
+          <div class="navbar-collapse d-flex align-items-center justify-content-end px-0" id="navbarNav">
+            <ul class="navbar-nav flex-row ms-auto align-items-center justify-content-end gap-1 gap-sm-2">
+              <li class="nav-item">
                 <div class="premium-search-box" onclick="toggleSearchModal()">
                   <i class="ti ti-search"></i>
                   <span>Search...</span>
                   <div class="search-shortcut">CTRL + K</div>
                 </div>
               </li>
-              <!-- <li class="nav-item me-2">
-                <a class="nav-link" href="../docs/index.php" target="_blank">
-                  <span class="badge bg-primary-subtle text-primary rounded-pill fw-bold d-flex align-items-center px-2 px-md-3 py-2">
-                    <i class="ti ti-help fs-5 me-1 me-md-2"></i>
-                    <span class="d-none d-sm-inline">Guide & Documentation</span>
-                    <span class="d-inline d-sm-none">Guide</span>
-                  </span>
-                </a>
-              </li> -->
-              <li class="nav-item me-2">
-                <div class="premium-search-box" onclick="openComposeSmsModal()" title="Open Messenger"
-                  style="background: #eef2ff; border-color: #c7d2fe; min-width: auto; padding: 5px 15px;">
-                  <i class="ti ti-message-2-share" style="color: #6366f1;"></i>
-                  <span class="d-none d-sm-inline" style="color: #4f46e5; font-weight: 700;">Messenger</span>
+              <li class="nav-item">
+                <div class="premium-search-box messenger-header-btn" onclick="openComposeSmsModal()" title="Open Messenger">
+                  <i class="ti ti-message-2-share"></i>
+                  <span class="d-none d-md-inline">Messenger</span>
                 </div>
               </li>
               <li class="nav-item dropdown">
@@ -1496,6 +1541,78 @@ define('APP_SHELL_LOADED', true);
     var currentModule = '<?php echo isset($_GET['module']) ? htmlspecialchars($_GET['module']) : 'dashboard_home.php'; ?>';
     window.currentCsrfToken = '<?php echo $_SESSION['csrf_token']; ?>';
 
+    const MODULE_SHORT_NAMES = {
+      'dashboard_home': 'dashboard',
+      'attendance_records': 'attendance-records',
+      'global_attendance': 'global-attendance',
+      'global_attendance_records': 'global-records',
+      'student_admissions': 'admissions',
+      'admit_card_builder': 'admit-cards',
+      'id_card_builder': 'id-cards',
+      'qr_generator': 'qr-generator',
+      'library_analytics': 'library-analytics',
+      'library_books': 'library-books',
+      'library_transactions': 'library-transactions',
+      'staff_library': 'staff-library',
+      'fee_invoices': 'invoices',
+      'fee_reports': 'fee-reports',
+      'manage_classes': 'classes',
+      'registration_builder': 'reg-builder',
+      'online_classes': 'online-classes',
+      'institution_profile': 'institution-profile',
+      'staff_profile': 'staff-profile',
+      'sms_report': 'sms-report',
+      'sms_debug': 'sms-debug',
+      'audit_logs': 'audit-logs',
+      'settings/module_management': 'module-management',
+      'settings/staff_management': 'staff-management',
+      'settings/role_management': 'role-management'
+    };
+
+    const REVERSE_SHORT_NAMES = {};
+    for (let key in MODULE_SHORT_NAMES) {
+      REVERSE_SHORT_NAMES[MODULE_SHORT_NAMES[key]] = key + '.php';
+    }
+
+    // Helper: Normalize module name for fetching (ensure .php before query params)
+    function getModuleFile(u) {
+      if (!u || u === 'dashboard') return 'dashboard_home.php';
+      let parts = u.split('?');
+      let file = parts[0].replace(/\.php$/, '');
+      let query = parts.length > 1 ? '?' + parts.slice(1).join('?') : '';
+
+      if (REVERSE_SHORT_NAMES[file]) {
+        return REVERSE_SHORT_NAMES[file] + query;
+      }
+      if (u.includes('.php')) {
+        return u;
+      }
+      file = file.replace(/-/g, '_');
+      return file + '.php' + query;
+    }
+
+    // Helper: Format clean URL path for address bar display (hides student_management)
+    function getCleanDisplayUrl(u) {
+      if (!u) u = 'dashboard';
+      let parts = u.split('?');
+      let file = parts[0].replace(/\.php$/, '');
+      file = MODULE_SHORT_NAMES[file] || MODULE_SHORT_NAMES[file.split('/').pop()] || file.split('/').pop().replace(/_/g, '-');
+      let query = parts.length > 1 ? '?' + parts.slice(1).join('?') : '';
+
+      let pathname = window.location.pathname;
+      let appBase = '/scholaraims';
+      let smIdx = pathname.indexOf('/student_management');
+      if (smIdx !== -1) {
+        appBase = pathname.substring(0, smIdx);
+      } else {
+        let pParts = pathname.split('/').filter(Boolean);
+        if (pParts.length > 0) appBase = '/' + pParts[0];
+      }
+      if (appBase === '/' || !appBase) appBase = '';
+
+      return appBase + '/' + file + query;
+    }
+
     // --- Global CSRF Synchronization ---
     window.updateCsrfState = function (newToken) {
       if (!newToken) return;
@@ -1507,12 +1624,55 @@ define('APP_SHELL_LOADED', true);
       console.log("CSRF Handshake Synchronized.");
     };
 
+    // Helper: Find and highlight active sidebar link item
+    function setActiveSidebarItem(url, element) {
+      $('.sidebar-link').removeClass('active');
+      $('.sidebar-item').removeClass('selected active');
+
+      if (element) {
+        const $el = $(element);
+        $el.addClass('active');
+        $el.closest('.sidebar-item').addClass('selected active');
+        return $el;
+      }
+
+      if (!url) return null;
+
+      const fileUrl = getModuleFile(url);
+      const cleanUrl = getCleanDisplayUrl(url).split('/').pop();
+      const rawName = url.split('?')[0].replace(/\.php$/, '');
+      const fileBase = fileUrl.split('?')[0].replace(/\.php$/, '');
+      const fileBaseName = fileBase.split('/').pop();
+
+      let matched = null;
+
+      $('.sidebar-link').each(function () {
+        const onclickAttr = $(this).attr('onclick') || '';
+        const hrefAttr = $(this).attr('href') || '';
+        const targetStr = (onclickAttr + ' ' + hrefAttr).toLowerCase();
+
+        if (
+          targetStr.includes("'" + rawName.toLowerCase() + "'") ||
+          targetStr.includes("'" + fileBase.toLowerCase() + "'") ||
+          targetStr.includes("'" + fileBaseName.toLowerCase() + "'") ||
+          targetStr.includes("'" + cleanUrl.toLowerCase() + "'") ||
+          targetStr.includes(fileBaseName.toLowerCase() + '.php') ||
+          targetStr.includes(rawName.replace(/-/g, '_').toLowerCase()) ||
+          targetStr.includes(fileBase.replace(/_/g, '-').toLowerCase())
+        ) {
+          $(this).addClass('active');
+          $(this).closest('.sidebar-item').addClass('selected active');
+          matched = $(this);
+          return false;
+        }
+      });
+
+      return matched;
+    }
+
     // Function to load modules
     function loadModule(url, element, pushState = true) {
       // Purge stale Bootstrap modal state left by the previous module.
-      // getModal() moves modals from #module-content to <body>. When the module
-      // reloads via AJAX, the same modal ID appears twice (old orphan in <body> +
-      // new copy in #module-content), causing stacked backdrops = black screen.
       $('body > .modal').each(function () {
         try { const inst = bootstrap.Modal.getInstance(this); if (inst) inst.dispose(); } catch(e) {}
         $(this).remove();
@@ -1520,48 +1680,54 @@ define('APP_SHELL_LOADED', true);
       $('.modal-backdrop').remove();
       $('body').removeClass('modal-open').css({ overflow: '', 'padding-right': '' });
 
-      currentModule = url;
+      const fileUrl = getModuleFile(url);
+      currentModule = fileUrl;
+
+      // Capture current sidebar scroll position & active element
+      const sidebarScrollContainer = document.querySelector('.scroll-sidebar .simplebar-content-wrapper') || document.querySelector('.scroll-sidebar') || document.querySelector('.left-sidebar');
+      const savedSidebarScroll = sidebarScrollContainer ? sidebarScrollContainer.scrollTop : 0;
+      let activeItem = null;
 
       // Update active state in sidebar
-      if (!element) {
-        // Only manually update for non-sidebar triggers (Quick Actions)
-        // For sidebar clicks, sidebarmenu.js handles the active state
-        $('.sidebar-link').removeClass('active');
-        // Try to find link with matching onclick
-        $('.sidebar-link').filter(function () {
-          return $(this).attr('onclick') && $(this).attr('onclick').includes("'" + url.split('?')[0] + "'");
-        }).addClass('active');
+      activeItem = setActiveSidebarItem(url, element);
+
+      // Keep active sidebar item visible in view without jumping to top
+      if (activeItem && activeItem.length && activeItem[0]) {
+        const el = activeItem[0];
+        const container = sidebarScrollContainer || document.querySelector('.scroll-sidebar');
+        if (container) {
+          const elRect = el.getBoundingClientRect();
+          const containerRect = container.getBoundingClientRect();
+          if (elRect.top < containerRect.top || elRect.bottom > containerRect.bottom) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          } else if (sidebarScrollContainer) {
+            sidebarScrollContainer.scrollTop = savedSidebarScroll;
+          }
+        }
       }
 
       // Auto-close sidebar on mobile after selection
       if (window.innerWidth < 1200) {
-        // Remove class from both body and wrapper to cover different template versions
         $("body").removeClass("show-sidebar");
         $("#main-wrapper").removeClass("show-sidebar");
-
-        // Manually hide if using style overrides
-        // $(".left-sidebar").css("left", "-270px"); // Dangerous if template uses other metrics
       }
 
-      // Show loader (Subtle bar if needed, but here we just dim)
-      // $('#loader').show(); // Removed as per user request
+      // Show loader
       $('#top-loader').removeClass('finished').addClass('loading');
       $('#module-content').css('opacity', '0.6');
 
-      // PUSH STATE TO BROWSER HISTORY
+      // PUSH STATE TO BROWSER HISTORY (Clean URL without student_management, index.php or .php)
       if (pushState) {
-        // Flatten URL: Convert page.php?id=6 to index.php?module=page.php&id=6
-        // Ensure we don't end up with doubled-up module param if url was already a relative path
-        let cleanUrl = url;
-        if (cleanUrl.includes('?')) {
-          cleanUrl = cleanUrl.replace('?', '&');
-        }
-        const displayUrl = '?module=' + cleanUrl;
-        window.history.pushState({ module: url }, '', displayUrl);
+        const displayUrl = getCleanDisplayUrl(url);
+        window.history.pushState({ module: fileUrl }, '', displayUrl);
       }
 
-      // Fetch content with cache-busting timestamp
-      const requestUrl = url + (url.includes('?') ? '&' : '?') + 't=' + new Date().getTime();
+      // Fetch content with cache-busting timestamp - target physical student_management/ path
+      let ajaxTarget = fileUrl;
+      if (!ajaxTarget.startsWith('student_management/') && !ajaxTarget.startsWith('/scholaraims/student_management/')) {
+        ajaxTarget = '/scholaraims/student_management/' + ajaxTarget;
+      }
+      const requestUrl = ajaxTarget + (ajaxTarget.includes('?') ? '&' : '?') + 't=' + new Date().getTime();
       $.ajax({
         url: requestUrl,
         type: 'GET',
@@ -1584,6 +1750,11 @@ define('APP_SHELL_LOADED', true);
           $('#module-content').html(response);
           $('#top-loader').removeClass('loading').addClass('finished');
           $('#module-content').css('opacity', '1');
+
+          // Restore sidebar scroll position
+          if (sidebarScrollContainer) {
+            sidebarScrollContainer.scrollTop = savedSidebarScroll;
+          }
 
           // Reset loader state after it fades out
           setTimeout(() => {
@@ -1609,7 +1780,17 @@ define('APP_SHELL_LOADED', true);
         loadModule(event.state.module, null, false);
       } else {
         const urlParams = new URLSearchParams(window.location.search);
-        let module = urlParams.get('module') || 'student_overview.php';
+        let rawModule = urlParams.get('module');
+        if (!rawModule) {
+          let pathname = window.location.pathname;
+          let pParts = pathname.split('/').filter(Boolean);
+          let lastPart = pParts.pop() || '';
+          if (lastPart && lastPart !== 'scholaraims' && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
+            rawModule = lastPart;
+          }
+        }
+        if (!rawModule) rawModule = 'dashboard';
+        let fileToLoad = getModuleFile(rawModule);
 
         let params = [];
         for (const [key, value] of urlParams) {
@@ -1618,10 +1799,10 @@ define('APP_SHELL_LOADED', true);
           }
         }
         if (params.length > 0) {
-          module += '?' + params.join('&');
+          fileToLoad += (fileToLoad.includes('?') ? '&' : '?') + params.join('&');
         }
 
-        loadModule(module, null, false);
+        loadModule(fileToLoad, null, false);
       }
     };
 
@@ -1647,7 +1828,7 @@ define('APP_SHELL_LOADED', true);
       // For GET forms (like filters), use serialization
       if (method.toUpperCase() === 'GET') {
         var data = form.serialize();
-        var fullUrl = url + '?' + data;
+        var fullUrl = url + (url.includes('?') ? '&' : '?') + data;
         loadModule(fullUrl);
         return;
       }
@@ -1661,40 +1842,54 @@ define('APP_SHELL_LOADED', true);
 
       // Append ajax=1 to URL for the backend to know
       var postUrl = url;
+      if (!postUrl.startsWith('student_management/') && !postUrl.startsWith('/scholaraims/student_management/')) {
+        postUrl = '/scholaraims/student_management/' + postUrl;
+      }
       if (postUrl.indexOf('?') !== -1) {
         postUrl += '&ajax=1';
       } else {
         postUrl += '?ajax=1';
       }
 
-      // $('#loader').show(); // Removed
+      $('#top-loader').removeClass('finished').addClass('loading');
       $('#module-content').css('opacity', '0.6');
 
       $.ajax({
         url: postUrl,
-        type: method,
+        type: 'POST',
         data: formData,
         processData: false,
         contentType: false,
         cache: false,
         success: function (response) {
+          // Handle JSON License Errors
+          if (typeof response === 'object' && response.status === 'license_error') {
+            window.location.href = response.redirect;
+            return;
+          }
+
           $('#module-content').html(response);
-          // $('#loader').hide(); // Removed
+          $('#top-loader').removeClass('loading').addClass('finished');
           $('#module-content').css('opacity', '1');
+
+          // Reset loader state after it fades out
+          setTimeout(() => {
+            $('#top-loader').removeClass('finished');
+          }, 700);
           $('.modal-backdrop').remove();
           $('body').removeClass('modal-open');
           $('body').css('overflow', '');
           $('body').css('padding-right', '');
         },
         error: function (xhr, status, error) {
-          console.error("Error submitting form:", error);
-          // $('#loader').hide(); // Removed
-          $('#module-content').css('opacity', '1');
-          if (typeof showToast === 'function') {
-            showToast('An error occurred while saving.', 'error');
-          } else {
-            console.error('An error occurred while saving.');
+          if (xhr.status === 401) {
+            window.location.href = '../auth/login.php';
+            return;
           }
+          console.error("Error submitting form:", error);
+          $('#top-loader').removeClass('loading').addClass('finished');
+          $('#module-content').html('<div class="alert alert-danger">Error processing form submission. Please try again.</div>');
+          $('#module-content').css('opacity', '1');
         }
       });
     });
@@ -1708,31 +1903,37 @@ define('APP_SHELL_LOADED', true);
     // Load default module on page load
     $(document).ready(function () {
       const urlParams = new URLSearchParams(window.location.search);
-      let module = urlParams.get('module') || 'dashboard_home.php';
+      let rawModule = urlParams.get('module');
 
-      // Construct Clean URL (Remove welcome_token, ensure module exists)
-      let newParams = new URLSearchParams();
-      newParams.set('module', module);
+      if (!rawModule) {
+        let pathname = window.location.pathname;
+        let pParts = pathname.split('/').filter(Boolean);
+        let lastPart = pParts.pop() || '';
+        if (lastPart && lastPart !== 'scholaraims' && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
+          rawModule = lastPart;
+        }
+      }
 
-      // Preserve other important params if needed (excluding tokens)
-      // Preserve other important params and build module URL
+      if (!rawModule) rawModule = 'dashboard';
+
+      let fileToLoad = getModuleFile(rawModule);
+      let cleanDisplayUrl = getCleanDisplayUrl(rawModule);
+
       let extraParams = [];
       for (const [key, value] of urlParams) {
         if (key !== 'module' && key !== 'welcome_token' && key !== 'demo_welcome') {
-          newParams.set(key, value);
           extraParams.push(key + '=' + encodeURIComponent(value));
         }
       }
 
-      const newUrl = window.location.pathname + '?' + newParams.toString();
-      window.history.replaceState({ module: module }, '', newUrl);
-
-      let moduleToLoad = module;
       if (extraParams.length > 0) {
-        moduleToLoad += '?' + extraParams.join('&');
+        cleanDisplayUrl += (cleanDisplayUrl.includes('?') ? '&' : '?') + extraParams.join('&');
+        fileToLoad += (fileToLoad.includes('?') ? '&' : '?') + extraParams.join('&');
       }
 
-      loadModule(moduleToLoad, null, false);
+      window.history.replaceState({ module: fileToLoad }, '', cleanDisplayUrl);
+
+      loadModule(fileToLoad, null, false);
     });
 
     // --- Global SMS Background Worker (FIX #31: Process Queue without manual refresh) ---

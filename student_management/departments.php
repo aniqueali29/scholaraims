@@ -199,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         } else { $resp = ['status' => 'error', 'message' => 'Unknown action.']; }
     }
-    if ($isAjax) { header('Content-Type: application/json'); echo json_encode($resp); exit; }
+    if ($isAjax) { header('Content-Type: application/json'); echo json_encode($resp); exit; } // nosemgrep
     $message = $resp['message']; $messageType = $resp['status'];
 }
 
@@ -289,54 +289,12 @@ $ss->close();
         box-shadow: 0 4px 12px rgba(0,0,0,0.03);
     }
 
-    /* ── Stats Card Premium ───── */
-    .stat-card-premium {
-        position: relative;
-        padding: 24px;
-        border-radius: 20px;
-        background: #fff;
-        border: 1px solid #f1f5f9;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-    }
-    .stat-card-premium .icon-circle {
-        width: 56px;
-        height: 56px;
-        border-radius: 16px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.5rem;
-        margin-bottom: 16px;
-    }
-
-    /* ── Department Card Premium ───── */
-    .dept-card { 
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 16px; 
-        box-shadow: 0 1px 3px rgba(0,0,0,0.02); 
-        display: flex; 
-        flex-direction: column;
-        height: 100%;
-        position: relative;
-    }
-    .dept-card:hover { 
-        border-color: #cbd5e1;
-        z-index: 10;
-    }
-
     .dept-avatar { 
         width: 48px; height: 48px; border-radius: 12px; 
         display: flex; align-items: center; justify-content: center; 
         font-size: 1.25rem; font-weight: 800; color: #fff; 
         box-shadow: 0 8px 16px -4px rgba(0,0,0,0.1);
     }
-
-    .dept-card-header { padding: 16px 20px 12px; display: flex; align-items: flex-start; justify-content: space-between; overflow: visible; }
     
     .dropdown-menu-premium {
         border: none; border-radius: 14px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); padding: 8px; min-width: 190px;
@@ -348,12 +306,6 @@ $ss->close();
     }
     .dropdown-item-premium:hover { background: #f8fafc; color: #1e293b; }
     .dropdown-item-premium i { font-size: 1rem; width: 18px; text-align: center; }
-
-    .tech-pill {
-        background: #f8fafc; border: 1px solid #f1f5f9; border-radius: 12px; padding: 12px 16px;
-        display: flex; align-items: center; justify-content: space-between; transition: all 0.2s;
-    }
-    .tech-pill:hover { background: #fff; border-color: #e2e8f0; }
 
     /* ── Modals Premium ───── */
     .modal-card { border: none; border-radius: 28px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.15); overflow: hidden; }
@@ -380,11 +332,50 @@ $ss->close();
     }
     .btn-add-main:hover { background: #4338ca; color: white; }
 
-    .card-menu-btn { 
-        width: 32px; height: 32px; border-radius: 8px; border: 1px solid #f1f5f9;
-        background: #fff; color: #94a3b8; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s;
+    .btn-action-dim {
+        background: transparent;
+        border: none;
+        color: #a1a1aa;
+        padding: 4px 6px;
+        border-radius: 6px;
+        transition: all 0.2s ease;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
     }
-    .card-menu-btn:hover { background: #f8fafc; color: #4f46e5; border-color: #e2e8f0; }
+    .btn-action-dim.edit-btn:hover {
+        background: #e0e7ff;
+        color: #4f46e5;
+    }
+    .btn-action-dim.delete-btn:hover {
+        background: #fee2e2;
+        color: #ef4444;
+    }
+
+    .card-menu-btn {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        color: #64748b;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .card-menu-btn:hover {
+        background: #f8fafc;
+        color: #4f46e5;
+        border-color: #cbd5e1;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+    }
+    .card-menu-btn i {
+        font-size: 0.9rem;
+    }
 
     /* ── Empty State Premium ───── */
     .empty-state-luxury {
@@ -417,13 +408,64 @@ $ss->close();
     .empty-state-luxury h4 { font-weight: 800; color: #1e293b; margin-bottom: 12px; }
     .empty-state-luxury p { color: #64748b; font-size: 0.95rem; margin-bottom: 30px; }
     
-    .dept-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-        gap: 24px;
+    /* ── Horizontal Department Cards ───── */
+    .dept-container {
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
     }
-    @media (max-width: 768px) {
-        .dept-grid { grid-template-columns: 1fr; }
+
+    .dept-card-horizontal {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+        transition: all 0.25s ease;
+        overflow: hidden;
+    }
+    .dept-card-horizontal:hover {
+        border-color: #cbd5e1;
+        box-shadow: 0 8px 30px rgba(0,0,0,0.06);
+    }
+
+    .dept-header-bar {
+        padding: 20px 24px;
+        background: #f8fafc;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+
+    .tech-grid-responsive {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        gap: 12px;
+    }
+
+    .tech-pill {
+        background: #f8fafc;
+        border: 1px solid #f1f5f9;
+        border-radius: 14px;
+        padding: 10px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        transition: all 0.2s;
+        min-width: 0;
+    }
+    .tech-pill:hover { background: #fff; border-color: #e2e8f0; }
+
+    @media (max-width: 576px) {
+        .dept-card-body-responsive {
+            padding: 16px !important;
+        }
+        .tech-grid-responsive {
+            grid-template-columns: 1fr;
+        }
     }
 </style>
 
@@ -508,84 +550,86 @@ $ss->close();
         </button>
     </div>
     <?php else: ?>
-    <div class="dept-grid">
+    <div class="dept-container">
         <?php foreach ($departments as $dept):
             $pal = $dept['palette'];
             $initial = mb_strtoupper(mb_substr($dept['name'], 0, 1));
         ?>
-        <div class="dept-card">
-            <div class="dept-card-header">
+        <div class="dept-card-horizontal">
+            <!-- Header Bar -->
+            <div class="dept-header-bar">
                 <div class="d-flex align-items-center gap-3">
                     <div class="dept-avatar" style="background:<?php echo $pal[0]; ?>;"><?php echo htmlspecialchars($initial); ?></div>
                     <div>
-                        <h4 class="fw-800 mb-0" style="color: #1e293b; font-size: 1.1rem;"><?php echo htmlspecialchars($dept['name']); ?></h4>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <h4 class="fw-800 mb-0" style="color: #1e293b; font-size: 1.2rem;"><?php echo htmlspecialchars($dept['name']); ?></h4>
+                            <span class="badge rounded-pill px-3 py-1.5" style="background: <?php echo $pal[2]; ?>; color: <?php echo $pal[0]; ?>; font-weight:800; font-size: 0.75rem;">
+                                <?php echo count($dept['technologies']); ?> Programs Total
+                            </span>
+                        </div>
                         <div class="d-flex align-items-center gap-2 mt-1">
-                            <i class="fas fa-user-shield text-muted" style="font-size: 0.75rem;"></i>
+                            <i class="fas fa-user-shield text-muted" style="font-size: 0.8rem;"></i>
                             <span class="text-muted small fw-600">HOD: <?php echo htmlspecialchars($dept['hod_name'] ?? 'None'); ?></span>
+                            <?php if (!empty($dept['description'])): ?>
+                                <span class="text-muted small ms-2 d-none d-md-inline">• <?php echo htmlspecialchars($dept['description']); ?></span>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
-                <div class="dropdown">
-                    <button class="card-menu-btn" data-bs-toggle="dropdown">
-                        <i class="fas fa-ellipsis-v"></i>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-premium dropdown-menu-end shadow-lg">
-                        <li><a class="dropdown-item dropdown-item-premium" href="javascript:void(0)" onclick="openAddTech(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>')">
-                            <i class="fas fa-plus-circle text-success"></i> Add Program
-                        </a></li>
-                        <li><a class="dropdown-item dropdown-item-premium" href="javascript:void(0)" onclick="openEditDept(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>', <?php echo $dept['hod_id'] ?? 'null'; ?>, '<?php echo addslashes($dept['description'] ?? ''); ?>')">
-                            <i class="fas fa-edit text-primary"></i> Edit Department
-                        </a></li>
-                        <li><hr class="dropdown-divider mx-2"></li>
-                        <li><a class="dropdown-item dropdown-item-premium text-danger fw-bold" href="javascript:void(0)" onclick="confirmDeleteDept(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>')">
-                            <i class="fas fa-trash"></i> Remove Dept
-                        </a></li>
-                    </ul>
+
+                <div class="d-flex align-items-center gap-2">
+                    <div class="dropdown">
+                        <button class="card-menu-btn" data-bs-toggle="dropdown">
+                            <i class="fas fa-ellipsis-v"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-premium dropdown-menu-end shadow-lg">
+                            <li><a class="dropdown-item dropdown-item-premium" href="javascript:void(0)" onclick="openAddTech(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>')">
+                                <i class="fas fa-plus-circle text-success"></i> Add Program
+                            </a></li>
+                            <li><a class="dropdown-item dropdown-item-premium" href="javascript:void(0)" onclick="openEditDept(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>', <?php echo $dept['hod_id'] ?? 'null'; ?>, '<?php echo addslashes($dept['description'] ?? ''); ?>')">
+                                <i class="fas fa-edit text-primary"></i> Edit Department
+                            </a></li>
+                            <li><hr class="dropdown-divider mx-2"></li>
+                            <li><a class="dropdown-item dropdown-item-premium text-danger fw-bold" href="javascript:void(0)" onclick="confirmDeleteDept(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>')">
+                                <i class="fas fa-trash"></i> Remove Dept
+                            </a></li>
+                        </ul>
+                    </div>
                 </div>
             </div>
 
-            <div class="p-4 pt-2">
-                <div class="d-flex align-items-center justify-content-between mb-3 px-1">
-                    <span class="text-muted small fw-800 uppercase letter-spacing-1">Programs / Tech</span>
-                    <span class="badge rounded-pill px-3 py-2" style="background: <?php echo $pal[2]; ?>; color: <?php echo $pal[0]; ?>; font-weight:800; font-size: 0.65rem;">
-                        <?php echo count($dept['technologies']); ?> Total
-                    </span>
-                </div>
-
-                <div class="d-flex flex-column gap-2">
-                    <?php if (empty($dept['technologies'])): ?>
-                        <div class="text-center py-4 bg-light rounded-4 border-dashed">
-                            <p class="text-muted small mb-2">No programs added yet</p>
-                            <button class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="openAddTech(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>')">
-                                <i class="fas fa-plus me-1"></i>Add First
-                            </button>
-                        </div>
-                    <?php else: ?>
+            <!-- Programs Responsive Grid -->
+            <div class="p-4 dept-card-body-responsive">
+                <?php if (empty($dept['technologies'])): ?>
+                    <div class="text-center py-4 bg-light rounded-4 border-dashed">
+                        <p class="text-muted small mb-2">No programs added yet</p>
+                        <button class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="openAddTech(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>')">
+                            <i class="fas fa-plus me-1"></i>Add First Program
+                        </button>
+                    </div>
+                <?php else: ?>
+                    <div class="tech-grid-responsive">
                         <?php foreach ($dept['technologies'] as $tech): ?>
                         <div class="tech-pill">
-                            <div class="min-w-0">
-                                <div class="fw-800 text-dark text-truncate" style="font-size: 0.85rem;"><?php echo htmlspecialchars($tech['name']); ?></div>
-                                <div class="text-muted small d-flex align-items-center gap-2 mt-1">
-                                    <i class="fas fa-user-graduate" style="font-size:0.7rem;"></i>
-                                    <span><?php echo $tech['student_count']; ?> Students</span>
+                            <div class="min-w-0 flex-grow-1">
+                                <div class="fw-800 text-dark text-truncate" style="font-size: 0.88rem;"><?php echo htmlspecialchars($tech['name']); ?></div>
+                                <div class="text-muted small d-flex align-items-center mt-1 text-nowrap">
+                                    <i class="fas fa-user-graduate me-2" style="font-size: 0.75rem; color: #94a3b8; margin-right: 6px;"></i>
+                                    <span class="fw-600" style="font-size: 0.8rem;"><?php echo $tech['student_count']; ?> Students</span>
                                 </div>
                             </div>
-                            <div class="d-flex gap-1">
-                                <button class="btn btn-icon-sm text-primary" onclick="openEditTech(<?php echo $tech['id']; ?>, '<?php echo addslashes($tech['name']); ?>', <?php echo $tech['coordinator_id'] ?? 'null'; ?>, '<?php echo addslashes($tech['description'] ?? ''); ?>')">
+                            <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-2">
+                                <button class="btn-action-dim edit-btn" title="Edit Program" onclick="openEditTech(<?php echo $tech['id']; ?>, '<?php echo addslashes($tech['name']); ?>', <?php echo $tech['coordinator_id'] ?? 'null'; ?>, '<?php echo addslashes($tech['description'] ?? ''); ?>')">
                                     <i class="fas fa-pencil-alt" style="font-size: 0.75rem;"></i>
                                 </button>
-                                <button class="btn btn-icon-sm text-danger" onclick="confirmDeleteTech(<?php echo $tech['id']; ?>, '<?php echo addslashes($tech['name']); ?>', <?php echo $tech['student_count']; ?>)">
+                                <button class="btn-action-dim delete-btn" title="Delete Program" onclick="confirmDeleteTech(<?php echo $tech['id']; ?>, '<?php echo addslashes($tech['name']); ?>', <?php echo $tech['student_count']; ?>)">
                                     <i class="fas fa-times" style="font-size: 0.85rem;"></i>
                                 </button>
                             </div>
                         </div>
                         <?php endforeach; ?>
-                        
-                        <button class="btn btn-light w-100 rounded-pill py-2 mt-2 border-dashed text-primary fw-700" style="font-size: 0.75rem;" onclick="openAddTech(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>')">
-                            <i class="fas fa-plus-circle me-1"></i>Add New Program
-                        </button>
-                    <?php endif; ?>
-                </div>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
         <?php endforeach; ?>

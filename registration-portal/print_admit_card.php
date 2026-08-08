@@ -700,7 +700,7 @@ $refDisplay   = htmlspecialchars($data['reference_id']);
                 $host = preg_replace('/[^a-zA-Z0-9.\-:]/', '', $rawHost);
                 $dir = rtrim(dirname($_SERVER['REQUEST_URI'] ?? ''), '/\\');
                 $currentUrl = (defined('APP_URL') ? APP_URL : ($protocol . "://" . $host . $dir)) . "/verify.php?ref_id=" . urlencode($refId);
-                $qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=" . urlencode($currentUrl);
+                $qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=" . urlencode($currentUrl); // nosemgrep
                 ?>
                 <img src="<?php echo htmlspecialchars($qrUrl, ENT_QUOTES, 'UTF-8'); ?>" alt="QR Code" style="width: 100%; height: 100%; padding: 5px;">
             </div>

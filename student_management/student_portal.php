@@ -159,6 +159,7 @@ if (!empty($institution['logo_small_path'])) {
 <!DOCTYPE html>
 <html lang="en">
    <head>
+      <base href="<?php echo htmlspecialchars(rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/'); ?>">
       <!-- Required meta tags -->
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
@@ -246,7 +247,6 @@ if (!empty($institution['logo_small_path'])) {
          .navbar .navbar-brand-wrapper,
          nav.navbar .navbar-brand-wrapper {
              background: var(--header-bg) !important;
-             border-right: 1px solid var(--header-border) !important;
              flex-shrink: 0 !important;
              transition: background 0.3s ease, border-color 0.3s ease;
          }
@@ -318,7 +318,7 @@ if (!empty($institution['logo_small_path'])) {
          /* ─── Sidebar ────────────────────────────────────────── */
          .sidebar {
              background: var(--sidebar-bg) !important;
-             width: 220px;
+             width: 200px;
              padding: 8px 10px !important;
              border-right: none !important;
              transition: width 0.25s ease, background 0.25s ease;
@@ -487,81 +487,81 @@ if (!empty($institution['logo_small_path'])) {
             <nav class="sidebar sidebar-offcanvas" id="sidebar">
                <ul class="nav">
                   <li class="nav-item active">
-                     <a class="nav-link" href="#student_overview">
+                     <a class="nav-link" href="#overview">
                      <i class="icon-grid menu-icon"></i>
                      <span class="menu-title">Dashboard</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_subjects_view">
+                     <a class="nav-link" href="#subjects">
                      <i class="icon-book menu-icon"></i>
                      <span class="menu-title">My Subjects</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_timetables">
+                     <a class="nav-link" href="#timetable">
                      <i class="ti-calendar menu-icon"></i>
                      <span class="menu-title">Timetable</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_attendance">
+                     <a class="nav-link" href="#attendance">
                      <i class="icon-clock menu-icon"></i>
                      <span class="menu-title">Attendance</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_fees_view">
+                     <a class="nav-link" href="#fees">
                      <i class="ti-wallet menu-icon"></i>
                      <span class="menu-title">My Fees</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_scan">
+                     <a class="nav-link" href="#scan">
                      <i class="icon-camera menu-icon"></i>
                      <span class="menu-title">Scan QR</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_performance">
+                     <a class="nav-link" href="#performance">
                      <i class="icon-bar-graph menu-icon"></i>
                      <span class="menu-title">Performance</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_homework">
+                     <a class="nav-link" href="#homework">
                      <i class="icon-briefcase menu-icon"></i>
                      <span class="menu-title">Homework</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_quizzes">
+                     <a class="nav-link" href="#quizzes">
                      <i class="icon-clipboard menu-icon"></i>
                      <span class="menu-title">Quizzes</span>
                      </a>
                   </li>
                   <?php if (isModuleEnabled('library', $institution)): ?>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_library">
+                     <a class="nav-link" href="#library">
                      <i class="icon-paper menu-icon"></i>
                      <span class="menu-title">Library</span>
                      </a>
                   </li>
                   <?php endif; ?>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_online_classes">
+                     <a class="nav-link" href="#online_classes">
                      <i class="icon-video menu-icon"></i>
                      <span class="menu-title">Online Classes</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_announcements">
+                     <a class="nav-link" href="#announcements">
                      <i class="icon-bell menu-icon"></i>
                      <span class="menu-title">Announcements</span>
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" href="#student_profile">
+                     <a class="nav-link" href="#profile">
                      <i class="icon-head menu-icon"></i>
                      <span class="menu-title">My Profile</span>
                      </a>
@@ -638,34 +638,66 @@ if (!empty($institution['logo_small_path'])) {
           'student_profile.php'
       ];
 
+      const HASH_MAP = {
+          'overview': 'student_overview.php',
+          'subjects': 'student_subjects_view.php',
+          'timetable': 'student_timetables.php',
+          'attendance': 'student_attendance.php',
+          'fees': 'student_fees_view.php',
+          'scan': 'student_scan.php',
+          'performance': 'student_performance.php',
+          'homework': 'student_homework.php',
+          'quizzes': 'student_quizzes.php',
+          'quiz_review': 'student_quiz_review.php',
+          'announcements': 'student_announcements.php',
+          'online_classes': 'student_online_classes.php',
+          'library': 'student_library.php',
+          'profile': 'student_profile.php'
+      };
+
       // Handle hash-based navigation
       function handleHashChange() {
           let rawHash = window.location.hash.substring(1);
-          if (!rawHash) rawHash = 'student_overview';
-          
-          let targetFile = rawHash;
-          const paramPos = targetFile.indexOf('?');
-          const pathOnly = paramPos !== -1 ? targetFile.substring(0, paramPos) : targetFile;
-          const queryStr = paramPos !== -1 ? targetFile.substring(paramPos) : '';
+          if (!rawHash) rawHash = 'overview';
 
-          if (!pathOnly.endsWith('.php')) {
-              targetFile = pathOnly + '.php' + queryStr;
+          const paramPos = rawHash.indexOf('?');
+          let hashName = paramPos !== -1 ? rawHash.substring(0, paramPos) : rawHash;
+          const queryStr = paramPos !== -1 ? rawHash.substring(paramPos) : '';
+
+          // Normalize legacy hashes (e.g., student_announcements or student_announcements.php)
+          if (hashName.startsWith('student_')) {
+              hashName = hashName.substring(8);
           }
-          
-          const moduleOnly = targetFile.split('?')[0];
-          if (ALLOWED_MODULES.includes(moduleOnly)) {
-              const cleanHash = pathOnly.replace('.php', '');
-              const moduleLink = document.querySelector(`a[href="#${cleanHash}"]`) || document.querySelector(`a[href="#${rawHash}"]`) || document.querySelector(`a[href="#${targetFile}"]`);
-              
-              // Clean URL in browser address bar: remove .php from pathname AND hash
-              if (window.location.pathname.endsWith('.php')) {
-                  const cleanPath = window.location.pathname.slice(0, -4);
-                  history.replaceState(null, '', cleanPath + '#' + cleanHash + queryStr);
-              } else if (rawHash.includes('.php')) {
-                  history.replaceState(null, '', '#' + cleanHash + queryStr);
-              }
+          if (hashName.endsWith('.php')) {
+              hashName = hashName.slice(0, -4);
+          }
+          if (hashName.endsWith('_view')) {
+              hashName = hashName.slice(0, -5);
+          }
 
-              loadModuleContent(targetFile, moduleLink);
+          let targetFile = HASH_MAP[hashName] || (hashName + '.php');
+          const moduleOnly = targetFile.split('?')[0];
+
+          if (ALLOWED_MODULES.includes(moduleOnly)) {
+              const moduleLink = document.querySelector(`a[href="#${hashName}"]`) || document.querySelector(`a[href="#student_${hashName}"]`);
+              
+              // Clean URL in browser address bar: /scholaraims/portal#announcements
+              let pathname = window.location.pathname;
+              let appBase = '/scholaraims';
+              let smIdx = pathname.indexOf('/student_management');
+              if (smIdx !== -1) {
+                  appBase = pathname.substring(0, smIdx);
+              } else {
+                  let pParts = pathname.split('/').filter(Boolean);
+                  if (pParts.length > 0) {
+                      appBase = '/' + pParts[0];
+                  }
+              }
+              if (appBase === '/' || !appBase) appBase = '';
+              let cleanBasePath = appBase + '/portal';
+              
+              history.replaceState(null, '', cleanBasePath + '#' + hashName + queryStr);
+              loadModuleContent(targetFile + queryStr, moduleLink);
           } else {
               console.warn('Blocked unauthorized module load attempt:', rawHash);
           }
@@ -680,11 +712,9 @@ if (!empty($institution['logo_small_path'])) {
       function loadModule(url, element = null) {
           let cleanHash = url;
           if (cleanHash.startsWith('#')) cleanHash = cleanHash.substring(1);
-          if (cleanHash.endsWith('.php')) {
-              cleanHash = cleanHash.slice(0, -4);
-          } else if (cleanHash.includes('.php?')) {
-              cleanHash = cleanHash.replace('.php?', '?');
-          }
+          if (cleanHash.startsWith('student_')) cleanHash = cleanHash.substring(8);
+          if (cleanHash.endsWith('.php')) cleanHash = cleanHash.slice(0, -4);
+          if (cleanHash.endsWith('_view')) cleanHash = cleanHash.slice(0, -5);
           window.location.hash = cleanHash;
       }
 
@@ -715,9 +745,13 @@ if (!empty($institution['logo_small_path'])) {
           // Show Loading
           contentArea.innerHTML = '<div class="d-flex justify-content-center align-items-center h-100" style="min-height: 400px;"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div></div>';
 
-          // Fetch Content with Cache Buster
+          // Fetch Content with Cache Buster - target physical student_management/ path
+          let fetchTarget = moduleUrl;
+          if (!fetchTarget.startsWith('student_management/') && !fetchTarget.startsWith('/scholaraims/student_management/')) {
+              fetchTarget = '/scholaraims/student_management/' + fetchTarget;
+          }
           const cacheBuster = '&_t=' + Date.now();
-          fetch(moduleUrl + (moduleUrl.includes('?') ? '&' : '?') + 'ajax=1' + cacheBuster, { method: 'GET' })
+          fetch(fetchTarget + (fetchTarget.includes('?') ? '&' : '?') + 'ajax=1' + cacheBuster, { method: 'GET' })
               .then(response => {
                   if (!response.ok) throw new Error("Network response was not ok");
                   return response.text();

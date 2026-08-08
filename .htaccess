@@ -7,16 +7,44 @@ Options -Indexes
 RewriteCond %{THE_REQUEST} ^[A-Z]{3,}\s/+index\.php [NC]
 RewriteRule ^index\.php$ / [R=301,L]
 
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteCond %{REQUEST_FILENAME}\.php -f
-RewriteRule ^([^\.]+)$ $1.php [NC,L]
-
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteCond %{REQUEST_URI} (.+)/$
-RewriteRule ^ %1 [R=301,L]
-
 # Licensing API
 RewriteRule ^api/verify-license$ license_server/api/verify-license.php [L,NC]
+
+# Shortcut clean URL for Student Portal (e.g. /scholaraims/portal#announcements)
+RewriteRule ^portal$ student_management/student_portal.php [QSA,L]
+
+# Shortcut clean URLs for Admin Portal modules (hides student_management)
+RewriteRule ^dashboard$ student_management/index.php?module=dashboard_home.php [QSA,L]
+RewriteRule ^attendance-records$ student_management/index.php?module=attendance_records.php [QSA,L]
+RewriteRule ^global-attendance$ student_management/index.php?module=global_attendance.php [QSA,L]
+RewriteRule ^global-records$ student_management/index.php?module=global_attendance_records.php [QSA,L]
+RewriteRule ^admissions$ student_management/index.php?module=student_admissions.php [QSA,L]
+RewriteRule ^admit-cards$ student_management/index.php?module=admit_card_builder.php [QSA,L]
+RewriteRule ^id-cards$ student_management/index.php?module=id_card_builder.php [QSA,L]
+RewriteRule ^qr-generator$ student_management/index.php?module=qr_generator.php [QSA,L]
+RewriteRule ^library-analytics$ student_management/index.php?module=library_analytics.php [QSA,L]
+RewriteRule ^library-books$ student_management/index.php?module=library_books.php [QSA,L]
+RewriteRule ^library-transactions$ student_management/index.php?module=library_transactions.php [QSA,L]
+RewriteRule ^staff-library$ student_management/index.php?module=staff_library.php [QSA,L]
+RewriteRule ^invoices$ student_management/index.php?module=fee_invoices.php [QSA,L]
+RewriteRule ^fee-reports$ student_management/index.php?module=fee_reports.php [QSA,L]
+RewriteRule ^classes$ student_management/index.php?module=manage_classes.php [QSA,L]
+RewriteRule ^reg-builder$ student_management/index.php?module=registration_builder.php [QSA,L]
+RewriteRule ^online-classes$ student_management/index.php?module=online_classes.php [QSA,L]
+RewriteRule ^institution-profile$ student_management/index.php?module=institution_profile.php [QSA,L]
+RewriteRule ^staff-profile$ student_management/index.php?module=staff_profile.php [QSA,L]
+RewriteRule ^sms-report$ student_management/index.php?module=sms_report.php [QSA,L]
+RewriteRule ^sms-debug$ student_management/index.php?module=sms_debug.php [QSA,L]
+RewriteRule ^audit-logs$ student_management/index.php?module=audit_logs.php [QSA,L]
+RewriteRule ^module-management$ student_management/index.php?module=settings/module_management.php [QSA,L]
+RewriteRule ^staff-management$ student_management/index.php?module=settings/staff_management.php [QSA,L]
+RewriteRule ^role-management$ student_management/index.php?module=settings/role_management.php [QSA,L]
+
+# General clean URL fallback to student_management
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_URI} !^/scholaraims/student_management/
+RewriteRule ^([a-zA-Z0-9_-]+)$ student_management/index.php?module=$1 [QSA,L]
 
 <IfModule mod_expires.c>
     ExpiresActive On

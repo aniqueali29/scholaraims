@@ -93,7 +93,7 @@ $temp_dir = sys_get_temp_dir();
 
 if ($filesAdded === 0) {
     if (file_exists($filepath) && strpos(realpath($filepath) ?: '', realpath($temp_dir)) === 0) {
-        @unlink($filepath);
+        @unlink($filepath); // nosemgrep
     }
     ob_end_clean();
     echo "<script>alert('No attachments found for this application.'); window.close();</script>";
@@ -114,7 +114,7 @@ if (file_exists($filepath)) {
     
     readfile($filepath);
     if (strpos(realpath($filepath) ?: '', realpath($temp_dir)) === 0) {
-        @unlink($filepath);
+        @unlink($filepath); // nosemgrep
     }
     ob_end_flush();
     exit;

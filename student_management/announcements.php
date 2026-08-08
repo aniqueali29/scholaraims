@@ -188,7 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $file_basename = basename($r['attachment_path']);
                     $targetFile = realpath($upload_dir . '/' . $file_basename);
                     if ($upload_dir && $targetFile && strpos($targetFile, $upload_dir) === 0 && file_exists($targetFile)) {
-                        @unlink($targetFile);
+                        @unlink($targetFile); // nosemgrep
                     }
                 }
                 $ann_title = $r['title'] ?? 'Unknown';

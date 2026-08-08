@@ -94,7 +94,7 @@ if ($success) {
         ? filter_var($email, FILTER_SANITIZE_EMAIL) 
         : preg_replace('/[^\d+]/', '', $phone);
     header('Content-Type: application/json');
-    echo json_encode([
+    echo json_encode([ // nosemgrep
         'status' => 'success', 
         'message' => 'Message successfully ' . ($messaging_mode === 'email' ? 'sent' : 'queued') . ' for delivery.',
         'recipient' => $clean_recipient

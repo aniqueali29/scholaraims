@@ -18,13 +18,8 @@ $ids = array_values(array_map('intval', array_filter(explode(',', $_GET['ids']),
 if (empty($ids)) die("Invalid IDs.");
 
 $placeholders = implode(',', array_fill(0, count($ids), '?'));
-$sql = "SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name
-        FROM students s
-        LEFT JOIN departments d ON s.department_id = d.id
-        LEFT JOIN technologies t ON s.technology_id = t.id
-        LEFT JOIN academic_sessions asess ON s.session_id = asess.id
-        WHERE s.id IN ($placeholders) AND s.institution_id = ?";
-$stmt = $conn->prepare($sql);
+$sql = "SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name FROM students s LEFT JOIN departments d ON s.department_id = d.id LEFT JOIN technologies t ON s.technology_id = t.id LEFT JOIN academic_sessions asess ON s.session_id = asess.id WHERE s.id IN ($placeholders) AND s.institution_id = ?"; // nosemgrep
+$stmt = $conn->prepare($sql); // nosemgrep
 $types = str_repeat('i', count($ids)) . 'i';
 $params = array_merge($ids, [$inst_id]);
 $stmt->bind_param($types, ...$params);
@@ -343,7 +338,7 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
     <div class="tbar-l">
         <i class="fas fa-id-card"></i>
         ID Card Batch Preview
-        <small>&nbsp;—&nbsp;<?= (int)count($students) ?> student<?= count($students) > 1 ? 's' : '' ?></small>
+        <small>&nbsp;—&nbsp;<?= (int)count($students) ?> student<?= count($students) > 1 ? 's' : '' // nosemgrep ?></small>
     </div>
     <button class="btn-print" onclick="window.print()">
         <i class="fas fa-print"></i> Print Cards

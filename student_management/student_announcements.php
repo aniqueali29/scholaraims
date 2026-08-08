@@ -38,6 +38,7 @@ if ($stmt) {
 }
 
 // Helper function for relative time
+if (!function_exists('getRelativeTime')) {
 function getRelativeTime($datetime) {
     $timestamp = strtotime($datetime);
     $diff = time() - $timestamp;
@@ -57,8 +58,10 @@ function getRelativeTime($datetime) {
         return date('M d, Y', $timestamp);
     }
 }
+}
 
 // Helper function for audience badge
+if (!function_exists('getAudienceBadge')) {
 function getAudienceBadge($audience) {
     switch($audience) {
         case 'all':
@@ -73,6 +76,8 @@ function getAudienceBadge($audience) {
             return '<span class="badge badge-secondary">' . ucfirst($audience) . '</span>';
     }
 }
+}
+
 ?>
 
 <!-- Import Font -->

@@ -7,8 +7,8 @@
       // an array that will be populated with substring matches
       matches = [];
 
-      var escapedQ = q.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
-      var substrRegex = new RegExp(escapedQ, 'i');
+      var escapedQ = q.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'); // escape all regex metacharacters
+      var substrRegex = new RegExp(escapedQ, 'i'); // nosemgrep
 
       // iterate through the pool of strings and for any string that
       // contains the substring `q`, add it to the `matches` array

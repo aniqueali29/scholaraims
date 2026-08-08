@@ -24,7 +24,7 @@ $enabled_modules = explode(',', $institution['enabled_modules'] ?? '');
 $enabled_modules = array_map('trim', $enabled_modules);
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
-if (!$isAjax && !isset($_SERVER['HTTP_X_REQUESTED_WITH'])) {
+if (!$isAjax && !isset($_SERVER['HTTP_X_REQUESTED_WITH']) && !defined('APP_SHELL_LOADED')) {
     header("Location: ../index.php?module=settings/module_management.php");
     exit();
 }
@@ -381,7 +381,7 @@ foreach($all_modules as $key => $mod) {
         .then(data => {
             if (data.success) {
                 if(typeof showToast === 'function') showToast(data.message, 'success');
-                setTimeout(() => window.location.reload(), 1000);
+                setTimeout(() => { if (typeof loadModule === 'function') { loadModule('settings/module_management.php'); } else { window.location.reload(); } }, 600);
             } else {
                 if(typeof showToast === 'function') showToast(data.message, 'danger');
                 if (btn) {
@@ -423,7 +423,7 @@ foreach($all_modules as $key => $mod) {
         .then(data => {
             if (data.success) {
                 if(typeof showToast === 'function') showToast(data.message, 'success');
-                setTimeout(() => window.location.reload(), 1500);
+                setTimeout(() => { if (typeof loadModule === 'function') { loadModule('settings/module_management.php'); } else { window.location.reload(); } }, 600);
             } else {
                 if(typeof showToast === 'function') showToast(data.message, 'danger');
             }
@@ -472,7 +472,7 @@ foreach($all_modules as $key => $mod) {
             .then(data => {
                 if (data.success) {
                     if(typeof showToast === 'function') showToast(data.message, 'success');
-                    setTimeout(() => window.location.reload(), 1500);
+                    setTimeout(() => { if (typeof loadModule === 'function') { loadModule('settings/module_management.php'); } else { window.location.reload(); } }, 600);
                 } else {
                     if(typeof showToast === 'function') showToast(data.message, 'danger');
                     btn.innerHTML = orig;

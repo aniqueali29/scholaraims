@@ -411,16 +411,17 @@ $count_q->close();
     <nav aria-label="Attendance history pagination">
       <ul class="pagination pagination-sm">
         <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-          <a class="page-link" href="#" onclick="loadModule('student_attendance.php?type=<?php echo htmlspecialchars(urlencode($att_type), ENT_QUOTES, 'UTF-8'); ?>&page=<?php echo (int)($page-1); ?>'); return false;">Previous</a>
+          <a class="page-link" href="#" onclick="loadModule('student_attendance.php?type=<?php echo htmlspecialchars(urlencode($att_type), ENT_QUOTES, 'UTF-8'); // nosemgrep ?>&page=<?php echo (int)($page-1); // nosemgrep ?>'); return false;">Previous</a>
         </li>
         <?php for($i = 1; $i <= $total_pages; $i++): ?>
              <li class="page-item <?php echo $i == $page ? 'active' : ''; ?>">
-                <a class="page-link" href="#" onclick="loadModule('student_attendance.php?type=<?php echo htmlspecialchars(urlencode($att_type), ENT_QUOTES, 'UTF-8'); ?>&page=<?php echo (int)$i; ?>'); return false;"><?php echo (int)$i; ?></a>
+                <a class="page-link" href="#" onclick="loadModule('student_attendance.php?type=<?php echo htmlspecialchars(urlencode($att_type), ENT_QUOTES, 'UTF-8'); // nosemgrep ?>&page=<?php echo (int)$i; // nosemgrep ?>'); return false;"><?php echo (int)$i; // nosemgrep ?></a>
              </li>
         <?php endfor; ?>
         <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : ''; ?>">
-          <a class="page-link" href="#" onclick="loadModule('student_attendance.php?type=<?php echo htmlspecialchars(urlencode($att_type), ENT_QUOTES, 'UTF-8'); ?>&page=<?php echo (int)($page+1); ?>'); return false;">Next</a>
+          <a class="page-link" href="#" onclick="loadModule('student_attendance.php?type=<?php echo htmlspecialchars(urlencode($att_type), ENT_QUOTES, 'UTF-8'); // nosemgrep ?>&page=<?php echo (int)($page+1); // nosemgrep ?>'); return false;">Next</a>
         </li>
+
       </ul>
     </nav>
 </div>

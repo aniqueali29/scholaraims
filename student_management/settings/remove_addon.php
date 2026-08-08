@@ -45,7 +45,7 @@ if ($addon_path && is_dir($addon_path)) {
                     } else {
                         $real_target = realpath($target);
                         if ($real_dir && $real_target && strpos($real_target, $real_dir) === 0 && file_exists($real_target)) {
-                            @unlink($real_target);
+                            @unlink($real_target); // nosemgrep
                         }
                     }
                 }

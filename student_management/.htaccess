@@ -1,0 +1,38 @@
+RewriteEngine On
+
+# Allow direct access to physical files and directories (css, js, images, api, uploads, etc.)
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Shortcut clean URL for Student Portal
+RewriteRule ^portal$ student_portal.php [QSA,L]
+
+# Shortcut clean URLs for Admin Portal modules
+RewriteRule ^dashboard$ index.php?module=dashboard_home.php [QSA,L]
+RewriteRule ^attendance-records$ index.php?module=attendance_records.php [QSA,L]
+RewriteRule ^global-attendance$ index.php?module=global_attendance.php [QSA,L]
+RewriteRule ^global-records$ index.php?module=global_attendance_records.php [QSA,L]
+RewriteRule ^admissions$ index.php?module=student_admissions.php [QSA,L]
+RewriteRule ^admit-cards$ index.php?module=admit_card_builder.php [QSA,L]
+RewriteRule ^id-cards$ index.php?module=id_card_builder.php [QSA,L]
+RewriteRule ^qr-generator$ index.php?module=qr_generator.php [QSA,L]
+RewriteRule ^library-analytics$ index.php?module=library_analytics.php [QSA,L]
+RewriteRule ^library-books$ index.php?module=library_books.php [QSA,L]
+RewriteRule ^library-transactions$ index.php?module=library_transactions.php [QSA,L]
+RewriteRule ^staff-library$ index.php?module=staff_library.php [QSA,L]
+RewriteRule ^invoices$ index.php?module=fee_invoices.php [QSA,L]
+RewriteRule ^fee-reports$ index.php?module=fee_reports.php [QSA,L]
+RewriteRule ^classes$ index.php?module=manage_classes.php [QSA,L]
+RewriteRule ^reg-builder$ index.php?module=registration_builder.php [QSA,L]
+RewriteRule ^online-classes$ index.php?module=online_classes.php [QSA,L]
+RewriteRule ^institution-profile$ index.php?module=institution_profile.php [QSA,L]
+RewriteRule ^staff-profile$ index.php?module=staff_profile.php [QSA,L]
+RewriteRule ^sms-report$ index.php?module=sms_report.php [QSA,L]
+RewriteRule ^sms-debug$ index.php?module=sms_debug.php [QSA,L]
+RewriteRule ^audit-logs$ index.php?module=audit_logs.php [QSA,L]
+
+# General clean URL fallback
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.+)$ index.php?module=$1 [QSA,L]

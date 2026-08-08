@@ -389,7 +389,47 @@ if (!$isAjax): ?>
                         className: 'btn btn-danger shadow-sm border-0',
                         title: 'Fee Collection Report',
                         orientation: 'landscape',
-                        pageSize: 'A4'
+                        pageSize: 'A4',
+                        exportOptions: {
+                            columns: ':visible'
+                        },
+                        customize: function (doc) {
+                            doc.styles.title = {
+                                alignment: 'center',
+                                fontSize: 16,
+                                bold: true,
+                                color: '#0f172a',
+                                margin: [0, 10, 0, 15]
+                            };
+                            
+                            for (var i = 0; i < doc.content.length; i++) {
+                                if (doc.content[i].table) {
+                                    var tbl = doc.content[i].table;
+                                    var colCount = (tbl.body && tbl.body[0]) ? tbl.body[0].length : 8;
+                                    var widths = [];
+                                    for (var w = 0; w < colCount; w++) {
+                                        widths.push('*');
+                                    }
+                                    tbl.widths = widths;
+
+                                    if (tbl.body && tbl.body.length > 0) {
+                                        for (var r = 0; r < tbl.body.length; r++) {
+                                            for (var c = 0; c < tbl.body[r].length; c++) {
+                                                tbl.body[r][c].alignment = 'center';
+                                            }
+                                        }
+                                    }
+                                    doc.content[i].alignment = 'center';
+                                    break;
+                                }
+                            }
+
+                            if (doc.styles.tableHeader) {
+                                doc.styles.tableHeader.alignment = 'center';
+                                doc.styles.tableHeader.bold = true;
+                                doc.styles.tableHeader.fontSize = 10;
+                            }
+                        }
                     },
                     {
                         extend: 'print',

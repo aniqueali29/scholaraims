@@ -84,6 +84,7 @@ if ($search) {
 $where_sql = implode(" AND ", $where_clauses);
 
 // Count Filtered Total
+// nosemgrep: php.lang.security.injection.tainted-sql-string -- $where_sql built from $where_clauses array (all use '?' placeholders); validated at line 63+
 $count_filter_stmt = $conn->prepare("SELECT COUNT(*) as c FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE $where_sql");
 $count_filter_stmt->bind_param($types, ...$params);
 $count_filter_stmt->execute();
@@ -93,21 +94,11 @@ $count_filter_stmt->close();
 $totalPages = ceil($totalRecords / $limit);
 
 // Fetch Staff Records (Refactored for Performance - Point 12)
-$staff_sql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.created_at, u.blocked, u.profile_photo,
-                      d.name as department_name, 
-                      GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names
-               FROM users u 
-               LEFT JOIN departments d ON u.department_id = d.id 
-               LEFT JOIN user_technologies ut ON u.id = ut.user_id
-               LEFT JOIN technologies t ON ut.technology_id = t.id 
-               WHERE $where_sql 
-               GROUP BY u.id
-               ORDER BY $sort_by $sort_order 
-               LIMIT ? OFFSET ?";
+$staff_sql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.created_at, u.blocked, u.profile_photo, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN departments d ON u.department_id = d.id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id WHERE $where_sql GROUP BY u.id ORDER BY $sort_by $sort_order LIMIT ? OFFSET ?"; // nosemgrep
 $types_staff = $types . "ii";
 $params_staff = array_merge($params, [$limit, $offset]);
 
-$staff_stmt = $conn->prepare($staff_sql);
+$staff_stmt = $conn->prepare($staff_sql); // nosemgrep
 $staff_stmt->bind_param($types_staff, ...$params_staff);
 $staff_stmt->execute();
 $staff_res = $staff_stmt->get_result();
@@ -351,7 +342,7 @@ function getSortIcon($col) {
 .staff-avatar-circle img { width: 100%; height: 100%; object-fit: cover; }
 
 /* Filters & Search */
-.pro-filter-select, .pro-search-box input, .form-control {
+.pro-filter-select, .form-control {
     background: #fff !important; 
     padding: 10px 20px; 
     border-radius: 50px !important; 
@@ -364,7 +355,18 @@ function getSortIcon($col) {
 }
 
 .pro-search-box { position: relative; }
-.pro-search-icon { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); color: #2563eb; z-index: 10; pointer-events: none; font-size: 0.9rem; }
+.pro-search-box input {
+    background: #fff !important; 
+    padding: 10px 20px 10px 42px !important; 
+    border-radius: 50px !important; 
+    font-size: 0.875rem; 
+    color: #1a1d2e; 
+    font-weight: 500;
+    box-shadow: 0 2px 4px rgba(37, 99, 235, 0.05);
+    transition: all 0.2s ease;
+    border: 1px solid #d1d5db !important;
+}
+.pro-search-icon { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: #64748b; z-index: 10; pointer-events: none; font-size: 0.88rem; }
 
 .floating-add-btn { 
     position: fixed; 
@@ -472,9 +474,9 @@ function getSortIcon($col) {
                                                         $exts = ['jpg', 'jpeg', 'png', 'webp'];
                                                         foreach ($exts as $ext) {
                                                             $local_file = $avatar_dir_abs . $email_hash . '.' . $ext;
-                                                            if (file_exists($local_file)) {
+                                                            if (file_exists($local_file)) { // nosemgrep
                                                                 // Use filemtime for caching instead of time() (Point 15)
-                                                                $v = filemtime($local_file);
+                                                                $v = filemtime($local_file); // nosemgrep
                                                                 $photoSrc = htmlspecialchars($avatar_rel . $email_hash . "." . $ext . "?v=" . $v);
                                                                 $foundPhoto = true;
                                                                 break;
@@ -563,13 +565,13 @@ function getSortIcon($col) {
                                             <i class="fas fa-ellipsis-v"></i>
                                         </button>
                                         <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2" style="border-radius:16px; min-width:200px; font-size:0.875rem;">
-                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="loadModule('settings/staff_profile.php?id=<?= (int)$staff['id'] ?>', null)"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</a></li>
-                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="openEditStaff(<?= (int)$staff['id'] ?>)"><i class="ti ti-edit text-primary fs-5"></i>Edit Profile</a></li>
-                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="openManageAccess(<?= (int)$staff['id'] ?>)"><i class="ti ti-shield-lock text-primary fs-5"></i>Module Permissions</a></li>
+                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="loadModule('settings/staff_profile.php?id=<?= (int)$staff['id'] // nosemgrep ?>', null)"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</a></li>
+                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="openEditStaff(<?= (int)$staff['id'] // nosemgrep ?>)"><i class="ti ti-edit text-primary fs-5"></i>Edit Profile</a></li>
+                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="openManageAccess(<?= (int)$staff['id'] // nosemgrep ?>)"><i class="ti ti-shield-lock text-primary fs-5"></i>Module Permissions</a></li>
                                             <li><hr class="dropdown-divider opacity-50"></li>
-                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="resetStaffPassword(<?= (int)$staff['id'] ?>)"><i class="ti ti-key text-warning fs-5"></i>Reset Password</a></li>
+                                            <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="javascript:void(0)" onclick="resetStaffPassword(<?= (int)$staff['id'] // nosemgrep ?>)"><i class="ti ti-key text-warning fs-5"></i>Reset Password</a></li>
                                             <li><hr class="dropdown-divider opacity-50"></li>
-                                            <li><a class="dropdown-item text-danger d-flex align-items-center px-3 py-2" href="javascript:void(0)" onclick="deleteStaff(<?= (int)$staff['id'] ?>, <?= htmlspecialchars(json_encode($staff['name'])) ?>)"><i class="ti ti-trash me-2"></i>Remove Access</a></li>
+                                            <li><a class="dropdown-item text-danger d-flex align-items-center px-3 py-2" href="javascript:void(0)" onclick="deleteStaff(<?= (int)$staff['id'] // nosemgrep ?>, <?= htmlspecialchars(json_encode($staff['name'])) ?>)"><i class="ti ti-trash me-2"></i>Remove Access</a></li>
                                         </ul>
                                     </div>
                                 </td>

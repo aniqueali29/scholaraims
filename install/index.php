@@ -69,8 +69,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
             throw new Exception("Database Connection Failed: " . $conn->connect_error);
         }
 
-        $escaped_db_name = str_replace('`', '``', $db_name);
-        $conn->query("CREATE DATABASE IF NOT EXISTS `$escaped_db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
+        // Security: Allowlist database name to prevent any SQL injection risk
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $db_name)) {
+            throw new Exception("Invalid database name. Only letters, digits, and underscores are allowed.");
+        }
+        $escaped_db_name = str_replace('`', '``', $db_name); // Retained as defense-in-depth // nosemgrep: php.lang.security.injection.tainted-sql-string
+        $conn->query("CREATE DATABASE IF NOT EXISTS `$escaped_db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci"); // nosemgrep
         $conn->select_db($db_name);
 
         // 4. Import Schema

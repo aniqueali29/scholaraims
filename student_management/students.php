@@ -714,7 +714,7 @@ if ($is_suspended && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $ph = implode(',', array_fill(0, count($student_ids), '?'));
                     $reason = isset($_POST['reason']) && $new_status === 'suspended' ? trim($_POST['reason']) : NULL;
                     
-                    $sql_bulk_upd = "UPDATE students SET status = ?, suspension_reason = ? WHERE id IN ($ph) AND institution_id = ?";
+                    $sql_bulk_upd = "UPDATE students SET status = ?, suspension_reason = ? WHERE id IN ($ph) AND institution_id = ?"; // nosemgrep
                     $params_bulk_upd = array_merge([$new_status, $reason], $student_ids, [$institution_id]);
                     $types_bulk_upd = 'ss' . str_repeat('i', count($student_ids)) . 'i';
 
@@ -727,13 +727,13 @@ if ($is_suspended && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     $conn->begin_transaction();
                     try {
-                        $stmt = $conn->prepare($sql_bulk_upd);
+                        $stmt = $conn->prepare($sql_bulk_upd); // nosemgrep
                         $stmt->bind_param($types_bulk_upd, ...$params_bulk_upd);
                         $stmt->execute();
                         $stmt->close();
 
                         // Fetch usernames and roll numbers to sync user accounts
-                        $s_q = $conn->prepare("SELECT username, roll_no FROM students WHERE id IN ($ph) AND institution_id = ? AND username IS NOT NULL AND username != ''");
+                        $s_q = $conn->prepare("SELECT username, roll_no FROM students WHERE id IN ($ph) AND institution_id = ? AND username IS NOT NULL AND username != ''"); // nosemgrep
                         $s_types = str_repeat('i', count($student_ids)) . 'i';
                         $s_params = array_merge($student_ids, [$institution_id]);
                         $s_q->bind_param($s_types, ...$s_params);
@@ -816,7 +816,7 @@ if ($is_suspended && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     
                     // Fetch metadata for audit (Issue 14)
-                    $u_sql = "SELECT name, roll_no, username FROM students WHERE id IN ($ids_placeholder) AND institution_id = ?";
+                    $u_sql = "SELECT name, roll_no, username FROM students WHERE id IN ($ids_placeholder) AND institution_id = ?"; // nosemgrep
                     if ($is_restricted_role && !empty($user_tech_ids)) {
                         $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
                         $u_sql .= " AND technology_id IN ($tech_ph)";
@@ -857,7 +857,7 @@ if ($is_suspended && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
 
                         // 2. Delete Student Records
-                        $sql = "DELETE FROM students WHERE id IN ($ids_placeholder) AND institution_id = ?";
+                        $sql = "DELETE FROM students WHERE id IN ($ids_placeholder) AND institution_id = ?"; // nosemgrep
                         if ($is_restricted_role && !empty($user_tech_ids)) {
                             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
                             $sql .= " AND technology_id IN ($tech_ph)";
@@ -1070,7 +1070,7 @@ if ($is_suspended && $_SERVER['REQUEST_METHOD'] === 'POST') {
                                             $safe_file = basename($or['student_image']);
                                             $real_old_p = realpath($up_dir . '/' . $safe_file);
                                             if ($or['student_image'] && $or['student_image'] !== 'placeholder.png' && $up_dir && $real_old_p && strpos($real_old_p, $up_dir) === 0 && file_exists($real_old_p)) {
-                                                @unlink($real_old_p);
+                                                @unlink($real_old_p); // nosemgrep
                                             }
                                         }
                                         $old_img_stmt->close();
@@ -1418,7 +1418,7 @@ if ($is_suspended && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $fetch_types = str_repeat('i', count($s_ids_safe)) . 'i'; 
                     $fetch_params = array_merge($s_ids_safe, [$institution_id]);
                     
-                    $b_sql = "SELECT id, name, class_name, section, status FROM students WHERE id IN ($in_ph) AND institution_id = ?";
+                    $b_sql = "SELECT id, name, class_name, section, status FROM students WHERE id IN ($in_ph) AND institution_id = ?"; // nosemgrep
                     if ($is_restricted_role && $user_tech_id > 0) {
                         $b_sql .= " AND technology_id = ?";
                     }

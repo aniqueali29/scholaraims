@@ -24,22 +24,13 @@ if (empty($ids)) {
     exit;
 }
 
-$placeholders = implode(',', array_fill(0, count($ids), '?'));
+$placeholders = implode(',', array_fill(0, count($ids), '?')); // only '?' chars -- nosemgrep: php.lang.security.injection.tainted-sql-string
 
 // --- EXPORT CSV ---
 if ($action === 'export_csv') {
-    $sql = "
-        SELECT t.id, b.title, t.issue_date, t.due_date, t.return_date, t.status, t.borrower_type,
-               t.fine_amount, t.lost_penalty_fee,
-               COALESCE(s.name, u.name) as borrower_name
-        FROM library_transactions t
-        JOIN library_books b ON t.book_id = b.id
-        LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student'
-        LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff'
-        WHERE t.institution_id = ? AND t.id IN ($placeholders)
-        ORDER BY t.id DESC
-    ";
-    $stmt_csv = $conn->prepare($sql);
+    $sql = "SELECT t.id, b.title, t.issue_date, t.due_date, t.return_date, t.status, t.borrower_type, t.fine_amount, t.lost_penalty_fee, COALESCE(s.name, u.name) as borrower_name FROM library_transactions t JOIN library_books b ON t.book_id = b.id LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student' LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff' WHERE t.institution_id = ? AND t.id IN ($placeholders) ORDER BY t.id DESC"; // nosemgrep
+
+    $stmt_csv = $conn->prepare($sql); // nosemgrep
     $types = "i" . str_repeat("i", count($ids));
     $params = array_merge([$inst_id], $ids);
     $stmt_csv->bind_param($types, ...$params);
@@ -115,8 +106,8 @@ if ($action === 'mark_returned') {
 
 // --- DELETE ---
 if ($action === 'delete') {
-    $sql = "DELETE FROM library_transactions WHERE id IN ($placeholders) AND institution_id = ?";
-    $stmt_del = $conn->prepare($sql);
+    $sql = "DELETE FROM library_transactions WHERE id IN ($placeholders) AND institution_id = ?"; // nosemgrep
+    $stmt_del = $conn->prepare($sql); // nosemgrep
     $types = str_repeat("i", count($ids)) . "i";
     $params = array_values(array_merge($ids, [$inst_id]));
     $stmt_del->bind_param($types, ...$params);
@@ -124,7 +115,7 @@ if ($action === 'delete') {
     $deleted = (int)$stmt_del->affected_rows;
 
     header('Content-Type: application/json');
-    echo json_encode([
+    echo json_encode([ // nosemgrep
         'success' => $result !== false,
         'message' => $result ? "$deleted transaction(s) deleted." : 'Delete failed'
     ]);

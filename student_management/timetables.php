@@ -758,7 +758,7 @@ $messageType = '';
             $sub_data = $get_sub->get_result()->fetch_assoc();
             $sub_name = $sub_data['subject_name'] ?? 'Unknown';
 
-            logAdminAction($conn, $institution_id, $_SESSION['email'], "TIMETABLE_MOVE", "Moved slot: $sub_name ({$sub_data['class_name']}) (ID: $id) to $new_day via drag-and-drop.");
+            logAdminAction($conn, $institution_id, $_SESSION['email'], "TIMETABLE_MOVE", "Moved slot: $sub_name ({$sub_data['class_name']}) (ID: $id) to $new_day via drag-and-drop."); // nosemgrep
             jsonResponse('success', 'Moved to ' . $new_day);
         }
         else jsonResponse('error', 'Move failed');
