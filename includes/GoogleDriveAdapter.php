@@ -1,0 +1,245 @@
+<?php
+/**
+ * GoogleDriveAdapter.php
+ * Handles Google Drive OAuth 2.0, Resumable Uploads & Quota Management
+ * Uses narrow scope: https://www.googleapis.com/auth/drive.file
+ */
+
+require_once(__DIR__ . '/SecurityHelper.php');
+
+class GoogleDriveAdapter {
+    private static $client_id = 'YOUR_GOOGLE_CLIENT_ID'; // Can be populated from env or UI settings
+    private static $client_secret = 'YOUR_GOOGLE_CLIENT_SECRET';
+    private static $scope = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email';
+
+    /**
+     * Get Client Credentials from Env or DB
+     */
+    public static function getCredentials() {
+        $id = $_ENV['GOOGLE_CLIENT_ID'] ?? getenv('GOOGLE_CLIENT_ID') ?: self::$client_id;
+        $secret = $_ENV['GOOGLE_CLIENT_SECRET'] ?? getenv('GOOGLE_CLIENT_SECRET') ?: self::$client_secret;
+        return ['client_id' => $id, 'client_secret' => $secret];
+    }
+
+    /**
+     * Get OAuth Authorization URL
+     */
+    public static function getAuthUrl($redirectUri) {
+        $creds = self::getCredentials();
+        $params = [
+            'response_type' => 'code',
+            'client_id' => $creds['client_id'],
+            'redirect_uri' => $redirectUri,
+            'scope' => self::$scope,
+            'access_type' => 'offline',
+            'prompt' => 'consent'
+        ];
+        return 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query($params);
+    }
+
+    /**
+     * Exchange Auth Code for Refresh Token & Save Connected Account
+     */
+    public static function handleCallback($authCode, $redirectUri, $conn) {
+        $creds = self::getCredentials();
+        $ch = curl_init('https://oauth2.googleapis.com/token');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query([
+            'code' => $authCode,
+            'client_id' => $creds['client_id'],
+            'client_secret' => $creds['client_secret'],
+            'redirect_uri' => $redirectUri,
+            'grant_type' => 'authorization_code'
+        ]));
+
+        $res = curl_exec($ch);
+        curl_close($ch);
+        $data = json_decode($res, true);
+
+        if (empty($data['refresh_token'])) {
+            throw new Exception($data['error_description'] ?? 'Failed to retrieve refresh token from Google.');
+        }
+
+        $encryptedRefreshToken = SecurityHelper::encrypt($data['refresh_token']);
+        $accessToken = $data['access_token'];
+
+        // Get User Email & Storage Quota
+        $quota = self::fetchQuotaFromApi($accessToken);
+        $email = $quota['email'] ?? 'google.user@drive.com';
+        $used = $quota['used'] ?? 0;
+        $total = $quota['total'] ?? 0;
+
+        $stmt = $conn->prepare("UPDATE backup_settings SET gdrive_connected = 1, gdrive_email = ?, gdrive_refresh_token = ?, gdrive_quota_used = ?, gdrive_quota_total = ? WHERE id = 1");
+        $stmt->bind_param("ssii", $email, $encryptedRefreshToken, $used, $total);
+        $stmt->execute();
+        $stmt->close();
+
+        return true;
+    }
+
+    /**
+     * Fetch Fresh Access Token using Encrypted Refresh Token
+     */
+    public static function getAccessToken($conn) {
+        $res = $conn->query("SELECT gdrive_refresh_token, gdrive_connected FROM backup_settings WHERE id = 1")->fetch_assoc();
+        if (!$res || !$res['gdrive_connected'] || empty($res['gdrive_refresh_token'])) {
+            return null;
+        }
+
+        $refreshToken = SecurityHelper::decrypt($res['gdrive_refresh_token']);
+        if (empty($refreshToken)) return null;
+
+        $creds = self::getCredentials();
+        $ch = curl_init('https://oauth2.googleapis.com/token');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query([
+            'client_id' => $creds['client_id'],
+            'client_secret' => $creds['client_secret'],
+            'refresh_token' => $refreshToken,
+            'grant_type' => 'refresh_token'
+        ]));
+
+        $response = curl_exec($ch);
+        curl_close($ch);
+        $data = json_decode($response, true);
+
+        return $data['access_token'] ?? null;
+    }
+
+    /**
+     * Fetch Storage Quota & User Info
+     */
+    public static function fetchQuotaFromApi($accessToken) {
+        $ch = curl_init('https://www.googleapis.com/drive/v3/about?fields=storageQuota,user');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'Authorization: Bearer ' . $accessToken
+        ]);
+        $res = curl_exec($ch);
+        curl_close($ch);
+        $data = json_decode($res, true);
+
+        return [
+            'email' => $data['user']['emailAddress'] ?? 'Google Drive Account',
+            'used' => (int)($data['storageQuota']['usage'] ?? 0),
+            'total' => (int)($data['storageQuota']['limit'] ?? 16106127360) // 15GB default fallback
+        ];
+    }
+
+    /**
+     * Update DB Storage Quota Stats
+     */
+    public static function refreshQuota($conn) {
+        $token = self::getAccessToken($conn);
+        if (!$token) return false;
+
+        $quota = self::fetchQuotaFromApi($token);
+        $stmt = $conn->prepare("UPDATE backup_settings SET gdrive_email = ?, gdrive_quota_used = ?, gdrive_quota_total = ? WHERE id = 1");
+        $stmt->bind_param("sii", $quota['email'], $quota['used'], $quota['total']);
+        $stmt->execute();
+        $stmt->close();
+
+        return $quota;
+    }
+
+    /**
+     * Streamed Resumable Upload (5MB Chunks to prevent memory overflow)
+     */
+    public static function uploadFileResumable($filePath, $filename, $mimeType, $conn, &$progress = 0) {
+        $accessToken = self::getAccessToken($conn);
+        if (!$accessToken) {
+            throw new Exception('Google Drive is not connected.');
+        }
+
+        if (!file_exists($filePath)) {
+            throw new Exception('Source backup file does not exist.');
+        }
+
+        $fileSize = filesize($filePath);
+
+        // Step 1: Initialize Resumable Upload Session
+        $metaData = json_encode([
+            'name' => $filename,
+            'description' => 'ScholarAIMS Backup Archive'
+        ]);
+
+        $ch = curl_init('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_HEADER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $metaData);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'Authorization: Bearer ' . $accessToken,
+            'Content-Type: application/json; charset=UTF-8',
+            'X-Upload-Content-Type: ' . $mimeType,
+            'X-Upload-Content-Length: ' . $fileSize
+        ]);
+
+        $response = curl_exec($ch);
+        $headerSize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+        $headers = substr($response, 0, $headerSize);
+        curl_close($ch);
+
+        // Extract Location URI
+        preg_match('/Location: (.*)\r\n/i', $headers, $matches);
+        $uploadUrl = trim($matches[1] ?? '');
+
+        if (empty($uploadUrl)) {
+            throw new Exception('Failed to obtain Google Drive resumable upload URL.');
+        }
+
+        // Step 2: Upload Chunks (5MB each)
+        $chunkSize = 5 * 1024 * 1024; // 5MB
+        $handle = fopen($filePath, 'rb');
+        $bytesUploaded = 0;
+        $driveFileId = null;
+
+        while (!feof($handle)) {
+            $data = fread($handle, $chunkSize);
+            $length = strlen($data);
+            $start = $bytesUploaded;
+            $end = $bytesUploaded + $length - 1;
+
+            $ch = curl_init($uploadUrl);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'PUT');
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
+            curl_setopt($ch, CURLOPT_HTTPHEADER, [
+                'Content-Length: ' . $length,
+                'Content-Range: bytes ' . $start . '-' . $end . '/' . $fileSize
+            ]);
+
+            $chunkRes = curl_exec($ch);
+            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+
+            $bytesUploaded += $length;
+            $progress = floor(($bytesUploaded / $fileSize) * 100);
+
+            if ($httpCode === 200 || $httpCode === 201) {
+                $json = json_decode($chunkRes, true);
+                $driveFileId = $json['id'] ?? true;
+                break;
+            } elseif ($httpCode !== 308) { // 308 Resume Incomplete
+                fclose($handle);
+                throw new Exception('Error during resumable Google Drive upload: HTTP ' . $httpCode);
+            }
+        }
+
+        fclose($handle);
+        self::refreshQuota($conn);
+
+        return $driveFileId;
+    }
+
+    /**
+     * Disconnect Google Drive
+     */
+    public static function disconnect($conn) {
+        $conn->query("UPDATE backup_settings SET gdrive_connected = 0, gdrive_email = NULL, gdrive_refresh_token = NULL, gdrive_quota_used = 0, gdrive_quota_total = 0 WHERE id = 1");
+        return true;
+    }
+}
+?>

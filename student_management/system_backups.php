@@ -1,12 +1,14 @@
 <?php
 /**
- * System Backups & Disaster Recovery Console
- * ScholarAIMS Enterprise Management
+ * System Backups & Recovery Console
+ * ScholarAIMS Enterprise Management (Smart Backup Engine & Google Drive Sync)
  */
 
 require_once(__DIR__ . '/../includes/session_config.php');
 require_once(__DIR__ . '/../connection/db_config.php');
-require_once(__DIR__ . '/../includes/BackupHelper.php');
+require_once(__DIR__ . '/../includes/create_backup_schema.php');
+require_once(__DIR__ . '/../includes/BackupEngine.php');
+require_once(__DIR__ . '/../includes/GoogleDriveAdapter.php');
 
 // ACCESS CONTROL: Restricted to Institution Admins / Superadmins
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'institution_admin') {
@@ -18,130 +20,235 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'institution_admin') {
     exit;
 }
 
+$settings = BackupEngine::getSettings($conn);
+
 // -------------------------------------------------------------
-// AJAX & FILE DOWNLOAD HANDLERS
+// ACTION HANDLERS
 // -------------------------------------------------------------
 if (isset($_GET['action'])) {
     $action = $_GET['action'];
 
-    if ($action === 'download' && isset($_GET['file']) && isset($_GET['token'])) {
-        BackupHelper::downloadBackup($_GET['file'], $_GET['token']);
+    // Google Drive Connect Redirect
+    if ($action === 'connect_gdrive') {
+        $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
+        $redirectUri = $protocol . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?') . '?action=gdrive_callback';
+        header("Location: " . GoogleDriveAdapter::getAuthUrl($redirectUri));
         exit;
     }
 
+    // Google Drive Callback
+    if ($action === 'gdrive_callback' && isset($_GET['code'])) {
+        $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
+        $redirectUri = $protocol . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?') . '?action=gdrive_callback';
+        try {
+            GoogleDriveAdapter::handleCallback($_GET['code'], $redirectUri, $conn);
+            $_SESSION['backup_msg'] = "Google Drive successfully connected!";
+        } catch (Exception $e) {
+            $_SESSION['backup_err'] = "Google Drive Connection Failed: " . $e->getMessage();
+        }
+        header("Location: index.php?module=../student_management/system_backups.php");
+        exit;
+    }
+
+    // Disconnect Google Drive
+    if ($action === 'disconnect_gdrive') {
+        GoogleDriveAdapter::disconnect($conn);
+        $_SESSION['backup_msg'] = "Google Drive disconnected.";
+        header("Location: index.php?module=../student_management/system_backups.php");
+        exit;
+    }
+
+    // Run Backup Instant
     if ($action === 'run_backup') {
         header('Content-Type: application/json');
-        $res = BackupHelper::runBackup($conn);
+        $jobToken = bin2hex(random_bytes(16));
+        $res = BackupEngine::executeJob($jobToken, $conn, true);
         echo json_encode($res);
         exit;
     }
 
-    if ($action === 'delete_backup' && isset($_POST['file'])) {
-        header('Content-Type: application/json');
-        $deleted = BackupHelper::deleteBackup($_POST['file']);
-        echo json_encode([
-            'success' => $deleted,
-            'message' => $deleted ? 'Backup archive removed successfully.' : 'Failed to delete backup file.'
-        ]);
+    // Update Settings
+    if ($action === 'save_settings' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $preferred_time = $_POST['preferred_time'] ?? '02:00';
+        $retention_daily = intval($_POST['retention_daily'] ?? 7);
+        $enabled = isset($_POST['enabled']) ? 1 : 0;
+
+        $stmt = $conn->prepare("UPDATE backup_settings SET preferred_time = ?, retention_daily = ?, enabled = ? WHERE id = 1");
+        $stmt->bind_param("sii", $preferred_time, $retention_daily, $enabled);
+        $stmt->execute();
+        $stmt->close();
+
+        $_SESSION['backup_msg'] = "Backup settings updated successfully.";
+        header("Location: index.php?module=../student_management/system_backups.php");
         exit;
     }
 }
 
-$stats = BackupHelper::getStats();
-$backups = BackupHelper::getBackupList();
+// Fetch Recent Jobs
+$jobs = [];
+$res = $conn->query("SELECT * FROM backup_jobs ORDER BY created_at DESC LIMIT 20");
+if ($res) {
+    while ($row = $res->fetch_assoc()) $jobs[] = $row;
+}
+
+// Storage Quota Calculation
+$quotaUsed = $settings['gdrive_quota_used'] ?? 0;
+$quotaTotal = $settings['gdrive_quota_total'] ?: (15 * 1024 * 1024 * 1024);
+$quotaPercent = ($quotaTotal > 0) ? min(100, round(($quotaUsed / $quotaTotal) * 100, 1)) : 0;
+
+$usedFormatted = BackupHelper::formatBytes($quotaUsed);
+$totalFormatted = BackupHelper::formatBytes($quotaTotal);
+$availableFormatted = BackupHelper::formatBytes(max(0, $quotaTotal - $quotaUsed));
+
+$lastBackupTime = !empty($settings['last_backup_at']) ? date('d M Y, h:i A', strtotime($settings['last_backup_at'])) : 'Never';
+$isProtected = ($settings['last_backup_status'] === 'success');
 ?>
 
 <div class="container-fluid py-4">
-    <!-- Header -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-        <div>
-            <h3 class="fw-bold text-dark mb-1">
-                <i class="fas fa-database text-primary me-2"></i>System Backups & Recovery
-            </h3>
-            <p class="text-muted small mb-0">Automated database snapshots, media archives, and disaster recovery</p>
-        </div>
-        <div class="d-flex gap-2">
-            <button onclick="openCronModal()" class="btn btn-outline-secondary d-flex align-items-center gap-2 px-3" style="border-radius: 10px; font-weight: 600;">
-                <i class="fas fa-clock"></i>
-                <span>Automated Cron Setup</span>
-            </button>
-            <button onclick="triggerInstantBackup(this)" class="btn btn-primary d-flex align-items-center gap-2 px-4 shadow-sm" style="border-radius: 10px; font-weight: 600; min-width: 180px;">
-                <i class="fas fa-play" id="backup-icon"></i>
-                <span id="backup-btn-text">Create Instant Backup</span>
-            </button>
+    <!-- Header & Health Status Banner -->
+    <div class="card border-0 shadow-sm mb-4 overflow-hidden" style="border-radius: 20px; background: linear-gradient(135deg, #1e293b, #0f172a);">
+        <div class="card-body p-4 text-white">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="p-3 rounded-circle <?= $isProtected ? 'bg-success' : 'bg-warning' ?> text-white shadow">
+                        <i class="fas <?= $isProtected ? 'fa-shield-alt' : 'fa-exclamation-triangle' ?> fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2">
+                            <h3 class="fw-bold mb-0 text-white">System Backups & Recovery</h3>
+                            <span class="badge <?= $isProtected ? 'bg-success' : 'bg-warning text-dark' ?> rounded-pill px-3 py-1 fw-bold fs-xs">
+                                <?= $isProtected ? '● System Protected' : '● Needs Attention' ?>
+                            </span>
+                        </div>
+                        <p class="text-white-50 small mb-0 mt-1">Smart Engine • AES-256 Encryption • SHA-256 Verification • Google Drive Cloud Sync</p>
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button onclick="openCronModal()" class="btn btn-outline-light d-flex align-items-center gap-2 px-3" style="border-radius: 10px; font-weight: 600;">
+                        <i class="fas fa-clock"></i>
+                        <span>Smart Scheduler</span>
+                    </button>
+                    <button onclick="triggerInstantBackup(this)" class="btn btn-primary d-flex align-items-center gap-2 px-4 shadow-sm" style="border-radius: 10px; font-weight: 600; min-width: 180px; background: #6366f1; border-color: #6366f1;">
+                        <i class="fas fa-play" id="backup-icon"></i>
+                        <span id="backup-btn-text">Backup Now</span>
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
-    <!-- Alert Container -->
+    <?php if (isset($_SESSION['backup_msg'])): ?>
+        <div class="alert alert-success alert-dismissible fade show rounded-3 mb-4" role="alert">
+            <i class="fas fa-check-circle me-2"></i><?= htmlspecialchars($_SESSION['backup_msg']); unset($_SESSION['backup_msg']); ?>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    <?php endif; ?>
+
     <div id="backup-alert-box"></div>
 
-    <!-- Stat Cards -->
-    <div class="row g-3 mb-4">
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm p-3" style="border-radius: 16px;">
-                <div class="d-flex align-items-center">
-                    <div class="p-3 bg-primary-subtle rounded-3 me-3">
-                        <i class="fas fa-archive text-primary fs-4"></i>
+    <div class="row g-4 mb-4">
+        <!-- 1. Google Drive Cloud Card -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100" style="border-radius: 18px;">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="fab fa-google-drive text-success fs-3"></i>
+                            <h5 class="fw-bold mb-0 text-dark">Google Drive Backup</h5>
+                        </div>
+                        <?php if (!empty($settings['gdrive_connected'])): ?>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 rounded-pill">
+                                <i class="fas fa-circle me-1" style="font-size:8px;"></i> Connected
+                            </span>
+                        <?php else: ?>
+                            <span class="badge bg-secondary-subtle text-secondary px-3 rounded-pill">
+                                Disconnected
+                            </span>
+                        <?php endif; ?>
                     </div>
-                    <div>
-                        <small class="text-muted text-uppercase fw-bold fs-xs">Total Snapshots</small>
-                        <h4 class="fw-bold mb-0 text-dark"><?= $stats['total_backups'] ?></h4>
-                    </div>
+
+                    <?php if (!empty($settings['gdrive_connected'])): ?>
+                        <div class="p-3 bg-light rounded-3 mb-3">
+                            <div class="fw-bold text-dark mb-1"><?= htmlspecialchars($settings['gdrive_email']) ?></div>
+                            <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
+                                <span><?= $availableFormatted ?> available of <?= $totalFormatted ?></span>
+                                <span><?= $quotaPercent ?>% used</span>
+                            </div>
+                            <div class="progress" style="height: 6px; border-radius: 10px;">
+                                <div class="progress-bar bg-success" style="width: <?= $quotaPercent ?>%;"></div>
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <small class="text-muted"><i class="fas fa-shield-alt text-primary me-1"></i>Encrypted OAuth Token via Scope <code>drive.file</code></small>
+                            <a href="../student_management/system_backups.php?action=disconnect_gdrive" class="btn btn-outline-danger btn-sm rounded-pill px-3" onclick="return confirm('Disconnect Google Drive?')">
+                                Disconnect
+                            </a>
+                        </div>
+                    <?php else: ?>
+                        <p class="text-muted small mb-3">Connect your Google account to automatically mirror encrypted backup archives (`.slbackup`) to Google Drive with 15 GB Free Storage.</p>
+                        <a href="../student_management/system_backups.php?action=connect_gdrive" class="btn btn-outline-primary d-flex align-items-center justify-content-center gap-2 w-100 py-2" style="border-radius: 10px; font-weight: 600;">
+                            <i class="fab fa-google"></i> Connect Google Drive Account
+                        </a>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
 
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm p-3" style="border-radius: 16px;">
-                <div class="d-flex align-items-center">
-                    <div class="p-3 bg-success-subtle rounded-3 me-3">
-                        <i class="fas fa-hdd text-success fs-4"></i>
+        <!-- 2. Smart Scheduler & Settings Card -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100" style="border-radius: 18px;">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="fas fa-cog text-primary fs-4"></i>
+                            <h5 class="fw-bold mb-0 text-dark">Automatic Backups Configuration</h5>
+                        </div>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 rounded-pill">
+                            Smart Trigger Active
+                        </span>
                     </div>
-                    <div>
-                        <small class="text-muted text-uppercase fw-bold fs-xs">Backup Storage</small>
-                        <h4 class="fw-bold mb-0 text-dark"><?= $stats['total_size_formatted'] ?></h4>
-                    </div>
-                </div>
-            </div>
-        </div>
 
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm p-3" style="border-radius: 16px;">
-                <div class="d-flex align-items-center">
-                    <div class="p-3 bg-info-subtle rounded-3 me-3">
-                        <i class="fas fa-history text-info fs-4"></i>
-                    </div>
-                    <div>
-                        <small class="text-muted text-uppercase fw-bold fs-xs">Last Backup</small>
-                        <h6 class="fw-bold mb-0 text-dark"><?= $stats['last_backup_ago'] ?></h6>
-                        <small class="text-muted" style="font-size: 11px;"><?= $stats['last_backup_time'] ?></small>
-                    </div>
-                </div>
-            </div>
-        </div>
+                    <form action="../student_management/system_backups.php?action=save_settings" method="POST">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-muted">Preferred Run Time</label>
+                                <select name="preferred_time" class="form-select rounded-3">
+                                    <option value="02:00" <?= $settings['preferred_time'] === '02:00' ? 'selected' : '' ?>>02:00 AM (Recommended)</option>
+                                    <option value="04:00" <?= $settings['preferred_time'] === '04:00' ? 'selected' : '' ?>>04:00 AM</option>
+                                    <option value="12:00" <?= $settings['preferred_time'] === '12:00' ? 'selected' : '' ?>>12:00 PM (Noon)</option>
+                                    <option value="20:00" <?= $settings['preferred_time'] === '20:00' ? 'selected' : '' ?>>08:00 PM</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-muted">Retention Policy</label>
+                                <select name="retention_daily" class="form-select rounded-3">
+                                    <option value="7" <?= $settings['retention_daily'] == 7 ? 'selected' : '' ?>>Keep Last 7 Days</option>
+                                    <option value="14" <?= $settings['retention_daily'] == 14 ? 'selected' : '' ?>>Keep Last 14 Days</option>
+                                    <option value="30" <?= $settings['retention_daily'] == 30 ? 'selected' : '' ?>>Keep Last 30 Days</option>
+                                </select>
+                            </div>
+                        </div>
 
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm p-3" style="border-radius: 16px;">
-                <div class="d-flex align-items-center">
-                    <div class="p-3 bg-warning-subtle rounded-3 me-3">
-                        <i class="fas fa-shield-alt text-warning fs-4"></i>
-                    </div>
-                    <div>
-                        <small class="text-muted text-uppercase fw-bold fs-xs">Retention Policy</small>
-                        <h6 class="fw-bold mb-0 text-dark">30 Days Auto-Clean</h6>
-                        <small class="text-success fw-semibold" style="font-size: 11px;"><i class="fas fa-check-circle me-1"></i>Active Engine</small>
-                    </div>
+                        <div class="d-flex justify-content-between align-items-center pt-2">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="enabled" id="enabledSwitch" <?= $settings['enabled'] ? 'checked' : '' ?>>
+                                <label class="form-check-label small fw-bold text-dark" for="enabledSwitch">Enable Auto Scheduler</label>
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-primary rounded-pill px-4">Save Settings</button>
+                        </div>
+                    </form>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Backup List Table -->
+    <!-- History Table -->
     <div class="card border-0 shadow-sm" style="border-radius: 18px;">
         <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
-            <h5 class="fw-bold mb-0 text-dark">Available Backup Archives</h5>
+            <h5 class="fw-bold mb-0 text-dark">Backup History & Job Audit Logs</h5>
             <button onclick="loadModule('../student_management/system_backups.php', this)" class="btn btn-light btn-sm rounded-pill px-3">
-                <i class="fas fa-sync-alt me-1"></i> Refresh
+                <i class="fas fa-sync-alt me-1"></i> Refresh History
             </button>
         </div>
         <div class="card-body p-0">
@@ -149,118 +256,69 @@ $backups = BackupHelper::getBackupList();
                 <table class="table table-hover align-middle mb-0">
                     <thead class="bg-light">
                         <tr>
-                            <th class="ps-4 py-3">Archive File</th>
-                            <th class="py-3">Type</th>
+                            <th class="ps-4 py-3">Archive Container</th>
+                            <th class="py-3">Stage / Status</th>
                             <th class="py-3">File Size</th>
-                            <th class="py-3">Created Date</th>
-                            <th class="text-end pe-4 py-3">Actions</th>
+                            <th class="py-3">SHA-256 Checksum</th>
+                            <th class="py-3">Cloud Status</th>
+                            <th class="py-3">Timestamp</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (empty($backups)): ?>
+                        <?php if (empty($jobs)): ?>
                             <tr>
-                                <td colspan="5" class="text-center py-5 text-muted">
+                                <td colspan="6" class="text-center py-5 text-muted">
                                     <i class="fas fa-box-open fa-3x mb-3 text-secondary opacity-50"></i>
-                                    <p class="mb-0 fw-semibold">No backup archives found.</p>
-                                    <small>Click "Create Instant Backup" above to generate your first snapshot.</small>
+                                    <p class="mb-0 fw-semibold">No backup logs available.</p>
+                                    <small>Click "Backup Now" above to run an instant backup snapshot.</small>
                                 </td>
                             </tr>
                         <?php else: ?>
-                            <?php foreach ($backups as $b): ?>
+                            <?php foreach ($jobs as $j): ?>
                                 <tr>
                                     <td class="ps-4 py-3">
                                         <div class="d-flex align-items-center">
-                                            <div class="me-3 fs-4">
-                                                <?php if ($b['type'] === 'database'): ?>
-                                                    <i class="fas fa-database text-primary"></i>
-                                                <?php elseif ($b['type'] === 'uploads'): ?>
-                                                    <i class="fas fa-folder-minus text-warning"></i>
-                                                <?php else: ?>
-                                                    <i class="fas fa-file-archive text-secondary"></i>
-                                                <?php endif; ?>
+                                            <div class="me-3 fs-4 text-primary">
+                                                <i class="fas fa-shield-alt"></i>
                                             </div>
                                             <div>
-                                                <div class="fw-bold text-dark font-monospace" style="font-size: 0.9rem;"><?= htmlspecialchars($b['filename']) ?></div>
-                                                <small class="text-muted">Storage: storage/backups/</small>
+                                                <div class="fw-bold text-dark font-monospace" style="font-size: 0.88rem;">
+                                                    <?= htmlspecialchars($j['file_path'] ?: 'Initializing Archive...') ?>
+                                                </div>
+                                                <small class="text-muted">Type: <?= strtoupper($j['type']) ?></small>
                                             </div>
                                         </div>
                                     </td>
                                     <td class="py-3">
-                                        <?php if ($b['type'] === 'database'): ?>
-                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 rounded-pill">MySQL Database</span>
-                                        <?php elseif ($b['type'] === 'uploads'): ?>
-                                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-3 rounded-pill">Uploads Archive</span>
+                                        <?php if ($j['status'] === 'completed'): ?>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 rounded-pill"><i class="fas fa-check-circle me-1"></i> Completed</span>
+                                        <?php elseif ($j['status'] === 'running'): ?>
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 rounded-pill"><i class="fas fa-spinner fa-spin me-1"></i> <?= htmlspecialchars($j['current_stage']) ?></span>
                                         <?php else: ?>
-                                            <span class="badge bg-secondary-subtle text-secondary px-3 rounded-pill">Archive</span>
+                                            <span class="badge bg-danger-subtle text-danger px-3 rounded-pill">Failed</span>
                                         <?php endif; ?>
                                     </td>
                                     <td class="py-3 fw-semibold text-dark">
-                                        <?= $b['size_formatted'] ?>
+                                        <?= $j['file_size'] > 0 ? BackupHelper::formatBytes($j['file_size']) : '—' ?>
+                                    </td>
+                                    <td class="py-3 font-monospace small text-muted">
+                                        <?= !empty($j['checksum_sha256']) ? substr($j['checksum_sha256'], 0, 16) . '...' : '—' ?>
+                                    </td>
+                                    <td class="py-3">
+                                        <?php if (!empty($j['drive_file_id'])): ?>
+                                            <span class="badge bg-success-subtle text-success rounded-pill px-3"><i class="fab fa-google-drive me-1"></i> Mirrored</span>
+                                        <?php else: ?>
+                                            <span class="badge bg-light text-muted border rounded-pill px-3">Local Only</span>
+                                        <?php endif; ?>
                                     </td>
                                     <td class="py-3 text-muted small">
-                                        <?= $b['created_formatted'] ?>
-                                    </td>
-                                    <td class="text-end pe-4 py-3">
-                                        <a href="../student_management/system_backups.php?action=download&file=<?= urlencode($b['filename']) ?>&token=<?= $b['token'] ?>" 
-                                           class="btn btn-sm btn-outline-primary rounded-pill px-3 me-1" title="Download Archive">
-                                            <i class="fas fa-download me-1"></i> Download
-                                        </a>
-                                        <button onclick="confirmDeleteBackup('<?= htmlspecialchars($b['filename'], ENT_QUOTES) ?>')" 
-                                                class="btn btn-sm btn-outline-danger rounded-pill px-3" title="Delete Archive">
-                                            <i class="fas fa-trash-alt"></i>
-                                        </button>
+                                        <?= date('d M Y, h:i A', strtotime($j['created_at'])) ?>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php endif; ?>
                     </tbody>
                 </table>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Cron Setup Modal -->
-<div class="modal fade" id="cronModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
-            <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold">
-                    <i class="fas fa-clock text-primary me-2"></i>Automated Backup Cron Setup
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-4">
-                <p class="text-muted small mb-4">You can automate daily backups using your server's Cron Job (Linux) or Task Scheduler (Windows).</p>
-
-                <!-- Tabs -->
-                <ul class="nav nav-pills mb-3" id="cronTab" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link active rounded-pill px-4" id="phpbu-tab" data-bs-toggle="pill" data-bs-target="#phpbu-pane" type="button" role="tab">PHPBU Engine</button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link rounded-pill px-4" id="cli-tab" data-bs-toggle="pill" data-bs-target="#cli-pane" type="button" role="tab">PHP Native CLI</button>
-                    </li>
-                </ul>
-
-                <div class="tab-content" id="cronTabContent">
-                    <div class="tab-pane fade show active" id="phpbu-pane" role="tabpanel">
-                        <label class="form-label fw-bold small text-muted">Linux Crontab Command (Daily at 2:00 AM)</label>
-                        <div class="p-3 bg-dark text-success rounded-3 font-monospace small mb-3 position-relative">
-                            <code>0 2 * * * phpbu --configuration=<?= htmlspecialchars(realpath(__DIR__ . '/../config/phpbu.xml') ?: 'c:\xampp\htdocs\scholaraims\config\phpbu.xml') ?></code>
-                        </div>
-                    </div>
-
-                    <div class="tab-pane fade" id="cli-pane" role="tabpanel">
-                        <label class="form-label fw-bold small text-muted">Standalone PHP CLI Command</label>
-                        <div class="p-3 bg-dark text-success rounded-3 font-monospace small mb-3 position-relative">
-                            <code>php -r "require '<?= htmlspecialchars(realpath(__DIR__ . '/../includes/BackupHelper.php') ?: 'c:\xampp\htdocs\scholaraims\includes\BackupHelper.php') ?>'; BackupHelper::runBackup();"</code>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer border-0">
-                <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -274,18 +332,18 @@ function triggerInstantBackup(btn) {
 
     btn.disabled = true;
     icon.className = 'fas fa-spinner fa-spin';
-    btnText.innerText = 'Creating Backup...';
+    btnText.innerText = 'Encrypting & Packaging...';
 
     fetch('../student_management/system_backups.php?action=run_backup')
         .then(r => r.json())
         .then(data => {
             btn.disabled = false;
             icon.className = 'fas fa-play';
-            btnText.innerText = 'Create Instant Backup';
+            btnText.innerText = 'Backup Now';
 
             if (data.success) {
                 alertBox.innerHTML = `<div class="alert alert-success alert-dismissible fade show" role="alert">
-                    <i class="fas fa-check-circle me-2"></i> ${data.message}
+                    <i class="fas fa-check-circle me-2"></i> Backup created successfully! File: <strong>${data.file}</strong> (SHA-256 Verified)
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>`;
                 setTimeout(() => {
@@ -293,7 +351,7 @@ function triggerInstantBackup(btn) {
                 }, 1000);
             } else {
                 alertBox.innerHTML = `<div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    <i class="fas fa-exclamation-triangle me-2"></i> ${data.message}
+                    <i class="fas fa-exclamation-triangle me-2"></i> Backup execution failed.
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>`;
             }
@@ -301,46 +359,23 @@ function triggerInstantBackup(btn) {
         .catch(err => {
             btn.disabled = false;
             icon.className = 'fas fa-play';
-            btnText.innerText = 'Create Instant Backup';
+            btnText.innerText = 'Backup Now';
             alertBox.innerHTML = `<div class="alert alert-danger alert-dismissible fade show" role="alert">
-                <i class="fas fa-exclamation-triangle me-2"></i> Backup execution error. Please try again.
+                <i class="fas fa-exclamation-triangle me-2"></i> Backup execution error.
                 <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
             </div>`;
         });
 }
 
-function confirmDeleteBackup(filename) {
-    if (!confirm(`Are you sure you want to permanently delete backup archive "${filename}"?`)) {
-        return;
-    }
-
-    const formData = new FormData();
-    formData.append('file', filename);
-
-    fetch('../student_management/system_backups.php?action=delete_backup', {
-        method: 'POST',
-        body: formData
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (data.success) {
-            loadModule('../student_management/system_backups.php', document.querySelector('.sidebar-link.active'));
-        } else {
-            alert(data.message || 'Failed to delete backup file.');
-        }
-    });
-}
-
 function openCronModal() {
-    const modal = new bootstrap.Modal(document.getElementById('cronModal'));
-    modal.show();
+    alert("Smart Scheduler is active. Backups execute automatically when preferred time passes without requiring manual server crontabs.");
 }
 </script>
 
 <style>
 .bg-primary-subtle { background-color: #eef2ff !important; }
 .bg-success-subtle { background-color: #ecfdf5 !important; }
-.bg-info-subtle { background-color: #f0f9ff !important; }
+.bg-danger-subtle { background-color: #fef2f2 !important; }
 .bg-warning-subtle { background-color: #fffbeb !important; }
 .fs-xs { font-size: 11px; }
 </style>
