@@ -9,21 +9,35 @@ require_once(__DIR__ . '/SecurityHelper.php');
 
 class GoogleDriveAdapter {
     /**
-     * Get Client Credentials from Env, DB or constant
+     * Get Client Credentials from DB, Env, or Constant
      */
-    public static function getCredentials() {
-        $id = $_ENV['GOOGLE_CLIENT_ID'] ?? getenv('GOOGLE_CLIENT_ID') ?: '';
-        $secret = $_ENV['GOOGLE_CLIENT_SECRET'] ?? getenv('GOOGLE_CLIENT_SECRET') ?: '';
+    public static function getCredentials($conn = null) {
+        $id = '';
+        $secret = '';
+
+        if ($conn) {
+            $res = $conn->query("SELECT gdrive_client_id, gdrive_client_secret FROM backup_settings WHERE id = 1")->fetch_assoc();
+            if (!empty($res['gdrive_client_id'])) {
+                $id = $res['gdrive_client_id'];
+                $secret = $res['gdrive_client_secret'];
+            }
+        }
+
+        if (empty($id)) {
+            $id = $_ENV['GOOGLE_CLIENT_ID'] ?? getenv('GOOGLE_CLIENT_ID') ?: '';
+            $secret = $_ENV['GOOGLE_CLIENT_SECRET'] ?? getenv('GOOGLE_CLIENT_SECRET') ?: '';
+        }
+
         return ['client_id' => trim($id), 'client_secret' => trim($secret)];
     }
 
     /**
      * Get OAuth Authorization URL
      */
-    public static function getAuthUrl($redirectUri) {
-        $creds = self::getCredentials();
+    public static function getAuthUrl($redirectUri, $conn = null) {
+        $creds = self::getCredentials($conn);
         if (empty($creds['client_id']) || empty($creds['client_secret'])) {
-            throw new Exception("Google Client ID and Secret are not configured. Please add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to your .env file.");
+            throw new Exception("Google Client ID & Secret are not configured. Please enter your API Credentials in Settings.");
         }
         $params = [
             'response_type' => 'code',
@@ -40,7 +54,7 @@ class GoogleDriveAdapter {
      * Exchange Auth Code for Refresh Token & Save Connected Account
      */
     public static function handleCallback($authCode, $redirectUri, $conn) {
-        $creds = self::getCredentials();
+        $creds = self::getCredentials($conn);
         $ch = curl_init('https://oauth2.googleapis.com/token');
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POST, true);
@@ -89,7 +103,7 @@ class GoogleDriveAdapter {
         $refreshToken = SecurityHelper::decrypt($res['gdrive_refresh_token']);
         if (empty($refreshToken)) return null;
 
-        $creds = self::getCredentials();
+        $creds = self::getCredentials($conn);
         $ch = curl_init('https://oauth2.googleapis.com/token');
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POST, true);

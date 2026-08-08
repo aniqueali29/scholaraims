@@ -40,6 +40,8 @@ function initializeBackupSchema($conn) {
         retention_weekly INT DEFAULT 4,
         retention_monthly INT DEFAULT 3,
         gdrive_connected TINYINT(1) DEFAULT 0,
+        gdrive_client_id VARCHAR(255) NULL,
+        gdrive_client_secret VARCHAR(255) NULL,
         gdrive_email VARCHAR(150) NULL,
         gdrive_refresh_token TEXT NULL,
         gdrive_quota_used BIGINT DEFAULT 0,
@@ -52,6 +54,10 @@ function initializeBackupSchema($conn) {
 
     $conn->query($sql1);
     $conn->query($sql2);
+
+    // Alter table if columns missing
+    @$conn->query("ALTER TABLE backup_settings ADD COLUMN gdrive_client_id VARCHAR(255) NULL AFTER gdrive_connected");
+    @$conn->query("ALTER TABLE backup_settings ADD COLUMN gdrive_client_secret VARCHAR(255) NULL AFTER gdrive_client_id");
 
     // Insert initial row for settings if empty
     $res = $conn->query("SELECT id FROM backup_settings WHERE id = 1");

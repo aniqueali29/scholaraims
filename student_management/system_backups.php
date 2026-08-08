@@ -34,13 +34,28 @@ if (isset($_GET['action'])) {
         $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
         $redirectUri = $protocol . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?') . '?action=gdrive_callback';
         try {
-            header("Location: " . GoogleDriveAdapter::getAuthUrl($redirectUri));
+            header("Location: " . GoogleDriveAdapter::getAuthUrl($redirectUri, $conn));
             exit;
         } catch (Exception $e) {
             $_SESSION['backup_err'] = $e->getMessage();
             header("Location: index.php?module=../student_management/system_backups.php");
             exit;
         }
+    }
+
+    // Save Google Drive API Credentials
+    if ($action === 'save_gdrive_credentials' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $client_id = trim($_POST['gdrive_client_id'] ?? '');
+        $client_secret = trim($_POST['gdrive_client_secret'] ?? '');
+
+        $stmt = $conn->prepare("UPDATE backup_settings SET gdrive_client_id = ?, gdrive_client_secret = ? WHERE id = 1");
+        $stmt->bind_param("ss", $client_id, $client_secret);
+        $stmt->execute();
+        $stmt->close();
+
+        $_SESSION['backup_msg'] = "Google Drive API credentials saved successfully.";
+        header("Location: index.php?module=../student_management/system_backups.php");
+        exit;
     }
 
     // Google Drive Callback
@@ -224,7 +239,7 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                                 </div>
                             </div>
                         <?php else: ?>
-                            <p class="text-muted small mb-4">Connect your Google Drive account to automatically mirror encrypted backup archives (`.slbackup`) with 15 GB Free Storage.</p>
+                            <p class="text-muted small mb-3">Connect your Google Drive account to automatically mirror encrypted backup archives (`.slbackup`) with 15 GB Free Storage.</p>
                         <?php endif; ?>
                     </div>
 
@@ -232,14 +247,24 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                         <?php if (!empty($settings['gdrive_connected'])): ?>
                             <div class="d-flex justify-content-between align-items-center pt-2">
                                 <small class="text-muted"><i class="ti ti-lock me-1 text-primary"></i>Encrypted via <code>drive.file</code> scope</small>
-                                <a href="../student_management/system_backups.php?action=disconnect_gdrive" class="btn btn-outline-danger btn-sm rounded-pill px-3" onclick="return confirm('Disconnect Google Drive?')">
-                                    Disconnect
-                                </a>
+                                <div>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 me-1" onclick="openApiConfigModal()">
+                                        <i class="ti ti-key"></i> API Keys
+                                    </button>
+                                    <a href="../student_management/system_backups.php?action=disconnect_gdrive" class="btn btn-outline-danger btn-sm rounded-pill px-3" onclick="return confirm('Disconnect Google Drive?')">
+                                        Disconnect
+                                    </a>
+                                </div>
                             </div>
                         <?php else: ?>
-                            <a href="../student_management/system_backups.php?action=connect_gdrive" class="btn btn-outline-primary d-flex align-items-center justify-content-center gap-2 w-100 py-2" style="border-radius: 10px; font-weight: 600; border-color: #4b49ac; color: #4b49ac;">
-                                <i class="fab fa-google me-1"></i> Connect Google Drive Account
-                            </a>
+                            <div class="d-flex gap-2">
+                                <a href="../student_management/system_backups.php?action=connect_gdrive" class="btn btn-outline-primary d-flex align-items-center justify-content-center gap-2 flex-grow-1 py-2" style="border-radius: 10px; font-weight: 600; border-color: #4b49ac; color: #4b49ac;">
+                                    <i class="fab fa-google me-1"></i> Connect Google Drive Account
+                                </a>
+                                <button type="button" class="btn btn-light border px-3" style="border-radius: 10px;" onclick="openApiConfigModal()" title="Configure Custom Google API Credentials">
+                                    <i class="ti ti-key"></i>
+                                </button>
+                            </div>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -456,7 +481,44 @@ function confirmDeleteBackup(filename) {
 function openCronModal() {
     alert("Smart Scheduler is active. Backups execute automatically when preferred time passes without requiring manual server crontabs.");
 }
+
+function openApiConfigModal() {
+    const modalEl = document.getElementById('gdriveApiModal');
+    if (modalEl) {
+        const bsModal = new bootstrap.Modal(modalEl);
+        bsModal.show();
+    }
+}
 </script>
+
+<!-- Google Drive API Credentials Modal -->
+<div class="modal fade" id="gdriveApiModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow" style="border-radius: 16px;">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold text-dark"><i class="ti ti-key text-primary me-2"></i>Google Drive API Credentials</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="../student_management/system_backups.php?action=save_gdrive_credentials" method="POST">
+                <div class="modal-body py-3">
+                    <p class="text-muted small mb-3">If hosting ScholarAIMS on a custom domain, enter your institution's Google OAuth Client ID & Secret from Google Cloud Console.</p>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-dark">Google Client ID</label>
+                        <input type="text" name="gdrive_client_id" class="form-control rounded-3" placeholder="xxxxxx.apps.googleusercontent.com" value="<?= htmlspecialchars($settings['gdrive_client_id'] ?? '') ?>">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-dark">Google Client Secret</label>
+                        <input type="password" name="gdrive_client_secret" class="form-control rounded-3" placeholder="GOCSPX-xxxxxx" value="<?= htmlspecialchars($settings['gdrive_client_secret'] ?? '') ?>">
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4" style="background-color: #4b49ac; border-color: #4b49ac;">Save API Keys</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <style>
 .bg-primary-subtle { background-color: #f1f0ff !important; color: #4b49ac !important; }
