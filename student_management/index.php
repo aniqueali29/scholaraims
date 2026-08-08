@@ -1656,6 +1656,7 @@ define('APP_SHELL_LOADED', true);
       'sms_report': 'sms-report',
       'sms_debug': 'sms-debug',
       'audit_logs': 'audit-logs',
+      'system_backups': 'system-backups',
       'settings/module_management': 'module-management',
       'settings/staff_management': 'staff-management',
       'settings/role_management': 'role-management'

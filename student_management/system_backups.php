@@ -8,6 +8,7 @@ require_once(__DIR__ . '/../includes/session_config.php');
 require_once(__DIR__ . '/../connection/db_config.php');
 require_once(__DIR__ . '/../includes/create_backup_schema.php');
 require_once(__DIR__ . '/../includes/BackupEngine.php');
+require_once(__DIR__ . '/../includes/BackupHelper.php');
 require_once(__DIR__ . '/../includes/GoogleDriveAdapter.php');
 
 // ACCESS CONTROL: Restricted to Institution Admins / Superadmins
