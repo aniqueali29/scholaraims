@@ -1,0 +1,92 @@
+<?php
+/**
+ * api/oauth_gateway.php
+ * Centralized ScholarAIMS OAuth Gateway
+ * Allows 1-Click Google Drive Authentication across all client instances & custom domains
+ */
+
+require_once(__DIR__ . '/../includes/EnvLoader.php');
+require_once(__DIR__ . '/../includes/SecurityHelper.php');
+require_once(__DIR__ . '/../includes/GoogleDriveAdapter.php');
+
+EnvLoader::load(__DIR__ . '/../.env');
+
+$action = $_GET['action'] ?? 'authorize';
+
+// -------------------------------------------------------------
+// STEP 1: INITIALIZE OAUTH FLOW (Client Portal -> Gateway -> Google)
+// -------------------------------------------------------------
+if ($action === 'authorize') {
+    $returnUrl = $_GET['return_url'] ?? '';
+    if (empty($returnUrl)) {
+        die("Error: Missing return_url parameter.");
+    }
+
+    // Secure state with HMAC-SHA256 signature
+    $secretKey = defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
+    $payload = json_encode(['return_url' => $returnUrl, 'timestamp' => time()]);
+    $signature = hash_hmac('sha256', $payload, $secretKey);
+    $state = base64_encode(json_encode(['payload' => $payload, 'sig' => $signature]));
+
+    $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
+    $gatewayCallback = $protocol . '://' . $_SERVER['HTTP_HOST'] . dirname($_SERVER['SCRIPT_NAME']) . '/oauth_gateway.php?action=callback';
+
+    $creds = GoogleDriveAdapter::getCredentials();
+    if (empty($creds['client_id'])) {
+        // Fallback to default ScholarAIMS Master Client ID
+        $creds['client_id'] = $_ENV['SCHOLARAIMS_MASTER_GOOGLE_CLIENT_ID'] ?? 'YOUR_MASTER_GOOGLE_CLIENT_ID';
+    }
+
+    $params = [
+        'response_type' => 'code',
+        'client_id' => $creds['client_id'],
+        'redirect_uri' => $gatewayCallback,
+        'scope' => 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email',
+        'access_type' => 'offline',
+        'prompt' => 'consent',
+        'state' => $state
+    ];
+
+    $googleAuthUrl = 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query($params);
+    header("Location: " . $googleAuthUrl);
+    exit;
+}
+
+// -------------------------------------------------------------
+// STEP 2: HANDLE GOOGLE CALLBACK (Google -> Gateway -> Client Portal)
+// -------------------------------------------------------------
+if ($action === 'callback') {
+    $code = $_GET['code'] ?? '';
+    $stateRaw = $_GET['state'] ?? '';
+
+    if (empty($code) || empty($stateRaw)) {
+        die("Error: Invalid OAuth callback parameters.");
+    }
+
+    $secretKey = defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
+    $stateDecoded = json_decode(base64_decode($stateRaw), true);
+
+    if (empty($stateDecoded['payload']) || empty($stateDecoded['sig'])) {
+        die("Error: Invalid state signature structure.");
+    }
+
+    $expectedSig = hash_hmac('sha256', $stateDecoded['payload'], $secretKey);
+    if (!hash_equals($expectedSig, $stateDecoded['sig'])) {
+        die("Security Alert: OAuth state signature mismatch.");
+    }
+
+    $payload = json_decode($stateDecoded['payload'], true);
+    $returnUrl = $payload['return_url'] ?? '';
+
+    if (empty($returnUrl)) {
+        die("Error: Target return_url not found.");
+    }
+
+    // Forward auth code back to client return URL
+    $delimiter = (strpos($returnUrl, '?') !== false) ? '&' : '?';
+    $finalRedirect = $returnUrl . $delimiter . 'code=' . urlencode($code);
+
+    header("Location: " . $finalRedirect);
+    exit;
+}
+?>

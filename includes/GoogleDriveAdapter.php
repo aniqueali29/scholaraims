@@ -32,22 +32,28 @@ class GoogleDriveAdapter {
     }
 
     /**
-     * Get OAuth Authorization URL
+     * Get OAuth Authorization URL (Supports Direct & Central Gateway Routing)
      */
     public static function getAuthUrl($redirectUri, $conn = null) {
         $creds = self::getCredentials($conn);
-        if (empty($creds['client_id']) || empty($creds['client_secret'])) {
-            throw new Exception("Google Client ID & Secret are not configured. Please enter your API Credentials in Settings.");
+
+        // If local client credentials exist, use direct OAuth flow
+        if (!empty($creds['client_id']) && !empty($creds['client_secret'])) {
+            $params = [
+                'response_type' => 'code',
+                'client_id' => $creds['client_id'],
+                'redirect_uri' => $redirectUri,
+                'scope' => 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email',
+                'access_type' => 'offline',
+                'prompt' => 'consent'
+            ];
+            return 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query($params);
         }
-        $params = [
-            'response_type' => 'code',
-            'client_id' => $creds['client_id'],
-            'redirect_uri' => $redirectUri,
-            'scope' => 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email',
-            'access_type' => 'offline',
-            'prompt' => 'consent'
-        ];
-        return 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query($params);
+
+        // Zero-Setup Fallback: Route via Centralized ScholarAIMS OAuth Gateway
+        $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
+        $gatewayUrl = $protocol . '://' . $_SERVER['HTTP_HOST'] . '/scholaraims/api/oauth_gateway.php?action=authorize&return_url=' . urlencode($redirectUri);
+        return $gatewayUrl;
     }
 
     /**
