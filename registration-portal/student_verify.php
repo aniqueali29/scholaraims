@@ -17,7 +17,7 @@ if (empty($token)) {
         }
 
         $student_id = intval($data['id']);
-        $secret = "SchoAim786_ID_SALT"; 
+        $secret = hash('sha256', 'student_verify_salt_' . (defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025'));
 
         // Fetch student and their institution
         $sql = "SELECT s.*, i.institution_name, i.logo_url, d.name as dept_name, t.name as tech_name 
@@ -38,12 +38,13 @@ if (empty($token)) {
 
         // Verify Hash Integrity
         $expected_hash = sha1($student['id'] . $student['roll_no'] . $secret);
-        if ($data['hash'] !== $expected_hash) {
+        if (!hash_equals($expected_hash, $data['hash'])) {
             throw new Exception("Security verification failed. This ID card might be counterfeit.");
         }
 
     } catch (Exception $e) {
         $error = $e->getMessage();
+        $student = null;
     }
 }
 ?>

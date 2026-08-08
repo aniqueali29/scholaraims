@@ -8,7 +8,8 @@
 require_once(__DIR__ . '/../connection/db_config.php');
 require_once(__DIR__ . '/../includes/email_service.php');
 
-if (php_sapi_name() !== 'cli' && !isset($_GET['token'])) {
+$secure_token = $_ENV['CRON_TOKEN'] ?? hash('sha256', 'cron_library_reminders_' . (defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025'));
+if (php_sapi_name() !== 'cli' && (!isset($_GET['token']) || !hash_equals($secure_token, $_GET['token']))) {
     // Only allow CLI execution or URL execution with a secure token
     die("Access Denied.");
 }

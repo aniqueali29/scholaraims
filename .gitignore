@@ -1,6 +1,9 @@
 # Environment file (contains sensitive database/API credentials)
 .env
 
+# Strix security audit logs & runs
+strix_runs/
+
 # Uploads directory
 uploads/*
 !uploads/.gitkeep

@@ -83,3 +83,7 @@ This document tracks Static Application Security Testing (SAST via Semgrep) find
 - [x] **`student_management/settings/staff_management.php` (Line 475)**: Tainted filename `file_exists()` check guarded with `basename()`.
 - [x] **`includes/error_handler.php` (Line 16)**: `ini_set('display_errors', 1)` environment-gated to local development context.
 - [x] **`student_management/students.php` (Line 2686)**: Strict integer casting `(int)` and strict equality `===` applied to department ID comparison.
+- [x] **`cron/library_reminders.php` (Lines 11-14)**: Secure token verification in cron run via constant-time comparison `hash_equals()`.
+- [x] **`registration-portal/student_verify.php` (Line 20)**: Hardcoded salt replaced with secure secret derived from application key.
+
+

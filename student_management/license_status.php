@@ -186,14 +186,14 @@ function time_ago_luxe($timestamp) {
             <div class="card border-0 shadow-sm text-center overflow-hidden" style="border-radius: 18px;">
                 <div class="card-body p-4">
                     <div class="status-indicator mb-4 mx-auto">
-                        <div class="status-circle <?php echo ($license['status'] === 'active' ? 'success' : 'blocked'); ?> shadow-sm">
-                            <i class="fas <?php echo ($license['status'] === 'active' ? 'fa-check' : 'fa-ban'); ?>"></i>
+                        <div class="status-circle <?php echo (($license['status'] ?? 'active') === 'active' ? 'success' : 'blocked'); ?> shadow-sm">
+                            <i class="fas <?php echo (($license['status'] ?? 'active') === 'active' ? 'fa-check' : 'fa-ban'); ?>"></i>
                         </div>
                     </div>
                     
                     <h5 class="text-muted text-uppercase fw-bold mb-1" style="font-size: 11px; letter-spacing: 2px;">Core Status</h5>
-                    <h2 class="fw-bold <?php echo ($license['status'] === 'active' ? 'text-success' : 'text-danger'); ?> mb-3">
-                        <?php echo ($license['status'] === 'active' ? 'ACTIVE' : (strtoupper($license['status'] ?? 'INACTIVE'))); ?>
+                    <h2 class="fw-bold <?php echo (($license['status'] ?? 'active') === 'active' ? 'text-success' : 'text-danger'); ?> mb-3">
+                        <?php echo (($license['status'] ?? 'active') === 'active' ? 'ACTIVE' : (strtoupper($license['status'] ?? 'INACTIVE'))); ?>
                     </h2>
                     
                     <div class="bg-light p-3 rounded-3 mt-4">

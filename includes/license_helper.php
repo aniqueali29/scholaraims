@@ -15,6 +15,17 @@ class LicenseHelper {
     private static $api_url = null; 
     private static $secret_key = 'm0GVjJSfwmct9qwC+KXLrqctjSSFmEuxywUF+f1d5m8=';
 
+    private static function getLocalKey() {
+        if (!defined('APP_ENCRYPTION_KEY')) {
+            if (file_exists(__DIR__ . '/../includes/EnvLoader.php')) {
+                require_once(__DIR__ . '/../includes/EnvLoader.php');
+                EnvLoader::load(__DIR__ . '/../.env');
+            }
+            define('APP_ENCRYPTION_KEY', $_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: 'SA_FALLBACK_KEY_2025');
+        }
+        return hash('sha256', 'license_local_key_' . APP_ENCRYPTION_KEY);
+    }
+
     private static function getApiUrl() {
         if (self::$api_url !== null) return self::$api_url;
         
@@ -37,13 +48,14 @@ class LicenseHelper {
 
         // Encryption
         $data['domain'] = self::getHost();
+        $data['status'] = $data['status'] ?? 'active';
         $plaintext = json_encode($data);
         $iv = openssl_random_pseudo_bytes(openssl_cipher_iv_length('aes-256-cbc'));
-        $encrypted = openssl_encrypt($plaintext, 'aes-256-cbc', self::$secret_key, 0, $iv);
+        $encrypted = openssl_encrypt($plaintext, 'aes-256-cbc', self::getLocalKey(), 0, $iv);
         
         // Final storage (IV + Encrypted + Signature)
         $payload = base64_encode($iv . $encrypted);
-        $signature = hash_hmac('sha256', $payload, self::$secret_key);
+        $signature = hash_hmac('sha256', $payload, self::getLocalKey());
 
         $storage = [
             'payload' => $payload,
@@ -66,7 +78,7 @@ class LicenseHelper {
         if (!$storage) return false;
 
         // Verify local signature
-        $expected_sig = hash_hmac('sha256', $storage['payload'], self::$secret_key);
+        $expected_sig = hash_hmac('sha256', $storage['payload'], self::getLocalKey());
         if (!hash_equals($expected_sig, $storage['signature'])) return false;
 
         // Decrypt
@@ -74,7 +86,7 @@ class LicenseHelper {
         $ivlen = openssl_cipher_iv_length('aes-256-cbc');
         $iv = substr($combined, 0, $ivlen);
         $encrypted = substr($combined, $ivlen);
-        $plaintext = openssl_decrypt($encrypted, 'aes-256-cbc', self::$secret_key, 0, $iv);
+        $plaintext = openssl_decrypt($encrypted, 'aes-256-cbc', self::getLocalKey(), 0, $iv);
         if ($plaintext === false) return false;
         
         $data = json_decode($plaintext, true);
@@ -230,7 +242,7 @@ class LicenseHelper {
         $ivlen = openssl_cipher_iv_length('aes-256-cbc');
         $iv = substr($combined, 0, $ivlen);
         $encrypted = substr($combined, $ivlen);
-        $plaintext = openssl_decrypt($encrypted, 'aes-256-cbc', self::$secret_key, 0, $iv);
+        $plaintext = openssl_decrypt($encrypted, 'aes-256-cbc', self::getLocalKey(), 0, $iv);
         if ($plaintext === false) return null;
         
         $data = json_decode($plaintext, true);
