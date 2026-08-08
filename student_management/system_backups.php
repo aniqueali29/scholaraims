@@ -54,8 +54,10 @@ if (isset($_GET['action'])) {
         $stmt->close();
 
         $_SESSION['backup_msg'] = "Google Drive API credentials saved successfully.";
-        header("Location: system-backups");
-        exit;
+        if (!isset($_GET['ajax'])) {
+            header("Location: system-backups");
+            exit;
+        }
     }
 
     // Google Drive Callback
@@ -76,8 +78,10 @@ if (isset($_GET['action'])) {
     if ($action === 'disconnect_gdrive') {
         GoogleDriveAdapter::disconnect($conn);
         $_SESSION['backup_msg'] = "Google Drive disconnected.";
-        header("Location: system-backups");
-        exit;
+        if (!isset($_GET['ajax'])) {
+            header("Location: system-backups");
+            exit;
+        }
     }
 
     // Run Backup Instant
@@ -115,8 +119,10 @@ if (isset($_GET['action'])) {
         $stmt->close();
 
         $_SESSION['backup_msg'] = "Backup configuration updated successfully.";
-        header("Location: system-backups");
-        exit;
+        if (!isset($_GET['ajax'])) {
+            header("Location: system-backups");
+            exit;
+        }
     }
 }
 
