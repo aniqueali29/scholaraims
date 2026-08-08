@@ -8,17 +8,13 @@
 require_once(__DIR__ . '/SecurityHelper.php');
 
 class GoogleDriveAdapter {
-    private static $client_id = 'YOUR_GOOGLE_CLIENT_ID'; // Can be populated from env or UI settings
-    private static $client_secret = 'YOUR_GOOGLE_CLIENT_SECRET';
-    private static $scope = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email';
-
     /**
-     * Get Client Credentials from Env or DB
+     * Get Client Credentials from Env, DB or constant
      */
     public static function getCredentials() {
-        $id = $_ENV['GOOGLE_CLIENT_ID'] ?? getenv('GOOGLE_CLIENT_ID') ?: self::$client_id;
-        $secret = $_ENV['GOOGLE_CLIENT_SECRET'] ?? getenv('GOOGLE_CLIENT_SECRET') ?: self::$client_secret;
-        return ['client_id' => $id, 'client_secret' => $secret];
+        $id = $_ENV['GOOGLE_CLIENT_ID'] ?? getenv('GOOGLE_CLIENT_ID') ?: '';
+        $secret = $_ENV['GOOGLE_CLIENT_SECRET'] ?? getenv('GOOGLE_CLIENT_SECRET') ?: '';
+        return ['client_id' => trim($id), 'client_secret' => trim($secret)];
     }
 
     /**
@@ -26,11 +22,14 @@ class GoogleDriveAdapter {
      */
     public static function getAuthUrl($redirectUri) {
         $creds = self::getCredentials();
+        if (empty($creds['client_id']) || empty($creds['client_secret'])) {
+            throw new Exception("Google Client ID and Secret are not configured. Please add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to your .env file.");
+        }
         $params = [
             'response_type' => 'code',
             'client_id' => $creds['client_id'],
             'redirect_uri' => $redirectUri,
-            'scope' => self::$scope,
+            'scope' => 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email',
             'access_type' => 'offline',
             'prompt' => 'consent'
         ];

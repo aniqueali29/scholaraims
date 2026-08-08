@@ -33,8 +33,14 @@ if (isset($_GET['action'])) {
     if ($action === 'connect_gdrive') {
         $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
         $redirectUri = $protocol . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?') . '?action=gdrive_callback';
-        header("Location: " . GoogleDriveAdapter::getAuthUrl($redirectUri));
-        exit;
+        try {
+            header("Location: " . GoogleDriveAdapter::getAuthUrl($redirectUri));
+            exit;
+        } catch (Exception $e) {
+            $_SESSION['backup_err'] = $e->getMessage();
+            header("Location: index.php?module=../student_management/system_backups.php");
+            exit;
+        }
     }
 
     // Google Drive Callback
@@ -147,10 +153,17 @@ $isProtected = ($settings['last_backup_status'] === 'success');
         </div>
     <?php endif; ?>
 
+    <?php if (isset($_SESSION['backup_err'])): ?>
+        <div class="alert alert-danger alert-dismissible fade show rounded-3 mb-4 border-0 shadow-sm" role="alert" style="background-color: #fef2f2; color: #991b1b;">
+            <i class="ti ti-alert-triangle me-2 fs-5"></i><?= htmlspecialchars($_SESSION['backup_err']); unset($_SESSION['backup_err']); ?>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    <?php endif; ?>
+
     <div id="backup-alert-box"></div>
 
     <!-- Health Protection Banner Card -->
-    <div class="card border-0 shadow-sm mb-4 overflow-hidden" style="border-radius: 16px; background: #ffffff; border-left: 5px solid <?= $isProtected ? '#10b981' : '#f59e0b' ?> !important;">
+    <div class="card border-0 shadow-sm mb-4 overflow-hidden" style="border-radius: 16px; background: #ffffff;">
         <div class="card-body p-4">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                 <div class="d-flex align-items-center gap-3">
