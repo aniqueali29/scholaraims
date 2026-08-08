@@ -126,6 +126,9 @@ if (isset($_GET['action'])) {
     }
 }
 
+// Auto-sync any existing local archives into DB log table
+BackupEngine::syncLocalBackups($conn);
+
 // Fetch Recent Jobs
 $jobs = [];
 $res = $conn->query("SELECT * FROM backup_jobs ORDER BY created_at DESC LIMIT 20");

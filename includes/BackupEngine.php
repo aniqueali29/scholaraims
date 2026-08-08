@@ -82,6 +82,21 @@ class BackupEngine {
         $timestamp = date('Ymd-His');
         $settings = self::getSettings($conn);
 
+        // Ensure job row exists in backup_jobs table
+        $stmt = $conn->prepare("SELECT id FROM backup_jobs WHERE job_token = ?");
+        $stmt->bind_param("s", $jobToken);
+        $stmt->execute();
+        $exists = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$exists) {
+            $type = $isManual ? 'manual' : 'daily';
+            $stmt = $conn->prepare("INSERT INTO backup_jobs (job_token, type, status, current_stage) VALUES (?, ?, 'running', 'initializing')");
+            $stmt->bind_param("ss", $jobToken, $type);
+            $stmt->execute();
+            $stmt->close();
+        }
+
         // Update Job Status: Running
         self::updateJob($conn, $jobToken, ['status' => 'running', 'current_stage' => 'dumping_db', 'progress' => 10]);
 
@@ -340,6 +355,40 @@ class BackupEngine {
                 $filePath = $dir . '/' . $row['file_path'];
                 if (file_exists($filePath)) @unlink($filePath);
                 $conn->query("DELETE FROM backup_jobs WHERE id = {$row['id']}");
+            }
+        }
+    }
+
+    /**
+     * Auto-sync any un-logged backup archives from storage/backups/ into backup_jobs DB table
+     */
+    public static function syncLocalBackups($conn) {
+        $dir = self::getBackupDir();
+        if (!is_dir($dir)) return;
+
+        $files = scandir($dir);
+        foreach ($files as $f) {
+            if ($f === '.' || $f === '..' || (substr($f, -9) !== '.slbackup' && substr($f, -4) !== '.zip')) continue;
+            
+            $filePath = $dir . '/' . $f;
+            if (!is_file($filePath)) continue;
+
+            $stmt = $conn->prepare("SELECT id FROM backup_jobs WHERE file_path = ?");
+            $stmt->bind_param("s", $f);
+            $stmt->execute();
+            $exists = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$exists) {
+                $jobToken = bin2hex(random_bytes(16));
+                $size = filesize($filePath);
+                $checksum = hash_file('sha256', $filePath);
+                $mtime = date('Y-m-d H:i:s', filemtime($filePath));
+
+                $stmt = $conn->prepare("INSERT INTO backup_jobs (job_token, type, status, current_stage, progress, file_path, file_size, checksum_sha256, created_at) VALUES (?, 'manual', 'completed', 'completed', 100, ?, ?, ?, ?)");
+                $stmt->bind_param("ssiss", $jobToken, $f, $size, $checksum, $mtime);
+                $stmt->execute();
+                $stmt->close();
             }
         }
     }
