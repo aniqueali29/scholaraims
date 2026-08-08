@@ -10,7 +10,7 @@ if (!checkPermission('staff_management')) {
     exit();
 }
 
-$institution = requireInstitutionApproval($conn, '../../auth/login.php');
+$institution = requireInstitutionApproval($conn, getLoginUrl());
 $institution_id = $institution['id'];
 
 // 2. GET STAFF DATA
@@ -42,6 +42,12 @@ if (isset($_GET['export_csv'])) {
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     $output = fopen('php://output', 'w');
     
+    $raw_cnic = $staff['cnic'] ?? 'N/A';
+    $masked_cnic = ($raw_cnic !== 'N/A' && strlen($raw_cnic) > 4) ? str_repeat('*', strlen($raw_cnic) - 4) . substr($raw_cnic, -4) : $raw_cnic;
+    
+    $raw_bank = $staff['bank_account'] ?? 'N/A';
+    $masked_bank = ($raw_bank !== 'N/A' && strlen($raw_bank) > 4) ? str_repeat('*', strlen($raw_bank) - 4) . substr($raw_bank, -4) : $raw_bank;
+
     fputcsv($output, ['HR DOSSIER RECORD', '', 'Generated On:', date('Y-m-d H:i:s')]);
     fputcsv($output, []); // Spacer
     fputcsv($output, ['Field', 'Details']);
@@ -49,14 +55,14 @@ if (isset($_GET['export_csv'])) {
     fputcsv($output, ['System Role', $staff['role']]);
     fputcsv($output, ['Designation', $staff['designation'] ?: 'Faculty Member']);
     fputcsv($output, ['Joined Date', $staff['joining_date'] ?: $staff['created_at']]);
-    fputcsv($output, ['CNIC / Identity', $staff['cnic'] ?: 'N/A']);
+    fputcsv($output, ['CNIC / Identity', $masked_cnic]);
     fputcsv($output, ['Email', $staff['email']]);
     fputcsv($output, ['Phone', $staff['phone'] ?: 'N/A']);
     fputcsv($output, ['Gender', $staff['gender'] ?: 'N/A']);
     fputcsv($output, ['Birth Date', $staff['dob'] ?: 'N/A']);
     fputcsv($output, ['Address', $staff['address'] ?: 'N/A']);
     fputcsv($output, ['Base Salary', INST_CURRENCY_SYMBOL . ' ' . ($staff['base_salary'] ?? '0.00')]);
-    fputcsv($output, ['Bank Account', $staff['bank_account'] ?: 'N/A']);
+    fputcsv($output, ['Bank Account', $masked_bank]);
     fputcsv($output, ['Permissions', $staff['permissions'] ?: 'N/A']);
     fputcsv($output, ['Academic Qualifications', $staff['qualifications'] ?: 'N/A']);
     fputcsv($output, ['Subject Expertise', $staff['subjects'] ?: 'N/A']);
@@ -511,7 +517,12 @@ $perm_labels = [
                 </div>
                 <div class="prof-info-row">
                     <span class="prof-info-label">Bank Info</span>
-                    <span class="prof-info-value"><?php echo htmlspecialchars($staff['bank_account'] ?? 'N/A'); ?></span>
+                    <span class="prof-info-value">
+                        <?php 
+                        $bank = $staff['bank_account'] ?? 'N/A';
+                        echo htmlspecialchars(($bank !== 'N/A' && strlen($bank) > 4) ? str_repeat('*', strlen($bank) - 4) . substr($bank, -4) : $bank);
+                        ?>
+                    </span>
                 </div>
             </div>
 

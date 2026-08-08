@@ -4,14 +4,16 @@ RewriteRule ^(.*)$ https://%1/$1 [R=301,L]
 
 Options -Indexes
 
-RewriteCond %{THE_REQUEST} ^[A-Z]{3,}\s/+index\.php [NC]
-RewriteRule ^index\.php$ / [R=301,L]
+# RewriteCond %{THE_REQUEST} ^[A-Z]{3,}\s/+index\.php [NC]
+# RewriteRule ^index\.php$ / [R=301,L]
 
 # Licensing API
 RewriteRule ^api/verify-license$ license_server/api/verify-license.php [L,NC]
 
 # Shortcut clean URL for Student Portal (e.g. /scholaraims/portal#announcements)
 RewriteRule ^portal$ student_management/student_portal.php [QSA,L]
+RewriteRule ^login$ auth/login.php [QSA,L]
+RewriteRule ^logout$ auth/logout.php [QSA,L]
 
 # Shortcut clean URLs for Admin Portal modules (hides student_management)
 RewriteRule ^dashboard$ student_management/index.php?module=dashboard_home.php [QSA,L]

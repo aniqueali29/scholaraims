@@ -11,7 +11,7 @@ $rateLimiter = new DatabaseRateLimiter($conn);
 
 // REQUIRE LOGIN
 if (!isset($_SESSION['email']) || empty($_SESSION['email'])) {
-    header("location: ../auth/login.php?redirect=" . urlencode($_SERVER['REQUEST_URI']));
+    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
     exit;
 }
 

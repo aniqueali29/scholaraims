@@ -6,6 +6,7 @@ require_once('../includes/security.php');
 require_once('../includes/SecurityHelper.php');
 
 $security = new SecurityHelper($conn);
+$appBase  = getAppBaseUrl();
 ob_start();
 
 $error_message = "";
@@ -200,9 +201,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                         if ($_SESSION['role'] === 'student' && !empty($_SESSION['student_id'])) {
                                             header("Location: ../student_management/student_portal");
                                         } 
-                                        // 2. Handle specific redirection if set
-                                        elseif (!empty($redirect_url) && strpos($redirect_url, '/') === 0) {
-                                            // Basic open redirect protection: ensure it starts with /
+                                        // 2. Handle specific redirection if set (exclude raw /dashboard to prevent XAMPP interception)
+                                        elseif (!empty($redirect_url) && strpos($redirect_url, '/') === 0 && strpos($redirect_url, '/dashboard') !== 0) {
                                             header("Location: " . $redirect_url);
                                         } 
                                         // 3. Fallback to Landing Page
@@ -245,7 +245,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../student_management/flexy/css/styles.min.css" />
+  <link rel="stylesheet" href="<?php echo $appBase; ?>student_management/flexy/css/styles.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
   <style>
       *, html, body {
@@ -280,14 +280,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
           <div class="col-md-8 col-lg-6 col-xxl-3">
             <div class="card mb-0">
               <div class="card-body">
-                <a href="../index.php" class="text-nowrap logo-img text-center d-block py-3 w-100">
+                <a href="<?php echo $appBase; ?>" class="text-nowrap logo-img text-center d-block py-3 w-100">
                   <?php 
-                  $loginLogo = '../student_management/assets/img/scholaraims_logo.png';
+                  $loginLogo = $appBase . 'student_management/assets/img/scholaraims_logo.png';
                   $l_res = $conn->query("SELECT logo_path FROM institutions LIMIT 1");
                   if ($l_res && $l_row = $l_res->fetch_assoc()) {
                       if (!empty($l_row['logo_path'])) {
-                          $l_candidate = '../' . $l_row['logo_path'];
-                          if (file_exists($l_candidate)) $loginLogo = $l_candidate;
+                          $l_candidate = __DIR__ . '/../' . ltrim($l_row['logo_path'], '/\\');
+                          if (file_exists($l_candidate)) $loginLogo = $appBase . ltrim($l_row['logo_path'], '/\\');
                       }
                   }
                   ?>
@@ -326,8 +326,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                   <div class="mb-4">
                     <label for="captcha" class="form-label">Security Verification</label>
                     <div class="d-flex align-items-center gap-2">
-                        <img src="captcha_gen.php" alt="CAPTCHA" id="captcha-img" class="rounded border" style="height: 42px; cursor: pointer;" onclick="this.src='captcha_gen.php?'+Math.random();" title="Click to refresh">
-                        <button type="button" class="btn btn-light border p-2 d-flex align-items-center justify-content-center" onclick="document.getElementById('captcha-img').src='captcha_gen.php?'+Math.random();" style="height: 42px; width: 42px;">
+                        <img src="<?php echo $appBase; ?>auth/captcha_gen.php" alt="CAPTCHA" id="captcha-img" class="rounded border" style="height: 42px; cursor: pointer;" onclick="this.src='<?php echo $appBase; ?>auth/captcha_gen.php?'+Math.random();" title="Click to refresh">
+                        <button type="button" class="btn btn-light border p-2 d-flex align-items-center justify-content-center" onclick="document.getElementById('captcha-img').src='<?php echo $appBase; ?>auth/captcha_gen.php?'+Math.random();" style="height: 42px; width: 42px;">
                             <i class="bi bi-arrow-clockwise"></i>
                         </button>
                         <input type="number" name="captcha" class="form-control" id="captcha" placeholder="Result" required style="height: 42px;">
@@ -346,8 +346,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
       </div>
     </div>
   </div>
-  <script src="../student_management/flexy/libs/jquery/dist/jquery.min.js"></script>
-  <script src="../student_management/flexy/libs/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="<?php echo $appBase; ?>student_management/flexy/libs/jquery/dist/jquery.min.js"></script>
+  <script src="<?php echo $appBase; ?>student_management/flexy/libs/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
   <script>
       const togglePassword = document.querySelector('#togglePassword');
       const password = document.querySelector('#exampleInputPassword1');

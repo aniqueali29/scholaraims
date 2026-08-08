@@ -6,7 +6,7 @@ require_once('../includes/session_config.php');
 include('../connection/db_config.php');
 
 if (!isset($_SESSION['user_id'])) {
-    header("Location: ../auth/login.php");
+    header("Location: " . getLoginUrl());
     exit;
 }
 

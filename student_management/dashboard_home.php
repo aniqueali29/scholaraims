@@ -10,7 +10,7 @@ require_once('../includes/license_helper.php');
 LicenseHelper::enforce();
 
 if (!isset($_SESSION['user_id'])) {
-    header("location: ../auth/login.php?redirect=" . urlencode($_SERVER['REQUEST_URI']));
+    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
     exit;
 }
 

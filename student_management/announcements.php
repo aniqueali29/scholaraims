@@ -5,7 +5,7 @@ include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 
 if (!isset($_SESSION['user_id'])) {
-    header("location: ../auth/login.php?redirect=" . urlencode($_SERVER['REQUEST_URI']));
+    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
     exit;
 }
 

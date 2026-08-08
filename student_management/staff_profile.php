@@ -6,17 +6,11 @@ include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 
 if (!isset($_SESSION['user_id'])) {
-    header("location: ../auth/login.php");
+    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
     exit;
 }
 
-// Only non-superadmin staff access this page
-if (isset($_SESSION['role']) && $_SESSION['role'] === 'institution_admin') {
-    echo "<script>if(typeof loadModule==='function') loadModule('institution_profile.php',null);</script>";
-    exit;
-}
-
-$institution   = requireInstitutionApproval($conn, '../auth/login.php');
+$institution   = requireInstitutionApproval($conn, getLoginUrl());
 $institution_id = $institution['id'];
 $user_id        = (int) $_SESSION['user_id'];
 
@@ -72,10 +66,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
         $msg = 'Invalid security token. Please refresh.';
         $msgType = 'error';
     } else {
-        $name     = trim($_POST['name'] ?? '');
-        $username = trim($_POST['username'] ?? '');
-        $phone    = trim($_POST['phone'] ?? '');
-        $bio      = trim($_POST['bio'] ?? '');
+        $name         = trim($_POST['name'] ?? '');
+        $username     = trim($_POST['username'] ?? '');
+        $phone        = trim($_POST['phone'] ?? '');
+        $bio          = trim($_POST['bio'] ?? '');
+        $default_sess = (isset($_POST['default_session_id']) && $_POST['default_session_id'] !== '') ? intval($_POST['default_session_id']) : null;
 
         if (empty($name)) {
             $msg = 'Name cannot be empty.';
@@ -90,12 +85,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
                 $msg = 'That username is already taken by another staff member.';
                 $msgType = 'error';
             } else {
-                $stmt = $conn->prepare("UPDATE users SET name=?, username=?, phone=?, bio=? WHERE id=? AND institution_id=?");
-                $stmt->bind_param("ssssii", $name, $username, $phone, $bio, $user_id, $institution_id);
+                if ($default_sess === null) {
+                    $stmt = $conn->prepare("UPDATE users SET name=?, username=?, phone=?, bio=?, default_session_id=NULL WHERE id=? AND institution_id=?");
+                    $stmt->bind_param("ssssii", $name, $username, $phone, $bio, $user_id, $institution_id);
+                } else {
+                    $stmt = $conn->prepare("UPDATE users SET name=?, username=?, phone=?, bio=?, default_session_id=? WHERE id=? AND institution_id=?");
+                    $stmt->bind_param("ssssiii", $name, $username, $phone, $bio, $default_sess, $user_id, $institution_id);
+                }
                 if ($stmt->execute()) {
                     $_SESSION['name'] = $name;
-                    logAdminAction($conn, $institution_id, $_SESSION['email'], "STAFF_PROFILE_UPDATE", "Updated their own profile information.");
-                    $msg = 'Profile updated successfully!';
+                    $_SESSION['user_default_session_id'] = $default_sess;
+                    if (session_status() !== PHP_SESSION_NONE) {
+                        unset($_SESSION['override_session_id']);
+                        unset($_SESSION['institution_cache']);
+                    }
+                    logAdminAction($conn, $institution_id, $_SESSION['email'], "STAFF_PROFILE_UPDATE", "Updated their own profile information and default session.");
+                    $msg = 'Profile updated successfully! Permanent default session saved.';
                     $msgType = 'success';
                 } else {
                     $msg = 'Failed to update profile.';
@@ -151,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
 }
 
 // ── Fetch Current User Data ──────────────────────────────────
-$user_stmt = $conn->prepare("SELECT u.id, u.name, u.email, u.username, u.role, u.phone, u.bio, u.created_at, u.blocked, u.permissions, d.name AS dept_name, t.name AS tech_name FROM users u LEFT JOIN departments d ON u.department_id = d.id LEFT JOIN technologies t ON u.technology_id = t.id WHERE u.id = ? AND u.institution_id = ?");
+$user_stmt = $conn->prepare("SELECT u.id, u.name, u.email, u.username, u.role, u.phone, u.bio, u.default_session_id, u.created_at, u.blocked, u.permissions, d.name AS dept_name, t.name AS tech_name FROM users u LEFT JOIN departments d ON u.department_id = d.id LEFT JOIN technologies t ON u.technology_id = t.id WHERE u.id = ? AND u.institution_id = ?");
 $user_stmt->bind_param("ii", $user_id, $institution_id);
 $user_stmt->execute();
 $user = $user_stmt->get_result()->fetch_assoc();
@@ -462,6 +467,33 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
                         </div>
 
                         <div class="sp-field">
+                            <label class="sp-label"><i class="ti ti-user-check" style="color:#2563eb;margin-right:4px;"></i> Personal Default Academic Session Preference</label>
+                            <select name="default_session_id" class="sp-input" style="font-weight: 600;">
+                                <?php
+                                $rawInstSess = getInstitutionActiveSession($conn, $institution_id);
+                                $instActiveName = !empty($rawInstSess['active_session']) ? $rawInstSess['active_session'] : 'Active';
+                                ?>
+                                <option value="" <?php echo ($user['default_session_id'] === null) ? 'selected' : ''; ?>>Use Institution Default (Current: <?php echo htmlspecialchars($instActiveName); ?>)</option>
+                                <option value="-1" <?php echo ($user['default_session_id'] === -1) ? 'selected' : ''; ?>>All Time (View All Records Across Sessions)</option>
+                                <?php
+                                $all_sess_stmt = $conn->prepare("SELECT id, name, is_active FROM academic_sessions WHERE institution_id = ? ORDER BY start_date DESC, id DESC");
+                                if ($all_sess_stmt) {
+                                    $all_sess_stmt->bind_param("i", $institution_id);
+                                    $all_sess_stmt->execute();
+                                    $all_sess_res = $all_sess_stmt->get_result();
+                                    while ($srow = $all_sess_res->fetch_assoc()) {
+                                        $sel = ($user['default_session_id'] !== null && $srow['id'] == $user['default_session_id']) ? 'selected' : '';
+                                        $active_tag = ($srow['is_active'] == 1) ? ' (System Active)' : '';
+                                        echo '<option value="' . $srow['id'] . '" ' . $sel . '>' . htmlspecialchars($srow['name']) . $active_tag . '</option>';
+                                    }
+                                    $all_sess_stmt->close();
+                                }
+                                ?>
+                            </select>
+                            <p class="sp-hint"><i class="ti ti-info-circle fs-6"></i> Set your individual personal session preference. Selecting <strong>'Use Institution Default'</strong> will keep your session synced with the school's global active session.</p>
+                        </div>
+
+                        <div class="sp-field">
                             <label class="sp-label">Short Bio</label>
                             <textarea name="bio" class="sp-textarea" placeholder="Tell a bit about yourself..."><?php echo htmlspecialchars($user['bio'] ?? ''); ?></textarea>
                         </div>
@@ -474,7 +506,7 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
             </div>
 
             <!-- Change Password Panel -->
-            <div class="sp-panel">
+            <div class="sp-panel" id="spPasswordPanel">
                 <div class="sp-panel-header">
                     <div class="sp-panel-icon" style="background:#fff0f0;color:#ef4444;"><i class="ti ti-lock"></i></div>
                     <h5 class="sp-panel-title">Change Password</h5>
@@ -711,4 +743,17 @@ function uploadAvatar(input) {
             if (typeof showToast === 'function') showToast('Upload failed. Try again.', 'error');
         });
 }
+
+(function() {
+    if (window.location.search.includes('focus=password') || '<?php echo $_GET['focus'] ?? ''; ?>' === 'password') {
+        setTimeout(function() {
+            const passEl = document.getElementById('spPasswordPanel');
+            if (passEl) {
+                passEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                passEl.style.boxShadow = '0 0 0 4px rgba(239, 68, 68, 0.3)';
+                setTimeout(() => { passEl.style.boxShadow = ''; }, 2500);
+            }
+        }, 150);
+    }
+})();
 </script>

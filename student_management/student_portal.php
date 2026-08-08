@@ -10,7 +10,7 @@ LicenseHelper::enforce();
 
 // REQUIRE LOGIN
 if (!isset($_SESSION['user_id'])) {
-    header("location: ../auth/login.php?redirect=" . urlencode($_SERVER['REQUEST_URI']));
+    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
     exit;
 }
 
@@ -617,7 +617,7 @@ if (!empty($institution['logo_small_path'])) {
       // Handle dynamic logout to preserve hash
       // Issue 4.9: Correct Logout
       function handleLogout() {
-          window.location.href = '../auth/logout.php';
+          window.location.href = '<?php echo getAppBaseUrl(); ?>logout';
       }
 
       // Issue 4.5: Secure Module Whitelist

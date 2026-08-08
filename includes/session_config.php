@@ -59,51 +59,35 @@ if (!isset($_SESSION['user_agent'])) {
     $_SESSION['user_agent'] = $user_agent;
 }
 
-// --- RELAXED SESSION SECURITY ---
-// We no longer strictly bind session to IP address because mobile/laptop users 
-// frequently change Wi-Fi networks, which was causing annoying logouts.
-// We keep User Agent validation and added Fingerprinting/Token regeneration.
 
-/* 
-if ($_SESSION['user_ip'] !== $user_ip) {
-    // Potential session hijacking
-    session_unset();
-    session_destroy();
+
+
+/**
+ * Helper to get base application web root path (e.g. /scholaraims/ or /)
+ */
+function getAppBaseUrl() {
+    $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
+    $parts = array_values(array_filter(explode('/', $scriptName)));
+    $known_dirs = ['student_management', 'auth', 'connection', 'includes', 'uploads', 'license_server', 'api'];
     
-    $is_ajax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest') || 
-               (strpos($_SERVER['PHP_SELF'], '_ajax.php') !== false) ||
-               (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false) ||
-               (isset($_SERVER['CONTENT_TYPE']) && strpos($_SERVER['CONTENT_TYPE'], 'application/json') !== false) ||
-               (isset($_SERVER['HTTP_SEC_FETCH_DEST']) && $_SERVER['HTTP_SEC_FETCH_DEST'] === 'empty');
-
-    if ($is_ajax) {
-        header('Content-Type: application/json');
-        http_response_code(401);
-        die(json_encode(['success' => false, 'message' => 'session_hijacked', 'redirect' => 'auth/login.php?error=session_hijacked']));
+    $base = '/';
+    if (!empty($parts[0]) && !in_array($parts[0], $known_dirs) && strpos($parts[0], '.php') === false) {
+        $base = '/' . $parts[0] . '/';
     }
-
-    $is_subdir = (strpos($_SERVER['PHP_SELF'], '/student_management/') !== false || strpos($_SERVER['PHP_SELF'], '/admin/') !== false);
-    $redirect = $is_subdir ? '../auth/login.php' : 'auth/login.php';
-    header("Location: $redirect?error=session_hijacked");
-    exit();
+    return $base;
 }
-*/
 
-// RELAXED BROWSER VALIDATION:
-// We skip User Agent strict matching because it causes logouts on browser updates.
-/*
-if ($_SESSION['user_agent'] !== $user_agent) {
-    session_unset();
-    session_destroy();
-    
-    $is_subdir = (strpos($_SERVER['PHP_SELF'], '/student_management/') !== false || strpos($_SERVER['PHP_SELF'], '/admin/') !== false);
-    $redirect = $is_subdir ? '../auth/login.php' : 'auth/login.php';
-    
-    header("Location: $redirect?error=session_hijacked");
-    exit();
+/**
+ * Helper to get the clean login URL
+ */
+function getLoginUrl($redirectUri = null) {
+    $base = getAppBaseUrl();
+    $loginUrl = $base . 'login';
+    if ($redirectUri !== null && $redirectUri !== false && $redirectUri !== '') {
+        $loginUrl .= '?redirect=' . urlencode($redirectUri);
+    }
+    return $loginUrl;
 }
-*/
-
 
 // 2. Global Session Timeout & Auto-Logout Logic
 $inactivity_limit = SESSION_TIMEOUT;
@@ -121,12 +105,10 @@ if (isset($_SESSION['user_id']) && isset($_SESSION['last_activity']) && (time() 
     if ($is_ajax) {
         header('Content-Type: application/json');
         http_response_code(401);
-        die(json_encode(['success' => false, 'message' => 'session_expired', 'redirect' => 'auth/login.php?error=session_expired']));
+        die(json_encode(['success' => false, 'message' => 'session_expired', 'redirect' => getLoginUrl() . '?error=session_expired']));
     }
 
-    $is_subdir = (strpos($_SERVER['PHP_SELF'], '/student_management/') !== false || strpos($_SERVER['PHP_SELF'], '/admin/') !== false);
-    $redirect = $is_subdir ? '../auth/login.php' : 'auth/login.php';
-    header("Location: $redirect?redirect=" . urlencode($_SERVER['REQUEST_URI']));
+    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
     exit();
     }
 }

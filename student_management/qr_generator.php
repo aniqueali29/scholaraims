@@ -10,7 +10,7 @@ if (!isset($_SESSION['user_id'])) {
         http_response_code(401);
         exit('Unauthorized');
     }
-    header("Location: ../auth/login.php");
+    header("Location: " . getLoginUrl());
     exit;
 }
 

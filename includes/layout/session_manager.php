@@ -304,6 +304,10 @@
                 <input type="hidden" id="sessSelectedId">
             </div>
 
+            <div style="margin:-10px 0 16px; padding:10px 12px; background:#f0f5ff; border:1px solid #d0e1ff; border-radius:10px; font-size:12px; color:#2563eb; line-height:1.4;">
+                <i class="fas fa-clock" style="margin-right:4px;"></i> <strong>Temporary Switch:</strong> Session selected here remains active during your current login and automatically returns to your <strong>Permanent Default Session</strong> upon logout.
+            </div>
+
             <!-- Main Actions -->
             <div id="sessMainActions">
                 <button class="sess-btn sess-primary-btn" onclick="sessMgrSwitch()">Switch Session</button>

@@ -87,6 +87,11 @@ function validateImage($file) {
     $mime = $finfo->file($file['tmp_name']);
     if (!in_array($mime, $allowed_mimes)) throw new Exception("Security Alert: File content signature does not match image standards.");
     
+    // 3. Genuine Image Structure Check
+    if (!@getimagesize($file['tmp_name'])) {
+        throw new Exception("Security Alert: Uploaded file is not a valid image format.");
+    }
+    
     return $ext;
 }
 
@@ -116,6 +121,15 @@ function getInstitutionPlanDetails($conn, $institution_id) {
 
 function sanitizePermissions($submitted_perms, $allowed_list) {
     if (!is_array($submitted_perms)) return '';
+    
+    // Sensitive administrative modules restricted exclusively to super_admin and institution_admin callers
+    $admin_only_modules = ['staff_management', 'module_management', 'audit_logs', 'institution_profile', 'sms_monitoring'];
+    $caller_role = $_SESSION['role'] ?? '';
+    
+    if (!in_array($caller_role, ['super_admin', 'institution_admin'])) {
+        $allowed_list = array_diff($allowed_list, $admin_only_modules);
+    }
+    
     $valid = array_intersect($submitted_perms, $allowed_list);
     return implode(',', $valid);
 }
@@ -194,7 +208,10 @@ try {
         $role = strtolower(trim($_POST['role'] ?? 'staff'));
         if (!in_array($role, ['staff', 'teacher', 'hod', 'coordinator', 'admin', 'institution_admin', 'operator', 'accountant', 'other'])) $role = 'staff';
         
-        $is_verified = 1; // Admin-driven account activation
+        // Security Guard: Non-admins cannot assign institution_admin or super_admin roles
+        if (in_array($role, ['super_admin', 'institution_admin']) && !in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])) {
+            throw new ValidationException("Security Violation: You do not have permission to create accounts with administrator roles.");
+        }
         
         // 5. SECURE ACCOUNT GENERATION (Audit Issue 17 - Collision Resistant)
         $user_slug = preg_replace('/[^a-z0-9]/', '', strtolower(explode('@', $email)[0]));
@@ -333,6 +350,17 @@ try {
     } elseif ($action === 'update_staff') {
         $id = (int)$_POST['id'];
         
+        // Security Guard: Prevent non-admins from editing super_admin or institution_admin accounts
+        $s_check = safePrepare($conn, "SELECT role FROM users WHERE id = ? AND institution_id = ?");
+        $s_check->bind_param("ii", $id, $institution_id);
+        safeExecute($s_check);
+        $target_role = $s_check->get_result()->fetch_assoc()['role'] ?? '';
+        $s_check->close();
+
+        if (in_array($target_role, ['super_admin', 'institution_admin']) && !in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])) {
+            throw new ValidationException("Security Violation: System administrator accounts cannot be modified via staff management.");
+        }
+
         // 1. VALIDATION
         $name = trim($_POST['name'] ?? '');
         $email = filter_var(trim($_POST['email'] ?? ''), FILTER_VALIDATE_EMAIL);
@@ -360,6 +388,11 @@ try {
         // Role & Permission Handling
         $role = strtolower(trim($_POST['role'] ?? 'staff'));
         if (!in_array($role, ['staff', 'teacher', 'hod', 'coordinator', 'admin', 'institution_admin', 'operator', 'accountant', 'other'])) $role = 'staff';
+
+        // Security Guard: Non-admins cannot assign institution_admin or super_admin roles
+        if (in_array($role, ['super_admin', 'institution_admin']) && !in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])) {
+            throw new ValidationException("Security Violation: You do not have permission to assign administrator roles.");
+        }
 
         $department_id = null;
         if (!empty($dept_tech) && strpos($dept_tech, '|') !== false) {
@@ -511,6 +544,12 @@ try {
     } elseif ($action === 'update_permissions') {
         $conn->begin_transaction();
         $id = (int)$_POST['id'];
+
+        // Self-targeting guard: Non-admins cannot modify their own active permissions
+        if ($id == $_SESSION['user_id'] && !in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])) {
+            sendJsonResponse(['success' => false, 'message' => 'Security Violation: You cannot modify module permissions for your own active account.']);
+        }
+
         $permissions = sanitizePermissions($_POST['permissions'] ?? [], $allowed_perms);
 
         // Security Guard (Point 4): Prevent modifying high-privileged accounts via staff management
@@ -586,6 +625,11 @@ try {
         $stmt->close();
         
         if ($row) {
+            // Security Guard: Prevent non-admins from fetching admin accounts
+            if (in_array($row['role'], ['super_admin', 'institution_admin']) && !in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])) {
+                throw new ValidationException("Access Denied: Administrator profile data is restricted.");
+            }
+
             $row['permissions'] = !empty($row['permissions']) ? explode(',', $row['permissions']) : [];
             
             if (empty($row['permissions'])) {
@@ -628,13 +672,18 @@ try {
         }
         $hashed = password_hash($raw_pw, PASSWORD_DEFAULT);
         
-        $u_stmt = safePrepare($conn, "SELECT email, name, username FROM users WHERE id = ? AND institution_id = ?");
+        $u_stmt = safePrepare($conn, "SELECT email, name, username, role FROM users WHERE id = ? AND institution_id = ?");
         $u_stmt->bind_param("ii", $id, $institution_id);
         safeExecute($u_stmt);
         $user = $u_stmt->get_result()->fetch_assoc();
         $u_stmt->close();
         
         if (!$user) throw new ValidationException("Validation failed: Target account not found.");
+        
+        // Security Guard: Prevent non-admins from resetting administrator passwords
+        if (in_array($user['role'], ['super_admin', 'institution_admin']) && !in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])) {
+            throw new ValidationException("Security Violation: Administrator account passwords cannot be reset via staff management.");
+        }
         
         $upd = safePrepare($conn, "UPDATE users SET password = ? WHERE id = ? AND institution_id = ?");
         $upd->bind_param("sii", $hashed, $id, $institution_id);

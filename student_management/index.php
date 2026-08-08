@@ -12,7 +12,7 @@ LicenseHelper::enforce();
 
 // REQUIRE LOGIN
 if (!isset($_SESSION['user_id'])) {
-  header("location: ../auth/login.php?redirect=" . urlencode($_SERVER['REQUEST_URI']));
+  header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
   exit;
 }
 
@@ -34,7 +34,11 @@ $profilePic = '';
 
 if (isset($_SESSION['user_id'])) {
   $uid = $_SESSION['user_id'];
-  $u_stmt = $conn->prepare("SELECT u.name, u.role, u.email, t.name as tech_name 
+  $u_stmt = $conn->prepare("SELECT u.name, u.role, u.email, 
+                           COALESCE(
+                             NULLIF((SELECT GROUP_CONCAT(DISTINCT t2.name SEPARATOR ', ') FROM user_technologies ut JOIN technologies t2 ON ut.technology_id = t2.id WHERE ut.user_id = u.id), ''),
+                             t.name
+                           ) as tech_name 
                            FROM users u 
                            LEFT JOIN technologies t ON u.technology_id = t.id 
                            WHERE u.id = ?");
@@ -309,107 +313,160 @@ define('APP_SHELL_LOADED', true);
       box-shadow: 0 0 10px rgba(79, 70, 229, 0.4);
     }
 
-    /* Professional Profile Dropdown */
+    /* Sleek Ultra-Premium Profile Dropdown */
     .premium-profile-dropdown {
-      border: 1px solid rgba(0, 0, 0, 0.08) !important;
-      backdrop-filter: blur(20px) saturate(180%);
-      -webkit-backdrop-filter: blur(20px) saturate(180%);
-      background-color: rgba(255, 255, 255, 0.95) !important;
-      border-radius: 20px !important;
-      box-shadow: 
-        0 15px 35px rgba(0, 0, 0, 0.12),
-        0 5px 15px rgba(0, 0, 0, 0.06),
-        0 0 0 1px rgba(0, 0, 0, 0.05) !important;
+      border: 1px solid rgba(226, 232, 240, 0.9) !important;
+      background: #ffffff !important;
+      border-radius: 18px !important;
+      box-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.15), 0 10px 20px -5px rgba(15, 23, 42, 0.05) !important;
       padding: 0 !important;
       overflow: hidden;
-      min-width: 280px !important;
+      min-width: 295px !important;
+      z-index: 1060 !important;
+      animation: dropdownFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
 
-    .profile-header-premium {
+    @keyframes dropdownFadeIn {
+      from { opacity: 0; transform: translateY(-8px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .profile-header-clean {
+      padding: 16px 18px 14px 18px;
       background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-      padding: 24px 20px;
       border-bottom: 1px solid #e2e8f0;
+      position: relative;
     }
 
-    .profile-role-badge {
-      font-size: 0.6rem;
+    .profile-avatar-wrap {
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .profile-avatar-wrap img {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
+    }
+
+    .profile-role-badge-clean {
+      font-size: 0.625rem;
       font-weight: 800;
-      letter-spacing: 0.1em;
-      padding: 5px 12px;
-      border-radius: 50px;
-      background: #4f46e5;
-      color: white;
-      box-shadow: 0 4px 10px rgba(79, 70, 229, 0.2);
+      letter-spacing: 0.06em;
+      padding: 3px 10px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+      color: #ffffff;
+      display: inline-block;
+      white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
+      text-transform: uppercase;
+      margin-top: 4px;
     }
 
-    .profile-name-premium {
-      font-size: 1.1rem;
-      font-weight: 700;
-      color: #1e293b;
-      margin-top: 8px;
+    .profile-name-clean {
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
     }
 
-    .profile-email-premium {
-      font-size: 0.8rem;
+    .profile-email-clean {
+      font-size: 0.775rem;
       color: #64748b;
       font-weight: 500;
+      margin-bottom: 2px;
     }
 
-    .profile-menu-item {
-      padding: 12px 20px !important;
-      margin: 4px 8px;
-      border-radius: 12px;
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    .profile-tech-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+    }
+
+    .profile-tech-box i {
+      color: #4f46e5;
+      font-size: 0.9rem;
+    }
+
+    .profile-tech-box span {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #334155;
+    }
+
+    .profile-menu-container {
+      padding: 8px;
+    }
+
+    .profile-menu-item-clean {
+      padding: 9px 12px !important;
+      margin: 2px 0;
+      border-radius: 10px;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       display: flex;
       align-items: center;
       gap: 12px;
-      color: #475569 !important;
+      color: #334155 !important;
       font-weight: 600;
-      font-size: 0.9rem !important;
-    }
-
-    .profile-menu-item:hover {
-      background-color: #f1f5f9 !important;
-      color: #4f46e5 !important;
-      transform: translateX(4px);
-    }
-
-    .profile-menu-item i {
-      font-size: 1.25rem;
-      transition: all 0.2s;
-    }
-
-    .profile-menu-item:hover i {
-      color: #4f46e5;
-      transform: scale(1.1);
-    }
-
-    .profile-logout-container {
-      padding: 12px 16px 20px;
-    }
-
-    .btn-logout-premium {
-      background: #fff1f2;
-      color: #e11d48;
-      border: 1px solid #fecdd3;
-      padding: 12px;
-      border-radius: 14px;
-      font-weight: 700;
-      font-size: 0.9rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      transition: all 0.2s ease;
+      font-size: 0.85rem !important;
       text-decoration: none !important;
     }
 
-    .btn-logout-premium:hover {
-      background: #e11d48;
-      color: white;
-      border-color: #e11d48;
-      box-shadow: 0 8px 20px rgba(225, 29, 72, 0.25);
-      transform: translateY(-2px);
+    .profile-menu-item-clean .menu-icon-box {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f1f5f9;
+      color: #64748b;
+      transition: all 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .profile-menu-item-clean:hover {
+      background-color: #eff6ff !important;
+      color: #2563eb !important;
+      transform: translateX(3px);
+    }
+
+    .profile-menu-item-clean:hover .menu-icon-box {
+      background: #2563eb;
+      color: #ffffff;
+      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+    }
+
+    .profile-menu-logout-clean {
+      color: #dc2626 !important;
+    }
+
+    .profile-menu-logout-clean .menu-icon-box {
+      background: #fef2f2;
+      color: #ef4444;
+    }
+
+    .profile-menu-logout-clean:hover {
+      background-color: #fef2f2 !important;
+      color: #dc2626 !important;
+      transform: translateX(3px);
+    }
+
+    .profile-menu-logout-clean:hover .menu-icon-box {
+      background: #dc2626;
+      color: #ffffff;
+      box-shadow: 0 4px 10px rgba(220, 38, 38, 0.3);
     }
 
     .top-loader.loading {
@@ -1451,45 +1508,71 @@ define('APP_SHELL_LOADED', true);
                 </div>
               </li>
               <li class="nav-item dropdown">
-                <a class="nav-link nav-icon-hover" href="javascript:void(0)" id="drop2" data-bs-toggle="dropdown"
-                  aria-expanded="false">
-                  <img src="<?php echo htmlspecialchars($profilePicView); ?>" alt="Profile" width="35" height="35"
-                    class="rounded-circle" style="object-fit: cover; border: 2px solid rgba(13, 110, 253, 0.2);">
+                <a class="nav-link nav-icon-hover p-1" href="javascript:void(0)" id="drop2" data-bs-toggle="dropdown" aria-expanded="false">
+                  <img src="<?php echo htmlspecialchars($profilePicView); ?>" alt="Profile" width="38" height="38"
+                    class="rounded-circle" style="object-fit: cover; border: 2.5px solid #6366f1; box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);">
                 </a>
-                <div class="dropdown-menu dropdown-menu-end premium-profile-dropdown dropdown-menu-animate-up" aria-labelledby="drop2">
-                  <div class="profile-header-premium">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                      <span class="profile-role-badge text-uppercase">
-                        <?php echo htmlspecialchars(str_replace('_', ' ', $userData['role'] ?? 'Staff')); ?>
-                      </span>
+                <div class="dropdown-menu dropdown-menu-end premium-profile-dropdown dropdown-menu-animate-up border-0" aria-labelledby="drop2">
+                  <div class="profile-header-clean">
+                    <div class="d-flex align-items-start gap-3">
+                      <div class="profile-avatar-wrap">
+                        <img src="<?php echo htmlspecialchars($profilePicView); ?>" alt="Profile">
+                      </div>
+                      <div class="overflow-hidden me-auto">
+                        <h6 class="profile-name-clean text-truncate mb-0"><?php echo htmlspecialchars($userData['name'] ?? 'Staff Member'); ?></h6>
+                        <p class="profile-email-clean text-truncate mb-0"><?php echo htmlspecialchars($userData['email'] ?? ''); ?></p>
+                        <span class="profile-role-badge-clean">
+                          <?php echo htmlspecialchars(str_replace('_', ' ', $_SESSION['role'] ?? $userData['role'] ?? 'Staff')); ?>
+                        </span>
+                      </div>
                     </div>
-                    <h6 class="profile-name-premium mb-0"><?php echo htmlspecialchars($userData['name'] ?? 'Staff Member'); ?></h6>
-                    <p class="profile-email-premium mb-0 text-truncate"><?php echo htmlspecialchars($userData['email'] ?? ''); ?></p>
                     
                     <?php if (!empty($userData['tech_name'])): ?>
-                      <div class="d-flex align-items-center gap-2 mt-2" style="opacity: 0.8;">
-                        <i class="ti ti-briefcase fs-3 text-primary"></i>
-                        <span class="text-dark fw-semibold" style="font-size: 0.75rem;"><?php echo htmlspecialchars($userData['tech_name']); ?></span>
+                      <div class="profile-tech-box">
+                        <i class="ti ti-briefcase"></i>
+                        <span class="text-truncate"><?php echo htmlspecialchars($userData['tech_name']); ?></span>
                       </div>
                     <?php endif; ?>
                   </div>
 
-                  <div class="message-body pt-2 pb-1">
+                  <div class="profile-menu-container">
                     <a href="javascript:void(0)"
-                      onclick="loadModule('<?php echo ($_SESSION['role'] ?? '') === 'institution_admin' ? 'institution_profile.php' : 'staff_profile.php'; ?>', this)"
-                      class="profile-menu-item dropdown-item">
-                      <i class="ti ti-user-circle"></i>
+                      onclick="loadModule('staff_profile.php', this)"
+                      class="profile-menu-item-clean dropdown-item">
+                      <div class="menu-icon-box">
+                        <i class="ti ti-user-circle"></i>
+                      </div>
                       <span>My Profile</span>
                     </a>
-                    
-                    <hr class="my-2 opacity-50 mx-3">
-                    
-                    <div class="profile-logout-container">
-                      <a href="javascript:void(0)" onclick="handleLogout()" class="btn-logout-premium">
-                        <i class="ti ti-logout"></i>
-                        <span>Logout</span>
+
+                    <?php if (($_SESSION['role'] ?? '') === 'institution_admin' || checkPermission('institution_profile')): ?>
+                      <a href="javascript:void(0)"
+                        onclick="loadModule('institution_profile.php', this)"
+                        class="profile-menu-item-clean dropdown-item">
+                        <div class="menu-icon-box">
+                          <i class="ti ti-settings"></i>
+                        </div>
+                        <span>Institution Settings</span>
                       </a>
-                    </div>
+                    <?php else: ?>
+                      <a href="javascript:void(0)"
+                        onclick="loadModule('staff_profile.php?focus=password', this)"
+                        class="profile-menu-item-clean dropdown-item">
+                        <div class="menu-icon-box">
+                          <i class="ti ti-lock"></i>
+                        </div>
+                        <span>Change Password</span>
+                      </a>
+                    <?php endif; ?>
+
+                    <div class="my-1 border-top border-light-subtle opacity-75"></div>
+                    
+                    <a href="javascript:void(0)" onclick="handleLogout()" class="profile-menu-item-clean profile-menu-logout-clean dropdown-item">
+                      <div class="menu-icon-box">
+                        <i class="ti ti-logout"></i>
+                      </div>
+                      <span>Log out</span>
+                    </a>
                   </div>
                 </div>
               </li>
@@ -1682,6 +1765,9 @@ define('APP_SHELL_LOADED', true);
 
       const fileUrl = getModuleFile(url);
       currentModule = fileUrl;
+      try {
+        localStorage.setItem('sa_active_module', fileUrl);
+      } catch(e) {}
 
       // Capture current sidebar scroll position & active element
       const sidebarScrollContainer = document.querySelector('.scroll-sidebar .simplebar-content-wrapper') || document.querySelector('.scroll-sidebar') || document.querySelector('.left-sidebar');
@@ -1763,7 +1849,7 @@ define('APP_SHELL_LOADED', true);
         },
         error: function (xhr, status, error) {
           if (xhr.status === 401) {
-            window.location.href = '../auth/login.php';
+            window.location.href = '<?php echo getLoginUrl(); ?>';
             return;
           }
           console.error("Error loading module:", error);
@@ -1883,7 +1969,7 @@ define('APP_SHELL_LOADED', true);
         },
         error: function (xhr, status, error) {
           if (xhr.status === 401) {
-            window.location.href = '../auth/login.php';
+            window.location.href = '<?php echo getLoginUrl(); ?>';
             return;
           }
           console.error("Error submitting form:", error);
@@ -1912,6 +1998,16 @@ define('APP_SHELL_LOADED', true);
         if (lastPart && lastPart !== 'scholaraims' && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
           rawModule = lastPart;
         }
+      }
+
+      // Check localStorage if no specific module in URL
+      if (!rawModule) {
+        try {
+          const savedMod = localStorage.getItem('sa_active_module');
+          if (savedMod) {
+            rawModule = savedMod;
+          }
+        } catch(e) {}
       }
 
       if (!rawModule) rawModule = 'dashboard';

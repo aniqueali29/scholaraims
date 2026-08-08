@@ -5,14 +5,14 @@ require_once('../../includes/app_context.php');
 
 header('Content-Type: application/json');
 
-// 1. SESSION & AUTH GUARD (Point 24 & 28)
+// 1. SESSION & AUTH GUARD (Admin Role Required)
 if (!isset($_SESSION['user_id']) || !isset($_SESSION['role'])) {
     die(json_encode(['success' => false, 'message' => 'Session expired. Please login again.']));
 }
 
-// Ensure user has staff management permission
-if (!checkPermission('staff_management')) {
-    die(json_encode(['success' => false, 'message' => 'Unauthorized: Elevated privileges required.']));
+// Ensure user is an Institution Admin or Superadmin to manage roles & permissions
+if (!in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])) {
+    die(json_encode(['success' => false, 'message' => 'Unauthorized: Only Institution Administrators can manage authority roles and permissions.']));
 }
 
 $institution_id = (int)$_SESSION['institution_id'];

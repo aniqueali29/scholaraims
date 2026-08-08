@@ -9,14 +9,14 @@ require_once 'includes/session_config.php';
 include 'connection/db_config.php';
 
 if (!isset($_SESSION['user_id'])) {
-    header("Location: auth/login.php");
+    header("Location: " . getLoginUrl());
     exit();
 }
 
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student' && !empty($_SESSION['student_id'])) {
-    header("Location: student_management/student_portal.php");
+    header("Location: " . getAppBaseUrl() . "portal");
 } else {
-    header("Location: student_management/index.php");
+    header("Location: " . getAppBaseUrl() . "dashboard");
 }
 
 exit();

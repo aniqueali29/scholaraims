@@ -42,23 +42,60 @@ function checkInstitutionApproval($conn) {
             }
             $institution = $result->fetch_assoc();
             
+            // Migration check for default_session_id and active_session_id
+            @$conn->query("ALTER TABLE users ADD COLUMN IF NOT EXISTS default_session_id INT(11) DEFAULT NULL");
+            @$conn->query("ALTER TABLE institutions ADD COLUMN IF NOT EXISTS active_session_id INT(11) DEFAULT 0");
+
             // --- ATOMIC SESSION FETCH (Inside Cache Loop) ---
             $active_sess_id = $institution['active_session_id'] ?? 0;
             
-            // ISSUE 3: Validate User Session Override
+            // Priority 2: User Account Permanent Default Session
+            if (session_status() !== PHP_SESSION_NONE && !empty($_SESSION['user_id'])) {
+                $uid = intval($_SESSION['user_id']);
+                if (array_key_exists('user_default_session_id', $_SESSION)) {
+                    if (!empty($_SESSION['user_default_session_id'])) {
+                        $active_sess_id = intval($_SESSION['user_default_session_id']);
+                    }
+                } else {
+                    $u_stmt = $conn->prepare("SELECT default_session_id FROM users WHERE id = ?");
+                    if ($u_stmt) {
+                        $u_stmt->bind_param("i", $uid);
+                        $u_stmt->execute();
+                        $u_res = $u_stmt->get_result();
+                        if ($u_row = $u_res->fetch_assoc()) {
+                            if (!empty($u_row['default_session_id'])) {
+                                $_SESSION['user_default_session_id'] = intval($u_row['default_session_id']);
+                                $active_sess_id = intval($_SESSION['user_default_session_id']);
+                            } else {
+                                $_SESSION['user_default_session_id'] = null;
+                            }
+                        }
+                        $u_stmt->close();
+                    }
+                }
+            }
+
+            // Priority 1: Validate User Temporary Session Override
             if (session_status() !== PHP_SESSION_NONE && isset($_SESSION['override_session_id'])) {
                 $check_id = intval($_SESSION['override_session_id']);
-                $v_stmt = $conn->prepare("SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ?");
-                $inst_id = $institution['id'];
-                $v_stmt->bind_param("ii", $check_id, $inst_id);
-                $v_stmt->execute();
-                if ($v_stmt->get_result()->num_rows > 0) {
-                    $active_sess_id = $check_id;
-                    $institution['active_session_id'] = $active_sess_id;
+                if ($check_id == -1) {
+                    $active_sess_id = -1;
+                    $institution['active_session_id'] = -1;
                 } else {
-                    unset($_SESSION['override_session_id']);
+                    $v_stmt = $conn->prepare("SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ?");
+                    $inst_id = $institution['id'];
+                    $v_stmt->bind_param("ii", $check_id, $inst_id);
+                    $v_stmt->execute();
+                    if ($v_stmt->get_result()->num_rows > 0) {
+                        $active_sess_id = $check_id;
+                        $institution['active_session_id'] = $active_sess_id;
+                    } else {
+                        unset($_SESSION['override_session_id']);
+                    }
+                    $v_stmt->close();
                 }
-                $v_stmt->close();
+            } else {
+                $institution['active_session_id'] = $active_sess_id;
             }
 
             if ($active_sess_id == -1) {
@@ -77,7 +114,24 @@ function checkInstitutionApproval($conn) {
                 }
                 $s_stmt->close();
             } else {
-                $institution['active_session'] = 'Active';
+                // Auto Active Session (is_active = 1)
+                $act_stmt = $conn->prepare("SELECT name, start_date, end_date FROM academic_sessions WHERE institution_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1");
+                if ($act_stmt) {
+                    $inst_id_val = (int)$institution['id'];
+                    $act_stmt->bind_param("i", $inst_id_val);
+                    $act_stmt->execute();
+                    $act_res = $act_stmt->get_result();
+                    if ($act_row = $act_res->fetch_assoc()) {
+                        $institution['active_session'] = $act_row['name'];
+                        $institution['active_session_start'] = $act_row['start_date'];
+                        $institution['active_session_end'] = $act_row['end_date'];
+                    } else {
+                        $institution['active_session'] = 'Active';
+                    }
+                    $act_stmt->close();
+                } else {
+                    $institution['active_session'] = 'Active';
+                }
             }
 
             if (session_status() !== PHP_SESSION_NONE) {
@@ -86,13 +140,57 @@ function checkInstitutionApproval($conn) {
             }
         }
         
-        // --- SESSION CONTEXT LOGIC (LIVE) ---
-        // 1. Handle User Session Override (Sync to cached data for consistency)
+        // --- SESSION CONTEXT LOGIC (LIVE ON EVERY REQUEST) ---
+        $effective_session_id = $institution['active_session_id'] ?? 0;
+        
+        // Priority 2: Apply User Account Permanent Default Session
+        if (session_status() !== PHP_SESSION_NONE && !empty($_SESSION['user_default_session_id'])) {
+            $effective_session_id = intval($_SESSION['user_default_session_id']);
+        }
+
+        // Priority 1: Apply Temporary Session Override (Highest Priority during active login)
         if (session_status() !== PHP_SESSION_NONE && isset($_SESSION['override_session_id'])) {
-            $institution['active_session_id'] = $_SESSION['override_session_id'];
-            // ISSUE 4: Ensure the override version is what gets cached or remains consistent
-            if (isset($_SESSION['institution_cache'])) {
-                $_SESSION['institution_cache']['active_session_id'] = $_SESSION['override_session_id'];
+            $effective_session_id = intval($_SESSION['override_session_id']);
+        }
+
+        $institution['active_session_id'] = $effective_session_id;
+
+        if ($effective_session_id == -1) {
+            $institution['active_session'] = 'All Time';
+        } elseif ($effective_session_id > 0) {
+            $s_stmt = $conn->prepare("SELECT name, start_date, end_date FROM academic_sessions WHERE id = ?");
+            if ($s_stmt) {
+                $s_stmt->bind_param("i", $effective_session_id);
+                $s_stmt->execute();
+                $s_res = $s_stmt->get_result();
+                if ($s_row = $s_res->fetch_assoc()) {
+                    $institution['active_session'] = $s_row['name'];
+                    $institution['active_session_start'] = $s_row['start_date'];
+                    $institution['active_session_end'] = $s_row['end_date'];
+                }
+                $s_stmt->close();
+            }
+        } else {
+            // Auto Active Session (is_active = 1)
+            $act_stmt = $conn->prepare("SELECT name, start_date, end_date FROM academic_sessions WHERE institution_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1");
+            if ($act_stmt) {
+                $inst_id_val = (int)$institution['id'];
+                $act_stmt->bind_param("i", $inst_id_val);
+                $act_stmt->execute();
+                $act_res = $act_stmt->get_result();
+                if ($act_row = $act_res->fetch_assoc()) {
+                    $institution['active_session'] = $act_row['name'];
+                    $institution['active_session_start'] = $act_row['start_date'];
+                    $institution['active_session_end'] = $act_row['end_date'];
+                }
+                $act_stmt->close();
+            }
+        }
+
+        if (session_status() !== PHP_SESSION_NONE && isset($_SESSION['institution_cache'])) {
+            $_SESSION['institution_cache']['active_session_id'] = $effective_session_id;
+            if (isset($institution['active_session'])) {
+                $_SESSION['institution_cache']['active_session'] = $institution['active_session'];
             }
         }
         // -----------------------------
@@ -340,6 +438,17 @@ function getInstitutionActiveSession($conn, $institution_id) {
         $s_res = $s_stmt->get_result()->fetch_assoc();
         if ($s_res) {
             $res = array_merge($res, $s_res);
+        }
+        $s_stmt->close();
+    } else {
+        $s_stmt = $conn->prepare("SELECT name as active_session, start_date as active_session_start, end_date as active_session_end FROM academic_sessions WHERE institution_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1");
+        $s_stmt->bind_param("i", $institution_id);
+        $s_stmt->execute();
+        $s_res = $s_stmt->get_result()->fetch_assoc();
+        if ($s_res) {
+            $res = array_merge($res, $s_res);
+        } else {
+            $res['active_session'] = 'Active';
         }
         $s_stmt->close();
     }

@@ -5,7 +5,7 @@ require_once('../../includes/session_config.php');
 require_once('../../includes/app_context.php');
 
 // ACCESS CONTROL: Only Institution Admin
-if (!in_array($_SESSION['role'], ['super_admin', 'institution_admin'])) {
+if (!in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])) {
     echo "<script>showToast('Access Denied: Only Superadmins can manage institution roles.', 'danger'); window.location.href='index.php';</script>";
     exit;
 }
@@ -306,7 +306,7 @@ function submitEditRole(e) {
 }
 
 function deleteRole(id, name) {
-    if (confirm(`Are you sure you want to delete the role "${name}"? Users assigned to this role will default to Teacher permissions until re-assigned.`)) {
+    if (confirm(`Are you sure you want to delete the custom role "${name}"? Users assigned to this role will need to be re-assigned.`)) {
         const formData = new FormData();
         formData.append('action', 'delete_role');
         formData.append('id', id);

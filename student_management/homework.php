@@ -9,7 +9,7 @@ require_once('../includes/database_rate_limiter.php');
 
 // REQUIRE LOGIN
 if (empty($_SESSION['user_id'])) {
-    header("location: ../auth/login.php?redirect=" . urlencode($_SERVER['REQUEST_URI']));
+    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
     exit;
 }
 
