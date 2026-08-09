@@ -201,9 +201,19 @@ BackupEngine::syncLocalBackups($conn);
 
 // Fetch Recent Jobs
 $jobs = [];
-$res = $conn->query("SELECT * FROM backup_jobs ORDER BY created_at DESC LIMIT 20");
+$res = $conn->query("SELECT * FROM backup_jobs ORDER BY created_at DESC LIMIT 50");
 if ($res) {
     while ($row = $res->fetch_assoc()) $jobs[] = $row;
+}
+
+$archiveJobs = [];
+$auditJobs = [];
+
+foreach ($jobs as $j) {
+    $auditJobs[] = $j;
+    if (!empty($j['file_path']) && (substr($j['file_path'], -9) === '.slbackup' || !empty($j['drive_file_id']))) {
+        $archiveJobs[] = $j;
+    }
 }
 
 // Storage Quota Calculation
@@ -408,123 +418,231 @@ $isProtected = ($settings['last_backup_status'] === 'success');
         </div>
     </div>
 
-    <!-- History & Job Audit Logs Table -->
+    <!-- History & Job Audit Logs Console with Tabbed Navigation -->
     <div class="card border-0 shadow-sm" style="border-radius: 16px; background: #ffffff;">
-        <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
-            <h5 class="fw-bold mb-0 text-dark">Backup History & Audit Logs</h5>
-            <button onclick="loadModule('system-backups', this)" class="btn btn-light btn-sm rounded-pill px-3 border">
-                <i class="ti ti-refresh me-1"></i> Refresh History
+        <div class="card-header bg-white py-3 border-0 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+                <h5 class="fw-bold mb-0 text-dark">Backup Console</h5>
+                <ul class="nav nav-pills custom-backup-pills gap-1 bg-light p-1 rounded-pill border" id="backupConsoleTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active rounded-pill px-3 py-1.5 fw-bold small text-nowrap" id="tab-archives" data-bs-toggle="pill" data-bs-target="#pane-archives" type="button" role="tab">
+                            <i class="ti ti-archive me-1"></i>Backup Archives
+                            <span class="badge bg-primary text-white rounded-pill ms-1" style="font-size: 0.7rem;"><?= count($archiveJobs) ?></span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link rounded-pill px-3 py-1.5 fw-bold small text-nowrap" id="tab-audit" data-bs-toggle="pill" data-bs-target="#pane-audit" type="button" role="tab">
+                            <i class="ti ti-history me-1"></i>Execution Audit Logs
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill ms-1" style="font-size: 0.7rem;"><?= count($auditJobs) ?></span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+            <button onclick="loadModule('system-backups', this)" class="btn btn-light btn-sm rounded-pill px-3 border align-self-start align-self-md-center">
+                <i class="ti ti-refresh me-1"></i> Refresh Console
             </button>
         </div>
+
         <div class="card-body p-0" style="overflow: visible;">
-            <div class="table-responsive w-100" style="overflow: visible;">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="bg-light">
-                        <tr>
-                            <th class="ps-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Archive Container</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Stage / Status</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">File Size</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">SHA-256 Checksum</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Cloud Status</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Timestamp</th>
-                            <th class="text-end pe-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (empty($jobs)): ?>
-                            <tr>
-                                <td colspan="7" class="text-center py-5 text-muted">
-                                    <i class="ti ti-box fa-3x mb-3 text-secondary opacity-50"></i>
-                                    <p class="mb-0 fw-semibold">No backup logs available.</p>
-                                    <small>Click "Backup Now" above to run an instant backup snapshot.</small>
-                                </td>
-                            </tr>
-                        <?php else: ?>
-                            <?php foreach ($jobs as $j): ?>
+            <div class="tab-content" id="backupConsoleTabContent">
+                
+                <!-- TAB 1: BACKUP ARCHIVES -->
+                <div class="tab-pane fade show active" id="pane-archives" role="tabpanel">
+                    <div class="table-responsive w-100" style="overflow: visible;">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="bg-light">
                                 <tr>
-                                    <td class="ps-4 py-3 text-nowrap">
-                                        <div class="d-flex align-items-center">
-                                            <div class="me-2 fs-4 text-primary">
-                                                <i class="ti ti-shield-lock"></i>
-                                            </div>
-                                            <div style="min-width: 0;">
-                                                <div class="fw-bold text-dark font-monospace text-truncate" style="font-size: 0.82rem; max-width: 220px;" title="<?= htmlspecialchars($j['file_path']) ?>">
-                                                    <?= htmlspecialchars($j['file_path'] ?: 'Initializing Archive...') ?>
-                                                </div>
-                                                <small class="text-muted" style="font-size: 0.75rem;">Type: <?= strtoupper($j['type']) ?></small>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td class="py-3 text-nowrap">
-                                        <?php if ($j['status'] === 'completed'): ?>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.75rem;"><i class="ti ti-circle-check me-1"></i> Completed</span>
-                                        <?php elseif ($j['status'] === 'running'): ?>
-                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.75rem;"><i class="ti ti-loader icon-spin me-1"></i> <?= htmlspecialchars($j['current_stage']) ?></span>
-                                        <?php else: ?>
-                                            <span class="badge bg-danger-subtle text-danger px-2.5 py-1 rounded-pill" style="font-size: 0.75rem;">Failed</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td class="py-3 fw-semibold text-dark text-nowrap" style="font-size: 0.82rem;">
-                                        <?= $j['file_size'] > 0 ? BackupHelper::formatBytes($j['file_size']) : '—' ?>
-                                    </td>
-                                    <td class="py-3 font-monospace small text-muted text-nowrap" style="font-size: 0.78rem;">
-                                        <?= !empty($j['checksum_sha256']) ? substr($j['checksum_sha256'], 0, 14) . '...' : '—' ?>
-                                    </td>
-                                    <td class="py-3 text-nowrap">
-                                        <?php if (!empty($j['drive_file_id'])): ?>
-                                            <span class="badge bg-success-subtle text-success rounded-pill px-2.5 py-1" style="font-size: 0.75rem;"><i class="fab fa-google-drive me-1"></i> Mirrored</span>
-                                        <?php else: ?>
-                                            <span class="badge bg-light text-muted border rounded-pill px-2.5 py-1" style="font-size: 0.75rem;">Local Only</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td class="py-3 text-muted small text-nowrap" style="font-size: 0.78rem;">
-                                        <?= date('d M Y, h:i A', strtotime($j['created_at'])) ?>
-                                    </td>
-                                    <td class="text-end pe-4 py-3 text-nowrap" style="position: relative;">
-                                        <?php if (!empty($j['file_path'])): ?>
-                                            <?php $downloadToken = hash('sha256', $j['file_path'] . (defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025')); ?>
-                                            <div class="dropdown d-inline-block">
-                                                <button class="btn btn-sm btn-light border-0 rounded-circle p-0" 
-                                                        type="button" 
-                                                        data-bs-toggle="dropdown" 
-                                                        data-bs-popper-config='{"strategy":"fixed"}'
-                                                        aria-expanded="false" 
-                                                        style="width: 32px; height: 32px; line-height: 32px; background: #f1f5f9;" 
-                                                        title="Actions">
-                                                    <i class="ti ti-dots-vertical text-secondary fs-5" style="vertical-align: middle;"></i>
-                                                </button>
-                                                <ul class="dropdown-menu dropdown-menu-end shadow border-0 py-2" style="border-radius: 12px; font-size: 0.84rem; min-width: 175px;">
-                                                    <li>
-                                                        <button class="dropdown-item py-2 px-3 fw-medium text-dark d-flex align-items-center" 
-                                                                onclick="confirmRestoreBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')">
-                                                            <i class="ti ti-rotate-clockwise text-success me-2 fs-5"></i>
-                                                            Restore Snapshot
-                                                        </button>
-                                                    </li>
-                                                    <li>
-                                                        <a class="dropdown-item py-2 px-3 fw-medium text-dark d-flex align-items-center" 
-                                                           href="../student_management/system_backups.php?action=download&file=<?= urlencode($j['file_path']) ?>&token=<?= $downloadToken ?>">
-                                                            <i class="ti ti-download text-primary me-2 fs-5"></i>
-                                                            Download Archive
-                                                        </a>
-                                                    </li>
-                                                    <li><hr class="dropdown-divider my-1 text-muted opacity-25"></li>
-                                                    <li>
-                                                        <button class="dropdown-item py-2 px-3 fw-medium text-danger d-flex align-items-center" 
-                                                                onclick="confirmDeleteBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')">
-                                                            <i class="ti ti-trash text-danger me-2 fs-5"></i>
-                                                            Delete Archive
-                                                        </button>
-                                                    </li>
-                                                </ul>
-                                            </div>
-                                        <?php endif; ?>
-                                    </td>
+                                    <th class="ps-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Archive Container</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Stage / Status</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">File Size</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">SHA-256 Checksum</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Cloud Status</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Timestamp</th>
+                                    <th class="text-end pe-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Actions</th>
                                 </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
+                            </thead>
+                            <tbody>
+                                <?php if (empty($archiveJobs)): ?>
+                                    <tr>
+                                        <td colspan="7" class="text-center py-5 text-muted">
+                                            <i class="ti ti-box fa-3x mb-3 text-secondary opacity-50"></i>
+                                            <p class="mb-0 fw-semibold">No backup archives available.</p>
+                                            <small>Click "Backup Now" above to create an encrypted backup snapshot.</small>
+                                        </td>
+                                    </tr>
+                                <?php else: ?>
+                                    <?php foreach ($archiveJobs as $j): ?>
+                                        <tr>
+                                            <td class="ps-4 py-3 text-nowrap">
+                                                <div class="d-flex align-items-center">
+                                                    <div class="me-2 fs-4 text-primary">
+                                                        <i class="ti ti-shield-lock"></i>
+                                                    </div>
+                                                    <div style="min-width: 0;">
+                                                        <div class="fw-bold text-dark font-monospace text-truncate" style="font-size: 0.82rem; max-width: 220px;" title="<?= htmlspecialchars($j['file_path']) ?>">
+                                                            <?= htmlspecialchars(basename($j['file_path'])) ?>
+                                                        </div>
+                                                        <small class="text-muted" style="font-size: 0.75rem;">Type: <?= strtoupper($j['type']) ?></small>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="py-3 text-nowrap">
+                                                <?php if ($j['status'] === 'completed'): ?>
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.75rem;"><i class="ti ti-circle-check me-1"></i> Completed</span>
+                                                <?php elseif ($j['status'] === 'running'): ?>
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.75rem;"><i class="ti ti-loader icon-spin me-1"></i> <?= htmlspecialchars($j['current_stage']) ?></span>
+                                                <?php else: ?>
+                                                    <span class="badge bg-danger-subtle text-danger px-2.5 py-1 rounded-pill" style="font-size: 0.75rem;">Failed</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="py-3 fw-semibold text-dark text-nowrap" style="font-size: 0.82rem;">
+                                                <?= $j['file_size'] > 0 ? BackupHelper::formatBytes($j['file_size']) : '—' ?>
+                                            </td>
+                                            <td class="py-3 font-monospace small text-muted text-nowrap" style="font-size: 0.78rem;">
+                                                <?= !empty($j['checksum_sha256']) ? substr($j['checksum_sha256'], 0, 14) . '...' : '—' ?>
+                                            </td>
+                                            <td class="py-3 text-nowrap">
+                                                <?php if (!empty($j['drive_file_id'])): ?>
+                                                    <span class="badge bg-success-subtle text-success rounded-pill px-2.5 py-1" style="font-size: 0.75rem;"><i class="fab fa-google-drive me-1"></i> Mirrored</span>
+                                                <?php else: ?>
+                                                    <span class="badge bg-light text-muted border rounded-pill px-2.5 py-1" style="font-size: 0.75rem;">Local Only</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="py-3 text-muted small text-nowrap" style="font-size: 0.78rem;">
+                                                <?= date('d M Y, h:i A', strtotime($j['created_at'])) ?>
+                                            </td>
+                                            <td class="text-end pe-4 py-3 text-nowrap" style="position: relative;">
+                                                <?php if (!empty($j['file_path'])): ?>
+                                                    <?php $downloadToken = hash('sha256', $j['file_path'] . (defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025')); ?>
+                                                    <div class="dropdown d-inline-block">
+                                                        <button class="btn btn-sm btn-light border-0 rounded-circle p-0" 
+                                                                type="button" 
+                                                                data-bs-toggle="dropdown" 
+                                                                data-bs-popper-config='{"strategy":"fixed"}'
+                                                                aria-expanded="false" 
+                                                                style="width: 32px; height: 32px; line-height: 32px; background: #f1f5f9;" 
+                                                                title="Actions">
+                                                            <i class="ti ti-dots-vertical text-secondary fs-5" style="vertical-align: middle;"></i>
+                                                        </button>
+                                                        <ul class="dropdown-menu dropdown-menu-end shadow border-0 py-2" style="border-radius: 12px; font-size: 0.84rem; min-width: 175px;">
+                                                            <li>
+                                                                <button class="dropdown-item py-2 px-3 fw-medium text-dark d-flex align-items-center" 
+                                                                        onclick="confirmRestoreBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')">
+                                                                    <i class="ti ti-rotate-clockwise text-success me-2 fs-5"></i>
+                                                                    Restore Snapshot
+                                                                </button>
+                                                            </li>
+                                                            <li>
+                                                                <a class="dropdown-item py-2 px-3 fw-medium text-dark d-flex align-items-center" 
+                                                                   href="../student_management/system_backups.php?action=download&file=<?= urlencode($j['file_path']) ?>&token=<?= $downloadToken ?>">
+                                                                    <i class="ti ti-download text-primary me-2 fs-5"></i>
+                                                                    Download Archive
+                                                                </a>
+                                                            </li>
+                                                            <li><hr class="dropdown-divider my-1 text-muted opacity-25"></li>
+                                                            <li>
+                                                                <button class="dropdown-item py-2 px-3 fw-medium text-danger d-flex align-items-center" 
+                                                                        onclick="confirmDeleteBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')">
+                                                                    <i class="ti ti-trash text-danger me-2 fs-5"></i>
+                                                                    Delete Archive
+                                                                </button>
+                                                            </li>
+                                                        </ul>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- TAB 2: EXECUTION AUDIT LOGS -->
+                <div class="tab-pane fade" id="pane-audit" role="tabpanel">
+                    <div class="table-responsive w-100">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="bg-light">
+                                <tr>
+                                    <th class="ps-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Job Token / Event</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Trigger Type</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Current Stage</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Progress</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Status</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Timestamp</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (empty($auditJobs)): ?>
+                                    <tr>
+                                        <td colspan="6" class="text-center py-5 text-muted">
+                                            <i class="ti ti-history fa-3x mb-3 text-secondary opacity-50"></i>
+                                            <p class="mb-0 fw-semibold">No audit logs available.</p>
+                                        </td>
+                                    </tr>
+                                <?php else: ?>
+                                    <?php foreach ($auditJobs as $a): ?>
+                                        <tr>
+                                            <td class="ps-4 py-3 text-nowrap">
+                                                <div class="d-flex align-items-center">
+                                                    <div class="me-2 fs-5 text-secondary">
+                                                        <i class="ti ti-activity"></i>
+                                                    </div>
+                                                    <div>
+                                                        <div class="fw-bold text-dark small font-monospace">
+                                                            <?= htmlspecialchars($a['job_token'] ?? 'SYSTEM_EVENT') ?>
+                                                        </div>
+                                                        <small class="text-muted" style="font-size: 0.72rem;">
+                                                            <?= !empty($a['file_path']) ? htmlspecialchars(basename($a['file_path'])) : 'System Snapshot Pipeline' ?>
+                                                        </small>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="py-3 text-nowrap">
+                                                <span class="badge bg-light text-dark border px-2.5 py-1 rounded-pill" style="font-size: 0.72rem;">
+                                                    <i class="ti ti-bolt me-1 text-warning"></i><?= strtoupper(htmlspecialchars($a['type'] ?? 'daily')) ?>
+                                                </span>
+                                            </td>
+                                            <td class="py-3 text-nowrap">
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.72rem;">
+                                                    <?= htmlspecialchars($a['current_stage'] ?? 'completed') ?>
+                                                </span>
+                                            </td>
+                                            <td class="py-3 text-nowrap" style="width: 140px;">
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <div class="progress flex-grow-1" style="height: 6px; border-radius: 6px;">
+                                                        <div class="progress-bar bg-success" style="width: <?= intval($a['progress'] ?? 100) ?>%;"></div>
+                                                    </div>
+                                                    <small class="fw-bold text-muted" style="font-size: 11px;"><?= intval($a['progress'] ?? 100) ?>%</small>
+                                                </div>
+                                            </td>
+                                            <td class="py-3 text-nowrap">
+                                                <?php if (($a['status'] ?? '') === 'completed'): ?>
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.72rem;">
+                                                        <i class="ti ti-check me-1"></i>Completed
+                                                    </span>
+                                                <?php elseif (($a['status'] ?? '') === 'failed'): ?>
+                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.72rem;">
+                                                        <i class="ti ti-alert-triangle me-1"></i>Failed
+                                                    </span>
+                                                <?php else: ?>
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.72rem;">
+                                                        <i class="ti ti-loader icon-spin me-1"></i>In Progress
+                                                    </span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="py-3 text-muted small text-nowrap" style="font-size: 0.75rem;">
+                                                <?= date('d M Y, h:i A', strtotime($a['created_at'])) ?>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
             </div>
         </div>
     </div>
