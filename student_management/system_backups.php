@@ -244,18 +244,76 @@ $isRecentSuccess = ($lastBackupTimestamp > 0 && (time() - $lastBackupTimestamp) 
 $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status'] === 'success') && $isRecentSuccess);
 ?>
 
+<style>
+    .backup-card-hover {
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .backup-card-hover:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08) !important;
+    }
+    .pulse-dot-green {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background-color: #10b981;
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+        animation: pulseGreen 2s infinite;
+    }
+    .pulse-dot-amber {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background-color: #f59e0b;
+        box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7);
+        animation: pulseAmber 2s infinite;
+    }
+    @keyframes pulseGreen {
+        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+        70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    @keyframes pulseAmber {
+        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+        70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+    }
+    .custom-backup-pills .nav-link {
+        color: #64748b;
+        transition: all 0.2s ease;
+    }
+    .custom-backup-pills .nav-link.active {
+        background-color: #4b49ac !important;
+        color: #ffffff !important;
+        box-shadow: 0 4px 12px rgba(75, 73, 172, 0.25);
+    }
+    .hero-banner-protected {
+        border-left: 4px solid #10b981 !important;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+    }
+    .hero-banner-alert {
+        border-left: 4px solid #f59e0b !important;
+        background: linear-gradient(135deg, #ffffff 0%, #fffbeb 100%);
+    }
+</style>
+
 <div class="container-fluid py-4">
-    <!-- Clean Page Header -->
+    <!-- Clean Executive Page Header -->
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-        <div>
-            <h3 class="fw-bold text-dark mb-1">
-                <i class="ti ti-database-export text-primary me-2"></i>System Backups & Recovery
-            </h3>
-            <p class="text-muted small mb-0">Automated database snapshots, media archives, and cloud disaster recovery</p>
+        <div class="d-flex align-items-center gap-3">
+            <div class="p-2 px-3 rounded-4 shadow-sm" style="background: linear-gradient(135deg, rgba(75, 73, 172, 0.12) 0%, rgba(75, 73, 172, 0.05) 100%); border: 1px solid rgba(75, 73, 172, 0.15);">
+                <i class="ti ti-database-export text-primary fs-2" style="color: #4b49ac !important;"></i>
+            </div>
+            <div>
+                <h3 class="fw-bold text-dark mb-0 style-heading" style="letter-spacing: -0.3px;">System Backups & Recovery</h3>
+                <p class="text-muted small mb-0">Automated database snapshots, media archives, and cloud disaster recovery</p>
+            </div>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            <button onclick="openCronModal()" class="btn btn-outline-secondary d-flex align-items-center gap-2 px-3" style="border-radius: 10px; font-weight: 600; height: 42px;">
-                <i class="ti ti-clock"></i>
+            <button onclick="openCronModal()" class="btn btn-outline-secondary d-flex align-items-center gap-2 px-3 shadow-2xs" style="border-radius: 10px; font-weight: 600; height: 42px; border-color: #cbd5e1; color: #475569;">
+                <i class="ti ti-clock fs-5"></i>
                 <span>Smart Scheduler</span>
             </button>
             <button onclick="triggerInstantBackup(this)" class="btn btn-primary d-flex align-items-center gap-2 px-4 shadow-sm" style="border-radius: 10px; font-weight: 600; height: 42px; background-color: #4b49ac; border-color: #4b49ac; min-width: 160px;">
@@ -290,7 +348,7 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
     <div id="backup-alert-box"></div>
 
     <!-- Health Protection Banner Card -->
-    <div class="card border-0 shadow-sm mb-4 overflow-hidden" style="border-radius: 16px; background: #ffffff;">
+    <div class="card border-0 shadow-sm mb-4 overflow-hidden <?= $isProtected ? 'hero-banner-protected' : 'hero-banner-alert' ?>" style="border-radius: 16px;">
         <div class="card-body p-4">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                 <div class="d-flex align-items-center gap-3">
@@ -300,8 +358,9 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                     <div>
                         <div class="d-flex align-items-center gap-2 flex-wrap">
                             <h5 class="fw-bold mb-0 text-dark"><?= $isProtected ? 'System Protection Active' : 'System Protection Alert' ?></h5>
-                            <span class="badge <?= $isProtected ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning border border-warning-subtle' ?> px-3 rounded-pill" style="font-size: 11px;">
-                                <?= $isProtected ? '● All Systems & Media Protected' : '● Action Required' ?>
+                            <span class="badge <?= $isProtected ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning border border-warning-subtle' ?> px-3 py-1.5 rounded-pill d-inline-flex align-items-center" style="font-size: 11px;">
+                                <span class="<?= $isProtected ? 'pulse-dot-green' : 'pulse-dot-amber' ?> me-2"></span>
+                                <?= $isProtected ? 'All Systems & Media Protected' : 'Action Required' ?>
                             </span>
                         </div>
                         <p class="text-muted small mb-0 mt-1">Smart Backup Engine • AES-256 Encryption • SHA-256 Verification • Google Drive Sync</p>
@@ -310,7 +369,7 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
 
                 <div class="text-md-end pt-2 pt-md-0 border-top border-md-0">
                     <small class="text-muted text-uppercase fw-bold" style="font-size: 10px; letter-spacing: 0.5px;">Last Successful Run</small>
-                    <div class="fw-bold text-dark fs-6"><?= $lastBackupTime ?></div>
+                    <div class="fw-bold text-dark fs-6 font-monospace mt-0.5"><?= $lastBackupTime ?></div>
                 </div>
             </div>
         </div>
@@ -320,7 +379,7 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
     <div class="row g-4 mb-4">
         <!-- 1. Google Drive Cloud Storage Card -->
         <div class="col-12 col-lg-6">
-            <div class="card border-0 shadow-sm h-100" style="border-radius: 16px; background: #ffffff;">
+            <div class="card border-0 shadow-sm h-100 backup-card-hover" style="border-radius: 16px; background: #ffffff;">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
                         <div class="d-flex justify-content-between align-items-center mb-3">
@@ -329,11 +388,11 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                 <h5 class="fw-bold mb-0 text-dark">Google Drive Backup</h5>
                             </div>
                             <?php if (!empty($settings['gdrive_connected'])): ?>
-                                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 rounded-pill">
-                                    <i class="ti ti-point me-1"></i> Connected
+                                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1.5 rounded-pill d-inline-flex align-items-center" style="font-size: 11px;">
+                                    <span class="pulse-dot-green me-2"></span> Connected
                                 </span>
                             <?php else: ?>
-                                <span class="badge bg-light text-muted border px-3 rounded-pill">
+                                <span class="badge bg-light text-muted border px-3 py-1.5 rounded-pill" style="font-size: 11px;">
                                     Disconnected
                                 </span>
                             <?php endif; ?>
@@ -341,13 +400,13 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
 
                         <?php if (!empty($settings['gdrive_connected'])): ?>
                             <div class="p-3 border rounded-3 bg-light-subtle mb-3">
-                                <div class="fw-bold text-dark mb-1"><?= htmlspecialchars($settings['gdrive_email']) ?></div>
+                                <div class="fw-bold text-dark mb-1 font-monospace" style="font-size: 0.9rem;"><?= htmlspecialchars($settings['gdrive_email']) ?></div>
                                 <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
                                     <span><?= $availableFormatted ?> available of <?= $totalFormatted ?></span>
-                                    <span><?= $quotaPercent ?>% used</span>
+                                    <span class="fw-bold text-dark"><?= $quotaPercent ?>% used</span>
                                 </div>
-                                <div class="progress" style="height: 6px; border-radius: 10px; background-color: #e2e8f0;">
-                                    <div class="progress-bar bg-success" style="width: <?= $quotaPercent ?>%;"></div>
+                                <div class="progress" style="height: 7px; border-radius: 10px; background-color: #e2e8f0;">
+                                    <div class="progress-bar" style="width: <?= $quotaPercent ?>%; background: linear-gradient(90deg, #10b981 0%, #059669 100%); border-radius: 10px;"></div>
                                 </div>
                             </div>
                         <?php else: ?>
@@ -360,12 +419,12 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                             <div class="d-flex justify-content-between align-items-center pt-2">
                                 <small class="text-muted"><i class="ti ti-lock me-1 text-primary"></i>Encrypted via <code>drive.file</code> scope</small>
                                 <div>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 me-1" onclick="openApiConfigModal()">
-                                        <i class="ti ti-key"></i> API Keys
+                                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 me-1" onclick="openApiConfigModal()" style="font-size: 0.78rem;">
+                                        <i class="ti ti-key me-1"></i> API Keys
                                     </button>
                                     <form action="../student_management/system_backups.php?action=disconnect_gdrive" method="POST" class="d-inline" onsubmit="return confirm('Disconnect Google Drive?')">
                                         <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
-                                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">Disconnect</button>
+                                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3" style="font-size: 0.78rem;">Disconnect</button>
                                     </form>
                                 </div>
                             </div>
@@ -386,7 +445,7 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
 
         <!-- 2. Auto Backup Settings Card -->
         <div class="col-12 col-lg-6">
-            <div class="card border-0 shadow-sm h-100" style="border-radius: 16px; background: #ffffff;">
+            <div class="card border-0 shadow-sm h-100 backup-card-hover" style="border-radius: 16px; background: #ffffff;">
                 <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <form action="../student_management/system_backups.php?action=save_settings" method="POST">
                         <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
