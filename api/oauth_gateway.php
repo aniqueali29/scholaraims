@@ -22,12 +22,26 @@ if ($action === 'authorize') {
         die("Error: Missing return_url parameter.");
     }
 
-    // Validate return_url to prevent Open Redirect vulnerabilities
+    // Validate return_url scheme and host to prevent Open Redirect vulnerabilities
+    $lowerUrl = strtolower($returnUrl);
+    if (!str_starts_with($lowerUrl, 'http://') && !str_starts_with($lowerUrl, 'https://')) {
+        die("Security Alert: Invalid return_url scheme. Only http:// and https:// URLs are allowed.");
+    }
+
     $parsed = parse_url($returnUrl);
     $targetHost = strtolower($parsed['host'] ?? '');
     $currentHost = strtolower(explode(':', $_SERVER['HTTP_HOST'] ?? '')[0]);
 
-    if (!empty($targetHost) && $targetHost !== $currentHost && $targetHost !== 'localhost' && $targetHost !== '127.0.0.1') {
+    $appUrl = $_ENV['APP_URL'] ?? getenv('APP_URL') ?: '';
+    $allowedHost = !empty($appUrl) ? strtolower(parse_url($appUrl, PHP_URL_HOST) ?? '') : '';
+
+    if (empty($targetHost)) {
+        die("Security Alert: Invalid return_url format.");
+    }
+
+    $isAllowed = ($targetHost === $currentHost || $targetHost === 'localhost' || $targetHost === '127.0.0.1' || (!empty($allowedHost) && $targetHost === $allowedHost));
+
+    if (!$isAllowed) {
         die("Security Alert: Unauthorized return_url host domain [{$targetHost}]. Direct redirection rejected.");
     }
 

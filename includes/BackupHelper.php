@@ -38,15 +38,25 @@ class BackupHelper {
             $ctime = filemtime($filePath);
             $is_db = (strpos($f, 'db-') === 0);
             $is_uploads = (strpos($f, 'uploads-') === 0);
+            $is_slbackup = (substr($f, -9) === '.slbackup');
+
+            $type = 'general';
+            if ($is_slbackup || $is_db) {
+                $type = 'database';
+            } else if ($is_uploads) {
+                $type = 'uploads';
+            }
+
+            $masterSecret = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
 
             $files[] = [
                 'filename' => $f,
-                'type' => $is_db ? 'database' : ($is_uploads ? 'uploads' : 'general'),
+                'type' => $type,
                 'size_bytes' => $size,
                 'size_formatted' => self::formatBytes($size),
                 'created_at' => $ctime,
                 'created_formatted' => date('d M Y, h:i A', $ctime),
-                'token' => hash('sha256', $f . (defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025'))
+                'token' => hash('sha256', $f . $masterSecret)
             ];
         }
 
@@ -141,7 +151,8 @@ class BackupHelper {
      */
     public static function downloadBackup($filename, $token) {
         if (session_status() === PHP_SESSION_NONE) session_start();
-        if (empty($_SESSION['user_id']) || (isset($_SESSION['role']) && $_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'super_admin' && $_SESSION['role'] !== 'administrator')) {
+        $allowedRoles = ['institution_admin', 'admin', 'super_admin', 'administrator'];
+        if (empty($_SESSION['user_id']) || empty($_SESSION['role']) || !in_array($_SESSION['role'], $allowedRoles)) {
             http_response_code(403);
             die("Access Denied: Administrative privileges required.");
         }

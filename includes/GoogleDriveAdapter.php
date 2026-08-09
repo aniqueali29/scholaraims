@@ -26,7 +26,23 @@ class GoogleDriveAdapter {
             $res = $conn->query("SELECT gdrive_client_id, gdrive_client_secret FROM backup_settings WHERE id = 1")->fetch_assoc();
             if (!empty($res['gdrive_client_id'])) {
                 $id = $res['gdrive_client_id'];
-                $secret = !empty($res['gdrive_client_secret']) ? SecurityHelper::decrypt($res['gdrive_client_secret']) : '';
+                $rawSecret = $res['gdrive_client_secret'] ?? '';
+                if (!empty($rawSecret)) {
+                    $decryptedSecret = SecurityHelper::decrypt($rawSecret);
+                    if (!empty($decryptedSecret)) {
+                        $secret = $decryptedSecret;
+                    } else {
+                        // Pre-existing unencrypted plaintext migration fallback
+                        $secret = $rawSecret;
+                        $encryptedSecret = SecurityHelper::encrypt($rawSecret);
+                        if (!empty($encryptedSecret)) {
+                            $stmt = $conn->prepare("UPDATE backup_settings SET gdrive_client_secret = ? WHERE id = 1");
+                            $stmt->bind_param("s", $encryptedSecret);
+                            $stmt->execute();
+                            $stmt->close();
+                        }
+                    }
+                }
             }
         }
 

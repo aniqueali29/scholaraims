@@ -165,7 +165,7 @@ class BackupEngine {
                 return false;
             }
 
-            // Step 5: AES-256 Encrypt-then-MAC & SHA-256 Checksum Calculation
+            // Step 5: AES-256 Encrypt-then-MAC (SA_ENC_V1 Format) & SHA-256 Checksum Calculation
             self::updateJob($conn, $jobToken, ['current_stage' => 'encrypting_sha256', 'progress' => 75]);
 
             $checksum = hash_file('sha256', $archivePath);
@@ -176,13 +176,14 @@ class BackupEngine {
             $encKey = hash_hmac('sha256', 'enc_key_v1', $masterSecret, true);
             $macKey = hash_hmac('sha256', 'mac_key_v1', $masterSecret, true);
 
+            $magicHeader = 'SA_ENC_V1';
             $iv = openssl_random_pseudo_bytes(16);
             $rawContent = file_get_contents($archivePath);
             $ciphertext = openssl_encrypt($rawContent, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
 
-            // Encrypt-then-MAC: IV (16 bytes) | HMAC (32 bytes) | Ciphertext
-            $hmacTag = hash_hmac('sha256', $iv . $ciphertext, $macKey, true);
-            file_put_contents($finalFilePath, $iv . $hmacTag . $ciphertext);
+            // SA_ENC_V1 Format: Magic Header (8b) | IV (16b) | HMAC-SHA256 (32b) | Ciphertext
+            $hmacTag = hash_hmac('sha256', $magicHeader . $iv . $ciphertext, $macKey, true);
+            file_put_contents($finalFilePath, $magicHeader . $iv . $hmacTag . $ciphertext);
             @unlink($archivePath); // Remove unencrypted Zip
 
             $finalSize = filesize($finalFilePath);
@@ -452,31 +453,59 @@ class BackupEngine {
             // Step 1: Decrypt & Authenticate HMAC if .slbackup container
             if (substr($fileName, -9) === '.slbackup') {
                 $rawContent = file_get_contents($filePath);
-                if (strlen($rawContent) < 48) {
-                    throw new Exception("Corrupted backup archive container format.");
-                }
-
                 $masterSecret = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
-                $encKey = hash_hmac('sha256', 'enc_key_v1', $masterSecret, true);
-                $macKey = hash_hmac('sha256', 'mac_key_v1', $masterSecret, true);
 
-                $iv = substr($rawContent, 0, 16);
-                $hmacTag = substr($rawContent, 16, 32);
-                $ciphertext = substr($rawContent, 48);
+                // Check V1 Container Format Signature (SA_ENC_V1 = 9 bytes)
+                if (substr($rawContent, 0, 9) === 'SA_ENC_V1') {
+                    if (strlen($rawContent) < 57) {
+                        throw new Exception("Corrupted backup archive container format.");
+                    }
 
-                $expectedHmac = hash_hmac('sha256', $iv . $ciphertext, $macKey, true);
-                if (hash_equals($expectedHmac, $hmacTag)) {
-                    // Authenticated Encrypt-then-MAC container
+                    $encKey = hash_hmac('sha256', 'enc_key_v1', $masterSecret, true);
+                    $macKey = hash_hmac('sha256', 'mac_key_v1', $masterSecret, true);
+
+                    $magicHeader = substr($rawContent, 0, 9);
+                    $iv = substr($rawContent, 9, 16);
+                    $hmacTag = substr($rawContent, 25, 32);
+                    $ciphertext = substr($rawContent, 57);
+
+                    $expectedHmac = hash_hmac('sha256', $magicHeader . $iv . $ciphertext, $macKey, true);
+                    if (!hash_equals($expectedHmac, $hmacTag)) {
+                        throw new Exception("Security Alert: Backup archive HMAC integrity verification failed. The file has been tampered with or an incorrect encryption key was used.");
+                    }
+
                     $decryptedContent = openssl_decrypt($ciphertext, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
                 } else {
-                    // Legacy Fallback (IV 16 bytes + Ciphertext)
-                    $legacyKey = hash('sha256', 'scholaraims_backup_key_' . $masterSecret, true);
-                    $legacyCiphertext = substr($rawContent, 16);
-                    $decryptedContent = openssl_decrypt($legacyCiphertext, 'aes-256-cbc', $legacyKey, OPENSSL_RAW_DATA, $iv);
+                    // Legacy Fallback for pre-existing archives created before V1 header specification
+                    if (strlen($rawContent) < 16) {
+                        throw new Exception("Corrupted legacy backup archive format.");
+                    }
+
+                    $iv = substr($rawContent, 0, 16);
+                    $encKey = hash_hmac('sha256', 'enc_key_v1', $masterSecret, true);
+                    $macKey = hash_hmac('sha256', 'mac_key_v1', $masterSecret, true);
+
+                    if (strlen($rawContent) >= 48) {
+                        $hmacTag = substr($rawContent, 16, 32);
+                        $ciphertext = substr($rawContent, 48);
+                        $expectedHmac = hash_hmac('sha256', $iv . $ciphertext, $macKey, true);
+
+                        if (hash_equals($expectedHmac, $hmacTag)) {
+                            $decryptedContent = openssl_decrypt($ciphertext, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
+                        } else {
+                            $legacyKey = hash('sha256', 'scholaraims_backup_key_' . $masterSecret, true);
+                            $legacyCiphertext = substr($rawContent, 16);
+                            $decryptedContent = openssl_decrypt($legacyCiphertext, 'aes-256-cbc', $legacyKey, OPENSSL_RAW_DATA, $iv);
+                        }
+                    } else {
+                        $legacyKey = hash('sha256', 'scholaraims_backup_key_' . $masterSecret, true);
+                        $legacyCiphertext = substr($rawContent, 16);
+                        $decryptedContent = openssl_decrypt($legacyCiphertext, 'aes-256-cbc', $legacyKey, OPENSSL_RAW_DATA, $iv);
+                    }
                 }
 
                 if ($decryptedContent === false) {
-                    throw new Exception("Security Alert: Backup archive decryption or HMAC integrity verification failed.");
+                    throw new Exception("Security Alert: Backup archive decryption failed. Decryption key mismatch.");
                 }
                 file_put_contents($zipPath, $decryptedContent);
             } else {

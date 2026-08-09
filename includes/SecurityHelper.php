@@ -209,11 +209,9 @@ class SecurityHelper {
     }
 
     public static function getEncryptionKey() {
-        $salt = getenv('APP_KEY') ?: ($_ENV['APP_KEY'] ?? null);
-        if (empty($salt)) {
-             // Fallback to static key if .env fails (not recommended but avoids crash)
-             $salt = 'SA_FALLBACK_KEY_2025';
-        }
+        $salt = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) 
+            ? APP_ENCRYPTION_KEY 
+            : ($_ENV['APP_ENCRYPTION_KEY'] ?? getenv('APP_ENCRYPTION_KEY') ?: ($_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: 'SA_FALLBACK_KEY_2025'));
         $key_base = defined('DB_NAME') ? DB_NAME : 'SHARE';
         return hash('sha256', $salt . $key_base, true);
     }

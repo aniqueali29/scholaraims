@@ -38,7 +38,7 @@ if (isset($_GET['action'])) {
     // CSRF Protection for state-changing actions
     $stateChangingActions = ['save_gdrive_credentials', 'disconnect_gdrive', 'run_backup', 'delete_backup', 'restore_backup', 'save_settings'];
     if (in_array($action, $stateChangingActions)) {
-        $submittedCsrf = $_POST['csrf_token'] ?? $_GET['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        $submittedCsrf = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
         if (!hash_equals($csrfToken, $submittedCsrf)) {
             if ($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['ajax'])) {
                 header('Content-Type: application/json', true, 403);
@@ -459,13 +459,15 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                                     </td>
                                     <td class="py-3 text-muted small">
                                         <?= date('d M Y, h:i A', strtotime($j['created_at'])) ?>
-                                                                 <td class="text-end pe-4 py-3">
+                                    </td>
+                                    <td class="text-end pe-4 py-3">
                                         <?php if (!empty($j['file_path'])): ?>
+                                            <?php $downloadToken = hash('sha256', $j['file_path'] . (defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025')); ?>
                                             <button onclick="confirmRestoreBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')" 
                                                     class="btn btn-sm btn-outline-success rounded-pill px-3 me-1" title="Restore System Snapshot" style="border-color: #10b981; color: #10b981;">
                                                 <i class="ti ti-rotate-clockwise me-1"></i> Restore
                                             </button>
-                                            <a href="../student_management/system_backups.php?action=download&file=<?= urlencode($j['file_path']) ?>&token=<?= hash('sha256', $j['file_path'] . (defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025')) ?>" 
+                                            <a href="../student_management/system_backups.php?action=download&file=<?= urlencode($j['file_path']) ?>&token=<?= $downloadToken ?>" 
                                                class="btn btn-sm btn-outline-primary rounded-pill px-3 me-1" title="Download Archive" style="border-color: #4b49ac; color: #4b49ac;">
                                                 <i class="ti ti-download me-1"></i> Download
                                             </a>
