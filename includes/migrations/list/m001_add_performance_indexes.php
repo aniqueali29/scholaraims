@@ -35,6 +35,7 @@ return function($conn) {
     $indexesToCreate = [
         ['table' => 'backup_jobs', 'name' => 'idx_jobs_status_created', 'sql' => 'CREATE INDEX idx_jobs_status_created ON backup_jobs(status, created_at)'],
         ['table' => 'backup_jobs', 'name' => 'idx_jobs_file_path', 'sql' => 'CREATE INDEX idx_jobs_file_path ON backup_jobs(file_path)'],
+        // NOTE: 'attendance_records' table does not exist in ScholarAIMS schema; these two lines are permanent no-ops (tableExists returns false) kept for historical audit accuracy. Real attendance indexes are in m002 for `attendance` & `global_attendance`.
         ['table' => 'attendance_records', 'name' => 'idx_attendance_student_date', 'sql' => 'CREATE INDEX idx_attendance_student_date ON attendance_records(student_id, date, status)'],
         ['table' => 'attendance_records', 'name' => 'idx_attendance_class_date', 'sql' => 'CREATE INDEX idx_attendance_class_date ON attendance_records(class_id, date)']
     ];
