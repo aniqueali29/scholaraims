@@ -244,79 +244,20 @@ $isRecentSuccess = ($lastBackupTimestamp > 0 && (time() - $lastBackupTimestamp) 
 $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status'] === 'success') && $isRecentSuccess);
 ?>
 
-<style>
-    .backup-card-hover {
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-    }
-    .backup-card-hover:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08) !important;
-    }
-    .pulse-dot-green {
-        display: inline-block;
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background-color: #10b981;
-        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
-        animation: pulseGreen 2s infinite;
-    }
-    .pulse-dot-amber {
-        display: inline-block;
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background-color: #f59e0b;
-        box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7);
-        animation: pulseAmber 2s infinite;
-    }
-    @keyframes pulseGreen {
-        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-        70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-    }
-    @keyframes pulseAmber {
-        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
-        70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
-        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
-    }
-    .custom-backup-pills .nav-link {
-        color: #64748b;
-        transition: all 0.2s ease;
-    }
-    .custom-backup-pills .nav-link.active {
-        background-color: #4b49ac !important;
-        color: #ffffff !important;
-        box-shadow: 0 4px 12px rgba(75, 73, 172, 0.25);
-    }
-    .hero-banner-protected {
-        border-left: 4px solid #10b981 !important;
-        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
-    }
-    .hero-banner-alert {
-        border-left: 4px solid #f59e0b !important;
-        background: linear-gradient(135deg, #ffffff 0%, #fffbeb 100%);
-    }
-</style>
-
 <div class="container-fluid py-4">
-    <!-- Clean Executive Page Header -->
+    <!-- Page Header -->
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-        <div class="d-flex align-items-center gap-3">
-            <div class="p-2 px-3 rounded-4 shadow-sm" style="background: linear-gradient(135deg, rgba(75, 73, 172, 0.12) 0%, rgba(75, 73, 172, 0.05) 100%); border: 1px solid rgba(75, 73, 172, 0.15);">
-                <i class="ti ti-database-export text-primary fs-2" style="color: #4b49ac !important;"></i>
-            </div>
-            <div>
-                <h3 class="fw-bold text-dark mb-0 style-heading" style="letter-spacing: -0.3px;">System Backups & Recovery</h3>
-                <p class="text-muted small mb-0">Automated database snapshots, media archives, and cloud disaster recovery</p>
-            </div>
+        <div>
+            <h3 class="fw-bold text-dark mb-1">
+                <i class="ti ti-database-export me-2" style="color:#4b49ac;"></i>System Backups &amp; Recovery
+            </h3>
+            <p class="text-muted small mb-0">Automated database snapshots, media archives, and cloud disaster recovery</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            <button onclick="openCronModal()" class="btn btn-outline-secondary d-flex align-items-center gap-2 px-3 shadow-2xs" style="border-radius: 10px; font-weight: 600; height: 42px; border-color: #cbd5e1; color: #475569;">
-                <i class="ti ti-clock fs-5"></i>
-                <span>Smart Scheduler</span>
+            <button onclick="openCronModal()" class="btn btn-light border d-flex align-items-center gap-2 px-4" style="border-radius: 10px; font-weight: 600; height: 42px; font-size: 0.875rem;">
+                <i class="ti ti-clock"></i> Smart Scheduler
             </button>
-            <button onclick="triggerInstantBackup(this)" class="btn btn-primary d-flex align-items-center gap-2 px-4 shadow-sm" style="border-radius: 10px; font-weight: 600; height: 42px; background-color: #4b49ac; border-color: #4b49ac; min-width: 160px;">
+            <button onclick="triggerInstantBackup(this)" class="btn d-flex align-items-center gap-2 px-4 shadow-sm" style="border-radius: 10px; font-weight: 600; height: 42px; background-color: #4b49ac; border-color: #4b49ac; color:#fff; min-width: 150px; font-size: 0.875rem;">
                 <i class="ti ti-player-play" id="backup-icon"></i>
                 <span id="backup-btn-text">Backup Now</span>
             </button>
@@ -347,150 +288,150 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
 
     <div id="backup-alert-box"></div>
 
-    <!-- Health Protection Banner Card -->
-    <div class="card border-0 shadow-sm mb-4 overflow-hidden <?= $isProtected ? 'hero-banner-protected' : 'hero-banner-alert' ?>" style="border-radius: 16px;">
-        <div class="card-body p-4">
+    <!-- Health Protection Banner -->
+    <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px; background: #ffffff;">
+        <div class="card-body px-4 py-3">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                 <div class="d-flex align-items-center gap-3">
-                    <div class="p-3 rounded-circle <?= $isProtected ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' ?> flex-shrink-0" style="width: 52px; height: 52px; display: flex; align-items: center; justify-content: center;">
-                        <i class="ti <?= $isProtected ? 'ti-shield-check' : 'ti-alert-triangle' ?> fs-2"></i>
+                    <div class="rounded-3 flex-shrink-0 d-flex align-items-center justify-content-center <?= $isProtected ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' ?>" style="width:48px;height:48px;">
+                        <i class="ti <?= $isProtected ? 'ti-shield-check' : 'ti-alert-triangle' ?> fs-3"></i>
                     </div>
                     <div>
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <h5 class="fw-bold mb-0 text-dark"><?= $isProtected ? 'System Protection Active' : 'System Protection Alert' ?></h5>
-                            <span class="badge <?= $isProtected ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning border border-warning-subtle' ?> px-3 py-1.5 rounded-pill d-inline-flex align-items-center" style="font-size: 11px;">
-                                <span class="<?= $isProtected ? 'pulse-dot-green' : 'pulse-dot-amber' ?> me-2"></span>
-                                <?= $isProtected ? 'All Systems & Media Protected' : 'Action Required' ?>
+                        <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                            <span class="fw-bold text-dark" style="font-size:0.95rem;"><?= $isProtected ? 'System Protection Active' : 'System Protection Alert' ?></span>
+                            <span class="badge rounded-pill px-3 py-1 <?= $isProtected ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' ?>" style="font-size:0.7rem;">
+                                <?= $isProtected ? '● All Systems &amp; Media Protected' : '● Action Required' ?>
                             </span>
                         </div>
-                        <p class="text-muted small mb-0 mt-1">Smart Backup Engine • AES-256 Encryption • SHA-256 Verification • Google Drive Sync</p>
+                        <p class="text-muted mb-0" style="font-size:0.78rem;">Smart Backup Engine &nbsp;·&nbsp; AES-256 Encryption &nbsp;·&nbsp; SHA-256 Verification &nbsp;·&nbsp; Google Drive Sync</p>
                     </div>
                 </div>
-
-                <div class="text-md-end pt-2 pt-md-0 border-top border-md-0">
-                    <small class="text-muted text-uppercase fw-bold" style="font-size: 10px; letter-spacing: 0.5px;">Last Successful Run</small>
-                    <div class="fw-bold text-dark fs-6 font-monospace mt-0.5"><?= $lastBackupTime ?></div>
+                <div class="text-md-end">
+                    <div class="text-muted text-uppercase fw-semibold mb-1" style="font-size:0.68rem;letter-spacing:0.6px;">Last Successful Run</div>
+                    <div class="fw-bold text-dark" style="font-size:1rem;"><?= $lastBackupTime ?></div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Main Grid Cards -->
+    <!-- Main Grid: Google Drive + Auto Scheduler Cards -->
     <div class="row g-4 mb-4">
-        <!-- 1. Google Drive Cloud Storage Card -->
+
+        <!-- Google Drive Backup Card -->
         <div class="col-12 col-lg-6">
-            <div class="card border-0 shadow-sm h-100 backup-card-hover" style="border-radius: 16px; background: #ffffff;">
-                <div class="card-body p-4 d-flex flex-column justify-content-between">
-                    <div>
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <div class="d-flex align-items-center gap-2">
-                                <i class="fab fa-google-drive text-success fs-3"></i>
-                                <h5 class="fw-bold mb-0 text-dark">Google Drive Backup</h5>
+            <div class="card border-0 shadow-sm h-100" style="border-radius:16px;">
+                <div class="card-body p-4 d-flex flex-column">
+                    <!-- Header -->
+                    <div class="d-flex justify-content-between align-items-center mb-4">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="rounded-3 d-flex align-items-center justify-content-center" style="width:38px;height:38px;background:#e8f5e9;">
+                                <i class="fab fa-google-drive" style="color:#34a853;font-size:1.1rem;"></i>
                             </div>
-                            <?php if (!empty($settings['gdrive_connected'])): ?>
-                                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1.5 rounded-pill d-inline-flex align-items-center" style="font-size: 11px;">
-                                    <span class="pulse-dot-green me-2"></span> Connected
-                                </span>
-                            <?php else: ?>
-                                <span class="badge bg-light text-muted border px-3 py-1.5 rounded-pill" style="font-size: 11px;">
-                                    Disconnected
-                                </span>
-                            <?php endif; ?>
+                            <span class="fw-bold text-dark" style="font-size:0.95rem;">Google Drive Backup</span>
                         </div>
-
                         <?php if (!empty($settings['gdrive_connected'])): ?>
-                            <div class="p-3 border rounded-3 bg-light-subtle mb-3">
-                                <div class="fw-bold text-dark mb-1 font-monospace" style="font-size: 0.9rem;"><?= htmlspecialchars($settings['gdrive_email']) ?></div>
-                                <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
+                            <span class="badge rounded-pill px-3 py-1" style="background:#e8f5e9;color:#1e7e34;font-size:0.7rem;">● Connected</span>
+                        <?php else: ?>
+                            <span class="badge rounded-pill px-3 py-1" style="background:#f1f5f9;color:#64748b;font-size:0.7rem;">Not Connected</span>
+                        <?php endif; ?>
+                    </div>
+
+                    <!-- Body -->
+                    <div class="flex-grow-1">
+                        <?php if (!empty($settings['gdrive_connected'])): ?>
+                            <div class="p-3 rounded-3 mb-3" style="background:#f8fafc;border:1px solid #e2e8f0;">
+                                <div class="fw-semibold text-dark mb-2" style="font-size:0.875rem;"><?= htmlspecialchars($settings['gdrive_email']) ?></div>
+                                <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:0.78rem;color:#64748b;">
                                     <span><?= $availableFormatted ?> available of <?= $totalFormatted ?></span>
-                                    <span class="fw-bold text-dark"><?= $quotaPercent ?>% used</span>
+                                    <span><?= $quotaPercent ?>% used</span>
                                 </div>
-                                <div class="progress" style="height: 7px; border-radius: 10px; background-color: #e2e8f0;">
-                                    <div class="progress-bar" style="width: <?= $quotaPercent ?>%; background: linear-gradient(90deg, #10b981 0%, #059669 100%); border-radius: 10px;"></div>
+                                <div class="rounded-pill overflow-hidden" style="height:5px;background:#e2e8f0;">
+                                    <div class="rounded-pill" style="height:5px;width:<?= $quotaPercent ?>%;background:<?= $quotaPercent > 90 ? '#dc3545' : '#22c55e' ?>;"></div>
                                 </div>
                             </div>
                         <?php else: ?>
-                            <p class="text-muted small mb-3">Connect your Google Drive account to automatically mirror encrypted backup archives (`.slbackup`) with 15 GB Free Storage.</p>
+                            <p class="text-muted mb-3" style="font-size:0.82rem;line-height:1.6;">Connect your Google Drive account to automatically mirror encrypted backup archives to the cloud with 15 GB free storage.</p>
                         <?php endif; ?>
                     </div>
 
-                    <div>
-                        <?php if (!empty($settings['gdrive_connected'])): ?>
-                            <div class="d-flex justify-content-between align-items-center pt-2">
-                                <small class="text-muted"><i class="ti ti-lock me-1 text-primary"></i>Encrypted via <code>drive.file</code> scope</small>
-                                <div>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 me-1" onclick="openApiConfigModal()" style="font-size: 0.78rem;">
-                                        <i class="ti ti-key me-1"></i> API Keys
-                                    </button>
-                                    <form action="../student_management/system_backups.php?action=disconnect_gdrive" method="POST" class="d-inline" onsubmit="return confirm('Disconnect Google Drive?')">
-                                        <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
-                                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3" style="font-size: 0.78rem;">Disconnect</button>
-                                    </form>
-                                </div>
-                            </div>
-                        <?php else: ?>
+                    <!-- Footer -->
+                    <?php if (!empty($settings['gdrive_connected'])): ?>
+                        <div class="d-flex justify-content-between align-items-center pt-3" style="border-top:1px solid #f1f5f9;">
+                            <span class="text-muted" style="font-size:0.75rem;"><i class="ti ti-lock me-1" style="color:#4b49ac;"></i>Encrypted via <code>drive.file</code> scope</span>
                             <div class="d-flex gap-2">
-                                <a href="../student_management/system_backups.php?action=connect_gdrive" class="btn btn-outline-primary d-flex align-items-center justify-content-center gap-2 flex-grow-1 py-2" style="border-radius: 10px; font-weight: 600; border-color: #4b49ac; color: #4b49ac;">
-                                    <i class="fab fa-google me-1"></i> Connect Google Drive Account
-                                </a>
-                                <button type="button" class="btn btn-light border px-3" style="border-radius: 10px;" onclick="openApiConfigModal()" title="Configure Custom Google API Credentials">
-                                    <i class="ti ti-key"></i>
+                                <button type="button" class="btn btn-sm btn-light border px-3" style="border-radius:8px;font-size:0.78rem;" onclick="openApiConfigModal()">
+                                    <i class="ti ti-key me-1"></i>API Keys
                                 </button>
+                                <form action="../student_management/system_backups.php?action=disconnect_gdrive" method="POST" class="d-inline" onsubmit="return confirm('Disconnect Google Drive?')">
+                                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                                    <button type="submit" class="btn btn-sm btn-light border px-3" style="border-radius:8px;font-size:0.78rem;color:#dc3545;">Disconnect</button>
+                                </form>
                             </div>
-                        <?php endif; ?>
-                    </div>
+                        </div>
+                    <?php else: ?>
+                        <div class="d-flex gap-2 mt-auto pt-3" style="border-top:1px solid #f1f5f9;">
+                            <a href="../student_management/system_backups.php?action=connect_gdrive" class="btn flex-grow-1 d-flex align-items-center justify-content-center gap-2" style="border-radius:10px;font-weight:600;font-size:0.85rem;background:#4b49ac;color:#fff;border:none;height:40px;">
+                                <i class="fab fa-google"></i> Connect Google Drive
+                            </a>
+                            <button type="button" class="btn btn-light border" style="border-radius:10px;" onclick="openApiConfigModal()" title="Configure API Credentials">
+                                <i class="ti ti-key"></i>
+                            </button>
+                        </div>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
 
-        <!-- 2. Auto Backup Settings Card -->
+        <!-- Auto Backup Scheduler Card -->
         <div class="col-12 col-lg-6">
-            <div class="card border-0 shadow-sm h-100 backup-card-hover" style="border-radius: 16px; background: #ffffff;">
-                <div class="card-body p-4 d-flex flex-column justify-content-between">
-                    <form action="../student_management/system_backups.php?action=save_settings" method="POST">
+            <div class="card border-0 shadow-sm h-100" style="border-radius:16px;">
+                <div class="card-body p-4 d-flex flex-column">
+                    <form action="../student_management/system_backups.php?action=save_settings" method="POST" class="d-flex flex-column h-100">
                         <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
-                        <div>
-                            <div class="d-flex justify-content-between align-items-center mb-3">
-                                <div class="d-flex align-items-center gap-2">
-                                    <i class="ti ti-settings text-primary fs-3" style="color: #4b49ac !important;"></i>
-                                    <h5 class="fw-bold mb-0 text-dark">Automatic Configuration</h5>
-                                </div>
-                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 rounded-pill">
-                                    Smart Trigger Active
-                                </span>
-                            </div>
 
-                            <div class="row g-3 mb-3">
-                                <div class="col-12 col-sm-6">
-                                    <label for="preferredTimeSelect" class="form-label small text-muted">Preferred Run Time</label>
-                                    <select id="preferredTimeSelect" name="preferred_time" class="form-select rounded-3 border-light-subtle shadow-none">
-                                        <option value="00:00" <?= ($settings['preferred_time'] ?? '') === '00:00' ? 'selected' : '' ?>>12:00 AM (Midnight)</option>
-                                        <option value="02:00" <?= ($settings['preferred_time'] ?? '') === '02:00' ? 'selected' : '' ?>>02:00 AM</option>
-                                        <option value="04:00" <?= ($settings['preferred_time'] ?? '') === '04:00' ? 'selected' : '' ?>>04:00 AM</option>
-                                        <option value="06:00" <?= ($settings['preferred_time'] ?? '') === '06:00' ? 'selected' : '' ?>>06:00 AM</option>
-                                        <option value="12:00" <?= ($settings['preferred_time'] ?? '') === '12:00' ? 'selected' : '' ?>>12:00 PM (Noon)</option>
-                                        <option value="18:00" <?= ($settings['preferred_time'] ?? '') === '18:00' ? 'selected' : '' ?>>06:00 PM (Evening)</option>
-                                    </select>
+                        <!-- Header -->
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="rounded-3 d-flex align-items-center justify-content-center" style="width:38px;height:38px;background:#ede7f6;">
+                                    <i class="ti ti-settings" style="color:#4b49ac;font-size:1.1rem;"></i>
                                 </div>
-                                <div class="col-12 col-sm-6">
-                                    <label for="retentionSelect" class="form-label small text-muted">Retention Policy</label>
-                                    <select id="retentionSelect" name="retention_daily" class="form-select rounded-3 border-light-subtle shadow-none">
-                                        <option value="7" <?= ($settings['retention_daily'] ?? 7) == 7 ? 'selected' : '' ?>>Keep Last 7 Days</option>
-                                        <option value="14" <?= ($settings['retention_daily'] ?? 7) == 14 ? 'selected' : '' ?>>Keep Last 14 Days</option>
-                                        <option value="30" <?= ($settings['retention_daily'] ?? 7) == 30 ? 'selected' : '' ?>>Keep Last 30 Days</option>
-                                        <option value="60" <?= ($settings['retention_daily'] ?? 7) == 60 ? 'selected' : '' ?>>Keep Last 60 Days</option>
-                                        <option value="90" <?= ($settings['retention_daily'] ?? 7) == 90 ? 'selected' : '' ?>>Keep Last 90 Days</option>
-                                    </select>
-                                </div>
+                                <span class="fw-bold text-dark" style="font-size:0.95rem;">Automatic Configuration</span>
+                            </div>
+                            <span class="badge rounded-pill px-3 py-1" style="background:#ede7f6;color:#4b49ac;font-size:0.7rem;">Smart Trigger Active</span>
+                        </div>
+
+                        <!-- Fields -->
+                        <div class="row g-3 mb-3 flex-grow-1">
+                            <div class="col-12 col-sm-6">
+                                <label for="preferredTimeSelect" class="form-label fw-medium" style="font-size:0.78rem;color:#64748b;">Preferred Run Time</label>
+                                <select id="preferredTimeSelect" name="preferred_time" class="form-select shadow-none" style="border-radius:10px;font-size:0.85rem;border-color:#e2e8f0;">
+                                    <option value="00:00" <?= ($settings['preferred_time'] ?? '') === '00:00' ? 'selected' : '' ?>>12:00 AM (Midnight)</option>
+                                    <option value="02:00" <?= ($settings['preferred_time'] ?? '') === '02:00' ? 'selected' : '' ?>>02:00 AM</option>
+                                    <option value="04:00" <?= ($settings['preferred_time'] ?? '') === '04:00' ? 'selected' : '' ?>>04:00 AM</option>
+                                    <option value="06:00" <?= ($settings['preferred_time'] ?? '') === '06:00' ? 'selected' : '' ?>>06:00 AM</option>
+                                    <option value="12:00" <?= ($settings['preferred_time'] ?? '') === '12:00' ? 'selected' : '' ?>>12:00 PM (Noon)</option>
+                                    <option value="18:00" <?= ($settings['preferred_time'] ?? '') === '18:00' ? 'selected' : '' ?>>06:00 PM (Evening)</option>
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label for="retentionSelect" class="form-label fw-medium" style="font-size:0.78rem;color:#64748b;">Retention Policy</label>
+                                <select id="retentionSelect" name="retention_daily" class="form-select shadow-none" style="border-radius:10px;font-size:0.85rem;border-color:#e2e8f0;">
+                                    <option value="7" <?= ($settings['retention_daily'] ?? 7) == 7 ? 'selected' : '' ?>>Keep Last 7 Days</option>
+                                    <option value="14" <?= ($settings['retention_daily'] ?? 7) == 14 ? 'selected' : '' ?>>Keep Last 14 Days</option>
+                                    <option value="30" <?= ($settings['retention_daily'] ?? 7) == 30 ? 'selected' : '' ?>>Keep Last 30 Days</option>
+                                    <option value="60" <?= ($settings['retention_daily'] ?? 7) == 60 ? 'selected' : '' ?>>Keep Last 60 Days</option>
+                                    <option value="90" <?= ($settings['retention_daily'] ?? 7) == 90 ? 'selected' : '' ?>>Keep Last 90 Days</option>
+                                </select>
                             </div>
                         </div>
 
-                        <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+                        <!-- Footer -->
+                        <div class="d-flex justify-content-between align-items-center pt-3" style="border-top:1px solid #f1f5f9;">
                             <div class="form-check form-switch mb-0">
                                 <input class="form-check-input" type="checkbox" name="enabled" value="1" id="autoBackupSwitch" <?= !empty($settings['enabled']) ? 'checked' : '' ?>>
-                                <label class="form-check-label fw-semibold text-dark small" for="autoBackupSwitch">Enable Auto Scheduler</label>
+                                <label class="form-check-label fw-semibold text-dark" style="font-size:0.85rem;" for="autoBackupSwitch">Enable Auto Scheduler</label>
                             </div>
-                            <button type="submit" class="btn btn-primary px-4 rounded-pill shadow-sm" style="background-color: #4b49ac; border-color: #4b49ac;">
+                            <button type="submit" class="btn px-4" style="border-radius:10px;background:#4b49ac;color:#fff;border:none;font-size:0.85rem;font-weight:600;height:38px;">
                                 Save Settings
                             </button>
                         </div>
@@ -500,34 +441,36 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
         </div>
     </div>
 
-    <!-- History & Job Audit Logs Console with Tabbed Navigation -->
-    <div class="card border-0 shadow-sm" style="border-radius: 16px; background: #ffffff;">
-        <div class="card-header bg-white py-3 border-0 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-            <div class="d-flex align-items-center gap-3 flex-wrap">
-                <h5 class="fw-bold mb-0 text-dark">Backup Console</h5>
-                <ul class="nav nav-pills custom-backup-pills gap-1 bg-light p-1 rounded-pill border" id="backupConsoleTabs" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link active rounded-pill px-3 fw-bold small text-nowrap" id="tab-archives" data-bs-toggle="pill" data-bs-target="#pane-archives" type="button" role="tab" style="padding: 0.35rem 0.85rem;">
-                            <i class="ti ti-archive me-1"></i>Backup Archives
-                            <span class="badge bg-primary text-white rounded-pill ms-1" style="font-size: 0.7rem;"><?= count($archiveJobs) ?></span>
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link rounded-pill px-3 fw-bold small text-nowrap" id="tab-audit" data-bs-toggle="pill" data-bs-target="#pane-audit" type="button" role="tab" style="padding: 0.35rem 0.85rem;">
-                            <i class="ti ti-history me-1"></i>Execution Audit Logs
-                            <span class="badge bg-secondary-subtle text-secondary rounded-pill ms-1" style="font-size: 0.7rem;"><?= count($auditJobs) ?></span>
-                        </button>
-                    </li>
-                </ul>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <div class="input-group input-group-sm" style="max-width: 240px;">
-                    <span class="input-group-text bg-light border-end-0 rounded-start-pill text-muted"><i class="ti ti-search"></i></span>
-                    <input type="text" id="logSearchInput" onkeyup="filterBackupLogs()" class="form-control bg-light border-start-0 rounded-end-pill px-2 shadow-none" placeholder="Search archives & logs..." aria-label="Search archives and logs" style="font-size: 0.78rem;">
+    <!-- Backup Console -->
+    <div class="card border-0 shadow-sm" style="border-radius:16px;">
+        <div class="card-header bg-white py-3 px-4" style="border-radius:16px 16px 0 0;border-bottom:1px solid #f1f5f9;">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    <span class="fw-bold text-dark" style="font-size:0.95rem;">Backup Console</span>
+                    <ul class="nav p-1 rounded-pill gap-1" id="backupConsoleTabs" role="tablist" style="background:#f1f5f9;">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active rounded-pill fw-semibold text-nowrap" id="tab-archives" data-bs-toggle="pill" data-bs-target="#pane-archives" type="button" role="tab" style="padding:0.3rem 0.9rem;font-size:0.8rem;">
+                                <i class="ti ti-archive me-1"></i>Backup Archives
+                                <span class="badge rounded-pill ms-1" style="font-size:0.68rem;background:#4b49ac;color:#fff;"><?= count($archiveJobs) ?></span>
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link rounded-pill fw-semibold text-nowrap" id="tab-audit" data-bs-toggle="pill" data-bs-target="#pane-audit" type="button" role="tab" style="padding:0.3rem 0.9rem;font-size:0.8rem;">
+                                <i class="ti ti-history me-1"></i>Execution Audit Logs
+                                <span class="badge rounded-pill ms-1" style="font-size:0.68rem;background:#e2e8f0;color:#64748b;"><?= count($auditJobs) ?></span>
+                            </button>
+                        </li>
+                    </ul>
                 </div>
-                <button onclick="loadModule('system-backups', this)" class="btn btn-light btn-sm rounded-pill px-3 border text-nowrap">
-                    <i class="ti ti-refresh me-1"></i> Refresh
-                </button>
+                <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex align-items-center rounded-pill px-3" style="background:#f1f5f9;height:36px;min-width:200px;">
+                        <i class="ti ti-search text-muted me-2" style="font-size:0.85rem;"></i>
+                        <input type="text" id="logSearchInput" onkeyup="filterBackupLogs()" class="border-0 bg-transparent shadow-none w-100" placeholder="Search archives &amp; logs..." aria-label="Search archives and logs" style="font-size:0.8rem;outline:none;">
+                    </div>
+                    <button onclick="loadModule('system-backups', this)" class="btn btn-light border" style="border-radius:10px;font-size:0.8rem;height:36px;padding:0 0.9rem;">
+                        <i class="ti ti-refresh me-1"></i>Refresh
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -653,18 +596,18 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                         </table>
                     </div>
                     <!-- Archives Pagination Footer -->
-                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center p-3 border-top bg-light-subtle gap-2">
-                        <div class="small text-muted" id="archives-pagination-info">
-                            Showing <strong><?= count($archiveJobs) ?></strong> archive entries <?= $archiveLastId > 0 ? "(after ID #{$archiveLastId})" : "" ?>
-                        </div>
+                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center px-4 py-3 gap-2" style="border-top:1px solid #f1f5f9;">
+                        <span class="text-muted" style="font-size:0.78rem;" id="archives-pagination-info">
+                            Showing <strong><?= count($archiveJobs) ?></strong> archive entries<?= $archiveLastId > 0 ? " <span style='color:#94a3b8;'>(after ID #{$archiveLastId})</span>" : '' ?>
+                        </span>
                         <div class="d-flex align-items-center gap-2">
                             <?php if ($archiveLastId > 0): ?>
-                                <a href="../student_management/system_backups.php?tab=archives&per_page=<?= $perPage ?>" class="btn btn-sm btn-outline-secondary rounded-pill px-3" style="font-size: 0.78rem;">
-                                    <i class="ti ti-arrow-left me-1"></i> First Page
+                                <a href="../student_management/system_backups.php?tab=archives&per_page=<?= $perPage ?>" class="btn btn-sm btn-light border" style="border-radius:8px;font-size:0.78rem;">
+                                    <i class="ti ti-arrow-left me-1"></i>First Page
                                 </a>
                             <?php endif; ?>
                             <?php if ($archiveHasNext && $archiveLastJobId > 0): ?>
-                                <a href="../student_management/system_backups.php?tab=archives&archive_last_id=<?= $archiveLastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm btn-primary rounded-pill px-3" style="font-size: 0.78rem; background-color: #4b49ac; border-color: #4b49ac;">
+                                <a href="../student_management/system_backups.php?tab=archives&archive_last_id=<?= $archiveLastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm" style="border-radius:8px;font-size:0.78rem;background:#4b49ac;color:#fff;border:none;">
                                     Next Page <i class="ti ti-arrow-right ms-1"></i>
                                 </a>
                             <?php endif; ?>
