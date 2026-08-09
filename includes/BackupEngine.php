@@ -441,8 +441,10 @@ class BackupEngine {
         $filePath = $dir . '/' . basename($fileName);
         if (!file_exists($filePath)) {
             // Check if backup is mirrored on Google Drive for disaster recovery
-            $stmt = $conn->prepare("SELECT drive_file_id FROM backup_jobs WHERE file_path = ? ORDER BY id DESC LIMIT 1");
-            $stmt->bind_param("s", $fileName);
+            $baseNameOnly = basename($fileName);
+            $likePattern = "%" . $baseNameOnly;
+            $stmt = $conn->prepare("SELECT drive_file_id FROM backup_jobs WHERE file_path = ? OR file_path LIKE ? ORDER BY id DESC LIMIT 1");
+            $stmt->bind_param("ss", $baseNameOnly, $likePattern);
             $stmt->execute();
             $row = $stmt->get_result()->fetch_assoc();
             $stmt->close();
@@ -453,10 +455,10 @@ class BackupEngine {
                 try {
                     GoogleDriveAdapter::downloadFile($driveFileId, $filePath, $conn);
                 } catch (Exception $e) {
-                    throw new Exception("Local backup file is missing. This archive is stored on Google Drive, but cloud retrieval failed (" . $e->getMessage() . "). Please reconnect your Google Drive account to download and restore this cloud snapshot.");
+                    throw new Exception("Local backup file is missing. This archive is stored on Google Drive (ID: {$driveFileId}), but cloud retrieval failed (" . $e->getMessage() . "). Please verify your Google Drive connection to pull this cloud snapshot.");
                 }
             } else {
-                throw new Exception("Backup archive file not found locally or in cloud storage.");
+                throw new Exception("Local backup file is missing. This backup was created as 'Local Only' (not mirrored on Google Drive when created), so no cloud copy exists to restore.");
             }
         }
 
