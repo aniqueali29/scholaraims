@@ -394,6 +394,43 @@ class GoogleDriveAdapter {
     }
 
     /**
+     * Auto-sync and re-link Google Drive File IDs for backup files mirrored in cloud
+     */
+    public static function syncCloudFileIds($conn) {
+        $accessToken = self::getAccessToken($conn);
+        if (!$accessToken) return false;
+
+        $url = "https://www.googleapis.com/drive/v3/files?q=name+contains+'.slbackup'+and+trashed=false&fields=files(id,name)&pageSize=100";
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ["Authorization: Bearer {$accessToken}"]);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+        $res = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($httpCode === 200 && $res) {
+            $data = json_decode($res, true);
+            $files = $data['files'] ?? [];
+            foreach ($files as $file) {
+                $name = basename($file['name']);
+                $id = $file['id'];
+                if (!empty($name) && !empty($id)) {
+                    $likePattern = "%" . $name;
+                    $stmt = $conn->prepare("UPDATE backup_jobs SET drive_file_id = ? WHERE (file_path = ? OR file_path LIKE ?) AND (drive_file_id IS NULL OR drive_file_id = '')");
+                    $stmt->bind_param("sss", $id, $name, $likePattern);
+                    $stmt->execute();
+                    $stmt->close();
+                }
+            }
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * Disconnect Google Drive
      */
     public static function disconnect($conn) {

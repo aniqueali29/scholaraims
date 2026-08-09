@@ -382,6 +382,10 @@ class BackupEngine {
         $conn->query("UPDATE backup_jobs SET status = 'completed', current_stage = 'completed', progress = 100 WHERE status = 'running' AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)");
         $conn->query("DELETE FROM backup_jobs WHERE status = 'running' AND (file_path IS NULL OR file_path = '') AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)");
 
+        // Auto-discover and re-link Google Drive File IDs if connected
+        require_once(__DIR__ . '/GoogleDriveAdapter.php');
+        GoogleDriveAdapter::syncCloudFileIds($conn);
+
         // Remove intermediate .zip files if an encrypted .slbackup exists with the same base name
         $files = scandir($dir);
         foreach ($files as $f) {
@@ -550,11 +554,19 @@ class BackupEngine {
                 }
             }
 
-            // Step 4: Restore Database SQL Dump (Preserve active system settings)
+            // Step 4: Restore Database SQL Dump (Preserve active system settings and cloud drive file mappings)
             $currentSettings = null;
             $resSettings = $conn->query("SELECT * FROM backup_settings WHERE id = 1");
             if ($resSettings && $resSettings->num_rows > 0) {
                 $currentSettings = $resSettings->fetch_assoc();
+            }
+
+            $driveFileMappings = [];
+            $resJobs = $conn->query("SELECT file_path, drive_file_id FROM backup_jobs WHERE drive_file_id IS NOT NULL AND drive_file_id != ''");
+            if ($resJobs) {
+                while ($row = $resJobs->fetch_assoc()) {
+                    $driveFileMappings[basename($row['file_path'])] = $row['drive_file_id'];
+                }
             }
 
             $sqlGzFiles = glob("{$tempFolder}/*.sql.gz");
@@ -584,6 +596,17 @@ class BackupEngine {
                 // Mark any ghost running jobs imported from the SQL dump as completed so they don't spin forever
                 $conn->query("UPDATE backup_jobs SET status = 'completed', current_stage = 'completed', progress = 100 WHERE status = 'running'");
 
+                // Re-apply preserved drive_file_id mappings so SQL dump restore never wipes cloud file links
+                foreach ($driveFileMappings as $fileNameKey => $dId) {
+                    $likePattern = "%" . $fileNameKey;
+                    $stmt = $conn->prepare("UPDATE backup_jobs SET drive_file_id = ? WHERE file_path = ? OR file_path LIKE ?");
+                    if ($stmt) {
+                        $stmt->bind_param("sss", $dId, $fileNameKey, $likePattern);
+                        $stmt->execute();
+                        $stmt->close();
+                    }
+                }
+
                 // Re-apply active backup_settings so old SQL dump doesn't resurrect stale OAuth tokens/connection state
                 if ($currentSettings) {
                     $stmt = $conn->prepare("UPDATE backup_settings SET 
@@ -609,6 +632,10 @@ class BackupEngine {
                         $stmt->close();
                     }
                 }
+
+                // Auto-sync Google Drive cloud file IDs for any missing records
+                require_once(__DIR__ . '/GoogleDriveAdapter.php');
+                GoogleDriveAdapter::syncCloudFileIds($conn);
             }
 
             // Step 5: Restore Uploads Directory
