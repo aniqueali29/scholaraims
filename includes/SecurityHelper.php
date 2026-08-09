@@ -52,19 +52,20 @@ class SecurityHelper {
     }
 
     private function getGeoLocation($ip) {
-        if ($ip == '::1' || $ip == '127.0.0.1') return 'Localhost';
+        if (empty($ip) || $ip === '::1' || $ip === '127.0.0.1' || $ip === '0.0.0.0' || str_starts_with($ip, '192.168.') || str_starts_with($ip, '10.')) {
+            return 'Localhost';
+        }
         
-        // Use a fast, free public API (ip-api.com) with timeout
-        // Note: Production systems should use a local DB (MaxMind) to avoid latency/rate limits
+        // Fast GeoIP API call with 400ms micro-timeout to prevent blocking worker threads
         $url = "http://ip-api.com/json/{$ip}?fields=status,country,city";
-        $ctx = stream_context_create(['http'=> ['timeout' => 2]]); // 2s timeout
+        $ctx = stream_context_create(['http'=> ['timeout' => 0.4]]);
         
         try {
             $json = @file_get_contents($url, false, $ctx);
             if ($json) {
                 $data = json_decode($json, true);
-                if ($data && $data['status'] == 'success') {
-                    return $data['city'] . ', ' . $data['country'];
+                if ($data && ($data['status'] ?? '') === 'success') {
+                    return ($data['city'] ?? 'Unknown') . ', ' . ($data['country'] ?? 'Country');
                 }
             }
         } catch (Exception $e) {}
@@ -86,6 +87,7 @@ class SecurityHelper {
     public function logFailedLogin($ip, $email) {
         $this->logLogin($ip, $email, 'failure');
     }
+
     /**
      * Generic Rate Limiter
      * Usage: checkRateLimit('email_change', $ip, 5, 3600) -> Max 5 in 1 hr
@@ -97,9 +99,15 @@ class SecurityHelper {
             action_type VARCHAR(50) NOT NULL,
             identifier VARCHAR(255) NOT NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            INDEX (action_type, identifier)
+            INDEX (action_type, identifier),
+            INDEX (created_at)
         )");
         
+        // Global opportunistic cleanup sweep (1% chance per call to clean stale identifiers)
+        if (rand(1, 100) === 1) {
+            $this->conn->query("DELETE FROM rate_limits WHERE created_at < (NOW() - INTERVAL 86400 SECOND)");
+        }
+
         // Clean old records for this action/identifier
         $stmt = $this->conn->prepare("DELETE FROM rate_limits WHERE action_type = ? AND identifier = ? AND created_at < (NOW() - INTERVAL ? SECOND)");
         $stmt->bind_param("ssi", $action_type, $identifier, $window_seconds);
@@ -128,8 +136,8 @@ class SecurityHelper {
     // -------------------------------------------------------------
 
     public function logActivity($user_id, $email, $action, $description) {
-        $ip = $_SERVER['REMOTE_ADDR'];
-        $ua = $_SERVER['HTTP_USER_AGENT'];
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
         
         $stmt = $this->conn->prepare("INSERT INTO activity_logs (user_id, user_email, action, description, ip_address, user_agent) VALUES (?, ?, ?, ?, ?, ?)");
         $stmt->bind_param("isssss", $user_id, $email, $action, $description, $ip, $ua);
@@ -142,11 +150,11 @@ class SecurityHelper {
     // -------------------------------------------------------------
 
     public function generate2FASecret() {
-        // Generate 16 chars base32 secret
+        // Generate 16 chars base32 secret using CSPRNG
         $chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
         $secret = '';
         for ($i = 0; $i < 16; $i++) {
-            $secret .= $chars[rand(0, 31)];
+            $secret .= $chars[random_int(0, 31)];
         }
         return $secret;
     }
@@ -157,7 +165,7 @@ class SecurityHelper {
         // Check current slice and adjacent previous/next for generic drift allowance
         $ts = floor(time() / 30);
         for ($i = -1; $i <= 1; $i++) {
-            if ($this->getCode($secret, $ts + $i) == $code) {
+            if (hash_equals($this->getCode($secret, $ts + $i), (string)$code)) {
                 return true;
             }
         }
@@ -209,33 +217,69 @@ class SecurityHelper {
     }
 
     public static function getEncryptionKey() {
-        $salt = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) 
-            ? APP_ENCRYPTION_KEY 
+        $masterSecret = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY)
+            ? APP_ENCRYPTION_KEY
             : ($_ENV['APP_ENCRYPTION_KEY'] ?? getenv('APP_ENCRYPTION_KEY') ?: ($_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: 'SA_FALLBACK_KEY_2025'));
-        $key_base = defined('DB_NAME') ? DB_NAME : 'SHARE';
-        return hash('sha256', $salt . $key_base, true);
+        return hash_hmac('sha256', 'scholaraims_sec_key_v1', $masterSecret, true);
     }
 
     public static function encrypt($data) {
         if (empty($data)) return '';
-        $iv = openssl_random_pseudo_bytes(openssl_cipher_iv_length('aes-256-cbc'));
-        $encrypted = openssl_encrypt($data, 'aes-256-cbc', self::getEncryptionKey(), 0, $iv);
-        return base64_encode($iv . $encrypted);
+        $key = self::getEncryptionKey();
+        $macKey = hash_hmac('sha256', 'mac_key_v1', $key, true);
+        $encKey = hash_hmac('sha256', 'enc_key_v1', $key, true);
+
+        $iv = openssl_random_pseudo_bytes(16);
+        $ciphertext = openssl_encrypt($data, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
+        $magic = 'SEC_V1'; // 6 bytes
+        
+        // Payload: Magic (6b) | IV (16b) | HMAC-SHA256 (32b) | Ciphertext
+        $hmacTag = hash_hmac('sha256', $magic . $iv . $ciphertext, $macKey, true);
+        return base64_encode($magic . $iv . $hmacTag . $ciphertext);
     }
 
     public static function decrypt($data) {
         if (empty($data)) return '';
-        $decoded = base64_decode($data);
+        $decoded = base64_decode($data, true);
         if ($decoded === false) return '';
-        $iv_len = openssl_cipher_iv_length('aes-256-cbc');
+
+        $key = self::getEncryptionKey();
+        $macKey = hash_hmac('sha256', 'mac_key_v1', $key, true);
+        $encKey = hash_hmac('sha256', 'enc_key_v1', $key, true);
+
+        // Check SEC_V1 Encrypt-then-MAC Container
+        if (substr($decoded, 0, 6) === 'SEC_V1') {
+            if (strlen($decoded) < 54) return '';
+            $magic = substr($decoded, 0, 6);
+            $iv = substr($decoded, 6, 16);
+            $hmacTag = substr($decoded, 22, 32);
+            $ciphertext = substr($decoded, 54);
+
+            $expectedHmac = hash_hmac('sha256', $magic . $iv . $ciphertext, $macKey, true);
+            if (!hash_equals($expectedHmac, $hmacTag)) {
+                return ''; // HMAC failure
+            }
+
+            $decrypted = openssl_decrypt($ciphertext, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
+            return $decrypted !== false ? $decrypted : '';
+        }
+
+        // Legacy Fallback (Handles legacy raw IV + base64 openssl output, or double base64)
+        $iv_len = 16;
         if (strlen($decoded) < $iv_len) return '';
         $iv = substr($decoded, 0, $iv_len);
         $encrypted = substr($decoded, $iv_len);
-        $decrypted = openssl_decrypt($encrypted, 'aes-256-cbc', self::getEncryptionKey(), 0, $iv);
+        
+        // Try raw AES-256-CBC decrypt with encKey first, then masterKey
+        $decrypted = openssl_decrypt($encrypted, 'aes-256-cbc', $encKey, 0, $iv);
         if ($decrypted === false) {
-            return '';
+            $legacyKey_base = defined('DB_NAME') ? DB_NAME : 'SHARE';
+            $salt = getenv('APP_KEY') ?: ($_ENV['APP_KEY'] ?? 'SA_FALLBACK_KEY_2025');
+            $legacyKey = hash('sha256', $salt . $legacyKey_base, true);
+            $decrypted = openssl_decrypt($encrypted, 'aes-256-cbc', $legacyKey, 0, $iv);
         }
-        return $decrypted;
+
+        return $decrypted !== false ? $decrypted : '';
     }
 }
 ?>
