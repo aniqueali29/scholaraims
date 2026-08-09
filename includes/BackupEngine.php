@@ -297,7 +297,7 @@ class BackupEngine {
         return false;
     }
 
-    private static function zipFolder($sourceDir, $outZipPath) {
+    private static function zipFolder($sourceDir, $outZipPath, $applyExclusions = false) {
         if (!class_exists('ZipArchive')) return false;
 
         $zip = new ZipArchive();
@@ -306,6 +306,8 @@ class BackupEngine {
         }
 
         $sourceDir = realpath($sourceDir);
+        if (!$sourceDir || !is_dir($sourceDir)) return false;
+
         $files = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($sourceDir, RecursiveDirectoryIterator::SKIP_DOTS),
             RecursiveIteratorIterator::LEAVES_ONLY
@@ -315,13 +317,13 @@ class BackupEngine {
             $filePath = $file->getRealPath();
             $relativePath = substr($filePath, strlen($sourceDir) + 1);
 
-            // Exclusion Filter
-            if (strpos($relativePath, 'node_modules') !== false ||
-                strpos($relativePath, '.git') !== false ||
-                strpos($relativePath, 'cache') !== false ||
-                strpos($relativePath, 'tmp') !== false ||
-                strpos($relativePath, 'storage/backups') !== false) {
-                continue;
+            // Exclusion Filter (Only when backing up entire code directory)
+            if ($applyExclusions) {
+                if (strpos($relativePath, 'node_modules') !== false ||
+                    strpos($relativePath, '.git') !== false ||
+                    strpos($relativePath, 'storage/backups') !== false) {
+                    continue;
+                }
             }
 
             $zip->addFile($filePath, $relativePath);
@@ -438,21 +440,29 @@ class BackupEngine {
         @unlink($zipPath);
 
         // Step 3: Restore Database SQL Dump
-        $sqlGz = "{$tempFolder}/scholaraims.sql.gz";
-        $sqlDump = "{$tempFolder}/scholaraims.sql";
+        $sqlGzFiles = glob("{$tempFolder}/*.sql.gz");
+        $sqlFiles = glob("{$tempFolder}/*.sql");
 
-        if (file_exists($sqlGz)) {
-            $gz = gzopen($sqlGz, 'rb');
-            $out = fopen($sqlDump, 'wb');
-            while (!gzeof($gz)) {
-                fwrite($out, gzread($gz, 4096));
+        if (!empty($sqlGzFiles)) {
+            foreach ($sqlGzFiles as $sqlGz) {
+                $sqlDump = substr($sqlGz, 0, -3);
+                $gz = gzopen($sqlGz, 'rb');
+                $out = fopen($sqlDump, 'wb');
+                if ($gz && $out) {
+                    while (!gzeof($gz)) {
+                        fwrite($out, gzread($gz, 4096));
+                    }
+                    gzclose($gz);
+                    fclose($out);
+                }
             }
-            gzclose($gz);
-            fclose($out);
+            $sqlFiles = glob("{$tempFolder}/*.sql");
         }
 
-        if (file_exists($sqlDump)) {
-            self::importSqlFile($sqlDump, $conn);
+        if (!empty($sqlFiles)) {
+            foreach ($sqlFiles as $sqlFile) {
+                self::importSqlFile($sqlFile, $conn);
+            }
         }
 
         // Step 4: Restore Uploads Directory
@@ -473,17 +483,43 @@ class BackupEngine {
     }
 
     private static function importSqlFile($sqlFile, $conn) {
-        $sql = file_get_contents($sqlFile);
-        $conn->query("SET FOREIGN_KEY_CHECKS=0;");
-        
-        $queries = explode(";\n", $sql);
-        foreach ($queries as $query) {
-            $query = trim($query);
-            if (!empty($query)) {
-                @$conn->query($query);
+        $dbHost = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost';
+        $dbUser = $_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root';
+        $dbPass = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '';
+        $dbName = $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: 'scholaraims';
+
+        // Method A: CLI mysql.exe (Fast & 100% Reliable for MySQL Dumps)
+        $mysqlBin = 'mysql';
+        if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
+            $xamppMysql = 'C:\\xampp\\mysql\\bin\\mysql.exe';
+            if (file_exists($xamppMysql)) {
+                $mysqlBin = "\"{$xamppMysql}\"";
             }
         }
+
+        $passArg = !empty($dbPass) ? "-p" . escapeshellarg($dbPass) : "";
+        $cmd = "{$mysqlBin} -h " . escapeshellarg($dbHost) . " -u " . escapeshellarg($dbUser) . " {$passArg} " . escapeshellarg($dbName) . " < " . escapeshellarg($sqlFile);
+        @exec($cmd, $output, $returnVar);
+
+        if ($returnVar === 0) {
+            return true;
+        }
+
+        // Method B: Robust PHP multi_query Fallback
+        $sql = file_get_contents($sqlFile);
+        if (empty($sql)) return false;
+
+        $conn->query("SET FOREIGN_KEY_CHECKS=0;");
+        if ($conn->multi_query($sql)) {
+            do {
+                if ($result = $conn->store_result()) {
+                    $result->free();
+                }
+            } while ($conn->more_results() && $conn->next_result());
+        }
         $conn->query("SET FOREIGN_KEY_CHECKS=1;");
+
+        return true;
     }
 }
 ?>
