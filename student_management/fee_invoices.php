@@ -292,13 +292,13 @@ if (!$isAjax): ?>
             <p class="text-secondary mb-0 small"><i class="fas fa-globe me-1"></i> Session-aware • Live financial records</p>
         </div>
         <div class="d-flex gap-2 action-scroll-container">
-            <button class="btn btn-success rounded-pill shadow-sm px-4 text-nowrap" onclick="openVoucherRefModal()">
+            <button class="btn btn-success rounded-pill shadow-sm px-4 text-nowrap" data-fee-action="open-voucher-ref">
                 <i class="fas fa-money-check-alt me-2"></i><span>Collect Fee</span>
             </button>
-            <button class="btn btn-primary rounded-pill shadow-sm px-4 text-nowrap" onclick="showBulkModal()">
+            <button class="btn btn-primary rounded-pill shadow-sm px-4 text-nowrap" data-fee-action="show-bulk-modal">
                 <i class="fas fa-magic me-2"></i><span>Bulk Tool Kits</span>
             </button>
-            <button class="btn btn-primary rounded-pill shadow-sm px-4 text-nowrap" onclick="showCreateInvoiceModal()">
+            <button class="btn btn-primary rounded-pill shadow-sm px-4 text-nowrap" data-fee-action="show-create-invoice-modal">
                 <i class="fas fa-plus me-2"></i><span>Create Invoice</span>
             </button>
         </div>
@@ -315,9 +315,9 @@ if (!$isAjax): ?>
                 <div class="d-flex flex-wrap gap-2 flex-grow-1" style="max-width: 820px;">
                     <div class="position-relative flex-grow-1" style="min-width: 150px;">
                         <span class="position-absolute start-0 top-50 translate-middle-y ms-3 text-muted"><i class="fas fa-search"></i></span>
-                        <input type="text" id="invoiceSearch" class="form-control rounded-pill ps-5 py-2 border-0 shadow-sm" placeholder="ID, Consumer #, or Student..." value="<?php echo htmlspecialchars($q_inv); ?>" onkeyup="searchInvoices(event)">
+                        <input type="text" id="invoiceSearch" class="form-control rounded-pill ps-5 py-2 border-0 shadow-sm" placeholder="ID, Consumer #, or Student..." value="<?php echo htmlspecialchars($q_inv); ?>">
                     </div>
-                    <select id="filterSession" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-5 flex-grow-1 flex-md-grow-0" style="width: auto; min-width: 130px;" onchange="searchInvoices(event)">
+                    <select id="filterSession" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-5 flex-grow-1 flex-md-grow-0" style="width: auto; min-width: 130px;">
                         <option value="all" <?php echo ($f_sess === 'all') ? 'selected' : ''; ?>>All Sessions</option>
                         <?php foreach ($sessions as $sess): ?>
                             <option value="<?php echo $sess['id']; ?>" <?php echo ($f_sess == $sess['id'] || (empty($f_sess) && $sess['id'] == $active_session_id)) ? 'selected' : ''; ?>>
@@ -326,7 +326,7 @@ if (!$isAjax): ?>
 
                         <?php endforeach; ?>
                     </select>
-                    <select id="filterDeptTech" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-5 flex-grow-1 flex-md-grow-0" style="width: auto; min-width: 130px;" onchange="searchInvoices(event)">
+                    <select id="filterDeptTech" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-5 flex-grow-1 flex-md-grow-0" style="width: auto; min-width: 130px;">
                         <option value="">All Departs/Progs</option>
                         <?php foreach ($departments as $dept): ?>
                             <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
@@ -339,7 +339,7 @@ if (!$isAjax): ?>
                             </optgroup>
                         <?php endforeach; ?>
                     </select>
-                    <select id="filterStatus" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-5 flex-grow-1 flex-md-grow-0" style="width: auto; min-width: 120px;" onchange="searchInvoices(event)">
+                    <select id="filterStatus" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-5 flex-grow-1 flex-md-grow-0" style="width: auto; min-width: 120px;">
                         <option value="all">All Status</option>
                         <option value="paid" <?php echo ($f_status === 'paid') ? 'selected' : ''; ?>>Paid</option>
                         <option value="unpaid" <?php echo ($f_status === 'unpaid') ? 'selected' : ''; ?>>Unpaid</option>
@@ -349,7 +349,7 @@ if (!$isAjax): ?>
                     </select>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                    <button onclick="openScannerModal()" class="btn btn-dark rounded-pill shadow-sm fw-bold px-3 text-nowrap">
+                    <button class="btn btn-dark rounded-pill shadow-sm fw-bold px-3 text-nowrap" data-fee-action="open-scanner-modal">
                         <i class="fas fa-clock me-2 text-warning"></i>Late Fees
                     </button>
                     <form id="exportCsvForm" method="POST" action="fees.php" style="display:none;">
@@ -362,10 +362,10 @@ if (!$isAjax): ?>
                         <input type="hidden" name="page" id="export_page">
                         <input type="hidden" name="limit" id="export_limit">
                     </form>
-                    <button type="button" onclick="window.exportToCsv()" class="btn btn-success rounded-pill shadow-sm fw-bold px-3">
+                    <button type="button" class="btn btn-success rounded-pill shadow-sm fw-bold px-3" data-fee-action="export-csv">
                         <i class="fas fa-file-excel me-2"></i>Export CSV
                     </button>
-                    <button onclick="loadModule('fee_invoices.php')" class="btn btn-white rounded-circle shadow-sm" title="Refresh">
+                    <button class="btn btn-white rounded-circle shadow-sm" title="Refresh" data-fee-action="refresh-module">
                         <i class="fas fa-sync-alt text-primary"></i>
                     </button>
                 </div>
@@ -377,15 +377,15 @@ if (!$isAjax): ?>
                     <thead class="bg-light text-secondary">
                         <tr class="text-uppercase small fw-bold">
                             <th style="width: 40px;" class="text-center">
-                                <input type="checkbox" class="form-check-input" id="selectAllInvoices" onchange="toggleAllInvoices(this)">
+                                <input type="checkbox" class="form-check-input" id="selectAllInvoices">
                             </th>
-                            <th class="text-center" style="width: 60px; cursor: pointer;" onclick="sortFeeInvoicesTable(1, this)">Ref <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                            <th class="text-center" style="cursor: pointer;" onclick="sortFeeInvoicesTable(2, this)">Consumer # <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                            <th class="text-center" style="width: 60px; cursor: pointer;" data-fee-action="sort-table" data-column="1">Ref <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                            <th class="text-center" style="cursor: pointer;" data-fee-action="sort-table" data-column="2">Consumer # <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
                             <th style="min-width: 180px;">Student</th>
                             <th>Title</th>
-                            <th style="cursor: pointer;" onclick="sortFeeInvoicesTable(5, this)">Due Date <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                            <th style="cursor: pointer;" onclick="sortFeeInvoicesTable(6, this)">Amount <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                            <th style="cursor: pointer;" onclick="sortFeeInvoicesTable(7, this)">Paid <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                            <th style="cursor: pointer;" data-fee-action="sort-table" data-column="5">Due Date <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                            <th style="cursor: pointer;" data-fee-action="sort-table" data-column="6">Amount <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                            <th style="cursor: pointer;" data-fee-action="sort-table" data-column="7">Paid <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
                             <th class="text-center">Status</th>
                             <th class="text-center" style="width: 170px;">Action</th>
                         </tr>
@@ -397,7 +397,7 @@ if (!$isAjax): ?>
                         ?>
                         <tr>
                             <td class="text-center">
-                                <input type="checkbox" class="form-check-input invoice-check" value="<?php echo $inv['id']; ?>" onchange="updateToolbar()">
+                                <input type="checkbox" class="form-check-input invoice-check" value="<?php echo $inv['id']; ?>">
                             </td>
                             <td class="text-center text-muted smaller">#<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?></td>
                             <td class="text-center"><span class="badge bg-light text-dark border font-monospace badge-consumer"><?php echo $consumer_ref; ?></span></td>
@@ -427,36 +427,36 @@ if (!$isAjax): ?>
                             <td class="text-center text-nowrap">
                                 <div class="d-flex justify-content-center gap-1">
                                     <?php if ($inv['status'] !== 'paid'): ?>
-                                        <button class="btn btn-sm btn-white text-success border rounded-circle shadow-sm btn-action-sm" onclick='openPaymentModal(<?php echo htmlspecialchars(json_encode($inv), ENT_QUOTES); ?>)' title="Collect Payment">
+                                        <button class="btn btn-sm btn-white text-success border rounded-circle shadow-sm btn-action-sm" data-fee-action="open-payment-modal" data-invoice="<?php echo htmlspecialchars(json_encode($inv), ENT_QUOTES); ?>" title="Collect Payment">
                                             <i class="fas fa-hand-holding-usd"></i>
                                         </button>
                                         <?php if (floatval($inv['paid_amount']) <= 0): ?>
-                                            <button class="btn btn-sm btn-white text-info border rounded-circle shadow-sm btn-action-sm" onclick="splitInvoice(<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?>, <?php echo htmlspecialchars($inv['total_amount'], ENT_QUOTES, 'UTF-8'); ?>, '<?php echo htmlspecialchars($inv['due_date'], ENT_QUOTES, 'UTF-8'); ?>')" title="Split into Installments">
+                                            <button class="btn btn-sm btn-white text-info border rounded-circle shadow-sm btn-action-sm" data-fee-action="split-invoice" data-id="<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?>" data-total="<?php echo htmlspecialchars($inv['total_amount'], ENT_QUOTES, 'UTF-8'); ?>" data-due-date="<?php echo htmlspecialchars($inv['due_date'], ENT_QUOTES, 'UTF-8'); ?>" title="Split into Installments">
                                                 <i class="fas fa-columns"></i>
                                             </button>
-                                            <button class="btn btn-sm btn-white text-warning border rounded-circle shadow-sm btn-action-sm" onclick="openDiscountModal(<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?>, <?php echo htmlspecialchars($inv['total_amount'], ENT_QUOTES, 'UTF-8'); ?>)" title="Apply Discount">
+                                            <button class="btn btn-sm btn-white text-warning border rounded-circle shadow-sm btn-action-sm" data-fee-action="open-discount-modal" data-id="<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?>" data-total="<?php echo htmlspecialchars($inv['total_amount'], ENT_QUOTES, 'UTF-8'); ?>" title="Apply Discount">
                                                 <i class="fas fa-percent"></i>
                                             </button>
                                         <?php endif; ?>
                                     <?php endif; ?>
-                                    <button class="btn btn-sm btn-white text-dark border rounded-circle shadow-sm btn-action-sm" onclick="window.open('print_challan.php?token=<?php echo htmlspecialchars($inv['token'], ENT_QUOTES, 'UTF-8'); ?>', '_blank')" title="Print Challan">
+                                    <button class="btn btn-sm btn-white text-dark border rounded-circle shadow-sm btn-action-sm" data-fee-action="print-challan" data-token="<?php echo htmlspecialchars($inv['token'], ENT_QUOTES, 'UTF-8'); ?>" title="Print Challan">
                                         <i class="fas fa-print"></i>
                                     </button>
-                                    <button class="btn btn-sm btn-white text-primary border rounded-circle shadow-sm btn-action-sm" onclick="openLedger(<?php echo (int)$inv['student_id']; ?>)" title="View Ledger">
+                                    <button class="btn btn-sm btn-white text-primary border rounded-circle shadow-sm btn-action-sm" data-fee-action="open-ledger" data-student-id="<?php echo (int)$inv['student_id']; ?>" title="View Ledger">
                                         <i class="fas fa-list-ul"></i>
                                     </button>
                                     <?php if ($is_email_enabled): ?>
-                                    <button class="btn btn-sm btn-white text-info border rounded-circle shadow-sm btn-action-sm" onclick="window.smartConfirm('Resend Email', 'Resend email to student?', () => resendInvoiceEmail(<?php echo (int)$inv['id']; ?>))" title="Resend Email">
+                                    <button class="btn btn-sm btn-white text-info border rounded-circle shadow-sm btn-action-sm" data-fee-action="resend-email" data-id="<?php echo (int)$inv['id']; ?>" title="Resend Email">
                                         <i class="far fa-envelope"></i>
                                     </button>
                                     <?php endif; ?>
                                     <?php if ($is_sms_enabled): ?>
-                                    <button class="btn btn-sm btn-white text-warning border rounded-circle shadow-sm btn-action-sm" onclick="window.smartConfirm('Resend SMS', 'Resend SMS to parent?', () => resendInvoiceSMS(<?php echo (int)$inv['id']; ?>))" title="Resend SMS">
+                                    <button class="btn btn-sm btn-white text-warning border rounded-circle shadow-sm btn-action-sm" data-fee-action="resend-sms" data-id="<?php echo (int)$inv['id']; ?>" title="Resend SMS">
                                         <i class="fas fa-sms"></i>
                                     </button>
                                     <?php endif; ?>
                                     <?php if ($inv['status'] !== 'paid'): ?>
-                                        <button class="btn btn-sm btn-white text-danger border rounded-circle shadow-sm btn-action-sm" onclick="deleteInvoice(<?php echo (int)$inv['id']; ?>)" title="Delete Invoice">
+                                        <button class="btn btn-sm btn-white text-danger border rounded-circle shadow-sm btn-action-sm" data-fee-action="delete-invoice" data-id="<?php echo (int)$inv['id']; ?>" title="Delete Invoice">
                                             <i class="fas fa-trash"></i>
                                         </button>
                                     <?php endif; ?>
@@ -479,28 +479,28 @@ if (!$isAjax): ?>
                 <nav>
                     <ul class="pagination pagination-sm mb-0 gap-1">
                         <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="searchInvoices(null, <?php echo $page - 1; ?>)"><i class="fas fa-chevron-left small"></i></a>
+                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" data-fee-action="page-search" data-page="<?php echo $page - 1; ?>"><i class="fas fa-chevron-left small"></i></a>
                         </li>
                         <?php
                         $start_page = max(1, $page - 2);
                         $end_page   = min($total_pages, $page + 2);
                         if ($start_page > 1) {
-                            echo '<li class="page-item"><a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="searchInvoices(null, 1)">1</a></li>';
+                            echo '<li class="page-item"><a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" data-fee-action="page-search" data-page="1">1</a></li>';
                             if ($start_page > 2) echo '<li class="page-item disabled"><span class="page-link border-0 bg-transparent text-muted">...</span></li>';
                         }
                         for ($i = $start_page; $i <= $end_page; $i++):
                         ?>
                             <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                                <a class="page-link rounded-2 border-0 shadow-none <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="javascript:void(0)" onclick="searchInvoices(null, <?php echo $i; ?>)"><?php echo $i; ?></a>
+                                <a class="page-link rounded-2 border-0 shadow-none <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="javascript:void(0)" data-fee-action="page-search" data-page="<?php echo $i; ?>"><?php echo $i; ?></a>
                             </li>
                         <?php endfor;
                         if ($end_page < $total_pages) {
                             if ($end_page < $total_pages - 1) echo '<li class="page-item disabled"><span class="page-link border-0 bg-transparent text-muted">...</span></li>';
-                            echo '<li class="page-item"><a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="searchInvoices(null, '.$total_pages.')">'.$total_pages.'</a></li>';
+                            echo '<li class="page-item"><a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" data-fee-action="page-search" data-page="'.$total_pages.'">'.$total_pages.'</a></li>';
                         }
                         ?>
                         <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="searchInvoices(null, <?php echo $page + 1; ?>)"><i class="fas fa-chevron-right small"></i></a>
+                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" data-fee-action="page-search" data-page="<?php echo $page + 1; ?>"><i class="fas fa-chevron-right small"></i></a>
                         </li>
                     </ul>
                 </nav>
@@ -519,13 +519,13 @@ if (!$isAjax): ?>
         <span class="small fw-bold text-secondary">Selected</span>
     </div>
     <div class="vr-divider"></div>
-    <button class="action-btn print" onclick="bulkPrintSelected()">
+    <button class="action-btn print" data-fee-action="bulk-print">
         <i class="fas fa-print"></i> Bulk Print
     </button>
-    <button class="action-btn paid" onclick="bulkMarkAsPaid()">
+    <button class="action-btn paid" data-fee-action="bulk-mark-paid">
         <i class="fas fa-check-double"></i> Mark Paid
     </button>
-    <button class="action-btn delete" onclick="deleteSelectedInvoices()">
+    <button class="action-btn delete" data-fee-action="bulk-delete">
         <i class="fas fa-trash-alt"></i> Delete
     </button>
 </div>
@@ -543,7 +543,7 @@ if (!$isAjax): ?>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-0">
-                <form id="recordPaymentForm" data-ajax-self="true" onsubmit="return window.submitPayment(event)">
+                <form id="recordPaymentForm" data-ajax-self="true" data-fee-submit="submit-payment">
                     <input type="hidden" name="action" value="record_payment">
                     <input type="hidden" name="invoice_id" id="payInvId">
                         <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
@@ -589,10 +589,10 @@ if (!$isAjax): ?>
                                 <label class="form-label fw-bold small text-secondary mb-3">SELECT PAYMENT METHOD</label>
                                 <input type="hidden" name="method" id="selectedMethod" value="cash">
                                 <div class="method-grid">
-                                    <div class="method-card active" onclick="selectMethod('cash', this)">
+                                    <div class="method-card active" data-fee-action="select-method" data-method="cash">
                                         <i class="fas fa-money-bill-wave"></i><span>Cash</span>
                                     </div>
-                                    <div class="method-card" onclick="selectMethod('bank_transfer', this)">
+                                    <div class="method-card" data-fee-action="select-method" data-method="bank_transfer">
                                         <i class="fas fa-university"></i><span>Bank Transfer</span>
                                     </div>
                                 </div>
@@ -620,7 +620,7 @@ if (!$isAjax): ?>
             </div>
             <div class="modal-body p-4">
                 <p class="text-secondary small mb-4">Enter the Voucher ID (e.g. #210) or Consumer Number to record a payment.</p>
-                <form data-ajax-self onsubmit="findInvoiceByRef(event)">
+                <form data-ajax-self data-fee-submit="find-invoice-by-ref">
                     <div class="mb-3">
                         <label class="form-label fw-bold">Voucher ID / Consumer #</label>
                         <input type="text" id="voucherRefInput" class="form-control form-control-lg rounded-pill px-4" placeholder="Enter here..." required>
@@ -642,23 +642,23 @@ if (!$isAjax): ?>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <form id="bulkForm" data-ajax-self onsubmit="submitBulkGen(event)">
+                <form id="bulkForm" data-ajax-self data-fee-submit="submit-bulk-gen">
                     <input type="hidden" name="action" value="bulk_generate">
                         <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                     <input type="hidden" name="custom_amount" id="bulkCustomAmount" value="0">
                     <div class="mb-3">
                         <label class="form-label fw-bold text-primary">Billing Method</label>
-                        <select class="form-select border-primary fw-bold" name="billing_mode" id="bulkBillingMode" onchange="window.toggleBulkBilling(this)" required>
-                            <option value="auto" style="color: #4B49AC;">⚡ [AUTO] Use Student's Assigned Fee Plan</option>
-                            <option value="plan">📋 Use Specific Fee Plan (Select below)</option>
-                            <option value="fixed">💰 Use Fixed Fee Type (Select below)</option>
+                        <select class="form-select border-primary fw-bold" name="billing_mode" id="bulkBillingMode" required>
+                            <option value="auto" style="color: #4B49AC;">[AUTO] Use Student's Assigned Fee Plan</option>
+                            <option value="plan">Use Specific Fee Plan (Select below)</option>
+                            <option value="fixed">Use Fixed Fee Type (Select below)</option>
                         </select>
                     </div>
 
                     <!-- Plan Selection (Hidden by default) -->
                     <div id="bulkPlanSection" class="mt-3 d-none">
                         <label class="form-label fw-bold text-primary small">Select Fee Plan</label>
-                        <select class="form-select border-primary" name="fee_plan_id" id="bulkPlanSelect" onchange="window.autoFillFromPlan(this, 'bulk')">
+                        <select class="form-select border-primary" name="fee_plan_id" id="bulkPlanSelect">
                             <option value="">-- Select Plan --</option>
                             <?php foreach ($fee_plans as $plan): ?>
                                 <option value="<?php echo $plan['id']; ?>"><?php echo htmlspecialchars($plan['name']); ?></option>
@@ -689,7 +689,7 @@ if (!$isAjax): ?>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Target Class</label>
-                        <select class="form-select" name="target_class" onchange="window.updateBulkCount()" required>
+                        <select class="form-select" name="target_class" data-fee-change="update-bulk-count" required>
                             <option value="All">All Classes</option>
                             <?php foreach ($class_list as $cls): ?>
                                 <option value="<?php echo htmlspecialchars($cls); ?>"><?php echo htmlspecialchars($cls); ?></option>
@@ -698,7 +698,7 @@ if (!$isAjax): ?>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Target Department / Program</label>
-                        <select name="target_dept_tech" class="form-select" onchange="window.updateBulkCount()">
+                        <select name="target_dept_tech" class="form-select" data-fee-change="update-bulk-count">
                             <option value="">All Departments &amp; Programs</option>
                             <?php foreach ($departments as $dept): ?>
                                 <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
@@ -738,13 +738,13 @@ if (!$isAjax): ?>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <form id="createInvoiceForm" data-ajax-self onsubmit="submitCreateInvoice(event)">
+                <form id="createInvoiceForm" data-ajax-self data-fee-submit="submit-create-invoice">
                     <input type="hidden" name="action" value="create_invoice">
                         <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                     <div class="mb-4">
                         <label class="form-label fw-bold text-dark">1. Select Student</label>
                         <div class="position-relative">
-                            <input type="text" id="stdSearchInput" class="form-control form-control-lg rounded-pill px-4 border-2" placeholder="Type Student Name or Roll No..." autocomplete="off" onkeyup="filterStudents(this)" onfocus="filterStudents(this)">
+                            <input type="text" id="stdSearchInput" class="form-control form-control-lg rounded-pill px-4 border-2" placeholder="Type Student Name or Roll No..." autocomplete="off">
                             <input type="hidden" name="student_id" id="hiddenStudentId" required>
                             <div id="stdDropdown" class="card position-absolute w-100 shadow-lg border-0 mt-1 d-none" style="z-index: 1050; max-height: 250px; overflow-y: auto;">
                                 <ul class="list-group list-group-flush small" id="stdMatchList"></ul>
@@ -754,7 +754,7 @@ if (!$isAjax): ?>
 
                     <div id="quickPlanSection" class="p-3 rounded-4 bg-primary bg-opacity-10 border border-primary mb-4">
                         <label class="form-label fw-bold text-primary mb-2">2. Billing Plan</label>
-                        <select class="form-select form-select-lg rounded-pill border-primary fw-bold text-primary" name="fee_plan_id" id="feePlanSelect" onchange="window.autoFillFromPlan(this)">
+                        <select class="form-select form-select-lg rounded-pill border-primary fw-bold text-primary" name="fee_plan_id" id="feePlanSelect">
                             <option value="">-- No Plan / Custom Invoice --</option>
                             <?php foreach ($fee_plans as $plan): ?>
                                 <option value="<?php echo $plan['id']; ?>">
@@ -771,7 +771,7 @@ if (!$isAjax): ?>
                         </div>
                     </div>
 
-                    <div class="d-flex align-items-center gap-2 mb-3 cursor-pointer" onclick="document.getElementById('manualFields').classList.toggle('d-none'); this.querySelector('i').classList.toggle('fa-chevron-down'); this.querySelector('i').classList.toggle('fa-chevron-up');">
+                    <div class="d-flex align-items-center gap-2 mb-3 cursor-pointer" data-fee-action="toggle-manual-fields">
                         <span class="text-muted small fw-bold text-uppercase">Review or Custom Options</span>
                         <i class="fas fa-chevron-down text-muted small"></i>
                     </div>
@@ -779,7 +779,7 @@ if (!$isAjax): ?>
                     <div id="manualFields" class="d-none">
                         <div class="mb-3">
                             <label class="form-label text-muted small fw-bold">Custom Fee Type</label>
-                            <select class="form-select form-select-sm" id="feeTypeSelect" onchange="autoFillInvoice(this)">
+                            <select class="form-select form-select-sm" id="feeTypeSelect">
                                 <option value="">-- Manual Entry --</option>
                                 <?php foreach ($structures as $st): ?>
                                     <option value="<?php echo $st['id']; ?>" data-title="<?php echo htmlspecialchars($st['title']); ?>" data-amount="<?php echo $st['amount']; ?>">
@@ -790,12 +790,12 @@ if (!$isAjax): ?>
                         </div>
                         <div class="mb-3">
                             <label class="form-label small fw-bold">Title</label>
-                            <input type="text" name="title" class="form-control" placeholder="Monthly Fee..." oninput="resetFeeDropdown(this)">
+                            <input type="text" name="title" class="form-control" placeholder="Monthly Fee..." data-fee-input="reset-fee-dropdown">
                         </div>
                         <div class="row g-2 mb-3">
                             <div class="col-6">
                                 <label class="form-label small fw-bold">Amount (<?php echo INST_CURRENCY_CODE; ?>)</label>
-                                <input type="number" step="0.01" name="amount" placeholder="0.00" class="form-control" oninput="resetFeeDropdown(this)">
+                                <input type="number" step="0.01" name="amount" placeholder="0.00" class="form-control" data-fee-input="reset-fee-dropdown">
                             </div>
                             <div class="col-6">
                                 <label class="form-label small fw-bold">Due Date</label>
@@ -821,14 +821,14 @@ if (!$isAjax): ?>
                 <div class="bg-info bg-opacity-10 text-info rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;"><i class="fas fa-calendar-alt fs-4"></i></div>
                 <h5 class="fw-bold mb-2">Split Invoice</h5>
                 <p class="text-muted small mb-3">Customize the due date for each installment.</p>
-                <form id="splitForm" data-ajax-self onsubmit="submitSplit(event)">
+                <form id="splitForm" data-ajax-self data-fee-submit="submit-split">
                     <input type="hidden" name="action" value="split_invoice">
                     <input type="hidden" name="invoice_id" id="splitInvId">
                         <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                     <div class="row g-2 mb-3">
                         <div class="col-8">
                             <label class="form-label small fw-bold text-muted text-start d-block">Number of Installments</label>
-                            <select name="parts" id="splitParts" class="form-select fw-bold" onchange="updateSplitPreview()">
+                            <select name="parts" id="splitParts" class="form-select fw-bold">
                                 <?php for ($i = 2; $i <= 12; $i++): ?><option value="<?php echo $i; ?>"><?php echo $i; ?> Installments</option><?php endfor; ?>
                             </select>
                         </div>
@@ -855,7 +855,7 @@ if (!$isAjax): ?>
                 <div class="bg-warning bg-opacity-10 text-warning rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;"><i class="fas fa-percent fs-4"></i></div>
                 <h5 class="fw-bold mb-2">Apply Discount</h5>
                 <p class="text-muted small mb-3">Reduce the invoice amount. This cannot be reversed easily.</p>
-                <form data-ajax-self onsubmit="submitDiscount(event)">
+                <form data-ajax-self data-fee-submit="submit-discount">
                     <input type="hidden" name="action" value="apply_discount">
                     <input type="hidden" name="invoice_id" id="discInvId">
                         <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
@@ -886,7 +886,7 @@ if (!$isAjax): ?>
                     <p class="text-muted small">Find overdue invoices and apply a one-time penalty.</p>
                 </div>
                 <div id="scanInit" class="text-center py-4">
-                    <button class="btn btn-primary rounded-pill px-4 fw-bold" onclick="window.startScannerScan()">
+                    <button class="btn btn-primary rounded-pill px-4 fw-bold" data-fee-action="start-scanner-scan">
                         <i class="fas fa-search me-2"></i>Start Scanning Now
                     </button>
                     <p class="mt-2 small text-muted">Click to check for overdue invoices.</p>
@@ -916,7 +916,7 @@ if (!$isAjax): ?>
                             </div>
                         </div>
                     </div>
-                    <form data-ajax-self onsubmit="submitLateFee(event)">
+                    <form data-ajax-self data-fee-submit="submit-late-fee">
                         <input type="hidden" name="action" value="apply_late_fees">
                         <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                         <button type="submit" class="btn btn-dark w-100 rounded-pill py-3 fw-bold shadow-sm">Process Automatic Late Fees</button>
@@ -972,7 +972,7 @@ if (!$isAjax): ?>
             </div>
             <div class="modal-footer bg-white border-top py-3">
                 <button class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Close</button>
-                <button class="btn btn-primary rounded-pill px-4" onclick="window.printLedger()"><i class="fas fa-print me-2"></i>Print Ledger</button>
+                <button class="btn btn-primary rounded-pill px-4" data-fee-action="print-ledger"><i class="fas fa-print me-2"></i>Print Ledger</button>
             </div>
         </div>
     </div>
@@ -1502,7 +1502,7 @@ window.autoFillFromPlan = function(select, context = 'single') {
                     div.className = 'd-flex align-items-center justify-content-between p-1 border-bottom border-light';
                     
                     // Allow unchecking in all modes
-                    const checkAttr = `checked onchange="window.recalculatePlanTotal('${context}')"`;
+                    const checkAttr = `checked data-fee-action="recalculate-plan-total" data-context="${context}"`;
                     
                     div.innerHTML = `
                         <div class="d-flex align-items-center gap-2">
@@ -1788,7 +1788,7 @@ window.openLedger = function(studentId) {
                     const safePayTitle = (pay.invoice_title || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
                     const safeMethod = (pay.payment_method || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
                     const tr = document.createElement('tr');
-                    tr.innerHTML = `<td class="py-3 ps-3 text-muted" style="font-size: 0.75rem;">${payDate}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span><?php echo INST_CURRENCY_SYMBOL; ?> ${parseFloat(pay.amount).toLocaleString()}</span><button class="btn btn-link text-danger p-0 text-decoration-none small" onclick="window.voidPayment(${pay.id}, ${parseFloat(pay.amount)})" title="Void Payment"><i class="fas fa-undo-alt"></i></button></div></td>`;
+                    tr.innerHTML = `<td class="py-3 ps-3 text-muted" style="font-size: 0.75rem;">${payDate}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span><?php echo INST_CURRENCY_SYMBOL; ?> ${parseFloat(pay.amount).toLocaleString()}</span><button type="button" class="btn btn-link text-danger p-0 text-decoration-none small" data-fee-action="void-payment" data-id="${pay.id}" data-amount="${parseFloat(pay.amount)}" title="Void Payment"><i class="fas fa-undo-alt"></i></button></div></td>`;
                     payBody.appendChild(tr);
                 });
             } else { payBody.innerHTML = '<tr><td colspan="4" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }
