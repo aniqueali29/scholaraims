@@ -463,19 +463,39 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                                     <td class="text-end pe-4 py-3 text-nowrap">
                                         <?php if (!empty($j['file_path'])): ?>
                                             <?php $downloadToken = hash('sha256', $j['file_path'] . (defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025')); ?>
-                                            <div class="d-inline-flex align-items-center justify-content-end gap-1">
-                                                <button onclick="confirmRestoreBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')" 
-                                                        class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-1" title="Restore System Snapshot" style="border-color: #10b981; color: #10b981; font-weight: 600; font-size: 0.78rem;">
-                                                    <i class="ti ti-rotate-clockwise me-1"></i>Restore
+                                            <div class="dropdown d-inline-block">
+                                                <button class="btn btn-sm btn-light border-0 rounded-circle p-0" 
+                                                        type="button" 
+                                                        data-bs-toggle="dropdown" 
+                                                        aria-expanded="false" 
+                                                        style="width: 32px; height: 32px; line-height: 32px; background: #f1f5f9;" 
+                                                        title="Actions">
+                                                    <i class="ti ti-dots-vertical text-secondary fs-5" style="vertical-align: middle;"></i>
                                                 </button>
-                                                <a href="../student_management/system_backups.php?action=download&file=<?= urlencode($j['file_path']) ?>&token=<?= $downloadToken ?>" 
-                                                   class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1" title="Download Archive" style="border-color: #4b49ac; color: #4b49ac; font-weight: 600; font-size: 0.78rem;">
-                                                    <i class="ti ti-download me-1"></i>Download
-                                                </a>
-                                                <button onclick="confirmDeleteBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')" 
-                                                        class="btn btn-sm btn-outline-danger rounded-pill px-2 py-1" title="Delete Archive" style="font-weight: 600; font-size: 0.78rem;">
-                                                    <i class="ti ti-trash"></i>
-                                                </button>
+                                                <ul class="dropdown-menu dropdown-menu-end shadow border-0 py-2" style="border-radius: 12px; font-size: 0.84rem; min-width: 175px;">
+                                                    <li>
+                                                        <button class="dropdown-item py-2 px-3 fw-medium text-dark d-flex align-items-center" 
+                                                                onclick="confirmRestoreBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')">
+                                                            <i class="ti ti-rotate-clockwise text-success me-2 fs-5"></i>
+                                                            Restore Snapshot
+                                                        </button>
+                                                    </li>
+                                                    <li>
+                                                        <a class="dropdown-item py-2 px-3 fw-medium text-dark d-flex align-items-center" 
+                                                           href="../student_management/system_backups.php?action=download&file=<?= urlencode($j['file_path']) ?>&token=<?= $downloadToken ?>">
+                                                            <i class="ti ti-download text-primary me-2 fs-5"></i>
+                                                            Download Archive
+                                                        </a>
+                                                    </li>
+                                                    <li><hr class="dropdown-divider my-1 text-muted opacity-25"></li>
+                                                    <li>
+                                                        <button class="dropdown-item py-2 px-3 fw-medium text-danger d-flex align-items-center" 
+                                                                onclick="confirmDeleteBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')">
+                                                            <i class="ti ti-trash text-danger me-2 fs-5"></i>
+                                                            Delete Archive
+                                                        </button>
+                                                    </li>
+                                                </ul>
                                             </div>
                                         <?php endif; ?>
                                     </td>
