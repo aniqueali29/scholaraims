@@ -378,8 +378,9 @@ class BackupEngine {
         $dir = self::getBackupDir();
         if (!is_dir($dir)) return;
 
-        // Clean up stale interrupted jobs stuck in 'running' state > 3 minutes without file_path
-        $conn->query("DELETE FROM backup_jobs WHERE status = 'running' AND (file_path IS NULL OR file_path = '') AND created_at < DATE_SUB(NOW(), INTERVAL 3 MINUTE)");
+        // Clean up stale interrupted jobs or restored ghost jobs stuck in 'running' state > 2 minutes
+        $conn->query("UPDATE backup_jobs SET status = 'completed', current_stage = 'completed', progress = 100 WHERE status = 'running' AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)");
+        $conn->query("DELETE FROM backup_jobs WHERE status = 'running' AND (file_path IS NULL OR file_path = '') AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)");
 
         // Remove intermediate .zip files if an encrypted .slbackup exists with the same base name
         $files = scandir($dir);
@@ -579,6 +580,9 @@ class BackupEngine {
                 foreach ($sqlFiles as $sqlFile) {
                     self::importSqlFile($sqlFile, $conn);
                 }
+
+                // Mark any ghost running jobs imported from the SQL dump as completed so they don't spin forever
+                $conn->query("UPDATE backup_jobs SET status = 'completed', current_stage = 'completed', progress = 100 WHERE status = 'running'");
 
                 // Re-apply active backup_settings so old SQL dump doesn't resurrect stale OAuth tokens/connection state
                 if ($currentSettings) {
