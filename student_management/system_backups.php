@@ -401,13 +401,13 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                 <table class="table table-hover align-middle mb-0">
                     <thead class="bg-light">
                         <tr>
-                            <th class="ps-4 py-3 text-muted text-uppercase" style="font-size: 11px; letter-spacing: 0.5px;">Archive Container</th>
-                            <th class="py-3 text-muted text-uppercase" style="font-size: 11px; letter-spacing: 0.5px;">Stage / Status</th>
-                            <th class="py-3 text-muted text-uppercase" style="font-size: 11px; letter-spacing: 0.5px;">File Size</th>
-                            <th class="py-3 text-muted text-uppercase" style="font-size: 11px; letter-spacing: 0.5px;">SHA-256 Checksum</th>
-                            <th class="py-3 text-muted text-uppercase" style="font-size: 11px; letter-spacing: 0.5px;">Cloud Status</th>
-                            <th class="py-3 text-muted text-uppercase" style="font-size: 11px; letter-spacing: 0.5px;">Timestamp</th>
-                            <th class="text-end pe-4 py-3 text-muted text-uppercase" style="font-size: 11px; letter-spacing: 0.5px;">Actions</th>
+                            <th class="ps-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Archive Container</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Stage / Status</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">File Size</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">SHA-256 Checksum</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Cloud Status</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Timestamp</th>
+                            <th class="text-end pe-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -435,7 +435,7 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                                             </div>
                                         </div>
                                     </td>
-                                    <td class="py-3">
+                                    <td class="py-3 text-nowrap">
                                         <?php if ($j['status'] === 'completed'): ?>
                                             <span class="badge bg-success-subtle text-success border border-success-subtle px-3 rounded-pill"><i class="ti ti-circle-check me-1"></i> Completed</span>
                                         <?php elseif ($j['status'] === 'running'): ?>
@@ -444,37 +444,39 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                                             <span class="badge bg-danger-subtle text-danger px-3 rounded-pill">Failed</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="py-3 fw-semibold text-dark">
+                                    <td class="py-3 fw-semibold text-dark text-nowrap">
                                         <?= $j['file_size'] > 0 ? BackupHelper::formatBytes($j['file_size']) : '—' ?>
                                     </td>
-                                    <td class="py-3 font-monospace small text-muted">
+                                    <td class="py-3 font-monospace small text-muted text-nowrap">
                                         <?= !empty($j['checksum_sha256']) ? substr($j['checksum_sha256'], 0, 16) . '...' : '—' ?>
                                     </td>
-                                    <td class="py-3">
+                                    <td class="py-3 text-nowrap">
                                         <?php if (!empty($j['drive_file_id'])): ?>
                                             <span class="badge bg-success-subtle text-success rounded-pill px-3"><i class="fab fa-google-drive me-1"></i> Mirrored</span>
                                         <?php else: ?>
                                             <span class="badge bg-light text-muted border rounded-pill px-3">Local Only</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="py-3 text-muted small">
+                                    <td class="py-3 text-muted small text-nowrap">
                                         <?= date('d M Y, h:i A', strtotime($j['created_at'])) ?>
                                     </td>
-                                    <td class="text-end pe-4 py-3">
+                                    <td class="text-end pe-4 py-3 text-nowrap" style="white-space: nowrap;">
                                         <?php if (!empty($j['file_path'])): ?>
                                             <?php $downloadToken = hash('sha256', $j['file_path'] . (defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025')); ?>
-                                            <button onclick="confirmRestoreBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')" 
-                                                    class="btn btn-sm btn-outline-success rounded-pill px-3 me-1" title="Restore System Snapshot" style="border-color: #10b981; color: #10b981;">
-                                                <i class="ti ti-rotate-clockwise me-1"></i> Restore
-                                            </button>
-                                            <a href="../student_management/system_backups.php?action=download&file=<?= urlencode($j['file_path']) ?>&token=<?= $downloadToken ?>" 
-                                               class="btn btn-sm btn-outline-primary rounded-pill px-3 me-1" title="Download Archive" style="border-color: #4b49ac; color: #4b49ac;">
-                                                <i class="ti ti-download me-1"></i> Download
-                                            </a>
-                                            <button onclick="confirmDeleteBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')" 
-                                                    class="btn btn-sm btn-outline-danger rounded-pill px-3" title="Delete Archive">
-                                                <i class="ti ti-trash"></i>
-                                            </button>
+                                            <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
+                                                <button onclick="confirmRestoreBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')" 
+                                                        class="btn btn-sm btn-outline-success rounded-pill px-3 py-1 text-nowrap" title="Restore System Snapshot" style="border-color: #10b981; color: #10b981; font-weight: 600;">
+                                                    <i class="ti ti-rotate-clockwise me-1"></i> Restore
+                                                </button>
+                                                <a href="../student_management/system_backups.php?action=download&file=<?= urlencode($j['file_path']) ?>&token=<?= $downloadToken ?>" 
+                                                   class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 text-nowrap" title="Download Archive" style="border-color: #4b49ac; color: #4b49ac; font-weight: 600;">
+                                                    <i class="ti ti-download me-1"></i> Download
+                                                </a>
+                                                <button onclick="confirmDeleteBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')" 
+                                                        class="btn btn-sm btn-outline-danger rounded-pill px-2.5 py-1 text-nowrap" title="Delete Archive" style="font-weight: 600;">
+                                                    <i class="ti ti-trash"></i>
+                                                </button>
+                                            </div>
                                         <?php endif; ?>
                                     </td>
                                 </tr>
