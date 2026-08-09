@@ -209,7 +209,7 @@ BackupEngine::syncLocalBackups($conn);
 
 // Fetch Recent Jobs
 $jobs = [];
-$res = $conn->query("SELECT * FROM backup_jobs ORDER BY created_at DESC LIMIT 50");
+$res = $conn->query("SELECT * FROM backup_jobs ORDER BY created_at DESC LIMIT 500");
 if ($res) {
     while ($row = $res->fetch_assoc()) $jobs[] = $row;
 }
@@ -588,6 +588,21 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                             </tbody>
                         </table>
                     </div>
+                    <!-- Archives Pagination Footer -->
+                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center p-3 border-top bg-light-subtle gap-2">
+                        <div class="small text-muted" id="archives-pagination-info">
+                            Showing 1 to <span id="archives-count-visible">0</span> of <span id="archives-count-total"><?= count($archiveJobs) ?></span> entries
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <select id="archivesPerPage" onchange="changePageSize('archives')" class="form-select form-select-sm rounded-pill border shadow-none" style="width: auto; font-size: 0.78rem;">
+                                <option value="10" selected>10 per page</option>
+                                <option value="25">25 per page</option>
+                                <option value="50">50 per page</option>
+                                <option value="100">100 per page</option>
+                            </select>
+                            <ul class="pagination pagination-sm mb-0 custom-pagination" id="archives-pagination-controls"></ul>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- TAB 2: EXECUTION AUDIT LOGS -->
@@ -672,6 +687,21 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                             </tbody>
                         </table>
                     </div>
+                    <!-- Audit Logs Pagination Footer -->
+                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center p-3 border-top bg-light-subtle gap-2">
+                        <div class="small text-muted" id="audit-pagination-info">
+                            Showing 1 to <span id="audit-count-visible">0</span> of <span id="audit-count-total"><?= count($auditJobs) ?></span> entries
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <select id="auditPerPage" onchange="changePageSize('audit')" class="form-select form-select-sm rounded-pill border shadow-none" style="width: auto; font-size: 0.78rem;">
+                                <option value="10" selected>10 per page</option>
+                                <option value="25">25 per page</option>
+                                <option value="50">50 per page</option>
+                                <option value="100">100 per page</option>
+                            </select>
+                            <ul class="pagination pagination-sm mb-0 custom-pagination" id="audit-pagination-controls"></ul>
+                        </div>
+                    </div>
                 </div>
 
             </div>
@@ -709,14 +739,97 @@ function copyChecksum(hash) {
     }
 }
 
-function filterBackupLogs() {
-    const query = document.getElementById('logSearchInput').value.toLowerCase();
-    const rows = document.querySelectorAll('#backupConsoleTabContent tbody tr');
-    rows.forEach(r => {
-        const text = r.innerText.toLowerCase();
-        r.style.display = text.includes(query) ? '' : 'none';
-    });
+const paginationState = {
+    archives: { currentPage: 1, pageSize: 10 },
+    audit: { currentPage: 1, pageSize: 10 }
+};
+
+function initPagination() {
+    renderTabPagination('archives');
+    renderTabPagination('audit');
 }
+
+function changePageSize(tabKey) {
+    const select = document.getElementById(tabKey + 'PerPage');
+    if (select) {
+        paginationState[tabKey].pageSize = parseInt(select.value);
+        paginationState[tabKey].currentPage = 1;
+        renderTabPagination(tabKey);
+    }
+}
+
+function goToPage(tabKey, page) {
+    paginationState[tabKey].currentPage = page;
+    renderTabPagination(tabKey);
+}
+
+function renderTabPagination(tabKey) {
+    const pane = document.getElementById('pane-' + tabKey);
+    if (!pane) return;
+
+    const query = (document.getElementById('logSearchInput')?.value || '').toLowerCase().trim();
+    const allRows = Array.from(pane.querySelectorAll('tbody tr'));
+    
+    const matchingRows = allRows.filter(r => {
+        if (r.children.length === 1 && r.children[0].hasAttribute('colspan')) return false;
+        if (!query) return true;
+        return r.innerText.toLowerCase().includes(query);
+    });
+
+    const state = paginationState[tabKey];
+    const total = matchingRows.length;
+    const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
+    if (state.currentPage > totalPages) state.currentPage = totalPages;
+    if (state.currentPage < 1) state.currentPage = 1;
+
+    const startIdx = (state.currentPage - 1) * state.pageSize;
+    const endIdx = startIdx + state.pageSize;
+
+    allRows.forEach(r => r.style.display = 'none');
+    matchingRows.forEach((r, idx) => {
+        if (idx >= startIdx && idx < endIdx) {
+            r.style.display = '';
+        }
+    });
+
+    const visibleCount = Math.min(endIdx, total);
+    const startCount = total > 0 ? startIdx + 1 : 0;
+    
+    const infoEl = document.getElementById(tabKey + '-pagination-info');
+    if (infoEl) {
+        infoEl.innerHTML = `Showing <b>${startCount}</b> to <b>${visibleCount}</b> of <b>${total}</b> entries`;
+    }
+
+    const controlsEl = document.getElementById(tabKey + '-pagination-controls');
+    if (!controlsEl) return;
+
+    let html = '';
+    const prevDisabled = state.currentPage === 1 ? 'disabled' : '';
+    html += `<li class="page-item ${prevDisabled}"><button type="button" class="page-link rounded-pill px-2 py-1 small" onclick="goToPage('${tabKey}', ${state.currentPage - 1})">Prev</button></li>`;
+
+    for (let p = 1; p <= totalPages; p++) {
+        if (totalPages > 7 && Math.abs(p - state.currentPage) > 2 && p !== 1 && p !== totalPages) {
+            if (p === 2 || p === totalPages - 1) html += `<li class="page-item disabled"><span class="page-link py-1 px-2 border-0">...</span></li>`;
+            continue;
+        }
+        const active = p === state.currentPage ? 'active' : '';
+        html += `<li class="page-item ${active}"><button type="button" class="page-link rounded-circle text-center px-2 py-1 small" style="width: 28px; height: 28px; line-height: 18px;" onclick="goToPage('${tabKey}', ${p})">${p}</button></li>`;
+    }
+
+    const nextDisabled = state.currentPage === totalPages ? 'disabled' : '';
+    html += `<li class="page-item ${nextDisabled}"><button type="button" class="page-link rounded-pill px-2 py-1 small" onclick="goToPage('${tabKey}', ${state.currentPage + 1})">Next</button></li>`;
+
+    controlsEl.innerHTML = html;
+}
+
+function filterBackupLogs() {
+    paginationState.archives.currentPage = 1;
+    paginationState.audit.currentPage = 1;
+    renderTabPagination('archives');
+    renderTabPagination('audit');
+}
+
+setTimeout(initPagination, 100);
 
 function triggerInstantBackup(btn) {
     const modalEl = document.getElementById('instantBackupProgressModal');
