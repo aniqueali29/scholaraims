@@ -8,14 +8,24 @@ class SeekPaginator {
     /**
      * Fetch paginated records using seek cursor (id > last_seen_id)
      */
-    public static function fetch($conn, $table, $idColumn = 'id', $lastSeenId = 0, $limit = 50, $where = '1=1', $types = '', $params = []) {
+    public static function fetch($conn, $table, $idColumn = 'id', $lastSeenId = 0, $limit = 50, $where = '1=1', $types = '', $params = [], $direction = 'DESC') {
         $limit = max(1, min(500, intval($limit)));
         $lastSeenId = intval($lastSeenId);
+        $isDesc = (strtoupper($direction) === 'DESC');
 
-        $sql = "SELECT * FROM `{$table}` WHERE {$where} AND `{$idColumn}` > ? ORDER BY `{$idColumn}` ASC LIMIT ?";
-        
-        $bindTypes = $types . "ii";
-        $bindParams = array_merge($params, [$lastSeenId, $limit]);
+        if ($lastSeenId > 0) {
+            $operator = $isDesc ? '<' : '>';
+            $condition = "{$where} AND `{$idColumn}` {$operator} ?";
+            $bindTypes = $types . "ii";
+            $bindParams = array_merge($params, [$lastSeenId, $limit]);
+        } else {
+            $condition = "{$where}";
+            $bindTypes = $types . "i";
+            $bindParams = array_merge($params, [$limit]);
+        }
+
+        $orderDir = $isDesc ? 'DESC' : 'ASC';
+        $sql = "SELECT * FROM `{$table}` WHERE {$condition} ORDER BY `{$idColumn}` {$orderDir} LIMIT ?";
 
         $stmt = $conn->prepare($sql);
         if (!$stmt) {

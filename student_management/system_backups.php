@@ -210,12 +210,15 @@ $settings = BackupEngine::getSettings($conn);
 // Auto-sync any existing local archives into DB log table
 BackupEngine::syncLocalBackups($conn);
 
-// Fetch Recent Jobs
-$jobs = [];
-$res = $conn->query("SELECT * FROM backup_jobs ORDER BY created_at DESC LIMIT 500");
-if ($res) {
-    while ($row = $res->fetch_assoc()) $jobs[] = $row;
-}
+// SeekPaginator Cursor Pagination Integration
+require_once(__DIR__ . '/../includes/SeekPaginator.php');
+$lastSeenId = isset($_GET['last_id']) ? intval($_GET['last_id']) : 0;
+$perPage = isset($_GET['per_page']) ? max(10, min(100, intval($_GET['per_page']))) : 50;
+
+$jobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $lastSeenId, $perPage, '1=1', '', [], 'DESC');
+
+$lastJobId = !empty($jobs) ? end($jobs)['id'] : 0;
+$hasNextPage = (count($jobs) === $perPage);
 
 $archiveJobs = [];
 $auditJobs = [];
@@ -594,16 +597,19 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                     <!-- Archives Pagination Footer -->
                     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center p-3 border-top bg-light-subtle gap-2">
                         <div class="small text-muted" id="archives-pagination-info">
-                            Showing 1 to <span id="archives-count-visible">0</span> of <span id="archives-count-total"><?= count($archiveJobs) ?></span> entries
+                            Showing <strong><?= count($archiveJobs) ?></strong> archive entries <?= $lastSeenId > 0 ? "(after ID #{$lastSeenId})" : "" ?>
                         </div>
                         <div class="d-flex align-items-center gap-2">
-                            <select id="archivesPerPage" onchange="changePageSize('archives')" class="form-select form-select-sm rounded-pill border shadow-none" style="width: auto; font-size: 0.78rem;">
-                                <option value="10" selected>10 per page</option>
-                                <option value="25">25 per page</option>
-                                <option value="50">50 per page</option>
-                                <option value="100">100 per page</option>
-                            </select>
-                            <ul class="pagination pagination-sm mb-0 custom-pagination" id="archives-pagination-controls"></ul>
+                            <?php if ($lastSeenId > 0): ?>
+                                <a href="../student_management/system_backups.php?per_page=<?= $perPage ?>" class="btn btn-sm btn-outline-secondary rounded-pill px-3" style="font-size: 0.78rem;">
+                                    <i class="ti ti-arrow-left me-1"></i> First Page
+                                </a>
+                            <?php endif; ?>
+                            <?php if ($hasNextPage && $lastJobId > 0): ?>
+                                <a href="../student_management/system_backups.php?last_id=<?= $lastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm btn-primary rounded-pill px-3" style="font-size: 0.78rem; background-color: #4b49ac; border-color: #4b49ac;">
+                                    Next Page <i class="ti ti-arrow-right ms-1"></i>
+                                </a>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -693,16 +699,19 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                     <!-- Audit Logs Pagination Footer -->
                     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center p-3 border-top bg-light-subtle gap-2">
                         <div class="small text-muted" id="audit-pagination-info">
-                            Showing 1 to <span id="audit-count-visible">0</span> of <span id="audit-count-total"><?= count($auditJobs) ?></span> entries
+                            Showing <strong><?= count($auditJobs) ?></strong> audit log entries <?= $lastSeenId > 0 ? "(after ID #{$lastSeenId})" : "" ?>
                         </div>
                         <div class="d-flex align-items-center gap-2">
-                            <select id="auditPerPage" onchange="changePageSize('audit')" class="form-select form-select-sm rounded-pill border shadow-none" style="width: auto; font-size: 0.78rem;">
-                                <option value="10" selected>10 per page</option>
-                                <option value="25">25 per page</option>
-                                <option value="50">50 per page</option>
-                                <option value="100">100 per page</option>
-                            </select>
-                            <ul class="pagination pagination-sm mb-0 custom-pagination" id="audit-pagination-controls"></ul>
+                            <?php if ($lastSeenId > 0): ?>
+                                <a href="../student_management/system_backups.php?per_page=<?= $perPage ?>" class="btn btn-sm btn-outline-secondary rounded-pill px-3" style="font-size: 0.78rem;">
+                                    <i class="ti ti-arrow-left me-1"></i> First Page
+                                </a>
+                            <?php endif; ?>
+                            <?php if ($hasNextPage && $lastJobId > 0): ?>
+                                <a href="../student_management/system_backups.php?last_id=<?= $lastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm btn-primary rounded-pill px-3" style="font-size: 0.78rem; background-color: #4b49ac; border-color: #4b49ac;">
+                                    Next Page <i class="ti ti-arrow-right ms-1"></i>
+                                </a>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
