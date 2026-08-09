@@ -610,9 +610,78 @@ function confirmDeleteBackup(filename) {
 
 function confirmRestoreBackup(filename) {
     const doRestore = function() {
-        if (typeof window.showToast === 'function') {
-            window.showToast('Decrypting archive & restoring database...', 'info', 10000);
-        }
+        const modalEl = document.getElementById('restoreProgressModal');
+        if (!modalEl) return;
+        
+        const bsModal = new bootstrap.Modal(modalEl, { backdrop: 'static', keyboard: false });
+        
+        // Reset Modal UI Elements
+        document.getElementById('restore-target-file').innerText = filename;
+        const mainIcon = document.getElementById('restore-main-icon');
+        const progressBar = document.getElementById('restore-progress-bar');
+        const stageLabel = document.getElementById('restore-stage-label');
+        const stagePercent = document.getElementById('restore-stage-percent');
+        const closeBtn = document.getElementById('restore-modal-close-btn');
+
+        mainIcon.className = 'ti ti-rotate-clockwise icon-spin fa-2x text-primary';
+        progressBar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-primary';
+        progressBar.style.width = '15%';
+        stageLabel.className = 'fw-bold text-dark small';
+        stageLabel.innerText = 'Initializing System Recovery...';
+        stagePercent.innerText = '15%';
+        closeBtn.disabled = true;
+        closeBtn.innerText = 'Processing...';
+
+        // Reset Steps
+        const steps = ['archive', 'decrypt', 'db', 'files'];
+        steps.forEach(s => {
+            const icon = document.getElementById(`step-icon-${s}`);
+            const text = document.getElementById(`step-text-${s}`);
+            if (icon) icon.className = 'ti ti-circle-dashed me-2 fs-5 text-muted';
+            if (text) text.className = 'small text-muted';
+        });
+
+        // Step 1 Active
+        document.getElementById('step-icon-archive').className = 'ti ti-circle-dot me-2 fs-5 text-primary icon-spin';
+        document.getElementById('step-text-archive').className = 'small fw-bold text-dark';
+
+        bsModal.show();
+
+        // Simulated Stage Progression for smooth UX feel
+        let currentPct = 15;
+        const stageTimer = setInterval(() => {
+            if (currentPct < 40) {
+                currentPct += 5;
+                progressBar.style.width = currentPct + '%';
+                stagePercent.innerText = currentPct + '%';
+                if (currentPct >= 35) {
+                    stageLabel.innerText = 'Checking local storage & Google Drive mirror...';
+                    document.getElementById('step-icon-archive').className = 'ti ti-circle-check-filled me-2 fs-5 text-success';
+                    document.getElementById('step-text-archive').className = 'small text-success fw-semibold';
+                    document.getElementById('step-icon-decrypt').className = 'ti ti-circle-dot me-2 fs-5 text-primary icon-spin';
+                    document.getElementById('step-text-decrypt').className = 'small fw-bold text-dark';
+                }
+            } else if (currentPct < 75) {
+                currentPct += 3;
+                progressBar.style.width = currentPct + '%';
+                stagePercent.innerText = currentPct + '%';
+                if (currentPct >= 60) {
+                    stageLabel.innerText = 'Decrypting AES-256 HMAC container...';
+                    document.getElementById('step-icon-decrypt').className = 'ti ti-circle-check-filled me-2 fs-5 text-success';
+                    document.getElementById('step-text-decrypt').className = 'small text-success fw-semibold';
+                    document.getElementById('step-icon-db').className = 'ti ti-circle-dot me-2 fs-5 text-primary icon-spin';
+                    document.getElementById('step-text-db').className = 'small fw-bold text-dark';
+                }
+            } else if (currentPct < 90) {
+                currentPct += 1;
+                progressBar.style.width = currentPct + '%';
+                stagePercent.innerText = currentPct + '%';
+                if (currentPct >= 80) {
+                    stageLabel.innerText = 'Restoring database tables & system state...';
+                }
+            }
+        }, 150);
+
         const formData = new FormData();
         formData.append('file', filename);
         formData.append('csrf_token', '<?= $csrfToken ?>');
@@ -623,21 +692,56 @@ function confirmRestoreBackup(filename) {
         })
         .then(r => r.json())
         .then(data => {
+            clearInterval(stageTimer);
             if (data.success) {
+                progressBar.style.width = '100%';
+                progressBar.className = 'progress-bar bg-success';
+                stagePercent.innerText = '100%';
+                stageLabel.className = 'fw-bold text-success small';
+                stageLabel.innerText = 'System & Database Restored Successfully!';
+                mainIcon.className = 'ti ti-circle-check-filled fa-2x text-success';
+
+                steps.forEach(s => {
+                    const icon = document.getElementById(`step-icon-${s}`);
+                    const text = document.getElementById(`step-text-${s}`);
+                    if (icon) icon.className = 'ti ti-circle-check-filled me-2 fs-5 text-success';
+                    if (text) text.className = 'small text-success fw-semibold';
+                });
+
                 if (typeof window.showToast === 'function') {
                     window.showToast('System & Database restored successfully!', 'success');
                 }
-                setTimeout(() => { location.reload(); }, 1200);
+
+                setTimeout(() => { location.reload(); }, 1400);
             } else {
+                progressBar.style.width = '100%';
+                progressBar.className = 'progress-bar bg-danger';
+                stagePercent.innerText = 'Failed';
+                stageLabel.className = 'fw-bold text-danger small';
+                stageLabel.innerText = data.message || 'System restore failed.';
+                mainIcon.className = 'ti ti-circle-x-filled fa-2x text-danger';
+
+                closeBtn.disabled = false;
+                closeBtn.innerText = 'Close';
+                closeBtn.className = 'btn btn-danger rounded-pill px-4';
+
                 if (typeof window.showToast === 'function') {
                     window.showToast(data.message || 'Restore failed.', 'danger');
                 }
             }
         })
         .catch(err => {
-            if (typeof window.showToast === 'function') {
-                window.showToast('Error executing system restore.', 'danger');
-            }
+            clearInterval(stageTimer);
+            progressBar.style.width = '100%';
+            progressBar.className = 'progress-bar bg-danger';
+            stagePercent.innerText = 'Error';
+            stageLabel.className = 'fw-bold text-danger small';
+            stageLabel.innerText = 'Network error during system restore.';
+            mainIcon.className = 'ti ti-circle-x-filled fa-2x text-danger';
+
+            closeBtn.disabled = false;
+            closeBtn.innerText = 'Close';
+            closeBtn.className = 'btn btn-danger rounded-pill px-4';
         });
     };
 
@@ -688,6 +792,68 @@ function openApiConfigModal() {
                     <button type="submit" class="btn btn-primary rounded-pill px-4" style="background-color: #4b49ac; border-color: #4b49ac;">Save API Keys</button>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<!-- Enterprise System Restore Progress Modal -->
+<div class="modal fade" id="restoreProgressModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 20px; overflow: hidden;">
+            <div class="modal-header border-0 bg-light py-3 px-4">
+                <h5 class="modal-title fw-bold text-dark d-flex align-items-center mb-0">
+                    <i class="ti ti-rotate-clockwise text-primary me-2 fs-4"></i>
+                    <span>System Recovery Console</span>
+                </h5>
+            </div>
+            <div class="modal-body p-4">
+                <div class="text-center mb-4">
+                    <div class="d-inline-flex align-items-center justify-content-center mb-3 bg-primary-subtle text-primary rounded-circle" style="width: 64px; height: 64px;">
+                        <i class="ti ti-rotate-clockwise icon-spin fa-2x text-primary" id="restore-main-icon"></i>
+                    </div>
+                    <h6 class="fw-bold text-dark mb-1">Restoring System Snapshot</h6>
+                    <small class="text-muted font-monospace" id="restore-target-file">scholaraims-backup.slbackup</small>
+                </div>
+
+                <!-- Progress Bar Container -->
+                <div class="mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold text-dark small" id="restore-stage-label">Initializing System Recovery...</span>
+                        <span class="fw-bold text-primary small" id="restore-stage-percent">15%</span>
+                    </div>
+                    <div class="progress" style="height: 10px; border-radius: 10px; background-color: #e2e8f0;">
+                        <div id="restore-progress-bar" 
+                             class="progress-bar progress-bar-striped progress-bar-animated bg-primary" 
+                             role="progressbar" 
+                             style="width: 15%; transition: width 0.3s ease; border-radius: 10px;">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Modern Step Checklist -->
+                <div class="bg-light rounded-3 p-3" style="border: 1px solid #e2e8f0;">
+                    <div class="d-flex align-items-center mb-2" id="step-row-archive">
+                        <i class="ti ti-circle-dot me-2 fs-5 text-primary icon-spin" id="step-icon-archive"></i>
+                        <span class="small fw-bold text-dark" id="step-text-archive">Checking archive & cloud mirror</span>
+                    </div>
+                    <div class="d-flex align-items-center mb-2" id="step-row-decrypt">
+                        <i class="ti ti-circle-dashed me-2 fs-5 text-muted" id="step-icon-decrypt"></i>
+                        <span class="small text-muted" id="step-text-decrypt">Authenticating HMAC & decrypting container</span>
+                    </div>
+                    <div class="d-flex align-items-center mb-2" id="step-row-db">
+                        <i class="ti ti-circle-dashed me-2 fs-5 text-muted" id="step-icon-db"></i>
+                        <span class="small text-muted" id="step-text-db">Restoring database & schema tables</span>
+                    </div>
+                    <div class="d-flex align-items-center" id="step-row-files">
+                        <i class="ti ti-circle-dashed me-2 fs-5 text-muted" id="step-icon-files"></i>
+                        <span class="small text-muted" id="step-text-files">Restoring uploads & system state</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 bg-light py-3 px-4 d-flex justify-content-between align-items-center">
+                <small class="text-muted"><i class="ti ti-lock me-1"></i>Do not refresh or close browser</small>
+                <button type="button" class="btn btn-secondary rounded-pill px-4" id="restore-modal-close-btn" data-bs-dismiss="modal" disabled>Processing...</button>
+            </div>
         </div>
     </div>
 </div>
