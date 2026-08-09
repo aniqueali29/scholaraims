@@ -23,11 +23,39 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'institution_admin') {
 
 $settings = BackupEngine::getSettings($conn);
 
+// CSRF Helper for system_backups
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+$csrfToken = $_SESSION['csrf_token'];
+
 // -------------------------------------------------------------
 // ACTION HANDLERS
 // -------------------------------------------------------------
 if (isset($_GET['action'])) {
     $action = $_GET['action'];
+
+    // CSRF Protection for state-changing actions
+    $stateChangingActions = ['save_gdrive_credentials', 'disconnect_gdrive', 'run_backup', 'delete_backup', 'restore_backup', 'save_settings'];
+    if (in_array($action, $stateChangingActions)) {
+        $submittedCsrf = $_POST['csrf_token'] ?? $_GET['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!hash_equals($csrfToken, $submittedCsrf)) {
+            if ($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['ajax'])) {
+                header('Content-Type: application/json', true, 403);
+                echo json_encode(['success' => false, 'message' => 'Security Alert: CSRF token validation failed.']);
+                exit;
+            }
+            $_SESSION['backup_err'] = "Security Alert: CSRF token validation failed.";
+            header("Location: system-backups");
+            exit;
+        }
+    }
+
+    // Download Backup File
+    if ($action === 'download' && isset($_GET['file']) && isset($_GET['token'])) {
+        BackupHelper::downloadBackup($_GET['file'], $_GET['token']);
+        exit;
+    }
 
     // Google Drive Connect Redirect
     if ($action === 'connect_gdrive') {
@@ -48,8 +76,14 @@ if (isset($_GET['action'])) {
         $client_id = trim($_POST['gdrive_client_id'] ?? '');
         $client_secret = trim($_POST['gdrive_client_secret'] ?? '');
 
-        $stmt = $conn->prepare("UPDATE backup_settings SET gdrive_client_id = ?, gdrive_client_secret = ? WHERE id = 1");
-        $stmt->bind_param("ss", $client_id, $client_secret);
+        if (!empty($client_secret)) {
+            $encryptedSecret = SecurityHelper::encrypt($client_secret);
+            $stmt = $conn->prepare("UPDATE backup_settings SET gdrive_client_id = ?, gdrive_client_secret = ? WHERE id = 1");
+            $stmt->bind_param("ss", $client_id, $encryptedSecret);
+        } else {
+            $stmt = $conn->prepare("UPDATE backup_settings SET gdrive_client_id = ? WHERE id = 1");
+            $stmt->bind_param("s", $client_id);
+        }
         $stmt->execute();
         $stmt->close();
 
@@ -64,8 +98,9 @@ if (isset($_GET['action'])) {
     if ($action === 'gdrive_callback' && isset($_GET['code'])) {
         $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
         $redirectUri = $protocol . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?') . '?action=gdrive_callback';
+        $state = $_GET['state'] ?? null;
         try {
-            GoogleDriveAdapter::handleCallback($_GET['code'], $redirectUri, $conn);
+            GoogleDriveAdapter::handleCallback($_GET['code'], $redirectUri, $conn, $state);
             $_SESSION['backup_msg'] = "Google Drive successfully connected!";
         } catch (Exception $e) {
             $_SESSION['backup_err'] = "Google Drive Connection Failed: " . $e->getMessage();
@@ -75,7 +110,7 @@ if (isset($_GET['action'])) {
     }
 
     // Disconnect Google Drive
-    if ($action === 'disconnect_gdrive') {
+    if ($action === 'disconnect_gdrive' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         GoogleDriveAdapter::disconnect($conn);
         $_SESSION['backup_msg'] = "Google Drive disconnected.";
         if (!isset($_GET['ajax'])) {
@@ -85,7 +120,7 @@ if (isset($_GET['action'])) {
     }
 
     // Run Backup Instant
-    if ($action === 'run_backup') {
+    if ($action === 'run_backup' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Content-Type: application/json');
         $jobToken = bin2hex(random_bytes(16));
         $res = BackupEngine::executeJob($jobToken, $conn, true);
@@ -98,7 +133,10 @@ if (isset($_GET['action'])) {
         header('Content-Type: application/json');
         $deleted = BackupHelper::deleteBackup($_POST['file']);
         if ($deleted) {
-            $conn->query("DELETE FROM backup_jobs WHERE file_path = '" . $conn->real_escape_string($_POST['file']) . "'");
+            $stmt = $conn->prepare("DELETE FROM backup_jobs WHERE file_path = ?");
+            $stmt->bind_param("s", $_POST['file']);
+            $stmt->execute();
+            $stmt->close();
         }
         echo json_encode([
             'success' => $deleted,
@@ -276,9 +314,10 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                                     <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 me-1" onclick="openApiConfigModal()">
                                         <i class="ti ti-key"></i> API Keys
                                     </button>
-                                    <a href="../student_management/system_backups.php?action=disconnect_gdrive" class="btn btn-outline-danger btn-sm rounded-pill px-3" onclick="return confirm('Disconnect Google Drive?')">
-                                        Disconnect
-                                    </a>
+                                    <form action="../student_management/system_backups.php?action=disconnect_gdrive" method="POST" class="d-inline" onsubmit="return confirm('Disconnect Google Drive?')">
+                                        <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">Disconnect</button>
+                                    </form>
                                 </div>
                             </div>
                         <?php else: ?>
@@ -296,47 +335,52 @@ $isProtected = ($settings['last_backup_status'] === 'success');
             </div>
         </div>
 
-        <!-- 2. Automatic Backups Configuration Card -->
+        <!-- 2. Auto Backup Settings Card -->
         <div class="col-12 col-lg-6">
             <div class="card border-0 shadow-sm h-100" style="border-radius: 16px; background: #ffffff;">
-                <div class="card-body p-4">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <div class="d-flex align-items-center gap-2">
-                            <i class="ti ti-settings-automation text-primary fs-3"></i>
-                            <h5 class="fw-bold mb-0 text-dark">Automatic Configuration</h5>
-                        </div>
-                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 rounded-pill">
-                            Smart Trigger Active
-                        </span>
-                    </div>
-
+                <div class="card-body p-4 d-flex flex-column justify-content-between">
                     <form action="../student_management/system_backups.php?action=save_settings" method="POST">
-                        <div class="row g-3 mb-3">
-                            <div class="col-12 col-md-6">
-                                <label class="form-label small fw-bold text-muted">Preferred Run Time</label>
-                                <select name="preferred_time" class="form-select rounded-3" style="border-color: #cbd5e1;">
-                                    <option value="02:00" <?= $settings['preferred_time'] === '02:00' ? 'selected' : '' ?>>02:00 AM (Recommended)</option>
-                                    <option value="04:00" <?= $settings['preferred_time'] === '04:00' ? 'selected' : '' ?>>04:00 AM</option>
-                                    <option value="12:00" <?= $settings['preferred_time'] === '12:00' ? 'selected' : '' ?>>12:00 PM (Noon)</option>
-                                    <option value="20:00" <?= $settings['preferred_time'] === '20:00' ? 'selected' : '' ?>>08:00 PM</option>
-                                </select>
+                        <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="ti ti-settings text-primary fs-3" style="color: #4b49ac !important;"></i>
+                                    <h5 class="fw-bold mb-0 text-dark">Automatic Configuration</h5>
+                                </div>
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 rounded-pill">
+                                    Smart Trigger Active
+                                </span>
                             </div>
-                            <div class="col-12 col-md-6">
-                                <label class="form-label small fw-bold text-muted">Retention Policy</label>
-                                <select name="retention_daily" class="form-select rounded-3" style="border-color: #cbd5e1;">
-                                    <option value="7" <?= $settings['retention_daily'] == 7 ? 'selected' : '' ?>>Keep Last 7 Days</option>
-                                    <option value="14" <?= $settings['retention_daily'] == 14 ? 'selected' : '' ?>>Keep Last 14 Days</option>
-                                    <option value="30" <?= $settings['retention_daily'] == 30 ? 'selected' : '' ?>>Keep Last 30 Days</option>
-                                </select>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-12 col-sm-6">
+                                    <label class="form-label small text-muted">Preferred Run Time</label>
+                                    <select name="preferred_time" class="form-select rounded-3 border-light-subtle shadow-none">
+                                        <option value="00:00" <?= ($settings['preferred_time'] ?? '') === '00:00' ? 'selected' : '' ?>>12:00 AM (Midnight)</option>
+                                        <option value="02:00" <?= ($settings['preferred_time'] ?? '') === '02:00' ? 'selected' : '' ?>>02:00 AM</option>
+                                        <option value="04:00" <?= ($settings['preferred_time'] ?? '') === '04:00' ? 'selected' : '' ?>>04:00 AM</option>
+                                        <option value="06:00" <?= ($settings['preferred_time'] ?? '') === '06:00' ? 'selected' : '' ?>>06:00 AM</option>
+                                    </select>
+                                </div>
+                                <div class="col-12 col-sm-6">
+                                    <label class="form-label small text-muted">Retention Policy</label>
+                                    <select name="retention_daily" class="form-select rounded-3 border-light-subtle shadow-none">
+                                        <option value="7" <?= ($settings['retention_daily'] ?? 7) == 7 ? 'selected' : '' ?>>Keep Last 7 Days</option>
+                                        <option value="14" <?= ($settings['retention_daily'] ?? 7) == 14 ? 'selected' : '' ?>>Keep Last 14 Days</option>
+                                        <option value="30" <?= ($settings['retention_daily'] ?? 7) == 30 ? 'selected' : '' ?>>Keep Last 30 Days</option>
+                                    </select>
+                                </div>
                             </div>
                         </div>
 
-                        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center pt-2 gap-3">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" name="enabled" id="enabledSwitch" <?= $settings['enabled'] ? 'checked' : '' ?>>
-                                <label class="form-check-label small fw-bold text-dark" for="enabledSwitch">Enable Auto Scheduler</label>
+                        <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" name="enabled" value="1" id="autoBackupSwitch" <?= !empty($settings['enabled']) ? 'checked' : '' ?>>
+                                <label class="form-check-label fw-semibold text-dark small" for="autoBackupSwitch">Enable Auto Scheduler</label>
                             </div>
-                            <button type="submit" class="btn btn-primary rounded-pill px-4" style="background-color: #4b49ac; border-color: #4b49ac; font-weight: 600;">Save Settings</button>
+                            <button type="submit" class="btn btn-primary px-4 rounded-pill shadow-sm" style="background-color: #4b49ac; border-color: #4b49ac;">
+                                Save Settings
+                            </button>
                         </div>
                     </form>
                 </div>
@@ -451,7 +495,13 @@ function triggerInstantBackup(btn) {
     icon.className = 'ti ti-loader icon-spin';
     btnText.innerText = 'Encrypting & Packaging...';
 
-    fetch('../student_management/system_backups.php?action=run_backup')
+    const formData = new FormData();
+    formData.append('csrf_token', '<?= $csrfToken ?>');
+
+    fetch('../student_management/system_backups.php?action=run_backup', {
+        method: 'POST',
+        body: formData
+    })
         .then(r => r.json())
         .then(data => {
             btn.disabled = false;
@@ -467,7 +517,7 @@ function triggerInstantBackup(btn) {
                 }, 1000);
             } else {
                 if (typeof window.showToast === 'function') {
-                    window.showToast('Backup execution failed.', 'danger');
+                    window.showToast(data.message || 'Backup execution failed.', 'danger');
                 }
             }
         })
@@ -485,6 +535,7 @@ function confirmDeleteBackup(filename) {
     const doDelete = function() {
         const formData = new FormData();
         formData.append('file', filename);
+        formData.append('csrf_token', '<?= $csrfToken ?>');
 
         fetch('../student_management/system_backups.php?action=delete_backup', {
             method: 'POST',
@@ -519,6 +570,7 @@ function confirmRestoreBackup(filename) {
         }
         const formData = new FormData();
         formData.append('file', filename);
+        formData.append('csrf_token', '<?= $csrfToken ?>');
 
         fetch('../student_management/system_backups.php?action=restore_backup', {
             method: 'POST',
@@ -573,6 +625,7 @@ function openApiConfigModal() {
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form action="../student_management/system_backups.php?action=save_gdrive_credentials" method="POST">
+                <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
                 <div class="modal-body py-3">
                     <p class="text-muted small mb-3">If hosting ScholarAIMS on a custom domain, enter your institution's Google OAuth Client ID & Secret from Google Cloud Console.</p>
                     <div class="mb-3">
@@ -581,7 +634,8 @@ function openApiConfigModal() {
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-dark">Google Client Secret</label>
-                        <input type="password" name="gdrive_client_secret" class="form-control rounded-3" placeholder="GOCSPX-xxxxxx" value="<?= htmlspecialchars($settings['gdrive_client_secret'] ?? '') ?>">
+                        <input type="password" name="gdrive_client_secret" class="form-control rounded-3" placeholder="Enter Client Secret" value="">
+                        <small class="text-muted" style="font-size: 11px;">Leave empty to keep existing encrypted secret.</small>
                     </div>
                 </div>
                 <div class="modal-footer border-0 pt-0">

@@ -26,7 +26,7 @@ class GoogleDriveAdapter {
             $res = $conn->query("SELECT gdrive_client_id, gdrive_client_secret FROM backup_settings WHERE id = 1")->fetch_assoc();
             if (!empty($res['gdrive_client_id'])) {
                 $id = $res['gdrive_client_id'];
-                $secret = $res['gdrive_client_secret'];
+                $secret = !empty($res['gdrive_client_secret']) ? SecurityHelper::decrypt($res['gdrive_client_secret']) : '';
             }
         }
 
@@ -46,13 +46,17 @@ class GoogleDriveAdapter {
 
         // If local client credentials exist, use direct OAuth flow
         if (!empty($creds['client_id']) && !empty($creds['client_secret'])) {
+            if (session_status() === PHP_SESSION_NONE) session_start();
+            $_SESSION['gdrive_oauth_state'] = bin2hex(random_bytes(16));
+
             $params = [
                 'response_type' => 'code',
                 'client_id' => $creds['client_id'],
                 'redirect_uri' => $redirectUri,
                 'scope' => 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email',
                 'access_type' => 'offline',
-                'prompt' => 'consent'
+                'prompt' => 'consent',
+                'state' => $_SESSION['gdrive_oauth_state']
             ];
             return 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query($params);
         }
@@ -66,10 +70,23 @@ class GoogleDriveAdapter {
     /**
      * Exchange Auth Code for Refresh Token & Save Connected Account
      */
-    public static function handleCallback($authCode, $redirectUri, $conn) {
+    public static function handleCallback($authCode, $redirectUri, $conn, $state = null) {
+        if (session_status() === PHP_SESSION_NONE) session_start();
+
+        // Validate session state token if direct OAuth flow
+        if (isset($_SESSION['gdrive_oauth_state'])) {
+            if (empty($state) || !hash_equals($_SESSION['gdrive_oauth_state'], $state)) {
+                unset($_SESSION['gdrive_oauth_state']);
+                throw new Exception("Security Alert: OAuth state validation failed. Possible CSRF attack.");
+            }
+            unset($_SESSION['gdrive_oauth_state']);
+        }
+
         $creds = self::getCredentials($conn);
         $ch = curl_init('https://oauth2.googleapis.com/token');
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query([
             'code' => $authCode,
@@ -138,11 +155,11 @@ class GoogleDriveAdapter {
      * Fetch Storage Quota & User Info
      */
     public static function fetchQuotaFromApi($accessToken) {
-        $ch = curl_init('https://www.googleapis.com/drive/v3/about?fields=storageQuota,user');
+        $ch = curl_init('https://www.googleapis.com/drive/v3/about?fields=user,storageQuota');
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ["Authorization: Bearer {$accessToken}"]);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, [
-            'Authorization: Bearer ' . $accessToken
-        ]);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
         $res = curl_exec($ch);
         curl_close($ch);
         $data = json_decode($res, true);
@@ -171,23 +188,60 @@ class GoogleDriveAdapter {
     }
 
     /**
-     * Check if a file still exists on Google Drive
+     * Check if a file still exists on Google Drive (Differentiates HTTP 404/410 from network blips)
      */
     public static function checkFileExists($driveFileId, $conn) {
         $accessToken = self::getAccessToken($conn);
-        if (!$accessToken || empty($driveFileId)) return false;
+        if (!$accessToken || empty($driveFileId)) return true; // Default to true on network/auth failure to prevent false unmarking
 
         $ch = curl_init("https://www.googleapis.com/drive/v3/files/" . urlencode($driveFileId) . "?fields=id,trashed");
         curl_setopt($ch, CURLOPT_HTTPHEADER, ["Authorization: Bearer {$accessToken}"]);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
         $res = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlErr = curl_errno($ch);
         curl_close($ch);
+
+        if ($curlErr !== 0) {
+            return true; // Network failure, assume file exists
+        }
+
+        if ($httpCode === 404 || $httpCode === 410) {
+            return false; // Confirmed deleted
+        }
 
         if ($httpCode === 200) {
             $data = json_decode($res, true);
             return empty($data['trashed']);
         }
+
+        return true;
+    }
+
+    /**
+     * Permanently Delete a File from Google Drive
+     */
+    public static function deleteFile($driveFileId, $conn) {
+        $accessToken = self::getAccessToken($conn);
+        if (!$accessToken || empty($driveFileId)) return false;
+
+        $ch = curl_init("https://www.googleapis.com/drive/v3/files/" . urlencode($driveFileId));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ["Authorization: Bearer {$accessToken}"]);
+        curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'DELETE');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+        $res = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($httpCode === 204 || $httpCode === 404 || $httpCode === 410) {
+            self::refreshQuota($conn);
+            return true;
+        }
+
         return false;
     }
 

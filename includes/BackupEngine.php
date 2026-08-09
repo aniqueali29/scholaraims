@@ -105,129 +105,136 @@ class BackupEngine {
         $dbPass = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '';
         $dbName = $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: 'scholaraims';
 
-        $tempFolder = "{$dir}/temp_{$timestamp}";
+        // Unique staging folder per job token to prevent collisions
+        $tempFolder = "{$dir}/temp_{$jobToken}";
         @mkdir($tempFolder, 0755, true);
 
-        $dbDumpFile = "{$tempFolder}/scholaraims.sql";
-        $dbDumpGz = "{$tempFolder}/scholaraims.sql.gz";
-        $manifestFile = "{$tempFolder}/manifest.json";
+        try {
+            $dbDumpFile = "{$tempFolder}/scholaraims.sql";
+            $dbDumpGz = "{$tempFolder}/scholaraims.sql.gz";
+            $manifestFile = "{$tempFolder}/manifest.json";
 
-        // Step 1: Database Dump
-        $dbSuccess = self::dumpDatabase($dbHost, $dbUser, $dbPass, $dbName, $dbDumpFile, $conn);
-        $dbSize = 0;
+            // Step 1: Database Dump
+            $dbSuccess = self::dumpDatabase($dbHost, $dbUser, $dbPass, $dbName, $dbDumpFile, $conn);
+            $dbSize = 0;
 
-        if ($dbSuccess && file_exists($dbDumpFile)) {
-            $gz = gzopen($dbDumpGz, 'w9');
-            if ($gz) {
-                gzwrite($gz, file_get_contents($dbDumpFile));
-                gzclose($gz);
-                @unlink($dbDumpFile);
-                $dbSize = filesize($dbDumpGz);
+            if ($dbSuccess && file_exists($dbDumpFile)) {
+                $gz = gzopen($dbDumpGz, 'w9');
+                if ($gz) {
+                    gzwrite($gz, file_get_contents($dbDumpFile));
+                    gzclose($gz);
+                    @unlink($dbDumpFile);
+                    $dbSize = filesize($dbDumpGz);
+                }
             }
-        }
 
-        self::updateJob($conn, $jobToken, ['current_stage' => 'packaging_uploads', 'progress' => 35]);
+            self::updateJob($conn, $jobToken, ['current_stage' => 'packaging_uploads', 'progress' => 35]);
 
-        // Step 2: Uploads & Code Inclusion
-        $uploadsDir = realpath(__DIR__ . '/../registration-portal/uploads');
-        $uploadsSize = 0;
-        if ($uploadsDir && is_dir($uploadsDir)) {
-            $uploadsTempZip = "{$tempFolder}/uploads.zip";
-            self::zipFolder($uploadsDir, $uploadsTempZip);
-            if (file_exists($uploadsTempZip)) {
-                $uploadsSize = filesize($uploadsTempZip);
+            // Step 2: Uploads & Code Inclusion
+            $uploadsDir = realpath(__DIR__ . '/../registration-portal/uploads');
+            $uploadsSize = 0;
+            if ($uploadsDir && is_dir($uploadsDir)) {
+                $uploadsTempZip = "{$tempFolder}/uploads.zip";
+                self::zipFolder($uploadsDir, $uploadsTempZip);
+                if (file_exists($uploadsTempZip)) {
+                    $uploadsSize = filesize($uploadsTempZip);
+                }
             }
-        }
 
-        // Step 3: Manifest Generation
-        $manifestData = [
-            'product' => 'ScholarAIMS',
-            'version' => '4.2.1',
-            'created_at' => date('c'),
-            'backup_type' => $isManual ? 'manual' : 'daily',
-            'database_size' => $dbSize,
-            'uploads_size' => $uploadsSize,
-            'checksum_type' => 'SHA256'
-        ];
-        file_put_contents($manifestFile, json_encode($manifestData, JSON_PRETTY_PRINT));
+            // Step 3: Package Manifest JSON
+            $manifestData = [
+                'product' => 'ScholarAIMS',
+                'version' => '4.2.1',
+                'created_at' => date('Y-m-d H:i:s'),
+                'job_token' => $jobToken,
+                'db_size' => $dbSize,
+                'uploads_size' => $uploadsSize,
+                'checksum_type' => 'SHA256'
+            ];
+            file_put_contents($manifestFile, json_encode($manifestData, JSON_PRETTY_PRINT));
 
-        self::updateJob($conn, $jobToken, ['current_stage' => 'zipping_archive', 'progress' => 60]);
+            self::updateJob($conn, $jobToken, ['current_stage' => 'zipping_archive', 'progress' => 60]);
 
-        // Step 4: Zip Master Archive
-        $archiveName = "scholaraims-backup-{$timestamp}.zip";
-        $archivePath = "{$dir}/{$archiveName}";
-        self::zipFolder($tempFolder, $archivePath);
+            // Step 4: Zip Master Archive
+            $archiveName = "scholaraims-backup-{$timestamp}.zip";
+            $archivePath = "{$dir}/{$archiveName}";
+            self::zipFolder($tempFolder, $archivePath);
 
-        // Clean up temp staging folder
-        self::deleteRecursive($tempFolder);
-
-        if (!file_exists($archivePath)) {
-            self::updateJob($conn, $jobToken, ['status' => 'failed', 'error_message' => 'Archive creation failed.']);
-            return false;
-        }
-
-        // Step 5: AES-256 Encryption & SHA-256 Checksum Calculation
-        self::updateJob($conn, $jobToken, ['current_stage' => 'encrypting_sha256', 'progress' => 75]);
-
-        $checksum = hash_file('sha256', $archivePath);
-        $finalFileName = "scholaraims-backup-{$timestamp}.slbackup";
-        $finalFilePath = "{$dir}/{$finalFileName}";
-
-        $key = hash('sha256', 'scholaraims_backup_key_' . (defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025'), true);
-        $iv = openssl_random_pseudo_bytes(16);
-        $rawContent = file_get_contents($archivePath);
-        $encryptedContent = openssl_encrypt($rawContent, 'aes-256-cbc', $key, OPENSSL_RAW_DATA, $iv);
-
-        // Store IV + Encrypted Data
-        file_put_contents($finalFilePath, $iv . $encryptedContent);
-        @unlink($archivePath); // Remove unencrypted Zip
-
-        $finalSize = filesize($finalFilePath);
-
-        self::updateJob($conn, $jobToken, [
-            'file_path' => $finalFileName,
-            'file_size' => $finalSize,
-            'checksum_sha256' => $checksum,
-            'current_stage' => 'verifying_integrity',
-            'progress' => 85
-        ]);
-
-        // Step 6: Google Drive Cloud Sync (If Connected)
-        $driveFileId = null;
-        if (!empty($settings['gdrive_connected'])) {
-            self::updateJob($conn, $jobToken, ['current_stage' => 'uploading_drive', 'progress' => 90]);
-            try {
-                $driveProgress = 0;
-                $driveFileId = GoogleDriveAdapter::uploadFileResumable($finalFilePath, $finalFileName, 'application/octet-stream', $conn, $driveProgress);
-            } catch (Exception $e) {
-                // Log drive upload error but do not fail local backup
-                error_log("Google Drive Upload Exception: " . $e->getMessage());
+            if (!file_exists($archivePath)) {
+                self::updateJob($conn, $jobToken, ['status' => 'failed', 'error_message' => 'Archive creation failed.']);
+                return false;
             }
+
+            // Step 5: AES-256 Encrypt-then-MAC & SHA-256 Checksum Calculation
+            self::updateJob($conn, $jobToken, ['current_stage' => 'encrypting_sha256', 'progress' => 75]);
+
+            $checksum = hash_file('sha256', $archivePath);
+            $finalFileName = "scholaraims-backup-{$timestamp}.slbackup";
+            $finalFilePath = "{$dir}/{$finalFileName}";
+
+            $masterSecret = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
+            $encKey = hash_hmac('sha256', 'enc_key_v1', $masterSecret, true);
+            $macKey = hash_hmac('sha256', 'mac_key_v1', $masterSecret, true);
+
+            $iv = openssl_random_pseudo_bytes(16);
+            $rawContent = file_get_contents($archivePath);
+            $ciphertext = openssl_encrypt($rawContent, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
+
+            // Encrypt-then-MAC: IV (16 bytes) | HMAC (32 bytes) | Ciphertext
+            $hmacTag = hash_hmac('sha256', $iv . $ciphertext, $macKey, true);
+            file_put_contents($finalFilePath, $iv . $hmacTag . $ciphertext);
+            @unlink($archivePath); // Remove unencrypted Zip
+
+            $finalSize = filesize($finalFilePath);
+
+            self::updateJob($conn, $jobToken, [
+                'file_path' => $finalFileName,
+                'file_size' => $finalSize,
+                'checksum_sha256' => $checksum,
+                'current_stage' => 'verifying_integrity',
+                'progress' => 85
+            ]);
+
+            // Step 6: Google Drive Cloud Sync (If Connected)
+            $driveFileId = null;
+            if (!empty($settings['gdrive_connected'])) {
+                self::updateJob($conn, $jobToken, ['current_stage' => 'uploading_drive', 'progress' => 90]);
+                try {
+                    $driveProgress = 0;
+                    $driveFileId = GoogleDriveAdapter::uploadFileResumable($finalFilePath, $finalFileName, 'application/octet-stream', $conn, $driveProgress);
+                } catch (Exception $e) {
+                    error_log("Google Drive Upload Exception: " . $e->getMessage());
+                }
+            }
+
+            // Step 7: Finalize Job & Enforce Retention Rules
+            self::updateJob($conn, $jobToken, [
+                'status' => 'completed',
+                'current_stage' => 'completed',
+                'progress' => 100,
+                'drive_file_id' => $driveFileId
+            ]);
+
+            // Update settings stats
+            $stmt = $conn->prepare("UPDATE backup_settings SET last_backup_at = NOW(), last_backup_status = 'success' WHERE id = 1");
+            $stmt->execute();
+            $stmt->close();
+
+            // Enforce Retention Policy
+            self::enforceRetentionPolicy($conn, $settings['retention_daily'] ?? 7);
+
+            return [
+                'success' => true,
+                'file' => $finalFileName,
+                'size' => $finalSize,
+                'checksum' => $checksum,
+                'drive_id' => $driveFileId
+            ];
+
+        } finally {
+            // Guarantee staging folder cleanup even on abort or exception
+            self::deleteRecursive($tempFolder);
         }
-
-        // Step 7: Finalize Job & Enforce Retention Rules
-        self::updateJob($conn, $jobToken, [
-            'status' => 'completed',
-            'current_stage' => 'completed',
-            'progress' => 100,
-            'drive_file_id' => $driveFileId
-        ]);
-
-        // Update settings stats
-        $stmt = $conn->prepare("UPDATE backup_settings SET last_backup_at = NOW(), last_backup_status = 'success' WHERE id = 1");
-        $stmt->execute();
-        $stmt->close();
-
-        // Enforce Retention Policy
-        self::enforceRetentionPolicy($conn, $settings['retention_daily'] ?? 7);
-
-        return [
-            'success' => true,
-            'file' => $finalFileName,
-            'size' => $finalSize,
-            'checksum' => $checksum,
-            'drive_id' => $driveFileId
-        ];
     }
 
     private static function updateJob($conn, $jobToken, $params) {
@@ -344,18 +351,20 @@ class BackupEngine {
     }
 
     /**
-     * Enforce Retention Rules (Keep last X daily backups)
+     * Enforce Retention Rules (Keep last X daily backups & purge cloud files)
      */
     public static function enforceRetentionPolicy($conn, $keepCount = 7) {
         $dir = self::getBackupDir();
-        $res = $conn->query("SELECT id, file_path FROM backup_jobs WHERE status = 'completed' AND file_path IS NOT NULL ORDER BY created_at DESC");
-        
+        $res = $conn->query("SELECT id, file_path, drive_file_id FROM backup_jobs WHERE status = 'completed' AND file_path IS NOT NULL ORDER BY created_at DESC");
         $count = 0;
         while ($row = $res->fetch_assoc()) {
             $count++;
             if ($count > $keepCount) {
                 $filePath = $dir . '/' . $row['file_path'];
                 if (file_exists($filePath)) @unlink($filePath);
+                if (!empty($row['drive_file_id'])) {
+                    GoogleDriveAdapter::deleteFile($row['drive_file_id'], $conn);
+                }
                 $conn->query("DELETE FROM backup_jobs WHERE id = {$row['id']}");
             }
         }
@@ -437,77 +446,104 @@ class BackupEngine {
         $tempFolder = "{$dir}/restore_temp_{$timestamp}";
         @mkdir($tempFolder, 0755, true);
 
-        $zipPath = "{$tempFolder}/extracted.zip";
+        try {
+            $zipPath = "{$tempFolder}/extracted.zip";
 
-        // Step 1: Decrypt if .slbackup container
-        if (substr($fileName, -9) === '.slbackup') {
-            $rawContent = file_get_contents($filePath);
-            $iv = substr($rawContent, 0, 16);
-            $encryptedData = substr($rawContent, 16);
+            // Step 1: Decrypt & Authenticate HMAC if .slbackup container
+            if (substr($fileName, -9) === '.slbackup') {
+                $rawContent = file_get_contents($filePath);
+                if (strlen($rawContent) < 48) {
+                    throw new Exception("Corrupted backup archive container format.");
+                }
 
-            $key = hash('sha256', 'scholaraims_backup_key_' . (defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025'), true);
-            $decryptedContent = openssl_decrypt($encryptedData, 'aes-256-cbc', $key, OPENSSL_RAW_DATA, $iv);
+                $masterSecret = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
+                $encKey = hash_hmac('sha256', 'enc_key_v1', $masterSecret, true);
+                $macKey = hash_hmac('sha256', 'mac_key_v1', $masterSecret, true);
 
-            if ($decryptedContent === false) {
-                self::deleteRecursive($tempFolder);
-                throw new Exception("Failed to decrypt backup archive. Encryption key mismatch.");
+                $iv = substr($rawContent, 0, 16);
+                $hmacTag = substr($rawContent, 16, 32);
+                $ciphertext = substr($rawContent, 48);
+
+                $expectedHmac = hash_hmac('sha256', $iv . $ciphertext, $macKey, true);
+                if (hash_equals($expectedHmac, $hmacTag)) {
+                    // Authenticated Encrypt-then-MAC container
+                    $decryptedContent = openssl_decrypt($ciphertext, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
+                } else {
+                    // Legacy Fallback (IV 16 bytes + Ciphertext)
+                    $legacyKey = hash('sha256', 'scholaraims_backup_key_' . $masterSecret, true);
+                    $legacyCiphertext = substr($rawContent, 16);
+                    $decryptedContent = openssl_decrypt($legacyCiphertext, 'aes-256-cbc', $legacyKey, OPENSSL_RAW_DATA, $iv);
+                }
+
+                if ($decryptedContent === false) {
+                    throw new Exception("Security Alert: Backup archive decryption or HMAC integrity verification failed.");
+                }
+                file_put_contents($zipPath, $decryptedContent);
+            } else {
+                copy($filePath, $zipPath);
             }
-            file_put_contents($zipPath, $decryptedContent);
-        } else {
-            copy($filePath, $zipPath);
-        }
 
-        // Step 2: Unzip Master Archive
-        $zip = new ZipArchive();
-        if ($zip->open($zipPath) !== true) {
-            self::deleteRecursive($tempFolder);
-            throw new Exception("Corrupted backup zip container.");
-        }
-        $zip->extractTo($tempFolder);
-        $zip->close();
-        @unlink($zipPath);
+            // Step 2: Unzip Master Archive
+            $zip = new ZipArchive();
+            if ($zip->open($zipPath) !== true) {
+                throw new Exception("Corrupted backup zip container.");
+            }
+            $zip->extractTo($tempFolder);
+            $zip->close();
+            @unlink($zipPath);
 
-        // Step 3: Restore Database SQL Dump
-        $sqlGzFiles = glob("{$tempFolder}/*.sql.gz");
-        $sqlFiles = glob("{$tempFolder}/*.sql");
-
-        if (!empty($sqlGzFiles)) {
-            foreach ($sqlGzFiles as $sqlGz) {
-                $sqlDump = substr($sqlGz, 0, -3);
-                $gz = gzopen($sqlGz, 'rb');
-                $out = fopen($sqlDump, 'wb');
-                if ($gz && $out) {
-                    while (!gzeof($gz)) {
-                        fwrite($out, gzread($gz, 4096));
-                    }
-                    gzclose($gz);
-                    fclose($out);
+            // Step 3: Validate Product Manifest
+            $manifestPath = "{$tempFolder}/manifest.json";
+            if (file_exists($manifestPath)) {
+                $manifest = json_decode(file_get_contents($manifestPath), true);
+                if (empty($manifest['product']) || strtolower($manifest['product']) !== 'scholaraims') {
+                    throw new Exception("Security Alert: Invalid or untrusted backup manifest product signature.");
                 }
             }
+
+            // Step 4: Restore Database SQL Dump
+            $sqlGzFiles = glob("{$tempFolder}/*.sql.gz");
             $sqlFiles = glob("{$tempFolder}/*.sql");
-        }
 
-        if (!empty($sqlFiles)) {
-            foreach ($sqlFiles as $sqlFile) {
-                self::importSqlFile($sqlFile, $conn);
+            if (!empty($sqlGzFiles)) {
+                foreach ($sqlGzFiles as $sqlGz) {
+                    $sqlDump = substr($sqlGz, 0, -3);
+                    $gz = gzopen($sqlGz, 'rb');
+                    $out = fopen($sqlDump, 'wb');
+                    if ($gz && $out) {
+                        while (!gzeof($gz)) {
+                            fwrite($out, gzread($gz, 4096));
+                        }
+                        gzclose($gz);
+                        fclose($out);
+                    }
+                }
+                $sqlFiles = glob("{$tempFolder}/*.sql");
             }
-        }
 
-        // Step 4: Restore Uploads Directory
-        $uploadsZip = "{$tempFolder}/uploads.zip";
-        $targetUploads = realpath(__DIR__ . '/../registration-portal/uploads');
-        if (file_exists($uploadsZip) && $targetUploads) {
-            $uZip = new ZipArchive();
-            if ($uZip->open($uploadsZip) === true) {
-                $uZip->extractTo($targetUploads);
-                $uZip->close();
+            if (!empty($sqlFiles)) {
+                foreach ($sqlFiles as $sqlFile) {
+                    self::importSqlFile($sqlFile, $conn);
+                }
             }
+
+            // Step 5: Restore Uploads Directory
+            $uploadsZip = "{$tempFolder}/uploads.zip";
+            $targetUploads = realpath(__DIR__ . '/../registration-portal/uploads');
+            if (file_exists($uploadsZip) && $targetUploads) {
+                $uZip = new ZipArchive();
+                if ($uZip->open($uploadsZip) === true) {
+                    $uZip->extractTo($targetUploads);
+                    $uZip->close();
+                }
+            }
+
+            return true;
+
+        } finally {
+            // Guarantee cleanup of restore temp directory
+            self::deleteRecursive($tempFolder);
         }
-
-        // Clean up temp folder
-        self::deleteRecursive($tempFolder);
-
-        return true;
     }
 
     private static function importSqlFile($sqlFile, $conn) {

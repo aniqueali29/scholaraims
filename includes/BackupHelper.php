@@ -109,161 +109,17 @@ class BackupHelper {
     }
 
     /**
-     * Run backup (Database Dump + Uploads Media Archive)
+     * Run backup (Delegates directly to BackupEngine for AES-256 Encrypt-then-MAC container)
      */
     public static function runBackup($db_connection = null) {
-        $dir = self::getBackupDir();
-        $timestamp = date('Ymd-His');
-        $createdFiles = [];
-
-        // 1. Database Backup
-        $dbHost = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost';
-        $dbUser = $_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root';
-        $dbPass = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '';
-        $dbName = $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: 'scholaraims';
-
-        $dbFileName = "db-{$dbName}-{$timestamp}.sql";
-        $dbFilePath = "{$dir}/{$dbFileName}";
-
-        $dbDumpSuccess = self::dumpDatabase($dbHost, $dbUser, $dbPass, $dbName, $dbFilePath, $db_connection);
-
-        if ($dbDumpSuccess && file_exists($dbFilePath)) {
-            // Compress with Gzip
-            $gzFilePath = "{$dbFilePath}.gz";
-            $gz = gzopen($gzFilePath, 'w9');
-            if ($gz) {
-                gzwrite($gz, file_get_contents($dbFilePath));
-                gzclose($gz);
-                @unlink($dbFilePath); // Remove uncompressed sql
-                $createdFiles[] = basename($gzFilePath);
-            } else {
-                $createdFiles[] = $dbFileName;
-            }
-        }
-
-        // 2. Uploads Directory Archive
-        $uploadsDir = realpath(__DIR__ . '/../registration-portal/uploads');
-        if ($uploadsDir && is_dir($uploadsDir)) {
-            $zipFileName = "uploads-{$timestamp}.zip";
-            $zipFilePath = "{$dir}/{$zipFileName}";
-
-            if (class_exists('ZipArchive')) {
-                $zip = new ZipArchive();
-                if ($zip->open($zipFilePath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
-                    $files = new RecursiveIteratorIterator(
-                        new RecursiveDirectoryIterator($uploadsDir),
-                        RecursiveIteratorIterator::LEAVES_ONLY
-                    );
-
-                    foreach ($files as $file) {
-                        if (!$file->isDir()) {
-                            $filePath = $file->getRealPath();
-                            $relativePath = substr($filePath, strlen($uploadsDir) + 1);
-                            $zip->addFile($filePath, $relativePath);
-                        }
-                    }
-                    $zip->close();
-                    if (file_exists($zipFilePath)) {
-                        $createdFiles[] = $zipFileName;
-                    }
-                }
-            }
-        }
-
-        // 3. Run Retention Cleanup (Delete backups older than 30 days)
-        self::cleanOldBackups(30);
-
+        require_once(__DIR__ . '/BackupEngine.php');
+        $jobToken = bin2hex(random_bytes(16));
+        $res = BackupEngine::executeJob($jobToken, $db_connection, true);
         return [
-            'success' => !empty($createdFiles),
-            'created_files' => $createdFiles,
-            'message' => !empty($createdFiles) 
-                ? 'Backup completed successfully: ' . implode(', ', $createdFiles)
-                : 'Backup failed to generate target files.'
+            'success' => !empty($res['success']),
+            'created_files' => !empty($res['file']) ? [$res['file']] : [],
+            'message' => !empty($res['file']) ? "Backup completed: {$res['file']}" : "Backup execution failed."
         ];
-    }
-
-    /**
-     * Database Dump Engine (Uses mysqldump CLI if available, falls back to PHP native dump)
-     */
-    private static function dumpDatabase($host, $user, $pass, $name, $outputPath, $conn = null) {
-        // Try mysqldump CLI first
-        $mysqldumpBin = 'mysqldump';
-        if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
-            $xamppDump = 'C:\\xampp\\mysql\\bin\\mysqldump.exe';
-            if (file_exists($xamppDump)) {
-                $mysqldumpBin = "\"{$xamppDump}\"";
-            }
-        }
-
-        $passArg = !empty($pass) ? "-p" . escapeshellarg($pass) : "";
-        $cmd = "{$mysqldumpBin} -h " . escapeshellarg($host) . " -u " . escapeshellarg($user) . " {$passArg} " . escapeshellarg($name) . " > " . escapeshellarg($outputPath);
-
-        @exec($cmd, $output, $returnVar);
-
-        if ($returnVar === 0 && file_exists($outputPath) && filesize($outputPath) > 100) {
-            return true;
-        }
-
-        // Native PHP Database Dump Fallback
-        if (!$conn) {
-            $conn = @new mysqli($host, $user, $pass, $name);
-        }
-
-        if ($conn && !$conn->connect_error) {
-            $conn->set_charset("utf8mb4");
-            $tables = [];
-            $res = $conn->query("SHOW TABLES");
-            while ($row = $res->fetch_row()) {
-                $tables[] = $row[0];
-            }
-
-            $sql = "-- ScholarAIMS Native Database Dump\n";
-            $sql .= "-- Generated: " . date('Y-m-d H:i:s') . "\n\n";
-            $sql .= "SET FOREIGN_KEY_CHECKS=0;\n\n";
-
-            foreach ($tables as $table) {
-                $row2 = $conn->query("SHOW CREATE TABLE `{$table}`")->fetch_row();
-                $sql .= "\n\n" . $row2[1] . ";\n\n";
-
-                $res3 = $conn->query("SELECT * FROM `{$table}`");
-                while ($row3 = $res3->fetch_assoc()) {
-                    $sql .= "INSERT INTO `{$table}` VALUES(";
-                    $vals = [];
-                    foreach ($row3 as $val) {
-                        if ($val === null) {
-                            $vals[] = "NULL";
-                        } else {
-                            $vals[] = "'" . $conn->real_escape_string($val) . "'";
-                        }
-                    }
-                    $sql .= implode(', ', $vals) . ");\n";
-                }
-            }
-
-            $sql .= "\nSET FOREIGN_KEY_CHECKS=1;\n";
-
-            return (file_put_contents($outputPath, $sql) !== false);
-        }
-
-        return false;
-    }
-
-    /**
-     * Clean backups older than X days
-     */
-    public static function cleanOldBackups($days = 30) {
-        $dir = self::getBackupDir();
-        $cutoff = time() - ($days * 86400);
-        $deleted = 0;
-
-        foreach (scandir($dir) as $f) {
-            if ($f === '.' || $f === '..' || $f === '.htaccess' || $f === '.gitkeep') continue;
-            $filePath = $dir . '/' . $f;
-            if (is_file($filePath) && filemtime($filePath) < $cutoff) {
-                if (@unlink($filePath)) $deleted++;
-            }
-        }
-        return $deleted;
     }
 
     /**
@@ -284,8 +140,15 @@ class BackupHelper {
      * Download backup file securely
      */
     public static function downloadBackup($filename, $token) {
+        if (session_status() === PHP_SESSION_NONE) session_start();
+        if (empty($_SESSION['user_id']) || (isset($_SESSION['role']) && $_SESSION['role'] !== 'admin' && $_SESSION['role'] !== 'super_admin' && $_SESSION['role'] !== 'administrator')) {
+            http_response_code(403);
+            die("Access Denied: Administrative privileges required.");
+        }
+
         $safeName = basename($filename);
-        $expectedToken = hash('sha256', $safeName . (defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025'));
+        $masterSecret = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
+        $expectedToken = hash('sha256', $safeName . $masterSecret);
 
         if (!hash_equals($expectedToken, $token)) {
             http_response_code(403);

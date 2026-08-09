@@ -22,7 +22,16 @@ if ($action === 'authorize') {
         die("Error: Missing return_url parameter.");
     }
 
-    // Secure state with HMAC-SHA256 signature
+    // Validate return_url to prevent Open Redirect vulnerabilities
+    $parsed = parse_url($returnUrl);
+    $targetHost = strtolower($parsed['host'] ?? '');
+    $currentHost = strtolower(explode(':', $_SERVER['HTTP_HOST'] ?? '')[0]);
+
+    if (!empty($targetHost) && $targetHost !== $currentHost && $targetHost !== 'localhost' && $targetHost !== '127.0.0.1') {
+        die("Security Alert: Unauthorized return_url host domain [{$targetHost}]. Direct redirection rejected.");
+    }
+
+    // Secure state with HMAC-SHA256 signature and timestamp
     $secretKey = defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
     $payload = json_encode(['return_url' => $returnUrl, 'timestamp' => time()]);
     $signature = hash_hmac('sha256', $payload, $secretKey);
@@ -32,9 +41,12 @@ if ($action === 'authorize') {
     $gatewayCallback = $protocol . '://' . $_SERVER['HTTP_HOST'] . dirname($_SERVER['SCRIPT_NAME']) . '/oauth_gateway.php?action=callback';
 
     $creds = GoogleDriveAdapter::getCredentials();
-    if (empty($creds['client_id'])) {
-        // Fallback to default ScholarAIMS Master Client ID
-        $creds['client_id'] = $_ENV['SCHOLARAIMS_MASTER_GOOGLE_CLIENT_ID'] ?? 'YOUR_MASTER_GOOGLE_CLIENT_ID';
+    if (empty($creds['client_id']) || $creds['client_id'] === 'YOUR_MASTER_GOOGLE_CLIENT_ID') {
+        $creds['client_id'] = $_ENV['SCHOLARAIMS_MASTER_GOOGLE_CLIENT_ID'] ?? '';
+    }
+
+    if (empty($creds['client_id']) || $creds['client_id'] === 'YOUR_MASTER_GOOGLE_CLIENT_ID') {
+        die("Configuration Error: Google OAuth Master Client ID is not configured on this server.");
     }
 
     $params = [
@@ -77,6 +89,11 @@ if ($action === 'callback') {
 
     $payload = json_decode($stateDecoded['payload'], true);
     $returnUrl = $payload['return_url'] ?? '';
+
+    // Enforce 15 minute state expiration
+    if (empty($payload['timestamp']) || (time() - (int)$payload['timestamp']) > 900) {
+        die("Security Alert: OAuth state signature expired. Please re-initiate login.");
+    }
 
     if (empty($returnUrl)) {
         die("Error: Target return_url not found.");
