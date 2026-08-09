@@ -7,7 +7,15 @@
 require_once(__DIR__ . '/../connection/db_config.php');
 
 function initializeBackupSchema($conn) {
-    // 1. Table: backup_jobs
+    static $initialized = false;
+    if ($initialized) return;
+
+    // Fast Check: Skip DDL queries if backup_settings table and row 1 already exist
+    $check = $conn->query("SELECT 1 FROM backup_settings WHERE id = 1 LIMIT 1");
+    if ($check !== false && $check->num_rows > 0) {
+        $initialized = true;
+        return;
+    }
     $sql1 = "CREATE TABLE IF NOT EXISTS backup_jobs (
         id INT AUTO_INCREMENT PRIMARY KEY,
         job_token VARCHAR(64) UNIQUE NOT NULL,

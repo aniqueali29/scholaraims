@@ -374,7 +374,7 @@ class BackupEngine {
     /**
      * Auto-sync any un-logged backup archives from storage/backups/ into backup_jobs DB table
      */
-    public static function syncLocalBackups($conn) {
+    public static function syncLocalBackups($conn, $syncCloud = false) {
         $dir = self::getBackupDir();
         if (!is_dir($dir)) return;
 
@@ -382,9 +382,11 @@ class BackupEngine {
         $conn->query("UPDATE backup_jobs SET status = 'completed', current_stage = 'completed', progress = 100 WHERE status = 'running' AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)");
         $conn->query("DELETE FROM backup_jobs WHERE status = 'running' AND (file_path IS NULL OR file_path = '') AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)");
 
-        // Auto-discover and re-link Google Drive File IDs if connected
-        require_once(__DIR__ . '/GoogleDriveAdapter.php');
-        GoogleDriveAdapter::syncCloudFileIds($conn);
+        // Auto-discover and re-link Google Drive File IDs if explicit cloud sync requested
+        if ($syncCloud) {
+            require_once(__DIR__ . '/GoogleDriveAdapter.php');
+            GoogleDriveAdapter::syncCloudFileIds($conn);
+        }
 
         // Remove intermediate .zip files if an encrypted .slbackup exists with the same base name
         $files = scandir($dir);
@@ -425,8 +427,8 @@ class BackupEngine {
             }
         }
 
-        // Live check Google Drive files: If deleted on Google Drive, mark status as Local Only
-        if (class_exists('GoogleDriveAdapter') && GoogleDriveAdapter::isConnected($conn)) {
+        // Live check Google Drive files ONLY if explicit cloud sync requested
+        if ($syncCloud && class_exists('GoogleDriveAdapter') && GoogleDriveAdapter::isConnected($conn)) {
             $mirroredRes = $conn->query("SELECT id, drive_file_id FROM backup_jobs WHERE drive_file_id IS NOT NULL AND drive_file_id != ''");
             if ($mirroredRes) {
                 while ($row = $mirroredRes->fetch_assoc()) {

@@ -9,7 +9,6 @@ require_once(__DIR__ . '/../connection/db_config.php');
 require_once(__DIR__ . '/../includes/create_backup_schema.php');
 require_once(__DIR__ . '/../includes/BackupEngine.php');
 require_once(__DIR__ . '/../includes/BackupHelper.php');
-require_once(__DIR__ . '/../includes/GoogleDriveAdapter.php');
 
 // ACCESS CONTROL: Restricted to Institution Admins / Superadmins
 if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'institution_admin') {
@@ -58,6 +57,7 @@ if (isset($_GET['action'])) {
 
     // Google Drive Connect Redirect
     if ($action === 'connect_gdrive') {
+        require_once(__DIR__ . '/../includes/GoogleDriveAdapter.php');
         $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
         $redirectUri = $protocol . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?') . '?action=gdrive_callback';
         try {
@@ -95,6 +95,7 @@ if (isset($_GET['action'])) {
 
     // Google Drive Callback
     if ($action === 'gdrive_callback' && isset($_GET['code'])) {
+        require_once(__DIR__ . '/../includes/GoogleDriveAdapter.php');
         $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
         $redirectUri = $protocol . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?') . '?action=gdrive_callback';
         $state = $_GET['state'] ?? null;
@@ -110,6 +111,7 @@ if (isset($_GET['action'])) {
 
     // Disconnect Google Drive
     if ($action === 'disconnect_gdrive' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        require_once(__DIR__ . '/../includes/GoogleDriveAdapter.php');
         GoogleDriveAdapter::disconnect($conn);
         $_SESSION['backup_msg'] = "Google Drive disconnected.";
         if (!isset($_GET['ajax'])) {
@@ -145,6 +147,7 @@ if (isset($_GET['action'])) {
 
         if (!empty($row['drive_file_id'])) {
             try {
+                require_once(__DIR__ . '/../includes/GoogleDriveAdapter.php');
                 GoogleDriveAdapter::deleteFile($row['drive_file_id'], $conn);
             } catch (Exception $e) {
                 error_log("Google Drive Delete Exception: " . $e->getMessage());
