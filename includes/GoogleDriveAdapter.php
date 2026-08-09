@@ -360,6 +360,40 @@ class GoogleDriveAdapter {
     }
 
     /**
+     * Download a file from Google Drive to local destination path
+     */
+    public static function downloadFile($driveFileId, $destinationPath, $conn) {
+        $accessToken = self::getAccessToken($conn);
+        if (!$accessToken || empty($driveFileId)) {
+            throw new Exception("Google Drive is not connected or authorization token is missing.");
+        }
+
+        $url = "https://www.googleapis.com/drive/v3/files/" . urlencode($driveFileId) . "?alt=media";
+        $fp = fopen($destinationPath, 'w+');
+        if (!$fp) {
+            throw new Exception("Failed to open destination path for cloud download.");
+        }
+
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ["Authorization: Bearer {$accessToken}"]);
+        curl_setopt($ch, CURLOPT_FILE, $fp);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 15);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 300); // 5 min max for large backup archives
+        curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        fclose($fp);
+
+        if ($httpCode !== 200) {
+            @unlink($destinationPath);
+            throw new Exception("Google Drive download failed with HTTP status {$httpCode}.");
+        }
+
+        return true;
+    }
+
+    /**
      * Disconnect Google Drive
      */
     public static function disconnect($conn) {

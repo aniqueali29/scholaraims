@@ -440,7 +440,24 @@ class BackupEngine {
         $dir = self::getBackupDir();
         $filePath = $dir . '/' . basename($fileName);
         if (!file_exists($filePath)) {
-            throw new Exception("Backup archive file not found.");
+            // Check if backup is mirrored on Google Drive for disaster recovery
+            $stmt = $conn->prepare("SELECT drive_file_id FROM backup_jobs WHERE file_path = ? ORDER BY id DESC LIMIT 1");
+            $stmt->bind_param("s", $fileName);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            $driveFileId = $row['drive_file_id'] ?? null;
+            if (!empty($driveFileId)) {
+                require_once(__DIR__ . '/GoogleDriveAdapter.php');
+                try {
+                    GoogleDriveAdapter::downloadFile($driveFileId, $filePath, $conn);
+                } catch (Exception $e) {
+                    throw new Exception("Local backup file is missing. This archive is stored on Google Drive, but cloud retrieval failed (" . $e->getMessage() . "). Please reconnect your Google Drive account to download and restore this cloud snapshot.");
+                }
+            } else {
+                throw new Exception("Backup archive file not found locally or in cloud storage.");
+            }
         }
 
         $timestamp = date('Ymd-His');
