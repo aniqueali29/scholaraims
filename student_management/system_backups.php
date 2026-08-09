@@ -262,7 +262,9 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
 
     <?php if (isset($_SESSION['backup_msg'])): ?>
         <script>
-            if (typeof window.showToast === 'function') {
+            if (typeof notifyUser === 'function') {
+                notifyUser(<?= json_encode($_SESSION['backup_msg']) ?>, 'success');
+            } else if (typeof window.showToast === 'function') {
                 window.showToast(<?= json_encode($_SESSION['backup_msg']) ?>, 'success');
             }
         </script>
@@ -271,7 +273,9 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
 
     <?php if (isset($_SESSION['backup_err'])): ?>
         <script>
-            if (typeof window.showToast === 'function') {
+            if (typeof notifyUser === 'function') {
+                notifyUser(<?= json_encode($_SESSION['backup_err']) ?>, 'danger');
+            } else if (typeof window.showToast === 'function') {
                 window.showToast(<?= json_encode($_SESSION['backup_err']) ?>, 'danger');
             }
         </script>
@@ -400,6 +404,8 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                         <option value="02:00" <?= ($settings['preferred_time'] ?? '') === '02:00' ? 'selected' : '' ?>>02:00 AM</option>
                                         <option value="04:00" <?= ($settings['preferred_time'] ?? '') === '04:00' ? 'selected' : '' ?>>04:00 AM</option>
                                         <option value="06:00" <?= ($settings['preferred_time'] ?? '') === '06:00' ? 'selected' : '' ?>>06:00 AM</option>
+                                        <option value="12:00" <?= ($settings['preferred_time'] ?? '') === '12:00' ? 'selected' : '' ?>>12:00 PM (Noon)</option>
+                                        <option value="18:00" <?= ($settings['preferred_time'] ?? '') === '18:00' ? 'selected' : '' ?>>06:00 PM (Evening)</option>
                                     </select>
                                 </div>
                                 <div class="col-12 col-sm-6">
@@ -408,6 +414,8 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                         <option value="7" <?= ($settings['retention_daily'] ?? 7) == 7 ? 'selected' : '' ?>>Keep Last 7 Days</option>
                                         <option value="14" <?= ($settings['retention_daily'] ?? 7) == 14 ? 'selected' : '' ?>>Keep Last 14 Days</option>
                                         <option value="30" <?= ($settings['retention_daily'] ?? 7) == 30 ? 'selected' : '' ?>>Keep Last 30 Days</option>
+                                        <option value="60" <?= ($settings['retention_daily'] ?? 7) == 60 ? 'selected' : '' ?>>Keep Last 60 Days</option>
+                                        <option value="90" <?= ($settings['retention_daily'] ?? 7) == 90 ? 'selected' : '' ?>>Keep Last 90 Days</option>
                                     </select>
                                 </div>
                             </div>
@@ -435,22 +443,28 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                 <h5 class="fw-bold mb-0 text-dark">Backup Console</h5>
                 <ul class="nav nav-pills custom-backup-pills gap-1 bg-light p-1 rounded-pill border" id="backupConsoleTabs" role="tablist">
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link active rounded-pill px-3 py-1.5 fw-bold small text-nowrap" id="tab-archives" data-bs-toggle="pill" data-bs-target="#pane-archives" type="button" role="tab">
+                        <button class="nav-link active rounded-pill px-3 fw-bold small text-nowrap" id="tab-archives" data-bs-toggle="pill" data-bs-target="#pane-archives" type="button" role="tab" style="padding: 0.35rem 0.85rem;">
                             <i class="ti ti-archive me-1"></i>Backup Archives
                             <span class="badge bg-primary text-white rounded-pill ms-1" style="font-size: 0.7rem;"><?= count($archiveJobs) ?></span>
                         </button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link rounded-pill px-3 py-1.5 fw-bold small text-nowrap" id="tab-audit" data-bs-toggle="pill" data-bs-target="#pane-audit" type="button" role="tab">
+                        <button class="nav-link rounded-pill px-3 fw-bold small text-nowrap" id="tab-audit" data-bs-toggle="pill" data-bs-target="#pane-audit" type="button" role="tab" style="padding: 0.35rem 0.85rem;">
                             <i class="ti ti-history me-1"></i>Execution Audit Logs
                             <span class="badge bg-secondary-subtle text-secondary rounded-pill ms-1" style="font-size: 0.7rem;"><?= count($auditJobs) ?></span>
                         </button>
                     </li>
                 </ul>
             </div>
-            <button onclick="loadModule('system-backups', this)" class="btn btn-light btn-sm rounded-pill px-3 border align-self-start align-self-md-center">
-                <i class="ti ti-refresh me-1"></i> Refresh Console
-            </button>
+            <div class="d-flex align-items-center gap-2">
+                <div class="input-group input-group-sm" style="max-width: 240px;">
+                    <span class="input-group-text bg-light border-end-0 rounded-start-pill text-muted"><i class="ti ti-search"></i></span>
+                    <input type="text" id="logSearchInput" onkeyup="filterBackupLogs()" class="form-control bg-light border-start-0 rounded-end-pill px-2 shadow-none" placeholder="Search archives & logs..." style="font-size: 0.78rem;">
+                </div>
+                <button onclick="loadModule('system-backups', this)" class="btn btn-light btn-sm rounded-pill px-3 border text-nowrap">
+                    <i class="ti ti-refresh me-1"></i> Refresh
+                </button>
+            </div>
         </div>
 
         <div class="card-body p-0" style="overflow: visible;">
@@ -617,12 +631,12 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                                 </div>
                                             </td>
                                             <td class="py-3 text-nowrap">
-                                                <span class="badge bg-light text-dark border px-2.5 py-1 rounded-pill" style="font-size: 0.72rem;">
+                                                <span class="badge bg-light text-dark border rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.72rem;">
                                                     <i class="ti ti-bolt me-1 text-warning"></i><?= strtoupper(htmlspecialchars($a['type'] ?? 'daily')) ?>
                                                 </span>
                                             </td>
                                             <td class="py-3 text-nowrap">
-                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.72rem;">
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.72rem;">
                                                     <?= htmlspecialchars($a['current_stage'] ?? 'completed') ?>
                                                 </span>
                                             </td>
@@ -636,15 +650,15 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                             </td>
                                             <td class="py-3 text-nowrap">
                                                 <?php if (($a['status'] ?? '') === 'completed'): ?>
-                                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.72rem;">
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.72rem;">
                                                         <i class="ti ti-check me-1"></i>Completed
                                                     </span>
                                                 <?php elseif (($a['status'] ?? '') === 'failed'): ?>
-                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.72rem;">
+                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.72rem;">
                                                         <i class="ti ti-alert-triangle me-1"></i>Failed
                                                     </span>
                                                 <?php else: ?>
-                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.72rem;">
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.72rem;">
                                                         <i class="ti ti-loader icon-spin me-1"></i>In Progress
                                                     </span>
                                                 <?php endif; ?>
