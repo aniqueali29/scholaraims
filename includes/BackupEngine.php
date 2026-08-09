@@ -547,7 +547,13 @@ class BackupEngine {
                 }
             }
 
-            // Step 4: Restore Database SQL Dump
+            // Step 4: Restore Database SQL Dump (Preserve active system settings)
+            $currentSettings = null;
+            $resSettings = $conn->query("SELECT * FROM backup_settings WHERE id = 1");
+            if ($resSettings && $resSettings->num_rows > 0) {
+                $currentSettings = $resSettings->fetch_assoc();
+            }
+
             $sqlGzFiles = glob("{$tempFolder}/*.sql.gz");
             $sqlFiles = glob("{$tempFolder}/*.sql");
 
@@ -570,6 +576,34 @@ class BackupEngine {
             if (!empty($sqlFiles)) {
                 foreach ($sqlFiles as $sqlFile) {
                     self::importSqlFile($sqlFile, $conn);
+                }
+
+                // Re-apply active backup_settings so old SQL dump doesn't resurrect stale OAuth tokens/connection state
+                if ($currentSettings) {
+                    $stmt = $conn->prepare("UPDATE backup_settings SET 
+                        gdrive_connected = ?, 
+                        gdrive_email = ?, 
+                        gdrive_client_id = ?, 
+                        gdrive_client_secret = ?, 
+                        gdrive_refresh_token = ?, 
+                        gdrive_access_token = ?, 
+                        gdrive_token_expires_at = ?, 
+                        gdrive_quota_used = ?, 
+                        gdrive_quota_total = ? 
+                        WHERE id = 1");
+                    $stmt->bind_param("issssssii", 
+                        $currentSettings['gdrive_connected'],
+                        $currentSettings['gdrive_email'],
+                        $currentSettings['gdrive_client_id'],
+                        $currentSettings['gdrive_client_secret'],
+                        $currentSettings['gdrive_refresh_token'],
+                        $currentSettings['gdrive_access_token'],
+                        $currentSettings['gdrive_token_expires_at'],
+                        $currentSettings['gdrive_quota_used'],
+                        $currentSettings['gdrive_quota_total']
+                    );
+                    $stmt->execute();
+                    $stmt->close();
                 }
             }
 
