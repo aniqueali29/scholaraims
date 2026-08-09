@@ -12,8 +12,14 @@ if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
 
 class LicenseHelper {
     private static $license_file = __DIR__ . '/../config/license.key';
-    private static $api_url = null; 
-    private static $secret_key = 'm0GVjJSfwmct9qwC+KXLrqctjSSFmEuxywUF+f1d5m8=';
+    private static function getSecretKey() {
+        $envSecret = getenv('LICENSE_HMAC_SECRET') ?: ($_ENV['LICENSE_HMAC_SECRET'] ?? '');
+        if (!empty($envSecret)) {
+            return $envSecret;
+        }
+        $appKey = self::getLocalKey();
+        return hash('sha256', 'license_hmac_secret_salt_' . $appKey);
+    }
 
     private static function getLocalKey() {
         if (!defined('APP_ENCRYPTION_KEY')) {
@@ -163,7 +169,7 @@ class LicenseHelper {
         
         $timestamp = time();
         $domain = self::getHost();
-        $token = hash_hmac('sha256', $license_key . $domain . $timestamp, self::$secret_key);
+        $token = hash_hmac('sha256', $license_key . $domain . $timestamp, self::getSecretKey());
 
         $postData = [
             'license_key' => $license_key,

@@ -15,17 +15,35 @@ if (empty($_POST['csrf_token']) || $_POST['csrf_token'] !== ($_SESSION['csrf_tok
     exit;
 }
 
-// 1. Get Active Session
-$sessionRes = $conn->query("SELECT id FROM academic_sessions WHERE is_active = 1 LIMIT 1");
+// 1. Get Institution Context
+$instId = (int)($_SESSION['institution_id'] ?? 0);
+if ($instId > 0) {
+    $instStmt = $conn->prepare("SELECT id, registration_fee, enable_registration_payment FROM institutions WHERE id = ? LIMIT 1");
+    $instStmt->bind_param("i", $instId);
+    $instStmt->execute();
+    $instRes = $instStmt->get_result();
+} else {
+    $instRes = $conn->query("SELECT id, registration_fee, enable_registration_payment FROM institutions ORDER BY id ASC LIMIT 1");
+}
+$inst = ($instRes && $instRes->num_rows > 0) ? $instRes->fetch_assoc() : null;
+$resolvedInstId = (int)($inst['id'] ?? 1);
+
+// Get Active Session for Institution
+$sessionStmt = $conn->prepare("SELECT id FROM academic_sessions WHERE institution_id = ? AND is_active = 1 LIMIT 1");
+$sessionStmt->bind_param("i", $resolvedInstId);
+$sessionStmt->execute();
+$sessionRes = $sessionStmt->get_result();
 if ($sessionRes->num_rows === 0) {
-    echo json_encode(['success' => false, 'message' => 'No active session found']);
-    exit;
+    // Fallback to global active session if institution session is not set
+    $sessionRes = $conn->query("SELECT id FROM academic_sessions WHERE is_active = 1 LIMIT 1");
+    if (!$sessionRes || $sessionRes->num_rows === 0) {
+        echo json_encode(['success' => false, 'message' => 'No active session found']);
+        exit;
+    }
 }
 $sessionId = $sessionRes->fetch_assoc()['id'];
 
 // Get Registration Fee Info
-$instRes = $conn->query("SELECT registration_fee, enable_registration_payment FROM institutions LIMIT 1");
-$inst = $instRes->fetch_assoc();
 $isPayEnabled = (int)($inst['enable_registration_payment'] ?? 1);
 $fee = ($isPayEnabled) ? ($inst['registration_fee'] ?? 0) : 0;
 
@@ -86,18 +104,35 @@ foreach ($_POST as $key => $value) {
 }
 
 // Handle file uploads (FILES)
-$allowedExtensions = ['jpg', 'jpeg', 'png', 'pdf', 'doc', 'docx', 'webp'];
+$allowedMimeMap = [
+    'image/jpeg' => ['jpg', 'jpeg'],
+    'image/png' => ['png'],
+    'image/webp' => ['webp'],
+    'application/pdf' => ['pdf'],
+    'application/msword' => ['doc'],
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => ['docx']
+];
+$maxFileSize = 5 * 1024 * 1024; // 5MB limit
+$finfo = new finfo(FILEINFO_MIME_TYPE);
+
 foreach ($_FILES as $key => $file) {
     if ($file['error'] === UPLOAD_ERR_OK) {
         if (!preg_match('/^[a-zA-Z0-9_]{1,64}$/', $key)) {
             continue;
         }
 
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        
-        if (!in_array($ext, $allowedExtensions)) {
-            // Log or handle invalid file type if necessary, but here we just skip
+        if ($file['size'] > $maxFileSize) {
             continue;
+        }
+
+        $detectedMime = $finfo->file($file['tmp_name']);
+        if (!isset($allowedMimeMap[$detectedMime])) {
+            continue;
+        }
+
+        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, $allowedMimeMap[$detectedMime], true)) {
+            $ext = $allowedMimeMap[$detectedMime][0];
         }
 
         $fileName = $refId . '_' . $key . '.' . $ext;

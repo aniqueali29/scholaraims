@@ -33,10 +33,6 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// INSTANT OVERRIDE FOR SUPERADMIN
-if (isset($_SESSION['email']) && $_SESSION['email'] === 'aniqueali000@gmail.com') {
-    $_SESSION['role'] = 'institution_admin';
-}
 
 // SECURITY FIX #13: Global License Enforcement
 // We exclude essential pages to avoid redirect loops or blocking the recovery path

@@ -3,6 +3,7 @@
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
 require_once('../includes/SecurityHelper.php');
+require_once('../includes/security.php');
 
 if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
@@ -35,27 +36,31 @@ if (empty($new_secret)) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (isset($_POST['enable'])) {
-        $code = trim($_POST['code']);
-        if ($helper->verifyTOTP($new_secret, $code)) {
-            $upd = $conn->prepare("UPDATE users SET two_factor_enabled = 1 WHERE id = ?");
+    if (!verifyCSRFToken()) {
+        $message = "Invalid security token. Please refresh the page and try again.";
+    } else {
+        if (isset($_POST['enable'])) {
+            $code = trim($_POST['code']);
+            if ($helper->verifyTOTP($new_secret, $code)) {
+                $upd = $conn->prepare("UPDATE users SET two_factor_enabled = 1 WHERE id = ?");
+                $upd->bind_param("i", $userId);
+                if ($upd->execute()) {
+                    $is_enabled = 1;
+                    $message = "Two-Factor Authentication is now ENABLED.";
+                    $helper->logActivity($userId, $email, '2FA Update', 'Enabled 2FA');
+                }
+            } else {
+                $message = "Invalid Code. Please try again.";
+            }
+        } elseif (isset($_POST['disable'])) {
+            $upd = $conn->prepare("UPDATE users SET two_factor_enabled = 0, two_factor_secret = NULL WHERE id = ?");
             $upd->bind_param("i", $userId);
             if ($upd->execute()) {
-                $is_enabled = 1;
-                $message = "Two-Factor Authentication is now ENABLED.";
-                $helper->logActivity($userId, $email, '2FA Update', 'Enabled 2FA');
+                $is_enabled = 0;
+                $new_secret = $helper->generate2FASecret(); // Reset for next time
+                $message = "Two-Factor Authentication is now DISABLED.";
+                $helper->logActivity($userId, $email, '2FA Update', 'Disabled 2FA');
             }
-        } else {
-            $message = "Invalid Code. Please try again.";
-        }
-    } elseif (isset($_POST['disable'])) {
-        $upd = $conn->prepare("UPDATE users SET two_factor_enabled = 0, two_factor_secret = NULL WHERE id = ?");
-        $upd->bind_param("i", $userId);
-        if ($upd->execute()) {
-            $is_enabled = 0;
-            $new_secret = $helper->generate2FASecret(); // Reset for next time
-            $message = "Two-Factor Authentication is now DISABLED.";
-            $helper->logActivity($userId, $email, '2FA Update', 'Disabled 2FA');
         }
     }
 }
@@ -309,6 +314,7 @@ $qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" . urle
                         <p class="text-secondary mb-4 px-3">Your account is fully secured with Two-Factor Authentication.</p>
                         
                         <form method="POST">
+                            <?php echo getCSRFTokenField(); ?>
                             <button type="submit" name="disable" id="disable2faBtn" class="btn btn-outline-danger w-100 rounded-3 py-3 fw-bold border-2">
                                 <i class="fas fa-unlock me-2"></i> Disable Security
                             </button>
@@ -363,6 +369,7 @@ $qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" . urle
                                     <p class="text-secondary small mb-3">Enter the 6-digit code from your app.</p>
                                     
                                     <form method="POST">
+                                        <?php echo getCSRFTokenField(); ?>
                                         <div class="mb-3">
                                             <input type="text" name="code" class="form-control form-control-otp shadow-none" placeholder="000 000" maxlength="6" inputmode="numeric" required autocomplete="off">
                                         </div>

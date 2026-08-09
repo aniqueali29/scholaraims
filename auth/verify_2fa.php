@@ -3,6 +3,7 @@
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
 require_once('../includes/SecurityHelper.php');
+require_once('../includes/security.php');
 
 if (!isset($_SESSION['2fa_pending']) || !isset($_SESSION['2fa_user_id'])) {
     header("Location: login.php");
@@ -11,7 +12,10 @@ if (!isset($_SESSION['2fa_pending']) || !isset($_SESSION['2fa_user_id'])) {
 
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $code = trim($_POST['code']);
+    if (!verifyCSRFToken()) {
+        $error = "Invalid security token. Please refresh and try again.";
+    } else {
+        $code = trim($_POST['code']);
     
     // Fetch Secret
     $userId = $_SESSION['2fa_user_id'];
@@ -88,8 +92,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = "Invalid Code. Please try again.";
             $helper->logActivity($userId, $res['email'], 'Login 2FA Fail', 'Invalid TOTP Code entered');
         }
-    } else {
-        $error = "User not found.";
+        } else {
+            $error = "User not found.";
+        }
     }
 }
 ?>
@@ -120,6 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php endif; ?>
             
             <form method="POST">
+                <?php echo getCSRFTokenField(); ?>
                 <div class="mb-4">
                     <input type="text" name="code" class="form-control otp-input" placeholder="000000" maxlength="6" autofocus required>
                 </div>
