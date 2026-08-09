@@ -397,17 +397,17 @@ $isProtected = ($settings['last_backup_status'] === 'success');
             </button>
         </div>
         <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+            <div class="table-responsive w-100" style="overflow-x: auto;">
+                <table class="table table-hover align-middle mb-0" style="min-width: 980px;">
                     <thead class="bg-light">
                         <tr>
-                            <th class="ps-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Archive Container</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Stage / Status</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">File Size</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">SHA-256 Checksum</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Cloud Status</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Timestamp</th>
-                            <th class="text-end pe-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Actions</th>
+                            <th class="ps-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 28%;">Archive Container</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 14%;">Stage / Status</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 10%;">File Size</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 14%;">SHA-256 Checksum</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 12%;">Cloud Status</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 12%;">Timestamp</th>
+                            <th class="text-end pe-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 10%;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -422,58 +422,58 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                         <?php else: ?>
                             <?php foreach ($jobs as $j): ?>
                                 <tr>
-                                    <td class="ps-4 py-3">
+                                    <td class="ps-4 py-3 text-nowrap">
                                         <div class="d-flex align-items-center">
-                                            <div class="me-3 fs-4 text-primary">
+                                            <div class="me-2 fs-4 text-primary">
                                                 <i class="ti ti-shield-lock"></i>
                                             </div>
-                                            <div>
-                                                <div class="fw-bold text-dark font-monospace" style="font-size: 0.88rem;">
+                                            <div style="min-width: 0;">
+                                                <div class="fw-bold text-dark font-monospace text-truncate" style="font-size: 0.82rem; max-width: 220px;" title="<?= htmlspecialchars($j['file_path']) ?>">
                                                     <?= htmlspecialchars($j['file_path'] ?: 'Initializing Archive...') ?>
                                                 </div>
-                                                <small class="text-muted">Type: <?= strtoupper($j['type']) ?></small>
+                                                <small class="text-muted" style="font-size: 0.75rem;">Type: <?= strtoupper($j['type']) ?></small>
                                             </div>
                                         </div>
                                     </td>
                                     <td class="py-3 text-nowrap">
                                         <?php if ($j['status'] === 'completed'): ?>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 rounded-pill"><i class="ti ti-circle-check me-1"></i> Completed</span>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.75rem;"><i class="ti ti-circle-check me-1"></i> Completed</span>
                                         <?php elseif ($j['status'] === 'running'): ?>
-                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 rounded-pill"><i class="ti ti-loader icon-spin me-1"></i> <?= htmlspecialchars($j['current_stage']) ?></span>
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.75rem;"><i class="ti ti-loader icon-spin me-1"></i> <?= htmlspecialchars($j['current_stage']) ?></span>
                                         <?php else: ?>
-                                            <span class="badge bg-danger-subtle text-danger px-3 rounded-pill">Failed</span>
+                                            <span class="badge bg-danger-subtle text-danger px-2.5 py-1 rounded-pill" style="font-size: 0.75rem;">Failed</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="py-3 fw-semibold text-dark text-nowrap">
+                                    <td class="py-3 fw-semibold text-dark text-nowrap" style="font-size: 0.82rem;">
                                         <?= $j['file_size'] > 0 ? BackupHelper::formatBytes($j['file_size']) : '—' ?>
                                     </td>
-                                    <td class="py-3 font-monospace small text-muted text-nowrap">
-                                        <?= !empty($j['checksum_sha256']) ? substr($j['checksum_sha256'], 0, 16) . '...' : '—' ?>
+                                    <td class="py-3 font-monospace small text-muted text-nowrap" style="font-size: 0.78rem;">
+                                        <?= !empty($j['checksum_sha256']) ? substr($j['checksum_sha256'], 0, 14) . '...' : '—' ?>
                                     </td>
                                     <td class="py-3 text-nowrap">
                                         <?php if (!empty($j['drive_file_id'])): ?>
-                                            <span class="badge bg-success-subtle text-success rounded-pill px-3"><i class="fab fa-google-drive me-1"></i> Mirrored</span>
+                                            <span class="badge bg-success-subtle text-success rounded-pill px-2.5 py-1" style="font-size: 0.75rem;"><i class="fab fa-google-drive me-1"></i> Mirrored</span>
                                         <?php else: ?>
-                                            <span class="badge bg-light text-muted border rounded-pill px-3">Local Only</span>
+                                            <span class="badge bg-light text-muted border rounded-pill px-2.5 py-1" style="font-size: 0.75rem;">Local Only</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="py-3 text-muted small text-nowrap">
+                                    <td class="py-3 text-muted small text-nowrap" style="font-size: 0.78rem;">
                                         <?= date('d M Y, h:i A', strtotime($j['created_at'])) ?>
                                     </td>
-                                    <td class="text-end pe-4 py-3 text-nowrap" style="white-space: nowrap;">
+                                    <td class="text-end pe-4 py-3 text-nowrap">
                                         <?php if (!empty($j['file_path'])): ?>
                                             <?php $downloadToken = hash('sha256', $j['file_path'] . (defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025')); ?>
-                                            <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
+                                            <div class="d-inline-flex align-items-center justify-content-end gap-1">
                                                 <button onclick="confirmRestoreBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')" 
-                                                        class="btn btn-sm btn-outline-success rounded-pill px-3 py-1 text-nowrap" title="Restore System Snapshot" style="border-color: #10b981; color: #10b981; font-weight: 600;">
-                                                    <i class="ti ti-rotate-clockwise me-1"></i> Restore
+                                                        class="btn btn-sm btn-outline-success rounded-pill px-2.5 py-1" title="Restore System Snapshot" style="border-color: #10b981; color: #10b981; font-weight: 600; font-size: 0.78rem;">
+                                                    <i class="ti ti-rotate-clockwise me-1"></i>Restore
                                                 </button>
                                                 <a href="../student_management/system_backups.php?action=download&file=<?= urlencode($j['file_path']) ?>&token=<?= $downloadToken ?>" 
-                                                   class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 text-nowrap" title="Download Archive" style="border-color: #4b49ac; color: #4b49ac; font-weight: 600;">
-                                                    <i class="ti ti-download me-1"></i> Download
+                                                   class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1" title="Download Archive" style="border-color: #4b49ac; color: #4b49ac; font-weight: 600; font-size: 0.78rem;">
+                                                    <i class="ti ti-download me-1"></i>Download
                                                 </a>
                                                 <button onclick="confirmDeleteBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')" 
-                                                        class="btn btn-sm btn-outline-danger rounded-pill px-2.5 py-1 text-nowrap" title="Delete Archive" style="font-weight: 600;">
+                                                        class="btn btn-sm btn-outline-danger rounded-pill px-2 py-1" title="Delete Archive" style="font-weight: 600; font-size: 0.78rem;">
                                                     <i class="ti ti-trash"></i>
                                                 </button>
                                             </div>
