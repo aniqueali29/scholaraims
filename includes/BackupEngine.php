@@ -371,9 +371,22 @@ class BackupEngine {
         // Clean up stale interrupted jobs stuck in 'running' state > 3 minutes without file_path
         $conn->query("DELETE FROM backup_jobs WHERE status = 'running' AND (file_path IS NULL OR file_path = '') AND created_at < DATE_SUB(NOW(), INTERVAL 3 MINUTE)");
 
+        // Remove intermediate .zip files if an encrypted .slbackup exists with the same base name
         $files = scandir($dir);
         foreach ($files as $f) {
-            if ($f === '.' || $f === '..' || (substr($f, -9) !== '.slbackup' && substr($f, -4) !== '.zip')) continue;
+            if (substr($f, -4) === '.zip') {
+                $slbackupFile = substr($f, 0, -4) . '.slbackup';
+                if (file_exists($dir . '/' . $slbackupFile)) {
+                    @unlink($dir . '/' . $f);
+                    $conn->query("DELETE FROM backup_jobs WHERE file_path = '" . $conn->real_escape_string($f) . "'");
+                }
+            }
+        }
+
+        // Auto-discover and log any new .slbackup files
+        $files = scandir($dir);
+        foreach ($files as $f) {
+            if ($f === '.' || $f === '..' || substr($f, -9) !== '.slbackup') continue;
             
             $filePath = $dir . '/' . $f;
             if (!is_file($filePath)) continue;
@@ -394,6 +407,18 @@ class BackupEngine {
                 $stmt->bind_param("ssiss", $jobToken, $f, $size, $checksum, $mtime);
                 $stmt->execute();
                 $stmt->close();
+            }
+        }
+
+        // Live check Google Drive files: If deleted on Google Drive, mark status as Local Only
+        if (class_exists('GoogleDriveAdapter') && GoogleDriveAdapter::isConnected($conn)) {
+            $mirroredRes = $conn->query("SELECT id, drive_file_id FROM backup_jobs WHERE drive_file_id IS NOT NULL AND drive_file_id != ''");
+            if ($mirroredRes) {
+                while ($row = $mirroredRes->fetch_assoc()) {
+                    if (!GoogleDriveAdapter::checkFileExists($row['drive_file_id'], $conn)) {
+                        $conn->query("UPDATE backup_jobs SET drive_file_id = NULL WHERE id = {$row['id']}");
+                    }
+                }
             }
         }
     }

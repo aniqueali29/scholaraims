@@ -8,6 +8,13 @@
 require_once(__DIR__ . '/SecurityHelper.php');
 
 class GoogleDriveAdapter {
+    public static function isConnected($conn) {
+        $res = $conn->query("SELECT gdrive_refresh_token FROM backup_settings WHERE id = 1");
+        if ($res && $row = $res->fetch_assoc()) {
+            return !empty($row['gdrive_refresh_token']);
+        }
+        return false;
+    }
     /**
      * Get Client Credentials from DB, Env, or Constant
      */
@@ -161,6 +168,27 @@ class GoogleDriveAdapter {
         $stmt->close();
 
         return $quota;
+    }
+
+    /**
+     * Check if a file still exists on Google Drive
+     */
+    public static function checkFileExists($driveFileId, $conn) {
+        $accessToken = self::getAccessToken($conn);
+        if (!$accessToken || empty($driveFileId)) return false;
+
+        $ch = curl_init("https://www.googleapis.com/drive/v3/files/" . urlencode($driveFileId) . "?fields=id,trashed");
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ["Authorization: Bearer {$accessToken}"]);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        $res = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($httpCode === 200) {
+            $data = json_decode($res, true);
+            return empty($data['trashed']);
+        }
+        return false;
     }
 
     /**
