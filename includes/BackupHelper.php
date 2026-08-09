@@ -143,9 +143,9 @@ class BackupHelper {
         $target = $dir . '/' . $safeName;
 
         if (file_exists($target) && is_file($target)) {
-            return @unlink($target);
+            @unlink($target);
         }
-        return false;
+        return !file_exists($target);
     }
 
     /**

@@ -129,16 +129,35 @@ if (isset($_GET['action'])) {
     // Delete Backup File
     if ($action === 'delete_backup' && isset($_POST['file'])) {
         header('Content-Type: application/json');
-        $deleted = BackupHelper::deleteBackup($_POST['file']);
+        $rawFile = $_POST['file'];
+        $filename = basename($rawFile);
+        $likePattern = "%" . $filename;
+
+        // Check if mirrored on Google Drive and delete from Cloud if connected
+        $stmt = $conn->prepare("SELECT drive_file_id FROM backup_jobs WHERE file_path = ? OR file_path LIKE ?");
+        $stmt->bind_param("ss", $filename, $likePattern);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $row = $res ? $res->fetch_assoc() : null;
+        $stmt->close();
+
+        if (!empty($row['drive_file_id'])) {
+            try {
+                GoogleDriveAdapter::deleteFile($row['drive_file_id'], $conn);
+            } catch (Exception $e) {}
+        }
+
+        $deleted = BackupHelper::deleteBackup($filename);
         if ($deleted) {
-            $stmt = $conn->prepare("DELETE FROM backup_jobs WHERE file_path = ?");
-            $stmt->bind_param("s", $_POST['file']);
+            $stmt = $conn->prepare("DELETE FROM backup_jobs WHERE file_path = ? OR file_path LIKE ?");
+            $stmt->bind_param("ss", $filename, $likePattern);
             $stmt->execute();
             $stmt->close();
         }
+
         echo json_encode([
             'success' => $deleted,
-            'message' => $deleted ? 'Backup archive removed successfully.' : 'Failed to delete backup file.'
+            'message' => $deleted ? 'Backup record and archive removed successfully.' : 'Failed to delete backup file.'
         ]);
         exit;
     }
