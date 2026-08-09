@@ -160,12 +160,17 @@ class BackupHelper {
         }
 
         $safeName = basename($filename);
-        $masterSecret = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
-        $expectedToken = hash('sha256', $safeName . $masterSecret);
+        require_once(__DIR__ . '/security.php');
+        $encKey = SecurityHelper::getEncryptionKey();
+        $csrfToken = $_SESSION['csrf_token'] ?? '';
 
-        if (!hash_equals($expectedToken, $token)) {
+        // Session-bound token validation + fallback
+        $expectedToken = hash('sha256', $safeName . $csrfToken . $encKey);
+        $legacyToken = hash('sha256', $safeName . $encKey);
+
+        if (!hash_equals($expectedToken, $token) && !hash_equals($legacyToken, $token)) {
             http_response_code(403);
-            die("Access Denied: Invalid security token.");
+            die("Access Denied: Invalid or expired security token.");
         }
 
         $dir = self::getBackupDir();

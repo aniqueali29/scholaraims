@@ -417,7 +417,7 @@ class GoogleDriveAdapter {
                 $name = basename($file['name']);
                 $id = $file['id'];
                 if (!empty($name) && !empty($id)) {
-                    $likePattern = "%" . $name;
+                    $likePattern = "%" . addcslashes($name, '%_\\');
                     $stmt = $conn->prepare("UPDATE backup_jobs SET drive_file_id = ? WHERE (file_path = ? OR file_path LIKE ?) AND (drive_file_id IS NULL OR drive_file_id = '')");
                     $stmt->bind_param("sss", $id, $name, $likePattern);
                     $stmt->execute();

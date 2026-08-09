@@ -51,7 +51,8 @@ if (isset($_GET['action'])) {
 
     // Download Backup File
     if ($action === 'download' && isset($_GET['file']) && isset($_GET['token'])) {
-        BackupHelper::downloadBackup($_GET['file'], $_GET['token']);
+        $filename = basename($_GET['file']);
+        BackupHelper::downloadBackup($filename, $_GET['token']);
         exit;
     }
 
@@ -131,7 +132,8 @@ if (isset($_GET['action'])) {
         header('Content-Type: application/json');
         $rawFile = $_POST['file'];
         $filename = basename($rawFile);
-        $likePattern = "%" . $filename;
+        $escapedName = addcslashes($filename, '%_\\');
+        $likePattern = "%" . $escapedName;
 
         // Check if mirrored on Google Drive and delete from Cloud if connected
         $stmt = $conn->prepare("SELECT drive_file_id FROM backup_jobs WHERE file_path = ? OR file_path LIKE ?");
@@ -144,7 +146,9 @@ if (isset($_GET['action'])) {
         if (!empty($row['drive_file_id'])) {
             try {
                 GoogleDriveAdapter::deleteFile($row['drive_file_id'], $conn);
-            } catch (Exception $e) {}
+            } catch (Exception $e) {
+                error_log("Google Drive Delete Exception: " . $e->getMessage());
+            }
         }
 
         $deleted = BackupHelper::deleteBackup($filename);
@@ -166,7 +170,8 @@ if (isset($_GET['action'])) {
     if ($action === 'restore_backup' && isset($_POST['file'])) {
         header('Content-Type: application/json');
         try {
-            BackupEngine::restoreBackup($_POST['file'], $conn);
+            $filename = basename($_POST['file'] ?? '');
+            BackupEngine::restoreBackup($filename, $conn);
             echo json_encode(['success' => true, 'message' => 'System & database restored successfully!']);
         } catch (Exception $e) {
             echo json_encode(['success' => false, 'message' => $e->getMessage()]);
@@ -174,10 +179,13 @@ if (isset($_GET['action'])) {
         exit;
     }
 
-    // Update Settings
+    // Update Settings with Server-Side Whitelist Validation
     if ($action === 'save_settings' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-        $preferred_time = $_POST['preferred_time'] ?? '02:00';
-        $retention_daily = intval($_POST['retention_daily'] ?? 7);
+        $validTimes = ['00:00', '02:00', '04:00', '06:00', '12:00', '18:00'];
+        $validRetentions = [7, 14, 30, 60, 90];
+
+        $preferred_time = in_array($_POST['preferred_time'] ?? '', $validTimes) ? $_POST['preferred_time'] : '02:00';
+        $retention_daily = in_array(intval($_POST['retention_daily'] ?? 7), $validRetentions) ? intval($_POST['retention_daily']) : 7;
         $enabled = isset($_POST['enabled']) ? 1 : 0;
 
         $stmt = $conn->prepare("UPDATE backup_settings SET preferred_time = ?, retention_daily = ?, enabled = ? WHERE id = 1");
@@ -226,7 +234,9 @@ $totalFormatted = BackupHelper::formatBytes($quotaTotal);
 $availableFormatted = BackupHelper::formatBytes(max(0, $quotaTotal - $quotaUsed));
 
 $lastBackupTime = !empty($settings['last_backup_at']) ? date('d M Y, h:i A', strtotime($settings['last_backup_at'])) : 'Never';
-$isProtected = ($settings['last_backup_status'] === 'success');
+$lastBackupTimestamp = !empty($settings['last_backup_at']) ? strtotime($settings['last_backup_at']) : 0;
+$isRecentSuccess = ($lastBackupTimestamp > 0 && (time() - $lastBackupTimestamp) < (14 * 86400));
+$isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status'] === 'success') && $isRecentSuccess);
 ?>
 
 <div class="container-fluid py-4">
@@ -482,30 +492,37 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                                                         <div class="fw-bold text-dark font-monospace text-truncate" style="font-size: 0.82rem; max-width: 220px;" title="<?= htmlspecialchars($j['file_path']) ?>">
                                                             <?= htmlspecialchars(basename($j['file_path'])) ?>
                                                         </div>
-                                                        <small class="text-muted" style="font-size: 0.75rem;">Type: <?= strtoupper($j['type']) ?></small>
+                                                        <small class="text-muted" style="font-size: 0.75rem;">Type: <?= htmlspecialchars(strtoupper($j['type'] ?? '')) ?></small>
                                                     </div>
                                                 </div>
                                             </td>
                                             <td class="py-3 text-nowrap">
                                                 <?php if ($j['status'] === 'completed'): ?>
-                                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.75rem;"><i class="ti ti-circle-check me-1"></i> Completed</span>
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;"><i class="ti ti-circle-check me-1"></i> Completed</span>
                                                 <?php elseif ($j['status'] === 'running'): ?>
-                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill" style="font-size: 0.75rem;"><i class="ti ti-loader icon-spin me-1"></i> <?= htmlspecialchars($j['current_stage']) ?></span>
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;"><i class="ti ti-loader icon-spin me-1"></i> <?= htmlspecialchars($j['current_stage']) ?></span>
                                                 <?php else: ?>
-                                                    <span class="badge bg-danger-subtle text-danger px-2.5 py-1 rounded-pill" style="font-size: 0.75rem;">Failed</span>
+                                                    <span class="badge bg-danger-subtle text-danger rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;">Failed</span>
                                                 <?php endif; ?>
                                             </td>
                                             <td class="py-3 fw-semibold text-dark text-nowrap" style="font-size: 0.82rem;">
                                                 <?= $j['file_size'] > 0 ? BackupHelper::formatBytes($j['file_size']) : '—' ?>
                                             </td>
                                             <td class="py-3 font-monospace small text-muted text-nowrap" style="font-size: 0.78rem;">
-                                                <?= !empty($j['checksum_sha256']) ? substr($j['checksum_sha256'], 0, 14) . '...' : '—' ?>
+                                                <?php if (!empty($j['checksum_sha256'])): ?>
+                                                    <span title="<?= htmlspecialchars($j['checksum_sha256']) ?>" style="cursor: pointer;" onclick="copyChecksum('<?= htmlspecialchars($j['checksum_sha256'], ENT_QUOTES) ?>')">
+                                                        <?= htmlspecialchars(substr($j['checksum_sha256'], 0, 14)) ?>...
+                                                        <i class="ti ti-copy ms-1 text-primary"></i>
+                                                    </span>
+                                                <?php else: ?>
+                                                    —
+                                                <?php endif; ?>
                                             </td>
                                             <td class="py-3 text-nowrap">
                                                 <?php if (!empty($j['drive_file_id'])): ?>
-                                                    <span class="badge bg-success-subtle text-success rounded-pill px-2.5 py-1" style="font-size: 0.75rem;"><i class="fab fa-google-drive me-1"></i> Mirrored</span>
+                                                    <span class="badge bg-success-subtle text-success rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;"><i class="fab fa-google-drive me-1"></i> Mirrored</span>
                                                 <?php else: ?>
-                                                    <span class="badge bg-light text-muted border rounded-pill px-2.5 py-1" style="font-size: 0.75rem;">Local Only</span>
+                                                    <span class="badge bg-light text-muted border rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;">Local Only</span>
                                                 <?php endif; ?>
                                             </td>
                                             <td class="py-3 text-muted small text-nowrap" style="font-size: 0.78rem;">
@@ -513,7 +530,7 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                                             </td>
                                             <td class="text-end pe-4 py-3 text-nowrap" style="position: relative;">
                                                 <?php if (!empty($j['file_path'])): ?>
-                                                    <?php $downloadToken = hash('sha256', $j['file_path'] . (defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025')); ?>
+                                                    <?php $downloadToken = hash('sha256', basename($j['file_path']) . $csrfToken . SecurityHelper::getEncryptionKey()); ?>
                                                     <div class="dropdown d-inline-block">
                                                         <button class="btn btn-sm btn-light border-0 rounded-circle p-0" 
                                                                 type="button" 
@@ -649,14 +666,79 @@ $isProtected = ($settings['last_backup_status'] === 'success');
 </div>
 
 <script>
-function triggerInstantBackup(btn) {
-    const icon = document.getElementById('backup-icon');
-    const btnText = document.getElementById('backup-btn-text');
-    const alertBox = document.getElementById('backup-alert-box');
+function notifyUser(msg, type = 'info') {
+    if (typeof window.showToast === 'function') {
+        window.showToast(msg, type);
+    } else {
+        const toastBg = type === 'success' ? '#10b981' : (type === 'danger' || type === 'error' ? '#ef4444' : '#3b82f6');
+        const alertDiv = document.createElement('div');
+        alertDiv.style.cssText = `position: fixed; bottom: 20px; right: 20px; z-index: 99999; background: ${toastBg}; color: #fff; padding: 12px 20px; border-radius: 12px; font-size: 14px; font-weight: 600; box-shadow: 0 10px 25px rgba(0,0,0,0.15); transition: all 0.3s ease;`;
+        alertDiv.innerText = msg;
+        document.body.appendChild(alertDiv);
+        setTimeout(() => { alertDiv.remove(); }, 4000);
+    }
+}
 
-    btn.disabled = true;
-    icon.className = 'ti ti-loader icon-spin';
-    btnText.innerText = 'Encrypting & Packaging...';
+function copyChecksum(hash) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(hash).then(() => {
+            notifyUser('SHA-256 Checksum copied to clipboard!', 'success');
+        });
+    } else {
+        const input = document.createElement('input');
+        input.value = hash;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+        notifyUser('SHA-256 Checksum copied to clipboard!', 'success');
+    }
+}
+
+function filterBackupLogs() {
+    const query = document.getElementById('logSearchInput').value.toLowerCase();
+    const rows = document.querySelectorAll('#backupConsoleTabContent tbody tr');
+    rows.forEach(r => {
+        const text = r.innerText.toLowerCase();
+        r.style.display = text.includes(query) ? '' : 'none';
+    });
+}
+
+function triggerInstantBackup(btn) {
+    const modalEl = document.getElementById('instantBackupProgressModal');
+    let bsModal = null;
+    if (modalEl) {
+        bsModal = new bootstrap.Modal(modalEl, { backdrop: 'static', keyboard: false });
+        document.getElementById('backup-progress-bar').style.width = '15%';
+        document.getElementById('backup-stage-percent').innerText = '15%';
+        document.getElementById('backup-stage-label').innerText = 'Dumping Database Schema & Records...';
+        document.getElementById('backup-modal-close-btn').disabled = true;
+        bsModal.show();
+    } else {
+        btn.disabled = true;
+        document.getElementById('backup-icon').className = 'ti ti-loader icon-spin';
+        document.getElementById('backup-btn-text').innerText = 'Encrypting & Packaging...';
+    }
+
+    let currentPct = 15;
+    const stageTimer = setInterval(() => {
+        if (!modalEl) return;
+        if (currentPct < 45) {
+            currentPct += 5;
+            document.getElementById('backup-progress-bar').style.width = currentPct + '%';
+            document.getElementById('backup-stage-percent').innerText = currentPct + '%';
+            if (currentPct >= 40) {
+                document.getElementById('backup-stage-label').innerText = 'Compressing & Generating Manifest...';
+            }
+        } else if (currentPct < 85) {
+            currentPct += 4;
+            document.getElementById('backup-progress-bar').style.width = currentPct + '%';
+            document.getElementById('backup-stage-percent').innerText = currentPct + '%';
+            if (currentPct >= 70) {
+                document.getElementById('backup-stage-label').innerText = 'Authenticating HMAC & Encrypting AES-256...';
+            }
+        }
+    }, 150);
 
     const formData = new FormData();
     formData.append('csrf_token', '<?= $csrfToken ?>');
@@ -665,33 +747,47 @@ function triggerInstantBackup(btn) {
         method: 'POST',
         body: formData
     })
-        .then(r => r.json())
-        .then(data => {
-            btn.disabled = false;
-            icon.className = 'ti ti-player-play';
-            btnText.innerText = 'Backup Now';
+    .then(r => r.json())
+    .then(data => {
+        clearInterval(stageTimer);
+        btn.disabled = false;
+        document.getElementById('backup-icon').className = 'ti ti-player-play';
+        document.getElementById('backup-btn-text').innerText = 'Backup Now';
 
-            if (data.success) {
-                if (typeof window.showToast === 'function') {
-                    window.showToast(`Backup created successfully! Archive: ${data.file} (SHA-256 Verified)`, 'success');
-                }
-                setTimeout(() => {
-                    loadModule('system-backups', document.querySelector('.sidebar-link.active'));
-                }, 1000);
-            } else {
-                if (typeof window.showToast === 'function') {
-                    window.showToast(data.message || 'Backup execution failed.', 'danger');
-                }
+        if (data.success) {
+            if (modalEl) {
+                document.getElementById('backup-progress-bar').style.width = '100%';
+                document.getElementById('backup-progress-bar').className = 'progress-bar bg-success';
+                document.getElementById('backup-stage-percent').innerText = '100%';
+                document.getElementById('backup-stage-label').innerText = 'Backup Created & Encrypted Successfully!';
+                document.getElementById('backup-main-icon').className = 'ti ti-circle-check-filled fa-2x text-success';
             }
-        })
-        .catch(err => {
-            btn.disabled = false;
-            icon.className = 'ti ti-player-play';
-            btnText.innerText = 'Backup Now';
-            if (typeof window.showToast === 'function') {
-                window.showToast('Backup execution error.', 'danger');
+            notifyUser(`Backup created successfully! Archive: ${data.file}`, 'success');
+            setTimeout(() => {
+                if (bsModal) bsModal.hide();
+                loadModule('system-backups', document.querySelector('.sidebar-link.active'));
+            }, 1200);
+        } else {
+            if (modalEl) {
+                document.getElementById('backup-progress-bar').style.width = '100%';
+                document.getElementById('backup-progress-bar').className = 'progress-bar bg-danger';
+                document.getElementById('backup-stage-percent').innerText = 'Failed';
+                document.getElementById('backup-stage-label').innerText = data.message || 'Backup execution failed.';
+                const closeBtn = document.getElementById('backup-modal-close-btn');
+                closeBtn.disabled = false;
+                closeBtn.innerText = 'Close';
+                closeBtn.className = 'btn btn-danger rounded-pill px-4';
             }
-        });
+            notifyUser(data.message || 'Backup execution failed.', 'danger');
+        }
+    })
+    .catch(err => {
+        clearInterval(stageTimer);
+        btn.disabled = false;
+        document.getElementById('backup-icon').className = 'ti ti-player-play';
+        document.getElementById('backup-btn-text').innerText = 'Backup Now';
+        notifyUser('Backup execution error.', 'danger');
+    });
 }
 
 function confirmDeleteBackup(filename) {
@@ -707,14 +803,10 @@ function confirmDeleteBackup(filename) {
         .then(r => r.json())
         .then(data => {
             if (data.success) {
-                if (typeof window.showToast === 'function') {
-                    window.showToast('Backup archive deleted successfully.', 'success');
-                }
+                notifyUser('Backup archive deleted successfully.', 'success');
                 loadModule('system-backups', document.querySelector('.sidebar-link.active'));
             } else {
-                if (typeof window.showToast === 'function') {
-                    window.showToast(data.message || 'Failed to delete backup file.', 'danger');
-                }
+                notifyUser(data.message || 'Failed to delete backup file.', 'danger');
             }
         });
     };
@@ -765,7 +857,6 @@ function confirmRestoreBackup(filename) {
 
         bsModal.show();
 
-        // Simulated Stage Progression for smooth UX feel
         let currentPct = 15;
         const stageTimer = setInterval(() => {
             if (currentPct < 40) {
@@ -826,9 +917,7 @@ function confirmRestoreBackup(filename) {
                     if (text) text.className = 'small text-success fw-semibold';
                 });
 
-                if (typeof window.showToast === 'function') {
-                    window.showToast('System & Database restored successfully!', 'success');
-                }
+                notifyUser('System & Database restored successfully!', 'success');
 
                 setTimeout(() => { location.reload(); }, 1400);
             } else {
@@ -843,9 +932,7 @@ function confirmRestoreBackup(filename) {
                 closeBtn.innerText = 'Close';
                 closeBtn.className = 'btn btn-danger rounded-pill px-4';
 
-                if (typeof window.showToast === 'function') {
-                    window.showToast(data.message || 'Restore failed.', 'danger');
-                }
+                notifyUser(data.message || 'Restore failed.', 'danger');
             }
         })
         .catch(err => {
@@ -871,7 +958,11 @@ function confirmRestoreBackup(filename) {
 }
 
 function openCronModal() {
-    alert("Smart Scheduler is active. Backups execute automatically when preferred time passes without requiring manual server crontabs.");
+    const modalEl = document.getElementById('smartSchedulerInfoModal');
+    if (modalEl) {
+        const bsModal = new bootstrap.Modal(modalEl);
+        bsModal.show();
+    }
 }
 
 function openApiConfigModal() {
@@ -971,6 +1062,67 @@ function openApiConfigModal() {
             <div class="modal-footer border-0 bg-light py-3 px-4 d-flex justify-content-between align-items-center">
                 <small class="text-muted"><i class="ti ti-lock me-1"></i>Do not refresh or close browser</small>
                 <button type="button" class="btn btn-secondary rounded-pill px-4" id="restore-modal-close-btn" data-bs-dismiss="modal" disabled>Processing...</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Instant Backup Progress Modal -->
+<div class="modal fade" id="instantBackupProgressModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 20px; overflow: hidden;">
+            <div class="modal-header border-0 bg-light py-3 px-4">
+                <h5 class="modal-title fw-bold text-dark d-flex align-items-center mb-0">
+                    <i class="ti ti-shield-lock text-primary me-2 fs-4"></i>
+                    <span>Backup Pipeline Console</span>
+                </h5>
+            </div>
+            <div class="modal-body p-4 text-center">
+                <div class="d-inline-flex align-items-center justify-content-center mb-3 bg-primary-subtle text-primary rounded-circle" style="width: 64px; height: 64px;">
+                    <i class="ti ti-player-play icon-spin fa-2x text-primary" id="backup-main-icon"></i>
+                </div>
+                <h6 class="fw-bold text-dark mb-1">Creating Encrypted System Snapshot</h6>
+                <small class="text-muted font-monospace mb-4 d-block">Generating AES-256 HMAC Encrypted Archive</small>
+
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold text-dark small" id="backup-stage-label">Dumping Database Schema & Records...</span>
+                        <span class="fw-bold text-primary small" id="backup-stage-percent">15%</span>
+                    </div>
+                    <div class="progress" style="height: 10px; border-radius: 10px; background-color: #e2e8f0;">
+                        <div id="backup-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated bg-primary" role="progressbar" style="width: 15%; transition: width 0.3s ease; border-radius: 10px;"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 bg-light py-3 px-4 d-flex justify-content-between align-items-center">
+                <small class="text-muted"><i class="ti ti-shield-check me-1"></i>SHA-256 Verification Enforced</small>
+                <button type="button" class="btn btn-secondary rounded-pill px-4" id="backup-modal-close-btn" data-bs-dismiss="modal" disabled>Processing...</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Smart Scheduler Info Modal -->
+<div class="modal fade" id="smartSchedulerInfoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold text-dark"><i class="ti ti-clock text-primary me-2"></i>Smart Trigger Engine Configuration</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body py-3">
+                <div class="p-3 bg-light rounded-3 mb-3 border">
+                    <h6 class="fw-bold text-dark mb-1"><i class="ti ti-bolt text-warning me-2"></i>Automated Backup Triggering</h6>
+                    <p class="text-muted small mb-0">ScholarAIMS Smart Scheduler automatically triggers database and system uploads when your designated Preferred Run Time passes. Server crontabs are fully supported but not required for active operations.</p>
+                </div>
+                <ul class="list-group list-group-flush border-0 small">
+                    <li class="list-group-item border-0 px-0 d-flex align-items-center"><i class="ti ti-check text-success me-2 fs-5"></i>Automated Retention Policy Enforcement</li>
+                    <li class="list-group-item border-0 px-0 d-flex align-items-center"><i class="ti ti-check text-success me-2 fs-5"></i>Google Drive Auto-Mirroring on Connection</li>
+                    <li class="list-group-item border-0 px-0 d-flex align-items-center"><i class="ti ti-check text-success me-2 fs-5"></i>HMAC-SHA256 Encrypted Container Verification</li>
+                </ul>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-primary rounded-pill px-4" data-bs-dismiss="modal">Got It</button>
             </div>
         </div>
     </div>

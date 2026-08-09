@@ -442,12 +442,13 @@ class BackupEngine {
      * Decrypt and Restore Database & Uploads from .slbackup / .zip file
      */
     public static function restoreBackup($fileName, $conn) {
+        $fileName = basename($fileName);
         $dir = self::getBackupDir();
-        $filePath = $dir . '/' . basename($fileName);
+        $filePath = $dir . '/' . $fileName;
         if (!file_exists($filePath)) {
             // Check if backup is mirrored on Google Drive for disaster recovery
-            $baseNameOnly = basename($fileName);
-            $likePattern = "%" . $baseNameOnly;
+            $baseNameOnly = $fileName;
+            $likePattern = "%" . addcslashes($baseNameOnly, '%_\\');
             $stmt = $conn->prepare("SELECT drive_file_id FROM backup_jobs WHERE file_path = ? OR file_path LIKE ? ORDER BY id DESC LIMIT 1");
             $stmt->bind_param("ss", $baseNameOnly, $likePattern);
             $stmt->execute();
