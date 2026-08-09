@@ -403,8 +403,8 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
 
                             <div class="row g-3 mb-3">
                                 <div class="col-12 col-sm-6">
-                                    <label class="form-label small text-muted">Preferred Run Time</label>
-                                    <select name="preferred_time" class="form-select rounded-3 border-light-subtle shadow-none">
+                                    <label for="preferredTimeSelect" class="form-label small text-muted">Preferred Run Time</label>
+                                    <select id="preferredTimeSelect" name="preferred_time" class="form-select rounded-3 border-light-subtle shadow-none">
                                         <option value="00:00" <?= ($settings['preferred_time'] ?? '') === '00:00' ? 'selected' : '' ?>>12:00 AM (Midnight)</option>
                                         <option value="02:00" <?= ($settings['preferred_time'] ?? '') === '02:00' ? 'selected' : '' ?>>02:00 AM</option>
                                         <option value="04:00" <?= ($settings['preferred_time'] ?? '') === '04:00' ? 'selected' : '' ?>>04:00 AM</option>
@@ -414,8 +414,8 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                     </select>
                                 </div>
                                 <div class="col-12 col-sm-6">
-                                    <label class="form-label small text-muted">Retention Policy</label>
-                                    <select name="retention_daily" class="form-select rounded-3 border-light-subtle shadow-none">
+                                    <label for="retentionSelect" class="form-label small text-muted">Retention Policy</label>
+                                    <select id="retentionSelect" name="retention_daily" class="form-select rounded-3 border-light-subtle shadow-none">
                                         <option value="7" <?= ($settings['retention_daily'] ?? 7) == 7 ? 'selected' : '' ?>>Keep Last 7 Days</option>
                                         <option value="14" <?= ($settings['retention_daily'] ?? 7) == 14 ? 'selected' : '' ?>>Keep Last 14 Days</option>
                                         <option value="30" <?= ($settings['retention_daily'] ?? 7) == 30 ? 'selected' : '' ?>>Keep Last 30 Days</option>
@@ -464,7 +464,7 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
             <div class="d-flex align-items-center gap-2">
                 <div class="input-group input-group-sm" style="max-width: 240px;">
                     <span class="input-group-text bg-light border-end-0 rounded-start-pill text-muted"><i class="ti ti-search"></i></span>
-                    <input type="text" id="logSearchInput" onkeyup="filterBackupLogs()" class="form-control bg-light border-start-0 rounded-end-pill px-2 shadow-none" placeholder="Search archives & logs..." style="font-size: 0.78rem;">
+                    <input type="text" id="logSearchInput" onkeyup="filterBackupLogs()" class="form-control bg-light border-start-0 rounded-end-pill px-2 shadow-none" placeholder="Search archives & logs..." aria-label="Search archives and logs" style="font-size: 0.78rem;">
                 </div>
                 <button onclick="loadModule('system-backups', this)" class="btn btn-light btn-sm rounded-pill px-3 border text-nowrap">
                     <i class="ti ti-refresh me-1"></i> Refresh
@@ -1050,12 +1050,12 @@ function openApiConfigModal() {
                 <div class="modal-body py-3">
                     <p class="text-muted small mb-3">If hosting ScholarAIMS on a custom domain, enter your institution's Google OAuth Client ID & Secret from Google Cloud Console.</p>
                     <div class="mb-3">
-                        <label class="form-label small fw-bold text-dark">Google Client ID</label>
-                        <input type="text" name="gdrive_client_id" class="form-control rounded-3" placeholder="xxxxxx.apps.googleusercontent.com" value="<?= htmlspecialchars($settings['gdrive_client_id'] ?? '') ?>">
+                        <label for="gdriveClientIdInput" class="form-label small fw-bold text-dark">Google Client ID</label>
+                        <input id="gdriveClientIdInput" type="text" name="gdrive_client_id" class="form-control rounded-3" placeholder="xxxxxx.apps.googleusercontent.com" value="<?= htmlspecialchars($settings['gdrive_client_id'] ?? '') ?>">
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-bold text-dark">Google Client Secret</label>
-                        <input type="password" name="gdrive_client_secret" class="form-control rounded-3" placeholder="Enter Client Secret" value="">
+                        <label for="gdriveClientSecretInput" class="form-label small fw-bold text-dark">Google Client Secret</label>
+                        <input id="gdriveClientSecretInput" type="password" name="gdrive_client_secret" class="form-control rounded-3" placeholder="Enter Client Secret" value="">
                         <small class="text-muted" style="font-size: 11px;">Leave empty to keep existing encrypted secret.</small>
                     </div>
                 </div>
