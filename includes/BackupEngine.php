@@ -586,24 +586,22 @@ class BackupEngine {
                         gdrive_client_id = ?, 
                         gdrive_client_secret = ?, 
                         gdrive_refresh_token = ?, 
-                        gdrive_access_token = ?, 
-                        gdrive_token_expires_at = ?, 
                         gdrive_quota_used = ?, 
                         gdrive_quota_total = ? 
                         WHERE id = 1");
-                    $stmt->bind_param("issssssii", 
-                        $currentSettings['gdrive_connected'],
-                        $currentSettings['gdrive_email'],
-                        $currentSettings['gdrive_client_id'],
-                        $currentSettings['gdrive_client_secret'],
-                        $currentSettings['gdrive_refresh_token'],
-                        $currentSettings['gdrive_access_token'],
-                        $currentSettings['gdrive_token_expires_at'],
-                        $currentSettings['gdrive_quota_used'],
-                        $currentSettings['gdrive_quota_total']
-                    );
-                    $stmt->execute();
-                    $stmt->close();
+                    if ($stmt) {
+                        $stmt->bind_param("issssii", 
+                            $currentSettings['gdrive_connected'],
+                            $currentSettings['gdrive_email'],
+                            $currentSettings['gdrive_client_id'],
+                            $currentSettings['gdrive_client_secret'],
+                            $currentSettings['gdrive_refresh_token'],
+                            $currentSettings['gdrive_quota_used'],
+                            $currentSettings['gdrive_quota_total']
+                        );
+                        $stmt->execute();
+                        $stmt->close();
+                    }
                 }
             }
 
