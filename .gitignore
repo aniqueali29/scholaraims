@@ -8,6 +8,11 @@ strix_runs/
 uploads/*
 !uploads/.gitkeep
 
+# Backups directory
+storage/backups/*
+!storage/backups/.htaccess
+!storage/backups/.gitkeep
+
 # Operating system files
 .DS_Store
 Thumbs.db
