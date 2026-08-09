@@ -368,6 +368,9 @@ class BackupEngine {
         $dir = self::getBackupDir();
         if (!is_dir($dir)) return;
 
+        // Clean up stale interrupted jobs stuck in 'running' state > 3 minutes without file_path
+        $conn->query("DELETE FROM backup_jobs WHERE status = 'running' AND (file_path IS NULL OR file_path = '') AND created_at < DATE_SUB(NOW(), INTERVAL 3 MINUTE)");
+
         $files = scandir($dir);
         foreach ($files as $f) {
             if ($f === '.' || $f === '..' || (substr($f, -9) !== '.slbackup' && substr($f, -4) !== '.zip')) continue;
