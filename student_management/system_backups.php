@@ -210,25 +210,24 @@ $settings = BackupEngine::getSettings($conn);
 // Auto-sync any existing local archives into DB log table
 BackupEngine::syncLocalBackups($conn);
 
-// SeekPaginator Cursor Pagination Integration
+// SeekPaginator Cursor Pagination Integration (Database Level Per-Tab Filtering)
 require_once(__DIR__ . '/../includes/SeekPaginator.php');
-$lastSeenId = isset($_GET['last_id']) ? intval($_GET['last_id']) : 0;
+
+$activeTab = $_GET['tab'] ?? 'archives';
 $perPage = isset($_GET['per_page']) ? max(10, min(100, intval($_GET['per_page']))) : 50;
 
-$jobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $lastSeenId, $perPage, '1=1', '', [], 'DESC');
+// 1. Fetch Archives Tab (SQL-level filtering for .slbackup files & Google Drive IDs)
+$archiveLastId = isset($_GET['archive_last_id']) ? intval($_GET['archive_last_id']) : 0;
+$whereArchive = "(file_path LIKE '%.slbackup' OR (drive_file_id IS NOT NULL AND drive_file_id != ''))";
+$archiveJobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $archiveLastId, $perPage, $whereArchive, '', [], 'DESC');
+$archiveLastJobId = !empty($archiveJobs) ? end($archiveJobs)['id'] : 0;
+$archiveHasNext = (count($archiveJobs) === $perPage);
 
-$lastJobId = !empty($jobs) ? end($jobs)['id'] : 0;
-$hasNextPage = (count($jobs) === $perPage);
-
-$archiveJobs = [];
-$auditJobs = [];
-
-foreach ($jobs as $j) {
-    $auditJobs[] = $j;
-    if (!empty($j['file_path']) && (substr($j['file_path'], -9) === '.slbackup' || !empty($j['drive_file_id']))) {
-        $archiveJobs[] = $j;
-    }
-}
+// 2. Fetch Audit Logs Tab (SQL-level query for all job execution logs)
+$auditLastId = isset($_GET['audit_last_id']) ? intval($_GET['audit_last_id']) : 0;
+$auditJobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $auditLastId, $perPage, '1=1', '', [], 'DESC');
+$auditLastJobId = !empty($auditJobs) ? end($auditJobs)['id'] : 0;
+$auditHasNext = (count($auditJobs) === $perPage);
 
 // Storage Quota Calculation
 $quotaUsed = $settings['gdrive_quota_used'] ?? 0;
@@ -597,16 +596,16 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                     <!-- Archives Pagination Footer -->
                     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center p-3 border-top bg-light-subtle gap-2">
                         <div class="small text-muted" id="archives-pagination-info">
-                            Showing <strong><?= count($archiveJobs) ?></strong> archive entries <?= $lastSeenId > 0 ? "(after ID #{$lastSeenId})" : "" ?>
+                            Showing <strong><?= count($archiveJobs) ?></strong> archive entries <?= $archiveLastId > 0 ? "(after ID #{$archiveLastId})" : "" ?>
                         </div>
                         <div class="d-flex align-items-center gap-2">
-                            <?php if ($lastSeenId > 0): ?>
-                                <a href="../student_management/system_backups.php?per_page=<?= $perPage ?>" class="btn btn-sm btn-outline-secondary rounded-pill px-3" style="font-size: 0.78rem;">
+                            <?php if ($archiveLastId > 0): ?>
+                                <a href="../student_management/system_backups.php?tab=archives&per_page=<?= $perPage ?>" class="btn btn-sm btn-outline-secondary rounded-pill px-3" style="font-size: 0.78rem;">
                                     <i class="ti ti-arrow-left me-1"></i> First Page
                                 </a>
                             <?php endif; ?>
-                            <?php if ($hasNextPage && $lastJobId > 0): ?>
-                                <a href="../student_management/system_backups.php?last_id=<?= $lastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm btn-primary rounded-pill px-3" style="font-size: 0.78rem; background-color: #4b49ac; border-color: #4b49ac;">
+                            <?php if ($archiveHasNext && $archiveLastJobId > 0): ?>
+                                <a href="../student_management/system_backups.php?tab=archives&archive_last_id=<?= $archiveLastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm btn-primary rounded-pill px-3" style="font-size: 0.78rem; background-color: #4b49ac; border-color: #4b49ac;">
                                     Next Page <i class="ti ti-arrow-right ms-1"></i>
                                 </a>
                             <?php endif; ?>
@@ -699,16 +698,16 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                     <!-- Audit Logs Pagination Footer -->
                     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center p-3 border-top bg-light-subtle gap-2">
                         <div class="small text-muted" id="audit-pagination-info">
-                            Showing <strong><?= count($auditJobs) ?></strong> audit log entries <?= $lastSeenId > 0 ? "(after ID #{$lastSeenId})" : "" ?>
+                            Showing <strong><?= count($auditJobs) ?></strong> audit log entries <?= $auditLastId > 0 ? "(after ID #{$auditLastId})" : "" ?>
                         </div>
                         <div class="d-flex align-items-center gap-2">
-                            <?php if ($lastSeenId > 0): ?>
-                                <a href="../student_management/system_backups.php?per_page=<?= $perPage ?>" class="btn btn-sm btn-outline-secondary rounded-pill px-3" style="font-size: 0.78rem;">
+                            <?php if ($auditLastId > 0): ?>
+                                <a href="../student_management/system_backups.php?tab=audit&per_page=<?= $perPage ?>" class="btn btn-sm btn-outline-secondary rounded-pill px-3" style="font-size: 0.78rem;">
                                     <i class="ti ti-arrow-left me-1"></i> First Page
                                 </a>
                             <?php endif; ?>
-                            <?php if ($hasNextPage && $lastJobId > 0): ?>
-                                <a href="../student_management/system_backups.php?last_id=<?= $lastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm btn-primary rounded-pill px-3" style="font-size: 0.78rem; background-color: #4b49ac; border-color: #4b49ac;">
+                            <?php if ($auditHasNext && $auditLastJobId > 0): ?>
+                                <a href="../student_management/system_backups.php?tab=audit&audit_last_id=<?= $auditLastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm btn-primary rounded-pill px-3" style="font-size: 0.78rem; background-color: #4b49ac; border-color: #4b49ac;">
                                     Next Page <i class="ti ti-arrow-right ms-1"></i>
                                 </a>
                             <?php endif; ?>
@@ -751,97 +750,22 @@ function copyChecksum(hash) {
     }
 }
 
-const paginationState = {
-    archives: { currentPage: 1, pageSize: 10 },
-    audit: { currentPage: 1, pageSize: 10 }
-};
-
-function initPagination() {
-    renderTabPagination('archives');
-    renderTabPagination('audit');
-}
-
-function changePageSize(tabKey) {
-    const select = document.getElementById(tabKey + 'PerPage');
-    if (select) {
-        paginationState[tabKey].pageSize = parseInt(select.value);
-        paginationState[tabKey].currentPage = 1;
-        renderTabPagination(tabKey);
-    }
-}
-
-function goToPage(tabKey, page) {
-    paginationState[tabKey].currentPage = page;
-    renderTabPagination(tabKey);
-}
-
-function renderTabPagination(tabKey) {
-    const pane = document.getElementById('pane-' + tabKey);
-    if (!pane) return;
-
-    const query = (document.getElementById('logSearchInput')?.value || '').toLowerCase().trim();
-    const allRows = Array.from(pane.querySelectorAll('tbody tr'));
-    
-    const matchingRows = allRows.filter(r => {
-        if (r.children.length === 1 && r.children[0].hasAttribute('colspan')) return false;
-        if (!query) return true;
-        return r.innerText.toLowerCase().includes(query);
-    });
-
-    const state = paginationState[tabKey];
-    const total = matchingRows.length;
-    const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
-    if (state.currentPage > totalPages) state.currentPage = totalPages;
-    if (state.currentPage < 1) state.currentPage = 1;
-
-    const startIdx = (state.currentPage - 1) * state.pageSize;
-    const endIdx = startIdx + state.pageSize;
-
-    allRows.forEach(r => r.style.display = 'none');
-    matchingRows.forEach((r, idx) => {
-        if (idx >= startIdx && idx < endIdx) {
-            r.style.display = '';
-        }
-    });
-
-    const visibleCount = Math.min(endIdx, total);
-    const startCount = total > 0 ? startIdx + 1 : 0;
-    
-    const infoEl = document.getElementById(tabKey + '-pagination-info');
-    if (infoEl) {
-        infoEl.innerHTML = `Showing <b>${startCount}</b> to <b>${visibleCount}</b> of <b>${total}</b> entries`;
-    }
-
-    const controlsEl = document.getElementById(tabKey + '-pagination-controls');
-    if (!controlsEl) return;
-
-    let html = '';
-    const prevDisabled = state.currentPage === 1 ? 'disabled' : '';
-    html += `<li class="page-item ${prevDisabled}"><button type="button" class="page-link rounded-pill px-2 py-1 small" onclick="goToPage('${tabKey}', ${state.currentPage - 1})">Prev</button></li>`;
-
-    for (let p = 1; p <= totalPages; p++) {
-        if (totalPages > 7 && Math.abs(p - state.currentPage) > 2 && p !== 1 && p !== totalPages) {
-            if (p === 2 || p === totalPages - 1) html += `<li class="page-item disabled"><span class="page-link py-1 px-2 border-0">...</span></li>`;
-            continue;
-        }
-        const active = p === state.currentPage ? 'active' : '';
-        html += `<li class="page-item ${active}"><button type="button" class="page-link rounded-circle text-center px-2 py-1 small" style="width: 28px; height: 28px; line-height: 18px;" onclick="goToPage('${tabKey}', ${p})">${p}</button></li>`;
-    }
-
-    const nextDisabled = state.currentPage === totalPages ? 'disabled' : '';
-    html += `<li class="page-item ${nextDisabled}"><button type="button" class="page-link rounded-pill px-2 py-1 small" onclick="goToPage('${tabKey}', ${state.currentPage + 1})">Next</button></li>`;
-
-    controlsEl.innerHTML = html;
-}
-
 function filterBackupLogs() {
-    paginationState.archives.currentPage = 1;
-    paginationState.audit.currentPage = 1;
-    renderTabPagination('archives');
-    renderTabPagination('audit');
+    const query = (document.getElementById('logSearchInput')?.value || '').toLowerCase().trim();
+    ['archives', 'audit'].forEach(tabKey => {
+        const pane = document.getElementById('pane-' + tabKey);
+        if (!pane) return;
+        const rows = Array.from(pane.querySelectorAll('tbody tr'));
+        rows.forEach(r => {
+            if (r.children.length === 1 && r.children[0].hasAttribute('colspan')) return;
+            if (!query) {
+                r.style.display = '';
+            } else {
+                r.style.display = r.innerText.toLowerCase().includes(query) ? '' : 'none';
+            }
+        });
+    });
 }
-
-setTimeout(initPagination, 100);
 
 function triggerInstantBackup(btn) {
     const modalEl = document.getElementById('instantBackupProgressModal');
