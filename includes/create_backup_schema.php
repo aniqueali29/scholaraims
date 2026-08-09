@@ -1,21 +1,27 @@
 <?php
 /**
  * create_backup_schema.php
- * Creates database tables for ScholarAIMS Smart Backup Engine
+ * Creates database tables & triggers MigrationRunner for ScholarAIMS
  */
 
 require_once(__DIR__ . '/../connection/db_config.php');
+require_once(__DIR__ . '/migrations/MigrationRunner.php');
 
 function initializeBackupSchema($conn) {
     static $initialized = false;
     if ($initialized) return;
 
-    // Fast Check: Skip DDL queries if backup_settings table and row 1 already exist
-    $check = $conn->query("SELECT 1 FROM backup_settings WHERE id = 1 LIMIT 1");
-    if ($check !== false && $check->num_rows > 0) {
-        $initialized = true;
-        return;
+    // Fast Version Gate: Check if latest version is already applied in schema_version
+    $latestVersion = 'm001_add_performance_indexes';
+    $check = $conn->query("SELECT version FROM schema_version ORDER BY id DESC LIMIT 1");
+    if ($check !== false && $row = $check->fetch_assoc()) {
+        if ($row['version'] === $latestVersion) {
+            $initialized = true;
+            return;
+        }
     }
+
+    // 1. Ensure core backup tables exist
     $sql1 = "CREATE TABLE IF NOT EXISTS backup_jobs (
         id INT AUTO_INCREMENT PRIMARY KEY,
         job_token VARCHAR(64) UNIQUE NOT NULL,
@@ -35,7 +41,6 @@ function initializeBackupSchema($conn) {
         INDEX (created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
 
-    // 2. Table: backup_settings
     $sql2 = "CREATE TABLE IF NOT EXISTS backup_settings (
         id INT PRIMARY KEY DEFAULT 1,
         enabled TINYINT(1) DEFAULT 1,
@@ -63,15 +68,18 @@ function initializeBackupSchema($conn) {
     $conn->query($sql1);
     $conn->query($sql2);
 
-    // Alter table if columns missing
     @$conn->query("ALTER TABLE backup_settings ADD COLUMN gdrive_client_id VARCHAR(255) NULL AFTER gdrive_connected");
     @$conn->query("ALTER TABLE backup_settings ADD COLUMN gdrive_client_secret VARCHAR(255) NULL AFTER gdrive_client_id");
 
-    // Insert initial row for settings if empty
     $res = $conn->query("SELECT id FROM backup_settings WHERE id = 1");
     if ($res && $res->num_rows === 0) {
         $conn->query("INSERT INTO backup_settings (id, enabled, frequency, preferred_time) VALUES (1, 1, 'daily', '02:00')");
     }
+
+    // 2. Execute Migration Pipeline
+    MigrationRunner::run($conn);
+
+    $initialized = true;
 }
 
 // Run if called directly
