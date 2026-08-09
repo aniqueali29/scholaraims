@@ -36,8 +36,7 @@ return function($conn) {
         ['table' => 'backup_jobs', 'name' => 'idx_jobs_status_created', 'sql' => 'CREATE INDEX idx_jobs_status_created ON backup_jobs(status, created_at)'],
         ['table' => 'backup_jobs', 'name' => 'idx_jobs_file_path', 'sql' => 'CREATE INDEX idx_jobs_file_path ON backup_jobs(file_path)'],
         ['table' => 'attendance_records', 'name' => 'idx_attendance_student_date', 'sql' => 'CREATE INDEX idx_attendance_student_date ON attendance_records(student_id, date, status)'],
-        ['table' => 'attendance_records', 'name' => 'idx_attendance_class_date', 'sql' => 'CREATE INDEX idx_attendance_class_date ON attendance_records(class_id, date)'],
-        ['table' => 'students', 'name' => 'idx_students_inst_class', 'sql' => 'CREATE INDEX idx_students_inst_class ON students(institution_id, class_id, status)']
+        ['table' => 'attendance_records', 'name' => 'idx_attendance_class_date', 'sql' => 'CREATE INDEX idx_attendance_class_date ON attendance_records(class_id, date)']
     ];
 
     foreach ($indexesToCreate as $idx) {
