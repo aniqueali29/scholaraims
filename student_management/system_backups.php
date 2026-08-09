@@ -21,8 +21,6 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'institution_admin') {
     exit;
 }
 
-$settings = BackupEngine::getSettings($conn);
-
 // CSRF Helper for system_backups
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -30,7 +28,7 @@ if (empty($_SESSION['csrf_token'])) {
 $csrfToken = $_SESSION['csrf_token'];
 
 // -------------------------------------------------------------
-// ACTION HANDLERS
+// ACTION HANDLERS 
 // -------------------------------------------------------------
 if (isset($_GET['action'])) {
     $action = $_GET['action'];
@@ -175,6 +173,9 @@ if (isset($_GET['action'])) {
         }
     }
 }
+
+// Fetch fresh settings after action handlers execution
+$settings = BackupEngine::getSettings($conn);
 
 // Auto-sync any existing local archives into DB log table
 BackupEngine::syncLocalBackups($conn);
