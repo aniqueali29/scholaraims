@@ -396,18 +396,18 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                 <i class="ti ti-refresh me-1"></i> Refresh History
             </button>
         </div>
-        <div class="card-body p-0">
-            <div class="table-responsive w-100" style="overflow-x: auto;">
-                <table class="table table-hover align-middle mb-0" style="min-width: 980px;">
+        <div class="card-body p-0" style="overflow: visible;">
+            <div class="table-responsive w-100" style="overflow: visible;">
+                <table class="table table-hover align-middle mb-0">
                     <thead class="bg-light">
                         <tr>
-                            <th class="ps-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 28%;">Archive Container</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 14%;">Stage / Status</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 10%;">File Size</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 14%;">SHA-256 Checksum</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 12%;">Cloud Status</th>
-                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 12%;">Timestamp</th>
-                            <th class="text-end pe-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px; width: 10%;">Actions</th>
+                            <th class="ps-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Archive Container</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Stage / Status</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">File Size</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">SHA-256 Checksum</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Cloud Status</th>
+                            <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Timestamp</th>
+                            <th class="text-end pe-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -460,13 +460,14 @@ $isProtected = ($settings['last_backup_status'] === 'success');
                                     <td class="py-3 text-muted small text-nowrap" style="font-size: 0.78rem;">
                                         <?= date('d M Y, h:i A', strtotime($j['created_at'])) ?>
                                     </td>
-                                    <td class="text-end pe-4 py-3 text-nowrap">
+                                    <td class="text-end pe-4 py-3 text-nowrap" style="position: relative;">
                                         <?php if (!empty($j['file_path'])): ?>
                                             <?php $downloadToken = hash('sha256', $j['file_path'] . (defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025')); ?>
                                             <div class="dropdown d-inline-block">
                                                 <button class="btn btn-sm btn-light border-0 rounded-circle p-0" 
                                                         type="button" 
                                                         data-bs-toggle="dropdown" 
+                                                        data-bs-popper-config='{"strategy":"fixed"}'
                                                         aria-expanded="false" 
                                                         style="width: 32px; height: 32px; line-height: 32px; background: #f1f5f9;" 
                                                         title="Actions">
