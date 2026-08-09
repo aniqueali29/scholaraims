@@ -125,12 +125,12 @@ try {
                     <i class="fas fa-file-export me-2"></i>Export
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2" style="min-width: 220px;">
-                    <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="exportGlobalAttendance('csv', event)">
+                    <li><a class="dropdown-item py-2" href="#" data-global-records-action="export" data-format="csv">
                         <i class="fas fa-file-csv me-2 text-success"></i>Raw Records (CSV)
                     </a></li>
                 </ul>
             </div>
-            <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" onclick="loadGlobalHistory()" style="min-width: 120px;">
+            <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-global-records-action="refresh" style="min-width: 120px;">
                 <i class="fas fa-sync-alt me-2"></i>Refresh
             </button>
         </div>
@@ -243,7 +243,7 @@ try {
                     </select>
                 </div>
 
-                <button class="btn btn-primary w-100 rounded-pill py-2 fw-bold shadow-sm" onclick="loadGlobalHistory()">
+                <button class="btn btn-primary w-100 rounded-pill py-2 fw-bold shadow-sm" data-global-records-action="refresh">
                     Apply Filters
                 </button>
             </div>
@@ -257,7 +257,7 @@ try {
                     <div class="search-box w-100 w-md-auto">
                         <div class="input-group input-group-sm rounded-pill overflow-hidden border">
                             <span class="input-group-text bg-white border-0"><i class="fas fa-search text-muted"></i></span>
-                            <input type="text" id="g-table-search" class="form-control border-0" placeholder="Search sessions..." onkeyup="filterGTable()">
+                            <input type="text" id="g-table-search" class="form-control border-0" placeholder="Search sessions..." data-global-records-input="filter">
                         </div>
                     </div>
                 </div>
@@ -265,10 +265,10 @@ try {
                     <table class="table table-hover align-middle mb-0">
                         <thead class="bg-light sticky-top">
                             <tr class="small text-uppercase text-muted">
-                                <th class="ps-4" style="min-width: 120px; cursor: pointer;" onclick="sortTable(0, this)">Date & Time <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                                <th style="cursor: pointer;" onclick="sortTable(1, this)">Class/Section <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                                <th class="d-none d-lg-table-cell" style="cursor: pointer;" onclick="sortTable(2, this)">Attendance Mix <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                                <th class="text-center d-none d-md-table-cell" style="cursor: pointer;" onclick="sortTable(3, this)">Rate <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                                <th class="ps-4" style="min-width: 120px; cursor: pointer;" data-global-records-action="sort" data-column="0">Date & Time <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                                <th style="cursor: pointer;" data-global-records-action="sort" data-column="1">Class/Section <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                                <th class="d-none d-lg-table-cell" style="cursor: pointer;" data-global-records-action="sort" data-column="2">Attendance Mix <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                                <th class="text-center d-none d-md-table-cell" style="cursor: pointer;" data-global-records-action="sort" data-column="3">Rate <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
                                 <th class="text-end pe-4">Action</th>
                             </tr>
                         </thead>
@@ -517,7 +517,7 @@ try {
 
         let html = `
             <li class="page-item ${p.current_page <= 1 ? 'disabled' : ''}">
-                <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="loadGlobalHistory(${p.current_page - 1})">
+                <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-global-records-action="page" data-page="${p.current_page - 1}">
                     <i class="fas fa-chevron-left small"></i>
                 </a>
             </li>`;
@@ -530,13 +530,13 @@ try {
                 <li class="page-item ${p.current_page == i ? 'active' : ''}">
                     <a class="page-link rounded-2 border-0 shadow-none ${p.current_page == i ? 'text-white' : 'bg-white text-dark'}" 
                        style="${p.current_page == i ? 'background-color: #0056b3 !important;' : ''}" 
-                       href="javascript:void(0)" onclick="loadGlobalHistory(${i})">${i}</a>
+                       href="#" data-global-records-action="page" data-page="${i}">${i}</a>
                 </li>`;
         }
 
         html += `
             <li class="page-item ${p.current_page >= p.total_pages ? 'disabled' : ''}">
-                <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="loadGlobalHistory(${p.current_page + 1})">
+                <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-global-records-action="page" data-page="${p.current_page + 1}">
                     <i class="fas fa-chevron-right small"></i>
                 </a>
             </li>`;
@@ -595,7 +595,7 @@ try {
                         <span class="badge ${rate > 80 ? 'bg-success' : rate > 50 ? 'bg-warning' : 'bg-danger'} px-3 rounded-pill">${rate}%</span>
                     </td>
                     <td class="text-end pe-4">
-                        <button class="btn btn-sm btn-light border rounded-pill" onclick='viewDetails(${row.gid})'>
+                        <button class="btn btn-sm btn-light border rounded-pill" data-global-records-action="view-details" data-index="${row.gid}">
                             <i class="fas fa-eye"></i> View
                         </button>
                     </td>
@@ -819,5 +819,37 @@ try {
             activeIcon.className = dir === 'asc' ? 'fas fa-sort-up sort-icon ms-1 text-primary' : 'fas fa-sort-down sort-icon ms-1 text-primary';
         }
     };
+
+    if (!window.globalAttendanceRecordsDelegatedEventsBound) {
+        window.globalAttendanceRecordsDelegatedEventsBound = true;
+        document.addEventListener('click', function(event) {
+            const el = event.target.closest('[data-global-records-action]');
+            if (!el) return;
+
+            const action = el.dataset.globalRecordsAction;
+            if (action === 'export') {
+                event.preventDefault();
+                exportGlobalAttendance(el.dataset.format || 'csv', event);
+            } else if (action === 'refresh') {
+                event.preventDefault();
+                loadGlobalHistory();
+            } else if (action === 'page') {
+                event.preventDefault();
+                loadGlobalHistory(Number(el.dataset.page || 1));
+            } else if (action === 'view-details') {
+                event.preventDefault();
+                viewDetails(Number(el.dataset.index || 0));
+            } else if (action === 'sort') {
+                event.preventDefault();
+                sortTable(Number(el.dataset.column || 0), el);
+            }
+        });
+
+        document.addEventListener('keyup', function(event) {
+            if (event.target.closest('[data-global-records-input="filter"]')) {
+                filterGTable();
+            }
+        });
+    }
     loadGlobalHistory(); // [RE-ENABLED] Auto-load on entry
 </script>

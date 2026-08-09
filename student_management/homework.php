@@ -55,20 +55,6 @@ if (!empty($_SESSION['user_id'])) {
 // Legacy fallback
 $user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : ($_SESSION['technology_id'] ?? 0);
 
-// Schema Updates for Department + Program
-function checkCol($conn, $table, $col) {
-    if (!$conn) return false;
-    $res = $conn->query("SHOW COLUMNS FROM `$table` LIKE '$col'");
-    return ($res && $res->num_rows > 0);
-}
-
-if (!checkCol($conn, 'homework', 'department_id')) {
-    $conn->query("ALTER TABLE homework ADD COLUMN department_id INT NULL AFTER class_name");
-}
-if (!checkCol($conn, 'homework', 'technology_id')) {
-    $conn->query("ALTER TABLE homework ADD COLUMN technology_id INT NULL AFTER department_id");
-}
-
 $message = '';
 $messageType = '';
 
@@ -848,7 +834,7 @@ tbody tr { position: relative; }
             <p class="mb-0" style="color: #4482F6;">Assign and track homework assignments</p>
         </div>
         <div class="d-flex align-items-center gap-3">
-            <select class="pro-filter-select shadow-none" style="min-width: 150px;" onchange="loadHomework()">
+            <select class="pro-filter-select shadow-none js-homework-filter" style="min-width: 150px;">
                 <option value="" <?php echo empty($class_filter) ? 'selected' : ''; ?>>All Classes</option>
                 <?php foreach ($classes as $c): ?>
                     <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
@@ -857,7 +843,7 @@ tbody tr { position: relative; }
                 <?php endforeach; ?>
             </select>
             <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-            <select id="filterDeptTech" class="pro-filter-select shadow-none" style="min-width: 200px;" onchange="loadHomework()">
+            <select id="filterDeptTech" class="pro-filter-select shadow-none js-homework-filter" style="min-width: 200px;">
                 <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Departs/Progs'; ?></option>
                 <?php foreach ($departments as $dept): 
                     // If restricted, only show if this department contains any of their assigned technologies
@@ -1013,19 +999,19 @@ tbody tr { position: relative; }
                                         </li>
                                         <?php endif; ?>
                                         <li>
-                                            <button class="dropdown-item rounded-2 py-2 mb-1" onclick="viewAssignedStudents('<?php echo htmlspecialchars($hw['class_name'] ?? ''); ?>', '<?php echo htmlspecialchars($hw['section'] ?? ''); ?>', '<?php echo htmlspecialchars($hw['title'] ?? ''); ?>', '<?php echo $hw['department_id'] . '_' . $hw['technology_id']; ?>')">
+                                            <button class="dropdown-item rounded-2 py-2 mb-1 js-view-assigned-students" data-class-name="<?php echo htmlspecialchars($hw['class_name'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-section="<?php echo htmlspecialchars($hw['section'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-title="<?php echo htmlspecialchars($hw['title'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-filter-dt="<?php echo htmlspecialchars($hw['department_id'] . '_' . $hw['technology_id'], ENT_QUOTES, 'UTF-8'); ?>">
                                                 <i class="fas fa-users me-2 text-primary"></i>View Students
                                             </button>
                                         </li>
                                         <?php if (!$is_overdue): ?>
                                         <li>
-                                            <button class="dropdown-item rounded-2 py-2 mb-1" onclick='editHomework(<?php echo json_encode($hw); ?>)'>
+                                            <button class="dropdown-item rounded-2 py-2 mb-1 js-edit-homework" data-homework="<?php echo htmlspecialchars(json_encode($hw), ENT_QUOTES, 'UTF-8'); ?>">
                                                 <i class="fas fa-edit me-2 text-info"></i>Edit Homework
                                             </button>
                                         </li>
                                         <?php endif; ?>
                                         <li>
-                                            <button class="dropdown-item rounded-2 py-2 mb-1" onclick="loadModule('homework_review.php?token=<?php echo $hw['token']; ?>')">
+                                            <button class="dropdown-item rounded-2 py-2 mb-1 js-load-module" data-module="homework_review.php?token=<?php echo htmlspecialchars($hw['token'], ENT_QUOTES, 'UTF-8'); ?>">
                                                 <i class="fas fa-file-export me-2 text-success"></i>View Submissions
                                             </button>
                                         </li>
@@ -1035,7 +1021,7 @@ tbody tr { position: relative; }
                                                 <input type="hidden" name="action" value="delete_homework">
                                                 <input type="hidden" name="homework_id" value="<?php echo $hw['id']; ?>">
                                                 <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-                                                <button type="button" class="dropdown-item text-danger rounded-2 py-2" onclick="confirmDeleteHW(this.form)">
+                                                <button type="button" class="dropdown-item text-danger rounded-2 py-2 js-delete-homework">
                                                     <i class="fas fa-trash me-2"></i>Delete
                                                 </button>
                                             </form>
@@ -1056,7 +1042,7 @@ tbody tr { position: relative; }
                 <nav>
                     <ul class="pagination pagination-sm mb-0 gap-1">
                         <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="loadHomework(<?php echo $page - 1; ?>)">
+                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-load-homework-page" href="javascript:void(0)" data-page="<?php echo $page - 1; ?>">
                                 <i class="fas fa-chevron-left small"></i>
                             </a>
                         </li>
@@ -1066,11 +1052,11 @@ tbody tr { position: relative; }
                         for ($i = $start_page; $i <= $end_page; $i++): 
                         ?>
                             <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                                <a class="page-link rounded-2 border-0 shadow-none <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="javascript:void(0)" onclick="loadHomework(<?php echo $i; ?>)"><?php echo $i; ?></a>
+                                <a class="page-link rounded-2 border-0 shadow-none js-load-homework-page <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="javascript:void(0)" data-page="<?php echo $i; ?>"><?php echo $i; ?></a>
                             </li>
                         <?php endfor; ?>
                         <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="loadHomework(<?php echo $page + 1; ?>)">
+                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-load-homework-page" href="javascript:void(0)" data-page="<?php echo $page + 1; ?>">
                                 <i class="fas fa-chevron-right small"></i>
                             </a>
                         </li>
@@ -1082,7 +1068,7 @@ tbody tr { position: relative; }
     </div>
     
     <!-- Floating Action Button -->
-    <button class="floating-add-btn shadow-lg" onclick="resetHomeworkModal()">
+    <button class="floating-add-btn shadow-lg js-reset-homework-modal">
         <i class="fas fa-plus"></i>
     </button>
 </div>
@@ -1226,7 +1212,7 @@ tbody tr { position: relative; }
 <script>
 // 15. JavaScript Global Namespace Pollution Fix (IIFE)
 (function(window, document) {
-    // Expose necessary functions to window for onclick handlers
+    // Expose necessary functions for AJAX-loaded modules.
     window.resetHomeworkModal = resetHomeworkModal;
     window.editHomework = editHomework;
     window.loadSubjects = loadSubjects; // Used in HTML
@@ -1235,6 +1221,15 @@ tbody tr { position: relative; }
     window.filterStudentList = filterStudentList;
     window.confirmDeleteHW = confirmDeleteHW;
     window.loadHomework = loadHomework;
+
+    function escapeHtml(text) {
+        return String(text ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
 
     // 1. Homework Modal Management (Add/Edit)
     function resetHomeworkModal() {
@@ -1398,13 +1393,62 @@ tbody tr { position: relative; }
         }
 
         const searchInput = document.getElementById('searchInput');
-        if (searchInput) {
+            if (searchInput) {
             searchInput.addEventListener('keyup', function() {
                 let filter = this.value.toLowerCase();
                 let items = document.querySelectorAll('.homework-item');
                 items.forEach(item => {
                     item.style.display = item.innerText.toLowerCase().includes(filter) ? "" : "none";
                 });
+            });
+        }
+
+        if (!window.homeworkHandlersBound) {
+            window.homeworkHandlersBound = true;
+
+            document.addEventListener('change', function(e) {
+                if (e.target.closest('.js-homework-filter')) window.loadHomework();
+            });
+
+            document.addEventListener('input', function(e) {
+                if (e.target.closest('.js-filter-students')) window.filterStudentList(e.target);
+            });
+
+            document.addEventListener('click', function(e) {
+                const viewBtn = e.target.closest('.js-view-assigned-students');
+                if (viewBtn) {
+                    window.viewAssignedStudents(viewBtn.dataset.className, viewBtn.dataset.section, viewBtn.dataset.title, viewBtn.dataset.filterDt);
+                    return;
+                }
+
+                const editBtn = e.target.closest('.js-edit-homework');
+                if (editBtn) {
+                    window.editHomework(JSON.parse(editBtn.dataset.homework));
+                    return;
+                }
+
+                const loadBtn = e.target.closest('.js-load-module');
+                if (loadBtn) {
+                    window.loadModule(loadBtn.dataset.module);
+                    return;
+                }
+
+                const deleteBtn = e.target.closest('.js-delete-homework');
+                if (deleteBtn) {
+                    window.confirmDeleteHW(deleteBtn.closest('form'));
+                    return;
+                }
+
+                const pageLink = e.target.closest('.js-load-homework-page');
+                if (pageLink) {
+                    e.preventDefault();
+                    window.loadHomework(parseInt(pageLink.dataset.page, 10));
+                    return;
+                }
+
+                if (e.target.closest('.js-reset-homework-modal')) {
+                    window.resetHomeworkModal();
+                }
             });
         }
     }
@@ -1456,18 +1500,18 @@ tbody tr { position: relative; }
             if(countBadge) countBadge.textContent = data.length;
             let html = `
                 <div class="px-4 pb-3 sticky-top bg-white border-bottom">
-                    <input type="text" class="form-control rounded-pill bg-light border-0 mt-2" placeholder="Search student..." onkeyup="filterStudentList(this)">
+                    <input type="text" class="form-control rounded-pill bg-light border-0 mt-2 js-filter-students" placeholder="Search student...">
                 </div>
                 <div class="list-group list-group-flush p-2" id="studentListItems">`;
             
             data.forEach(student => {
-                const initial = student.name.charAt(0).toUpperCase();
+                const initial = escapeHtml((student.name || '?').charAt(0).toUpperCase());
                 html += `
                     <div class="list-group-item border-0 rounded-4 mb-2 d-flex align-items-center student-item">
                         <div class="rounded-circle bg-light text-primary d-flex align-items-center justify-content-center fw-bold me-3" style="width: 48px; height: 48px;">${initial}</div>
                         <div>
-                            <h6 class="mb-0 fw-bold">${student.name}</h6>
-                            <small class="text-muted">Roll: ${student.roll_no} | ${student.section || 'All'}</small>
+                            <h6 class="mb-0 fw-bold">${escapeHtml(student.name)}</h6>
+                            <small class="text-muted">Roll: ${escapeHtml(student.roll_no)} | ${escapeHtml(student.section || 'All')}</small>
                         </div>
                     </div>`;
             });

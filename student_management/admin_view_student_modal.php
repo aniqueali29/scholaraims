@@ -184,7 +184,7 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
         </div>
     </div>
     <div class="col-md-4 text-md-end mt-3 mt-md-0">
-        <button onclick="window.print()" class="btn print-btn rounded-pill px-4 me-2">
+        <button data-student-modal-action="print" class="btn print-btn rounded-pill px-4 me-2">
             <i class="fas fa-print me-2"></i>Print Report
         </button>
     </div>
@@ -204,7 +204,7 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
     </div>
     <!-- Calculate Grade Average Color -->
     <?php 
-        $avg = $perf_stats['avg_percentage'] ?? 0;
+        $avg = max(0, min(100, (float)($perf_stats['avg_percentage'] ?? 0)));
         $avgColor = $avg >= 80 ? 'text-theme-primary' : ($avg >= 60 ? 'text-theme-warning' : 'text-theme-danger');
     ?>
     <div class="col-md-3">
@@ -303,15 +303,20 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
                         </thead>
                         <tbody>
                             <?php foreach (array_slice($recent_attendance, 0, 8) as $att): ?>
+                                <?php
+                                    $attStatus = strtolower((string)($att['status'] ?? ''));
+                                    $allowedStatuses = ['present', 'absent', 'late', 'excused'];
+                                    $attStatusClass = in_array($attStatus, $allowedStatuses, true) ? $attStatus : 'unknown';
+                                ?>
                                 <tr style="border-bottom: 1px solid rgba(0,0,0,0.05);">
                                     <td class="py-3 fw-bold text-dark"><?php echo date('M d, Y', strtotime($att['date'])); ?></td>
                                     <td class="py-3">
-                                        <span class="attendance-badge badge-<?php echo $att['status']; ?>">
-                                            <?php if($att['status'] == 'present') echo '<i class="fas fa-check-circle"></i>'; ?>
-                                            <?php if($att['status'] == 'absent') echo '<i class="fas fa-times-circle"></i>'; ?>
-                                            <?php if($att['status'] == 'late') echo '<i class="fas fa-clock"></i>'; ?>
-                                            <?php if($att['status'] == 'excused') echo '<i class="fas fa-file-medical"></i>'; ?>
-                                            <?php echo ucfirst($att['status']); ?>
+                                        <span class="attendance-badge badge-<?php echo htmlspecialchars($attStatusClass, ENT_QUOTES, 'UTF-8'); ?>">
+                                            <?php if($attStatus === 'present') echo '<i class="fas fa-check-circle"></i>'; ?>
+                                            <?php if($attStatus === 'absent') echo '<i class="fas fa-times-circle"></i>'; ?>
+                                            <?php if($attStatus === 'late') echo '<i class="fas fa-clock"></i>'; ?>
+                                            <?php if($attStatus === 'excused') echo '<i class="fas fa-file-medical"></i>'; ?>
+                                            <?php echo htmlspecialchars(ucfirst($attStatusClass), ENT_QUOTES, 'UTF-8'); ?>
                                         </span>
                                     </td>
                                     <td class="text-end text-muted small py-3 fw-bold">
@@ -342,7 +347,8 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
                                 <span class="fw-bold text-theme-primary"><?php echo number_format($subj['avg_percentage'], 1); ?>%</span>
                             </div>
                             <div class="custom-progress">
-                                <div class="custom-progress-bar" style="width: <?php echo $subj['avg_percentage']; ?>%"></div>
+                                <?php $subjectAvg = max(0, min(100, (float)$subj['avg_percentage'])); ?>
+                                <div class="custom-progress-bar" style="width: <?php echo $subjectAvg; ?>%"></div>
                             </div>
                         </div>
                     <?php endforeach; ?>
@@ -429,7 +435,14 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
+    document.addEventListener('click', function(event) {
+        const button = event.target.closest('[data-student-modal-action="print"]');
+        if (!button) return;
+        event.preventDefault();
+        window.print();
+    });
+
     // Use bolder fonts for charts
     Chart.defaults.font.family = "'Inter', sans-serif";
     Chart.defaults.font.weight = '600';

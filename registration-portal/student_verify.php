@@ -17,7 +17,10 @@ if (empty($token)) {
         }
 
         $student_id = intval($data['id']);
-        $secret = hash('sha256', 'student_verify_salt_' . (defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025'));
+        if (!defined('APP_ENCRYPTION_KEY') || APP_ENCRYPTION_KEY === '') {
+            throw new Exception("Verification is temporarily unavailable.");
+        }
+        $secret = hash('sha256', 'student_verify_salt_' . APP_ENCRYPTION_KEY);
 
         // Fetch student and their institution
         $sql = "SELECT s.*, i.institution_name, i.logo_url, d.name as dept_name, t.name as tech_name 

@@ -588,7 +588,7 @@ sort($all_classes);
         <div class="col-md-4">
             <div class="glass-panel h-100">
                 <h5 class="fw-bold mb-3 text-dark"><i class="fas fa-plus-circle me-2 text-primary"></i>Add Subject</h5>
-                <form method="POST" onsubmit="submitAddSubjectForm(event, this)">
+                <form method="POST" class="js-add-subject-form">
                     <input type="hidden" name="action" value="add_subject">
                     <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                     
@@ -649,7 +649,7 @@ sort($all_classes);
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                     <h5 class="fw-bold mb-0 text-dark text-nowrap">Existing Subjects</h5>
                     <div class="d-flex flex-wrap gap-2 flex-grow-1 flex-md-grow-0 justify-content-md-end">
-                        <select class="form-select flex-grow-1 w-auto form-select-sm rounded-pill border-0 bg-light fw-bold text-secondary" id="classFilter" onchange="filterSubjects()">
+                        <select class="form-select flex-grow-1 w-auto form-select-sm rounded-pill border-0 bg-light fw-bold text-secondary js-filter-subjects" id="classFilter">
                             <option value="">All Classes</option>
                             <?php foreach ($all_classes as $c): ?>
                                 <option value="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>> 
@@ -657,7 +657,7 @@ sort($all_classes);
                                 </option>
                             <?php endforeach; ?>
                         </select>
-                        <select class="form-select flex-grow-1 w-auto form-select-sm rounded-pill border-0 bg-light fw-bold text-secondary" id="techFilter" onchange="filterSubjects()">
+                        <select class="form-select flex-grow-1 w-auto form-select-sm rounded-pill border-0 bg-light fw-bold text-secondary js-filter-subjects" id="techFilter">
                             <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Technologies'; ?></option>
                             <?php foreach ($all_technologies as $tech): ?>
                                 <option value="<?php echo $tech['id']; ?>" <?php echo (string)$technology_filter === (string)$tech['id'] ? 'selected' : ''; ?>>
@@ -665,7 +665,7 @@ sort($all_classes);
                                 </option>
                             <?php endforeach; ?>
                         </select>
-                        <select class="form-select flex-grow-1 w-auto form-select-sm rounded-pill border-0 bg-light fw-bold text-secondary" id="sectionFilter" onchange="filterSubjects()">
+                        <select class="form-select flex-grow-1 w-auto form-select-sm rounded-pill border-0 bg-light fw-bold text-secondary js-filter-subjects" id="sectionFilter">
                             <option value="">All Sections</option>
                             <?php foreach ($all_sections as $s): ?>
                                 <option value="<?php echo htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $section_filter === $s ? 'selected' : ''; ?>> 
@@ -720,14 +720,14 @@ sort($all_classes);
                                     <button type="button"
                                         class="btn-timetable"
                                         title="View Timetable"
-                                        onclick="if(typeof loadModule==='function'){loadModule('timetables.php?view=class&class=<?php echo urlencode($sub['class_name']); ?>&section=<?php echo urlencode($sub['section'] ?? ''); ?>&technology=<?php echo intval($sub['technology_id'] ?? 0); ?>')}else{window.location.href='timetables.php?view=class&class=<?php echo urlencode($sub['class_name']); ?>&section=<?php echo urlencode($sub['section'] ?? ''); ?>&technology=<?php echo intval($sub['technology_id'] ?? 0); ?>';}">
+                                        data-url="timetables.php?view=class&amp;class=<?php echo urlencode($sub['class_name']); ?>&amp;section=<?php echo urlencode($sub['section'] ?? ''); ?>&amp;technology=<?php echo intval($sub['technology_id'] ?? 0); ?>">
                                         <i class="fas fa-calendar-alt"></i>
                                     </button>
                                     <form method="POST" class="delete-subject-form mb-0">
                                         <input type="hidden" name="action" value="delete_subject">
                                         <input type="hidden" name="subject_id" value="<?php echo $sub['id']; ?>">
                                         <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-                                        <button type="button" class="btn-delete-sub" title="Delete Subject" onclick="confirmDeleteSubject(this.form)">
+                                        <button type="button" class="btn-delete-sub js-delete-subject" title="Delete Subject">
                                             <i class="fas fa-trash-alt"></i>
                                         </button>
                                     </form>
@@ -899,7 +899,7 @@ function showActionableToast(message, form) {
         <div style="display:flex;align-items:flex-start;gap:10px;">
             <span style="font-size:1.1rem;margin-top:2px;">⚠️</span>
             <div style="flex:1;font-size:0.88rem;line-height:1.4;">${message}</div>
-            <button onclick="document.getElementById('actionable-toast').remove()" style="background:none;border:none;color:#94a3b8;font-size:1.1rem;cursor:pointer;padding:0;line-height:1;">✕</button>
+            <button class="js-close-actionable-toast" style="background:none;border:none;color:#94a3b8;font-size:1.1rem;cursor:pointer;padding:0;line-height:1;">✕</button>
         </div>
         <div style="display:flex;gap:8px;justify-content:flex-end;">
             <button id="toast-cancel-btn" style="background:transparent;border:1px solid #475569;color:#94a3b8;border-radius:8px;padding:6px 14px;font-size:0.8rem;cursor:pointer;">Cancel</button>
@@ -942,6 +942,36 @@ function showActionableToast(message, form) {
     // Auto-dismiss after 12 seconds
     setTimeout(() => { if (document.getElementById('actionable-toast')) toast.remove(); }, 12000);
 }
+
+document.addEventListener('change', function(e) {
+    if (e.target.closest('.js-filter-subjects')) filterSubjects();
+});
+
+document.addEventListener('submit', function(e) {
+    const form = e.target.closest('.js-add-subject-form');
+    if (form) submitAddSubjectForm(e, form);
+});
+
+document.addEventListener('click', function(e) {
+    const timetableButton = e.target.closest('.btn-timetable[data-url]');
+    if (timetableButton) {
+        const url = timetableButton.dataset.url;
+        if (typeof loadModule === 'function') loadModule(url);
+        else window.location.href = url;
+        return;
+    }
+
+    const deleteButton = e.target.closest('.js-delete-subject');
+    if (deleteButton) {
+        confirmDeleteSubject(deleteButton.closest('form'));
+        return;
+    }
+
+    if (e.target.closest('.js-close-actionable-toast')) {
+        const toast = document.getElementById('actionable-toast');
+        if (toast) toast.remove();
+    }
+});
 </script>
 
 <?php if (!$isAjax): ?>

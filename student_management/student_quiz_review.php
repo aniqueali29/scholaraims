@@ -133,7 +133,7 @@ $total_questions = count($questions);
                 <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> Quizzes
                 <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> Review
             </div>
-            <button class="btn btn-light btn-sm rounded-pill border px-4" onclick="loadModule('student_quizzes.php')">
+            <button class="btn btn-light btn-sm rounded-pill border px-4 js-btn-load-module" data-module="student_quizzes.php">
                 <i class="fas fa-arrow-left me-2"></i> Back to List
             </button>
         </div>
@@ -217,9 +217,21 @@ $total_questions = count($questions);
         </div>
 
         <div class="text-center py-5 mt-4">
-            <button class="btn btn-primary btn-lg rounded-pill px-5 shadow-sm" onclick="loadModule('student_quizzes.php')">
+            <button class="btn btn-primary btn-lg rounded-pill px-5 shadow-sm js-btn-load-module" data-module="student_quizzes.php">
                 Done Reviewing
             </button>
         </div>
     </div>
 </div>
+
+<script>
+(function() {
+    document.addEventListener('click', function(e) {
+        const modBtn = e.target.closest('.js-btn-load-module[data-module]');
+        if (modBtn) {
+            const modUrl = modBtn.dataset.module;
+            if (modUrl && typeof loadModule === 'function') loadModule(modUrl, null);
+        }
+    });
+})();
+</script>

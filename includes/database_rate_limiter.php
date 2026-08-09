@@ -6,14 +6,15 @@
 
 class DatabaseRateLimiter {
     private $conn;
+    private $tableReady = false;
     
     public function __construct($db_connection) {
         $this->conn = $db_connection;
-        $this->ensureTable();
+        $this->tableReady = $this->ensureTable();
     }
     
     /**
-     * Ensure rate_limit_log table exists
+     * Verify rate_limit_log table exists. Migrations own schema changes.
      */
     private function ensureTable() {
         // Prevent fatal error if no database is selected
@@ -24,20 +25,12 @@ class DatabaseRateLimiter {
             return; // No database selected, skip table creation
         }
 
-        $sql = "CREATE TABLE IF NOT EXISTS rate_limit_log (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            identifier VARCHAR(255) NOT NULL,
-            action VARCHAR(100) NOT NULL,
-            attempt_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            INDEX idx_identifier_action (identifier, action),
-            INDEX idx_attempt_time (attempt_time)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
-        
-        try {
-            $this->conn->query($sql);
-        } catch (Exception $e) {
-            // Ignore if we can't create it due to lacking permissions/database
+        $table = $this->conn->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'rate_limit_log' LIMIT 1");
+        if (!$table || $table->num_rows === 0) {
+            error_log("[SECURITY_SCHEMA_MISSING] rate_limit_log table missing. Run migrations.");
+            return false;
         }
+        return true;
     }
     
     /**
@@ -50,6 +43,10 @@ class DatabaseRateLimiter {
      * @return array ['allowed' => bool, 'remaining' => int, 'reset_in' => int]
      */
     public function check($identifier, $action, $max_attempts = 5, $window_seconds = 300) {
+        if (!$this->tableReady) {
+            return ['allowed' => false, 'remaining' => 0, 'reset_in' => $window_seconds];
+        }
+
         // Clean old entries first (older than window)
         $cleanup_stmt = $this->conn->prepare(
             "DELETE FROM rate_limit_log 

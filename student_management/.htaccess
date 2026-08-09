@@ -7,6 +7,7 @@ RewriteRule ^ - [L]
 
 # Shortcut clean URL for Student Portal
 RewriteRule ^portal$ student_portal.php [QSA,L]
+RewriteRule ^student_portal$ student_portal.php [QSA,L]
 
 # Shortcut clean URLs for Admin Portal modules
 RewriteRule ^dashboard$ index.php?module=dashboard_home.php [QSA,L]

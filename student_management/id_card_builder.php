@@ -4,6 +4,25 @@ require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
 require_once('../includes/app_context.php');
 
+$isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
+
+function idCardBuilderDeny($message = 'Access denied.', $statusCode = 403) {
+    global $isAjax;
+    http_response_code($statusCode);
+    if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (ob_get_length()) ob_clean();
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => $message]);
+    } else {
+        echo "<div class='alert alert-danger m-4'>" . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . "</div>";
+    }
+    exit;
+}
+
+if (empty($_SESSION['user_id']) || (($_SESSION['role'] ?? '') === 'student')) {
+    idCardBuilderDeny('Please sign in with a staff account.', 401);
+}
+
 // Security Check
 $institution = requireInstitutionApproval($conn);
 if (!isModuleEnabled('id_cards', $institution)) {
@@ -12,105 +31,11 @@ if (!isModuleEnabled('id_cards', $institution)) {
 }
 $inst_id = $institution['id'];
 
-// 1. Self-Healing Migration: Create id_card_configs table
-$conn->query("CREATE TABLE IF NOT EXISTS id_card_configs (
-  id                INT AUTO_INCREMENT PRIMARY KEY,
-  institution_id    INT NOT NULL,
-  card_title        VARCHAR(100) DEFAULT 'STUDENT ID CARD',
-  validity_label    VARCHAR(50)  DEFAULT 'Valid Thru',
-  show_photo        TINYINT(1)   DEFAULT 1,
-  show_qr           TINYINT(1)   DEFAULT 1,
-  show_logo         TINYINT(1)   DEFAULT 1,
-  show_roll         TINYINT(1)   DEFAULT 1,
-  show_department   TINYINT(1)   DEFAULT 1,
-  show_program      TINYINT(1)   DEFAULT 1,
-  show_blood_group  TINYINT(1)   DEFAULT 0,
-  show_phone        TINYINT(1)   DEFAULT 0,
-  header_bg_color   VARCHAR(10)  DEFAULT '#1e3a8a',
-  header_text_color VARCHAR(10)  DEFAULT '#ffffff',
-  accent_color      VARCHAR(10)  DEFAULT '#2563eb',
-  card_bg_color     VARCHAR(10)  DEFAULT '#ffffff',
-  footer_bg_color   VARCHAR(10)  DEFAULT '#1e3a8a',
-  footer_text_color VARCHAR(10)  DEFAULT '#ffffff',
-  show_border       TINYINT(1)   DEFAULT 0,
-  border_color      VARCHAR(10)  DEFAULT '#000000',
-  signature_path    VARCHAR(255) DEFAULT NULL,
-  signature_height  INT          DEFAULT 30,
-  logo_bg_color     VARCHAR(10)  DEFAULT '#ffffff',
-  show_logo_bg      TINYINT(1)   DEFAULT 1,
-  back_terms        TEXT         DEFAULT '1. This card is non-transferable.\n2. Loss must be reported immediately.\n3. Misuse of this card is a punishable offense.',
-  show_back_blood   TINYINT(1)   DEFAULT 1,
-  show_back_session TINYINT(1)   DEFAULT 1,
-  show_back_dates   TINYINT(1)   DEFAULT 1,
-  show_back_address TINYINT(1)   DEFAULT 1,
-  show_back_phone   TINYINT(1)   DEFAULT 1,
-  expiry_months     INT          DEFAULT 24,
-  back_footer_bg_color   VARCHAR(20) DEFAULT '#1e3a8a',
-  back_footer_text_color VARCHAR(20) DEFAULT '#ffffff',
-  show_back_fees    TINYINT(1)   DEFAULT 1,
-  back_footer_text  VARCHAR(255) DEFAULT 'This card is the property of the institution.',
-  signature_label   VARCHAR(100) DEFAULT 'Principal / Controller',
-  footer_text       VARCHAR(255) DEFAULT 'If found, please return to the institution.',
-  updated_at        TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_inst (institution_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-
-// Schema Patch for Footer Colors
-$chkFbg = $conn->query("SHOW COLUMNS FROM id_card_configs LIKE 'footer_bg_color'");
-if ($chkFbg->num_rows == 0) {
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN footer_bg_color VARCHAR(10) DEFAULT '#1e3a8a' AFTER card_bg_color");
-}
-$chkFtx = $conn->query("SHOW COLUMNS FROM id_card_configs LIKE 'footer_text_color'");
-if ($chkFtx->num_rows == 0) {
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN footer_text_color VARCHAR(10) DEFAULT '#ffffff' AFTER footer_bg_color");
-}
-$chkBdr = $conn->query("SHOW COLUMNS FROM id_card_configs LIKE 'show_border'");
-if ($chkBdr->num_rows == 0) {
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN show_border TINYINT(1) DEFAULT 0 AFTER footer_text_color");
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN border_color VARCHAR(10) DEFAULT '#000000' AFTER show_border");
-}
-$chkSig = $conn->query("SHOW COLUMNS FROM id_card_configs LIKE 'signature_path'");
-if ($chkSig->num_rows == 0) {
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN signature_path VARCHAR(255) DEFAULT NULL AFTER border_color");
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN signature_height INT DEFAULT 30 AFTER signature_path");
-}
-$chkLbg = $conn->query("SHOW COLUMNS FROM id_card_configs LIKE 'logo_bg_color'");
-if ($chkLbg->num_rows == 0) {
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN logo_bg_color VARCHAR(10) DEFAULT '#ffffff' AFTER signature_height");
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN show_logo_bg TINYINT(1) DEFAULT 1 AFTER logo_bg_color");
-}
-$chkBack = $conn->query("SHOW COLUMNS FROM id_card_configs LIKE 'back_terms'");
-if ($chkBack->num_rows == 0) {
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN back_terms TEXT DEFAULT '1. This card is non-transferable.\\n2. Loss must be reported immediately.\\n3. Misuse of this card is a punishable offense.' AFTER show_logo_bg");
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN show_back_blood TINYINT(1) DEFAULT 1 AFTER back_terms");
-}
-$chkExt = $conn->query("SHOW COLUMNS FROM id_card_configs LIKE 'back_footer_text'");
-if ($chkExt->num_rows == 0) {
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN show_back_session TINYINT(1) DEFAULT 1 AFTER show_back_blood");
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN show_back_dates TINYINT(1) DEFAULT 1 AFTER show_back_session");
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN show_back_address TINYINT(1) DEFAULT 1 AFTER show_back_dates");
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN show_back_phone TINYINT(1) DEFAULT 1 AFTER show_back_address");
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN back_footer_text VARCHAR(255) DEFAULT 'This card is the property of the institution.' AFTER show_back_phone");
-}
-$chkExp = $conn->query("SHOW COLUMNS FROM id_card_configs LIKE 'expiry_months'");
-if ($chkExp->num_rows == 0) {
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN expiry_months INT DEFAULT 24 AFTER show_back_phone");
-}
-$chkBackCol = $conn->query("SHOW COLUMNS FROM id_card_configs LIKE 'back_footer_bg_color'");
-if ($chkBackCol->num_rows == 0) {
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN back_footer_bg_color VARCHAR(20) DEFAULT '#1e3a8a' AFTER expiry_months");
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN back_footer_text_color VARCHAR(20) DEFAULT '#ffffff' AFTER back_footer_bg_color");
-}
-$chkFees = $conn->query("SHOW COLUMNS FROM id_card_configs LIKE 'show_back_fees'");
-if ($chkFees->num_rows == 0) {
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN show_back_fees TINYINT(1) DEFAULT 1 AFTER back_footer_text_color");
-}
-$chkStyle = $conn->query("SHOW COLUMNS FROM id_card_configs LIKE 'logo_style'");
-if ($chkStyle->num_rows == 0) {
-    $conn->query("ALTER TABLE id_card_configs ADD COLUMN logo_style VARCHAR(20) DEFAULT 'normal' AFTER show_logo");
+if (!checkPermission('id_card_builder')) {
+    idCardBuilderDeny('You do not have permission to manage ID card settings.');
 }
 
-// 2. Fetch current config
+// 1. Fetch current config. Schema is owned by includes/migrations/list.
 $configQuery = $conn->prepare("SELECT * FROM id_card_configs WHERE institution_id = ?");
 $configQuery->bind_param("i", $inst_id);
 $configQuery->execute();
@@ -124,14 +49,16 @@ if (!$config) {
 
 // 3. Handle POST Actions (AJAX)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    
-    // Check if AJAX
-    $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
-    
     if ($isAjax) {
         error_reporting(0); // Silence any notices/warnings for clean JSON
         if (ob_get_length()) ob_clean();
         header('Content-Type: application/json');
+    }
+
+    $csrfToken = $_POST['csrf_token'] ?? '';
+    if (empty($csrfToken) || !hash_equals($_SESSION['csrf_token'] ?? '', $csrfToken)) {
+        echo json_encode(['success' => false, 'message' => 'Invalid security token.']);
+        exit;
     }
 
     if ($_POST['action'] === 'save_config') {
@@ -258,7 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         } else {
             $html .= '<div class="p-2 bg-light d-flex justify-content-between align-items-center">
                         <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="selectAllStudents" onclick="toggleAllStudents(this)">
+                            <input class="form-check-input" type="checkbox" id="selectAllStudents">
                             <label class="form-check-label small fw-bold" for="selectAllStudents">Select All</label>
                         </div>
                         <span class="badge bg-primary rounded-pill">'.$res->num_rows.'</span>
@@ -273,7 +200,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                           </div>';
             }
             $html .= '<div class="py-3 sticky-bottom bg-white border-top">
-                        <button type="button" onclick="printSelected()" class="btn btn-primary w-100 fw-bold">
+                        <button type="button" id="printSelectedBtn" class="btn btn-primary w-100 fw-bold">
                             <i class="ti ti-printer"></i> Generate Print Batch
                         </button>
                       </div>';
@@ -482,7 +409,7 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
         <div class="id-card-designer">
             <div class="id-card-header">
                 <h5 class="id-card-title">Student ID Card Designer</h5>
-                <button type="button" class="btn btn-sm btn-light border fw-bold text-primary" onclick="loadModule('students.php')">
+                <button type="button" id="idBackToStudentsBtn" class="btn btn-sm btn-light border fw-bold text-primary">
                     <i class="fas fa-arrow-left me-1"></i> Back to Students
                 </button>
             </div>
@@ -490,56 +417,57 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
             <form id="idCardForm" data-ajax-self>
 
                 <input type="hidden" name="action" value="save_config">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                 <div class="id-card-body">
                     
                     <div class="id-section-title"><i class="ti ti-id"></i> Card Identity</div>
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="id-label">Top Banner Title</label>
-                            <input type="text" name="card_title" class="id-input" value="<?= htmlspecialchars($config['card_title']) ?>" oninput="updatePreview()">
+                            <input type="text" name="card_title" class="id-input" value="<?= htmlspecialchars($config['card_title']) ?>">
                         </div>
                         <div class="col-md-6">
                             <label class="id-label">Validity Label</label>
-                            <input type="text" name="validity_label" class="id-input" value="<?= htmlspecialchars($config['validity_label']) ?>" oninput="updatePreview()">
+                            <input type="text" name="validity_label" class="id-input" value="<?= htmlspecialchars($config['validity_label']) ?>">
                         </div>
                         <div class="col-md-12">
                             <label class="id-label">Footer Notice / Instructions</label>
-                            <input type="text" name="footer_text" class="id-input" value="<?= htmlspecialchars($config['footer_text']) ?>" oninput="updatePreview()">
+                            <input type="text" name="footer_text" class="id-input" value="<?= htmlspecialchars($config['footer_text']) ?>">
                         </div>
                     </div>
 
                     <div class="id-section-title"><i class="ti ti-palette"></i> Colors & Theme</div>
                     <div class="color-picker-grid">
                         <div class="color-box">
-                            <input type="color" name="header_bg_color" value="<?= $config['header_bg_color'] ?>" oninput="updatePreview()">
+                            <input type="color" name="header_bg_color" value="<?= $config['header_bg_color'] ?>">
                             <span class="id-label mb-0">Header BG</span>
                         </div>
                         <div class="color-box">
-                            <input type="color" name="header_text_color" value="<?= $config['header_text_color'] ?>" oninput="updatePreview()">
+                            <input type="color" name="header_text_color" value="<?= $config['header_text_color'] ?>">
                             <span class="id-label mb-0">Header Text</span>
                         </div>
                         <div class="color-box">
-                            <input type="color" name="accent_color" value="<?= $config['accent_color'] ?>" oninput="updatePreview()">
+                            <input type="color" name="accent_color" value="<?= $config['accent_color'] ?>">
                             <span class="id-label mb-0">Field Labels</span>
                         </div>
                         <div class="color-box">
-                            <input type="color" name="card_bg_color" value="<?= $config['card_bg_color'] ?>" oninput="updatePreview()">
+                            <input type="color" name="card_bg_color" value="<?= $config['card_bg_color'] ?>">
                             <span class="id-label mb-0">Card Surface</span>
                         </div>
                         <div class="color-box">
-                            <input type="color" name="footer_bg_color" value="<?= $config['footer_bg_color'] ?? '#1e3a8a' ?>" oninput="updatePreview()">
+                            <input type="color" name="footer_bg_color" value="<?= $config['footer_bg_color'] ?? '#1e3a8a' ?>">
                             <span class="id-label mb-0">Footer BG</span>
                         </div>
                         <div class="color-box">
-                            <input type="color" name="footer_text_color" value="<?= $config['footer_text_color'] ?? '#ffffff' ?>" oninput="updatePreview()">
+                            <input type="color" name="footer_text_color" value="<?= $config['footer_text_color'] ?? '#ffffff' ?>">
                             <span class="id-label mb-0">Footer Text</span>
                         </div>
                         <div class="color-box">
-                            <input type="color" name="border_color" value="<?= $config['border_color'] ?? '#000000' ?>" oninput="updatePreview()">
+                            <input type="color" name="border_color" value="<?= $config['border_color'] ?? '#000000' ?>">
                             <span class="id-label mb-0">Border Color</span>
                         </div>
                         <div class="color-box">
-                            <input type="color" name="logo_bg_color" value="<?= $config['logo_bg_color'] ?? '#ffffff' ?>" oninput="updatePreview()">
+                            <input type="color" name="logo_bg_color" value="<?= $config['logo_bg_color'] ?? '#ffffff' ?>">
                             <span class="id-label mb-0">Logo Box BG</span>
                         </div>
                     </div>
@@ -549,30 +477,30 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Scale Student Photo</span>
-                                <input type="checkbox" name="show_photo" <?= $config['show_photo'] ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_photo" <?= $config['show_photo'] ? 'checked' : '' ?>>
                             </label>
                         </div>
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Enable Verification QR</span>
-                                <input type="checkbox" name="show_qr" <?= $config['show_qr'] ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_qr" <?= $config['show_qr'] ? 'checked' : '' ?>>
                             </label>
                         </div>
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Display Roll Number</span>
-                                <input type="checkbox" name="show_roll" <?= $config['show_roll'] ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_roll" <?= $config['show_roll'] ? 'checked' : '' ?>>
                             </label>
                         </div>
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Institution Logo</span>
-                                <input type="checkbox" name="show_logo" <?= $config['show_logo'] ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_logo" <?= $config['show_logo'] ? 'checked' : '' ?>>
                             </label>
                         </div>
                         <div class="col-md-6">
                             <label class="id-label">Logo Style</label>
-                            <select name="logo_style" class="id-input" onchange="updatePreview()">
+                            <select name="logo_style" class="id-input">
                                 <option value="normal" <?= ($config['logo_style'] ?? 'normal') === 'normal' ? 'selected' : '' ?>>Standard Logo</option>
                                 <option value="small" <?= ($config['logo_style'] ?? 'normal') === 'small' ? 'selected' : '' ?>>Compact / Small Logo</option>
                             </select>
@@ -580,25 +508,25 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Student Department</span>
-                                <input type="checkbox" name="show_department" <?= $config['show_department'] ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_department" <?= $config['show_department'] ? 'checked' : '' ?>>
                             </label>
                         </div>
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Program / Course</span>
-                                <input type="checkbox" name="show_program" <?= $config['show_program'] ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_program" <?= $config['show_program'] ? 'checked' : '' ?>>
                             </label>
                         </div>
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Enable Card Border</span>
-                                <input type="checkbox" name="show_border" <?= $config['show_border'] ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_border" <?= $config['show_border'] ? 'checked' : '' ?>>
                             </label>
                         </div>
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Logo BG Box</span>
-                                <input type="checkbox" name="show_logo_bg" <?= $config['show_logo_bg'] ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_logo_bg" <?= $config['show_logo_bg'] ? 'checked' : '' ?>>
                             </label>
                         </div>
                     </div>
@@ -607,15 +535,15 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                     <div class="row g-3">
                         <div class="col-md-12">
                             <label class="id-label">Signature Label (e.g. Principal)</label>
-                            <input type="text" name="signature_label" class="id-input" value="<?= htmlspecialchars($config['signature_label']) ?>" oninput="updatePreview()">
+                            <input type="text" name="signature_label" class="id-input" value="<?= htmlspecialchars($config['signature_label']) ?>">
                         </div>
                         <div class="col-md-6">
                             <label class="id-label">Upload Signature Image</label>
-                            <input type="file" name="signature_img" class="id-input" accept="image/*" onchange="previewSigFile(this)">
+                            <input type="file" name="signature_img" class="id-input" accept="image/*">
                         </div>
                         <div class="col-md-6">
                             <label class="id-label">Signature Height (px): <span id="sigHVal"><?= $config['signature_height'] ?></span></label>
-                            <input type="range" name="signature_height" class="form-range" min="10" max="100" value="<?= $config['signature_height'] ?>" oninput="document.getElementById('sigHVal').innerText=this.value; updatePreview();">
+                            <input type="range" name="signature_height" class="form-range" min="10" max="100" value="<?= $config['signature_height'] ?>">
                         </div>
                     </div>
 
@@ -623,23 +551,23 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                     <div class="row g-3">
                         <div class="col-md-12">
                             <label class="id-label">Instructions / Terms (Back Side)</label>
-                            <textarea name="back_terms" class="id-input" rows="4" oninput="updatePreview()"><?= htmlspecialchars($config['back_terms']) ?></textarea>
+                            <textarea name="back_terms" class="id-input" rows="4"><?= htmlspecialchars($config['back_terms']) ?></textarea>
                         </div>
                         <div class="col-md-12">
                             <label class="id-label">Back Side Footer Notice</label>
-                            <input type="text" name="back_footer_text" class="id-input" value="<?= htmlspecialchars($config['back_footer_text'] ?? 'This card is the property of the institution.') ?>" oninput="updatePreview()">
+                            <input type="text" name="back_footer_text" class="id-input" value="<?= htmlspecialchars($config['back_footer_text'] ?? 'This card is the property of the institution.') ?>">
                         </div>
                         <div class="col-md-12">
                             <div class="color-picker-grid mt-1">
                                 <div class="color-box">
-                                    <input type="color" name="back_footer_bg_color" value="<?= $config['back_footer_bg_color'] ?? '#1e3a8a' ?>" oninput="updatePreview()">
+                                    <input type="color" name="back_footer_bg_color" value="<?= $config['back_footer_bg_color'] ?? '#1e3a8a' ?>">
                                     <div>
                                         <div class="small fw-bold">Footer BG</div>
                                         <div class="text-muted" style="font-size:0.65rem">Back Side</div>
                                     </div>
                                 </div>
                                 <div class="color-box">
-                                    <input type="color" name="back_footer_text_color" value="<?= $config['back_footer_text_color'] ?? '#ffffff' ?>" oninput="updatePreview()">
+                                    <input type="color" name="back_footer_text_color" value="<?= $config['back_footer_text_color'] ?? '#ffffff' ?>">
                                     <div>
                                         <div class="small fw-bold">Footer Text</div>
                                         <div class="text-muted" style="font-size:0.65rem">Back Side</div>
@@ -649,7 +577,7 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                         </div>
                         <div class="col-md-12">
                             <label class="id-label">Card Expiry Duration (from Issue Date)</label>
-                            <select name="expiry_months" class="id-input" onchange="updatePreview()">
+                            <select name="expiry_months" class="id-input">
                                 <option value="3" <?= ($config['expiry_months'] ?? 24) == 3 ? 'selected' : '' ?>>3 Months</option>
                                 <option value="6" <?= ($config['expiry_months'] ?? 24) == 6 ? 'selected' : '' ?>>6 Months</option>
                                 <option value="12" <?= ($config['expiry_months'] ?? 24) == 12 ? 'selected' : '' ?>>1 Year</option>
@@ -660,31 +588,31 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Show Session</span>
-                                <input type="checkbox" name="show_back_session" <?= $config['show_back_session'] ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_back_session" <?= $config['show_back_session'] ? 'checked' : '' ?>>
                             </label>
                         </div>
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Issue/Expiry Dates</span>
-                                <input type="checkbox" name="show_back_dates" <?= $config['show_back_dates'] ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_back_dates" <?= $config['show_back_dates'] ? 'checked' : '' ?>>
                             </label>
                         </div>
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Student Address</span>
-                                <input type="checkbox" name="show_back_address" <?= $config['show_back_address'] ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_back_address" <?= $config['show_back_address'] ? 'checked' : '' ?>>
                             </label>
                         </div>
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Phone Number</span>
-                                <input type="checkbox" name="show_back_phone" <?= $config['show_back_phone'] ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_back_phone" <?= $config['show_back_phone'] ? 'checked' : '' ?>>
                             </label>
                         </div>
                         <div class="col-md-6">
                             <label class="id-toggle">
                                 <span>Show Fee Status</span>
-                                <input type="checkbox" name="show_back_fees" <?= ($config['show_back_fees'] ?? 1) ? 'checked' : '' ?> onchange="updatePreview()">
+                                <input type="checkbox" name="show_back_fees" <?= ($config['show_back_fees'] ?? 1) ? 'checked' : '' ?>>
                             </label>
                         </div>
                     </div>
@@ -701,14 +629,14 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
         <div class="id-preview-sticky">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <span class="fw-bold text-muted small"><i class="ti ti-eye"></i> 3D Professional Preview</span>
-                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-3" onclick="flipCard()">
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-3" data-id-card-action="flip-card">
                     <i class="ti ti-refresh"></i> Flip Card
                 </button>
             </div>
             
             <div class="pv-wrapper">
                 <div class="pv-scale-box">
-                    <div id="pvCardContainer" onclick="flipCard()">
+                    <div id="pvCardContainer" data-id-card-action="flip-card">
                         <!-- FRONT SIDE -->
                         <div id="pvCardFront" class="pv-side">
                             <!-- Header -->
@@ -831,11 +759,12 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                     <form id="listingForm" action="id_card_builder.php" method="POST" data-ajax-self>
 
                         <input type="hidden" name="action" value="print_batch">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                         <p class="text-muted small mb-3">Load students by department to generate print-ready cards for the entire batch.</p>
                         <div class="row g-2 mb-3">
                             <div class="col-12">
                                 <label class="small fw-bold text-muted mb-1">Filter by Department</label>
-                                <select id="printDept" class="id-input" onchange="loadStudents()">
+                                <select id="printDept" class="id-input">
                                     <option value="">-- All Departments --</option>
                                     <?php 
                                     $depts->data_seek(0);
@@ -846,7 +775,7 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                             </div>
                             <div class="col-md-6">
                                 <label class="small fw-bold text-muted mb-1">Technology</label>
-                                <select id="printTech" class="id-input" onchange="loadStudents()">
+                                <select id="printTech" class="id-input">
                                     <option value="">-- All --</option>
                                     <?php while($t = $techs->fetch_assoc()): ?>
                                         <option value="<?= $t['id'] ?>"><?= htmlspecialchars($t['name']) ?></option>
@@ -855,7 +784,7 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                             </div>
                             <div class="col-md-6">
                                 <label class="small fw-bold text-muted mb-1">Session</label>
-                                <select id="printSess" class="id-input" onchange="loadStudents()">
+                                <select id="printSess" class="id-input">
                                     <option value="">-- Active Session --</option>
                                     <?php 
                                     $sessions->data_seek(0); 
@@ -869,7 +798,7 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                             </div>
                             <div class="col-md-12" id="feeFilterContainer">
                                 <label class="small fw-bold text-muted mb-1">Display Fee Status For:</label>
-                                <select id="feeFilter" class="id-input" onchange="loadStudents()">
+                                <select id="feeFilter" class="id-input">
                                     <option value="">-- All Fee Categories --</option>
                                     <?php 
                                     if ($fee_structs):
@@ -1034,6 +963,49 @@ function updatePreview() {
 // Initial update
 updatePreview();
 
+function handleIdCardDesignerChange(target) {
+    if (!target || !target.matches('input, select, textarea')) return;
+
+    if (target.name === 'signature_img') {
+        previewSigFile(target);
+        return;
+    }
+
+    if (target.name === 'signature_height') {
+        const sigHVal = document.getElementById('sigHVal');
+        if (sigHVal) sigHVal.innerText = target.value;
+    }
+
+    updatePreview();
+}
+
+const idCardForm = document.getElementById('idCardForm');
+if (idCardForm) {
+    idCardForm.addEventListener('input', function(e) {
+        handleIdCardDesignerChange(e.target);
+    });
+    idCardForm.addEventListener('change', function(e) {
+        handleIdCardDesignerChange(e.target);
+    });
+}
+
+document.addEventListener('click', function(e) {
+    const actionEl = e.target.closest('[data-id-card-action]');
+    if (actionEl && actionEl.dataset.idCardAction === 'flip-card') {
+        flipCard();
+    }
+
+    if (e.target.closest('#idBackToStudentsBtn')) {
+        loadModule('students.php');
+    }
+});
+
+$('#listingForm').on('change', 'select', loadStudents);
+$(document).on('change', '#selectAllStudents', function() {
+    toggleAllStudents(this);
+});
+$(document).on('click', '#printSelectedBtn', printSelected);
+
 // AJAX Save Designer
 $('#idCardForm').on('submit', function(e) {
     e.preventDefault();
@@ -1080,7 +1052,8 @@ function loadStudents() {
             dept_id: deptId,
             tech_id: techId,
             sess_id: sessId,
-            fee_filter: feeFilt // Pass fee filter
+            fee_filter: feeFilt, // Pass fee filter
+            csrf_token: <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>
         },
         success: function(resp) {
             if (resp.success) {
@@ -1132,10 +1105,6 @@ function previewSigFile(input) {
         };
         reader.readAsDataURL(input.files[0]);
     }
-}
-
-function flipCard() {
-    document.getElementById('pvCardContainer').classList.toggle('is-flipped');
 }
 
 // In updatePreview, handle signature height

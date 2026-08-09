@@ -2407,8 +2407,8 @@ if (isset($_GET['action']) && $_GET['action'] === 'list_invoices') {
                     <td>' . INST_CURRENCY_SYMBOL . ' ' . number_format($row['total_amount'], 2) . '</td>
                     <td><span class="badge rounded-pill ' . $status_cls . ' fw-bold">' . strtoupper($row['status']) . '</span></td>
                     <td class="text-end pe-4">
-                        <button class="btn btn-light btn-sm rounded-circle me-1" title="Print" onclick="printInvoice(' . $row['id'] . ')"><i class="fas fa-print"></i></button>
-                        <button class="btn btn-primary btn-sm rounded-pill px-3" onclick="collectPayment(' . $row['id'] . ')">Collect</button>
+                        <button type="button" class="btn btn-light btn-sm rounded-circle me-1" title="Print" data-fees-action="print-invoice" data-id="' . (int)$row['id'] . '"><i class="fas fa-print"></i></button>
+                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" data-fees-action="collect-payment" data-id="' . (int)$row['id'] . '">Collect</button>
                     </td>
                   </tr>';
         }
@@ -3080,7 +3080,7 @@ if (!$isAjax): ?>
             <p class="text-secondary mb-0 small"><i class="fas fa-globe me-1"></i> Fee Structures, Expenses, Payroll &amp; Settings</p>
         </div>
         <div class="d-flex gap-2">
-            <button class="btn btn-primary rounded-pill shadow-sm px-4" onclick="loadModule('fee_invoices.php')">
+            <button type="button" class="btn btn-primary rounded-pill shadow-sm px-4" data-fees-action="load-module" data-module="fee_invoices.php">
                 <i class="fas fa-file-invoice-dollar me-2"></i>Go to Invoices
             </button>
         </div>
@@ -3276,10 +3276,10 @@ if (!$isAjax): ?>
                     <p class="text-muted small mb-0">Manage fee plans, categories and quick fee types for your institution.</p>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                    <button class="btn btn-primary rounded-pill shadow-sm px-4" onclick="openPlanModal()">
+                    <button type="button" class="btn btn-primary rounded-pill shadow-sm px-4" data-fees-action="open-plan-modal">
                         <i class="fas fa-layer-group me-2"></i>Create Fee Plan
                     </button>
-                    <button class="btn btn-outline-primary rounded-pill px-4" onclick="openStructureModal()">
+                    <button type="button" class="btn btn-outline-primary rounded-pill px-4" data-fees-action="open-structure-modal">
                         <i class="fas fa-plus me-2"></i>Quick Fee Type
                     </button>
                 </div>
@@ -3327,9 +3327,9 @@ if (!$isAjax): ?>
                                         </div>
                                     </div>
                                     <div class="d-flex gap-1 flex-shrink-0">
-                                        <button class="btn btn-sm btn-light text-primary rounded-circle" onclick="openCloneModal(<?php echo $plan['id']; ?>, '<?php echo addslashes($plan['name']); ?>')" title="Clone Plan"><i class="fas fa-copy" style="font-size:0.7rem;"></i></button>
-                                        <button class="btn btn-sm btn-light text-primary rounded-circle" onclick="openPlanModal(<?php echo $plan['id']; ?>)" title="Edit Plan"><i class="fas fa-pen" style="font-size:0.7rem;"></i></button>
-                                        <button class="btn btn-sm btn-light text-danger rounded-circle" onclick="deletePlan(<?php echo $plan['id']; ?>)" title="Delete Plan"><i class="fas fa-trash" style="font-size:0.7rem;"></i></button>
+                                        <button type="button" class="btn btn-sm btn-light text-primary rounded-circle" data-fees-action="open-clone-modal" data-id="<?php echo (int)$plan['id']; ?>" data-name="<?php echo htmlspecialchars($plan['name'], ENT_QUOTES, 'UTF-8'); ?>" title="Clone Plan"><i class="fas fa-copy" style="font-size:0.7rem;"></i></button>
+                                        <button type="button" class="btn btn-sm btn-light text-primary rounded-circle" data-fees-action="open-plan-modal" data-id="<?php echo (int)$plan['id']; ?>" title="Edit Plan"><i class="fas fa-pen" style="font-size:0.7rem;"></i></button>
+                                        <button type="button" class="btn btn-sm btn-light text-danger rounded-circle" data-fees-action="delete-plan" data-id="<?php echo (int)$plan['id']; ?>" title="Delete Plan"><i class="fas fa-trash" style="font-size:0.7rem;"></i></button>
                                     </div>
                                 </div>
 
@@ -3412,11 +3412,11 @@ if (!$isAjax): ?>
                                         <h6 class="fw-bold text-dark mb-0" style="font-size:0.9rem;line-height:1.3;"><?php echo htmlspecialchars($st['title']); ?></h6>
                                         <div class="d-flex gap-1">
                                             <button class="btn btn-sm btn-light text-primary rounded-circle p-1" style="width:28px;height:28px;"
-                                                onclick="openEditStructureModal(<?php echo htmlspecialchars(json_encode($st), ENT_QUOTES); ?>)" title="Edit">
+                                                data-fees-action="open-edit-structure-modal" data-structure='<?php echo htmlspecialchars(json_encode($st), ENT_QUOTES, 'UTF-8'); ?>' title="Edit">
                                                 <i class="fas fa-pen" style="font-size:0.65rem;"></i>
                                             </button>
                                             <button class="btn btn-sm btn-light text-danger rounded-circle p-1" style="width:28px;height:28px;"
-                                                onclick="deleteStructure(<?php echo $st['id']; ?>)" title="Delete">
+                                                data-fees-action="delete-structure" data-id="<?php echo (int)$st['id']; ?>" title="Delete">
                                                 <i class="fas fa-trash" style="font-size:0.65rem;"></i>
                                             </button>
                                         </div>
@@ -3452,8 +3452,8 @@ if (!$isAjax): ?>
                 <h5 class="fw-bold text-muted">No Fee Structures Yet</h5>
                 <p class="text-secondary small">Create a <strong>Fee Plan</strong> for complex, grouped fee breakdowns (e.g. Admission Package)<br>or a <strong>Quick Fee Type</strong> for simple recurring fees (e.g. Monthly Tuition).</p>
                 <div class="d-flex justify-content-center gap-2 mt-3">
-                    <button class="btn btn-primary rounded-pill px-4" onclick="openPlanModal()"><i class="fas fa-layer-group me-2"></i>Create Fee Plan</button>
-                    <button class="btn btn-outline-secondary rounded-pill px-4" onclick="openStructureModal()"><i class="fas fa-plus me-2"></i>Quick Fee Type</button>
+                    <button type="button" class="btn btn-primary rounded-pill px-4" data-fees-action="open-plan-modal"><i class="fas fa-layer-group me-2"></i>Create Fee Plan</button>
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-fees-action="open-structure-modal"><i class="fas fa-plus me-2"></i>Quick Fee Type</button>
                 </div>
             </div>
             <?php endif; ?>
@@ -3467,7 +3467,7 @@ if (!$isAjax): ?>
                 <div class="card-body p-4">
                     <div class="d-flex justify-content-between align-items-center mb-4">
                         <h5 class="fw-bold mb-0">Expense Tracker</h5>
-                        <button class="btn btn-primary rounded-pill shadow-sm" onclick="openExpenseModal()">
+                        <button type="button" class="btn btn-primary rounded-pill shadow-sm" data-fees-action="open-expense-modal">
                             <i class="fas fa-plus me-2"></i>Record Expense
                         </button>
                     </div>
@@ -3495,7 +3495,7 @@ if (!$isAjax): ?>
                                         <td class="fw-bold text-danger"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($exp['amount'], 2); ?></td>
                                         <td class="small"><?php echo htmlspecialchars($exp['added_by_name'] ?? 'System'); ?></td>
                                         <td class="text-center">
-                                            <button class="btn btn-sm btn-white text-danger border rounded-circle" onclick="deleteExpense(<?php echo $exp['id']; ?>)">
+                                            <button type="button" class="btn btn-sm btn-white text-danger border rounded-circle" data-fees-action="delete-expense" data-id="<?php echo (int)$exp['id']; ?>">
                                                 <i class="fas fa-trash"></i>
                                             </button>
                                         </td>
@@ -3543,12 +3543,12 @@ if (!$isAjax): ?>
                             <h5 class="fw-bold mb-3 d-flex align-items-center">
                                 <i class="fas fa-hand-holding-usd text-primary me-2"></i>Pay Staff
                             </h5>
-                            <form id="payrollForm" data-ajax-self onsubmit="recordSalary(event)">
+                            <form id="payrollForm" data-ajax-self data-fees-submit="record-salary">
                                 <input type="hidden" name="action" value="record_salary">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                                 <div class="mb-3">
                                     <label class="form-label small fw-bold text-secondary">Select Staff Member</label>
-                                    <select class="form-select rounded-3 border-0 bg-light fw-bold" name="user_id" required onchange="fetchStaffBaseSalary(this)">
+                                    <select class="form-select rounded-3 border-0 bg-light fw-bold" name="user_id" id="salaryStaffSelect" required>
                                         <option value="">Choose...</option>
                                         <?php if(empty($staff_list)): ?>
                                             <option disabled>No staff members found.</option>
@@ -3597,10 +3597,10 @@ if (!$isAjax): ?>
                             <div class="d-flex justify-content-between align-items-center mb-4">
                                 <h5 class="fw-bold mb-0">Payroll History</h5>
                                 <div class="btn-group">
-                                    <button class="btn btn-sm btn-light border-0 rounded-start-pill px-3" onclick="exportPayroll('excel')">
+                                    <button type="button" class="btn btn-sm btn-light border-0 rounded-start-pill px-3" data-fees-action="export-payroll" data-format="excel">
                                         <i class="fas fa-file-excel me-1 text-success"></i>Excel
                                     </button>
-                                    <button class="btn btn-sm btn-light border-0 rounded-end-pill px-3" onclick="exportPayroll('pdf')">
+                                    <button type="button" class="btn btn-sm btn-light border-0 rounded-end-pill px-3" data-fees-action="export-payroll" data-format="pdf">
                                         <i class="fas fa-file-pdf me-1 text-danger"></i>PDF
                                     </button>
                                 </div>
@@ -3665,11 +3665,11 @@ if (!$isAjax): ?>
                                                 <td><span class="badge <?php echo $status_cls; ?> text-white rounded-pill px-3"><?php echo $status_lbl; ?></span></td>
                                                 <td class="text-end">
                                                     <div class="d-flex justify-content-end gap-1">
-                                                        <button class="btn btn-action-sm btn-white border rounded-circle text-primary" title="Print Receipt" onclick="printSalaryReceipt(<?php echo $pay['id']; ?>)">
+                                                        <button type="button" class="btn btn-action-sm btn-white border rounded-circle text-primary" title="Print Receipt" data-fees-action="print-salary-receipt" data-id="<?php echo (int)$pay['id']; ?>">
                                                             <i class="fas fa-print"></i>
                                                         </button>
                                                         <?php if ($pay['status'] !== 'voided'): ?>
-                                                        <button class="btn btn-action-sm btn-white border rounded-circle text-danger" title="Void Payment" onclick="voidSalary(<?php echo $pay['id']; ?>)">
+                                                        <button type="button" class="btn btn-action-sm btn-white border rounded-circle text-danger" title="Void Payment" data-fees-action="void-salary" data-id="<?php echo (int)$pay['id']; ?>">
                                                             <i class="fas fa-ban"></i>
                                                         </button>
                                                         <?php endif; ?>
@@ -3704,7 +3704,7 @@ if (!$isAjax): ?>
                             </div>
                         </div>
                         <div class="card-body p-4">
-                            <form id="settingsForm" data-ajax-self onsubmit="saveSettings(event)" enctype="multipart/form-data">
+                            <form id="settingsForm" data-ajax-self data-fees-submit="save-settings" enctype="multipart/form-data">
                                 <input type="hidden" name="action" value="save_settings">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                 
@@ -3765,7 +3765,7 @@ if (!$isAjax): ?>
                                 <div class="row g-3">
                                     <div class="col-md-4">
                                         <label class="form-label fw-bold small text-muted">Policy Type</label>
-                                        <select id="lateFeeType" class="form-select rounded-3 border-0 bg-light fw-bold" name="late_fee_type" onchange="toggleLateFeeUnit()">
+                                        <select id="lateFeeType" class="form-select rounded-3 border-0 bg-light fw-bold" name="late_fee_type">
                                             <option value="fixed" <?php echo ($sms_settings['late_fee_type'] === 'fixed') ? 'selected' : ''; ?>>Fixed Fine</option>
                                             <option value="percentage" <?php echo ($sms_settings['late_fee_type'] === 'percentage') ? 'selected' : ''; ?>>% of Total</option>
                                         </select>
@@ -3821,7 +3821,7 @@ if (!$isAjax): ?>
                             </div>
                             <p class="text-muted small mb-4">Migrating from another software? Use our CSV importer to bring in historical records safely.</p>
                             
-                            <form id="importFinanceForm" data-ajax-self onsubmit="importHistoricalData(event)" enctype="multipart/form-data">
+                            <form id="importFinanceForm" data-ajax-self data-fees-submit="import-historical-data" enctype="multipart/form-data">
                                 <input type="hidden" name="action" value="import_historic_csv">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                                 
@@ -3971,7 +3971,7 @@ function toggleLateFeeUnit() {
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-0">
-                <form data-ajax-self onsubmit="submitPayment(event)">
+                <form data-ajax-self data-fees-submit="submit-payment">
                     <input type="hidden" name="action" value="record_payment">
                     <input type="hidden" name="invoice_id" id="payInvId">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
@@ -4023,11 +4023,11 @@ function toggleLateFeeUnit() {
                                 <label class="form-label fw-bold small text-secondary mb-3">SELECT PAYMENT METHOD</label>
                                 <input type="hidden" name="method" id="selectedMethod" value="cash">
                                 <div class="method-grid">
-                                    <div class="method-card active" onclick="selectMethod('cash', this)">
+                                    <div class="method-card active" data-fees-action="select-method" data-method="cash">
                                         <i class="fas fa-money-bill-wave"></i>
                                         <span>Cash</span>
                                     </div>
-                                    <div class="method-card" onclick="selectMethod('bank_transfer', this)">
+                                    <div class="method-card" data-fees-action="select-method" data-method="bank_transfer">
                                         <i class="fas fa-university"></i>
                                         <span>Bank Transfer</span>
                                     </div>
@@ -4091,7 +4091,7 @@ function toggleLateFeeUnit() {
                         </select>
                         <div class="form-text">Defaults to all students if left empty.</div>
                     </div>
-                    <button type="button" onclick="submitStructureManual()" class="btn btn-primary w-100 rounded-pill">Save Structure</button>
+                    <button type="button" data-fees-action="submit-structure-manual" class="btn btn-primary w-100 rounded-pill">Save Structure</button>
                 </form>
             </div>
         </div>
@@ -4149,7 +4149,7 @@ function toggleLateFeeUnit() {
                             <input type="text" name="description" id="editStructDesc" class="form-control rounded-3 border-0 bg-light" placeholder="Short note for admin reference" maxlength="500">
                         </div>
                     </div>
-                    <button type="button" onclick="submitEditStructure()" class="btn btn-primary w-100 rounded-pill mt-4 py-2 fw-bold">
+                    <button type="button" data-fees-action="submit-edit-structure" class="btn btn-primary w-100 rounded-pill mt-4 py-2 fw-bold">
                         <i class="fas fa-save me-2"></i>Save Changes
                     </button>
                 </form>
@@ -4221,7 +4221,7 @@ function toggleLateFeeUnit() {
                     <!-- Fee Items -->
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <label class="fw-bold text-dark mb-0">Fee Line Items <span class="text-danger">*</span></label>
-                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="addPlanItem()">
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" data-fees-action="add-plan-item">
                             <i class="fas fa-plus me-1"></i>Add Item
                         </button>
                     </div>
@@ -4242,7 +4242,7 @@ function toggleLateFeeUnit() {
 
                     <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
                         <span class="fw-bold text-dark">Total: <span id="planTotal" class="text-primary"><?php echo INST_CURRENCY_SYMBOL; ?> 0.00</span></span>
-                        <button type="button" onclick="submitPlanForm()" class="btn btn-primary rounded-pill px-5 fw-bold">
+                        <button type="button" data-fees-action="submit-plan-form" class="btn btn-primary rounded-pill px-5 fw-bold">
                             <i class="fas fa-save me-2"></i>Save Plan
                         </button>
                     </div>
@@ -4322,7 +4322,7 @@ function toggleLateFeeUnit() {
         <span class="small fw-bold text-secondary">Selected</span>
     </div>
     <div class="vr-divider"></div>
-    <button class="action-btn delete" onclick="deleteSelectedInvoices()">
+    <button type="button" class="action-btn delete" data-fees-action="delete-selected-invoices">
         <i class="fas fa-trash-alt"></i> Delete
     </button>
 </div>
@@ -4336,7 +4336,7 @@ function toggleLateFeeUnit() {
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <form id="bulkForm" data-ajax-self onsubmit="submitBulkGen(event)">
+                <form id="bulkForm" data-ajax-self data-fees-submit="submit-bulk-gen">
                     <input type="hidden" name="action" value="bulk_generate">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                     <div class="mb-3">
@@ -4397,14 +4397,14 @@ function toggleLateFeeUnit() {
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <form data-ajax-self onsubmit="submitCreateInvoice(event)">
+                <form data-ajax-self data-fees-submit="submit-create-invoice">
                     <input type="hidden" name="action" value="create_invoice">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                     
                     <div class="mb-3">
                         <label class="form-label">Select Student</label>
                         <div class="position-relative">
-                            <input type="text" id="stdSearchInput" class="form-control" placeholder="Type Student Name or Roll No..." autocomplete="off" onkeyup="filterStudents(this)" onfocus="filterStudents(this)">
+                            <input type="text" id="stdSearchInput" class="form-control" placeholder="Type Student Name or Roll No..." autocomplete="off">
                             <input type="hidden" name="student_id" id="hiddenStudentId" required>
                             
                             <div id="stdDropdown" class="card position-absolute w-100 shadow-lg border-0 mt-1 d-none" style="z-index: 1050; max-height: 250px; overflow-y: auto;">
@@ -4418,7 +4418,7 @@ function toggleLateFeeUnit() {
                     
                     <div class="mb-3">
                         <label class="form-label">Fee Type (Optional)</label>
-                        <select class="form-select" id="feeTypeSelect" onchange="autoFillInvoice(this)">
+                        <select class="form-select" id="feeTypeSelect">
                             <option value="">-- Manual Entry --</option>
                             <?php foreach ($structures as $st): ?>
                                 <option value="<?php echo $st['id']; ?>" 
@@ -4432,13 +4432,13 @@ function toggleLateFeeUnit() {
                     
                     <div class="mb-3">
                         <label class="form-label">Title</label>
-                        <input type="text" name="title" class="form-control" placeholder="e.g. Fine, Late Fee, Lab Charge" required oninput="resetFeeDropdown(this)">
+                        <input type="text" name="title" class="form-control" placeholder="e.g. Fine, Late Fee, Lab Charge" required data-fees-input="reset-fee-dropdown">
                     </div>
                     
                     <div class="row g-2 mb-3">
                         <div class="col-6">
                             <label class="form-label">Amount (<?php echo INST_CURRENCY_CODE; ?>)</label>
-                            <input type="number" step="0.01" name="amount" placeholder="1000" class="form-control" required oninput="resetFeeDropdown(this)">
+                            <input type="number" step="0.01" name="amount" placeholder="1000" class="form-control" required data-fees-input="reset-fee-dropdown">
                         </div>
                         <div class="col-6">
                             <label class="form-label">Due Date</label>
@@ -4463,7 +4463,7 @@ function toggleLateFeeUnit() {
             </div>
             <div class="modal-body p-4">
                 <p class="text-secondary small mb-4">Enter the Voucher ID (e.g. #210) or Consumer Number to record a payment.</p>
-                <form data-ajax-self onsubmit="findInvoiceByRef(event)">
+                <form data-ajax-self data-fees-submit="find-invoice-by-ref">
                     <div class="mb-3">
                         <label class="form-label fw-bold">Voucher ID / Consumer #</label>
                         <input type="text" id="voucherRefInput" class="form-control form-control-lg rounded-pill px-4" placeholder="Enter here..." required>
@@ -4489,7 +4489,7 @@ function toggleLateFeeUnit() {
             </div>
             <div class="modal-body p-4">
                 <p class="text-secondary small mb-4">Create a version of this plan for a different session. All line items will be copied.</p>
-                <form id="clonePlanForm" onsubmit="submitClonePlan(event)">
+                <form id="clonePlanForm" data-fees-submit="submit-clone-plan">
                     <input type="hidden" name="action" value="clone_fee_plan">
                     <input type="hidden" name="source_id" id="cloneSourceId">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
@@ -4539,6 +4539,84 @@ function toggleLateFeeUnit() {
         // Update all hidden inputs to match
         document.querySelectorAll('input[name="csrf_token"]').forEach(el => el.value = token);
     };
+
+    if (!window.feesDelegatedEventsBound) {
+        window.feesDelegatedEventsBound = true;
+
+        document.addEventListener('click', function(e) {
+            const el = e.target.closest('[data-fees-action]');
+            if (!el) return;
+
+            const action = el.dataset.feesAction;
+            if (action === 'load-module') loadModule(el.dataset.module || 'fees.php');
+            if (action === 'open-plan-modal') window.openPlanModal(el.dataset.id || null);
+            if (action === 'open-structure-modal') window.openStructureModal();
+            if (action === 'open-clone-modal') window.openCloneModal(el.dataset.id, el.dataset.name || '');
+            if (action === 'delete-plan') window.deletePlan(el.dataset.id);
+            if (action === 'open-edit-structure-modal') {
+                try {
+                    window.openEditStructureModal(JSON.parse(el.dataset.structure || '{}'));
+                } catch (err) {
+                    if (typeof showToast === 'function') showToast('Unable to load fee type details.', 'danger');
+                }
+            }
+            if (action === 'delete-structure') window.deleteStructure(el.dataset.id);
+            if (action === 'open-expense-modal') window.openExpenseModal();
+            if (action === 'delete-expense') window.deleteExpense(el.dataset.id);
+            if (action === 'export-payroll') window.exportPayroll(el.dataset.format || 'excel');
+            if (action === 'print-salary-receipt') window.printSalaryReceipt(el.dataset.id);
+            if (action === 'void-salary') window.voidSalary(el.dataset.id);
+            if (action === 'submit-plan-form') window.submitPlanForm();
+            if (action === 'add-plan-item') window.addPlanItem();
+            if (action === 'submit-structure-manual') window.submitStructureManual();
+            if (action === 'submit-edit-structure') window.submitEditStructure();
+            if (action === 'delete-selected-invoices') window.deleteSelectedInvoices();
+            if (action === 'select-method') window.selectMethod(el.dataset.method || 'cash', el);
+            if (action === 'print-ledger') window.printLedger();
+            if (action === 'void-payment') window.voidPayment(el.dataset.id, parseFloat(el.dataset.amount || 0));
+            if (action === 'remove-plan-item') {
+                el.closest('.plan-item-row')?.remove();
+                if (typeof window.recalcPlanTotal === 'function') window.recalcPlanTotal();
+            }
+            if (action === 'print-invoice' && typeof window.printInvoice === 'function') window.printInvoice(el.dataset.id);
+            if (action === 'collect-payment' && typeof window.collectPayment === 'function') window.collectPayment(el.dataset.id);
+        });
+
+        document.addEventListener('submit', function(e) {
+            const form = e.target.closest('[data-fees-submit]');
+            if (!form) return;
+
+            if (form.dataset.feesSubmit === 'record-salary') window.recordSalary(e);
+            if (form.dataset.feesSubmit === 'record-expense') window.recordExpense(e);
+            if (form.dataset.feesSubmit === 'save-settings') window.saveSettings(e);
+            if (form.dataset.feesSubmit === 'import-historical-data') window.importHistoricalData(e);
+            if (form.dataset.feesSubmit === 'submit-payment') window.submitPayment(e);
+            if (form.dataset.feesSubmit === 'submit-bulk-gen') window.submitBulkGen(e);
+            if (form.dataset.feesSubmit === 'submit-create-invoice') window.submitCreateInvoice(e);
+            if (form.dataset.feesSubmit === 'find-invoice-by-ref') window.findInvoiceByRef(e);
+            if (form.dataset.feesSubmit === 'submit-clone-plan') window.submitClonePlan(e);
+            if (form.dataset.feesSubmit === 'submit-split') window.submitSplit(e);
+            if (form.dataset.feesSubmit === 'submit-discount') window.submitDiscount(e);
+            if (form.dataset.feesSubmit === 'submit-late-fee') window.submitLateFee(e);
+        });
+
+        document.addEventListener('change', function(e) {
+            if (e.target.matches('#salaryStaffSelect')) window.fetchStaffBaseSalary(e.target);
+            if (e.target.matches('#lateFeeType')) window.toggleLateFeeUnit();
+            if (e.target.matches('#feeTypeSelect')) window.autoFillInvoice(e.target);
+            if (e.target.matches('#splitParts')) window.updateSplitPreview();
+        });
+
+        document.addEventListener('input', function(e) {
+            if (e.target.matches('#planItemsContainer .plan-item-amt') && typeof window.recalcPlanTotal === 'function') window.recalcPlanTotal();
+            if (e.target.matches('[data-fees-input="reset-fee-dropdown"]')) window.resetFeeDropdown(e.target);
+            if (e.target.matches('#stdSearchInput')) window.filterStudents(e.target);
+        });
+
+        document.addEventListener('focusin', function(e) {
+            if (e.target.matches('#stdSearchInput')) window.filterStudents(e.target);
+        });
+    }
 
     // 2. Initial Sync
     // CRITICAL (Issue 13): localStorage sync removed to prevent token leaks
@@ -4946,7 +5024,7 @@ function buildPlanItemRow(label, amount, notes, mandatory) {
             <input type="text" name="item_label[]" class="form-control form-control-sm rounded-3 border-0 bg-light" placeholder="e.g. Admission Fee" value="${(label||'').replace(/"/g,'&quot;')}" required>
         </div>
         <div style="flex:1.5;">
-            <input type="number" step="0.01" name="item_amount[]" class="form-control form-control-sm rounded-3 border-0 bg-light plan-item-amt" placeholder="0.00" value="${parseFloat(amount||0).toFixed(2)}" oninput="recalcPlanTotal()">
+            <input type="number" step="0.01" name="item_amount[]" class="form-control form-control-sm rounded-3 border-0 bg-light plan-item-amt" placeholder="0.00" value="${parseFloat(amount||0).toFixed(2)}">
         </div>
         <div style="flex:2;">
             <input type="text" name="item_notes[]" class="form-control form-control-sm rounded-3 border-0 bg-light" placeholder="Optional note" value="${(notes||'').replace(/"/g,'&quot;')}">
@@ -4957,7 +5035,7 @@ function buildPlanItemRow(label, amount, notes, mandatory) {
             </div>
         </div>
         <div style="width:32px;">
-            <button type="button" class="btn btn-sm btn-light text-danger rounded-circle p-0 d-flex align-items-center justify-content-center" style="width:28px;height:28px;" onclick="this.closest('.plan-item-row').remove();recalcPlanTotal();">
+            <button type="button" class="btn btn-sm btn-light text-danger rounded-circle p-0 d-flex align-items-center justify-content-center" style="width:28px;height:28px;" data-fees-action="remove-plan-item">
                 <i class="fas fa-times" style="font-size:0.7rem;"></i>
             </button>
         </div>`;
@@ -4972,6 +5050,7 @@ function recalcPlanTotal() {
     const el = document.getElementById('planTotal');
     if (el) el.textContent = '<?php echo INST_CURRENCY_SYMBOL; ?> ' + total.toLocaleString('en-PK', {minimumFractionDigits:2, maximumFractionDigits:2});
 }
+window.recalcPlanTotal = recalcPlanTotal;
 
 window.addPlanItem = function(label, amount, notes, mandatory) {
     const container = document.getElementById('planItemsContainer');
@@ -5055,7 +5134,7 @@ window.submitPlanForm = function() {
         return;
     }
 
-    const saveBtn = form.parentElement.querySelector('button[onclick="submitPlanForm()"]');
+    const saveBtn = form.parentElement.querySelector('[data-fees-action="submit-plan-form"]');
     const orig = saveBtn ? saveBtn.innerHTML : '';
     if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Saving...'; }
 
@@ -5431,7 +5510,7 @@ window.selectMethod = function(val, el) {
                 <h5 class="fw-bold mb-2">Split Invoice</h5>
                 <p class="text-muted small mb-3">Customize the due date for each installment.</p>
                 
-                <form id="splitForm" data-ajax-self onsubmit="submitSplit(event)">
+                <form id="splitForm" data-ajax-self data-fees-submit="submit-split">
                     <input type="hidden" name="action" value="split_invoice">
                     <input type="hidden" name="invoice_id" id="splitInvId">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
@@ -5439,7 +5518,7 @@ window.selectMethod = function(val, el) {
                     <div class="row g-2 mb-3">
                         <div class="col-8">
                              <label class="form-label small fw-bold text-muted text-start d-block">Number of Installments</label>
-                             <select name="parts" id="splitParts" class="form-select fw-bold" onchange="updateSplitPreview()">
+                             <select name="parts" id="splitParts" class="form-select fw-bold">
                                 <option value="2">2 Installments</option>
                                 <option value="3">3 Installments</option>
                                 <option value="4">4 Installments</option>
@@ -5603,7 +5682,7 @@ window.submitSplit = function(e) {
                 <h5 class="fw-bold mb-2">Apply Discount</h5>
                 <p class="text-muted small mb-3">Reduce the invoice amount. This cannot be reversed easily.</p>
                 
-                <form data-ajax-self onsubmit="submitDiscount(event)">
+                <form data-ajax-self data-fees-submit="submit-discount">
                     <input type="hidden" name="action" value="apply_discount">
                     <input type="hidden" name="invoice_id" id="discInvId">
                     <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
@@ -5690,7 +5769,7 @@ window.submitDiscount = function(e) {
                         </div>
                     </div>
                     
-                    <form data-ajax-self onsubmit="submitLateFee(event)">
+                    <form data-ajax-self data-fees-submit="submit-late-fee">
                         <input type="hidden" name="action" value="apply_late_fees">
                         <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                         <button type="submit" class="btn btn-dark w-100 rounded-pill py-3 fw-bold shadow-sm">Process Automatic Late Fees</button>
@@ -5883,7 +5962,7 @@ window.submitLateFee = function(e) {
              </div>
              <div class="modal-footer bg-white border-top py-3">
                  <button class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Close</button>
-                 <button class="btn btn-primary rounded-pill px-4" onclick="window.printLedger()">
+                 <button type="button" class="btn btn-primary rounded-pill px-4" data-fees-action="print-ledger">
                     <i class="fas fa-print me-2"></i>Print Ledger
                  </button>
              </div>
@@ -5960,7 +6039,7 @@ window.openLedger = function(studentId) {
                         <td class="py-3 text-end fw-bold text-success pe-3">
                             <div class="d-flex align-items-center justify-content-end gap-3">
                                 <span><?php echo INST_CURRENCY_SYMBOL; ?> ${parseFloat(pay.amount).toLocaleString()}</span>
-                                <button class="btn btn-link text-danger p-0 text-decoration-none small" onclick="window.voidPayment(${pay.id}, ${parseFloat(pay.amount)})" title="Void Payment">
+                                <button type="button" class="btn btn-link text-danger p-0 text-decoration-none small" data-fees-action="void-payment" data-id="${pay.id}" data-amount="${parseFloat(pay.amount)}" title="Void Payment">
                                     <i class="fas fa-undo-alt"></i>
                                 </button>
                             </div>
@@ -6343,7 +6422,7 @@ window.exportPayroll = function(format) {
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <form data-ajax-self onsubmit="recordExpense(event)">
+                <form data-ajax-self data-fees-submit="record-expense">
                     <input type="hidden" name="action" value="add_expense">
                     <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                     <div class="mb-3">
@@ -6402,7 +6481,7 @@ window.exportPayroll = function(format) {
                     <span id="emailPercent">0%</span>
                 </div>
                 
-                <button id="closeEmailBtn" class="btn btn-light w-100 rounded-pill d-none" data-bs-dismiss="modal" onclick="loadModule('fees.php')">Done & Close</button>
+                <button id="closeEmailBtn" type="button" class="btn btn-light w-100 rounded-pill d-none" data-bs-dismiss="modal" data-fees-action="load-module" data-module="fees.php">Done & Close</button>
             </div>
         </div>
     </div>

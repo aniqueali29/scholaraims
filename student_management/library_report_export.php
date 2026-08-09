@@ -139,10 +139,10 @@ if ($q_recent) {
         }
     </style>
 </head>
-<body onload="window.print()">
+<body>
     <div class="no-print" style="margin-bottom: 20px;">
-        <button onclick="window.print()" style="padding: 8px 16px; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-family: inherit; font-weight: 600;">Print Report</button>
-        <button onclick="window.close()" style="padding: 8px 16px; background: #e2e8f0; color: #334155; border: none; border-radius: 6px; cursor: pointer; font-family: inherit; font-weight: 600; margin-left: 10px;">Close</button>
+        <button id="btnPrintReport" style="padding: 8px 16px; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-family: inherit; font-weight: 600;">Print Report</button>
+        <button id="btnCloseReport" style="padding: 8px 16px; background: #e2e8f0; color: #334155; border: none; border-radius: 6px; cursor: pointer; font-family: inherit; font-weight: 600; margin-left: 10px;">Close</button>
     </div>
 
     <div class="header">
@@ -153,9 +153,8 @@ if ($q_recent) {
             $logo_src   = $logo_field ? '../' . $logo_field : null;
         ?>
         <?php if ($logo_src): ?>
-            <img src="<?php echo htmlspecialchars($logo_src); ?>" alt="Logo" 
-                 style="height: 55px; margin-bottom: 12px; object-fit: contain;"
-                 onerror="this.style.display='none'">
+            <img src="<?php echo htmlspecialchars($logo_src); ?>" alt="Logo" id="instLogoImg"
+                 style="height: 55px; margin-bottom: 12px; object-fit: contain;">
         <?php endif; ?>
         <h1><?php echo htmlspecialchars($institution['institution_name'] ?? 'ScholarAims Library'); ?></h1>
         <p>Comprehensive Library Analytical Report</p>
@@ -304,5 +303,24 @@ if ($q_recent) {
     <div style="text-align: center; font-size: 11px; color: #94a3b8; margin-top: 50px; padding-top: 20px; border-top: 1px solid #e2e8f0;">
         Powered by ScholarAims ERP - Document printed on <?php echo date('Y-m-d H:i:s'); ?>
     </div>
+    <script>
+    (function() {
+        window.addEventListener('load', function() {
+            window.print();
+        });
+        document.getElementById('btnPrintReport')?.addEventListener('click', function() {
+            window.print();
+        });
+        document.getElementById('btnCloseReport')?.addEventListener('click', function() {
+            window.close();
+        });
+        const logoImg = document.getElementById('instLogoImg');
+        if (logoImg) {
+            logoImg.addEventListener('error', function() {
+                this.style.display = 'none';
+            });
+        }
+    })();
+    </script>
 </body>
 </html>

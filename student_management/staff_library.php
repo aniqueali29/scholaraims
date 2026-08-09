@@ -192,11 +192,11 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
 
     <!-- Navigation Tabs -->
     <div class="d-flex gap-2 mb-4">
-        <button class="btn library-nav-tab active" id="tabBooksBtn" onclick="switchLibraryTab('books')">
-            📖 Browse Catalog Inventory
+        <button class="btn library-nav-tab active" id="tabBooksBtn">
+            <i class="fa-solid fa-book-open me-2"></i> Browse Catalog Inventory
         </button>
-        <button class="btn library-nav-tab" id="tabHistoryBtn" onclick="switchLibraryTab('history')">
-            ⏳ My Loan Logs (<?php echo $total_borrowed; ?>)
+        <button class="btn library-nav-tab" id="tabHistoryBtn">
+            <i class="fa-solid fa-clock-rotate-left me-2"></i> My Loan Logs (<?php echo $total_borrowed; ?>)
         </button>
     </div>
 
@@ -204,7 +204,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
     <div id="libraryBooksSection">
         <!-- Filter bar -->
         <div class="p-3 staff-library-card mb-4" style="background: rgba(255, 255, 255, 0.85);">
-            <form id="staffLibFilter" data-ajax-self="1" onsubmit="event.preventDefault(); applyStaffLibFilters();" class="row g-2 align-items-center">
+            <form id="staffLibFilter" data-ajax-self="1" class="row g-2 align-items-center">
                 <div class="col-md-6 position-relative">
                     <input type="text" id="staffLibSearch" class="form-control-saas w-100" placeholder="Search book title, author, or ISBN..." value="<?php echo htmlspecialchars($search); ?>">
                     <i class="ti ti-search position-absolute text-muted" style="right: 20px; top: 50%; transform: translateY(-50%);"></i>
@@ -385,4 +385,15 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
         const cat = encodeURIComponent($('#staffLibCat').val());
         loadModule('staff_library.php?search=' + search + '&category=' + cat);
     }
+
+    document.getElementById('tabBooksBtn')?.addEventListener('click', function() {
+        if (typeof switchLibraryTab === 'function') switchLibraryTab('books');
+    });
+    document.getElementById('tabHistoryBtn')?.addEventListener('click', function() {
+        if (typeof switchLibraryTab === 'function') switchLibraryTab('history');
+    });
+    document.getElementById('staffLibFilter')?.addEventListener('submit', function(e) {
+        e.preventDefault();
+        if (typeof applyStaffLibFilters === 'function') applyStaffLibFilters();
+    });
 </script>

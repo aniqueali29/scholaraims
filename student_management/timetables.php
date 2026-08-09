@@ -1505,9 +1505,9 @@ if ($view_mode === 'availability') {
         <div class="d-flex gap-3 align-items-center flex-wrap btn-print-hide justify-content-center justify-content-md-end">
             <!-- View Toggle -->
             <div class="view-toggle justify-content-center">
-                <button type="button" class="btn btn-sm <?php echo $view_mode=='class'?'active':''; ?>" onclick="switchView('class')" aria-pressed="<?php echo $view_mode=='class'?'true':'false'; ?>">Class</button>
-                <button type="button" class="btn btn-sm <?php echo $view_mode=='teacher'?'active':''; ?>" onclick="switchView('teacher')" aria-pressed="<?php echo $view_mode=='teacher'?'true':'false'; ?>">Teacher</button>
-                <button type="button" class="btn btn-sm <?php echo $view_mode=='availability'?'active':''; ?>" onclick="switchView('availability')" aria-pressed="<?php echo $view_mode=='availability'?'true':'false'; ?>">
+                <button type="button" class="btn btn-sm js-switch-view <?php echo $view_mode=='class'?'active':''; ?>" data-view="class" aria-pressed="<?php echo $view_mode=='class'?'true':'false'; ?>">Class</button>
+                <button type="button" class="btn btn-sm js-switch-view <?php echo $view_mode=='teacher'?'active':''; ?>" data-view="teacher" aria-pressed="<?php echo $view_mode=='teacher'?'true':'false'; ?>">Teacher</button>
+                <button type="button" class="btn btn-sm js-switch-view <?php echo $view_mode=='availability'?'active':''; ?>" data-view="availability" aria-pressed="<?php echo $view_mode=='availability'?'true':'false'; ?>">
                     <i class="fas fa-fire me-1"></i>Heatmap
                 </button>
             </div>
@@ -1520,7 +1520,7 @@ if ($view_mode === 'availability') {
                 <input type="hidden" name="view" value="<?php echo htmlspecialchars($view_mode); ?>">
                 
                 <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-                    <select name="technology" class="form-select school-select w-auto" onchange="loadModule('timetables.php?view=<?= $view_mode ?>&class=<?= urlencode($selected_class) ?>&teacher=<?= urlencode($selected_teacher) ?>&day=<?= urlencode($availability_day) ?>&section=<?= urlencode($selected_section) ?>&technology=' + this.value)" aria-label="Select Technology">
+                    <select name="technology" class="form-select school-select w-auto js-tt-filter" data-filter="technology" aria-label="Select Technology">
                         <option value="0"><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Technologies'; ?></option>
                         <?php foreach ($technologies as $tech): ?>
                             <option value="<?php echo $tech['id']; ?>" <?php echo ($selected_technology == $tech['id']) ? 'selected' : ''; ?>>
@@ -1531,27 +1531,27 @@ if ($view_mode === 'availability') {
                 <?php endif; ?>
 
                 <?php if ($view_mode === 'class'): ?>
-                    <select name="class" class="form-select school-select w-auto" onchange="loadModule('timetables.php?view=class&class=' + encodeURIComponent(this.value) + '&technology=<?php echo $selected_technology ?? 0; ?>&section=<?php echo urlencode($selected_section ?? ''); ?>')" aria-label="Select Class">
+                    <select name="class" class="form-select school-select w-auto js-tt-filter" data-filter="class" aria-label="Select Class">
                         <?php foreach ($classes as $cls): ?>
                             <option value="<?php echo htmlspecialchars($cls); ?>" <?php echo $selected_class === $cls ? 'selected' : ''; ?>><?php echo htmlspecialchars($cls); ?></option>
                         <?php endforeach; ?>
                     </select>
 
                     <?php if (!empty($selected_class) && !empty($sections)): ?>
-                        <select name="section" class="form-select school-select section-select w-auto ms-md-2" onchange="loadModule('timetables.php?view=class&class=<?php echo urlencode($selected_class); ?>&technology=<?php echo $selected_technology ?? 0; ?>&section='+encodeURIComponent(this.value))" aria-label="Select Section">
+                        <select name="section" class="form-select school-select section-select w-auto ms-md-2 js-tt-filter" data-filter="section" aria-label="Select Section">
                             <?php foreach ($sections as $sec): ?>
                                 <option value="<?php echo htmlspecialchars($sec); ?>" <?php echo $selected_section === $sec ? 'selected' : ''; ?>>Section <?php echo htmlspecialchars($sec); ?></option>
                             <?php endforeach; ?>
                         </select>
                     <?php endif; ?>
                 <?php elseif ($view_mode === 'teacher'): ?>
-                    <select name="teacher" class="form-select school-select w-auto" onchange="loadModule('timetables.php?view=teacher&teacher='+encodeURIComponent(this.value))" aria-label="Select Teacher">
+                    <select name="teacher" class="form-select school-select w-auto js-tt-filter" data-filter="teacher" aria-label="Select Teacher">
                         <?php foreach ($staff as $st): ?>
                             <option value="<?php echo $st['id']; ?>" <?php echo $selected_teacher == $st['id'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($st['name']); ?></option>
                         <?php endforeach; ?>
                     </select>
                 <?php else: // Availability Heatmap ?>
-                    <select name="day" class="form-select school-select w-auto" onchange="loadModule('timetables.php?view=availability&day='+encodeURIComponent(this.value))" aria-label="Select Day">
+                    <select name="day" class="form-select school-select w-auto js-tt-filter" data-filter="day" aria-label="Select Day">
                         <?php foreach ($days as $d): ?>
                             <option value="<?php echo $d; ?>" <?php echo $availability_day === $d ? 'selected' : ''; ?>><?php echo $d; ?></option>
                         <?php endforeach; ?>
@@ -1561,11 +1561,11 @@ if ($view_mode === 'availability') {
             
             <?php if ($can_edit): ?>
                 
-                <button class="action-btn" title="Print Timetable" aria-label="Print Timetable" onclick="window.print()">
+                <button class="action-btn js-print-timetable" title="Print Timetable" aria-label="Print Timetable">
                     <i class="fas fa-print" aria-hidden="true"></i>
                 </button>
                 
-                <?php if ($view_mode === 'class' && !empty($selected_class)): ?>                <button class="action-btn" title="Copy Timetable" aria-label="Copy Timetable" onclick="openCopyModal()">
+                <?php if ($view_mode === 'class' && !empty($selected_class)): ?>                <button class="action-btn js-open-copy-modal" title="Copy Timetable" aria-label="Copy Timetable">
                     <i class="far fa-copy" aria-hidden="true"></i>
                 </button>
                 <?php endif; ?>
@@ -1576,7 +1576,7 @@ if ($view_mode === 'availability') {
 
     <!-- Floating Action Button (Universal) -->
     <?php if ($can_edit && $view_mode === 'class' && !empty($selected_class)): ?>
-    <button class="floating-add-btn shadow-lg" onclick="openSlotModal()" title="Add New Slot">
+    <button class="floating-add-btn shadow-lg js-open-slot-modal" title="Add New Slot">
         <i class="fas fa-plus"></i>
     </button>
     <?php endif; ?>
@@ -1584,8 +1584,7 @@ if ($view_mode === 'availability') {
     <!-- Mobile Tabs -->
     <div class="mobile-tabs-scroll btn-print-hide" role="tablist">
         <?php foreach ($days as $idx => $day): ?>
-            <button class="mobile-tab-btn <?php echo ($day === $today_day) || ($idx===0 && !in_array($today_day, $days)) ? 'active' : ''; ?>" 
-                    onclick="showDay('<?php echo $day; ?>', this)"
+            <button class="mobile-tab-btn js-show-day <?php echo ($day === $today_day) || ($idx===0 && !in_array($today_day, $days)) ? 'active' : ''; ?>"
                     data-day="<?php echo $day; ?>"
                     role="tab"
                     id="tab-<?php echo $day; ?>"
@@ -1680,7 +1679,7 @@ if ($view_mode === 'availability') {
                                     $card_classes .= ' needs-setup';
                                 }
                                 ?>
-                                <div class="<?php echo $card_classes; ?>" data-id="<?php echo $slot['id']; ?>" <?php echo $card_style; ?> data-json="<?php echo htmlspecialchars(json_encode($slot), ENT_QUOTES, 'UTF-8'); ?>" onclick="openSlotEdit(this)" role="listitem">
+                                <div class="<?php echo $card_classes; ?> js-open-slot-edit" data-id="<?php echo $slot['id']; ?>" <?php echo $card_style; ?> data-json="<?php echo htmlspecialchars(json_encode($slot), ENT_QUOTES, 'UTF-8'); ?>" role="listitem">
                                     <div class="d-flex justify-content-between align-items-start mb-1 gap-1 flex-wrap">
                                         <?php if (!$is_needs_setup): ?>
                                         <span class="tt-time mb-0" style="white-space: nowrap;">
@@ -1754,7 +1753,7 @@ if ($view_mode === 'availability') {
                             <div class="col-md-6">
                                 <div class="mb-3">
                                     <label class="form-label-sm">Target Section</label>
-                                    <select name="section" id="sectionInp" class="form-select-clean" onchange="checkConflicts()">
+                                    <select name="section" id="sectionInp" class="form-select-clean js-check-conflicts">
                                         <option value="">Common / All Sections</option>
                                         <?php foreach ($sections as $sec): ?>
                                             <option value="<?php echo htmlspecialchars($sec); ?>">Section <?php echo htmlspecialchars($sec); ?></option>
@@ -1764,7 +1763,7 @@ if ($view_mode === 'availability') {
 
                                 <div class="mb-3">
                                     <div class="form-check form-switch p-3 bg-light rounded-3 border">
-                                        <input class="form-check-input ms-0 me-2" type="checkbox" name="is_break" id="breakToggle" onchange="toggleBreakUI()">
+                                        <input class="form-check-input ms-0 me-2 js-toggle-break-ui" type="checkbox" name="is_break" id="breakToggle">
                                         <label class="form-check-label fw-bold" for="breakToggle">Mark as Break / Recess</label>
                                     </div>
                                 </div>
@@ -1777,7 +1776,7 @@ if ($view_mode === 'availability') {
                                 <div id="academicFields">
                                     <div class="mb-3">
                                         <label class="form-label-sm">Program / Technology</label>
-                                        <select name="technology_id" id="techInp" class="form-select-clean" onchange="filterSubjects()" required>
+                                        <select name="technology_id" id="techInp" class="form-select-clean js-filter-subjects" required>
                                             <?php foreach ($technologies as $tech): ?>
                                                 <option value="<?php echo $tech['id']; ?>">
                                                     <?php echo htmlspecialchars($tech['tech_name']); ?>
@@ -1804,7 +1803,7 @@ if ($view_mode === 'availability') {
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label-sm">Teacher</label>
-                                        <select name="staff_id" id="staffInp" class="form-select-clean" onchange="checkConflicts()">
+                                        <select name="staff_id" id="staffInp" class="form-select-clean js-check-conflicts">
                                             <option value="0">TBA</option>
                                             <?php foreach ($staff as $st): ?>
                                                 <option value="<?php echo $st['id']; ?>"><?php echo htmlspecialchars($st['name']); ?></option>
@@ -1819,24 +1818,24 @@ if ($view_mode === 'availability') {
                                 <div class="row g-2 mb-3">
                                     <div class="col-6">
                                         <label class="form-label-sm">Day</label>
-                                        <select name="day" id="dayInp" class="form-select-clean" required onchange="checkConflicts()">
+                                        <select name="day" id="dayInp" class="form-select-clean js-check-conflicts" required>
                                             <?php foreach ($days as $d): ?><option value="<?php echo $d; ?>"><?php echo $d; ?></option><?php endforeach; ?>
                                         </select>
                                     </div>
                                     <div class="col-6">
                                         <label class="form-label-sm" id="roomLabel">Room</label>
-                                        <input type="text" name="room_number" id="roomInp" class="form-control-clean" placeholder="101" onchange="checkConflicts()">
+                                        <input type="text" name="room_number" id="roomInp" class="form-control-clean js-check-conflicts" placeholder="101">
                                     </div>
                                 </div>
 
                                 <div class="row g-2 mb-2">
                                     <div class="col-6">
                                         <label class="form-label-sm">Start Time</label>
-                                        <input type="time" name="start_time" id="startInp" class="form-control-clean" required onchange="updateDuration(); checkConflicts()">
+                                        <input type="time" name="start_time" id="startInp" class="form-control-clean js-time-conflict" required>
                                     </div>
                                     <div class="col-6">
                                         <label class="form-label-sm">End Time</label>
-                                        <input type="time" name="end_time" id="endInp" class="form-control-clean" required onchange="updateDuration(); checkConflicts()">
+                                        <input type="time" name="end_time" id="endInp" class="form-control-clean js-time-conflict" required>
                                     </div>
                                 </div>
                                 <div class="mb-4 text-end">
@@ -1892,12 +1891,12 @@ if ($view_mode === 'availability') {
 
                     <div class="modal-footer-clean">
                         <div class="me-auto">
-                            <button type="button" class="btn btn-outline-danger px-3 rounded-pill" id="delBtn" onclick="deleteSlot()" style="border-radius: 12px !important; font-weight: 700; font-size: 0.85rem;">
+                            <button type="button" class="btn btn-outline-danger px-3 rounded-pill js-delete-slot" id="delBtn" style="border-radius: 12px !important; font-weight: 700; font-size: 0.85rem;">
                                 <i class="fas fa-trash-alt me-1"></i> Remove
                             </button>
                         </div>
                         <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Cancel</button>
-                        <button type="button" class="btn-modal-primary" onclick="saveSlot()">
+                        <button type="button" class="btn-modal-primary js-save-slot">
                             Save Changes
                         </button>
                     </div>
@@ -1909,7 +1908,7 @@ if ($view_mode === 'availability') {
 
 <!-- Custom Context Menu -->
 <div id="tt-context-menu">
-    <div class="dropdown-item" onclick="handleContextCopy()">
+    <div class="dropdown-item js-context-copy">
         <i class="fas fa-copy"></i> Copy Slot
     </div>
 </div>
@@ -1932,7 +1931,7 @@ if ($view_mode === 'availability') {
                     
                     <div class="mb-3">
                         <label class="form-label-sm">Target Class</label>
-                        <select name="to_class" class="form-select-clean" required onchange="updateTargetSections(this.value)">
+                        <select name="to_class" class="form-select-clean js-update-target-sections" required>
                             <option value="">Select Target Class</option>
                             <?php foreach ($classes as $cls): ?>
                                 <option value="<?php echo htmlspecialchars($cls); ?>" <?php echo $cls === $selected_class ? 'selected' : ''; ?>><?php echo htmlspecialchars($cls); ?></option>
@@ -1953,7 +1952,7 @@ if ($view_mode === 'availability') {
                         <input class="form-check-input" type="checkbox" name="replace_existing" value="1" id="replaceCheck" checked>
                         <label class="form-check-label small fw-semibold" for="replaceCheck">Replace existing entries in target class</label>
                     </div>
-                    <button type="button" onclick="submitCopy()" class="btn-modal-primary w-100">Confirm Copy</button>
+                    <button type="button" class="btn-modal-primary w-100 js-submit-copy">Confirm Copy</button>
                     <button type="button" class="btn-modal-cancel w-100 mt-2" data-bs-dismiss="modal">Cancel</button>
                 </form>
             </div>
@@ -1966,6 +1965,123 @@ if ($view_mode === 'availability') {
 function switchView(mode) {
     loadModule('timetables.php?view=' + mode);
 }
+
+function loadTimetableFilter(filter, value) {
+    const params = new URLSearchParams({
+        view: <?php echo json_encode($view_mode); ?>,
+        class: <?php echo json_encode($selected_class); ?>,
+        teacher: <?php echo json_encode((string)$selected_teacher); ?>,
+        day: <?php echo json_encode($availability_day); ?>,
+        section: <?php echo json_encode($selected_section); ?>,
+        technology: <?php echo json_encode((string)($selected_technology ?? 0)); ?>
+    });
+
+    if (filter === 'class') {
+        params.set('view', 'class');
+        params.set('class', value);
+    } else if (filter === 'section') {
+        params.set('view', 'class');
+        params.set('section', value);
+    } else if (filter === 'teacher') {
+        params.set('view', 'teacher');
+        params.set('teacher', value);
+    } else if (filter === 'day') {
+        params.set('view', 'availability');
+        params.set('day', value);
+    } else if (filter === 'technology') {
+        params.set('technology', value);
+    }
+
+    loadModule('timetables.php?' + params.toString());
+}
+
+document.addEventListener('click', function(e) {
+    const viewButton = e.target.closest('.js-switch-view');
+    if (viewButton) {
+        switchView(viewButton.dataset.view);
+        return;
+    }
+
+    if (e.target.closest('.js-print-timetable')) {
+        window.print();
+        return;
+    }
+
+    if (e.target.closest('.js-open-copy-modal')) {
+        openCopyModal();
+        return;
+    }
+
+    if (e.target.closest('.js-open-slot-modal')) {
+        openSlotModal();
+        return;
+    }
+
+    const dayButton = e.target.closest('.js-show-day');
+    if (dayButton) {
+        showDay(dayButton.dataset.day, dayButton);
+        return;
+    }
+
+    const slotCard = e.target.closest('.js-open-slot-edit');
+    if (slotCard) {
+        openSlotEdit(slotCard);
+        return;
+    }
+
+    if (e.target.closest('.js-delete-slot')) {
+        deleteSlot();
+        return;
+    }
+
+    if (e.target.closest('.js-save-slot')) {
+        saveSlot();
+        return;
+    }
+
+    if (e.target.closest('.js-context-copy')) {
+        handleContextCopy();
+        return;
+    }
+
+    if (e.target.closest('.js-submit-copy')) {
+        submitCopy();
+    }
+});
+
+document.addEventListener('change', function(e) {
+    const filter = e.target.closest('.js-tt-filter');
+    if (filter) {
+        loadTimetableFilter(filter.dataset.filter, filter.value);
+        return;
+    }
+
+    if (e.target.closest('.js-toggle-break-ui')) {
+        toggleBreakUI();
+        return;
+    }
+
+    if (e.target.closest('.js-filter-subjects')) {
+        filterSubjects();
+        return;
+    }
+
+    if (e.target.closest('.js-time-conflict')) {
+        updateDuration();
+        checkConflicts();
+        return;
+    }
+
+    if (e.target.closest('.js-check-conflicts')) {
+        checkConflicts();
+        return;
+    }
+
+    const sectionTarget = e.target.closest('.js-update-target-sections');
+    if (sectionTarget) {
+        updateTargetSections(sectionTarget.value);
+    }
+});
 
 function showDay(day, btn) {
     // Update active state for columns (tabpanels)

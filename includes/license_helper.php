@@ -21,22 +21,36 @@ class LicenseHelper {
                 require_once(__DIR__ . '/../includes/EnvLoader.php');
                 EnvLoader::load(__DIR__ . '/../.env');
             }
-            define('APP_ENCRYPTION_KEY', $_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: 'SA_FALLBACK_KEY_2025');
+            $appKey = $_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: '';
+            if ($appKey === '') {
+                throw new Exception('Application encryption key is not configured.');
+            }
+            define('APP_ENCRYPTION_KEY', $appKey);
         }
         return hash('sha256', 'license_local_key_' . APP_ENCRYPTION_KEY);
     }
 
     private static function getApiUrl() {
         if (self::$api_url !== null) return self::$api_url;
+
+        if (file_exists(__DIR__ . '/../includes/EnvLoader.php')) {
+            require_once(__DIR__ . '/../includes/EnvLoader.php');
+            EnvLoader::load(__DIR__ . '/../.env');
+        }
+
+        $configuredUrl = trim($_ENV['LICENSE_VERIFY_URL'] ?? getenv('LICENSE_VERIFY_URL') ?: '');
+        if ($configuredUrl !== '' && filter_var($configuredUrl, FILTER_VALIDATE_URL)) {
+            self::$api_url = $configuredUrl;
+            return self::$api_url;
+        }
         
-        // Point to the live secure server for all checks
-        // This ensures licenses registered on the live site are valid locally
-        self::$api_url = 'https://sharelimitless.com/license_server/api/verify-license.php';
+        // Point to the live Scholar Aims license server for all checks.
+        self::$api_url = 'https://scholaraims.pro/api/verify-license.php';
         
         return self::$api_url;
     }
 
-    private static $FAIL_SOFT = true; // If license server unreachable, allow access (fail open)
+    private static $FAIL_SOFT = false; // Fail closed when license verification cannot be trusted.
 
     /**
      * Store license locally with encryption

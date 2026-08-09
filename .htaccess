@@ -12,6 +12,8 @@ RewriteRule ^api/verify-license$ license_server/api/verify-license.php [L,NC]
 
 # Shortcut clean URL for Student Portal (e.g. /scholaraims/portal#announcements)
 RewriteRule ^portal$ student_management/student_portal.php [QSA,L]
+RewriteRule ^student_portal$ student_management/student_portal.php [QSA,L]
+RewriteRule ^student_management/student_portal$ student_management/student_portal.php [QSA,L]
 RewriteRule ^login$ auth/login.php [QSA,L]
 RewriteRule ^logout$ auth/logout.php [QSA,L]
 

@@ -487,9 +487,9 @@ foreach ($assignments as $a) {
                                 <td class="text-end">
                                     <div class="action-wrapper">
                                         <?php if ($hw['sub_status'] !== 'approved'): ?>
-                                            <i class="fas fa-upload action-btn" onclick='openSubmitModal(<?php echo $safeData; ?>)' title="Upload"></i>
+                                            <i class="fas fa-upload action-btn js-btn-open-submit" data-hw="<?php echo $safeData; ?>" title="Upload"></i>
                                         <?php endif; ?>
-                                        <i class="far fa-eye action-btn" onclick='viewAssignment(<?php echo $safeData; ?>)' title="View"></i>
+                                        <i class="far fa-eye action-btn js-btn-view-assignment" data-hw="<?php echo $safeData; ?>" title="View"></i>
                                     </div>
                                 </td>
                             </tr>
@@ -594,7 +594,7 @@ foreach ($assignments as $a) {
                         <div class="p-3 border border-dashed rounded-3 text-center bg-light position-relative hover-shadow transition-all" id="dropZone">
                             <i class="fas fa-cloud-upload-alt fa-2x text-primary mb-2 opacity-50"></i>
                             <p class="small text-muted mb-0" id="fileLabel">Drag & drop or Click to Browse</p>
-                            <input type="file" name="submission_file" id="fileInput" class="position-absolute top-0 start-0 w-100 h-100 opacity-0 cursor-pointer" accept=".pdf,.doc,.docx,.jpg,.png,.zip" onchange="updateFileLabel(this)">
+                            <input type="file" name="submission_file" id="fileInput" class="position-absolute top-0 start-0 w-100 h-100 opacity-0 cursor-pointer" accept=".pdf,.doc,.docx,.jpg,.png,.zip">
                         </div>
                     </div>
 
@@ -672,12 +672,18 @@ foreach ($assignments as $a) {
             if (isImage) {
                  attContainer.innerHTML = `
                     <div class="position-relative overflow-hidden rounded-3 border shadow-sm" style="width: 120px; height: 120px;">
-                        <img src="../${data.file_path}" class="w-100 h-100" style="object-fit: cover;" onerror="this.onerror=null; this.src='../assets/img/logo.png'; console.error('Failed to load image:', this.src);">
+                        <img src="../${data.file_path}" class="w-100 h-100" style="object-fit: cover;" id="viewAttImg">
                         <a href="../${data.file_path}" class="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-dark bg-opacity-50 opacity-0 hover-opacity-100 text-white text-decoration-none transition-all" download>
                             <i class="fas fa-download"></i>
                         </a>
                     </div>
                 `;
+                const imgEl = document.getElementById('viewAttImg');
+                if (imgEl) {
+                    imgEl.addEventListener('error', function() {
+                        this.src = '../assets/img/logo.png';
+                    });
+                }
             } else {
                 attContainer.innerHTML = `
                     <a href="../${data.file_path}" class="d-flex align-items-center p-3 rounded-3 border text-decoration-none text-dark bg-white shadow-sm hover-shadow transition-all" download style="min-width: 200px;">
@@ -766,6 +772,30 @@ foreach ($assignments as $a) {
                 });
             });
         }
+
+        document.getElementById('fileInput')?.addEventListener('change', function() {
+            if (typeof updateFileLabel === 'function') updateFileLabel(this);
+        });
+
+        document.addEventListener('click', function(e) {
+            const submitBtn = e.target.closest('.js-btn-open-submit[data-hw]');
+            if (submitBtn) {
+                try {
+                    const data = JSON.parse(submitBtn.dataset.hw);
+                    if (typeof openSubmitModal === 'function') openSubmitModal(data);
+                } catch (err) {}
+                return;
+            }
+
+            const viewBtn = e.target.closest('.js-btn-view-assignment[data-hw]');
+            if (viewBtn) {
+                try {
+                    const data = JSON.parse(viewBtn.dataset.hw);
+                    if (typeof viewAssignment === 'function') viewAssignment(data);
+                } catch (err) {}
+                return;
+            }
+        });
     })();
 </script>
 <?php if (!isset($_GET['ajax'])): ?>

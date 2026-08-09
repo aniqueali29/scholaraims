@@ -114,12 +114,16 @@ $status_text = strtoupper($pay['status']);
     </div>
 
     <div class="text-center mt-4 no-print">
-        <button class="btn btn-primary rounded-pill px-4 shadow" onclick="window.print()">
+        <button class="btn btn-primary rounded-pill px-4 shadow" id="btnPrintSalary">
             <i class="fas fa-print me-2"></i>Print Receipt
         </button>
-        <button class="btn btn-light rounded-pill px-4 shadow ms-2" onclick="window.close()">
+        <button class="btn btn-light rounded-pill px-4 shadow ms-2" id="btnCloseSalary">
             Close
         </button>
     </div>
+    <script>
+        document.getElementById('btnPrintSalary')?.addEventListener('click', () => window.print());
+        document.getElementById('btnCloseSalary')?.addEventListener('click', () => window.close());
+    </script>
 </body>
 </html>

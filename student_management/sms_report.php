@@ -273,8 +273,8 @@ if (!$phone && !$student_id) {
                                     : `<div class="rounded-circle flex-shrink-0 d-flex align-items-center justify-content-center" style="width:42px;height:42px;background:rgba(99,102,241,0.1);color:#6366f1;"><i class="ti ti-user-star fs-5"></i></div>`;
                                 
                                 html += `
-                                    <div class="p-3 border-bottom hover-bg-light cursor-pointer d-flex align-items-center gap-3 transition-all" 
-                                         onclick="loadModule('${esc(targetUrl)}')">
+                                    <div class="p-3 border-bottom hover-bg-light cursor-pointer d-flex align-items-center gap-3 transition-all js-btn-load-module" 
+                                         data-module="${esc(targetUrl)}">
                                         ${avatarHtml}
                                         <div class="flex-grow-1 overflow-hidden">
                                             <div class="fw-800 text-slate-800 text-truncate" style="font-size: 0.95rem;">${esc(item.title)}</div>
@@ -565,7 +565,7 @@ $stmt->close();
                         </a>
                         <?php endif; ?>
                         <?php if ($student_id): ?>
-                        <button class="btn btn-sm btn-light border rounded-pill px-3 py-1 fw-bold shadow-none" onclick="loadModule('student_performance_view.php?student_id=<?php echo (int)$student_id; // nosemgrep ?>')" style="font-size: 0.78rem;">
+                        <button class="btn btn-sm btn-light border rounded-pill px-3 py-1 fw-bold shadow-none js-btn-load-module" data-module="student_performance_view.php?student_id=<?php echo (int)$student_id; // nosemgrep ?>" style="font-size: 0.78rem;">
                             <i class="ti ti-external-link me-1"></i> View Profile
                         </button>
                         <?php endif; ?>
@@ -692,5 +692,13 @@ $stmt->close();
     // Ensure the floating messenger is visible when we have a specific recipient's details
     $(document).ready(function() {
         $('#globalMessengerTrigger').fadeIn(200);
+    });
+
+    document.addEventListener('click', function(e) {
+        const modBtn = e.target.closest('.js-btn-load-module[data-module]');
+        if (modBtn) {
+            const modUrl = modBtn.dataset.module;
+            if (modUrl && typeof loadModule === 'function') loadModule(modUrl);
+        }
     });
 </script>

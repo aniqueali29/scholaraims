@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 require_once('../includes/session_config.php');
 require_once('../connection/db_config.php');
 require_once('../includes/app_context.php');
@@ -407,8 +407,7 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
                 <div class="inst-logo-section">
                     <div class="logo-box">
                         <?php if (!empty($logo_src)): ?>
-                            <img src="<?php echo htmlspecialchars($logo_src); ?>" 
-                                 onerror="this.style.display='none'; document.getElementById('<?php echo $safe_id; ?>').style.display='block';">
+                            <img src="<?php echo htmlspecialchars($logo_src); ?>" class="js-challan-logo" data-fallback-id="<?php echo $safe_id; ?>">
                         <?php
     endif; ?>
                         <div id="<?php echo $safe_id; ?>" style="display: <?php echo empty($logo_src) ? 'block' : 'none'; ?>;">
@@ -495,7 +494,7 @@ endforeach; ?>
     </div>
 
     <!-- Download/Print Button -->
-    <button onclick="window.print()" id="downloadBtn">
+    <button id="downloadBtn">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" style="margin-right: 8px;">
             <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
             <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
@@ -533,5 +532,18 @@ endforeach; ?>
         }
     </style>
 
+    <script>
+    document.getElementById('downloadBtn')?.addEventListener('click', () => window.print());
+    document.addEventListener('error', function(e) {
+        if (e.target && e.target.tagName === 'IMG' && e.target.classList.contains('js-challan-logo')) {
+            e.target.style.display = 'none';
+            const fallbackId = e.target.dataset.fallbackId;
+            if (fallbackId) {
+                const fallbackEl = document.getElementById(fallbackId);
+                if (fallbackEl) fallbackEl.style.display = 'block';
+            }
+        }
+    }, true);
+    </script>
 </body>
 </html>

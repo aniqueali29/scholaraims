@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
@@ -314,7 +314,7 @@ else: ?>
                     <p>Your next class is starting soon. Ready to learn something new today?</p>
                 <?php
 endif; ?>
-                <button onclick="loadModule('student_timetables.php', this)" class="btn btn-hero">View Schedule</button>
+                <button class="btn btn-hero js-btn-load-module" data-module="student_timetables.php">View Schedule</button>
             </div>
         </div>
     </div>
@@ -322,7 +322,7 @@ endif; ?>
     <!-- Quick Stats -->
     <div class="row g-3 mb-4">
         <div class="col-md-3">
-            <div class="s-card" onclick="loadModule('student_attendance.php', this)">
+            <div class="s-card js-btn-load-module" data-module="student_attendance.php">
                 <div class="s-icon i-att"><i class="fas fa-fingerprint"></i></div>
                 <div>
                     <div class="s-label">Attendance</div>
@@ -331,7 +331,7 @@ endif; ?>
             </div>
         </div>
         <div class="col-md-3">
-            <div class="s-card" onclick="loadModule('student_fees_view.php', this)">
+            <div class="s-card js-btn-load-module" data-module="student_fees_view.php">
                 <div class="s-icon i-fee"><i class="fas fa-wallet"></i></div>
                 <div>
                     <div class="s-label">Outstanding Fee</div>
@@ -341,7 +341,7 @@ endif; ?>
             </div>
         </div>
         <div class="col-md-3">
-            <div class="s-card" onclick="loadModule('student_homework.php', this)">
+            <div class="s-card js-btn-load-module" data-module="student_homework.php">
                 <div class="s-icon i-quiz" style="background: var(--brand-light, #eef1fd); color: var(--brand);"><i class="fas fa-book-open"></i></div>
                 <div>
                     <div class="s-label">Pending Homework</div>
@@ -350,7 +350,7 @@ endif; ?>
             </div>
         </div>
         <div class="col-md-3">
-            <div class="s-card" onclick="loadModule('student_online_classes.php', this)">
+            <div class="s-card js-btn-load-module" data-module="student_online_classes.php">
                 <div class="s-icon i-att" style="background: #e0f2fe; color: #0ea5e9;"><i class="fas fa-video"></i></div>
                 <div>
                     <div class="s-label">Today's Classes</div>
@@ -401,7 +401,7 @@ endif; ?>
             <div class="m-card">
                 <div class="d-flex justify-content-between align-items-center mb-4">
                     <h6 class="m-card-title">Notice Board</h6>
-                    <a href="javascript:void(0)" onclick="loadModule('student_announcements.php', this)" style="font-size:0.8rem;font-weight:600;color:var(--brand);text-decoration:none">View All</a>
+                    <a href="javascript:void(0)" class="js-btn-load-module" data-module="student_announcements.php" style="font-size:0.8rem;font-weight:600;color:var(--brand);text-decoration:none">View All</a>
                 </div>
                 
                 <?php if (empty($announcements)): ?>
@@ -413,7 +413,7 @@ endif; ?>
                 <?php
 else: ?>
                     <?php foreach ($announcements as $a): ?>
-                        <div class="list-item-modern" onclick="loadModule('student_announcements.php', this)">
+                        <div class="list-item-modern js-btn-load-module" data-module="student_announcements.php">
                             <div class="s-icon rounded-circle bg-light text-primary" style="width: 40px; height: 40px;"><i class="fas fa-bell"></i></div>
                             <div class="flex-grow-1">
                                 <div class="fw-bold text-dark"><?php echo htmlspecialchars($a['title']); ?></div>
@@ -452,7 +452,7 @@ else: ?>
                                     <span class="badge border bg-light text-dark small" style="font-size: 0.65rem;"><?php echo date('h:i A', $oc_start); ?></span>
                                 </div>
                                 <div class="text-muted mb-2" style="font-size: 0.75rem;"><?php echo htmlspecialchars($oc['subject_name'] ?? 'General'); ?></div>
-                                <button onclick="loadModule('student_online_classes.php', this)" class="btn btn-sm btn-info w-100 rounded-pill py-2 fw-bold text-white shadow-sm" style="font-size: 0.75rem;">Join Live Session</button>
+                                <button class="btn btn-sm btn-info w-100 rounded-pill py-2 fw-bold text-white shadow-sm js-btn-load-module" data-module="student_online_classes.php" style="font-size: 0.75rem;">Join Live Session</button>
                             </div>
                         <?php
     endforeach; ?>
@@ -489,7 +489,7 @@ endif; ?>
                                     <?php endif; ?>
                                 </div>
                                 <div class="text-muted mb-3" style="font-size: 0.75rem;"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></div>
-                                <button onclick="loadModule('student_homework.php', this)" class="btn btn-sm btn-info w-100 rounded-pill py-2 fw-bold text-white shadow-sm" style="font-size: 0.75rem;">Solve Now</button>
+                                <button class="btn btn-sm btn-info w-100 rounded-pill py-2 fw-bold text-white shadow-sm js-btn-load-module" data-module="student_homework.php" style="font-size: 0.75rem;">Solve Now</button>
                             </div>
                         <?php endforeach; ?>
                      <?php endif; ?>
@@ -500,3 +500,13 @@ endif; ?>
     </div>
 
 </div>
+
+<script nonce="<?php echo CSP_NONCE; ?>">
+document.addEventListener('click', function(e) {
+    const btn = e.target.closest('.js-btn-load-module[data-module]');
+    if (btn) {
+        const mod = btn.dataset.module;
+        if (mod && typeof loadModule === 'function') loadModule(mod, btn);
+    }
+});
+</script>

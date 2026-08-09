@@ -14,10 +14,10 @@ $redirect_url = isset($_GET['redirect']) ? trim($_GET['redirect']) : '';
 
 // --- SECURITY: Already Logged In Redirect ---
 if (isset($_SESSION['user_id'])) {
-    if (isset($_SESSION['role']) && $_SESSION['role'] === 'student' && !empty($_SESSION['student_id'])) {
-        header("Location: ../student_management/student_portal");
+    if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
+        header("Location: " . $appBase . "portal");
     } else {
-        header("Location: ../index.php");
+        header("Location: " . $appBase . "dashboard");
     }
     exit();
 }
@@ -198,8 +198,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                         session_write_close(); // Ensure session is saved before redirect
                                         
                                         // 1. Force Students to their Portal (Highest Priority)
-                                        if ($_SESSION['role'] === 'student' && !empty($_SESSION['student_id'])) {
-                                            header("Location: ../student_management/student_portal");
+                                        if ($_SESSION['role'] === 'student') {
+                                            header("Location: " . $appBase . "portal");
                                         } 
                                         // 2. Handle specific redirection if set (exclude raw /dashboard to prevent XAMPP interception)
                                         elseif (!empty($redirect_url) && strpos($redirect_url, '/') === 0 && strpos($redirect_url, '/dashboard') !== 0) {
@@ -207,7 +207,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                         } 
                                         // 3. Fallback to Landing Page
                                         else {
-                                            header("Location: ../index.php");
+                                            header("Location: " . $appBase . "dashboard");
                                         }
                                         exit();
                                     } else {
@@ -326,8 +326,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                   <div class="mb-4">
                     <label for="captcha" class="form-label">Security Verification</label>
                     <div class="d-flex align-items-center gap-2">
-                        <img src="<?php echo $appBase; ?>auth/captcha_gen.php" alt="CAPTCHA" id="captcha-img" class="rounded border" style="height: 42px; cursor: pointer;" onclick="this.src='<?php echo $appBase; ?>auth/captcha_gen.php?'+Math.random();" title="Click to refresh">
-                        <button type="button" class="btn btn-light border p-2 d-flex align-items-center justify-content-center" onclick="document.getElementById('captcha-img').src='<?php echo $appBase; ?>auth/captcha_gen.php?'+Math.random();" style="height: 42px; width: 42px;">
+                        <img src="<?php echo $appBase; ?>auth/captcha_gen.php" alt="CAPTCHA" id="captcha-img" class="rounded border" style="height: 42px; cursor: pointer;" title="Click to refresh">
+                        <button type="button" id="btnRefreshCaptcha" class="btn btn-light border p-2 d-flex align-items-center justify-content-center" style="height: 42px; width: 42px;">
                             <i class="bi bi-arrow-clockwise"></i>
                         </button>
                         <input type="number" name="captcha" class="form-control" id="captcha" placeholder="Result" required style="height: 42px;">
@@ -359,6 +359,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             this.classList.toggle('bi-eye-slash');
         });
       }
+
+      function refreshCaptcha() {
+          const img = document.getElementById('captcha-img');
+          if (img) img.src = '<?php echo $appBase; ?>auth/captcha_gen.php?' + Math.random();
+      }
+      document.getElementById('captcha-img')?.addEventListener('click', refreshCaptcha);
+      document.getElementById('btnRefreshCaptcha')?.addEventListener('click', refreshCaptcha);
   </script>
 </body>
 </html>

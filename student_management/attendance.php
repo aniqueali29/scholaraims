@@ -976,7 +976,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
              <!-- Initial class is set based on active tab defined below. If Manual Mode (active_tab), d-none is NOT there. If Individual, it is. 
                   However, we handle this more safely via JS now. Default logic: check PHP variable. 
              -->
-             <button id="mobileSaveBtn" class="btn btn-primary rounded-pill px-4 py-2 fw-bold shadow-lg flex-grow-1 <?php echo $active_tab !== 'manual-mode' ? 'd-none' : ''; ?>" onclick="saveManualAttendance()">
+             <button id="mobileSaveBtn" class="btn btn-primary rounded-pill px-4 py-2 fw-bold shadow-lg flex-grow-1 <?php echo $active_tab !== 'manual-mode' ? 'd-none' : ''; ?>" data-attendance-action="save-manual">
                 <i class="fas fa-save me-2"></i>Save
             </button>
         </div>
@@ -990,9 +990,9 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
             <div class="d-md-block"> 
                 <!-- Date Navigation -->
                  <div class="d-flex gap-2 align-items-center bg-white p-1 rounded-pill shadow-sm border justify-content-between" style="min-width: 250px;">
-                    <a href="javascript:void(0)" onclick="loadModule('attendance.php?date=<?php echo htmlspecialchars(date('Y-m-d', strtotime($selected_date . ' -1 day')), ENT_QUOTES, 'UTF-8'); ?>&class=<?php echo htmlspecialchars(urlencode($class_filter), ENT_QUOTES, 'UTF-8'); ?>&section=<?php echo htmlspecialchars(urlencode($section_filter), ENT_QUOTES, 'UTF-8'); ?>&subject=<?php echo (int)$subject_filter; ?>')" class="date-nav-btn flex-shrink-0" title="Previous Day"><i class="fas fa-chevron-left"></i></a> <!-- nosemgrep -->
+                    <a href="#" data-attendance-action="load-module" data-module="attendance.php?date=<?php echo htmlspecialchars(date('Y-m-d', strtotime($selected_date . ' -1 day')), ENT_QUOTES, 'UTF-8'); ?>&class=<?php echo htmlspecialchars(urlencode($class_filter), ENT_QUOTES, 'UTF-8'); ?>&section=<?php echo htmlspecialchars(urlencode($section_filter), ENT_QUOTES, 'UTF-8'); ?>&subject=<?php echo (int)$subject_filter; ?>" class="date-nav-btn flex-shrink-0" title="Previous Day"><i class="fas fa-chevron-left"></i></a> <!-- nosemgrep -->
                     <input type="date" id="attendanceDateInput" class="form-control border-0 bg-transparent fw-bold text-center flex-grow-1" style="cursor: pointer;" value="<?php echo htmlspecialchars($selected_date); ?>">
-                    <a href="javascript:void(0)" onclick="loadModule('attendance.php?date=<?php echo htmlspecialchars(date('Y-m-d', strtotime($selected_date . ' +1 day')), ENT_QUOTES, 'UTF-8'); ?>&class=<?php echo htmlspecialchars(urlencode($class_filter), ENT_QUOTES, 'UTF-8'); ?>&section=<?php echo htmlspecialchars(urlencode($section_filter), ENT_QUOTES, 'UTF-8'); ?>&subject=<?php echo (int)$subject_filter; ?>')" class="date-nav-btn flex-shrink-0" title="Next Day"><i class="fas fa-chevron-right"></i></a> <!-- nosemgrep -->
+                    <a href="#" data-attendance-action="load-module" data-module="attendance.php?date=<?php echo htmlspecialchars(date('Y-m-d', strtotime($selected_date . ' +1 day')), ENT_QUOTES, 'UTF-8'); ?>&class=<?php echo htmlspecialchars(urlencode($class_filter), ENT_QUOTES, 'UTF-8'); ?>&section=<?php echo htmlspecialchars(urlencode($section_filter), ENT_QUOTES, 'UTF-8'); ?>&subject=<?php echo (int)$subject_filter; ?>" class="date-nav-btn flex-shrink-0" title="Next Day"><i class="fas fa-chevron-right"></i></a> <!-- nosemgrep -->
                 </div>
             </div>
         </div>
@@ -1045,7 +1045,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                     <div class="col-md-3">
                                         <div class="position-relative">
                                             <i class="fas fa-microchip position-absolute top-50 start-0 translate-middle-y ms-3 text-muted" style="z-index: 5;"></i>
-                                            <select id="manualTech" class="form-select ps-5 rounded-pill border-light bg-light fw-bold py-2.5" onchange="filterAttendance()" style="height: 45px;">
+                                            <select id="manualTech" class="form-select ps-5 rounded-pill border-light bg-light fw-bold py-2.5" data-attendance-change="filter-attendance" style="height: 45px;">
                                                 <option value="0">All Technologies</option>
                                                 <?php foreach ($all_technologies as $tech): ?>
                                                     <option value="<?php echo $tech['id']; ?>" <?php echo $technology_filter == $tech['id'] ? 'selected' : ''; ?>>
@@ -1058,7 +1058,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                     <div class="col-md-3">
                                         <div class="position-relative">
                                             <i class="fas fa-layer-group position-absolute top-50 start-0 translate-middle-y ms-3 text-muted" style="z-index: 5;"></i>
-                                            <select id="manualClass" class="form-select ps-5 rounded-pill border-light bg-light fw-bold py-2.5" onchange="filterAttendance()" style="height: 45px;">
+                                            <select id="manualClass" class="form-select ps-5 rounded-pill border-light bg-light fw-bold py-2.5" data-attendance-change="filter-attendance" style="height: 45px;">
                                                 <option value="">Select Class</option>
                                                 <?php foreach ($classes as $c): ?>
                                                     <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
@@ -1071,7 +1071,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                     <div class="col-md-3">
                                         <div class="position-relative">
                                              <i class="fas fa-users-rectangle position-absolute top-50 start-0 translate-middle-y ms-3 text-muted" style="z-index: 5;"></i>
-                                            <select id="manualSection" class="form-select ps-5 rounded-pill border-light bg-light fw-bold py-2.5" onchange="filterAttendance()" style="height: 45px;">
+                                            <select id="manualSection" class="form-select ps-5 rounded-pill border-light bg-light fw-bold py-2.5" data-attendance-change="filter-attendance" style="height: 45px;">
                                                 <option value="">All Sections</option>
                                                 <?php foreach ($sections as $s): ?>
                                                     <option value="<?php echo htmlspecialchars($s); ?>" <?php echo $section_filter === $s ? 'selected' : ''; ?>>
@@ -1084,7 +1084,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                     <div class="col-md-3">
                                         <div class="position-relative" style="<?php echo empty($class_filter) ? 'opacity:0.6;pointer-events:none;' : ''; ?>">
                                              <i class="fas fa-book position-absolute top-50 start-0 translate-middle-y ms-3 text-muted" style="z-index: 5;"></i>
-                                            <select id="manualSubjectDropdown" class="form-select ps-5 rounded-pill border-light bg-light fw-bold py-2.5" onchange="globalSubjectId=this.value; filterAttendance()" style="height: 45px;">
+                                            <select id="manualSubjectDropdown" class="form-select ps-5 rounded-pill border-light bg-light fw-bold py-2.5" data-attendance-change="manual-subject" style="height: 45px;">
                                                 <option value="0">General Attendance</option>
                                                 <?php foreach ($subjects as $sub): ?>
                                                     <option value="<?php echo (int)$sub['id']; ?>" <?php echo $subject_filter == $sub['id'] ? 'selected' : ''; ?>>
@@ -1100,10 +1100,10 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                 <?php if (!empty($students)): ?>
                                 <div class="d-flex align-items-center">
                                      <div class="btn-group shadow-sm rounded-pill overflow-hidden border">
-                                        <button type="button" class="btn btn-white fw-bold ps-4 pe-3 text-success hover-bg-light border-end" onclick="markAll('present')" title="Mark All Present" style="padding-top: 10px; padding-bottom: 10px;">
+                                        <button type="button" class="btn btn-white fw-bold ps-4 pe-3 text-success hover-bg-light border-end" data-attendance-action="mark-all" data-status="present" title="Mark All Present" style="padding-top: 10px; padding-bottom: 10px;">
                                             <i class="fas fa-check-circle me-2"></i> All Present
                                         </button>
-                                        <button type="button" class="btn btn-white fw-bold px-3 text-danger hover-bg-light" onclick="markAll('absent')" title="Mark All Absent">
+                                        <button type="button" class="btn btn-white fw-bold px-3 text-danger hover-bg-light" data-attendance-action="mark-all" data-status="absent" title="Mark All Absent">
                                             <i class="fas fa-times"></i>
                                         </button>
                                     </div>
@@ -1200,7 +1200,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                     
                                     <div class="d-none d-lg-block mt-4 text-end">
                                         <button type="button" class="btn btn-light rounded-pill px-4 me-2 fw-bold text-muted">Cancel</button>
-                                        <button type="button" class="btn btn-primary rounded-pill px-5 shadow-sm fw-bold" onclick="saveManualAttendance()">
+                                        <button type="button" class="btn btn-primary rounded-pill px-5 shadow-sm fw-bold" data-attendance-action="save-manual">
                                             <i class="fas fa-save me-2"></i>Save Attendance
                                         </button>
                                     </div>
@@ -1219,7 +1219,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                  <div class="mx-auto mb-3" style="max-width: 650px;">
                                      <div class="row g-2">
                                          <div class="col-md-4">
-                                            <select class="form-select rounded-pill shadow-sm border" id="indvTech" onchange="loadSubjects(document.getElementById('indvClass').value, document.getElementById('indvSection').value, 'indvSubject'); triggerSearch()">
+                                            <select class="form-select rounded-pill shadow-sm border" id="indvTech" data-attendance-change="individual-filter">
                                                 <option value="0">All Technologies</option>
                                                 <?php foreach ($all_technologies as $tech): ?>
                                                     <option value="<?php echo $tech['id']; ?>"><?php echo htmlspecialchars($tech['dept_name'] . ' - ' . $tech['tech_name']); ?></option>
@@ -1227,7 +1227,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                             </select>
                                          </div>
                                          <div class="col-md-4">
-                                             <select class="form-select rounded-pill shadow-sm border" id="indvClass" onchange="loadSubjects(this.value, document.getElementById('indvSection').value, 'indvSubject'); triggerSearch()">
+                                             <select class="form-select rounded-pill shadow-sm border" id="indvClass" data-attendance-change="individual-filter">
                                                  <option value="">All Classes</option>
                                                  <?php foreach ($classes as $c): ?>
                                                      <option value="<?php echo htmlspecialchars($c); ?>"><?php echo htmlspecialchars($c); ?></option>
@@ -1235,7 +1235,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                              </select>
                                          </div>
                                          <div class="col-md-4">
-                                             <select class="form-select rounded-pill shadow-sm border" id="indvSection" onchange="loadSubjects(document.getElementById('indvClass').value, this.value, 'indvSubject'); triggerSearch()">
+                                             <select class="form-select rounded-pill shadow-sm border" id="indvSection" data-attendance-change="individual-filter">
                                                  <option value="">All Sections</option>
                                                  <?php foreach ($sections as $s): ?>
                                                      <option value="<?php echo htmlspecialchars($s); ?>"><?php echo htmlspecialchars($s); ?></option>
@@ -1243,7 +1243,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                              </select>
                                          </div>
                                          <div class="col-12 mt-2">
-                                             <select class="form-select rounded-pill shadow-sm border" id="indvSubject" onchange="triggerSearch()">
+                                             <select class="form-select rounded-pill shadow-sm border" id="indvSubject" data-attendance-change="trigger-search">
                                                  <option value="0">General Attendance</option>
                                                  <!-- Populated via JS -->
                                              </select>
@@ -1258,7 +1258,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                      </div>
                                      
                                      <!-- Mark Remaining Button for Individual Mode -->
-                                     <button type="button" class="btn btn-absent-action rounded-pill shadow-sm py-2 px-4 mb-2" onclick="markRemainingBackend('individual')" id="indvMarkRemainingBtn" style="display: none;">
+                                     <button type="button" class="btn btn-absent-action rounded-pill shadow-sm py-2 px-4 mb-2" data-attendance-action="mark-remaining" data-mode="individual" id="indvMarkRemainingBtn" style="display: none;">
                                          <i class="fas fa-user-xmark me-2"></i> Mark Absent
                                      </button>
                                      
@@ -1288,7 +1288,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                      <div id="qrSetup" class="d-inline-block text-start bg-white p-4 rounded-4 shadow-sm border" style="max-width: 400px; width: 100%;">
                                          <div class="mb-3">
                                             <label class="form-label fw-bold small text-uppercase text-muted">Technology / Program</label>
-                                            <select class="form-select rounded-pill" id="qrTech" onchange="loadSubjects(document.getElementById('qrClass').value, document.getElementById('qrSection').value, 'qrSubject')">
+                                            <select class="form-select rounded-pill" id="qrTech" data-attendance-change="qr-filter">
                                                 <option value="0">All Technologies</option>
                                                 <?php foreach ($all_technologies as $tech): ?>
                                                     <option value="<?php echo $tech['id']; ?>"><?php echo htmlspecialchars($tech['dept_name'] . ' - ' . $tech['tech_name']); ?></option>
@@ -1297,7 +1297,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                         </div>
                                          <div class="mb-3">
                                             <label class="form-label fw-bold small text-uppercase text-muted">Class</label>
-                                            <select class="form-select rounded-pill" id="qrClass" onchange="loadSubjects(this.value, document.getElementById('qrSection').value, 'qrSubject')">
+                                            <select class="form-select rounded-pill" id="qrClass" data-attendance-change="qr-filter">
                                                 <option value="">Select Class</option>
                                                  <?php foreach ($classes as $c): ?>
                                                     <option value="<?php echo htmlspecialchars($c); ?>"><?php echo htmlspecialchars($c); ?></option>
@@ -1306,7 +1306,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                         </div>
                                         <div class="mb-4">
                                             <label class="form-label fw-bold small text-uppercase text-muted">Section (Optional)</label>
-                                            <select class="form-select rounded-pill" id="qrSection" onchange="loadSubjects(document.getElementById('qrClass').value, this.value, 'qrSubject')">
+                                            <select class="form-select rounded-pill" id="qrSection" data-attendance-change="qr-filter">
                                                 <option value="">All Sections</option>
                                                 <?php foreach ($sections as $s): ?>
                                                     <option value="<?php echo htmlspecialchars($s); ?>"><?php echo htmlspecialchars($s); ?></option>
@@ -1320,7 +1320,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                                 <!-- Populated via JS -->
                                             </select>
                                         </div>
-                                        <button class="btn btn-primary w-100 py-2 rounded-pill fw-bold shadow-sm" onclick="startQRSession()">
+                                        <button type="button" class="btn btn-primary w-100 py-2 rounded-pill fw-bold shadow-sm" data-attendance-action="start-qr">
                                             <i class="fas fa-play me-2"></i>Start Session
                                         </button>
                                      </div>
@@ -1331,7 +1331,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                                <div class="col-lg-5 col-md-12">
                                                    <div class="glass-panel h-100 text-center d-flex flex-column align-items-center justify-content-center">
                                                        <h5 class="fw-bold mb-4 text-dark"><i class="fas fa-qrcode me-2 text-primary"></i>QR Session</h5>
-                                                       <div class="bg-white p-3 p-md-4 rounded-4 shadow-sm border position-relative qr-container w-100" style="cursor: pointer; max-width: 280px;" onclick="toggleFullScreenQR()" title="Click to Expand">
+                                                       <div class="bg-white p-3 p-md-4 rounded-4 shadow-sm border position-relative qr-container w-100" style="cursor: pointer; max-width: 280px;" data-attendance-action="toggle-fullscreen-qr" title="Click to Expand">
                                                            <div id="qrcode" class="mb-3" aria-label="Attendance QR Code" role="img"></div>
                                                            <div class="spinner-border text-primary spinner-border-sm" role="status" id="qrLoader" style="display:none;"></div>
                                                            <div class="qr-overlay d-flex align-items-center justify-content-center">
@@ -1343,10 +1343,10 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                                                 <i class="fas fa-clock me-1"></i> Expires in <span id="timer">30:00</span>
                                                             </div>
                                                             <div class="d-flex flex-column gap-2">
-                                                                <button class="btn btn-absent-action rounded-pill w-100 py-2 shadow-sm" onclick="markRemainingBackend('qr')">
+                                                                <button type="button" class="btn btn-absent-action rounded-pill w-100 py-2 shadow-sm" data-attendance-action="mark-remaining" data-mode="qr">
                                                                     <i class="fas fa-user-xmark me-2"></i> Mark Absent
                                                                 </button>
-                                                                <button class="btn btn-light rounded-pill w-100 border" onclick="stopCurrentSession()">Stop Session</button>
+                                                                <button type="button" class="btn btn-light rounded-pill w-100 border" data-attendance-action="stop-session">Stop Session</button>
                                                             </div>
                                                         </div>
                                                    </div>
@@ -1381,14 +1381,14 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
 
                         <!-- Auto-Subject Suggestion Toggle -->
                         <?php if ($allow_subjects): ?>
-                        <div id="autoSuggestToggleWrap" class="suggest-toggle-wrap mb-4" onclick="toggleAutoSuggest()" title="When ON, auto-selects the subject currently scheduled in your timetable">
+                        <div id="autoSuggestToggleWrap" class="suggest-toggle-wrap mb-4" data-attendance-action="toggle-auto-suggest" title="When ON, auto-selects the subject currently scheduled in your timetable">
                             <i class="fas fa-bolt text-warning" style="font-size:1rem;"></i>
                             <div class="flex-grow-1">
                                 <div class="fw-bold text-dark" style="font-size: 0.85rem; line-height: 1.2;">Smart Subject Suggest</div>
                                 <div class="text-muted" style="font-size: 0.72rem;">Auto-select from timetable</div>
                             </div>
-                            <label class="suggest-toggle-switch" onclick="event.stopPropagation()">
-                                <input type="checkbox" id="autoSuggestToggle" checked onchange="handleSuggestToggle(this.checked)">
+                            <label class="suggest-toggle-switch" data-attendance-action="stop-propagation">
+                                <input type="checkbox" id="autoSuggestToggle" checked data-attendance-change="suggest-toggle">
                                 <span class="suggest-toggle-slider"></span>
                             </label>
                         </div>
@@ -1458,6 +1458,69 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
         // Try to get from meta tag (Primary) or fallback to input
         var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || 
                         document.querySelector('input[name="csrf_token"]')?.value || '';
+
+        if (!window.attendanceDelegatedEventsBound) {
+            window.attendanceDelegatedEventsBound = true;
+
+            document.addEventListener('click', function(e) {
+                const el = e.target.closest('[data-attendance-action]');
+                if (!el) return;
+
+                const action = el.dataset.attendanceAction;
+                if (action === 'load-module') {
+                    e.preventDefault();
+                    loadModule(el.dataset.module || 'attendance.php');
+                }
+                if (action === 'save-manual') saveManualAttendance();
+                if (action === 'mark-all') markAll(el.dataset.status || 'present');
+                if (action === 'mark-remaining') markRemainingBackend(el.dataset.mode || 'individual');
+                if (action === 'start-qr') startQRSession();
+                if (action === 'toggle-fullscreen-qr') toggleFullScreenQR();
+                if (action === 'stop-session') stopCurrentSession();
+                if (action === 'toggle-auto-suggest') toggleAutoSuggest();
+                if (action === 'stop-propagation') e.stopPropagation();
+                if (action === 'select-student') {
+                    e.preventDefault();
+                    try {
+                        selectStudent(JSON.parse(el.dataset.student || '{}'));
+                    } catch (err) {
+                        if (typeof window.showToast === 'function') window.showToast('Unable to select student.', 'danger');
+                    }
+                }
+                if (action === 'mark-multi-roll') {
+                    markMultiRoll('', el, el.dataset.studentIds || '');
+                }
+            });
+
+            document.addEventListener('change', function(e) {
+                const el = e.target.closest('[data-attendance-change]');
+                if (!el) return;
+
+                const action = el.dataset.attendanceChange;
+                if (action === 'filter-attendance') filterAttendance();
+                if (action === 'manual-subject') {
+                    globalSubjectId = el.value;
+                    filterAttendance();
+                }
+                if (action === 'individual-filter') {
+                    loadSubjects(
+                        document.getElementById('indvClass').value,
+                        document.getElementById('indvSection').value,
+                        'indvSubject'
+                    );
+                    triggerSearch();
+                }
+                if (action === 'trigger-search') triggerSearch();
+                if (action === 'qr-filter') {
+                    loadSubjects(
+                        document.getElementById('qrClass').value,
+                        document.getElementById('qrSection').value,
+                        'qrSubject'
+                    );
+                }
+                if (action === 'suggest-toggle') handleSuggestToggle(el.checked);
+            });
+        }
 
         // Claude.ai Environment Policy: No localStorage
         function animateValue(id, end) {
@@ -2405,7 +2468,13 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                         
                         if(data.success && data.students.length > 0) {
                             let html = '<div class="list-group list-group-flush">';
+                            const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
                             data.students.forEach(s => {
+                                const safeName = escapeHtml(s.name);
+                                const safeRoll = escapeHtml(s.roll_no);
+                                const safeClass = escapeHtml(s.class_name);
+                                const safeSection = escapeHtml(s.section);
+                                const safeStudent = escapeHtml(JSON.stringify(s));
                                 // Status Badge Logic
                                 let badge = '<span class="badge bg-light text-muted">Not Marked</span>';
                                 if(s.current_status) {
@@ -2415,10 +2484,10 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                                     else if(s.current_status === 'excused') badge = '<span class="badge bg-info-subtle text-info">Excused</span>';
                                 }
                                 
-                                html += `<a href="javascript:void(0)" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center p-3 border-0" onclick='selectStudent(${JSON.stringify(s)})'>
+                                html += `<a href="#" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center p-3 border-0" data-attendance-action="select-student" data-student='${safeStudent}'>
                                             <div>
-                                                <div class="fw-bold">${s.name}</div>
-                                                <small class="text-muted">Roll: ${s.roll_no} &bull; Class ${s.class_name} ${s.section || ''}</small>
+                                                <div class="fw-bold">${safeName}</div>
+                                                <small class="text-muted">Roll: ${safeRoll} &bull; Class ${safeClass} ${safeSection}</small>
                                             </div>
                                             ${badge}
                                          </a>`;
@@ -2571,7 +2640,7 @@ $attendance_percent = $total_marked > 0 ? round(($stats['present'] / $total_mark
                          const validIds = validStudents.map(r => r.id).join(',');
 
                          if(validStudents.length > 0) {
-                             html += `<button class="btn btn-primary btn-sm rounded-pill px-3" onclick="markMultiRoll('', this, '${validIds}')">Mark ${validStudents.length} as Present</button>`;
+                             html += `<button type="button" class="btn btn-primary btn-sm rounded-pill px-3" data-attendance-action="mark-multi-roll" data-student-ids="${validIds}">Mark ${validStudents.length} as Present</button>`;
                          }
                          html += '</div>';
 

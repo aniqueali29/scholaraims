@@ -304,7 +304,7 @@ elseif (isset($_SESSION['sync_error'])) {
         </div>
 
         <div class="actions">
-            <button onclick="showActivationForm()" id="main-action-btn" class="btn btn-primary">
+            <button id="main-action-btn" class="btn btn-primary">
                 Update License Key
                 <i class="fas fa-key fs-6"></i>
             </button>
@@ -328,6 +328,8 @@ elseif (isset($_SESSION['sync_error'])) {
             document.getElementById('activation-form').style.display = 'block';
             document.getElementById('main-action-btn').style.display = 'none';
         }
+
+        document.getElementById('main-action-btn')?.addEventListener('click', showActivationForm);
         
         <?php if (!empty($activation_error)): ?>
         showActivationForm();

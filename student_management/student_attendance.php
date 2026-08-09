@@ -131,14 +131,14 @@ $count_q->close();
         <div class="d-flex justify-content-md-end">
             <div class="btn-group p-1 bg-light rounded-pill shadow-sm" style="border: 1px solid #e2e8f0;">
                 <button type="button" 
-                        onclick="loadModule('student_attendance.php?type=daily')" 
-                        class="btn btn-sm rounded-pill px-4 py-2 border-0 <?php echo $is_daily ? 'btn-primary shadow-sm' : 'btn-light'; ?>"
+                        class="btn btn-sm rounded-pill px-4 py-2 border-0 js-btn-load-module <?php echo $is_daily ? 'btn-primary shadow-sm' : 'btn-light'; ?>"
+                        data-module="student_attendance.php?type=daily"
                         style="<?php echo $is_daily ? 'background: #4482F6 !important; color: white !important;' : 'background: transparent; color: #64748b !important;'; ?>">
                     <i class="fas fa-calendar-day me-2"></i>Daily Scan
                 </button>
                 <button type="button" 
-                        onclick="loadModule('student_attendance.php?type=subject')" 
-                        class="btn btn-sm rounded-pill px-4 py-2 border-0 <?php echo !$is_daily ? 'btn-primary shadow-sm' : 'btn-light'; ?>"
+                        class="btn btn-sm rounded-pill px-4 py-2 border-0 js-btn-load-module <?php echo !$is_daily ? 'btn-primary shadow-sm' : 'btn-light'; ?>"
+                        data-module="student_attendance.php?type=subject"
                         style="<?php echo !$is_daily ? 'background: #4482F6 !important; color: white !important;' : 'background: transparent; color: #64748b !important;'; ?>">
                     <i class="fas fa-book-open me-2"></i>Subject Wise
                 </button>
@@ -411,15 +411,15 @@ $count_q->close();
     <nav aria-label="Attendance history pagination">
       <ul class="pagination pagination-sm">
         <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-          <a class="page-link" href="#" onclick="loadModule('student_attendance.php?type=<?php echo htmlspecialchars(urlencode($att_type), ENT_QUOTES, 'UTF-8'); // nosemgrep ?>&page=<?php echo (int)($page-1); // nosemgrep ?>'); return false;">Previous</a>
+          <a class="page-link js-btn-load-module" href="#" data-module="student_attendance.php?type=<?php echo htmlspecialchars(urlencode($att_type), ENT_QUOTES, 'UTF-8'); // nosemgrep ?>&page=<?php echo (int)($page-1); // nosemgrep ?>">Previous</a>
         </li>
         <?php for($i = 1; $i <= $total_pages; $i++): ?>
              <li class="page-item <?php echo $i == $page ? 'active' : ''; ?>">
-                <a class="page-link" href="#" onclick="loadModule('student_attendance.php?type=<?php echo htmlspecialchars(urlencode($att_type), ENT_QUOTES, 'UTF-8'); // nosemgrep ?>&page=<?php echo (int)$i; // nosemgrep ?>'); return false;"><?php echo (int)$i; // nosemgrep ?></a>
+                <a class="page-link js-btn-load-module" href="#" data-module="student_attendance.php?type=<?php echo htmlspecialchars(urlencode($att_type), ENT_QUOTES, 'UTF-8'); // nosemgrep ?>&page=<?php echo (int)$i; // nosemgrep ?>"><?php echo (int)$i; // nosemgrep ?></a>
              </li>
         <?php endfor; ?>
         <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : ''; ?>">
-          <a class="page-link" href="#" onclick="loadModule('student_attendance.php?type=<?php echo htmlspecialchars(urlencode($att_type), ENT_QUOTES, 'UTF-8'); // nosemgrep ?>&page=<?php echo (int)($page+1); // nosemgrep ?>'); return false;">Next</a>
+          <a class="page-link js-btn-load-module" href="#" data-module="student_attendance.php?type=<?php echo htmlspecialchars(urlencode($att_type), ENT_QUOTES, 'UTF-8'); // nosemgrep ?>&page=<?php echo (int)($page+1); // nosemgrep ?>">Next</a>
         </li>
 
       </ul>
@@ -429,6 +429,19 @@ $count_q->close();
 
 <!-- Bottom Spacer -->
 <div class="mb-5 pb-5"></div>
+
+<script>
+(function() {
+    document.addEventListener('click', function(e) {
+        const btn = e.target.closest('.js-btn-load-module[data-module]');
+        if (btn) {
+            e.preventDefault();
+            const modUrl = btn.dataset.module;
+            if (modUrl && typeof loadModule === 'function') loadModule(modUrl, null);
+        }
+    });
+})();
+</script>
 
 <?php if (!$isAjax): ?>
 </body>

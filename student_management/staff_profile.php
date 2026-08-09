@@ -15,9 +15,6 @@ $institution_id = $institution['id'];
 $user_id        = (int) $_SESSION['user_id'];
 
 // ── Self-healing DB migration (add columns if not yet present) ──
-@$conn->query("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(30) NULL DEFAULT NULL");
-@$conn->query("ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NULL DEFAULT NULL");
-
 // ── Ensure CSRF ──────────────────────────────────────────────
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -402,10 +399,10 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
             <!-- Avatar -->
             <div class="sp-avatar-wrap">
                 <img src="<?php echo htmlspecialchars($avatarSrc); ?>" alt="Avatar" class="sp-avatar" id="spAvatarImg">
-                <button type="button" class="sp-avatar-edit" title="Change Photo" onclick="document.getElementById('spAvatarFile').click()">
+                <button type="button" class="sp-avatar-edit" title="Change Photo" id="btnEditAvatar">
                     <i class="ti ti-camera"></i>
                 </button>
-                <input type="file" id="spAvatarFile" accept="image/*" style="display:none;" onchange="uploadAvatar(this)">
+                <input type="file" id="spAvatarFile" accept="image/*" style="display:none;">
             </div>
 
             <!-- Info -->
@@ -520,7 +517,7 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
                             <label class="sp-label">Current Password</label>
                             <div class="sp-pass-wrap">
                                 <input type="password" name="current_password" id="spCurrPass" class="sp-input" placeholder="••••••••" required>
-                                <button type="button" class="sp-pass-eye" onclick="spTogglePass('spCurrPass','spEye1')"><i class="ti ti-eye" id="spEye1"></i></button>
+                                <button type="button" class="sp-pass-eye" data-field="spCurrPass" data-eye="spEye1"><i class="ti ti-eye" id="spEye1"></i></button>
                             </div>
                         </div>
 
@@ -529,14 +526,14 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
                                 <label class="sp-label">New Password</label>
                                 <div class="sp-pass-wrap">
                                     <input type="password" name="new_password" id="spNewPass" class="sp-input" placeholder="Min. 8 characters" required>
-                                    <button type="button" class="sp-pass-eye" onclick="spTogglePass('spNewPass','spEye2')"><i class="ti ti-eye" id="spEye2"></i></button>
+                                    <button type="button" class="sp-pass-eye" data-field="spNewPass" data-eye="spEye2"><i class="ti ti-eye" id="spEye2"></i></button>
                                 </div>
                             </div>
                             <div class="sp-field">
                                 <label class="sp-label">Confirm New Password</label>
                                 <div class="sp-pass-wrap">
                                     <input type="password" name="confirm_password" id="spConfPass" class="sp-input" placeholder="Repeat new password" required>
-                                    <button type="button" class="sp-pass-eye" onclick="spTogglePass('spConfPass','spEye3')"><i class="ti ti-eye" id="spEye3"></i></button>
+                                    <button type="button" class="sp-pass-eye" data-field="spConfPass" data-eye="spEye3"><i class="ti ti-eye" id="spEye3"></i></button>
                                 </div>
                             </div>
                         </div>
@@ -656,10 +653,9 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
                     <div style="display:flex;flex-direction:column;gap:8px;margin-bottom: 20px;">
                         <!-- Core Library Access for Staff -->
                         <button type="button"
-                            onclick="if(typeof loadModule==='function') loadModule('staff_library.php', null)"
-                            style="display:flex;align-items:center;gap:12px;width:100%;background:none;border:1.5px solid #f1f5f9;border-radius:10px;padding:10px 14px;cursor:pointer;text-align:left;transition:all .2s;font-family:'Inter',sans-serif;"
-                            onmouseover="this.style.borderColor='#6366f1';this.style.background='#6366f112';"
-                            onmouseout="this.style.borderColor='#f1f5f9';this.style.background='none';">
+                            class="js-btn-load-module sp-module-btn"
+                            data-module="staff_library.php"
+                            style="display:flex;align-items:center;gap:12px;width:100%;background:none;border:1.5px solid #f1f5f9;border-radius:10px;padding:10px 14px;cursor:pointer;text-align:left;transition:all .2s;font-family:'Inter',sans-serif;">
                             <span style="width:30px;height:30px;border-radius:8px;background:#6366f118;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
                                 <i class="ti ti-book" style="color:#6366f1;font-size:.95rem;"></i>
                             </span>
@@ -673,10 +669,9 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
                                 [$url, $label, $icon, $color] = $module_links[$perm];
                             ?>
                             <button type="button"
-                                onclick="if(typeof loadModule==='function') loadModule(<?php echo json_encode($url); // nosemgrep ?>, null)"
-                                style="display:flex;align-items:center;gap:12px;width:100%;background:none;border:1.5px solid #f1f5f9;border-radius:10px;padding:10px 14px;cursor:pointer;text-align:left;transition:all .2s;font-family:'Inter',sans-serif;"
-                                onmouseover="this.style.borderColor='<?php echo htmlspecialchars($color, ENT_QUOTES, 'UTF-8'); ?>';this.style.background='<?php echo htmlspecialchars($color, ENT_QUOTES, 'UTF-8'); ?>12';"
-                                onmouseout="this.style.borderColor='#f1f5f9';this.style.background='none';">
+                                class="js-btn-load-module sp-module-btn"
+                                data-module="<?php echo htmlspecialchars($url, ENT_QUOTES, 'UTF-8'); ?>"
+                                style="display:flex;align-items:center;gap:12px;width:100%;background:none;border:1.5px solid #f1f5f9;border-radius:10px;padding:10px 14px;cursor:pointer;text-align:left;transition:all .2s;font-family:'Inter',sans-serif;">
                                 <span style="width:30px;height:30px;border-radius:8px;background:<?php echo htmlspecialchars($color, ENT_QUOTES, 'UTF-8'); ?>18;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
                                     <i class="ti <?php echo htmlspecialchars($icon, ENT_QUOTES, 'UTF-8'); ?>" style="color:<?php echo htmlspecialchars($color, ENT_QUOTES, 'UTF-8'); ?>;font-size:.95rem;"></i>
                                 </span>
@@ -756,4 +751,30 @@ function uploadAvatar(input) {
         }, 150);
     }
 })();
+
+// CSP Event Listener Bindings for staff_profile.php
+document.getElementById('btnEditAvatar')?.addEventListener('click', () => {
+    document.getElementById('spAvatarFile')?.click();
+});
+
+document.getElementById('spAvatarFile')?.addEventListener('change', function() {
+    if (typeof uploadAvatar === 'function') uploadAvatar(this);
+});
+
+document.addEventListener('click', function(e) {
+    const passEye = e.target.closest('.sp-pass-eye[data-field]');
+    if (passEye) {
+        const fieldId = passEye.dataset.field;
+        const eyeId = passEye.dataset.eye;
+        if (typeof spTogglePass === 'function') spTogglePass(fieldId, eyeId);
+        return;
+    }
+
+    const modBtn = e.target.closest('.js-btn-load-module');
+    if (modBtn) {
+        const modUrl = modBtn.dataset.module;
+        if (modUrl && typeof loadModule === 'function') loadModule(modUrl, null);
+        return;
+    }
+});
 </script>

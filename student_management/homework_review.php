@@ -244,10 +244,10 @@ if ($active_sess > 0 && !empty($hw['session_id']) && intval($hw['session_id']) !
                         <p class="text-muted mb-0 small">This record belongs to a different academic session. To maintain data integrity, you must switch your active session to the matching year to view or manage this content.</p>
                     </div>
                     <div class="d-flex w-100 w-md-auto gap-2 py-1 ms-md-auto">
-                        <button class="btn btn-light btn-sm fw-bold flex-grow-1 flex-md-grow-0 px-md-4 border" onclick="loadModule('homework.php', null)">
+                        <button class="btn btn-light btn-sm fw-bold flex-grow-1 flex-md-grow-0 px-md-4 border js-load-homework">
                             <i class="ti ti-arrow-left me-1"></i> Back
                         </button>
-                        <button class="btn btn-primary btn-sm fw-bold flex-grow-1 flex-md-grow-0 px-md-4" style="background: #2563eb !important; border-color: #1d4ed8 !important;" onclick="openSessionModal()">
+                        <button class="btn btn-primary btn-sm fw-bold flex-grow-1 flex-md-grow-0 px-md-4 js-open-session-modal" style="background: #2563eb !important; border-color: #1d4ed8 !important;">
                             <i class="ti ti-calendar-event me-1"></i> Switch Session
                         </button>
                     </div>
@@ -588,10 +588,10 @@ tbody tr { position: relative; }
                 </p>
             </div>
             <div class="d-flex gap-2">
-                <button type="button" class="btn-header-outline flex-grow-1 flex-md-grow-0 justify-content-center" onclick="exportToCSV()">
+                <button type="button" class="btn-header-outline flex-grow-1 flex-md-grow-0 justify-content-center js-export-csv">
                     <i class="fas fa-file-export"></i> Export
                 </button>
-                <button type="button" class="btn-header-primary flex-grow-1 flex-md-grow-0 justify-content-center" onclick="loadModule('homework.php')">
+                <button type="button" class="btn-header-primary flex-grow-1 flex-md-grow-0 justify-content-center js-load-homework">
                     <i class="fas fa-arrow-left"></i> Back
                 </button>
             </div>
@@ -716,7 +716,7 @@ tbody tr { position: relative; }
                         </td>
                         <td class="text-end pe-4">
                             <?php if($isSub): ?>
-                                <button class="btn btn-sm btn-primary rounded-pill px-3" onclick='openReviewModal(<?php echo $safeData; ?>)'>
+                                <button class="btn btn-sm btn-primary rounded-pill px-3 js-open-review-modal" data-submission="<?php echo $safeData; ?>">
                                     <i class="fas fa-search-plus me-1"></i> Review
                                 </button>
                             <?php else: ?>
@@ -741,19 +741,19 @@ tbody tr { position: relative; }
         <span class="small fw-bold text-muted">Selected</span>
     </div>
     <div class="h-100 border-start border-light mx-2" style="height: 30px !important;"></div>
-    <button class="bulk-btn" onclick="openBulkGradeModal()">
+    <button class="bulk-btn js-open-bulk-grade">
         <i class="fas fa-edit text-primary"></i> Bulk Grade
     </button>
-    <button class="bulk-btn" onclick="handleBulkAction('approved')">
+    <button class="bulk-btn js-bulk-action" data-status="approved">
         <i class="fas fa-check-circle text-success"></i> Approve
     </button>
-    <button class="bulk-btn" onclick="handleBulkAction('rejected')">
+    <button class="bulk-btn js-bulk-action" data-status="rejected">
         <i class="fas fa-times-circle text-danger"></i> Reject
     </button>
-    <button class="bulk-btn" onclick="handleBulkZero()">
+    <button class="bulk-btn js-bulk-zero">
         <i class="fas fa-minus-circle text-warning"></i> Mark Zero
     </button>
-    <button class="bulk-btn-close ms-2" onclick="clearSelection()" title="Cancel">
+    <button class="bulk-btn-close ms-2 js-clear-selection" title="Cancel">
         <i class="fas fa-times"></i>
     </button>
 </div>
@@ -779,7 +779,7 @@ tbody tr { position: relative; }
                     <textarea id="bulk_feedback" class="form-control rounded-3" rows="3" placeholder="Excellent work everyone..."></textarea>
                 </div>
                 <div class="d-grid">
-                    <button type="button" class="btn btn-primary btn-lg rounded-pill py-3 fw-bold shadow-sm" onclick="saveBulkGrading()">
+                    <button type="button" class="btn btn-primary btn-lg rounded-pill py-3 fw-bold shadow-sm js-save-bulk-grading">
                         Apply to Selected
                     </button>
                 </div>
@@ -837,7 +837,7 @@ tbody tr { position: relative; }
                             </div>
                             
                             <div class="d-grid pt-2">
-                                <button type="button" onclick="saveGrading(this)" class="btn btn-primary btn-lg rounded-pill py-3 fw-bold shadow-sm">
+                                <button type="button" class="btn btn-primary btn-lg rounded-pill py-3 fw-bold shadow-sm js-save-grading">
                                     Update Result
                                 </button>
                             </div>
@@ -1086,6 +1086,61 @@ tbody tr { position: relative; }
         });
     };
 
+    document.addEventListener('click', function(e) {
+        if (e.target.closest('.js-load-homework')) {
+            loadModule('homework.php', null);
+            return;
+        }
+
+        if (e.target.closest('.js-open-session-modal')) {
+            openSessionModal();
+            return;
+        }
+
+        if (e.target.closest('.js-export-csv')) {
+            exportToCSV();
+            return;
+        }
+
+        const reviewButton = e.target.closest('.js-open-review-modal');
+        if (reviewButton) {
+            openReviewModal(JSON.parse(reviewButton.dataset.submission));
+            return;
+        }
+
+        if (e.target.closest('.js-open-bulk-grade')) {
+            openBulkGradeModal();
+            return;
+        }
+
+        const bulkActionButton = e.target.closest('.js-bulk-action');
+        if (bulkActionButton) {
+            handleBulkAction(bulkActionButton.dataset.status);
+            return;
+        }
+
+        if (e.target.closest('.js-bulk-zero')) {
+            handleBulkZero();
+            return;
+        }
+
+        if (e.target.closest('.js-clear-selection')) {
+            clearSelection();
+            return;
+        }
+
+        if (e.target.closest('.js-save-bulk-grading')) {
+            saveBulkGrading();
+            return;
+        }
+
+        const saveButton = e.target.closest('.js-save-grading');
+        if (saveButton) {
+            saveGrading(saveButton);
+        }
+    });
+
+    window.exportToCSV = function() {
         const url = `homework_review.php?export=csv&id=<?php echo (int)$hw_id; ?>`; // nosemgrep
         window.open(url, '_blank');
         if (typeof showToast === 'function') {

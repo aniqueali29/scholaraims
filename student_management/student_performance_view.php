@@ -503,11 +503,11 @@ $isAjax = isset($_GET['ajax']);
         
         <!-- Navigation & Actions -->
         <div class="d-flex justify-content-between align-items-center mb-4 no-print flex-wrap gap-3">
-            <a href="#" onclick="loadModule('students.php', null); return false;" class="btn btn-modern btn-modern-white shadow-sm">
+            <a href="#" class="btn btn-modern btn-modern-white shadow-sm js-btn-load-module" data-module="students.php">
                 <i class="fas fa-chevron-left"></i> Back to List
             </a>
             <div class="d-flex gap-2">
-                <button type="button" onclick="exportIndividualCSV('<?php echo $student_id; ?>')" class="btn btn-modern btn-primary text-white shadow-sm">
+                <button type="button" id="btnExportPerfData" data-student-id="<?php echo (int)$student_id; ?>" class="btn btn-modern btn-primary text-white shadow-sm">
                     <i class="fas fa-file-export"></i> Export Performance Data
                 </button>
             </div>
@@ -1101,7 +1101,19 @@ $isAjax = isset($_GET['ajax']);
                     }
                 });
             }
-        } catch(e) { console.error("Trend Chart Error:", e); }
+        document.getElementById('btnExportPerfData')?.addEventListener('click', function() {
+            const sid = this.dataset.studentId;
+            if (sid && typeof exportIndividualCSV === 'function') exportIndividualCSV(sid);
+        });
+
+        document.addEventListener('click', function(e) {
+            const modBtn = e.target.closest('.js-btn-load-module[data-module]');
+            if (modBtn) {
+                e.preventDefault();
+                const modUrl = modBtn.dataset.module;
+                if (modUrl && typeof loadModule === 'function') loadModule(modUrl, null);
+            }
+        });
         <?php endif; ?>
     </script>
 <?php if (!$isAjax): ?>

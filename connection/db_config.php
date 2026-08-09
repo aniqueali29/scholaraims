@@ -56,7 +56,11 @@ $conn->query("SET time_zone = '+05:00'");
 
 // Global Encryption Key
 if (!defined('APP_ENCRYPTION_KEY')) {
-    define('APP_ENCRYPTION_KEY', $_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: 'SA_FALLBACK_KEY_2025');
+    $appKey = $_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: '';
+    if ($appKey === '') {
+        die(json_encode(['success' => false, 'message' => 'Application encryption key is not configured.']));
+    }
+    define('APP_ENCRYPTION_KEY', $appKey);
 }
 
 

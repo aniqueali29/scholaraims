@@ -5,12 +5,6 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-$checkRegActive = $conn->query("SHOW COLUMNS FROM institutions LIKE 'is_registration_active'");
-if ($checkRegActive && $checkRegActive->num_rows == 0) {
-    $conn->query("ALTER TABLE institutions ADD COLUMN is_registration_active TINYINT(1) DEFAULT 1");
-}
-
-$checkCol = $conn->query("SHOW COLUMNS FROM institutions LIKE 'support_link'");
 $instRes = $conn->query("SELECT institution_name, logo_path, support_link, is_registration_active FROM institutions LIMIT 1");
 $instData = ($instRes && $instRes->num_rows > 0) ? $instRes->fetch_assoc() : [];
 
@@ -195,7 +189,7 @@ if (!$isRegActive) {
                 </ul>
                 
                 <div class="sidebar-footer">
-                    <button type="button" id="sidebarTrackingBtn" class="btn-track" onclick="showTracking()"><i class="fas fa-search"></i> Track Application</button>
+                    <button type="button" id="sidebarTrackingBtn" class="btn-track"><i class="fas fa-search"></i> Track Application</button>
                     <p>Need help? <a href="<?= htmlspecialchars($supportLink) ?>" target="_blank">Contact Support</a></p>
                 </div>
             </div>
@@ -218,7 +212,7 @@ if (!$isRegActive) {
                     <h1>Registration Successful!</h1>
                     <p>Your application has been submitted successfully. We will review it and get back to you via email.</p>
                     <div class="ref-number">Reference ID: <span id="refId">...</span></div>
-                    <button type="button" class="btn-done" onclick="window.location.reload()">
+                    <button type="button" id="registrationDoneBtn" class="btn-done">
                         <i class="fas fa-check"></i> Done
                     </button>
                 </div>
@@ -244,8 +238,8 @@ if (!$isRegActive) {
                     </div>
 
                     <div class="tracking-actions">
-                        <button type="button" class="btn btn-primary btn-search" onclick="checkStatus()">Search Status</button>
-                        <button type="button" class="btn btn-text" onclick="hideTracking()">Back to Registration</button>
+                        <button type="button" id="trackSearchBtn" class="btn btn-primary btn-search">Search Status</button>
+                        <button type="button" id="trackBackBtn" class="btn btn-text">Back to Registration</button>
                     </div>
                     
                     <div id="statusResult" style="display: none;">
@@ -261,6 +255,12 @@ if (!$isRegActive) {
 
     <!-- Custom JS -->
     <script src="js/script.js?v=<?php echo file_exists('js/script.js') ? filemtime('js/script.js') : time(); ?>"></script>
+    <script>
+        document.getElementById('sidebarTrackingBtn')?.addEventListener('click', showTracking);
+        document.getElementById('registrationDoneBtn')?.addEventListener('click', () => window.location.reload());
+        document.getElementById('trackSearchBtn')?.addEventListener('click', checkStatus);
+        document.getElementById('trackBackBtn')?.addEventListener('click', hideTracking);
+    </script>
 
     <?php include('../includes/toast_notifications.php'); ?>
 </body>

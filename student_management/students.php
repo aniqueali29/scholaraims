@@ -2564,7 +2564,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 </p>
             </div>
             <div class="d-flex gap-2">
-                <button type="button" class="btn-header-outline flex-grow-1 flex-md-grow-0 justify-content-center" onclick="exportTableToCSV('students.csv')">
+                <button type="button" id="exportBtn" class="btn-header-outline flex-grow-1 flex-md-grow-0 justify-content-center">
                     <i class="fas fa-file-export"></i> Export
                 </button>
                 <?php if (!$isOverLimit): ?>
@@ -2647,7 +2647,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                             </div>
                             <div class="flex-grow-1">
                                 <label class="form-label small text-muted fw-bold">Student Photograph</label>
-                                <input type="file" name="student_image" id="add_image_input" class="form-control form-control-sm rounded-pill" accept="image/*" onchange="previewImage(this, 'add_img_preview')">
+                                <input type="file" name="student_image" id="add_image_input" class="form-control form-control-sm rounded-pill" accept="image/*">
                                 <div class="form-text x-small">Professional JPG/PNG up to 2MB</div>
                             </div>
                         </div>
@@ -2680,7 +2680,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                         </div>
                         <div class="col-12 col-sm-6 col-md-3" <?php if ($is_restricted_role) echo 'style="display:none;"'; ?>>
                             <label class="form-label small text-muted fw-bold">Department</label>
-                            <select class="form-select rounded-pill" name="department_id" onchange="filterTechByDept(this.value, 'addStudentForm')" <?php if ($is_restricted_role) echo 'disabled'; ?>>
+                            <select class="form-select rounded-pill" name="department_id" id="add_department_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
                                 <option value="">-- Select Department --</option>
                                 <?php foreach ($all_departments as $dept): ?>
                                     <option value="<?php echo (int)$dept['id']; ?>" <?php if ($is_restricted_role && isset($_SESSION['department_id']) && (int)$_SESSION['department_id'] === (int)$dept['id']) echo 'selected'; ?>><?php echo htmlspecialchars($dept['name']); ?></option>
@@ -2773,7 +2773,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                             <div class="small text-muted">
                                 <i class="fas fa-info-circle me-1"></i> Ensure your CSV matches the format below.
                             </div>
-                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" onclick="downloadStudentTemplate()">
+                            <button type="button" id="downloadTemplateBtn" class="btn btn-sm btn-outline-primary rounded-pill">
                                 <i class="fas fa-download me-1"></i> Download Template
                             </button>
                         </div>
@@ -2788,8 +2788,8 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
                             
                             <div class="mb-4">
-                                <div class="drop-zone border-2 border-dashed border-primary rounded-4 p-5 text-center bg-light" id="dropZone" onclick="document.getElementById('csvFileInput').click()">
-                                    <input type="file" id="csvFileInput" name="csv_file" class="d-none" accept=".csv" onchange="handleStudentCSV(this)">
+                                <div class="drop-zone border-2 border-dashed border-primary rounded-4 p-5 text-center bg-light" id="dropZone">
+                                    <input type="file" id="csvFileInput" name="csv_file" class="d-none" accept=".csv">
                                     <div id="dropZoneContent">
                                         <i class="fas fa-file-csv fa-3x text-primary mb-3"></i>
                                         <h6 class="fw-bold text-dark">Click to upload CSV</h6>
@@ -2799,7 +2799,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                                         <i class="fas fa-file-check fa-3x text-success mb-3"></i>
                                         <h6 class="fw-bold text-dark" id="fileName">filename.csv</h6>
                                         <p class="text-success small mb-0" id="fileStatus">Ready to preview</p>
-                                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill mt-3" onclick="resetImport(event)">Remove</button>
+                                        <button type="button" id="resetImportBtn" class="btn btn-sm btn-outline-danger rounded-pill mt-3">Remove</button>
                                     </div>
                                 </div>
                             </div>
@@ -2836,8 +2836,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                     <div class="modal-header border-0 pb-0 pt-4 px-4">
                         <div class="d-flex align-items-center gap-2">
                              <h5 class="modal-title fw-bold text-success fs-4">Advanced Promotion</h5>
-                             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" 
-                                     onclick="showPromotionHistory()">
+                             <button type="button" id="btnPromotionHistory" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold">
                                  <i class="fas fa-history me-1"></i> Logs
                              </button>
                         </div>
@@ -2854,17 +2853,17 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                             <div class="mb-4">
                                 <label class="form-label small text-muted fw-bold mb-2">Action Type</label>
                                 <div class="d-flex w-100 gap-2" role="group" id="actionTypeContainer">
-                                    <input type="radio" class="btn-check" name="promote_type" id="typePromote" value="promote" checked onchange="togglePromoteFields()">
+                                    <input type="radio" class="btn-check" name="promote_type" id="typePromote" value="promote" checked>
                                     <label class="btn btn-outline-success flex-fill rounded-pill border-0 shadow-sm fw-bold py-2" for="typePromote" style="--bs-btn-active-bg: #10b981; --bs-btn-active-border-color: #10b981;">
                                         Promote to Class
                                     </label>
 
-                                    <input type="radio" class="btn-check" name="promote_type" id="typeGraduate" value="graduate" onchange="togglePromoteFields()">
+                                    <input type="radio" class="btn-check" name="promote_type" id="typeGraduate" value="graduate">
                                     <label class="btn btn-outline-primary flex-fill rounded-pill border shadow-sm fw-bold py-2" for="typeGraduate">
                                         Mark as Alumni
                                     </label>
                                     
-                                    <input type="radio" class="btn-check" name="promote_type" id="typeReadmit" value="readmit" onchange="togglePromoteFields()">
+                                    <input type="radio" class="btn-check" name="promote_type" id="typeReadmit" value="readmit">
                                     <label class="btn btn-outline-warning flex-fill rounded-pill border shadow-sm fw-bold py-2" for="typeReadmit">
                                         Re-Admit
                                     </label>
@@ -2966,9 +2965,9 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                                     <?php foreach ($subjects as $s) echo "<option value='{$s['id']}'>{$s['subject_name']}</option>"; ?>
                                 </select>
                             </div>
-                            <div class="col-md-3" id="perfClassCol">
-                                <label class="form-label small fw-bold">Filter Class</label>
-                                <select id="perfClass" class="form-select form-select-sm rounded-pill" onchange="loadStudentsForPerf()">
+                             <div class="col-md-3" id="perfClassCol">
+                                 <label class="form-label small fw-bold">Filter Class</label>
+                                 <select id="perfClass" class="form-select form-select-sm rounded-pill">
                                     <option value="">Select Class...</option>
                                     <?php foreach ($classes as $c) echo "<option value='$c'>$c</option>"; ?>
                                 </select>
@@ -3003,7 +3002,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                         </form>
                     </div>
                     <div class="modal-footer border-0 pt-0">
-                         <button type="button" class="btn btn-primary rounded-pill w-100" onclick="submitBulkPerf()">Save Performance Data</button>
+                         <button type="button" id="btnSubmitBulkPerf" class="btn btn-primary rounded-pill w-100">Save Performance Data</button>
                     </div>
                 </div>
             </div>
@@ -3023,7 +3022,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                         <div class="search-box w-100">
                             <i class="fas fa-search search-icon"></i>
                             <input type="text" id="liveSearch" class="search-input" placeholder="Search name or roll no...">
-                            <i class="fas fa-times-circle clear-search-icon" onclick="clearStudentSearch()" title="Clear search"></i>
+                            <i class="fas fa-times-circle clear-search-icon" id="clearSearchIcon" title="Clear search"></i>
                         </div>
                     </div>
 
@@ -3032,7 +3031,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                         <div class="row g-2">
                              <!-- Class -->
                              <div class="col-6 col-md-auto">
-                                <select id="classFilter" class="filter-select w-100" onchange="filterStudents()" style="min-width: 100px;">
+                                <select id="classFilter" class="filter-select w-100" style="min-width: 100px;">
                                     <option value="">All Classes</option>
                                     <?php foreach ($classes as $class): ?>
                                         <option value="<?php echo htmlspecialchars($class); ?>" <?php echo $class_filter === $class ? 'selected' : ''; ?>>
@@ -3043,7 +3042,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                              </div>
                              <!-- Section -->
                              <div class="col-6 col-md-auto">
-                                <select id="sectionFilter" class="filter-select w-100" onchange="filterStudents()" style="min-width: 100px;">
+                                <select id="sectionFilter" class="filter-select w-100" style="min-width: 100px;">
                                     <option value="">All Sections</option>
                                     <?php foreach ($sections as $section): ?>
                                         <option value="<?php echo htmlspecialchars($section); ?>" <?php echo $section_filter === $section ? 'selected' : ''; ?>>
@@ -3054,7 +3053,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                              </div>
                              <!-- Status -->
                              <div class="col-6 col-md-auto">
-                                 <select id="statusFilter" class="filter-select w-100" onchange="filterStudents()" style="min-width: 100px;">
+                                 <select id="statusFilter" class="filter-select w-100" style="min-width: 100px;">
                                      <option value="active" <?php echo $status_filter === 'active' ? 'selected' : ''; ?>>Active</option>
                                      <option value="suspended" <?php echo $status_filter === 'suspended' ? 'selected' : ''; ?>>Suspended</option>
                                      <option value="graduated" <?php echo $status_filter === 'graduated' ? 'selected' : ''; ?>>Graduated</option>
@@ -3064,7 +3063,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                              <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
                              <!-- Technology -->
                              <div class="col-6 col-md-auto">
-                                 <select id="techFilter" class="filter-select w-100" onchange="filterStudents()" style="min-width: 120px;">
+                                 <select id="techFilter" class="filter-select w-100" style="min-width: 120px;">
                                      <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Technologies'; ?></option>
                                      <?php foreach ($all_technologies as $tech): 
                                          // If restricted, only show their assigned technologies
@@ -3162,41 +3161,41 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                                     </div>
 
                         
-                                    <div class="d-flex gap-1 justify-content-end">
-                                        <button type="button" class="card-action-btn" 
-                                            data-id="<?php echo htmlspecialchars($student['id']); ?>"
-                                            data-roll="<?php echo htmlspecialchars($student['roll_no']); ?>"
-                                            data-name="<?php echo htmlspecialchars($student['name']); ?>"
-                                            data-father="<?php echo htmlspecialchars($student['father_name'] ?? ''); ?>"
-                                            data-gender="<?php echo htmlspecialchars($student['gender'] ?? ''); ?>"
-                                            data-dob="<?php echo htmlspecialchars($student['dob'] ?? ''); ?>"
-                                            data-address="<?php echo htmlspecialchars($student['address'] ?? ''); ?>"
-                                            data-cnic="<?php echo htmlspecialchars($student['cnic'] ?? ''); ?>"
-                                            data-email="<?php echo htmlspecialchars($student['email'] ?? ''); ?>"
-                                            data-phone="<?php echo htmlspecialchars($student['phone'] ?? ''); ?>"
-                                            data-parent_phone="<?php echo htmlspecialchars($student['parent_phone'] ?? ''); ?>"
-                                            data-class="<?php echo htmlspecialchars($student['class_name'] ?? ''); ?>"
-                                            data-section="<?php echo htmlspecialchars($student['section'] ?? ''); ?>"
-                                            data-technology="<?php echo htmlspecialchars($student['technology_id'] ?? ''); ?>"
-                                            data-department="<?php echo htmlspecialchars($student['department_id'] ?? ''); ?>"
-                                            data-image="<?php echo htmlspecialchars($student['student_image'] ?? 'placeholder.png'); ?>"
-                                            data-plan="<?php echo htmlspecialchars($student['fee_plan_id'] ?? ''); ?>"
-                                            data-created_at="<?php echo htmlspecialchars($student['created_at'] ?? ''); ?>"
-                                            data-updated_at="<?php echo htmlspecialchars($student['updated_at'] ?? ''); ?>"
-                                            onclick="editStudent(this)" title="Edit">
-                                            <i class="fas fa-pen"></i>
-                                        </button>
+                                     <div class="d-flex gap-1 justify-content-end">
+                                         <button type="button" class="card-action-btn js-btn-edit-student"
+                                             data-id="<?php echo htmlspecialchars($student['id']); ?>"
+                                             data-roll="<?php echo htmlspecialchars($student['roll_no']); ?>"
+                                             data-name="<?php echo htmlspecialchars($student['name']); ?>"
+                                             data-father="<?php echo htmlspecialchars($student['father_name'] ?? ''); ?>"
+                                             data-gender="<?php echo htmlspecialchars($student['gender'] ?? ''); ?>"
+                                             data-dob="<?php echo htmlspecialchars($student['dob'] ?? ''); ?>"
+                                             data-address="<?php echo htmlspecialchars($student['address'] ?? ''); ?>"
+                                             data-cnic="<?php echo htmlspecialchars($student['cnic'] ?? ''); ?>"
+                                             data-email="<?php echo htmlspecialchars($student['email'] ?? ''); ?>"
+                                             data-phone="<?php echo htmlspecialchars($student['phone'] ?? ''); ?>"
+                                             data-parent_phone="<?php echo htmlspecialchars($student['parent_phone'] ?? ''); ?>"
+                                             data-class="<?php echo htmlspecialchars($student['class_name'] ?? ''); ?>"
+                                             data-section="<?php echo htmlspecialchars($student['section'] ?? ''); ?>"
+                                             data-technology="<?php echo htmlspecialchars($student['technology_id'] ?? ''); ?>"
+                                             data-department="<?php echo htmlspecialchars($student['department_id'] ?? ''); ?>"
+                                             data-image="<?php echo htmlspecialchars($student['student_image'] ?? 'placeholder.png'); ?>"
+                                             data-plan="<?php echo htmlspecialchars($student['fee_plan_id'] ?? ''); ?>"
+                                             data-created_at="<?php echo htmlspecialchars($student['created_at'] ?? ''); ?>"
+                                             data-updated_at="<?php echo htmlspecialchars($student['updated_at'] ?? ''); ?>"
+                                             title="Edit">
+                                             <i class="fas fa-pen"></i>
+                                         </button>
 
-                                        <button type="button" class="card-action-btn" onclick="viewStudentDetails('<?php echo htmlspecialchars($student['username'], ENT_QUOTES, 'UTF-8'); ?>')" title="Performance">
-                                            <i class="fas fa-chart-line"></i>
-                                        </button>
-                                        <button type="button" class="card-action-btn" onclick="openChangePasswordModal(<?php echo $student['id']; ?>, '<?php echo htmlspecialchars($student['name'], ENT_QUOTES); ?>')" title="Password">
-                                            <i class="fas fa-key"></i>
-                                        </button>
-                                        <button type="button" class="card-action-btn text-danger" onclick="openSuspendModal(<?php echo $student['id']; ?>, '<?php echo htmlspecialchars($student['status'] ?? 'active'); ?>')" title="Suspend">
-                                            <i class="fas fa-ban"></i>
-                                        </button>
-                                    </div>
+                                         <button type="button" class="card-action-btn js-btn-view-details" data-username="<?php echo htmlspecialchars($student['username'], ENT_QUOTES, 'UTF-8'); ?>" title="Performance">
+                                             <i class="fas fa-chart-line"></i>
+                                         </button>
+                                         <button type="button" class="card-action-btn js-btn-change-pass" data-student-id="<?php echo $student['id']; ?>" data-student-name="<?php echo htmlspecialchars($student['name'], ENT_QUOTES); ?>" title="Password">
+                                             <i class="fas fa-key"></i>
+                                         </button>
+                                         <button type="button" class="card-action-btn text-danger js-btn-suspend" data-student-id="<?php echo $student['id']; ?>" data-student-status="<?php echo htmlspecialchars($student['status'] ?? 'active'); ?>" title="Suspend">
+                                             <i class="fas fa-ban"></i>
+                                         </button>
+                                     </div>
                                 </div>
                             </div>
                         </div>
@@ -3238,7 +3237,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                                 </div>
                                 <div class="flex-grow-1">
                                     <label class="form-label-pro">Update Photograph</label>
-                                    <input type="file" name="student_image" id="edit_image_input" class="form-control-pro form-control-sm" accept="image/*" onchange="previewImage(this, 'edit_img_preview')">
+                                    <input type="file" name="student_image" id="edit_image_input" class="form-control-pro form-control-sm" accept="image/*">
                                     <div class="form-text x-small">JPG/PNG/WEBP • Max 2MB</div>
                                 </div>
                             </div>
@@ -3296,7 +3295,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                             </div>
                             <div class="col-md-4" <?php if ($is_restricted_role) echo 'style="display:none;"'; ?>>
                                 <label class="form-label-pro">Department</label>
-                                <select class="form-select rounded-3" name="department_id" id="edit_department_id" onchange="filterTechByDept(this.value, 'editStudentForm')" <?php if ($is_restricted_role) echo 'disabled'; ?>>
+                                <select class="form-select rounded-3" name="department_id" id="edit_department_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
                                     <option value="">-- Select Dept --</option>
                                     <?php foreach ($all_departments as $dept): ?>
                                         <option value="<?php echo $dept['id']; ?>"><?php echo htmlspecialchars($dept['name']); ?></option>
@@ -3848,7 +3847,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                  html += '<div class="d-flex align-items-center mb-3 justify-content-end bg-light p-2 rounded-3 border">';
                  html += '<span class="small fw-bold me-2 text-muted">Quick Fill All:</span>';
                  html += '<input type="number" id="globalScore" class="form-control form-control-sm me-2 border-0 shadow-sm" style="width: 80px;" placeholder="0-100">';
-                 html += '<button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="applyGlobalScore()">Apply</button>';
+                 html += '<button type="button" class="btn btn-sm btn-primary rounded-pill px-3" id="btnApplyGlobalScore">Apply</button>';
                  html += '</div>';
 
                  html += '<table class="table table-sm table-borderless align-middle mb-0">';
@@ -3945,7 +3944,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                     
                     <div class="mb-4 text-start bg-light p-3 rounded-3 border">
                         <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" id="toggleCustomPass" onchange="document.getElementById('customPassWrap').classList.toggle('d-none')">
+                            <input class="form-check-input" type="checkbox" id="toggleCustomPass">
                             <label class="form-check-label fw-bold text-dark small" for="toggleCustomPass">Set custom password for all?</label>
                         </div>
                         <div id="customPassWrap" class="d-none mt-2">
@@ -4054,7 +4053,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                     
                     <div class="mb-3 text-start">
                         <label class="form-label-pro">Action</label>
-                        <select class="form-control-pro" id="bulkStatusSelect" onchange="window.toggleBulkStatusReason()">
+                        <select class="form-control-pro" id="bulkStatusSelect">
                             <option value="active">Activate Accounts</option>
                             <option value="suspended">Suspend Accounts</option>
                         </select>
@@ -4241,7 +4240,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                         
                         <div class="mb-3">
                             <label class="form-label-pro">Action</label>
-                            <select class="form-control-pro" name="suspension_type" id="sa_type" onchange="toggleSuspendReason()">
+                            <select class="form-control-pro" name="suspension_type" id="sa_type">
                                 <option value="suspend">Suspend Account</option>
                                 <option value="activate">Activate Account</option>
                             </select>
@@ -4716,25 +4715,25 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 
     <!-- Floating Bulk Action Toolbar -->
     <div id="bulkFloatingToolbar">
-        <button type="button" class="btn btn-warning btn-sm rounded-pill px-4" onclick="openBulkStatusModal()">
+        <button type="button" id="floatBtnStatus" class="btn btn-warning btn-sm rounded-pill px-4">
             <i class="fas fa-user-shield me-1"></i> Status
         </button>
-        <button type="button" class="btn btn-dark btn-sm rounded-pill px-4" onclick="confirmBulkResetExport()">
+        <button type="button" id="floatBtnResetExport" class="btn btn-dark btn-sm rounded-pill px-4">
             <i class="fas fa-key me-1"></i> Export Credentials
         </button>
-        <button type="button" class="btn btn-primary btn-sm rounded-pill px-4" onclick="openBulkPerformanceToolkit()">
+        <button type="button" id="floatBtnPerf" class="btn btn-primary btn-sm rounded-pill px-4">
             <i class="fas fa-chart-line me-1"></i> <span id="floatPerfText">Marks Entry</span>
         </button>
         
         <?php if ($status_filter === 'graduated'): ?>
-        <button type="button" class="btn btn-warning btn-sm rounded-pill px-4" onclick="showPromoteModal()">
+        <button type="button" id="floatBtnReenroll" class="btn btn-warning btn-sm rounded-pill px-4">
             <i class="fas fa-undo me-1"></i> <span id="floatPromoteText">Re-Enroll</span>
         </button>
         <?php else: ?>
-        <button type="button" class="btn btn-info btn-sm rounded-pill px-4 text-white" onclick="showPromoteModal()">
+        <button type="button" id="floatBtnPromote" class="btn btn-info btn-sm rounded-pill px-4 text-white">
             <i class="fas fa-level-up-alt me-1"></i> <span id="floatPromoteText">Promote</span>
         </button>
-        <button type="button" class="btn btn-danger btn-sm rounded-pill px-4" onclick="confirmBulkDelete()">
+        <button type="button" id="floatBtnDelete" class="btn btn-danger btn-sm rounded-pill px-4">
             <i class="fas fa-trash-alt me-1"></i> <span id="floatDeleteText">Delete (0)</span>
         </button>
         <?php endif; ?>
@@ -4879,6 +4878,125 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 if (editPhoneIti) editPhoneIti.setNumber(studentPhone || "");
                 if (editParentPhoneIti) editParentPhoneIti.setNumber(parentPhone || "");
             };
+
+            // CSP Event Listener Bindings
+            document.getElementById('exportBtn')?.addEventListener('click', function() {
+                if (typeof exportTableToCSV === 'function') exportTableToCSV('students.csv');
+            });
+            document.getElementById('add_image_input')?.addEventListener('change', function() {
+                if (typeof previewImage === 'function') previewImage(this, 'add_img_preview');
+            });
+            document.getElementById('add_department_id')?.addEventListener('change', function() {
+                if (typeof filterTechByDept === 'function') filterTechByDept(this.value, 'addStudentForm');
+            });
+            document.getElementById('downloadTemplateBtn')?.addEventListener('click', function() {
+                if (typeof downloadStudentTemplate === 'function') downloadStudentTemplate();
+            });
+            document.getElementById('dropZone')?.addEventListener('click', function(e) {
+                if (e.target.closest('#resetImportBtn')) return;
+                const input = document.getElementById('csvFileInput');
+                if (input) input.click();
+            });
+            document.getElementById('csvFileInput')?.addEventListener('change', function() {
+                if (typeof handleStudentCSV === 'function') handleStudentCSV(this);
+            });
+            document.getElementById('resetImportBtn')?.addEventListener('click', function(e) {
+                if (typeof resetImport === 'function') resetImport(e);
+            });
+            document.getElementById('btnPromotionHistory')?.addEventListener('click', function() {
+                if (typeof showPromotionHistory === 'function') showPromotionHistory();
+            });
+            document.querySelectorAll('input[name="promote_type"]').forEach(function(el) {
+                el.addEventListener('change', function() {
+                    if (typeof togglePromoteFields === 'function') togglePromoteFields();
+                });
+            });
+            document.getElementById('perfClass')?.addEventListener('change', function() {
+                if (typeof loadStudentsForPerf === 'function') loadStudentsForPerf();
+            });
+            document.getElementById('btnSubmitBulkPerf')?.addEventListener('click', function() {
+                if (typeof submitBulkPerf === 'function') submitBulkPerf();
+            });
+            document.getElementById('clearSearchIcon')?.addEventListener('click', function() {
+                if (typeof clearStudentSearch === 'function') clearStudentSearch();
+            });
+            ['classFilter', 'sectionFilter', 'statusFilter', 'techFilter'].forEach(function(id) {
+                document.getElementById(id)?.addEventListener('change', function() {
+                    if (typeof filterStudents === 'function') filterStudents();
+                });
+            });
+            document.getElementById('edit_image_input')?.addEventListener('change', function() {
+                if (typeof previewImage === 'function') previewImage(this, 'edit_img_preview');
+            });
+            document.getElementById('edit_department_id')?.addEventListener('change', function() {
+                if (typeof filterTechByDept === 'function') filterTechByDept(this.value, 'editStudentForm');
+            });
+            document.getElementById('sa_type')?.addEventListener('change', function() {
+                if (typeof toggleSuspendReason === 'function') toggleSuspendReason();
+            });
+
+            // Floating toolbar buttons
+            document.getElementById('floatBtnStatus')?.addEventListener('click', function() {
+                if (typeof openBulkStatusModal === 'function') openBulkStatusModal();
+            });
+            document.getElementById('floatBtnResetExport')?.addEventListener('click', function() {
+                if (typeof confirmBulkResetExport === 'function') confirmBulkResetExport();
+            });
+            document.getElementById('floatBtnPerf')?.addEventListener('click', function() {
+                if (typeof openBulkPerformanceToolkit === 'function') openBulkPerformanceToolkit();
+            });
+            document.getElementById('floatBtnReenroll')?.addEventListener('click', function() {
+                if (typeof showPromoteModal === 'function') showPromoteModal();
+            });
+            document.getElementById('floatBtnPromote')?.addEventListener('click', function() {
+                if (typeof showPromoteModal === 'function') showPromoteModal();
+            });
+            document.getElementById('floatBtnDelete')?.addEventListener('click', function() {
+                if (typeof confirmBulkDelete === 'function') confirmBulkDelete();
+            });
+
+            // Event delegation for dynamic elements and student action cards
+            document.addEventListener('click', function(e) {
+                const editBtn = e.target.closest('.js-btn-edit-student');
+                if (editBtn) {
+                    if (typeof editStudent === 'function') editStudent(editBtn);
+                    return;
+                }
+
+                const viewBtn = e.target.closest('.js-btn-view-details');
+                if (viewBtn) {
+                    if (typeof viewStudentDetails === 'function') viewStudentDetails(viewBtn.dataset.username);
+                    return;
+                }
+
+                const passBtn = e.target.closest('.js-btn-change-pass');
+                if (passBtn) {
+                    if (typeof openChangePasswordModal === 'function') openChangePasswordModal(passBtn.dataset.studentId, passBtn.dataset.studentName);
+                    return;
+                }
+
+                const suspendBtn = e.target.closest('.js-btn-suspend');
+                if (suspendBtn) {
+                    if (typeof openSuspendModal === 'function') openSuspendModal(suspendBtn.dataset.studentId, suspendBtn.dataset.studentStatus);
+                    return;
+                }
+
+                if (e.target && e.target.id === 'btnApplyGlobalScore') {
+                    if (typeof applyGlobalScore === 'function') applyGlobalScore();
+                }
+            });
+
+            document.addEventListener('change', function(e) {
+                if (e.target && e.target.id === 'toggleCustomPass') {
+                    const wrap = document.getElementById('customPassWrap');
+                    if (wrap) wrap.classList.toggle('d-none', !e.target.checked);
+                }
+                if (e.target && e.target.id === 'bulkStatusSelect') {
+                    if (typeof window.toggleBulkStatusReason === 'function') {
+                        window.toggleBulkStatusReason();
+                    }
+                }
+            });
         })();
     </script>
 </body>

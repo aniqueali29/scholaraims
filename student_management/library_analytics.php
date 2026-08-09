@@ -280,7 +280,7 @@ $overdue_count = count($overdue_books);
                         <input type="hidden" name="module" value="library_analytics">
                         <input type="hidden" name="tx_page" value="1">
                         <label class="fw-600 text-slate-500 mb-0" style="font-size: 0.75rem;">Show:</label>
-                        <select name="per_page" onchange="document.getElementById('txLimitForm').submit()" 
+                        <select name="per_page" id="txPerPageSelect"
                                 class="form-select form-select-sm fw-600" style="width: auto; font-size: 0.78rem;">
                             <?php foreach ($allowed_limits as $lim): ?>
                                 <option value="<?php echo $lim; ?>" <?php echo $tx_per_page === $lim ? 'selected' : ''; ?>>
@@ -289,19 +289,19 @@ $overdue_count = count($overdue_books);
                             <?php endforeach; ?>
                         </select>
                     </form>
-                    <a href="javascript:void(0)" onclick="loadModule('library_transactions')" class="btn btn-sm btn-light fw-600 rounded-3" style="font-size: 0.75rem;">View All</a>
+                    <a href="javascript:void(0)" class="js-btn-load-module btn btn-sm btn-light fw-600 rounded-3" data-module="library_transactions" style="font-size: 0.75rem;">View All</a>
                 </div>
             </div>
             <div id="txBulkBar" class="d-none align-items-center gap-2 px-4 py-2" style="background: #eef2ff; border-bottom: 1px solid #c7d2fe;">
                 <span class="fw-700 text-indigo-700 small" id="txSelectedCount">0 selected</span>
                 <div class="ms-auto d-flex gap-2">
-                    <button onclick="txBulkAction('export_csv')" class="btn btn-sm fw-600 rounded-3" style="background:#4f46e5; color:white; font-size:0.75rem;">
+                    <button class="js-btn-tx-bulk btn btn-sm fw-600 rounded-3" data-action="export_csv" style="background:#4f46e5; color:white; font-size:0.75rem;">
                         <i class="ti ti-file-export me-1"></i>Export CSV
                     </button>
-                    <button onclick="txBulkAction('mark_returned')" class="btn btn-sm fw-600 rounded-3" style="background:#10b981; color:white; font-size:0.75rem;">
+                    <button class="js-btn-tx-bulk btn btn-sm fw-600 rounded-3" data-action="mark_returned" style="background:#10b981; color:white; font-size:0.75rem;">
                         <i class="ti ti-book-off me-1"></i>Mark Returned
                     </button>
-                    <button onclick="txBulkAction('delete')" class="btn btn-sm fw-600 rounded-3" style="background:#ef4444; color:white; font-size:0.75rem;">
+                    <button class="js-btn-tx-bulk btn btn-sm fw-600 rounded-3" data-action="delete" style="background:#ef4444; color:white; font-size:0.75rem;">
                         <i class="ti ti-trash me-1"></i>Delete
                     </button>
                 </div>
@@ -312,7 +312,7 @@ $overdue_count = count($overdue_books);
                         <thead style="background: #f8fafc;">
                             <tr>
                                 <th class="px-4 py-3" style="width: 36px;">
-                                    <input type="checkbox" id="txSelectAll" class="form-check-input" onchange="txToggleAll(this)">
+                                    <input type="checkbox" id="txSelectAll" class="form-check-input">
                                 </th>
                                 <th class="py-3 fw-700 text-slate-500" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px;">Borrower</th>
                                 <th class="py-3 fw-700 text-slate-500" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px;">Book</th>
@@ -327,7 +327,7 @@ $overdue_count = count($overdue_books);
                             <?php foreach ($recent_tx as $tx): ?>
                             <tr>
                                 <td class="px-4 py-3">
-                                    <input type="checkbox" class="form-check-input tx-check" value="<?php echo $tx['id']; ?>" onchange="txUpdateBulkBar()">
+                                    <input type="checkbox" class="form-check-input tx-check" value="<?php echo $tx['id']; ?>">
                                 </td>
                                 <td class="py-3">
                                     <div class="fw-700 text-slate-800"><?php echo htmlspecialchars($tx['borrower_name'] ?? '—'); ?></div>
@@ -392,7 +392,7 @@ $overdue_count = count($overdue_books);
         <div class="card border-0 shadow-sm h-100" style="border-radius: 20px;">
             <div class="card-header bg-white border-0 pt-4 pb-2 px-4 d-flex align-items-center justify-content-between">
                 <h6 class="fw-800 text-slate-800 m-0"><i class="ti ti-package text-teal me-2" style="color: #0d9488;"></i>Inventory Status</h6>
-                <a href="javascript:void(0)" onclick="loadModule('library_books')" class="btn btn-sm btn-light fw-600 rounded-3" style="font-size: 0.75rem;">Manage</a>
+                <a href="javascript:void(0)" class="js-btn-load-module btn btn-sm btn-light fw-600 rounded-3" data-module="library_books" style="font-size: 0.75rem;">Manage</a>
             </div>
             <div class="card-body px-4 pb-4 pt-2" style="max-height: 360px; overflow-y: auto;">
                 <?php if (empty($inventory)): ?>
@@ -491,4 +491,35 @@ function txBulkAction(action) {
     })
     .catch(() => alert('Network error. Please try again.'));
 }
+
+// CSP Event Listener Bindings for library_analytics.php
+document.getElementById('txPerPageSelect')?.addEventListener('change', function() {
+    document.getElementById('txLimitForm')?.submit();
+});
+
+document.getElementById('txSelectAll')?.addEventListener('change', function() {
+    if (typeof txToggleAll === 'function') txToggleAll(this);
+});
+
+document.addEventListener('change', function(e) {
+    if (e.target.classList.contains('tx-check')) {
+        if (typeof txUpdateBulkBar === 'function') txUpdateBulkBar();
+    }
+});
+
+document.addEventListener('click', function(e) {
+    const modBtn = e.target.closest('.js-btn-load-module[data-module]');
+    if (modBtn) {
+        const modUrl = modBtn.dataset.module;
+        if (modUrl && typeof loadModule === 'function') loadModule(modUrl);
+        return;
+    }
+
+    const bulkBtn = e.target.closest('.js-btn-tx-bulk[data-action]');
+    if (bulkBtn) {
+        const action = bulkBtn.dataset.action;
+        if (action && typeof txBulkAction === 'function') txBulkAction(action);
+        return;
+    }
+});
 </script>

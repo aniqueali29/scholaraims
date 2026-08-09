@@ -23,18 +23,6 @@ if ($res->num_rows === 0) {
 }
 
 $data = $res->fetch_assoc();
-$submissionId = $data['id'];
-
-// Fetch additional data from reg_submission_data
-$dataRes = $conn->query("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = $submissionId");
-$fields = [];
-while ($row = $dataRes->fetch_assoc()) {
-    $fields[$row['field_name']] = $row['field_value'];
-}
-
-// Map common names/emails
-$studentName = $fields['full_name'] ?? $fields['student_name'] ?? $fields['name'] ?? 'Student';
-$studentEmail = $fields['email'] ?? $fields['student_email'] ?? 'N/A';
 
 // Friendly status mapping
 $statusColors = [
@@ -48,8 +36,6 @@ echo json_encode([
     'success' => true,
     'data' => [
         'refId' => $data['reference_id'],
-        'studentName' => $studentName,
-        'studentEmail' => $studentEmail,
         'status' => $data['status'] ?: 'Pending',
         'paymentStatus' => $data['payment_status'] ?: 'Unpaid',
         'session' => $data['session_name'],

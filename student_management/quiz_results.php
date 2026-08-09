@@ -83,10 +83,10 @@ if ($active_sess > 0 && !empty($quiz['session_id']) && intval($quiz['session_id'
                         <p class="text-muted mb-0 small">This record belongs to a different academic session. To maintain data integrity, you must switch your active session to the matching year to view or manage this content.</p>
                     </div>
                     <div class="d-flex w-100 w-md-auto gap-2 py-1 ms-md-auto">
-                        <button class="btn btn-light btn-sm fw-bold flex-grow-1 flex-md-grow-0 px-md-4 border" onclick="loadModule('quizzes.php', null)">
+                        <button class="btn btn-light btn-sm fw-bold flex-grow-1 flex-md-grow-0 px-md-4 border js-btn-load-module" data-module="quizzes.php">
                             <i class="ti ti-arrow-left me-1"></i> Back
                         </button>
-                        <button class="btn btn-primary btn-sm fw-bold flex-grow-1 flex-md-grow-0 px-md-4" style="background: #2563eb !important; border-color: #1d4ed8 !important;" onclick="openSessionModal()">
+                        <button class="btn btn-primary btn-sm fw-bold flex-grow-1 flex-md-grow-0 px-md-4" style="background: #2563eb !important; border-color: #1d4ed8 !important;" id="btnOpenSessionModal">
                             <i class="ti ti-calendar-event me-1"></i> Switch Session
                         </button>
                     </div>
@@ -504,10 +504,10 @@ tbody tr { position: relative; }
             </p>
         </div>
         <div class="d-flex gap-2">
-            <button type="button" class="btn-header-outline flex-grow-1 flex-md-grow-0 justify-content-center" onclick="exportToCSV()">
+            <button type="button" class="btn-header-outline flex-grow-1 flex-md-grow-0 justify-content-center" id="btnExportCsv">
                 <i class="fas fa-file-export"></i> Export
             </button>
-            <button type="button" class="btn-header-primary flex-grow-1 flex-md-grow-0 justify-content-center" onclick="loadModule('quizzes.php')">
+            <button type="button" class="btn-header-primary flex-grow-1 flex-md-grow-0 justify-content-center js-btn-load-module" data-module="quizzes.php">
                 <i class="fas fa-arrow-left"></i> Back
             </button>
         </div>
@@ -669,13 +669,13 @@ tbody tr { position: relative; }
         <span class="small fw-bold text-muted">Selected</span>
     </div>
     <div class="h-100 border-start border-light mx-2" style="height: 30px !important;"></div>
-    <button class="bulk-btn" onclick="bulkAction('export')">
+    <button class="bulk-btn js-btn-bulk-action" data-action="export">
         <i class="fas fa-file-csv text-success"></i> Export CSV
     </button>
-    <button class="bulk-btn" onclick="bulkAction('delete')">
+    <button class="bulk-btn js-btn-bulk-action" data-action="delete">
         <i class="fas fa-trash-alt text-danger"></i> Delete Attempt
     </button>
-    <button class="bulk-btn-close ms-2" onclick="clearSelection()" title="Cancel">
+    <button class="bulk-btn-close ms-2" id="btnClearSelection" title="Cancel">
         <i class="fas fa-times"></i>
     </button>
 </div>
@@ -880,6 +880,32 @@ tbody tr { position: relative; }
         });
     });
 
+    // CSP Event Listener Bindings for quiz_results.php
+    document.getElementById('btnOpenSessionModal')?.addEventListener('click', function() {
+        if (typeof openSessionModal === 'function') openSessionModal();
+    });
+    document.getElementById('btnExportCsv')?.addEventListener('click', function() {
+        if (typeof exportToCSV === 'function') exportToCSV();
+    });
+    document.getElementById('btnClearSelection')?.addEventListener('click', function() {
+        if (typeof clearSelection === 'function') clearSelection();
+    });
+
+    document.addEventListener('click', function(e) {
+        const modBtn = e.target.closest('.js-btn-load-module[data-module]');
+        if (modBtn) {
+            const modUrl = modBtn.dataset.module;
+            if (modUrl && typeof loadModule === 'function') loadModule(modUrl, null);
+            return;
+        }
+
+        const bulkBtn = e.target.closest('.js-btn-bulk-action[data-action]');
+        if (bulkBtn) {
+            const action = bulkBtn.dataset.action;
+            if (action && typeof bulkAction === 'function') bulkAction(action);
+            return;
+        }
+    });
 })();
 </script>
 

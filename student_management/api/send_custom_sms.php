@@ -2,10 +2,11 @@
 include('../../connection/db_config.php');
 require_once('../../includes/session_config.php');
 require_once('../../includes/sms_helper.php');
+require_once('../../includes/app_context.php');
 
 header('Content-Type: application/json');
 
-if (!isset($_SESSION['user_id'])) {
+if (!isset($_SESSION['user_id']) || (($_SESSION['role'] ?? '') === 'student')) {
     exit(json_encode(['status' => 'error', 'message' => 'Unauthorized access']));
 }
 
@@ -13,7 +14,25 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit(json_encode(['status' => 'error', 'message' => 'Invalid request method']));
 }
 
-$institution_id = $_SESSION['institution_id'] ?? 0;
+if (empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
+    http_response_code(403);
+    exit(json_encode(['status' => 'error', 'message' => 'Invalid security token']));
+}
+
+$institutionCheck = checkInstitutionApproval($conn);
+if (!$institutionCheck['approved']) {
+    http_response_code(403);
+    exit(json_encode(['status' => 'error', 'message' => $institutionCheck['message'] ?? 'Institution unavailable']));
+}
+$institution = $institutionCheck['institution'];
+$GLOBALS['institution'] = $institution;
+
+if (!checkPermission('announcements') && !checkPermission('sms_monitoring')) {
+    http_response_code(403);
+    exit(json_encode(['status' => 'error', 'message' => 'Messaging permission required']));
+}
+
+$institution_id = (int)($institution['id'] ?? ($_SESSION['institution_id'] ?? 0));
 $phone = trim($_POST['phone'] ?? '');
 $message = trim($_POST['message'] ?? '');
 $student_id = !empty($_POST['student_id']) ? intval($_POST['student_id']) : null;

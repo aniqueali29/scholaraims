@@ -20,7 +20,7 @@ $institution = requireInstitutionApproval($conn, 'institution_register.php');
 
 // PERMISSION CHECK
 if (!checkPermission('announcements')) {
-    echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div><script>window.location.href='index.php';</script>";
+    header("Location: index.php");
     exit;
 }
 $institution_id = $institution['id'];
@@ -184,9 +184,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $res = $qs->get_result();
             if ($r = $res->fetch_assoc()) {
                 if ($r['attachment_path']) {
-                    $upload_dir = realpath('../uploads');
-                    $file_basename = basename($r['attachment_path']);
-                    $targetFile = realpath($upload_dir . '/' . $file_basename);
+                    $upload_dir = realpath(__DIR__ . '/../uploads/announcements');
+                    $targetFile = realpath(__DIR__ . '/../' . $r['attachment_path']);
                     if ($upload_dir && $targetFile && strpos($targetFile, $upload_dir) === 0 && file_exists($targetFile)) {
                         @unlink($targetFile); // nosemgrep
                     }
@@ -220,8 +219,12 @@ $c_stmt->close();
 
 // Fetch Announcements
 $announcements = [];
-$res = $conn->query("SELECT * FROM announcements WHERE institution_id=$institution_id ORDER BY created_at DESC");
+$ann_stmt = $conn->prepare("SELECT * FROM announcements WHERE institution_id = ? ORDER BY created_at DESC");
+$ann_stmt->bind_param("i", $institution_id);
+$ann_stmt->execute();
+$res = $ann_stmt->get_result();
 while ($row = $res->fetch_assoc()) $announcements[] = $row;
+$ann_stmt->close();
 ?>
 <?php if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -501,9 +504,9 @@ while ($row = $res->fetch_assoc()) $announcements[] = $row;
     </div>
 
     <?php if ($message): ?>
-        <script>
+        <script nonce="<?= CSP_NONCE ?>">
             (function() {
-                const msg = "<?php echo addslashes($message); ?>";
+                const msg = <?php echo json_encode($message); ?>;
                 const type = "<?php echo $messageType === 'success' ? 'success' : 'error'; ?>";
                 if (typeof window.showToast === 'function') {
                     window.showToast(msg, type);
@@ -524,7 +527,7 @@ while ($row = $res->fetch_assoc()) $announcements[] = $row;
             </div>
         <?php else: ?>
             <?php foreach ($announcements as $ann): 
-                $priority = $ann['priority'] ?? 'info';
+                $priority = in_array(($ann['priority'] ?? 'info'), ['info', 'warning', 'urgent'], true) ? $ann['priority'] : 'info';
             ?>
                 <div class="col-12">
                     <div class="announcement-card">
@@ -564,9 +567,9 @@ while ($row = $res->fetch_assoc()) $announcements[] = $row;
                                     <span class="small fw-800 text-muted"><?php echo date('M d, Y', strtotime($ann['created_at'])); ?></span>
                                     <form method="POST" class="delete-ann-form m-0">
                                         <input type="hidden" name="action" value="delete_announcement">
-                                        <input type="hidden" name="id" value="<?php echo $ann['id']; ?>">
-                                        <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-                                        <button type="button" class="delete-ann-btn" title="Archive" onclick="confirmDeleteAnn(this.form)">
+                                        <input type="hidden" name="id" value="<?php echo (int)$ann['id']; ?>">
+                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                                        <button type="button" class="delete-ann-btn" title="Archive" data-announcement-action="delete">
                                             <i class="fas fa-trash-alt"></i>
                                         </button>
                                     </form>
@@ -575,11 +578,11 @@ while ($row = $res->fetch_assoc()) $announcements[] = $row;
                                 <div class="mt-auto w-100 d-flex flex-column align-items-start align-items-lg-end gap-3">
                                     <div class="d-flex align-items-center gap-2 text-muted fw-bold small">
                                         <i class="fas fa-users opacity-50"></i>
-                                        <?php echo ($ann['target_class'] !== 'all') ? "Class " . htmlspecialchars($ann['target_class']) : ucfirst($ann['audience'] ?? 'Everyone'); ?>
+                                        <?php echo ($ann['target_class'] !== 'all') ? "Class " . htmlspecialchars($ann['target_class']) : htmlspecialchars(ucfirst($ann['audience'] ?? 'Everyone'), ENT_QUOTES, 'UTF-8'); ?>
                                     </div>
 
                                     <?php if (!empty($ann['attachment_path'])): ?>
-                                        <a href="../<?php echo $ann['attachment_path']; ?>" class="attachment-link" download>
+                                        <a href="../<?php echo htmlspecialchars($ann['attachment_path'], ENT_QUOTES, 'UTF-8'); ?>" class="attachment-link" download>
                                             <i class="fas fa-paperclip"></i>
                                             Document
                                         </a>
@@ -706,7 +709,7 @@ while ($row = $res->fetch_assoc()) $announcements[] = $row;
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <?php endif; ?>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
 document.getElementById('announcementSearch').addEventListener('keyup', function() {
     let filter = this.value.toLowerCase();
     let cards = document.querySelectorAll('.announcement-card');
@@ -760,6 +763,13 @@ function confirmDeleteAnn(form) {
         }
     }
 }
+
+document.addEventListener('click', function(event) {
+    const button = event.target.closest('[data-announcement-action="delete"]');
+    if (!button) return;
+    event.preventDefault();
+    confirmDeleteAnn(button.form);
+});
 
 // Toggle Display for Broadcast Options
 document.getElementById('broadcastToggle').addEventListener('change', function() {

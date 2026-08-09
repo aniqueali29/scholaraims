@@ -42,56 +42,27 @@ $addons_dir = str_replace('/', DIRECTORY_SEPARATOR, realpath('../../student_mana
 $extract_temp = $addons_dir . DIRECTORY_SEPARATOR . 'tmp_' . uniqid();
 mkdir($extract_temp, 0777, true);
 
-// PowerShell Extraction Fallback
-$success = false;
-if (class_exists('ZipArchive')) {
-    $zip = new ZipArchive;
-    if ($zip->open($temp_path) === TRUE) {
-        for ($i = 0; $i < $zip->numFiles; $i++) {
-            $filename = $zip->getNameIndex($i);
-            if (strpos($filename, '..') !== false) {
-                $zip->close();
-                die(json_encode(['success' => false, 'message' => 'Security Error: Path Traversal Attempt.']));
-            }
-        }
-        $zip->extractTo($extract_temp . DIRECTORY_SEPARATOR);
-        $zip->close();
-        $success = true;
-    }
+if (!class_exists('ZipArchive')) {
+    rrmdir($extract_temp);
+    die(json_encode(['success' => false, 'message' => 'Addon installation requires the PHP Zip extension.']));
 }
 
-if (!$success) {
-    // FALLBACK 1: Use Windows native 'tar' (Win10+)
-    // $temp_path = $_FILES['addon_zip']['tmp_name'] (server-assigned temp path, not user input)
-    // $extract_temp = server-controlled path built with realpath() + uniqid()
-    // Both are wrapped with escapeshellarg() before use -- nosemgrep: php.lang.security.tainted-command-injection, php.lang.security.exec-use
-    $safe_temp = escapeshellarg($temp_path);
-    $safe_extract = escapeshellarg($extract_temp);
-    $cmd = "tar -xf $safe_temp -C $safe_extract 2>&1";
-    exec($cmd, $output, $return_var); // nosemgrep
-    
-    if ($return_var === 0) {
-        $success = true;
-    } else {
-        // FALLBACK 2: PowerShell
-        // Paths are server-controlled and sanitized with escapeshellarg() -- nosemgrep: php.lang.security.tainted-command-injection, php.lang.security.exec-use
-        $ps_temp = escapeshellarg(str_replace(DIRECTORY_SEPARATOR, '/', $temp_path));
-        $ps_dest = escapeshellarg(str_replace(DIRECTORY_SEPARATOR, '/', $extract_temp));
-        $cmd = "powershell -Command \"Expand-Archive -Path $ps_temp -DestinationPath $ps_dest -Force\" 2>&1";
-        exec($cmd, $output, $return_var); // nosemgrep
-        
-        if ($return_var === 0) {
-            $success = true;
-        } else {
-            $error_log = implode("\n", $output);
-        }
-    }
-}
-
-if (!$success) {
+$zip = new ZipArchive;
+if ($zip->open($temp_path) !== TRUE) {
     rrmdir($extract_temp);
     die(json_encode(['success' => false, 'message' => 'Invalid or Corrupted Addon File.']));
 }
+
+for ($i = 0; $i < $zip->numFiles; $i++) {
+    $filename = $zip->getNameIndex($i);
+    if (!isSafeAddonEntry($filename)) {
+        $zip->close();
+        rrmdir($extract_temp);
+        die(json_encode(['success' => false, 'message' => 'Security Error: Unsafe addon archive entry.']));
+    }
+}
+$zip->extractTo($extract_temp . DIRECTORY_SEPARATOR);
+$zip->close();
 
 // --- DIGITAL SIGNATURE VERIFICATION ---
 $manifestPath = $extract_temp . DIRECTORY_SEPARATOR . 'scholaraims_addon.json';
@@ -126,7 +97,7 @@ foreach ($files as $name => $file) {
     if (!$file->isDir()) {
         $filePath = $file->getRealPath();
         $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
-        if (in_array($ext, ['exe', 'bat', 'cmd', 'sh', 'vbs', 'com'])) @unlink($filePath); // nosemgrep
+        if (in_array($ext, ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1', 'js'], true)) @unlink($filePath); // nosemgrep
     }
 }
 
@@ -175,5 +146,17 @@ function rrmdir($dir) {
         }
         rmdir($dir);
     }
+}
+
+function isSafeAddonEntry($filename) {
+    if ($filename === '' || strpos($filename, "\0") !== false) return false;
+    $normalized = str_replace('\\', '/', $filename);
+    if ($normalized[0] === '/' || preg_match('/^[a-zA-Z]:\//', $normalized)) return false;
+    $parts = array_filter(explode('/', $normalized), 'strlen');
+    foreach ($parts as $part) {
+        if ($part === '..' || $part === '.') return false;
+    }
+    $ext = strtolower(pathinfo($normalized, PATHINFO_EXTENSION));
+    return !in_array($ext, ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1', 'js'], true);
 }
 ?>

@@ -733,9 +733,9 @@ $stmt->close();
       <div class="test-input-group" style="display:flex; background:#fff; border:1px solid var(--border); border-radius:var(--radius); padding:2px; padding-left:12px; align-items:center;">
         <span style="font-size:0.7rem; color:var(--muted); font-weight:600; text-transform:uppercase;">Test Phone:</span>
         <input type="text" id="test_phone" placeholder="Default" style="border:none; outline:none; padding:8px; font-size:0.8rem; width:130px; font-family:monospace;">
-        <button onclick="runLiveTest(event)" class="btn btn-primary" style="border-radius:8px;">▶ Run Live API Test</button>
+        <button id="btnRunLiveTest" class="btn btn-primary" style="border-radius:8px;">▶ Run Live API Test</button>
       </div>
-      <a href="javascript:void(0)" onclick="loadModule('sms_debug.php', null, false)" class="btn btn-light">↺
+      <a href="javascript:void(0)" id="btnRefreshSmsDebug" class="btn btn-light">↺
         Refresh</a>
     </div>
   </div>
@@ -761,31 +761,28 @@ $stmt->close();
     <div class="panel-header">
       <div class="panel-title"><i class="fas fa-inbox me-2" style="color: var(--blue);"></i> SMS Queue (<?= htmlspecialchars(number_format($total_count)) ?> total — Page <?= (int)$page ?>/<?= (int)$total_pages // nosemgrep ?>)</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a href="javascript:void(0)" id="btnDeleteSelected" onclick="deleteSelectedSMS()"
+        <a href="javascript:void(0)" id="btnDeleteSelected"
           class="btn btn-danger btn-icon" style="display:none;background:#be123c;"><i class="fas fa-check-double"></i>
           Delete Selected (<span id="selectedCount">0</span>)</a>
         
-        <button class="btn <?= $settings['auto_send_sms'] ? 'btn-success' : 'btn-outline-secondary' ?> btn-icon" onclick="sendAction('toggle_auto_send')">
+        <button id="btnToggleAutoSend" class="btn <?= $settings['auto_send_sms'] ? 'btn-success' : 'btn-outline-secondary' ?> btn-icon">
           <i class="fas <?= $settings['auto_send_sms'] ? 'fa-toggle-on' : 'fa-toggle-off' ?>"></i> Auto-Send: <?= $settings['auto_send_sms'] ? 'ON' : 'OFF' ?>
         </button>
 
-        <a href="javascript:void(0)" onclick="triggerManualProcess()" class="btn btn-primary btn-icon"><i class="fas fa-play"></i> Process Pending</a>
+        <a href="javascript:void(0)" id="btnProcessPending" class="btn btn-primary btn-icon"><i class="fas fa-play"></i> Process Pending</a>
         
-        <a href="javascript:void(0)"
-          onclick="smartConfirm('Re-queue All', 'Are you sure you want to re-queue all failed messages?', () => sendAction('requeue_all_failed'))"
+        <a href="javascript:void(0)" id="btnRequeueFailed"
           class="btn btn-warning btn-icon"><i class="fas fa-sync"></i> Re-queue Failed</a>
 
         <!-- Action Dropdown for cleaner UI (Issue 1 - Hick's Law) -->
         <div style="position:relative; display:inline-block;" id="moreActionsContainer">
-            <button onclick="document.getElementById('moreActionsMenu').classList.toggle('show')" class="btn btn-light btn-icon" style="background:#f1f5f9;">More <i class="fas fa-chevron-down" style="font-size:0.6rem;"></i></button>
+            <button id="btnMoreActions" class="btn btn-light btn-icon" style="background:#f1f5f9;">More <i class="fas fa-chevron-down" style="font-size:0.6rem;"></i></button>
             <div id="moreActionsMenu" style="display:none; position:absolute; right:0; top:calc(100% + 5px); background:#fff; border:1px solid var(--border); border-radius:8px; box-shadow:var(--shadow-lg); z-index:100; min-width:180px; overflow:hidden;">
-                <a href="javascript:void(0)" 
-                   onclick="smartConfirm('Remove All Pending', 'Are you sure?', () => sendAction('remove_all_pending'))" 
+                <a href="javascript:void(0)" id="btnPurgePending"
                    style="display:block; padding:10px 14px; text-decoration:none; color:var(--red); font-size:0.75rem; font-weight:600; border-bottom:1px solid #f1f5f9;">
                    <i class="fas fa-times-circle"></i> Purge Pending
                 </a>
-                <a href="javascript:void(0)" 
-                   onclick="smartConfirm('Clear History', 'Delete all logs?', () => sendAction('clear_history'))" 
+                <a href="javascript:void(0)" id="btnClearHistory"
                    style="display:block; padding:10px 14px; text-decoration:none; color:var(--muted); font-size:0.75rem; font-weight:600;">
                    <i class="fas fa-trash"></i> Clear History
                 </a>
@@ -818,16 +815,16 @@ $stmt->close();
       <table>
         <thead>
           <tr>
-            <th style="width:40px;"><input type="checkbox" id="selectAllCols" onclick="toggleSelectAll(this)"></th>
-            <th style="cursor: pointer;" onclick="sortTable(1, this)">ID <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-            <th style="cursor: pointer;" onclick="sortTable(2, this)">Recipient <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-            <th style="cursor: pointer;" onclick="sortTable(3, this)">Status <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-            <th style="cursor: pointer;" onclick="sortTable(4, this)">Source <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-            <th style="cursor: pointer;" onclick="sortTable(5, this)">Mode <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-            <th style="cursor: pointer;" onclick="sortTable(6, this)">Contact <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-            <th style="cursor: pointer;" onclick="sortTable(7, this)">Message Preview <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-            <th style="cursor: pointer;" onclick="sortTable(8, this)">Error / Action <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-            <th style="cursor: pointer;" onclick="sortTable(9, this)">Time <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+            <th style="width:40px;"><input type="checkbox" id="selectAllCols"></th>
+            <th style="cursor: pointer;" class="js-sortable-th" data-col-index="1">ID <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+            <th style="cursor: pointer;" class="js-sortable-th" data-col-index="2">Recipient <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+            <th style="cursor: pointer;" class="js-sortable-th" data-col-index="3">Status <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+            <th style="cursor: pointer;" class="js-sortable-th" data-col-index="4">Source <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+            <th style="cursor: pointer;" class="js-sortable-th" data-col-index="5">Mode <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+            <th style="cursor: pointer;" class="js-sortable-th" data-col-index="6">Contact <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+            <th style="cursor: pointer;" class="js-sortable-th" data-col-index="7">Message Preview <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+            <th style="cursor: pointer;" class="js-sortable-th" data-col-index="8">Error / Action <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+            <th style="cursor: pointer;" class="js-sortable-th" data-col-index="9">Time <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
           </tr>
         </thead>
         <tbody>
@@ -839,7 +836,7 @@ $stmt->close();
             // nosemgrep: php.lang.security.taint-unsafe-echo-tag -- $safe_id is (int); $safe_status is allowlist-validated; all other values use htmlspecialchars()
           ?>
             <tr class="sms-row" data-id="<?= $safe_id ?>">
-              <td><input type="checkbox" class="sms-checkbox" value="<?= $safe_id ?>" onchange="updateSelectedCount()">
+              <td><input type="checkbox" class="sms-checkbox" value="<?= $safe_id ?>">
               </td>
               <td style="font-weight:700;color:var(--muted);">#<?= $safe_id ?></td>
               <td class="recipient-cell">
@@ -866,8 +863,8 @@ $stmt->close();
                     <span
                       title="<?= htmlspecialchars($row['error_message']) ?>"><?= $row['error_message'] ? htmlspecialchars(substr($row['error_message'], 0, 40)) . (strlen($row['error_message']) > 40 ? '...' : '') : 'Unknown Error' ?></span>
                     <a href="javascript:void(0)"
-                      onclick="sendAction('requeue', <?= $safe_id ?>)"
-                      class="btn btn-primary btn-icon" style="width:fit-content; padding:2px 8px; font-size:0.65rem;"><i
+                      class="btn btn-primary btn-icon js-requeue-single" data-id="<?= $safe_id ?>"
+                      style="width:fit-content; padding:2px 8px; font-size:0.65rem;"><i
                         class="fas fa-redo"></i> Re-queue</a>
                   </div>
                 <?php else: ?>
@@ -895,7 +892,7 @@ $stmt->close();
       </div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
         <?php if ($page > 1): ?>
-          <a href="javascript:void(0)" onclick="(typeof loadModule === 'function' ? loadModule('sms_debug.php?page=<?= (int)$page - 1 ?>', null, false) : window.location.href='sms_debug.php?page=<?= (int)$page - 1 ?>')" class="btn btn-light btn-icon">‹ Prev</a>
+          <a href="javascript:void(0)" class="btn btn-light btn-icon js-page-link" data-page-url="sms_debug.php?page=<?= (int)$page - 1 ?>">‹ Prev</a>
         <?php endif; ?>
 
         <?php
@@ -905,14 +902,14 @@ $stmt->close();
           for ($i = $start_pg; $i <= $end_pg; $i++):
             $active = ($i === $page) ? 'background:var(--blue);color:#fff;' : '';
         ?>
-          <a href="javascript:void(0)" onclick="(typeof loadModule === 'function' ? loadModule('sms_debug.php?page=<?= (int)$i ?>', null, false) : window.location.href='sms_debug.php?page=<?= (int)$i ?>')"
-            class="btn btn-light btn-icon" style="min-width:34px;<?= htmlspecialchars($active, ENT_QUOTES, 'UTF-8') ?>"><?= (int)$i ?></a>
+          <a href="javascript:void(0)" class="btn btn-light btn-icon js-page-link" data-page-url="sms_debug.php?page=<?= (int)$i ?>"
+            style="min-width:34px;<?= htmlspecialchars($active, ENT_QUOTES, 'UTF-8') ?>"><?= (int)$i ?></a>
         <?php endfor;
           if ($end_pg < $total_pages) echo '<span style="color:var(--muted);padding:0 4px;">...</span>';
         ?>
 
         <?php if ($page < $total_pages): ?>
-          <a href="javascript:void(0)" onclick="(typeof loadModule === 'function' ? loadModule('sms_debug.php?page=<?= (int)$page + 1 ?>', null, false) : window.location.href='sms_debug.php?page=<?= (int)$page + 1 ?>')" class="btn btn-light btn-icon">Next ›</a>
+          <a href="javascript:void(0)" class="btn btn-light btn-icon js-page-link" data-page-url="sms_debug.php?page=<?= (int)$page + 1 ?>">Next ›</a>
         <?php endif; ?>
       </div>
     </div>
@@ -1309,6 +1306,82 @@ $stmt->close();
             activeIcon.className = dir === 'asc' ? 'fas fa-sort-up sort-icon ms-1 text-primary' : 'fas fa-sort-down sort-icon ms-1 text-primary';
         }
     };
+
+    // CSP Event Listener Bindings for sms_debug.php
+    document.getElementById('btnRunLiveTest')?.addEventListener('click', function(e) {
+        if (typeof runLiveTest === 'function') runLiveTest(e);
+    });
+    document.getElementById('btnRefreshSmsDebug')?.addEventListener('click', function() {
+        if (typeof loadModule === 'function') loadModule('sms_debug.php', null, false);
+        else window.location.reload();
+    });
+    document.getElementById('btnDeleteSelected')?.addEventListener('click', function() {
+        if (typeof deleteSelectedSMS === 'function') deleteSelectedSMS();
+    });
+    document.getElementById('btnToggleAutoSend')?.addEventListener('click', function() {
+        if (typeof sendAction === 'function') sendAction('toggle_auto_send');
+    });
+    document.getElementById('btnProcessPending')?.addEventListener('click', function() {
+        if (typeof triggerManualProcess === 'function') triggerManualProcess();
+    });
+    document.getElementById('btnRequeueFailed')?.addEventListener('click', function() {
+        if (typeof smartConfirm === 'function') {
+            smartConfirm('Re-queue All', 'Are you sure you want to re-queue all failed messages?', function() {
+                if (typeof sendAction === 'function') sendAction('requeue_all_failed');
+            });
+        }
+    });
+    document.getElementById('btnMoreActions')?.addEventListener('click', function() {
+        const menu = document.getElementById('moreActionsMenu');
+        if (menu) menu.classList.toggle('show');
+    });
+    document.getElementById('btnPurgePending')?.addEventListener('click', function() {
+        if (typeof smartConfirm === 'function') {
+            smartConfirm('Remove All Pending', 'Are you sure?', function() {
+                if (typeof sendAction === 'function') sendAction('remove_all_pending');
+            });
+        }
+    });
+    document.getElementById('btnClearHistory')?.addEventListener('click', function() {
+        if (typeof smartConfirm === 'function') {
+            smartConfirm('Clear History', 'Delete all logs?', function() {
+                if (typeof sendAction === 'function') sendAction('clear_history');
+            });
+        }
+    });
+    document.getElementById('selectAllCols')?.addEventListener('click', function() {
+        if (typeof toggleSelectAll === 'function') toggleSelectAll(this);
+    });
+
+    document.addEventListener('change', function(e) {
+        if (e.target && e.target.classList.contains('sms-checkbox')) {
+            if (typeof updateSelectedCount === 'function') updateSelectedCount();
+        }
+    });
+
+    document.addEventListener('click', function(e) {
+        const th = e.target.closest('.js-sortable-th');
+        if (th) {
+            const colIndex = parseInt(th.dataset.colIndex);
+            if (typeof window.sortTable === 'function') window.sortTable(colIndex, th);
+            return;
+        }
+
+        const requeueBtn = e.target.closest('.js-requeue-single');
+        if (requeueBtn) {
+            const id = requeueBtn.dataset.id;
+            if (typeof sendAction === 'function') sendAction('requeue', id);
+            return;
+        }
+
+        const pageLink = e.target.closest('.js-page-link');
+        if (pageLink) {
+            const pageUrl = pageLink.dataset.pageUrl;
+            if (typeof loadModule === 'function') loadModule(pageUrl, null, false);
+            else window.location.href = pageUrl;
+            return;
+        }
+    });
   </script>
 </body>
 </html>

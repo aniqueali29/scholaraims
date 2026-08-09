@@ -17,7 +17,7 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 // Redirect Students to their own dashboard if they hit this Admin wrapper
-if (isset($_SESSION['role']) && $_SESSION['role'] === 'student' && !empty($_SESSION['student_id'])) {
+if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
   header("Location: student_portal.php");
   exit;
 }
@@ -976,7 +976,7 @@ define('APP_SHELL_LOADED', true);
               <span class="hide-menu">Management</span>
             </li>
             <li class="sidebar-item">
-              <a class="sidebar-link" href="javascript:void(0)" onclick="openSessionModal()" aria-expanded="false">
+              <a class="sidebar-link js-open-session-modal" href="javascript:void(0)" aria-expanded="false">
                 <span>
                   <i class="ti ti-calendar"></i>
                 </span>
@@ -985,7 +985,7 @@ define('APP_SHELL_LOADED', true);
               </a>
             </li>
             <li class="sidebar-item">
-              <a class="sidebar-link active" href="javascript:void(0)" onclick="loadModule('dashboard_home.php', this)"
+              <a class="sidebar-link active" href="javascript:void(0)" data-module="dashboard_home.php"
                 aria-expanded="false">
                 <span>
                   <i class="ti ti-layout-dashboard"></i>
@@ -995,7 +995,7 @@ define('APP_SHELL_LOADED', true);
             </li>
             <?php if (isModuleEnabled('students', $institution) && checkPermission('students')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('students.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="students.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-users"></i>
@@ -1007,7 +1007,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('attendance', $institution) && checkPermission('attendance')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('attendance.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="attendance.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-calendar-time"></i>
@@ -1016,7 +1016,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('attendance_records.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="attendance_records.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-history"></i>
@@ -1025,7 +1025,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('global_attendance.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="global_attendance.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-scan"></i>
@@ -1034,8 +1034,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)"
-                  onclick="loadModule('global_attendance_records.php', this)" aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="global_attendance_records.php" aria-expanded="false">
                   <span>
                     <i class="ti ti-history"></i>
                   </span>
@@ -1047,7 +1046,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('performance', $institution) && checkPermission('performance')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('performance.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="performance.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-chart-bar"></i>
@@ -1067,7 +1066,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('academics', $institution) && checkPermission('homework')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('homework.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="homework.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-notebook"></i>
@@ -1079,7 +1078,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('academics', $institution) && checkPermission('online_classes')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('online_classes.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="online_classes.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-video"></i>
@@ -1091,7 +1090,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('academics', $institution) && checkPermission('quizzes')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('quizzes.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="quizzes.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-clipboard-text"></i>
@@ -1116,7 +1115,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if ($can_see_reg): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('registration_builder.php', this)"
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="registration_builder.php"
                     aria-expanded="false">
                     <span>
                       <i class="ti ti-user-plus"></i>
@@ -1125,7 +1124,7 @@ define('APP_SHELL_LOADED', true);
                   </a>
                 </li>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('student_admissions.php', this)"
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="student_admissions.php"
                     aria-expanded="false">
                     <span>
                       <i class="ti ti-history"></i>
@@ -1137,7 +1136,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder') && isModuleEnabled('registration', $institution)): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('admit_card_builder.php', this)"
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="admit_card_builder.php"
                     aria-expanded="false">
                     <span>
                       <i class="ti ti-id-badge"></i>
@@ -1149,7 +1148,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if ($can_see_id): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('id_card_builder.php', this)"
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="id_card_builder.php"
                     aria-expanded="false">
                     <span>
                       <i class="ti ti-id-badge-2"></i>
@@ -1161,7 +1160,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if ($can_see_qr): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('qr_generator.php', this)"
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="qr_generator.php"
                     aria-expanded="false">
                     <span>
                       <i class="ti ti-qrcode"></i>
@@ -1180,7 +1179,7 @@ define('APP_SHELL_LOADED', true);
               </li>
               <?php if (checkPermission('library') || in_array($_SESSION['role'] ?? '', ['super_admin', 'owner', 'institution_admin', 'admin'])): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('library_analytics.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="library_analytics.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-chart-bar"></i>
@@ -1189,7 +1188,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('library_books.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="library_books.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-books"></i>
@@ -1198,7 +1197,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('library_transactions.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="library_transactions.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-arrows-left-right"></i>
@@ -1208,7 +1207,7 @@ define('APP_SHELL_LOADED', true);
               </li>
               <?php endif; ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('staff_library.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="staff_library.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-book"></i>
@@ -1243,7 +1242,7 @@ define('APP_SHELL_LOADED', true);
               </li>
               <?php if (checkPermission('finance')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('fees.php', this)"
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="fees.php"
                     aria-expanded="false">
                     <span>
                       <i class="ti ti-cash"></i>
@@ -1254,7 +1253,7 @@ define('APP_SHELL_LOADED', true);
               <?php endif; ?>
               <?php if (checkPermission('fee_invoices')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('fee_invoices.php', this)"
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="fee_invoices.php"
                     aria-expanded="false">
                     <span>
                       <i class="ti ti-file-invoice"></i>
@@ -1265,7 +1264,7 @@ define('APP_SHELL_LOADED', true);
               <?php endif; ?>
               <?php if (checkPermission('finance') || checkPermission('fee_invoices')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('fee_reports.php', this)"
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="fee_reports.php"
                     aria-expanded="false">
                     <span>
                       <i class="ti ti-report-money"></i>
@@ -1290,7 +1289,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('departments', $institution) && checkPermission('departments')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('departments.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="departments.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-sitemap"></i>
@@ -1301,7 +1300,7 @@ define('APP_SHELL_LOADED', true);
             <?php endif; ?>
             <?php if (isModuleEnabled('manage_classes', $institution) && checkPermission('manage_classes')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('manage_classes.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="manage_classes.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-folders"></i>
@@ -1316,7 +1315,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('subjects', $institution) && checkPermission('subjects')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('subjects.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="subjects.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-book"></i>
@@ -1327,7 +1326,7 @@ define('APP_SHELL_LOADED', true);
             <?php endif; ?>
             <?php if (isModuleEnabled('timetable', $institution) && (checkPermission('subjects') || checkPermission('timetable'))): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('timetables.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="timetables.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-calendar"></i>
@@ -1347,7 +1346,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('announcements', $institution) && checkPermission('announcements')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('announcements.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="announcements.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-speakerphone"></i>
@@ -1356,7 +1355,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('sms_report.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="sms_report.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-message-dots"></i>
@@ -1373,7 +1372,7 @@ define('APP_SHELL_LOADED', true);
                 <span class="hide-menu">My Account</span>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('staff_profile.php', this)"
+                <a class="sidebar-link" href="javascript:void(0)" data-module="staff_profile.php"
                   aria-expanded="false">
                   <span>
                     <i class="ti ti-user-circle"></i>
@@ -1390,7 +1389,7 @@ define('APP_SHELL_LOADED', true);
               </li>
               <?php if (checkPermission('institution_profile')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('institution_profile.php', this)"
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="institution_profile.php"
                     aria-expanded="false">
                     <span>
                       <i class="ti ti-building"></i>
@@ -1413,8 +1412,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (in_array($_SESSION['role'], ['super_admin', 'institution_admin'])): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)"
-                    onclick="loadModule('settings/role_management.php', this)" aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="settings/role_management.php" aria-expanded="false">
                     <span>
                       <i class="ti ti-shield-lock"></i>
                     </span>
@@ -1425,8 +1423,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (checkPermission('module_management')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)"
-                    onclick="loadModule('settings/module_management.php', this)" aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="settings/module_management.php" aria-expanded="false">
                     <span>
                       <i class="ti ti-settings-automation"></i>
                     </span>
@@ -1437,8 +1434,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if ($_SESSION['role'] === 'institution_admin'): /* Security Lockout */ ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)"
-                    onclick="loadModule('../student_management/license_status.php', this)" aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="../student_management/license_status.php" aria-expanded="false">
                     <span>
                       <i class="ti ti-shield-check"></i>
                     </span>
@@ -1446,8 +1442,7 @@ define('APP_SHELL_LOADED', true);
                   </a>
                 </li>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)"
-                    onclick="loadModule('system-backups', this)" aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="system-backups" aria-expanded="false">
                     <span>
                       <i class="ti ti-database-export"></i>
                     </span>
@@ -1458,7 +1453,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (checkPermission('sms_monitoring')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('sms_debug.php', this)"
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="sms_debug.php"
                     aria-expanded="false">
                     <span>
                       <i class="ti ti-message-report"></i>
@@ -1470,7 +1465,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (checkPermission('audit_logs')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" onclick="loadModule('audit_logs.php', this)"
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="audit_logs.php"
                     aria-expanded="false">
                     <span>
                       <i class="ti ti-history"></i>
@@ -1504,14 +1499,14 @@ define('APP_SHELL_LOADED', true);
           <div class="navbar-collapse d-flex align-items-center justify-content-end px-0" id="navbarNav">
             <ul class="navbar-nav flex-row ms-auto align-items-center justify-content-end gap-1 gap-sm-2">
               <li class="nav-item">
-                <div class="premium-search-box" onclick="toggleSearchModal()">
+                <div class="premium-search-box js-toggle-search-modal">
                   <i class="ti ti-search"></i>
                   <span>Search...</span>
                   <div class="search-shortcut">CTRL + K</div>
                 </div>
               </li>
               <li class="nav-item">
-                <div class="premium-search-box messenger-header-btn" onclick="openComposeSmsModal()" title="Open Messenger">
+                <div class="premium-search-box messenger-header-btn js-open-compose-sms" title="Open Messenger">
                   <i class="ti ti-message-2-share"></i>
                   <span class="d-none d-md-inline">Messenger</span>
                 </div>
@@ -1545,8 +1540,7 @@ define('APP_SHELL_LOADED', true);
                   </div>
 
                   <div class="profile-menu-container">
-                    <a href="javascript:void(0)"
-                      onclick="loadModule('staff_profile.php', this)"
+                    <a href="javascript:void(0)" data-module="staff_profile.php"
                       class="profile-menu-item-clean dropdown-item">
                       <div class="menu-icon-box">
                         <i class="ti ti-user-circle"></i>
@@ -1555,8 +1549,7 @@ define('APP_SHELL_LOADED', true);
                     </a>
 
                     <?php if (($_SESSION['role'] ?? '') === 'institution_admin' || checkPermission('institution_profile')): ?>
-                      <a href="javascript:void(0)"
-                        onclick="loadModule('institution_profile.php', this)"
+                      <a href="javascript:void(0)" data-module="institution_profile.php"
                         class="profile-menu-item-clean dropdown-item">
                         <div class="menu-icon-box">
                           <i class="ti ti-settings"></i>
@@ -1564,8 +1557,7 @@ define('APP_SHELL_LOADED', true);
                         <span>Institution Settings</span>
                       </a>
                     <?php else: ?>
-                      <a href="javascript:void(0)"
-                        onclick="loadModule('staff_profile.php?focus=password', this)"
+                      <a href="javascript:void(0)" data-module="staff_profile.php?focus=password"
                         class="profile-menu-item-clean dropdown-item">
                         <div class="menu-icon-box">
                           <i class="ti ti-lock"></i>
@@ -1576,7 +1568,7 @@ define('APP_SHELL_LOADED', true);
 
                     <div class="my-1 border-top border-light-subtle opacity-75"></div>
                     
-                    <a href="javascript:void(0)" onclick="handleLogout()" class="profile-menu-item-clean profile-menu-logout-clean dropdown-item">
+                    <a href="javascript:void(0)" class="profile-menu-item-clean profile-menu-logout-clean dropdown-item js-handle-logout">
                       <div class="menu-icon-box">
                         <i class="ti ti-logout"></i>
                       </div>
@@ -1742,7 +1734,8 @@ define('APP_SHELL_LOADED', true);
       $('.sidebar-link').each(function () {
         const onclickAttr = $(this).attr('onclick') || '';
         const hrefAttr = $(this).attr('href') || '';
-        const targetStr = (onclickAttr + ' ' + hrefAttr).toLowerCase();
+        const moduleAttr = $(this).data('module') || '';
+        const targetStr = (onclickAttr + ' ' + hrefAttr + ' ' + moduleAttr).toLowerCase();
 
         if (
           targetStr.includes("'" + rawName.toLowerCase() + "'") ||
@@ -1761,6 +1754,17 @@ define('APP_SHELL_LOADED', true);
       });
 
       return matched;
+    }
+
+    function normalizeModuleCspNonces(response) {
+      if (typeof response !== 'string') return response;
+      const nonceEl = document.querySelector('script[nonce], style[nonce]');
+      const activeNonce = nonceEl ? (nonceEl.nonce || nonceEl.getAttribute('nonce')) : '';
+      if (!activeNonce) return response;
+
+      let html = response.replace(/<(script|style)\b([^>]*?)\snonce=(["']).*?\3/gi, '<$1$2 nonce="' + activeNonce + '"');
+      html = html.replace(/<(script|style)\b(?![^>]*\bnonce=)/gi, '<$1 nonce="' + activeNonce + '"');
+      return html;
     }
 
     // Function to load modules
@@ -1843,7 +1847,7 @@ define('APP_SHELL_LOADED', true);
             return;
           }
 
-          $('#module-content').html(response);
+          $('#module-content').html(normalizeModuleCspNonces(response));
           $('#top-loader').removeClass('loading').addClass('finished');
           $('#module-content').css('opacity', '1');
 
@@ -1864,7 +1868,7 @@ define('APP_SHELL_LOADED', true);
           }
           console.error("Error loading module:", error);
           $('#top-loader').removeClass('loading').addClass('finished');
-          $('#module-content').html('<div class="alert alert-danger">Error loading content. Please try again later or <a href="javascript:void(0)" onclick="location.reload()" class="alert-link">Reload the page</a>.</div>');
+          $('#module-content').html('<div class="alert alert-danger">Error loading content. Please refresh the page and try again.</div>');
           $('#module-content').css('opacity', '1');
         }
       });
@@ -1964,7 +1968,7 @@ define('APP_SHELL_LOADED', true);
             return;
           }
 
-          $('#module-content').html(response);
+          $('#module-content').html(normalizeModuleCspNonces(response));
           $('#top-loader').removeClass('loading').addClass('finished');
           $('#module-content').css('opacity', '1');
 
@@ -1995,6 +1999,36 @@ define('APP_SHELL_LOADED', true);
       const currentPath = window.location.pathname + window.location.search;
       window.location.href = '../auth/logout.php?redirect=' + encodeURIComponent(currentPath);
     }
+
+    document.addEventListener('click', function (e) {
+      const moduleLink = e.target.closest('[data-module]');
+      if (moduleLink) {
+        e.preventDefault();
+        loadModule(moduleLink.dataset.module, moduleLink);
+        return;
+      }
+
+      if (e.target.closest('.js-open-session-modal')) {
+        e.preventDefault();
+        openSessionModal();
+        return;
+      }
+
+      if (e.target.closest('.js-toggle-search-modal')) {
+        toggleSearchModal();
+        return;
+      }
+
+      if (e.target.closest('.js-open-compose-sms')) {
+        openComposeSmsModal();
+        return;
+      }
+
+      if (e.target.closest('.js-handle-logout')) {
+        e.preventDefault();
+        handleLogout();
+      }
+    });
 
     // Load default module on page load
     $(document).ready(function () {
@@ -2150,14 +2184,14 @@ define('APP_SHELL_LOADED', true);
   </script>
 
   <!-- Global Command Palette Modal -->
-  <div class="search-modal-overlay" id="searchOverlay" onclick="if(event.target === this) toggleSearchModal()">
+  <div class="search-modal-overlay" id="searchOverlay">
     <div class="search-modal">
       <div class="search-header">
         <i class="ti ti-search search-input-icon"></i>
         <input type="text" id="globalSearchInput" class="search-input"
           placeholder="Search students, modules, or invoices..." autocomplete="off">
         <div class="d-flex gap-1 align-items-center">
-          <span class="kbd-hint" onclick="toggleSearchModal()">ESC</span>
+          <span class="kbd-hint js-toggle-search-modal">ESC</span>
         </div>
       </div>
       <div class="search-results" id="searchResults">
@@ -2169,7 +2203,7 @@ define('APP_SHELL_LOADED', true);
       <div class="search-footer">
         <span><span class="kbd-hint">↑↓</span> Navigate</span>
         <span><span class="kbd-hint">ENTER</span> Select</span>
-        <span><span class="kbd-hint" onclick="toggleSearchModal()">ESC</span> Close</span>
+        <span><span class="kbd-hint js-toggle-search-modal">ESC</span> Close</span>
       </div>
     </div>
   </div>
@@ -2177,6 +2211,17 @@ define('APP_SHELL_LOADED', true);
   <script>
     var searchTimeout = null;
     var selectedIdx = -1;
+    function escapeHtml(text) {
+      return String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+    function escapeRegExp(text) {
+      return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
 
     function toggleSearchModal() {
       const overlay = $('#searchOverlay');
@@ -2188,10 +2233,10 @@ define('APP_SHELL_LOADED', true);
         // Show QUICK NAVIGATION if empty
         const quickNav = `
                 <div class="px-3 py-2 text-muted small fw-bold text-uppercase border-bottom">Quick Navigation</div>
-                <div class="search-item" onclick="handleSearchResult('dashboard_home.php')"><div class="search-item-icon"><i class="ti ti-layout-dashboard"></i></div><div class="search-item-content"><span class="search-item-title">Dashboard</span><span class="search-item-meta">Main Overview</span></div></div>
-                <div class="search-item" onclick="handleSearchResult('students.php')"><div class="search-item-icon"><i class="ti ti-users"></i></div><div class="search-item-content"><span class="search-item-title">Student Admission</span><span class="search-item-meta">Manage Records</span></div></div>
-                <div class="search-item" onclick="handleSearchResult('fees.php')"><div class="search-item-icon"><i class="ti ti-cash"></i></div><div class="search-item-content"><span class="search-item-title">Finance & Fees</span><span class="search-item-meta">Challans & Billing</span></div></div>
-                <div class="search-item" onclick="handleSearchResult('settings/module_management.php')"><div class="search-item-icon"><i class="ti ti-settings-automation"></i></div><div class="search-item-content"><span class="search-item-title">Settings</span><span class="search-item-meta">Customize Portal</span></div></div>
+                <div class="search-item js-search-result" data-url="dashboard_home.php"><div class="search-item-icon"><i class="ti ti-layout-dashboard"></i></div><div class="search-item-content"><span class="search-item-title">Dashboard</span><span class="search-item-meta">Main Overview</span></div></div>
+                <div class="search-item js-search-result" data-url="students.php"><div class="search-item-icon"><i class="ti ti-users"></i></div><div class="search-item-content"><span class="search-item-title">Student Admission</span><span class="search-item-meta">Manage Records</span></div></div>
+                <div class="search-item js-search-result" data-url="fees.php"><div class="search-item-icon"><i class="ti ti-cash"></i></div><div class="search-item-content"><span class="search-item-title">Finance & Fees</span><span class="search-item-meta">Challans & Billing</span></div></div>
+                <div class="search-item js-search-result" data-url="settings/module_management.php"><div class="search-item-icon"><i class="ti ti-settings-automation"></i></div><div class="search-item-content"><span class="search-item-title">Settings</span><span class="search-item-meta">Customize Portal</span></div></div>
             `;
         $('#searchResults').html(quickNav);
         selectedIdx = -1;
@@ -2232,20 +2277,20 @@ define('APP_SHELL_LOADED', true);
             }
 
             let html = '';
-            const qRegex = new RegExp(`(${q})`, 'gi');
+            const qRegex = new RegExp(`(${escapeRegExp(q)})`, 'gi');
             data.forEach((item, index) => {
-              const hTitle = item.title.replace(qRegex, '<span class="text-primary fw-bold">$1</span>');
-              const hMeta = item.meta.replace(qRegex, '<span class="text-primary">$1</span>');
+              const hTitle = escapeHtml(item.title).replace(qRegex, '<span class="text-primary fw-bold">$1</span>');
+              const hMeta = escapeHtml(item.meta).replace(qRegex, '<span class="text-primary">$1</span>');
               html += `
-                            <div class="search-item" data-index="${index}" data-url="${item.url}" onclick="handleSearchResult('${item.url}')">
+                            <div class="search-item js-search-result" data-index="${index}" data-url="${escapeHtml(item.url)}">
                                 <div class="search-item-icon">
-                                    <i class="${item.icon}"></i>
+                                    <i class="${escapeHtml(item.icon)}"></i>
                                 </div>
                                 <div class="search-item-content">
                                     <span class="search-item-title">${hTitle}</span>
                                     <span class="search-item-meta">${hMeta}</span>
                                 </div>
-                                <span class="search-item-type">${item.type}</span>
+                                <span class="search-item-type">${escapeHtml(item.type)}</span>
                             </div>
                         `;
             });
@@ -2275,14 +2320,19 @@ define('APP_SHELL_LOADED', true);
           const url = item.data('url') || '';
           if (url) {
             handleSearchResult(url);
-          } else {
-            // Fallback to extraction if data-url missing
-            const onclick = item.attr('onclick') || '';
-            const match = onclick.match(/'([^']+)'/);
-            if (match) handleSearchResult(match[1]);
           }
         }
       }
+    });
+
+    $('#searchOverlay').on('click', function (e) {
+      if (e.target === this) {
+        toggleSearchModal();
+        return;
+      }
+
+      const item = e.target.closest('.js-search-result');
+      if (item) handleSearchResult(item.dataset.url);
     });
 
     function updateActiveItem() {
@@ -2300,7 +2350,7 @@ define('APP_SHELL_LOADED', true);
 
 
   <!-- Global Compose SMS Modal -->
-  <div class="search-modal-overlay" id="composeSmsOverlay" onclick="if(event.target === this) closeComposeSmsModal()">
+  <div class="search-modal-overlay" id="composeSmsOverlay">
     <div class="search-modal"
       style="max-width: 440px; border-radius: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);">
       <div class="px-4 py-3 d-flex align-items-center justify-content-between border-bottom" style="background: #fff;">
@@ -2309,7 +2359,7 @@ define('APP_SHELL_LOADED', true);
           <h6 class="m-0 fw-700" style="color: #0f172a; font-size: 1rem; letter-spacing: -0.01em;">Messenger</h6>
         </div>
         <div class="d-flex align-items-center gap-2">
-          <span class="kbd-hint" onclick="closeComposeSmsModal()"
+          <span class="kbd-hint js-close-compose-sms"
             style="font-size: 0.65rem; background: #f1f5f9; border: 1px solid #e2e8f0; color: #64748b; cursor: pointer; padding: 2px 6px; border-radius: 6px;">ESC</span>
         </div>
       </div>
@@ -2343,7 +2393,7 @@ define('APP_SHELL_LOADED', true);
           <div class="col-5">
             <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block"
               style="font-size: 0.65rem; letter-spacing: 0.025em;">Channel</label>
-            <select id="smsMessagingMode" class="form-select-saas" onchange="toggleMessengerFields()">
+            <select id="smsMessagingMode" class="form-select-saas">
               <option value="sms">SMS Text</option>
               <option value="whatsapp">WhatsApp</option>
               <option value="email">Email</option>
@@ -2371,14 +2421,14 @@ define('APP_SHELL_LOADED', true);
             <label class="small fw-700 text-slate-500 text-uppercase"
               style="font-size: 0.65rem; letter-spacing: 0.025em;">Message Content</label>
             <div class="d-flex gap-1" id="dynamicTagsHelper">
-              <button class="tag-helper-btn" onclick="insertSmsTag('[Student Name]')"
+              <button class="tag-helper-btn js-insert-sms-tag" data-tag="[Student Name]"
                 title="Insert student name">Name</button>
-              <button class="tag-helper-btn" onclick="insertSmsTag('[Student Class/Year]')"
+              <button class="tag-helper-btn js-insert-sms-tag" data-tag="[Student Class/Year]"
                 title="Insert class/year">Class</button>
-              <button class="tag-helper-btn" onclick="insertSmsTag('[Roll No]')"
+              <button class="tag-helper-btn js-insert-sms-tag" data-tag="[Roll No]"
                 title="Insert roll number">Roll</button>
-              <button class="tag-helper-btn" onclick="insertSmsTag('[Time]')" title="Insert current time">Time</button>
-              <button class="tag-helper-btn" onclick="insertSmsTag('[Date]')" title="Insert current date">Date</button>
+              <button class="tag-helper-btn js-insert-sms-tag" data-tag="[Time]" title="Insert current time">Time</button>
+              <button class="tag-helper-btn js-insert-sms-tag" data-tag="[Date]" title="Insert current date">Date</button>
             </div>
           </div>
           <div class="position-relative">
@@ -2388,7 +2438,7 @@ define('APP_SHELL_LOADED', true);
           </div>
         </div>
 
-        <button class="btn-primary-saas w-100" onclick="sendCustomSms()" id="sendSmsBtn">
+        <button class="btn-primary-saas w-100" id="sendSmsBtn">
           <span>Send Message Now</span>
           <i class="ti ti-send" style="font-size: 0.9rem;"></i>
         </button>
@@ -2759,9 +2809,9 @@ define('APP_SHELL_LOADED', true);
           const id = idMatch ? idMatch[1] : '';
 
           html += `
-                    <div class="p-2 border-bottom cursor-pointer hover-bg-light" style="cursor: pointer;" onclick="selectSmsRecipient('${s.title}', '${phone}', '${id}', '${email}')">
-                        <div class="fw-bold small">${s.title}</div>
-                        <div class="text-muted" style="font-size: 0.7rem;">${s.meta}</div>
+                    <div class="p-2 border-bottom cursor-pointer hover-bg-light js-select-sms-recipient" style="cursor: pointer;" data-name="${escapeHtml(s.title)}" data-phone="${escapeHtml(phone)}" data-id="${escapeHtml(id)}" data-email="${escapeHtml(email)}">
+                        <div class="fw-bold small">${escapeHtml(s.title)}</div>
+                        <div class="text-muted" style="font-size: 0.7rem;">${escapeHtml(s.meta)}</div>
                     </div>
                 `;
         });
@@ -2780,6 +2830,32 @@ define('APP_SHELL_LOADED', true);
     $('#smsMessageContent').on('input', function () {
       $('#charCount').text($(this).val().length + ' characters');
     });
+
+    $('#composeSmsOverlay').on('click', function (e) {
+      if (e.target === this) {
+        closeComposeSmsModal();
+        return;
+      }
+
+      if (e.target.closest('.js-close-compose-sms')) {
+        closeComposeSmsModal();
+        return;
+      }
+
+      const tagBtn = e.target.closest('.js-insert-sms-tag');
+      if (tagBtn) {
+        insertSmsTag(tagBtn.dataset.tag);
+        return;
+      }
+
+      const recipient = e.target.closest('.js-select-sms-recipient');
+      if (recipient) {
+        selectSmsRecipient(recipient.dataset.name, recipient.dataset.phone, recipient.dataset.id, recipient.dataset.email);
+      }
+    });
+
+    $('#smsMessagingMode').on('change', toggleMessengerFields);
+    $('#sendSmsBtn').on('click', sendCustomSms);
 
     function sendCustomSms() {
       const phone = smsIti.getNumber();
@@ -2813,7 +2889,8 @@ define('APP_SHELL_LOADED', true);
           mode: mode,
           student_id: sid,
           email: email,
-          subject: subject
+          subject: subject,
+          csrf_token: window.currentCsrfToken || $('meta[name="csrf-token"]').attr('content')
         },
         dataType: 'json',
         success: function (res) {

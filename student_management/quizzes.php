@@ -368,7 +368,7 @@ tbody tr { position: relative; }
             <p class="text-info fw-medium mb-0" style="font-size: 0.95rem; opacity: 0.9;">Create and manage your online assessments</p>
         </div>
         <div class="d-flex align-items-center gap-3">
-             <select class="pro-filter-select shadow-none" style="min-width: 150px;" onchange="loadQuizzes()">
+             <select id="filterClass" class="pro-filter-select shadow-none" style="min-width: 150px;">
                 <option value="" <?php echo empty($class_filter) ? 'selected' : ''; ?>>All Classes</option>
                 <?php foreach ($classes as $c): ?>
                     <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
@@ -377,7 +377,7 @@ tbody tr { position: relative; }
                 <?php endforeach; ?>
             </select>
             <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-            <select id="filterDeptTech" class="pro-filter-select shadow-none" style="min-width: 200px;" onchange="loadQuizzes()">
+            <select id="filterDeptTech" class="pro-filter-select shadow-none" style="min-width: 200px;">
                 <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Departs/Progs'; ?></option>
                 <?php foreach ($departments as $dept): 
                     // If restricted, only show if this department contains any of their assigned technologies
@@ -519,9 +519,9 @@ tbody tr { position: relative; }
                                         <i class="fas fa-ellipsis-v"></i>
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 rounded-4 mt-2" style="min-width: 180px;">
-                                        <li><a class="dropdown-item rounded-2 py-2" href="javascript:void(0)" onclick="loadModule('quiz_results.php?quiz_id=<?php echo $quiz['id']; ?>')"><i class="fas fa-chart-bar me-2 text-primary"></i>Results</a></li>
+                                        <li><a class="dropdown-item rounded-2 py-2 js-btn-load-module" href="javascript:void(0)" data-module="quiz_results.php?quiz_id=<?php echo $quiz['id']; ?>"><i class="fas fa-chart-bar me-2 text-primary"></i>Results</a></li>
                                         <?php if ($status !== 'ENDED'): ?>
-                                            <li><a class="dropdown-item rounded-2 py-2" href="javascript:void(0)" onclick="loadModule('create_quiz.php?edit_id=<?php echo $quiz['id']; ?>')"><i class="fas fa-pen me-2 text-info"></i>Edit</a></li>
+                                            <li><a class="dropdown-item rounded-2 py-2 js-btn-load-module" href="javascript:void(0)" data-module="create_quiz.php?edit_id=<?php echo $quiz['id']; ?>"><i class="fas fa-pen me-2 text-info"></i>Edit</a></li>
                                         <?php endif; ?>
                                         <li><hr class="dropdown-divider"></li>
                                         <li>
@@ -529,7 +529,7 @@ tbody tr { position: relative; }
                                                 <input type="hidden" name="action" value="delete_quiz">
                                                 <input type="hidden" name="quiz_id" value="<?php echo $quiz['id']; ?>">
                                                 <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-                                                <button type="button" class="dropdown-item rounded-2 py-2 text-danger" onclick="confirmDeleteQuiz(this.form)">
+                                                <button type="button" class="dropdown-item rounded-2 py-2 text-danger js-btn-delete-quiz">
                                                     <i class="fas fa-trash-alt me-2"></i>Delete
                                                 </button>
                                             </form>
@@ -550,7 +550,7 @@ tbody tr { position: relative; }
             <nav>
                 <ul class="pagination pagination-sm mb-0 gap-1">
                     <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="loadQuizzes(<?php echo (int)($page - 1); // nosemgrep ?>)">
+                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-quiz-page" href="javascript:void(0)" data-page="<?php echo (int)($page - 1); // nosemgrep ?>">
                             <i class="fas fa-chevron-left small"></i>
                         </a>
                     </li>
@@ -560,11 +560,11 @@ tbody tr { position: relative; }
                     for ($i = $start_page; $i <= $end_page; $i++): 
                     ?>
                         <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="javascript:void(0)" onclick="loadQuizzes(<?php echo (int)$i; // nosemgrep ?>)"><?php echo (int)$i; // nosemgrep ?></a>
+                            <a class="page-link rounded-2 border-0 shadow-none js-btn-quiz-page <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="javascript:void(0)" data-page="<?php echo (int)$i; // nosemgrep ?>"><?php echo (int)$i; // nosemgrep ?></a>
                         </li>
                     <?php endfor; ?>
                     <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : '' ?>">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="loadQuizzes(<?php echo (int)($page + 1); // nosemgrep ?>)">
+                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-quiz-page" href="javascript:void(0)" data-page="<?php echo (int)($page + 1); // nosemgrep ?>">
 
                             <i class="fas fa-chevron-right small"></i>
                         </a>
@@ -577,7 +577,7 @@ tbody tr { position: relative; }
     </div>
     
     <!-- Floating Action Button -->
-    <button class="floating-add-btn shadow-lg" onclick="loadModule('create_quiz.php')">
+    <button class="floating-add-btn shadow-lg" id="btnFloatingCreateQuiz">
         <i class="fas fa-plus"></i>
     </button>
 </div>
@@ -632,6 +632,40 @@ tbody tr { position: relative; }
         } else if (confirm('Delete this quiz?')) {
             form.submit();
         }
+
+        // CSP Event Listener Bindings for quizzes.php
+        document.getElementById('filterClass')?.addEventListener('change', () => {
+            if (typeof loadQuizzes === 'function') loadQuizzes();
+        });
+        document.getElementById('filterDeptTech')?.addEventListener('change', () => {
+            if (typeof loadQuizzes === 'function') loadQuizzes();
+        });
+        document.getElementById('btnFloatingCreateQuiz')?.addEventListener('click', () => {
+            if (typeof loadModule === 'function') loadModule('create_quiz.php');
+        });
+
+        document.addEventListener('click', function(e) {
+            const modBtn = e.target.closest('.js-btn-load-module');
+            if (modBtn) {
+                const modUrl = modBtn.dataset.module;
+                if (modUrl && typeof loadModule === 'function') loadModule(modUrl);
+                return;
+            }
+
+            const delBtn = e.target.closest('.js-btn-delete-quiz');
+            if (delBtn) {
+                const form = delBtn.closest('form');
+                if (form && typeof confirmDeleteQuiz === 'function') confirmDeleteQuiz(form);
+                return;
+            }
+
+            const pageBtn = e.target.closest('.js-btn-quiz-page');
+            if (pageBtn) {
+                const pageNum = parseInt(pageBtn.dataset.page);
+                if (typeof loadQuizzes === 'function') loadQuizzes(pageNum);
+                return;
+            }
+        });
     }
 </script>
 

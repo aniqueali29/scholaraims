@@ -186,14 +186,14 @@ if (!$isAjax): ?>
         <!-- Filters Section -->
         <div class="card border-0 shadow-sm rounded-4 mb-4">
             <div class="card-body p-4">
-                <form id="reportFilterForm" class="row g-3 align-items-end" onsubmit="applyReportFilter(event)">
+                <form id="reportFilterForm" class="row g-3 align-items-end" data-fee-reports-submit="filter">
                     <div class="col-12 col-md-auto">
                         <label class="form-label small fw-bold text-muted mb-2">Quick Filters</label>
                         <div class="d-flex gap-2 flex-wrap">
-                            <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn <?php echo $filter == 'this_week' ? 'active' : ''; ?>" onclick="setFilter('this_week')">This Week</button>
-                            <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn <?php echo $filter == 'this_month' ? 'active' : ''; ?>" onclick="setFilter('this_month')">This Month</button>
-                            <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn <?php echo $filter == 'this_year' ? 'active' : ''; ?>" onclick="setFilter('this_year')">This Year</button>
-                            <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn <?php echo $filter == 'custom' ? 'active' : ''; ?>" onclick="setFilter('custom')">Custom Range</button>
+                            <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn <?php echo $filter == 'this_week' ? 'active' : ''; ?>" data-fee-reports-filter="this_week">This Week</button>
+                            <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn <?php echo $filter == 'this_month' ? 'active' : ''; ?>" data-fee-reports-filter="this_month">This Month</button>
+                            <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn <?php echo $filter == 'this_year' ? 'active' : ''; ?>" data-fee-reports-filter="this_year">This Year</button>
+                            <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn <?php echo $filter == 'custom' ? 'active' : ''; ?>" data-fee-reports-filter="custom">Custom Range</button>
                         </div>
                         <input type="hidden" name="filter" id="filterType" value="<?php echo htmlspecialchars($filter); ?>">
                     </div>
@@ -343,7 +343,7 @@ if (!$isAjax): ?>
         document.getElementById('filterType').value = type;
         document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
         // Find the clicked button safely
-        const clickedBtn = Array.from(document.querySelectorAll('.filter-btn')).find(btn => btn.getAttribute('onclick').includes(type));
+        const clickedBtn = document.querySelector('[data-fee-reports-filter="' + type + '"]');
         if (clickedBtn) clickedBtn.classList.add('active');
 
         if (type === 'custom') {
@@ -353,6 +353,20 @@ if (!$isAjax): ?>
             window.applyReportFilter(new Event('submit'));
         }
     };
+
+    if (!window.feeReportsDelegatedEventsBound) {
+        window.feeReportsDelegatedEventsBound = true;
+        document.addEventListener('click', function(event) {
+            const button = event.target.closest('[data-fee-reports-filter]');
+            if (!button) return;
+            event.preventDefault();
+            window.setFilter(button.dataset.feeReportsFilter);
+        });
+        document.addEventListener('submit', function(event) {
+            if (!event.target.closest('[data-fee-reports-submit="filter"]')) return;
+            window.applyReportFilter(event);
+        });
+    }
 
     window.applyReportFilter = function(e) {
         if (e) e.preventDefault();

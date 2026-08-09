@@ -297,8 +297,8 @@ if ($format === 'csv') {
                 <div class="alert alert-info">
                     Performance Report Generated Successfully.
                     <br>
-                    <button class="btn btn-primary mt-2" onclick="window.print()">Print Report</button>
-                    <button class="btn btn-secondary mt-2" onclick="window.close()">Close Window</button>
+                    <button class="btn btn-primary mt-2" id="btnPrintPerfReport">Print Report</button>
+                    <button class="btn btn-secondary mt-2" id="btnClosePerfReport">Close Window</button>
                 </div>
             </div>
 
@@ -355,8 +355,10 @@ if ($format === 'csv') {
             
             <div class="mt-4 text-center text-muted small">
                 Calculated Weights: Exams 60% | Quizzes 25% | Homework 15%
-                <br>Confidential Document - For Institutional Use Only
-            </div>
+            <script>
+                document.getElementById('btnPrintPerfReport')?.addEventListener('click', () => window.print());
+                document.getElementById('btnClosePerfReport')?.addEventListener('click', () => window.close());
+            </script>
         </div>
     </body>
     </html>

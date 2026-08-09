@@ -12,7 +12,7 @@ if (!isset($_SESSION['user_id'])) {
 
 // ACCESS CONTROL: Allow authorized staff with 'module_management' permission.
 if (!checkPermission('module_management')) {
-    echo "<script>if(typeof showToast === 'function') showToast('Access Denied: You do not have permission to configure modules.', 'danger'); window.location.href='index.php';</script>";
+    header("Location: ../index.php");
     exit;
 }
 
@@ -231,7 +231,7 @@ foreach($all_modules as $key => $mod) {
             <p class="text-muted mb-0">Control which features are active across your entire institution.</p>
         </div>
         <div class="ms-md-auto">
-            <button class="btn btn-primary rounded-pill px-4 py-2 text-nowrap shadow-sm d-flex align-items-center gap-2" onclick="saveModuleSettings(event)" style="font-weight: 600 !important;">
+            <button class="btn btn-primary rounded-pill px-4 py-2 text-nowrap shadow-sm d-flex align-items-center gap-2" data-module-action="save-settings" style="font-weight: 600 !important;">
                 <i class="ti ti-device-floppy"></i> Save Changes
             </button>
         </div>
@@ -285,7 +285,7 @@ foreach($all_modules as $key => $mod) {
                     </div>
 
                     <div class="d-flex align-items-center gap-3">
-                        <button class="btn btn-link link-danger p-0 m-0" onclick="removeAddon('sms_pro', this)" title="Remove Addon" style="color: #ef4444 !important; border:none; background:none;">
+                        <button class="btn btn-link link-danger p-0 m-0" data-module-action="remove-addon" data-addon="sms_pro" title="Remove Addon" style="color: #ef4444 !important; border:none; background:none;">
                             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"></path></svg>
                         </button>
                         <div class="form-check form-switch m-0">
@@ -301,7 +301,7 @@ foreach($all_modules as $key => $mod) {
 
         <!-- Addon Installer Card -->
         <div class="col-xl-4 col-lg-6">
-            <div class="module-card h-100 border-dashed" style="border: 2px dashed #cbd5e1; background: #f8fafc; cursor: pointer;" onclick="document.getElementById('addonZip').click()">
+            <div class="module-card h-100 border-dashed" style="border: 2px dashed #cbd5e1; background: #f8fafc; cursor: pointer;" data-module-action="trigger-addon-upload">
                 <div class="module-icon-box text-primary" style="background: rgba(79, 70, 229, 0.1);">
                     <i class="ti ti-upload"></i>
                 </div>
@@ -311,14 +311,14 @@ foreach($all_modules as $key => $mod) {
                     <span class="module-desc">Upload .zip from ScholarAims Store</span>
                 </div>
                 
-                <input type="file" id="addonZip" accept=".zip" style="display: none;" onchange="handlePluginUpload(this)">
+                <input type="file" id="addonZip" accept=".zip" style="display: none;" data-module-change="addon-upload">
             </div>
         </div>
     </div>
     <input type="hidden" id="csrf_token_val" value="<?php echo $_SESSION['csrf_token'] ?? ''; ?>">
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
     // Visual feedback & dependency logic (Audit Issue 1)
     $('.module-toggle').on('change', function() {
         const isChecked = $(this).is(':checked');
@@ -484,6 +484,32 @@ foreach($all_modules as $key => $mod) {
                 btn.innerHTML = orig;
                 btn.disabled = false;
             });
+        });
+    }
+
+    if (!window.moduleManagementDelegatedEventsBound) {
+        window.moduleManagementDelegatedEventsBound = true;
+
+        document.addEventListener('click', function(e) {
+            const el = e.target.closest('[data-module-action]');
+            if (!el) return;
+
+            const action = el.dataset.moduleAction;
+            if (action === 'save-settings') {
+                e.preventDefault();
+                saveModuleSettings(e);
+            } else if (action === 'remove-addon') {
+                e.preventDefault();
+                removeAddon(el.dataset.addon || '', el);
+            } else if (action === 'trigger-addon-upload') {
+                e.preventDefault();
+                document.getElementById('addonZip')?.click();
+            }
+        });
+
+        document.addEventListener('change', function(e) {
+            const el = e.target.closest('[data-module-change="addon-upload"]');
+            if (el) handlePluginUpload(el);
         });
     }
 </script>

@@ -42,10 +42,6 @@ function checkInstitutionApproval($conn) {
             }
             $institution = $result->fetch_assoc();
             
-            // Migration check for default_session_id and active_session_id
-            @$conn->query("ALTER TABLE users ADD COLUMN IF NOT EXISTS default_session_id INT(11) DEFAULT NULL");
-            @$conn->query("ALTER TABLE institutions ADD COLUMN IF NOT EXISTS active_session_id INT(11) DEFAULT 0");
-
             // --- ATOMIC SESSION FETCH (Inside Cache Loop) ---
             $active_sess_id = $institution['active_session_id'] ?? 0;
             

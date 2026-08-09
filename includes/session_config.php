@@ -15,18 +15,19 @@ date_default_timezone_set('Asia/Karachi');
 // Set session cookie parameters BEFORE session_start()
 $isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on';
 
-ini_set('session.cookie_httponly', '1'); // Prevent JavaScript access
-ini_set('session.cookie_secure', $isHttps ? '1' : '0'); // HTTPS only when available
-ini_set('session.use_strict_mode', '1'); // Reject uninitialized session IDs
-ini_set('session.cookie_samesite', 'Lax'); // Lax is better for compatibility than Strict
-ini_set('session.cookie_path', '/');
-ini_set('session.use_only_cookies', '1'); // Don't accept session IDs from URLs
-
-// Set session timeout from constant
-ini_set('session.gc_maxlifetime', SESSION_TIMEOUT);
-
-// Start session if not already started
 if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.cookie_httponly', '1'); // Prevent JavaScript access
+    ini_set('session.cookie_secure', $isHttps ? '1' : '0'); // HTTPS only when available
+    ini_set('session.use_strict_mode', '1'); // Reject uninitialized session IDs
+    ini_set('session.cookie_samesite', 'Lax'); // Lax is better for compatibility than Strict
+    ini_set('session.cookie_path', '/');
+    ini_set('session.use_only_cookies', '1'); // Don't accept session IDs from URLs
+
+    // Set session timeout from constant
+    if (defined('SESSION_TIMEOUT')) {
+        ini_set('session.gc_maxlifetime', SESSION_TIMEOUT);
+    }
+
     $sessionName = getenv('SESSION_NAME') ?: 'students_portal_session';
     session_name($sessionName);
     session_start();

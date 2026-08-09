@@ -5,10 +5,38 @@ require_once('../includes/session_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/license_helper.php');
 require_once('../includes/email_service.php');
+$isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
+
+function admissionsDeny($message = 'Access denied.', $statusCode = 403) {
+    global $isAjax;
+    http_response_code($statusCode);
+    if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (ob_get_length()) ob_clean();
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => $message]);
+    } else {
+        echo "<div class='alert alert-danger m-4'>" . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . "</div>";
+    }
+    exit;
+}
+
+if (empty($_SESSION['user_id']) || (($_SESSION['role'] ?? '') === 'student')) {
+    admissionsDeny('Please sign in with a staff account.', 401);
+}
+
 $institution = requireInstitutionApproval($conn);
 $inst_id = $institution['id'];
 
-$isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
+if (!checkPermission('registration_records')) {
+    admissionsDeny('You do not have permission to manage admission records.');
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $csrfToken = $_POST['csrf_token'] ?? '';
+    if (empty($csrfToken) || !hash_equals($_SESSION['csrf_token'] ?? '', $csrfToken)) {
+        admissionsDeny('Invalid security token.');
+    }
+}
 
 // Handle Actions (Approve/Reject/Delete)
 if (isset($_POST['action'])) {
@@ -644,10 +672,10 @@ if (!$isAjax): ?>
             </div>
         </div>
         <div class="d-flex gap-3">
-            <button class="btn-add-main" style="background: #10b981;" onclick="exportCSV()">
+            <button class="btn-add-main" style="background: #10b981;" data-admissions-action="export-csv">
                 <i class="fas fa-file-csv"></i>Export CSV
             </button>
-            <button class="btn-add-main" onclick="refreshAdmissions()">
+            <button class="btn-add-main" data-admissions-action="refresh">
                 <i class="fas fa-sync-alt"></i>Refresh List
             </button>
         </div>
@@ -684,7 +712,7 @@ if (!$isAjax): ?>
 
     
     <!-- Filter Bar -->
-    <form id="filterForm" onsubmit="applyFilters(event)" class="filter-bar">
+    <form id="filterForm" class="filter-bar">
         <div class="filter-group">
             <label class="filter-label">Search Applicant</label>
             <input type="text" name="search" value="<?= htmlspecialchars($search) ?>" class="filter-input" placeholder="Name or Ref ID...">
@@ -711,7 +739,7 @@ if (!$isAjax): ?>
             <button type="submit" class="btn-filter">
                 <i class="fas fa-filter me-2"></i>Filter
             </button>
-            <button type="button" class="btn-reset" onclick="resetFilters()" title="Reset Filters">
+            <button type="button" class="btn-reset" data-admissions-action="reset-filters" title="Reset Filters">
                 <i class="fas fa-undo-alt"></i>
             </button>
         </div>
@@ -767,10 +795,10 @@ if (!$isAjax): ?>
                                             <a href="api/export_attachments.php?id=<?= $sub['id'] ?>" target="_blank" class="action-btn" style="color: #4f46e5; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;" title="Download Attachments">
                                                 <i class="fas fa-download"></i>
                                             </a>
-                                            <button class="action-btn" onclick="viewSubmissionDetails(<?= $sub['id'] ?>, '<?= $sub['reference_id'] ?>', '<?= $sub['status'] ?>')" title="Review Application">
+                                            <button class="action-btn" data-admissions-action="view-submission" data-id="<?= $sub['id'] ?>" data-ref-id="<?= htmlspecialchars($sub['reference_id'], ENT_QUOTES, 'UTF-8') ?>" data-status="<?= htmlspecialchars($sub['status'], ENT_QUOTES, 'UTF-8') ?>" title="Review Application">
                                                 <i class="fas fa-eye"></i>
                                             </button>
-                                            <button class="action-btn delete" onclick="deleteSubmission(<?= $sub['id'] ?>)" title="Remove Entry">
+                                            <button class="action-btn delete" data-admissions-action="delete-submission" data-id="<?= $sub['id'] ?>" title="Remove Entry">
                                                 <i class="fas fa-trash-alt"></i>
                                             </button>
                                         </div>
@@ -809,7 +837,7 @@ if (!$isAjax): ?>
                 <h5 class="fw-600 mb-0" style="color: #1e293b; font-size: 1.25rem;">Application Details</h5>
                 <p style="margin:4px 0 0; color: #94a3b8; font-size: 0.85rem; font-weight: 600;">Reference: <span id="modalRefId" style="color: #4f46e5;"></span></p>
             </div>
-            <button onclick="closeDetailsModal()" style="background:none; border:none; font-size: 1.5rem; cursor:pointer; color:#94a3b8;">&times;</button>
+            <button data-admissions-action="close-details" style="background:none; border:none; font-size: 1.5rem; cursor:pointer; color:#94a3b8;">&times;</button>
         </div>
         <div class="details-body" id="modalDataContent">
             <!-- Dynamic data injected here -->
@@ -828,13 +856,13 @@ if (!$isAjax): ?>
                         <option value="Duplicate application">Duplicate application</option>
                         <option value="Other">Other</option>
                     </select>
-                    <button class="btn-status-action reject" style="height: 38px;" onclick="triggerRejectFlow()">Confirm</button>
-                    <button class="btn-status-action border text-secondary" style="height: 38px; background: white;" onclick="cancelRejectFlow()">Cancel</button>
+                    <button class="btn-status-action reject" style="height: 38px;" data-admissions-action="trigger-reject">Confirm</button>
+                    <button class="btn-status-action border text-secondary" style="height: 38px; background: white;" data-admissions-action="cancel-reject">Cancel</button>
                 </div>
                 
                 <!-- Main Action Buttons -->
-                <button id="btnRejectInit" class="btn-status-action reject" onclick="showRejectDropdown()">Reject Application</button>
-                <button id="btnConvert" class="btn-convert" onclick="openEnrollmentModal()">
+                <button id="btnRejectInit" class="btn-status-action reject" data-admissions-action="show-reject">Reject Application</button>
+                <button id="btnConvert" class="btn-convert" data-admissions-action="open-enrollment">
                     <i class="fas fa-user-check"></i> Convert to Student
                 </button>
             </div>
@@ -850,7 +878,7 @@ if (!$isAjax): ?>
                 <h5 class="fw-600 mb-0" style="color: #1e293b;">Finalize Enrollment</h5>
                 <p style="margin:4px 0 0; color: #64748b; font-size: 0.85rem; font-weight: 600;">Convert approved submission to a student record</p>
             </div>
-            <button onclick="closeEnrollModal()" style="background:none; border:none; font-size: 1.5rem; cursor:pointer; color:#94a3b8;">&times;</button>
+            <button data-admissions-action="close-enroll" style="background:none; border:none; font-size: 1.5rem; cursor:pointer; color:#94a3b8;">&times;</button>
         </div>
         <div class="details-body">
             <form id="enrollForm">
@@ -920,8 +948,8 @@ if (!$isAjax): ?>
             </form>
         </div>
         <div class="details-footer">
-            <button class="btn-status-action reject" onclick="closeEnrollModal()">Cancel</button>
-            <button class="btn-convert" onclick="submitEnrollment()" id="btnSubmitEnroll">
+            <button class="btn-status-action reject" data-admissions-action="close-enroll">Cancel</button>
+            <button class="btn-convert" id="btnSubmitEnroll" data-admissions-action="submit-enrollment">
                 <i class="fas fa-check-circle"></i> Confirm & Enroll Student
             </button>
         </div>
@@ -929,6 +957,34 @@ if (!$isAjax): ?>
 </div>
 
 <script>
+    const admissionsCsrfToken = <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>;
+
+    function attachAdmissionsCsrf(formData) {
+        formData.set('csrf_token', admissionsCsrfToken);
+        return formData;
+    }
+
+    document.addEventListener('click', function(e) {
+        const actionEl = e.target.closest('[data-admissions-action]');
+        if (!actionEl) return;
+        const action = actionEl.dataset.admissionsAction;
+
+        if (action === 'export-csv') exportCSV();
+        else if (action === 'refresh') refreshAdmissions();
+        else if (action === 'reset-filters') resetFilters();
+        else if (action === 'view-submission') viewSubmissionDetails(actionEl.dataset.id, actionEl.dataset.refId, actionEl.dataset.status);
+        else if (action === 'delete-submission') deleteSubmission(actionEl.dataset.id);
+        else if (action === 'close-details') closeDetailsModal();
+        else if (action === 'trigger-reject') triggerRejectFlow();
+        else if (action === 'cancel-reject') cancelRejectFlow();
+        else if (action === 'show-reject') showRejectDropdown();
+        else if (action === 'open-enrollment') openEnrollmentModal();
+        else if (action === 'close-enroll') closeEnrollModal();
+        else if (action === 'submit-enrollment') submitEnrollment();
+    });
+
+    document.getElementById('filterForm')?.addEventListener('submit', applyFilters);
+
     window.refreshAdmissions = function() {
         window.location.reload();
     };
@@ -991,6 +1047,7 @@ if (!$isAjax): ?>
         const formData = new FormData();
         formData.append('action', 'view_details');
         formData.append('id', id);
+        attachAdmissionsCsrf(formData);
 
         try {
             const res = await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
@@ -1078,6 +1135,7 @@ if (!$isAjax): ?>
             formData.append('id', id);
             formData.append('status', status);
             if (reason) formData.append('reason', reason);
+            attachAdmissionsCsrf(formData);
 
             try {
                 const res = await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
@@ -1101,6 +1159,7 @@ if (!$isAjax): ?>
             const formData = new FormData();
             formData.append('action', 'delete');
             formData.append('id', id);
+            attachAdmissionsCsrf(formData);
 
             try {
                 await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
@@ -1146,6 +1205,7 @@ if (!$isAjax): ?>
         const formData = new FormData();
         formData.append('action', 'prepare_enrollment');
         formData.append('id', id);
+        attachAdmissionsCsrf(formData);
 
         const res = await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
         const result = await res.json();
@@ -1293,6 +1353,7 @@ if (!$isAjax): ?>
         const form = document.getElementById('enrollForm');
         const formData = new FormData(form);
         formData.append('action', 'complete_enrollment');
+        attachAdmissionsCsrf(formData);
 
         try {
             const res = await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });

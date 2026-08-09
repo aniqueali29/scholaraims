@@ -322,7 +322,7 @@ $perm_labels = [
     
     <!-- Top Actions -->
     <div class="d-flex justify-content-between align-items-center mb-4 no-print flex-wrap gap-3">
-        <a href="javascript:void(0)" onclick="if(typeof loadModule==='function') loadModule('settings/staff_management.php', null)" class="btn btn-modern-white shadow-sm">
+        <a href="javascript:void(0)" id="btnBackToStaffList" class="btn btn-modern-white shadow-sm">
             <i class="fas fa-chevron-left me-2"></i> Back to List
         </a>
         <a href="settings/staff_profile.php?id=<?php echo (int)$staff_id; // nosemgrep ?>&export_csv=1&csrf_token=<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); // nosemgrep ?>" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold">
@@ -537,6 +537,12 @@ $perm_labels = [
         </div>
     </div>
 </div>
+
+<script nonce="<?php echo CSP_NONCE; ?>">
+document.getElementById('btnBackToStaffList')?.addEventListener('click', () => {
+    if (typeof loadModule === 'function') loadModule('settings/staff_management.php', null);
+});
+</script>
 
 <?php if (!$isAjax): ?>
 </body>

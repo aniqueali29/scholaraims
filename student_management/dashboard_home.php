@@ -44,7 +44,7 @@ $institution_id = $institution['id'];
 
 // Access Restriction Setup
 $user_role = strtolower($_SESSION['role'] ?? '');
-$user_tech_id = $_SESSION['technology_id'] ?? 0;
+$user_tech_id = (int)($_SESSION['technology_id'] ?? 0);
 $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
 
 // 1. Total Students
@@ -783,7 +783,7 @@ $d_today         = date('j');
         $license_username = $license_data['envato_username'] ?? 'Verified System';
         $license_time = isset($license_data['timestamp']) ? date('M d, H:i', $license_data['timestamp']) : 'N/A';
         ?>
-        <div class="identity-card" onclick="loadModule('license_status.php')">
+        <div class="identity-card" data-dashboard-module="license_status.php" role="button" tabindex="0">
             <div class="id-top">
                 <div>
                     <p class="id-label">System Identity</p>
@@ -901,35 +901,35 @@ $d_today         = date('j');
                 </div>
                 <div class="actions-grid">
                     <?php if (checkPermission('students')): ?>
-                    <a href="javascript:void(0)" onclick="loadModule('students.php')" class="action-btn"><i class="fas fa-user-plus" style="color:var(--primary)"></i><span>Add Student</span></a>
+                    <a href="#" data-dashboard-module="students.php" class="action-btn"><i class="fas fa-user-plus" style="color:var(--primary)"></i><span>Add Student</span></a>
                     <?php endif; ?>
                     
                     <?php if (checkPermission('attendance')): ?>
-                    <a href="javascript:void(0)" onclick="loadModule('attendance.php')" class="action-btn"><i class="fas fa-clipboard-list" style="color:#16a34a"></i><span>Attendance</span></a>
+                    <a href="#" data-dashboard-module="attendance.php" class="action-btn"><i class="fas fa-clipboard-list" style="color:#16a34a"></i><span>Attendance</span></a>
                     <?php endif; ?>
                     
                     <?php if (checkPermission('online_classes')): ?>
-                    <a href="javascript:void(0)" onclick="loadModule('online_classes.php')" class="action-btn"><i class="fas fa-video" style="color:#4482F6"></i><span>Online Class</span></a>
+                    <a href="#" data-dashboard-module="online_classes.php" class="action-btn"><i class="fas fa-video" style="color:#4482F6"></i><span>Online Class</span></a>
                     <?php endif; ?>
                     
                     <?php if (checkPermission('quizzes')): ?>
-                    <a href="javascript:void(0)" onclick="loadModule('quizzes.php')" class="action-btn"><i class="fas fa-clipboard-question" style="color:var(--warning)"></i><span>Quizzes</span></a>
+                    <a href="#" data-dashboard-module="quizzes.php" class="action-btn"><i class="fas fa-clipboard-question" style="color:var(--warning)"></i><span>Quizzes</span></a>
                     <?php endif; ?>
                     
                     <?php if (checkPermission('homework')): ?>
-                    <a href="javascript:void(0)" onclick="loadModule('homework.php')" class="action-btn"><i class="fas fa-book" style="color:#6366f1"></i><span>Homework</span></a>
+                    <a href="#" data-dashboard-module="homework.php" class="action-btn"><i class="fas fa-book" style="color:#6366f1"></i><span>Homework</span></a>
                     <?php endif; ?>
                     
                     <?php if (checkPermission('subjects')): ?>
-                    <a href="javascript:void(0)" onclick="loadModule('subjects.php')" class="action-btn"><i class="fas fa-cubes" style="color:#fd7e14"></i><span>Subjects</span></a>
+                    <a href="#" data-dashboard-module="subjects.php" class="action-btn"><i class="fas fa-cubes" style="color:#fd7e14"></i><span>Subjects</span></a>
                     <?php endif; ?>
                     
                     <?php if (checkPermission('performance')): ?>
-                    <a href="javascript:void(0)" onclick="loadModule('performance.php')" class="action-btn"><i class="fas fa-file-signature" style="color:var(--warning)"></i><span>Performance</span></a>
+                    <a href="#" data-dashboard-module="performance.php" class="action-btn"><i class="fas fa-file-signature" style="color:var(--warning)"></i><span>Performance</span></a>
                     <?php endif; ?>
                     
                     <?php if (checkPermission('announcements')): ?>
-                    <a href="javascript:void(0)" onclick="loadModule('announcements.php')" class="action-btn"><i class="fas fa-bullhorn" style="color:var(--info)"></i><span>Notice</span></a>
+                    <a href="#" data-dashboard-module="announcements.php" class="action-btn"><i class="fas fa-bullhorn" style="color:var(--info)"></i><span>Notice</span></a>
                     <?php endif; ?>
                 </div>
 
@@ -957,14 +957,14 @@ $d_today         = date('j');
                 <div class="sec-divider">
                     <div class="section-header">
                         <h5 class="section-title">Notice Board</h5>
-                        <button class="btn-view-all" onclick="loadModule('announcements.php')">View All</button>
+                        <button class="btn-view-all" data-dashboard-module="announcements.php">View All</button>
                     </div>
                     <?php if (empty($announcements)): ?>
                         <div class="empty-state">No announcements to display.</div>
                     <?php else: ?>
                         <div class="notice-list">
                             <?php foreach ($announcements as $ann): ?>
-                            <div class="notice-item" onclick="loadModule('announcements.php')">
+                            <div class="notice-item" data-dashboard-module="announcements.php" role="button" tabindex="0">
                                 <div class="notice-icon"><i class="fas fa-bell"></i></div>
                                 <div class="notice-body">
                                     <div class="notice-meta">
@@ -1023,7 +1023,7 @@ $d_today         = date('j');
             <div class="db-card">
                 <h5 class="section-title" style="margin-bottom:1rem">System Overview</h5>
 
-                <div class="sys-item" onclick="loadModule('subjects.php')" role="button" tabindex="0">
+                <div class="sys-item" data-dashboard-module="subjects.php" role="button" tabindex="0">
                     <div class="sys-left">
                         <div class="sys-avatar" style="background:#f3e5f5;color:#9c27b0"><i class="fas fa-graduation-cap"></i></div>
                         <div class="sys-info"><h6>Academics</h6><small><?php echo $total_subjects; ?> Subjects</small></div>
@@ -1031,7 +1031,7 @@ $d_today         = date('j');
                     <span class="sys-tag">Managed</span>
                 </div>
 
-                <div class="sys-item" onclick="loadModule('homework.php')" role="button" tabindex="0">
+                <div class="sys-item" data-dashboard-module="homework.php" role="button" tabindex="0">
                     <div class="sys-left">
                         <div class="sys-avatar" style="background:#e3f2fd;color:#2196f3"><i class="fas fa-book"></i></div>
                         <div class="sys-info"><h6>Homework</h6><small><?php echo ($hw_stats['active'] ?? 0); ?> Active</small></div>
@@ -1039,7 +1039,7 @@ $d_today         = date('j');
                     <span class="sys-tag">Active</span>
                 </div>
 
-                <div class="sys-item" onclick="loadModule('settings/staff_management.php')" role="button" tabindex="0">
+                <div class="sys-item" data-dashboard-module="settings/staff_management.php" role="button" tabindex="0">
                     <div class="sys-left">
                         <div class="sys-avatar" style="background:#e0f2f1;color:#009688"><i class="fas fa-users"></i></div>
                         <div class="sys-info"><h6>Teachers</h6><small><?php echo $total_teachers; ?> Staff</small></div>
@@ -1085,7 +1085,7 @@ $d_today         = date('j');
     </div><!-- /grid-main -->
 </div><!-- /db-wrap -->
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
     // Initialize Weekly Attendance Chart
 // Wrap in block to prevent global scope redeclaration errors
 {
@@ -1279,6 +1279,31 @@ $d_today         = date('j');
         // Every 10 seconds to keep server happy but UI fresh
         window.dashboardPoller = setInterval(window.updateDashboardLiveStats, 10000); 
     })();
+
+    if (!window.dashboardHomeDelegatedEventsBound) {
+        window.dashboardHomeDelegatedEventsBound = true;
+
+        const openDashboardModule = function(target) {
+            if (!target) return;
+            if (typeof loadModule === 'function') loadModule(target);
+            else window.location.href = 'index.php?module=' + encodeURIComponent(target);
+        };
+
+        document.addEventListener('click', function(event) {
+            const el = event.target.closest('[data-dashboard-module]');
+            if (!el) return;
+            event.preventDefault();
+            openDashboardModule(el.dataset.dashboardModule);
+        });
+
+        document.addEventListener('keydown', function(event) {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            const el = event.target.closest('[data-dashboard-module]');
+            if (!el) return;
+            event.preventDefault();
+            openDashboardModule(el.dataset.dashboardModule);
+        });
+    }
 }
 </script>
 
@@ -1332,7 +1357,7 @@ $d_today         = date('j');
                      <label class="form-label text-uppercase fw-bold text-secondary" style="font-size: 0.75rem; letter-spacing: 0.5px;">Name of Session</label>
                      <div class="d-flex align-items-center bg-light border rounded px-3 py-2" id="sessionInputContainer" style="transition: all 0.2s;">
                          <i class="fas fa-tag text-muted me-3"></i>
-                         <input type="text" class="form-control border-0 bg-transparent p-0 shadow-none" name="session_name" placeholder="e.g. 2025-2026" required onfocus="document.getElementById('sessionInputContainer').classList.add('border-primary', 'shadow-sm')" onblur="document.getElementById('sessionInputContainer').classList.remove('border-primary', 'shadow-sm')">
+                         <input type="text" class="form-control border-0 bg-transparent p-0 shadow-none" name="session_name" placeholder="e.g. 2025-2026" required data-session-focus="sessionInputContainer">
                      </div>
                      <div class="form-text mt-1 ms-1">Recommended: Year-Range (2025-26) or Semester Name.</div>
                  </div>
@@ -1352,11 +1377,22 @@ $d_today         = date('j');
   </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
 (function() {
     // Shared Form Logic
     const form = document.getElementById('setupWizardForm');
     if (form) {
+        document.querySelectorAll('[data-session-focus]').forEach(function(input) {
+            const container = document.getElementById(input.dataset.sessionFocus);
+            if (!container) return;
+            input.addEventListener('focus', function() {
+                container.classList.add('border-primary', 'shadow-sm');
+            });
+            input.addEventListener('blur', function() {
+                container.classList.remove('border-primary', 'shadow-sm');
+            });
+        });
+
         form.addEventListener('submit', function(e) {
             e.preventDefault();
             const btn = this.querySelector('button[type="submit"]');
@@ -1421,7 +1457,7 @@ if ((!isset($institution['active_session_id']) || $institution['active_session_i
 
 if ($showWizard): 
 ?>
-<script>
+<script nonce="<?= CSP_NONCE ?>">
 (function() {
     function showWizard() {
         var modalEl = document.getElementById('setupWizardModal');

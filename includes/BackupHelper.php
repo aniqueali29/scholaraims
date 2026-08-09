@@ -49,7 +49,10 @@ class BackupHelper {
                 $type = 'uploads';
             }
 
-            $masterSecret = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
+            if (!defined('APP_ENCRYPTION_KEY') || APP_ENCRYPTION_KEY === '') {
+                throw new RuntimeException('Application encryption key is not configured.');
+            }
+            $masterSecret = APP_ENCRYPTION_KEY;
 
             $files[] = [
                 'filename' => $f,

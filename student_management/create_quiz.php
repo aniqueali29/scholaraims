@@ -51,8 +51,8 @@ if (!empty($_SESSION['user_id'])) {
 }
 
 // Legacy fallback
-$user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : ($_SESSION['technology_id'] ?? 0);
-$user_dept_id = $_SESSION['department_id'] ?? 0;
+$user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : (int)($_SESSION['technology_id'] ?? 0);
+$user_dept_id = (int)($_SESSION['department_id'] ?? 0);
 
 
 
@@ -400,7 +400,7 @@ endif; ?>
                 <button type="submit" class="btn btn-success rounded-pill px-4 shadow-sm fw-bold d-flex align-items-center justify-content-center">
                     <i class="fas fa-check me-2"></i><?php echo $quiz_data ? 'Update Quiz' : 'Publish Quiz'; ?>
                 </button>
-                <a href="javascript:void(0)" onclick="loadModule('quizzes.php')" class="btn-header-outline shadow-sm justify-content-center text-nowrap">
+                <a href="#" data-quiz-action="back-to-quizzes" class="btn-header-outline shadow-sm justify-content-center text-nowrap">
                     <i class="fas fa-arrow-left"></i> Back to Quizzes
                 </a>
             </div>
@@ -542,10 +542,10 @@ endif; ?>
                         <a href="create_quiz.php?action=download_template" class="btn btn-outline-info btn-sm rounded-pill flex-grow-1" target="_blank">
                             <i class="fas fa-file-csv me-1"></i> Template
                         </a>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill shadow-sm flex-grow-1" onclick="document.getElementById('csvInput').click()">
+                        <button type="button" class="btn btn-primary btn-sm rounded-pill shadow-sm flex-grow-1" data-quiz-action="trigger-csv">
                             <i class="fas fa-file-upload me-1"></i> Import CSV
                         </button>
-                        <input type="file" id="csvInput" style="display:none" accept=".csv" onchange="handleCSV(this)">
+                        <input type="file" id="csvInput" style="display:none" accept=".csv" data-quiz-change="csv-upload">
                     </div>
                 </div>
                 <div id="questions-container">
@@ -557,7 +557,7 @@ endif; ?>
                     </div>
                 </div>
 
-                <button type="button" class="btn btn-outline-primary rounded-pill w-100 py-3 border-2 border-dashed" onclick="addQuestion()">
+                <button type="button" class="btn btn-outline-primary rounded-pill w-100 py-3 border-2 border-dashed" data-quiz-action="add-question">
                     <i class="fas fa-plus-circle me-2"></i>Add Question
                 </button>
             </div>
@@ -569,10 +569,16 @@ endif; ?>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <?php endif; ?>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
     var questionCount = 0;
     var container = document.getElementById('questions-container');
     var emptyState = document.getElementById('empty-state');
+
+    function escapeHTML(value) {
+        return String(value ?? '').replace(/[&<>"']/g, function(ch) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch];
+        });
+    }
 
     function reindexQuestions() {
         const cards = container.getElementsByClassName('question-card');
@@ -589,13 +595,13 @@ endif; ?>
         if(emptyState) emptyState.style.display = 'none';
         
         const qIndex = questionCount++;
-        const idField = data && data.id ? `<input type="hidden" name="questions[${qIndex}][id]" value="${data.id}">` : '';
-        const textVal = data ? data.question_text : '';
-        const optA = data ? data.option_a : '';
-        const optB = data ? data.option_b : '';
-        const optC = data ? data.option_c : '';
-        const optD = data ? data.option_d : '';
-        const marks = data ? data.marks : 1;
+        const idField = data && data.id ? `<input type="hidden" name="questions[${qIndex}][id]" value="${Number(data.id) || 0}">` : '';
+        const textVal = escapeHTML(data ? data.question_text : '');
+        const optA = escapeHTML(data ? data.option_a : '');
+        const optB = escapeHTML(data ? data.option_b : '');
+        const optC = escapeHTML(data ? data.option_c : '');
+        const optD = escapeHTML(data ? data.option_d : '');
+        const marks = Number(data ? data.marks : 1) || 1;
         const correct = data ? data.correct_option : '';
 
         const html = `
@@ -603,7 +609,7 @@ endif; ?>
             ${idField}
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h6 class="fw-bold text-primary mb-0">Question</h6>
-                <i class="fas fa-trash-alt remove-btn" onclick="removeQuestion(${qIndex})"></i>
+                <i class="fas fa-trash-alt remove-btn" data-quiz-action="remove-question" data-index="${qIndex}"></i>
             </div>
             
             <div class="mb-3">
@@ -693,7 +699,8 @@ endif; ?>
         
         let html = '<option value="">All Sections</option>';
         filtered.forEach(s => {
-            html += `<option value="${s.section}" ${selectedSection == s.section ? 'selected' : ''}>Section ${s.section}</option>`;
+            const section = escapeHTML(s.section);
+            html += `<option value="${section}" ${selectedSection == s.section ? 'selected' : ''}>Section ${section}</option>`;
         });
         sectionSelect.innerHTML = html;
         if (selectedSection && sectionSelect.value != selectedSection) {
@@ -784,8 +791,8 @@ endif; ?>
 
         // Initial Section & Subject Load if editing
         <?php if($quiz_data): ?>
-            loadSections("<?php echo addslashes($quiz_data['class_name']); ?>", "<?php echo addslashes($quiz_data['section'] ?? ''); ?>");
-            loadSubjects("<?php echo addslashes($quiz_data['class_name']); ?>", "<?php echo addslashes($quiz_data['subject_id']); ?>");
+            loadSections(<?php echo json_encode($quiz_data['class_name']); ?>, <?php echo json_encode($quiz_data['section'] ?? ''); ?>);
+            loadSubjects(<?php echo json_encode($quiz_data['class_name']); ?>, <?php echo json_encode($quiz_data['subject_id']); ?>);
         <?php else: ?>
             // Clear on fresh start
             loadSections("", "");
@@ -796,6 +803,34 @@ endif; ?>
     // CSV Template Download
     function downloadTemplate() {
         window.location.href = 'create_quiz.php?action=download_template';
+    }
+
+    if (!window.createQuizDelegatedEventsBound) {
+        window.createQuizDelegatedEventsBound = true;
+
+        document.addEventListener('click', function(event) {
+            const el = event.target.closest('[data-quiz-action]');
+            if (!el) return;
+
+            const action = el.dataset.quizAction;
+            event.preventDefault();
+
+            if (action === 'back-to-quizzes') {
+                if (typeof loadModule === 'function') loadModule('quizzes.php');
+                else window.location.href = 'index.php?module=quizzes.php';
+            } else if (action === 'trigger-csv') {
+                document.getElementById('csvInput')?.click();
+            } else if (action === 'add-question') {
+                addQuestion();
+            } else if (action === 'remove-question') {
+                removeQuestion(Number(el.dataset.index || 0));
+            }
+        });
+
+        document.addEventListener('change', function(event) {
+            const el = event.target.closest('[data-quiz-change="csv-upload"]');
+            if (el) handleCSV(el);
+        });
     }
 
     function handleCSV(input) {

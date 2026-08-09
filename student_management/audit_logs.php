@@ -174,7 +174,7 @@ if ($tab === 'admin') {
         </div>
         <div class="d-flex gap-2 ms-md-auto">
 
-            <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1 text-nowrap d-flex align-items-center gap-1 shadow-sm" onclick="loadModule('audit_logs.php?tab=<?php echo htmlspecialchars($tab, ENT_QUOTES, 'UTF-8'); ?>')" style="font-weight: 600 !important; font-size: 0.75rem;">
+            <button class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1 text-nowrap d-flex align-items-center gap-1 shadow-sm" data-audit-action="refresh" style="font-weight: 600 !important; font-size: 0.75rem;">
                 <i class="fas fa-sync-alt"></i> Refresh
             </button>
         </div>
@@ -185,19 +185,19 @@ if ($tab === 'admin') {
         <ul class="nav nav-pills gap-2 p-1 bg-light rounded-pill d-inline-flex border">
             <li class="nav-item">
                 <a class="nav-link rounded-pill px-4 py-2 fw-bold transition-all <?php echo $tab === 'admin' ? 'active bg-primary text-white shadow-sm' : 'text-muted'; ?>" 
-                   href="javascript:void(0)" onclick="switchTab('admin')">
+                   href="#" data-audit-action="switch-tab" data-tab="admin">
                     <i class="fas fa-user-shield me-2"></i>Admin Logs
                 </a>
             </li>
             <li class="nav-item">
                 <a class="nav-link rounded-pill px-4 py-2 fw-bold transition-all <?php echo $tab === 'activity' ? 'active bg-primary text-white shadow-sm' : 'text-muted'; ?>" 
-                   href="javascript:void(0)" onclick="switchTab('activity')">
+                   href="#" data-audit-action="switch-tab" data-tab="activity">
                     <i class="fas fa-tasks me-2"></i>User Activity
                 </a>
             </li>
             <li class="nav-item">
                 <a class="nav-link rounded-pill px-4 py-2 fw-bold transition-all <?php echo $tab === 'login' ? 'active bg-primary text-white shadow-sm' : 'text-muted'; ?>" 
-                   href="javascript:void(0)" onclick="switchTab('login')">
+                   href="#" data-audit-action="switch-tab" data-tab="login">
                     <i class="fas fa-sign-in-alt me-2"></i>Login History
                 </a>
             </li>
@@ -207,7 +207,7 @@ if ($tab === 'admin') {
     <!-- Filter Card -->
     <div class="card border-0 shadow-sm rounded-4 mb-4" style="background: #fff;">
         <div class="card-body p-3">
-            <form id="logFilterForm" class="row g-2 align-items-center" onsubmit="event.preventDefault(); filterLogs();">
+            <form id="logFilterForm" class="row g-2 align-items-center" data-audit-submit="filter">
                 <div class="col-md-4">
                     <div class="input-group input-group-sm border rounded-pill px-3 py-1 bg-light">
                         <span class="input-group-text bg-transparent border-0 text-muted"><i class="fas fa-search"></i></span>
@@ -229,7 +229,7 @@ if ($tab === 'admin') {
                 <?php endif; ?>
 
                 <div class="<?php echo $tab === 'login' ? 'col-md-5' : 'col-md-2'; ?>">
-                    <select id="logLimit" class="form-select form-select-sm rounded-pill border shadow-none px-3" onchange="filterLogs()">
+                    <select id="logLimit" class="form-select form-select-sm rounded-pill border shadow-none px-3" data-audit-change="filter">
                         <option value="10" <?php echo $limit == 10 ? 'selected' : ''; ?>>10 per page</option>
                         <option value="20" <?php echo $limit == 20 ? 'selected' : ''; ?>>20 per page</option>
                         <option value="50" <?php echo $limit == 50 ? 'selected' : ''; ?>>50 per page</option>
@@ -298,8 +298,8 @@ if ($tab === 'admin') {
                                     <div class="text-muted small" style="max-width: 400px; white-space: normal; line-height: 1.4;">
                                         <?php echo htmlspecialchars($displayDetails); ?>
                                         <?php if ($isLong): ?>
-                                            <a href="javascript:void(0)" class="text-primary fw-bold ms-1" style="text-decoration: none;" 
-                                               onclick="showFullLog(this)" 
+                                            <a href="#" class="text-primary fw-bold ms-1" style="text-decoration: none;"
+                                               data-audit-action="show-full-log"
                                                data-full="<?php echo htmlspecialchars($details, ENT_QUOTES); ?>">View More</a>
                                         <?php endif; ?>
                                     </div>
@@ -339,8 +339,8 @@ if ($tab === 'admin') {
                                     <div class="text-muted small" style="max-width: 400px; white-space: normal; line-height: 1.4;">
                                         <?php echo htmlspecialchars($displayDetails); ?>
                                         <?php if ($isLong): ?>
-                                            <a href="javascript:void(0)" class="text-primary fw-bold ms-1" style="text-decoration: none;" 
-                                               onclick="showFullLog(this)" 
+                                            <a href="#" class="text-primary fw-bold ms-1" style="text-decoration: none;"
+                                               data-audit-action="show-full-log"
                                                data-full="<?php echo htmlspecialchars($details, ENT_QUOTES); ?>">View More</a>
                                         <?php endif; ?>
                                     </div>
@@ -388,7 +388,7 @@ if ($tab === 'admin') {
             <nav>
                 <ul class="pagination pagination-sm mb-0 gap-1">
                     <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-                        <a class="page-link border-0 rounded-2 bg-light text-dark" href="javascript:void(0)" onclick="filterLogs(<?php echo (int)($page-1); // nosemgrep ?>)">
+                        <a class="page-link border-0 rounded-2 bg-light text-dark" href="#" data-audit-action="page" data-page="<?php echo (int)($page-1); ?>">
                             <i class="fas fa-chevron-left"></i>
                         </a>
                     </li>
@@ -397,11 +397,11 @@ if ($tab === 'admin') {
                     $end = min($total_pages, $page+2);
                     for($i=$start; $i<=$end; $i++): ?>
                         <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                            <a class="page-link border-0 rounded-2 <?php echo $page == $i ? 'bg-primary text-white' : 'bg-light text-dark'; ?>" href="javascript:void(0)" onclick="filterLogs(<?php echo (int)$i; // nosemgrep ?>)"><?php echo (int)$i; // nosemgrep ?></a>
+                            <a class="page-link border-0 rounded-2 <?php echo $page == $i ? 'bg-primary text-white' : 'bg-light text-dark'; ?>" href="#" data-audit-action="page" data-page="<?php echo (int)$i; ?>"><?php echo (int)$i; // nosemgrep ?></a>
                         </li>
                     <?php endfor; ?>
                     <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : ''; ?>">
-                        <a class="page-link border-0 rounded-2 bg-light text-dark" href="javascript:void(0)" onclick="filterLogs(<?php echo (int)($page+1); // nosemgrep ?>)">
+                        <a class="page-link border-0 rounded-2 bg-light text-dark" href="#" data-audit-action="page" data-page="<?php echo (int)($page+1); ?>">
                             <i class="fas fa-chevron-right"></i>
                         </a>
                     </li>
@@ -491,6 +491,39 @@ function showFullLog(el) {
     }
     const modal = new bootstrap.Modal(document.getElementById('fullLogModal'));
     modal.show();
+}
+
+if (!window.auditLogsDelegatedEventsBound) {
+    window.auditLogsDelegatedEventsBound = true;
+    document.addEventListener('click', function(event) {
+        const el = event.target.closest('[data-audit-action]');
+        if (!el) return;
+
+        const action = el.dataset.auditAction;
+        event.preventDefault();
+        if (action === 'refresh') {
+            if (typeof loadModule === 'function') loadModule('audit_logs.php?tab=<?php echo htmlspecialchars($tab, ENT_QUOTES, 'UTF-8'); ?>');
+            else window.location.href = 'audit_logs.php?tab=<?php echo htmlspecialchars($tab, ENT_QUOTES, 'UTF-8'); ?>';
+        } else if (action === 'switch-tab') {
+            switchTab(el.dataset.tab || 'admin');
+        } else if (action === 'show-full-log') {
+            showFullLog(el);
+        } else if (action === 'page') {
+            filterLogs(Number(el.dataset.page || 1));
+        }
+    });
+
+    document.addEventListener('submit', function(event) {
+        if (!event.target.closest('[data-audit-submit="filter"]')) return;
+        event.preventDefault();
+        filterLogs();
+    });
+
+    document.addEventListener('change', function(event) {
+        if (event.target.closest('[data-audit-change="filter"]')) {
+            filterLogs();
+        }
+    });
 }
 </script>
 

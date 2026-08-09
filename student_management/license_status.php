@@ -72,7 +72,7 @@ function time_ago_luxe($timestamp) {
             <p class="text-muted small mb-0">Manage your system subscription and identity</p>
         </div>
         <div class="ms-md-auto">
-            <button onclick="loadModule('license_status.php?sync=1', this)" class="btn btn-primary d-flex align-items-center justify-content-center gap-2 px-4 shadow-sm w-100" style="border-radius: 10px; height: 45px; font-weight: 600; min-width: 180px;">
+            <button id="btnSyncLicense" class="btn btn-primary d-flex align-items-center justify-content-center gap-2 px-4 shadow-sm w-100" style="border-radius: 10px; height: 45px; font-weight: 600; min-width: 180px;">
                 <i class="fas fa-sync-alt" id="sync-icon"></i>
                 <span>Refresh Status</span>
             </button>
@@ -275,3 +275,11 @@ function time_ago_luxe($timestamp) {
         .fs-4 { font-size: 1.1rem !important; }
     }
 </style>
+
+<script>
+(function() {
+    document.getElementById('btnSyncLicense')?.addEventListener('click', function() {
+        if (typeof loadModule === 'function') loadModule('license_status.php?sync=1', this);
+    });
+})();
+</script>

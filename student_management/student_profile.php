@@ -209,7 +209,7 @@ $display_email = !empty($student['email']) ? $student['email'] : ($student['user
                     </script>
                 <?php endif; ?>
 
-                <form class="forms-sample" method="POST" onsubmit="submitProfileForm(event, this)">
+                <form class="forms-sample" id="formStudentProfile" method="POST">
                     <input type="hidden" name="action" value="update_profile">
                     <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                     
@@ -253,7 +253,7 @@ $display_email = !empty($student['email']) ? $student['email'] : ($student['user
                     
                     <div class="mt-4">
                         <button type="submit" class="btn btn-primary me-2">Save Changes</button>
-                        <button type="button" class="btn btn-light" onclick="loadModule('student_overview.php', null)">Cancel</button>
+                        <button type="button" class="btn btn-light js-btn-load-module" data-module="student_overview.php">Cancel</button>
                     </div>
                 </form>
             </div>
@@ -296,4 +296,16 @@ function submitProfileForm(e, form) {
         btn.innerHTML = originalText;
     });
 }
+
+document.getElementById('formStudentProfile')?.addEventListener('submit', function(e) {
+    if (typeof submitProfileForm === 'function') submitProfileForm(e, this);
+});
+
+document.addEventListener('click', function(e) {
+    const modBtn = e.target.closest('.js-btn-load-module[data-module]');
+    if (modBtn) {
+        const modUrl = modBtn.dataset.module;
+        if (modUrl && typeof loadModule === 'function') loadModule(modUrl, null);
+    }
+});
 </script>

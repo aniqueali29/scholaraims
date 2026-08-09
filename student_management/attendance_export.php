@@ -135,14 +135,14 @@ if ($format === 'csv') {
             .status-late { color: #fd7e14; font-weight: bold; }
         </style>
     </head>
-    <body onload="window.print()">
+    <body>
         <div class="container-fluid py-4">
             <div class="no-print mb-4 text-center">
                 <div class="alert alert-info">
                     Generating print view. If print dialog doesn't open automatically, press <b>Ctrl+P</b>.
                     <br>
-                    <button class="btn btn-primary mt-2" onclick="window.print()">Open Print Dialog</button>
-                    <button class="btn btn-secondary mt-2" onclick="window.close()">Close Window</button>
+                    <button class="btn btn-primary mt-2" data-export-action="print">Open Print Dialog</button>
+                    <button class="btn btn-secondary mt-2" data-export-action="close">Close Window</button>
                 </div>
             </div>
 
@@ -185,9 +185,10 @@ if ($format === 'csv') {
                         echo "<tr><td colspan='7' class='text-center py-4'>No records found for the selected filters.</td></tr>";
                     } else {
                         while ($row = $result->fetch_assoc()) {
-                            $statusClass = 'status-' . strtolower($row['status']);
+                            $status = strtolower((string)$row['status']);
+                            $statusClass = in_array($status, ['present', 'absent', 'late'], true) ? 'status-' . $status : '';
                             echo "<tr>
-                                    <td>{$row['date']}</td>
+                                    <td>" . htmlspecialchars($row['date']) . "</td>
                                     <td>" . htmlspecialchars($row['class_name']) . " " . htmlspecialchars($row['section']) . "</td>
                                     <td>" . htmlspecialchars($row['roll_no']) . "</td>
                                     <td><b>" . htmlspecialchars($row['student_name']) . "</b></td>
@@ -205,6 +206,16 @@ if ($format === 'csv') {
                 End of Report
             </div>
         </div>
+        <script nonce="<?= CSP_NONCE ?>">
+            window.addEventListener('load', () => window.print());
+            document.addEventListener('click', (event) => {
+                const button = event.target.closest('[data-export-action]');
+                if (!button) return;
+                event.preventDefault();
+                if (button.dataset.exportAction === 'print') window.print();
+                if (button.dataset.exportAction === 'close') window.close();
+            });
+        </script>
     </body>
     </html>
     <?php

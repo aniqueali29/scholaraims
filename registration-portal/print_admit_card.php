@@ -555,7 +555,7 @@ $refDisplay   = htmlspecialchars($data['reference_id']);
 </head>
 <body>
 
-<button class="print-btn" onclick="window.print()">
+<button class="print-btn" id="printAdmitCardBtn">
     <i class="fas fa-print"></i> Print Admit Card
 </button>
 
@@ -570,8 +570,7 @@ $refDisplay   = htmlspecialchars($data['reference_id']);
             <?php if (!empty($cardConfig['show_logo']) && $cardConfig['show_logo']): ?>
             <div class="logo-wrap">
                 <?php if ($logoSrc): ?>
-                    <img src="<?php echo $logoSrc; ?>" alt="Logo"
-                         onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                    <img src="<?php echo $logoSrc; ?>" alt="Logo" data-show-next-on-error="flex">
                     <i class="fas fa-graduation-cap" style="display:none;"></i>
                 <?php else: ?>
                     <i class="fas fa-graduation-cap"></i>
@@ -672,8 +671,7 @@ $refDisplay   = htmlspecialchars($data['reference_id']);
             <?php if (!empty($cardConfig['show_photo']) && $cardConfig['show_photo']): ?>
             <div class="photo-frame">
                 <?php if ($photoPath): ?>
-                    <img src="<?php echo $photoPath; ?>" alt="Student Photo"
-                         onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                    <img src="<?php echo $photoPath; ?>" alt="Student Photo" data-show-next-on-error="flex">
                     <div class="photo-placeholder-inner" style="display:none;">
                         <i class="fas fa-user"></i>
                         <span>Photo</span>
@@ -739,5 +737,16 @@ $refDisplay   = htmlspecialchars($data['reference_id']);
 
 </div><!-- /.admit-card -->
 
+<script>
+    document.getElementById('printAdmitCardBtn')?.addEventListener('click', () => window.print());
+    document.querySelectorAll('img[data-show-next-on-error]').forEach(img => {
+        img.addEventListener('error', () => {
+            img.style.display = 'none';
+            if (img.nextElementSibling) {
+                img.nextElementSibling.style.display = img.dataset.showNextOnError;
+            }
+        });
+    });
+</script>
 </body>
 </html>

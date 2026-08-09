@@ -375,7 +375,7 @@ $tx_res = $conn->query("SELECT t.*, b.title, b.isbn, b.price,
             <p class="text-muted small m-0">Issue books, register returns, and manage loss penalties and borrower logs</p>
         </div>
         <div>
-            <button class="btn btn-primary-saas px-4 py-2" onclick="openIssueModal()">
+            <button class="btn btn-primary-saas px-4 py-2" id="btnOpenIssueModal">
                 <i class="ti ti-arrows-left-right me-2 fs-5"></i> Issue / Checkout Book
             </button>
         </div>
@@ -449,10 +449,10 @@ $tx_res = $conn->query("SELECT t.*, b.title, b.isbn, b.price,
                                 <td style="padding: 15px 10px; text-align: right;">
                                     <div class="d-flex align-items-center justify-content-end gap-2">
                                         <?php if ($tx['status'] === 'issued'): ?>
-                                            <button class="btn btn-sm btn-light-success py-1 px-3 fw-800" style="border-radius: 8px; font-size: 0.75rem;" onclick="openReturnModal(<?php echo htmlspecialchars(json_encode($tx)); ?>)">
+                                            <button class="btn btn-sm btn-light-success py-1 px-3 fw-800 js-btn-open-return-modal" style="border-radius: 8px; font-size: 0.75rem;" data-tx="<?php echo htmlspecialchars(json_encode($tx)); ?>">
                                                 Return Book
                                             </button>
-                                            <button class="btn btn-sm btn-light-warning py-1 px-3 fw-800" style="border-radius: 8px; font-size: 0.75rem;" onclick="openLostModal(<?php echo htmlspecialchars(json_encode($tx)); ?>)">
+                                            <button class="btn btn-sm btn-light-warning py-1 px-3 fw-800 js-btn-open-lost-modal" style="border-radius: 8px; font-size: 0.75rem;" data-tx="<?php echo htmlspecialchars(json_encode($tx)); ?>">
                                                 Mark Lost
                                             </button>
                                         <?php else: ?>
@@ -484,7 +484,7 @@ $tx_res = $conn->query("SELECT t.*, b.title, b.isbn, b.price,
                 <h5 class="modal-title fw-800 text-slate-800">Issue Book to Borrower</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="issueForm" data-ajax-self="1" onsubmit="saveIssue(event)">
+            <form id="issueForm" data-ajax-self="1">
                 <input type="hidden" name="action" value="issue_book">
                 
                 <div class="modal-body p-4 row g-3">
@@ -502,7 +502,7 @@ $tx_res = $conn->query("SELECT t.*, b.title, b.isbn, b.price,
 
                     <div class="col-12">
                         <label class="small fw-700 text-slate-500 text-uppercase d-block mb-1">Borrower Type</label>
-                        <select name="borrower_type" id="borrowerTypeSelect" class="form-select-saas" onchange="toggleBorrowerFields()">
+                        <select name="borrower_type" id="borrowerTypeSelect" class="form-select-saas">
                             <option value="student">Student Member</option>
                             <option value="staff">Staff Member</option>
                         </select>
@@ -561,7 +561,7 @@ $tx_res = $conn->query("SELECT t.*, b.title, b.isbn, b.price,
                 <h5 class="modal-title fw-800 text-slate-800">Return Loan Book</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="returnForm" data-ajax-self="1" onsubmit="saveReturn(event)">
+            <form id="returnForm" data-ajax-self="1">
                 <input type="hidden" name="action" value="return_book">
                 <input type="hidden" name="id" id="returnTxId" value="">
                 
@@ -578,7 +578,7 @@ $tx_res = $conn->query("SELECT t.*, b.title, b.isbn, b.price,
 
                     <div class="col-12">
                         <label class="small fw-700 text-slate-500 text-uppercase d-block mb-1">Notes / Return Status</label>
-                        <select id="returnNotesSelect" class="form-select form-control-saas mb-2" onchange="toggleCustomNotes(this.value)">
+                        <select id="returnNotesSelect" class="form-select form-control-saas mb-2">
                             <option value="Returned in perfect condition">Returned in perfect condition</option>
                             <option value="Returned with minor wear">Returned with minor wear</option>
                             <option value="Returned damaged">Returned damaged</option>
@@ -586,23 +586,6 @@ $tx_res = $conn->query("SELECT t.*, b.title, b.isbn, b.price,
                             <option value="Custom">Other (Custom)</option>
                         </select>
                         <textarea name="notes" id="returnNotes" class="form-control-saas" rows="3" placeholder="Please specify custom notes..." style="display: none;"></textarea>
-                        <script>
-                        function toggleCustomNotes(val) {
-                            var ta = document.getElementById('returnNotes');
-                            if (val === 'Custom') {
-                                ta.style.display = 'block';
-                                ta.value = '';
-                                ta.focus();
-                            } else {
-                                ta.style.display = 'none';
-                                ta.value = val;
-                            }
-                        }
-                        // Set initial value
-                        document.addEventListener('DOMContentLoaded', function() {
-                            setTimeout(() => toggleCustomNotes(document.getElementById('returnNotesSelect').value), 100);
-                        });
-                        </script>
                     </div>
                 </div>
                 
@@ -623,7 +606,7 @@ $tx_res = $conn->query("SELECT t.*, b.title, b.isbn, b.price,
                 <h5 class="modal-title fw-800 text-danger"><i class="ti ti-circle-x me-1"></i> Mark Book as Lost</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="lostForm" data-ajax-self="1" onsubmit="saveLost(event)">
+            <form id="lostForm" data-ajax-self="1">
                 <input type="hidden" name="action" value="lost_book">
                 <input type="hidden" name="id" id="lostTxId" value="">
                 
@@ -779,4 +762,44 @@ $tx_res = $conn->query("SELECT t.*, b.title, b.isbn, b.price,
             }
         });
     }
+
+    // CSP Event Listener Bindings for library_transactions.php
+    document.getElementById('btnOpenIssueModal')?.addEventListener('click', function() {
+        if (typeof openIssueModal === 'function') openIssueModal();
+    });
+    document.getElementById('issueForm')?.addEventListener('submit', function(e) {
+        if (typeof saveIssue === 'function') saveIssue(e);
+    });
+    document.getElementById('borrowerTypeSelect')?.addEventListener('change', function() {
+        if (typeof toggleBorrowerFields === 'function') toggleBorrowerFields();
+    });
+    document.getElementById('returnForm')?.addEventListener('submit', function(e) {
+        if (typeof saveReturn === 'function') saveReturn(e);
+    });
+    document.getElementById('returnNotesSelect')?.addEventListener('change', function() {
+        if (typeof toggleCustomNotes === 'function') toggleCustomNotes(this.value);
+    });
+    document.getElementById('lostForm')?.addEventListener('submit', function(e) {
+        if (typeof saveLost === 'function') saveLost(e);
+    });
+
+    document.addEventListener('click', function(e) {
+        const retBtn = e.target.closest('.js-btn-open-return-modal');
+        if (retBtn) {
+            try {
+                const txData = JSON.parse(retBtn.dataset.tx);
+                if (typeof openReturnModal === 'function') openReturnModal(txData);
+            } catch(err) {}
+            return;
+        }
+
+        const lostBtn = e.target.closest('.js-btn-open-lost-modal');
+        if (lostBtn) {
+            try {
+                const txData = JSON.parse(lostBtn.dataset.tx);
+                if (typeof openLostModal === 'function') openLostModal(txData);
+            } catch(err) {}
+            return;
+        }
+    });
 </script>

@@ -352,7 +352,7 @@ foreach ($classes as $oc) {
                                         <?php if ($is_live): ?>
                                             <a href="<?php echo htmlspecialchars($oc['meeting_url']); ?>" target="_blank" class="action-btn text-primary" title="Join Class"><i class="fas fa-sign-in-alt"></i></a>
                                         <?php endif; ?>
-                                        <i class="far fa-eye action-btn" onclick='viewOnlineClass(<?php echo $safeData; ?>)' title="View Details"></i>
+                                        <i class="far fa-eye action-btn js-btn-view-oc" data-oc="<?php echo $safeData; ?>" title="View Details"></i>
                                     </div>
                                 </td>
                             </tr>
@@ -490,6 +490,16 @@ foreach ($classes as $oc) {
         hours = hours ? hours : 12; // 0 should be 12
         return hours + ':' + minutes + ' ' + ampm;
     }
+
+    document.addEventListener('click', function(e) {
+        const btn = e.target.closest('.js-btn-view-oc[data-oc]');
+        if (btn) {
+            try {
+                const data = JSON.parse(btn.dataset.oc);
+                if (typeof viewOnlineClass === 'function') viewOnlineClass(data);
+            } catch(err) {}
+        }
+    });
 </script>
 
 <?php if (!$isAjax): ?>

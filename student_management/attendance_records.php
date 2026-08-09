@@ -167,16 +167,16 @@ try {
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2" style="min-width: 220px;">
 
-                    <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="exportAttendance('pdf')">
+                    <li><a class="dropdown-item py-2 js-export-attendance" href="javascript:void(0)" data-format="pdf">
                         <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)
                     </a></li>
                     <li><hr class="dropdown-divider"></li>
-                    <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="exportAttendance('csv')">
+                    <li><a class="dropdown-item py-2 js-export-attendance" href="javascript:void(0)" data-format="csv">
                         <i class="fas fa-file-csv me-2 text-success"></i>Raw Records (CSV)
                     </a></li>
                 </ul>
             </div>
-            <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap w-100" onclick="loadHistory()" style="flex: 1 1 auto; min-width: 120px;">
+            <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap w-100 js-load-history" style="flex: 1 1 auto; min-width: 120px;">
                 <i class="fas fa-sync-alt me-2"></i>Refresh
             </button>
         </div>
@@ -188,7 +188,7 @@ try {
             }
             @media (min-width: 768px) {
                 .d-flex .dropdown,
-                .d-flex button[onclick="loadHistory()"] {
+                .d-flex .js-load-history {
                     flex: 0 0 auto !important;
                     width: auto !important;
                 }
@@ -325,7 +325,7 @@ try {
                     </select>
                 </div>
 
-                <button class="btn btn-primary w-100 rounded-pill mt-4 shadow-sm" onclick="loadHistory()">
+                <button class="btn btn-primary w-100 rounded-pill mt-4 shadow-sm js-load-history">
                     Apply Filters
                 </button>
             </div>
@@ -347,10 +347,10 @@ try {
                     <table class="table table-hover align-middle mb-0">
                         <thead class="bg-light sticky-top">
                             <tr>
-                                <th class="ps-4" style="min-width: 120px; cursor: pointer;" onclick="sortTable(0, this)">Date & Time <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                                <th style="cursor: pointer;" onclick="sortTable(1, this)">Class/Section <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                                <th class="d-none d-lg-table-cell" style="cursor: pointer;" onclick="sortTable(2, this)">Attendance Mix <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                                <th class="text-center d-none d-md-table-cell" style="cursor: pointer;" onclick="sortTable(3, this)">Rate <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                                <th class="ps-4 js-sort-table" style="min-width: 120px; cursor: pointer;" data-column="0">Date & Time <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                                <th class="js-sort-table" style="cursor: pointer;" data-column="1">Class/Section <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                                <th class="d-none d-lg-table-cell js-sort-table" style="cursor: pointer;" data-column="2">Attendance Mix <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                                <th class="text-center d-none d-md-table-cell js-sort-table" style="cursor: pointer;" data-column="3">Rate <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
                                 <th class="text-end pe-4">Action</th>
                             </tr>
                         </thead>
@@ -404,11 +404,11 @@ try {
                         <div class="col-12 col-md">
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text bg-light border-0"><i class="fas fa-search"></i></span>
-                                <input type="text" id="modal-search" class="form-control bg-light border-0" placeholder="Search student..." onkeyup="filterModalTable()">
+                                <input type="text" id="modal-search" class="form-control bg-light border-0 js-filter-modal-table" placeholder="Search student...">
                             </div>
                         </div>
                         <div class="col-6 col-md-auto">
-                            <select id="modal-filter-status" class="form-select form-select-sm rounded-pill border-light bg-light fw-bold text-muted w-100" onchange="filterModalTable()">
+                            <select id="modal-filter-status" class="form-select form-select-sm rounded-pill border-light bg-light fw-bold text-muted w-100 js-filter-modal-table">
                                 <option value="">All Status</option>
                                 <option value="present">Present</option>
                                 <option value="absent">Absent</option>
@@ -417,7 +417,7 @@ try {
                             </select>
                         </div>
                         <div class="col-6 col-md-auto">
-                            <select id="modal-filter-technology" class="form-select form-select-sm rounded-pill border-light bg-light fw-bold text-muted w-100" onchange="filterModalTable()">
+                            <select id="modal-filter-technology" class="form-select form-select-sm rounded-pill border-light bg-light fw-bold text-muted w-100 js-filter-modal-table">
                                 <option value="0">All Technologies</option>
                                 <?php foreach($technologies as $tech): ?>
                                     <option value="<?php echo $tech['id']; ?>">
@@ -427,7 +427,7 @@ try {
                             </select>
                         </div>
                         <div class="col-6 col-md-auto">
-                            <select id="modal-filter-subject" class="form-select form-select-sm rounded-pill border-light bg-light fw-bold text-muted w-100" onchange="filterModalTable()">
+                            <select id="modal-filter-subject" class="form-select form-select-sm rounded-pill border-light bg-light fw-bold text-muted w-100 js-filter-modal-table">
                                 <option value="">All Subjects</option>
                             </select>
                         </div>
@@ -694,7 +694,7 @@ try {
                         <span class="badge ${rate > 80 ? 'bg-success' : rate > 50 ? 'bg-warning' : 'bg-danger'} px-3 rounded-pill">${rate}%</span>
                     </td>
                     <td class="text-end pe-4">
-                        <button class="btn btn-sm btn-light border rounded-pill" onclick='viewDetails(${index})'>
+                        <button class="btn btn-sm btn-light border rounded-pill js-view-details" data-index="${index}">
                             <i class="fas fa-eye"></i> View
                         </button>
                     </td>
@@ -919,6 +919,44 @@ try {
             activeIcon.className = dir === 'asc' ? 'fas fa-sort-up sort-icon ms-1 text-primary' : 'fas fa-sort-down sort-icon ms-1 text-primary';
         }
     };
+
+    if (!window.attendanceRecordsHandlersBound) {
+        window.attendanceRecordsHandlersBound = true;
+
+        document.addEventListener('click', function(e) {
+            const loadButton = e.target.closest('.js-load-history');
+            if (loadButton) {
+                loadHistory();
+                return;
+            }
+
+            const exportLink = e.target.closest('.js-export-attendance');
+            if (exportLink) {
+                e.preventDefault();
+                exportAttendance(exportLink.dataset.format);
+                return;
+            }
+
+            const viewButton = e.target.closest('.js-view-details');
+            if (viewButton) {
+                viewDetails(parseInt(viewButton.dataset.index, 10));
+                return;
+            }
+
+            const sortHeader = e.target.closest('.js-sort-table');
+            if (sortHeader) {
+                sortTable(parseInt(sortHeader.dataset.column, 10), sortHeader);
+            }
+        });
+
+        document.addEventListener('input', function(e) {
+            if (e.target.closest('.js-filter-modal-table')) filterModalTable();
+        });
+
+        document.addEventListener('change', function(e) {
+            if (e.target.closest('.js-filter-modal-table')) filterModalTable();
+        });
+    }
 
     // Auto load on start (Run immediately as this is injected via AJAX)
     loadHistory();

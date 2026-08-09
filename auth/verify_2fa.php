@@ -77,13 +77,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Log It
             $helper->logActivity($userId, $res['email'], 'Login 2FA', '2FA Verification Successful');
             
-            // Redirect
-            if ($res['role'] === 'student') {
-                 // Check for student specific ID logic here if needed, mimicking login.php
-                 header("Location: ../student_management/student_portal.php");
-            } else {
-                 header("Location: ../resources.php");
-            }
+             $base = getAppBaseUrl();
+             if ($res['role'] === 'student') {
+                  header("Location: " . $base . "portal");
+             } else {
+                  header("Location: " . $base . "dashboard");
+             }
             exit;
         } else {
             $error = "Invalid Code. Please try again.";

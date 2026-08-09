@@ -309,7 +309,7 @@ $qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" . urle
                         <p class="text-secondary mb-4 px-3">Your account is fully secured with Two-Factor Authentication.</p>
                         
                         <form method="POST">
-                            <button type="submit" name="disable" class="btn btn-outline-danger w-100 rounded-3 py-3 fw-bold border-2" onclick="return confirm('Disabling 2FA makes your account vulnerable. Are you sure?')">
+                            <button type="submit" name="disable" id="disable2faBtn" class="btn btn-outline-danger w-100 rounded-3 py-3 fw-bold border-2">
                                 <i class="fas fa-unlock me-2"></i> Disable Security
                             </button>
                         </form>
@@ -344,7 +344,7 @@ $qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" . urle
                             <div class="step-content">
                                 <div class="step-body">
                                     <p class="text-secondary small mb-2">Can't scan? Enter this code manually.</p>
-                                    <div class="secret-key-box text-center position-relative" onclick="copyToClipboard('<?php echo $new_secret; ?>')" title="Tap to copy">
+                                    <div class="secret-key-box text-center position-relative" id="secretKeyBox" data-secret="<?php echo htmlspecialchars($new_secret, ENT_QUOTES, 'UTF-8'); ?>" title="Tap to copy">
                                         <?php echo $new_secret; ?>
                                         <i class="fas fa-copy ms-2 text-primary"></i>
                                     </div>
@@ -406,6 +406,18 @@ $qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" . urle
         otpInput.addEventListener('input', function(e) {
             this.value = this.value.replace(/[^0-9]/g, '');
         });
+    }
+    const disable2faBtn = document.getElementById('disable2faBtn');
+    if (disable2faBtn) {
+        disable2faBtn.closest('form').addEventListener('submit', function(e) {
+            if (!confirm('Disabling 2FA makes your account vulnerable. Are you sure?')) {
+                e.preventDefault();
+            }
+        });
+    }
+    const secretKeyBox = document.getElementById('secretKeyBox');
+    if (secretKeyBox) {
+        secretKeyBox.addEventListener('click', () => copyToClipboard(secretKeyBox.dataset.secret));
     }
 </script>
 </body>

@@ -12,33 +12,16 @@ class SecurityHelper {
     }
 
     public function ensureLoginTable() {
-        // Create table if not exists
-        $this->conn->query("CREATE TABLE IF NOT EXISTS login_attempts (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            ip_address VARCHAR(45) NOT NULL,
-            email VARCHAR(255) NOT NULL,
-            attempt_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            status VARCHAR(20) DEFAULT 'failure',
-            location VARCHAR(100) DEFAULT 'Unknown',
-            INDEX (ip_address),
-            INDEX (attempt_time)
-        )");
-
-        // Add columns if missing (Simple Migration)
-        $cols = $this->conn->query("SHOW COLUMNS FROM login_attempts");
-        $existing = [];
-        while($row = $cols->fetch_assoc()) $existing[] = $row['Field'];
-        
-        if (!in_array('status', $existing)) {
-            $this->conn->query("ALTER TABLE login_attempts ADD COLUMN status VARCHAR(20) DEFAULT 'failure'");
+        $res = $this->conn->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'login_attempts' LIMIT 1");
+        if (!$res || $res->num_rows === 0) {
+            error_log("[SECURITY_SCHEMA_MISSING] login_attempts table missing. Run migrations.");
+            return false;
         }
-        if (!in_array('location', $existing)) {
-            $this->conn->query("ALTER TABLE login_attempts ADD COLUMN location VARCHAR(100) DEFAULT 'Unknown'");
-        }
+        return true;
     }
 
     public function checkLoginThrottle($ip) {
-        $this->ensureLoginTable();
+        if (!$this->ensureLoginTable()) return false;
         // Allow max 5 FAILED attempts per minute
         $limit = 5;
         
@@ -80,7 +63,7 @@ class SecurityHelper {
     }
 
     public function logLogin($ip, $email, $status) {
-        $this->ensureLoginTable();
+        if (!$this->ensureLoginTable()) return;
         $location = $this->getGeoLocation($ip);
         
         $stmt = $this->conn->prepare("INSERT INTO login_attempts (ip_address, email, status, location) VALUES (?, ?, ?, ?)");
@@ -99,15 +82,11 @@ class SecurityHelper {
      * Usage: checkRateLimit('email_change', $ip, 5, 3600) -> Max 5 in 1 hr
      */
     public function checkRateLimit($action_type, $identifier, $limit, $window_seconds) {
-        // Ensure table exists (Lazy migration)
-        $this->conn->query("CREATE TABLE IF NOT EXISTS rate_limits (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            action_type VARCHAR(50) NOT NULL,
-            identifier VARCHAR(255) NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            INDEX (action_type, identifier),
-            INDEX (created_at)
-        )");
+        $table = $this->conn->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'rate_limits' LIMIT 1");
+        if (!$table || $table->num_rows === 0) {
+            error_log("[SECURITY_SCHEMA_MISSING] rate_limits table missing. Run migrations.");
+            return false;
+        }
         
         // Global opportunistic cleanup sweep (1% chance per call to clean stale identifiers)
         if (rand(1, 100) === 1) {
@@ -225,7 +204,10 @@ class SecurityHelper {
     public static function getEncryptionKey() {
         $masterSecret = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY)
             ? APP_ENCRYPTION_KEY
-            : ($_ENV['APP_ENCRYPTION_KEY'] ?? getenv('APP_ENCRYPTION_KEY') ?: ($_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: 'SA_FALLBACK_KEY_2025'));
+            : ($_ENV['APP_ENCRYPTION_KEY'] ?? getenv('APP_ENCRYPTION_KEY') ?: ($_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: ''));
+        if ($masterSecret === '') {
+            throw new RuntimeException('Application encryption key is not configured.');
+        }
         return hash_hmac('sha256', 'scholaraims_sec_key_v1', $masterSecret, true);
     }
 
@@ -280,7 +262,8 @@ class SecurityHelper {
         $decrypted = openssl_decrypt($encrypted, 'aes-256-cbc', $encKey, 0, $iv);
         if ($decrypted === false) {
             $legacyKey_base = defined('DB_NAME') ? DB_NAME : 'SHARE';
-            $salt = getenv('APP_KEY') ?: ($_ENV['APP_KEY'] ?? 'SA_FALLBACK_KEY_2025');
+            $salt = getenv('APP_KEY') ?: ($_ENV['APP_KEY'] ?? '');
+            if ($salt === '') return '';
             $legacyKey = hash('sha256', $salt . $legacyKey_base, true);
             $decrypted = openssl_decrypt($encrypted, 'aes-256-cbc', $legacyKey, 0, $iv);
         }

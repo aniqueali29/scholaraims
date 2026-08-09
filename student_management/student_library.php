@@ -233,10 +233,10 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
 
     <!-- Navigation Tabs -->
     <div class="d-flex gap-2 mb-4">
-        <button class="btn library-nav-tab active" id="tabBooksBtn" onclick="switchLibraryTab('books')">
+        <button class="btn library-nav-tab active" id="tabBooksBtn" data-tab="books">
             <i class="fa-solid fa-book-open me-2"></i> Browse Books & Inventory
         </button>
-        <button class="btn library-nav-tab" id="tabHistoryBtn" onclick="switchLibraryTab('history')">
+        <button class="btn library-nav-tab" id="tabHistoryBtn" data-tab="history">
             <i class="fa-solid fa-clock-rotate-left me-2"></i> My Borrow History (<?php echo $total_borrowed; ?>)
         </button>
     </div>
@@ -245,7 +245,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
     <div id="libraryBooksSection">
         <!-- Filter bar -->
         <div class="p-3 student-library-card mb-4" style="background: rgba(255, 255, 255, 0.85);">
-            <form id="studentLibFilter" data-ajax-self="1" onsubmit="event.preventDefault(); applyStudentLibFilters();" class="row g-2 align-items-center">
+            <form id="studentLibFilter" data-ajax-self="1" class="row g-2 align-items-center">
                 <div class="col-md-6 position-relative">
                     <input type="text" id="studLibSearch" class="form-control-saas w-100" placeholder="Search book title, author, or ISBN..." value="<?php echo htmlspecialchars($search); ?>">
                     <i class="fa-solid fa-magnifying-glass position-absolute text-muted" style="right: 20px; top: 50%; transform: translateY(-50%);"></i>
@@ -318,7 +318,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                                                     <i class="fa-solid fa-clock me-1"></i> Waitlisted
                                                 </span>
                                             <?php else: ?>
-                                                <button onclick="reserveBook(<?php echo $book['id']; ?>)" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1" style="font-size: 0.7rem; font-weight: 800; border-width: 2px; box-shadow: 0 4px 10px rgba(99, 102, 241, 0.1);">
+                                                <button class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 js-btn-reserve-book" data-book-id="<?php echo (int)$book['id']; ?>" style="font-size: 0.7rem; font-weight: 800; border-width: 2px; box-shadow: 0 4px 10px rgba(99, 102, 241, 0.1);">
                                                     <i class="fa-solid fa-bookmark me-1"></i> Reserve
                                                 </button>
                                             <?php endif; ?>
@@ -453,4 +453,24 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
             }
         });
     }
+
+    document.getElementById('tabBooksBtn')?.addEventListener('click', function() {
+        if (typeof switchLibraryTab === 'function') switchLibraryTab('books');
+    });
+    document.getElementById('tabHistoryBtn')?.addEventListener('click', function() {
+        if (typeof switchLibraryTab === 'function') switchLibraryTab('history');
+    });
+
+    document.getElementById('studentLibFilter')?.addEventListener('submit', function(e) {
+        e.preventDefault();
+        if (typeof applyStudentLibFilters === 'function') applyStudentLibFilters();
+    });
+
+    document.addEventListener('click', function(e) {
+        const resBtn = e.target.closest('.js-btn-reserve-book[data-book-id]');
+        if (resBtn) {
+            const bookId = parseInt(resBtn.dataset.bookId);
+            if (bookId && typeof reserveBook === 'function') reserveBook(bookId);
+        }
+    });
 </script>

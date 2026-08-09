@@ -34,15 +34,17 @@ if ($action === 'authorize') {
 
     $appUrl = $_ENV['APP_URL'] ?? getenv('APP_URL') ?: '';
     $allowedHost = !empty($appUrl) ? strtolower(parse_url($appUrl, PHP_URL_HOST) ?? '') : '';
+    $appEnv = strtolower($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: 'production');
+    $isDevHost = in_array($targetHost, ['localhost', '127.0.0.1'], true);
 
     if (empty($targetHost)) {
         die("Security Alert: Invalid return_url format.");
     }
 
     if (!empty($allowedHost)) {
-        $isAllowed = ($targetHost === $allowedHost || $targetHost === 'localhost' || $targetHost === '127.0.0.1');
+        $isAllowed = ($targetHost === $allowedHost || ($appEnv !== 'production' && $isDevHost));
     } else {
-        $isAllowed = ($targetHost === $currentHost || $targetHost === 'localhost' || $targetHost === '127.0.0.1');
+        $isAllowed = ($targetHost === $currentHost || ($appEnv !== 'production' && $isDevHost));
     }
 
     if (!$isAllowed) {

@@ -13,6 +13,12 @@ if (!isset($_SESSION['user_id'])) {
     exit(json_encode(['error' => 'Unauthorized']));
 }
 
+if (($_SESSION['role'] ?? '') === 'student') {
+    ob_end_clean();
+    header('Content-Type: application/json');
+    exit(json_encode(['error' => 'Forbidden']));
+}
+
 $rawQuery = trim($_GET['q'] ?? '');
 if (strlen($rawQuery) < 2) {
     ob_end_clean();
@@ -29,6 +35,27 @@ $active_session_id = $_SESSION['active_session_id'] ?? ($institution['active_ses
 $user_role = strtolower($_SESSION['role'] ?? 'staff');
 $restricted_roles = ['teacher', 'staff', 'hod', 'coordinator'];
 $is_restricted = in_array($user_role, $restricted_roles);
+
+function globalSearchCanAny(array $permissions): bool {
+    foreach ($permissions as $permission) {
+        if (checkPermission($permission)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+$is_admin_role = in_array($_SESSION['role'] ?? '', ['super_admin', 'owner', 'institution_admin', 'admin'], true);
+$can_search_students = $is_admin_role || globalSearchCanAny(['students', 'attendance', 'performance', 'finance', 'fee_invoices', 'announcements', 'sms_monitoring']);
+$can_search_staff = $is_admin_role || globalSearchCanAny(['staff_management']);
+$can_search_finance = $is_admin_role || globalSearchCanAny(['finance', 'fee_invoices']);
+$can_search_sms = $is_admin_role || globalSearchCanAny(['announcements', 'sms_monitoring']);
+
+if (!$can_search_students && !$can_search_staff && !$can_search_finance && !$can_search_sms) {
+    ob_end_clean();
+    header('Content-Type: application/json');
+    exit(json_encode([]));
+}
 
 // Fetch ALL assigned technologies for the user from pivot table
 $user_tech_ids = [];
@@ -79,25 +106,29 @@ $q = "%$searchTerm%";
  * 2. STATIC MODULE DICTIONARY
  */
 $modules = [
-    ['key' => 'students', 'title' => 'Student Management', 'url' => 'students.php', 'icon' => 'ti ti-users', 'tags' => 'admissions registration students list profiles'],
-    ['key' => 'attendance', 'title' => 'Attendance Dashboard', 'url' => 'attendance.php', 'icon' => 'ti ti-calendar-time', 'tags' => 'mark attendance daily logs history reports records'],
-    ['key' => 'performance', 'title' => 'Performance Analytics', 'url' => 'performance.php', 'icon' => 'ti ti-chart-bar', 'tags' => 'reports grades metrics marks result exam'],
-    ['key' => 'finance', 'title' => 'Fee Structures & Expenses', 'url' => 'fees.php', 'icon' => 'ti ti-cash', 'tags' => 'structures payments accounting finance expenses'],
-    ['key' => 'fee_invoices', 'title' => 'Fee Invoices & Payments', 'url' => 'fee_invoices.php', 'icon' => 'ti ti-file-invoice', 'tags' => 'invoices payments challan billing finance accounting collect'],
-    ['key' => 'academics', 'title' => 'Homework & Academics', 'url' => 'homework.php', 'icon' => 'ti ti-notebook', 'tags' => 'assignments tasks academics study notes'],
-    ['key' => 'academics', 'title' => 'Quizzes & Online Exams', 'url' => 'quizzes.php', 'icon' => 'ti ti-clipboard-text', 'tags' => 'tests examinations academics paper mcqs'],
-    ['key' => 'registration', 'title' => 'Online Registration Builder', 'url' => 'registration_builder.php', 'icon' => 'ti ti-user-plus', 'tags' => 'forms setup admissions online'],
-    ['key' => 'builder', 'title' => 'ID & Admit Cards', 'url' => 'admit_card_builder.php', 'icon' => 'ti ti-id-badge', 'tags' => 'exams roll number identity badges cards identity admin'],
-    ['key' => 'builder', 'title' => 'Bulk QR Generator', 'url' => 'qr_generator.php', 'icon' => 'ti ti-qrcode', 'tags' => 'bulk qr generator scan attendance cards admission students'],
-    ['key' => 'communication', 'title' => 'School Announcements', 'url' => 'announcements.php', 'icon' => 'ti ti-speakerphone', 'tags' => 'broadcast notice news general communication'],
-    ['key' => 'timetable', 'title' => 'Schedules & Timetables', 'url' => 'timetables.php', 'icon' => 'ti ti-calendar', 'tags' => 'slots schedule periods timing classes'],
-    ['key' => 'core_setup', 'title' => 'School Structure (Subjects/Classes)', 'url' => 'departments.php', 'icon' => 'ti ti-settings', 'tags' => 'setup organization departments classes sections subjects'],
-    ['key' => 'staff_management', 'title' => 'Staff & User Management', 'url' => 'settings/staff_management.php', 'icon' => 'ti ti-users-group', 'tags' => 'teachers employees users password access permissions'],
+    ['key' => 'students', 'title' => 'Student Management', 'url' => 'students.php', 'icon' => 'ti ti-users', 'tags' => 'admissions registration students list profiles', 'permissions' => ['students']],
+    ['key' => 'attendance', 'title' => 'Attendance Dashboard', 'url' => 'attendance.php', 'icon' => 'ti ti-calendar-time', 'tags' => 'mark attendance daily logs history reports records', 'permissions' => ['attendance']],
+    ['key' => 'performance', 'title' => 'Performance Analytics', 'url' => 'performance.php', 'icon' => 'ti ti-chart-bar', 'tags' => 'reports grades metrics marks result exam', 'permissions' => ['performance']],
+    ['key' => 'finance', 'title' => 'Fee Structures & Expenses', 'url' => 'fees.php', 'icon' => 'ti ti-cash', 'tags' => 'structures payments accounting finance expenses', 'permissions' => ['finance']],
+    ['key' => 'fee_invoices', 'title' => 'Fee Invoices & Payments', 'url' => 'fee_invoices.php', 'icon' => 'ti ti-file-invoice', 'tags' => 'invoices payments challan billing finance accounting collect', 'permissions' => ['fee_invoices']],
+    ['key' => 'academics', 'title' => 'Homework & Academics', 'url' => 'homework.php', 'icon' => 'ti ti-notebook', 'tags' => 'assignments tasks academics study notes', 'permissions' => ['homework']],
+    ['key' => 'academics', 'title' => 'Quizzes & Online Exams', 'url' => 'quizzes.php', 'icon' => 'ti ti-clipboard-text', 'tags' => 'tests examinations academics paper mcqs', 'permissions' => ['quizzes']],
+    ['key' => 'registration', 'title' => 'Online Registration Builder', 'url' => 'registration_builder.php', 'icon' => 'ti ti-user-plus', 'tags' => 'forms setup admissions online', 'permissions' => ['registration_form']],
+    ['key' => 'builder', 'title' => 'ID & Admit Cards', 'url' => 'admit_card_builder.php', 'icon' => 'ti ti-id-badge', 'tags' => 'exams roll number identity badges cards identity admin', 'permissions' => ['admit_card_builder', 'id_card_builder']],
+    ['key' => 'builder', 'title' => 'Bulk QR Generator', 'url' => 'qr_generator.php', 'icon' => 'ti ti-qrcode', 'tags' => 'bulk qr generator scan attendance cards admission students', 'permissions' => ['qr_generator']],
+    ['key' => 'communication', 'title' => 'School Announcements', 'url' => 'announcements.php', 'icon' => 'ti ti-speakerphone', 'tags' => 'broadcast notice news general communication', 'permissions' => ['announcements']],
+    ['key' => 'timetable', 'title' => 'Schedules & Timetables', 'url' => 'timetables.php', 'icon' => 'ti ti-calendar', 'tags' => 'slots schedule periods timing classes', 'permissions' => ['timetable', 'subjects']],
+    ['key' => 'core_setup', 'title' => 'School Structure (Subjects/Classes)', 'url' => 'departments.php', 'icon' => 'ti ti-settings', 'tags' => 'setup organization departments classes sections subjects', 'permissions' => ['departments', 'manage_classes', 'subjects']],
+    ['key' => 'staff_management', 'title' => 'Staff & User Management', 'url' => 'settings/staff_management.php', 'icon' => 'ti ti-users-group', 'tags' => 'teachers employees users password access permissions', 'permissions' => ['staff_management']],
 ];
 
 // Add Modules if matching (and not in an intent search or intent matches "module")
 if (!$intent || $intent === 'module') {
     foreach ($modules as $mod) {
+        if (!$is_admin_role && !globalSearchCanAny($mod['permissions'])) {
+            continue;
+        }
+
         if (!in_array($mod['key'], ['staff_management', 'institution_profile', 'students', 'module_management', 'fee_invoices']) && !isModuleEnabled($mod['key'], $institution)) {
             continue;
         }
@@ -121,8 +152,7 @@ if (!$intent || $intent === 'module') {
  */
 
 // A. SEARCH STUDENTS (Profiles, Performance, Attendance, SMS Intent)
-// Note: 'students' is a core module, we search it by default unless explicitly restricted
-if (true) { 
+if ($can_search_students) {
     // Search by name, roll_no, or parent_phone
     $sql = "SELECT id, name, roll_no, class_name, section, parent_phone, email FROM students WHERE (name LIKE ? OR roll_no LIKE ? OR parent_phone LIKE ? OR email LIKE ?) AND institution_id = ?";
     $params = [$q, $q, $q, $q, $institution_id];
@@ -136,6 +166,8 @@ if (true) {
 
     if ($is_restricted && !empty($user_tech_ids)) {
         $sql .= " AND technology_id IN (" . implode(',', $user_tech_ids) . ")";
+    } elseif ($is_restricted) {
+        $sql .= " AND 1 = 0";
     }
 
     $sql .= " LIMIT 8";
@@ -185,12 +217,15 @@ if (true) {
 }
 
 // B. SEARCH STAFF (Name, Username, Phone)
+if ($can_search_staff) {
     $sql = "SELECT id, name, username, phone, role, email FROM users WHERE institution_id = ? AND (name LIKE ? OR username LIKE ? OR phone LIKE ? OR email LIKE ?) AND role != 'student'";
     $params = [$institution_id, $q, $q, $q, $q];
     $types = "issss";
 
     if ($is_restricted && !empty($user_tech_ids)) {
         $sql .= " AND (technology_id IN (" . implode(',', $user_tech_ids) . ") OR role IN ('super_admin', 'owner', 'institution_admin'))";
+    } elseif ($is_restricted) {
+        $sql .= " AND 1 = 0";
     }
 
     $sql .= " LIMIT 5";
@@ -229,9 +264,10 @@ if (true) {
     }
     $stmt->close();
 }
+}
 
 // C. SEARCH INVOICES (Finance Intent or specific IDs)
-if (isModuleEnabled('finance', $institution) && (!$intent || $intent === 'fee')) {
+if ($can_search_finance && isModuleEnabled('finance', $institution) && (!$intent || $intent === 'fee')) {
     // If it's a numeric query, expand search to includes IDs exactly
     $sql = "SELECT i.id, s.name as student_name, i.status FROM fee_invoices i JOIN students s ON i.student_id = s.id WHERE (s.name LIKE ? OR s.roll_no LIKE ? OR CAST(i.id AS CHAR) LIKE ?) AND i.institution_id = ? AND i.session_id = ?";
     $params = [$q, $q, $q, $institution_id, $active_session_id];
@@ -239,6 +275,8 @@ if (isModuleEnabled('finance', $institution) && (!$intent || $intent === 'fee'))
 
     if ($is_restricted && !empty($user_tech_ids)) {
         $sql .= " AND s.technology_id IN (" . implode(',', $user_tech_ids) . ")";
+    } elseif ($is_restricted) {
+        $sql .= " AND 1 = 0";
     }
 
     $sql .= " LIMIT 5";
@@ -263,44 +301,46 @@ if (isModuleEnabled('finance', $institution) && (!$intent || $intent === 'fee'))
 
 // D. SEARCH SMS CONTENT (Grouped by recipient to avoid clutter)
 // Using a subquery approach for strict SQL compatibility
-$stmt = $conn->prepare("
-    SELECT s1.id, s1.message, s1.phone_number, s1.student_id, s1.status, s1.created_at, 
-           COALESCE(std.name, 'Staff/Guest') as recipient_name
-    FROM sms_queue s1
-    JOIN (
-        SELECT MAX(id) as max_id 
-        FROM sms_queue 
-        WHERE institution_id = ? AND message LIKE ? 
-        GROUP BY COALESCE(student_id, 0), phone_number
-    ) s2 ON s1.id = s2.max_id
-    LEFT JOIN students std ON s1.student_id = std.id
-    ORDER BY s1.created_at DESC 
-    LIMIT 5
-");
+if ($can_search_sms) {
+    $stmt = $conn->prepare("
+        SELECT s1.id, s1.message, s1.phone_number, s1.student_id, s1.status, s1.created_at,
+               COALESCE(std.name, 'Staff/Guest') as recipient_name
+        FROM sms_queue s1
+        JOIN (
+            SELECT MAX(id) as max_id
+            FROM sms_queue
+            WHERE institution_id = ? AND message LIKE ?
+            GROUP BY COALESCE(student_id, 0), phone_number
+        ) s2 ON s1.id = s2.max_id
+        LEFT JOIN students std ON s1.student_id = std.id
+        ORDER BY s1.created_at DESC
+        LIMIT 5
+    ");
 
-if ($stmt) {
-    $stmt->bind_param("is", $institution_id, $q);
-    $stmt->execute();
-    $res = $stmt->get_result();
-    while ($row = $res->fetch_assoc()) {
-        $url = "sms_report.php?phone=" . urlencode($row['phone_number']);
-        if ($row['student_id'] > 0) {
-            $url = "sms_report.php?student_id=" . $row['student_id'];
+    if ($stmt) {
+        $stmt->bind_param("is", $institution_id, $q);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $url = "sms_report.php?phone=" . urlencode($row['phone_number']);
+            if ($row['student_id'] > 0) {
+                $url = "sms_report.php?student_id=" . $row['student_id'];
+            }
+
+            $msgSnippet = mb_substr(strip_tags($row['message']), 0, 40);
+            if (mb_strlen($row['message']) > 40) $msgSnippet .= "...";
+
+            $results[] = [
+                'id'    => $row['student_id'] ?: $row['phone_number'],
+                'type'  => 'sms',
+                'title' => $row['recipient_name'],
+                'url'   => $url,
+                'icon'  => 'ti ti-messages',
+                'meta'  => $msgSnippet . " (" . date('d M', strtotime($row['created_at'])) . ")"
+            ];
         }
-        
-        $msgSnippet = mb_substr(strip_tags($row['message']), 0, 40);
-        if (mb_strlen($row['message']) > 40) $msgSnippet .= "...";
-        
-        $results[] = [
-            'id'    => $row['student_id'] ?: $row['phone_number'],
-            'type'  => 'sms',
-            'title' => $row['recipient_name'],
-            'url'   => $url,
-            'icon'  => 'ti ti-messages',
-            'meta'  => $msgSnippet . " (" . date('d M', strtotime($row['created_at'])) . ")"
-        ];
+        $stmt->close();
     }
-    $stmt->close();
 }
 
 // Final output

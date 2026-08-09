@@ -4,7 +4,18 @@ ini_set('display_errors', 0); // Prevent HTML error output corrupting JSON respo
 include('../connection/db_config.php');
 
 // Security Headers
-header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.googletagmanager.com https://*.googletagmanager.com https://www.google-analytics.com https://ssl.google-analytics.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://stats.g.doubleclick.net https://*.analytics.google.com https://www.googletagmanager.com https://*.googletagmanager.com;");
+$cspNonce = defined('CSP_NONCE') ? CSP_NONCE : bin2hex(random_bytes(16));
+if (!defined('CSP_NONCE')) {
+    define('CSP_NONCE', $cspNonce);
+}
+if (!defined('SCHOLARAIMS_QUIZ_CSP_NONCE_BUFFER')) {
+    define('SCHOLARAIMS_QUIZ_CSP_NONCE_BUFFER', true);
+    ob_start(function($html) use ($cspNonce) {
+        $html = preg_replace('/<script\b(?![^>]*\bnonce=)/i', '<script nonce="' . $cspNonce . '"', $html);
+        return preg_replace('/<style\b(?![^>]*\bnonce=)/i', '<style nonce="' . $cspNonce . '"', $html);
+    });
+}
+header("Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{$cspNonce}' https://cdnjs.cloudflare.com https://www.googletagmanager.com https://*.googletagmanager.com https://www.google-analytics.com https://ssl.google-analytics.com; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' 'nonce-{$cspNonce}' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://stats.g.doubleclick.net https://*.analytics.google.com https://www.googletagmanager.com https://*.googletagmanager.com;");
 header("X-Content-Type-Options: nosniff");
 header("X-Frame-Options: DENY");
 header("X-XSS-Protection: 1; mode=block");
@@ -555,7 +566,7 @@ foreach ($raw_questions as $q) {
         }
     </style>
 </head>
-<body oncontextmenu="return false;">
+<body>
 
     <!-- Fullscreen Prompt -->
     <div id="fullscreen-overlay">
@@ -607,7 +618,7 @@ foreach ($raw_questions as $q) {
                         </ul>
                     </div>
 
-                    <button class="btn btn-primary btn-lg btn-rounded w-100 py-3 shadow-lg hover-lift" onclick="enableFullscreen()">
+                    <button class="btn btn-primary btn-lg btn-rounded w-100 py-3 shadow-lg hover-lift" id="btnEnableFullscreen">
                         <span class="fw-bold">I Agree & Start Assessment</span> <i class="ti-arrow-right ms-2"></i>
                     </button>
                 </div>
@@ -622,7 +633,7 @@ foreach ($raw_questions as $q) {
             <h2 class="fw-bold text-white">Warning!</h2>
             <p class="fs-4">You have attempted to switch tabs or exit fullscreen.</p>
             <p class="text-warning">Violation <span id="violation-count">1</span>/<?php echo isset($quiz['violation_limit']) ? $quiz['violation_limit'] : 2; ?> Logged</p>
-            <button class="btn btn-light btn-rounded mt-4 px-5" id="dismiss-violation-btn" onclick="dismissViolation()">Return to Quiz</button>
+            <button class="btn btn-light btn-rounded mt-4 px-5" id="dismiss-violation-btn">Return to Quiz</button>
         </div>
     </div>
 
@@ -645,7 +656,7 @@ foreach ($raw_questions as $q) {
                         <i class="ti-timer" aria-hidden="true"></i>
                         <span id="timer">--:--</span>
                     </div>
-                    <button class="btn btn-primary btn-rounded fw-bold" onclick="confirmSubmit()" style="color: white;">
+                    <button class="btn btn-primary btn-rounded fw-bold" id="btnConfirmSubmitHeader" style="color: white;">
                         Submit Exam <i class="ti-check-box ms-2"></i>
                     </button>
                 </div>
@@ -658,7 +669,7 @@ foreach ($raw_questions as $q) {
                 <div class="row h-100">
                     <!-- Mobile Toggle Button -->
                     <div class="d-md-none position-fixed" style="bottom: 20px; right: 20px; z-index: 999;">
-                        <button class="btn btn-primary rounded-circle shadow-lg" style="width: 50px; height: 50px;" onclick="toggleMobilePalette()">
+                        <button class="btn btn-primary rounded-circle shadow-lg js-toggle-mobile-palette" style="width: 50px; height: 50px;">
                             <i class="ti-layout-grid2"></i>
                         </button>
                     </div>
@@ -669,7 +680,7 @@ foreach ($raw_questions as $q) {
                             <div class="card-body">
                                 <div class="d-flex justify-content-between align-items-center mb-4">
                                      <h5 class="fw-bold mb-0"><i class="ti-layout-grid2 me-2"></i>Palette</h5>
-                                     <button class="btn btn-sm btn-light d-md-none" onclick="toggleMobilePalette()"><i class="ti-close"></i></button>
+                                     <button class="btn btn-sm btn-light d-md-none js-toggle-mobile-palette"><i class="ti-close"></i></button>
                                 </div>
                                 <div class="d-flex flex-wrap gap-2">
                                     <?php foreach ($questions as $idx => $q): 
@@ -679,7 +690,7 @@ foreach ($raw_questions as $q) {
                                     ?>
                                         <div class="question-btn <?php echo $cls; ?>" 
                                              id="btn-<?php echo $idx; ?>" 
-                                             onclick="scrollToQuestion(<?php echo $idx; ?>)">
+                                             data-question-idx="<?php echo $idx; ?>">
                                             <?php echo $idx + 1; ?>
                                         </div>
                                     <?php endforeach; ?>
@@ -715,8 +726,9 @@ foreach ($raw_questions as $q) {
                                             </div>
                                             <div class="d-flex align-items-center gap-3">
                                                 <span class="badge badge-outline-secondary"><?php echo $q['marks']; ?> Marks</span>
-                                                <button class="btn btn-outline-warning btn-sm btn-icon-text" 
-                                                        onclick="toggleFlag(<?php echo $q['id']; ?>, <?php echo $idx; ?>)">
+                                                <button class="btn btn-outline-warning btn-sm btn-icon-text js-btn-toggle-flag"
+                                                        data-question-id="<?php echo $q['id']; ?>"
+                                                        data-question-idx="<?php echo $idx; ?>">
                                                     <i class="ti-flag btn-icon-prepend"></i> Flag
                                                 </button>
                                             </div>
@@ -735,15 +747,16 @@ foreach ($raw_questions as $q) {
                                                 <label class="option-card <?php echo $isChecked ? 'selected' : ''; ?>" 
                                                        tabindex="0" 
                                                        role="radio" 
-                                                       aria-checked="<?php echo $isChecked ? 'true' : 'false'; ?>"
-                                                       onkeypress="if(event.key==='Enter') this.querySelector('input').click()">
+                                                       aria-checked="<?php echo $isChecked ? 'true' : 'false'; ?>">
                                                     <input type="radio" 
                                                            name="q_<?php echo $q['id']; ?>" 
                                                            value="<?php echo $opt; ?>" 
-                                                           class="option-radio"
+                                                           class="option-radio js-option-input"
                                                            style="pointer-events: none;"
-                                                           <?php echo $isChecked ? 'checked' : ''; ?>
-                                                           onchange="selectOption(this, <?php echo $q['id']; ?>, '<?php echo $opt; ?>', <?php echo $idx; ?>)">
+                                                           data-question-id="<?php echo $q['id']; ?>"
+                                                           data-option-key="<?php echo $opt; ?>"
+                                                           data-question-idx="<?php echo $idx; ?>"
+                                                           <?php echo $isChecked ? 'checked' : ''; ?>>
                                                     <div class="flex-grow-1">
                                                         <span class="fw-bold text-primary me-2"><?php echo $opt; ?>.</span>
                                                         <?php echo htmlspecialchars($val); ?>
@@ -753,16 +766,16 @@ foreach ($raw_questions as $q) {
                                         </div>
 
                                         <div class="d-flex justify-content-between mt-5 pt-3 border-top">
-                                            <button class="btn btn-light" <?php echo $idx === 0 ? 'disabled' : ''; ?> onclick="scrollToQuestion(<?php echo $idx - 1; ?>)">
+                                            <button class="btn btn-light js-btn-scroll-question" <?php echo $idx === 0 ? 'disabled' : ''; ?> data-target-idx="<?php echo $idx - 1; ?>">
                                                 <i class="ti-arrow-left me-2"></i> Previous
                                             </button>
                                             
                                             <?php if ($idx < count($questions) - 1): ?>
-                                                <button class="btn btn-primary" onclick="scrollToQuestion(<?php echo $idx + 1; ?>)">
+                                                <button class="btn btn-primary js-btn-scroll-question" data-target-idx="<?php echo $idx + 1; ?>">
                                                     Next Question <i class="ti-arrow-right ms-2"></i>
                                                 </button>
                                             <?php else: ?>
-                                                <button class="btn btn-success" onclick="confirmSubmit()">
+                                                <button class="btn btn-success" id="btnSubmitQuiz">
                                                     Submit Exam <i class="ti-check-box ms-2"></i>
                                                 </button>
                                             <?php endif; ?>
@@ -857,7 +870,7 @@ foreach ($raw_questions as $q) {
             <h4 class="fw-bold mb-2">Are you sure?</h4>
             <p class="text-muted mb-4" id="confirm-msg">Do you want to proceed?</p>
             <div class="d-flex gap-2 justify-content-center">
-                <button class="btn btn-light" onclick="closeConfirm()">Cancel</button>
+                <button class="btn btn-light" id="btnCloseConfirm">Cancel</button>
                 <button class="btn btn-primary" id="confirm-yes-btn">Yes, Proceed</button>
             </div>
         </div>
@@ -1277,6 +1290,66 @@ foreach ($raw_questions as $q) {
                 document.body.style.overflow = ''; // Restore scroll
             }
         }
+
+        // Contextmenu & CSP Event Listener Bindings for take_quiz.php
+        document.addEventListener('contextmenu', function(e) {
+            e.preventDefault();
+        });
+
+        document.getElementById('btnEnableFullscreen')?.addEventListener('click', function() {
+            if (typeof enableFullscreen === 'function') enableFullscreen();
+        });
+        document.getElementById('dismiss-violation-btn')?.addEventListener('click', function() {
+            if (typeof dismissViolation === 'function') dismissViolation();
+        });
+        document.getElementById('btnConfirmSubmitHeader')?.addEventListener('click', function() {
+            if (typeof confirmSubmit === 'function') confirmSubmit();
+        });
+        document.getElementById('btnSubmitQuiz')?.addEventListener('click', function() {
+            if (typeof confirmSubmit === 'function') confirmSubmit();
+        });
+        document.getElementById('btnCloseConfirm')?.addEventListener('click', function() {
+            if (typeof closeConfirm === 'function') closeConfirm();
+        });
+
+        document.addEventListener('click', function(e) {
+            const togglePal = e.target.closest('.js-toggle-mobile-palette');
+            if (togglePal) {
+                if (typeof toggleMobilePalette === 'function') toggleMobilePalette();
+                return;
+            }
+
+            const qBtn = e.target.closest('.question-btn[data-question-idx]');
+            if (qBtn) {
+                const idx = parseInt(qBtn.dataset.questionIdx);
+                if (typeof scrollToQuestion === 'function') scrollToQuestion(idx);
+                return;
+            }
+
+            const scrollBtn = e.target.closest('.js-btn-scroll-question');
+            if (scrollBtn) {
+                const idx = parseInt(scrollBtn.dataset.targetIdx);
+                if (typeof scrollToQuestion === 'function') scrollToQuestion(idx);
+                return;
+            }
+
+            const flagBtn = e.target.closest('.js-btn-toggle-flag');
+            if (flagBtn) {
+                const qId = parseInt(flagBtn.dataset.questionId);
+                const idx = parseInt(flagBtn.dataset.questionIdx);
+                if (typeof toggleFlag === 'function') toggleFlag(qId, idx);
+                return;
+            }
+        });
+
+        document.addEventListener('change', function(e) {
+            if (e.target && e.target.classList.contains('js-option-input')) {
+                const qId = parseInt(e.target.dataset.questionId);
+                const optKey = e.target.dataset.optionKey;
+                const idx = parseInt(e.target.dataset.questionIdx);
+                if (typeof selectOption === 'function') selectOption(e.target, qId, optKey, idx);
+            }
+        });
     </script>
 </body>
 </html>

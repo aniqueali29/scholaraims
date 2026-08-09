@@ -3,11 +3,38 @@ require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
 require_once('../includes/app_context.php');
 
+$isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
+
+function registrationBuilderDeny($message = 'Access denied.', $statusCode = 403) {
+    global $isAjax;
+    http_response_code($statusCode);
+    if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => $message]);
+    } else {
+        echo "<div class='alert alert-danger m-4'>" . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . "</div>";
+    }
+    exit;
+}
+
+if (empty($_SESSION['user_id']) || (($_SESSION['role'] ?? '') === 'student')) {
+    registrationBuilderDeny('Please sign in with a staff account.', 401);
+}
+
 // Security Check: Only institution admins/staff can manage registration form
 $institution = requireInstitutionApproval($conn);
 $inst_id = $institution['id'];
 
-$isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
+if (!checkPermission('registration_form')) {
+    registrationBuilderDeny('You do not have permission to manage the registration form.');
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $csrfToken = $_POST['csrf_token'] ?? '';
+    if (empty($csrfToken) || !hash_equals($_SESSION['csrf_token'] ?? '', $csrfToken)) {
+        registrationBuilderDeny('Invalid security token.');
+    }
+}
 
 // Handle AJAX Actions
 if (isset($_POST['action'])) {
@@ -323,51 +350,6 @@ if (isset($_POST['action'])) {
 }
 
 // Fetch Institution Info for Payment Settings
-$checkCol = $conn->query("SHOW COLUMNS FROM institutions LIKE 'support_link'");
-if ($checkCol->num_rows == 0) {
-    $conn->query("ALTER TABLE institutions ADD COLUMN support_link VARCHAR(255) DEFAULT 'https://wa.me/923010020668' AFTER bank_details");
-}
-$checkRegActive = $conn->query("SHOW COLUMNS FROM institutions LIKE 'is_registration_active'");
-if ($checkRegActive->num_rows == 0) {
-    $conn->query("ALTER TABLE institutions ADD COLUMN is_registration_active TINYINT(1) DEFAULT 0");
-}
-$checkPayToggle = $conn->query("SHOW COLUMNS FROM institutions LIKE 'enable_registration_payment'");
-if ($checkPayToggle->num_rows == 0) {
-    $conn->query("ALTER TABLE institutions ADD COLUMN enable_registration_payment TINYINT(1) DEFAULT 1");
-}
-
-// Auto-create registration module tables if they don't exist
-$conn->query("CREATE TABLE IF NOT EXISTS reg_form_steps (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    step_number INT NOT NULL,
-    title VARCHAR(255) NOT NULL,
-    description TEXT,
-    is_active TINYINT(1) DEFAULT 1,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-)");
-
-$conn->query("CREATE TABLE IF NOT EXISTS reg_form_fields (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    step_id INT NOT NULL,
-    field_label VARCHAR(255) NOT NULL,
-    field_name VARCHAR(255) NOT NULL,
-    field_type VARCHAR(50) DEFAULT 'text',
-    placeholder VARCHAR(255),
-    is_required TINYINT(1) DEFAULT 0,
-    sort_order INT NOT NULL,
-    field_options TEXT,
-    is_conditional TINYINT(1) DEFAULT 0,
-    logic_rules TEXT,
-    is_active TINYINT(1) DEFAULT 1,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (step_id) REFERENCES reg_form_steps(id) ON DELETE CASCADE
-)");
-
-$conn->query("CREATE TABLE IF NOT EXISTS reg_session_configs (
-    session_id INT PRIMARY KEY,
-    is_registration_open TINYINT(1) DEFAULT 0
-)");
-
 $instRes = $conn->prepare("SELECT registration_fee, challan_instructions, bank_details, support_link, currency_symbol, currency_name, is_registration_active, enable_registration_payment FROM institutions WHERE id = ?");
 $instRes->bind_param("i", $inst_id);
 $instRes->execute();
@@ -474,10 +456,10 @@ if (!$isAjax): ?>
                     <div class="builder-card-header">
                         <h3 style="margin:0; font-size: 1.1rem;">Form Configuration</h3>
                         <div style="display: flex; gap: 10px; align-items: center;">
-                            <button class="builder-btn builder-btn-sm" style="background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;" onclick="resetBuilderToDefault()">
+                            <button type="button" class="builder-btn builder-btn-sm" style="background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;" data-builder-action="reset-default">
                                 <i class="fas fa-undo-alt" style="margin-right: 5px;"></i>Back To Default
                             </button>
-                            <button class="builder-btn builder-btn-primary builder-btn-sm" onclick="showAddStepModal()">+ Add New Step</button>
+                            <button type="button" class="builder-btn builder-btn-primary builder-btn-sm" data-builder-action="show-add-step">+ Add New Step</button>
                         </div>
                     </div>
                     <div class="builder-card-body sortable-steps">
@@ -493,17 +475,17 @@ if (!$isAjax): ?>
                             <div class="step-item" data-id="<?= $step['id'] ?>">
                                 <div class="step-header">
                                     <div class="step-drag-handle" style="cursor: grab; color: #cbd5e1; margin-right: 15px;"><i class="fas fa-grip-vertical"></i></div>
-                                    <span onclick="toggleBuilderStep(<?= $step['id'] ?>)" style="flex-grow: 1;">
+                                    <span data-builder-action="toggle-step" data-id="<?= $step['id'] ?>" style="flex-grow: 1;">
                                         Step <?= $step['step_number'] ?>: <span id="step-title-text-<?= $step['id'] ?>"><?= htmlspecialchars($step['title']) ?></span>
                                     </span>
                                     <div style="display: flex; gap: 10px; align-items: center;">
-                                        <button class="builder-btn builder-btn-sm" style="background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd;" onclick="renameBuilderStep(<?= $step['id'] ?>, <?= htmlspecialchars(json_encode($step['title']), ENT_QUOTES) ?>)" title="Rename Step">
+                                        <button type="button" class="builder-btn builder-btn-sm" style="background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd;" data-builder-action="rename-step" data-id="<?= $step['id'] ?>" data-title="<?= htmlspecialchars($step['title'], ENT_QUOTES, 'UTF-8') ?>" title="Rename Step">
                                             <i class="fas fa-edit"></i>
                                         </button>
-                                        <button class="builder-btn builder-btn-danger builder-btn-sm" onclick="deleteBuilderStep(<?= $step['id'] ?>)" title="Delete Step">
+                                        <button type="button" class="builder-btn builder-btn-danger builder-btn-sm" data-builder-action="delete-step" data-id="<?= $step['id'] ?>" title="Delete Step">
                                             <i class="fas fa-trash-alt"></i>
                                         </button>
-                                        <i class="fas fa-chevron-down" onclick="toggleBuilderStep(<?= $step['id'] ?>)"></i>
+                                        <i class="fas fa-chevron-down" data-builder-action="toggle-step" data-id="<?= $step['id'] ?>"></i>
                                     </div>
                                 </div>
                                 <div class="step-fields" id="step-fields-<?= $step['id'] ?>">
@@ -529,8 +511,8 @@ if (!$isAjax): ?>
                                                     <td data-label="Required"><?= $field['is_required'] ? '<i class="fas fa-check-circle" style="color:#10b981;"></i>' : '<i class="fas fa-times-circle" style="color:#d1d5db;"></i>' ?></td>
                                                     <td data-label="Action">
                                                         <div style="display: flex; gap: 5px; justify-content: flex-end;">
-                                                            <button class="builder-btn builder-btn-sm" style="background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd;" onclick='editBuilderField(<?= htmlspecialchars(json_encode($field), ENT_QUOTES) ?>)'><i class="fas fa-edit"></i></button>
-                                                            <button class="builder-btn builder-btn-danger builder-btn-sm" onclick="deleteBuilderField(<?= $field['id'] ?>)"><i class="fas fa-trash"></i></button>
+                                                            <button type="button" class="builder-btn builder-btn-sm" style="background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd;" data-builder-action="edit-field" data-field='<?= htmlspecialchars(json_encode($field), ENT_QUOTES, 'UTF-8') ?>'><i class="fas fa-edit"></i></button>
+                                                            <button type="button" class="builder-btn builder-btn-danger builder-btn-sm" data-builder-action="delete-field" data-id="<?= $field['id'] ?>"><i class="fas fa-trash"></i></button>
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -541,7 +523,7 @@ if (!$isAjax): ?>
 
                                     <div style="margin-top: 20px; border-top: 1px solid #f1f5f9; padding-top: 20px; background: #fafafa; border-radius: 8px; padding: 15px;">
                                         <h4 style="margin: 0 0 15px; font-size: 0.95rem;">Add New Field to this Step</h4>
-                                        <form onsubmit="addBuilderField(event, <?= $step['id'] ?>)">
+                                        <form data-builder-submit="add-field" data-step-id="<?= $step['id'] ?>">
                                             <div class="form-grid">
                                                 <div>
                                                     <label style="font-size: 0.8rem; color: #64748b;">Display Label</label>
@@ -553,7 +535,7 @@ if (!$isAjax): ?>
                                                 </div>
                                                 <div>
                                                     <label style="font-size: 0.8rem; color: #64748b;">Input Type</label>
-                                                    <select name="type" class="builder-select" onchange="toggleBuilderOptions(this)">
+                                                    <select name="type" class="builder-select" data-builder-change="toggle-options">
                                                         <option value="text">Text Input</option>
                                                         <option value="number">Number Input</option>
                                                         <option value="email">Email</option>
@@ -577,7 +559,7 @@ if (!$isAjax): ?>
 
                                             <div style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed #eee;">
                                                 <label class="builder-checkbox-wrapper" style="font-weight: 600; font-size: 0.85rem;">
-                                                     <input type="checkbox" name="is_conditional" onchange="this.parentElement.nextElementSibling.style.display = this.checked ? 'block' : 'none'">
+                                                     <input type="checkbox" name="is_conditional" data-builder-change="toggle-inline-logic">
                                                      <span>Is this a Conditional Field?</span>
                                                 </label>
                                                 <div style="display:none; margin-top: 10px; background: #fff; padding: 10px; border-radius: 8px; border: 1px solid #eee;">
@@ -622,7 +604,7 @@ if (!$isAjax): ?>
                                 <p style="font-size: 0.8rem; color: #64748b; margin: 0; margin-top: 4px;">Turn on/off the entire registration portal instantly.</p>
                             </div>
                             <label class="builder-switch">
-                                <input type="checkbox" <?= $isRegActive ? 'checked' : '' ?> onchange="toggleGlobalRegistration(this.checked)">
+                                <input type="checkbox" <?= $isRegActive ? 'checked' : '' ?> data-builder-change="toggle-global">
                                 <span class="builder-slider"></span>
                             </label>
                         </div>
@@ -644,7 +626,7 @@ if (!$isAjax): ?>
                                     <?php endif; ?>
                                 </div>
                                 <label class="builder-switch">
-                                    <input type="checkbox" <?= $s['is_registration_open'] ? 'checked' : '' ?> onchange="toggleBuilderSession(<?= $s['id'] ?>, this.checked)">
+                                    <input type="checkbox" <?= $s['is_registration_open'] ? 'checked' : '' ?> data-builder-change="toggle-session" data-session-id="<?= $s['id'] ?>">
                                     <span class="builder-slider"></span>
                                 </label>
                             </div>
@@ -657,7 +639,7 @@ if (!$isAjax): ?>
                         <h3 style="margin:0; font-size: 1.1rem;">Portal & Payment Settings</h3>
                     </div>
                     <div class="builder-card-body">
-                        <form onsubmit="savePaymentSettings(event)">
+                        <form data-builder-submit="save-payment">
                             <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 15px; border-bottom: 1px dashed #f1f5f9; margin-bottom: 15px;">
                                 <div>
                                     <div style="font-weight: 600; font-size: 0.95rem;">Enable Registration Payment</div>
@@ -702,7 +684,7 @@ if (!$isAjax): ?>
     <div id="addStepModal" class="builder-modal">
         <div class="builder-modal-content">
             <h3 style="margin-top:0;">Add New Form Step</h3>
-            <form onsubmit="saveBuilderStep(event)">
+            <form data-builder-submit="save-step">
                 <div style="margin-bottom: 15px;">
                     <label style="display:block; margin-bottom: 5px; font-weight: 600;">Step Title</label>
                     <input type="text" name="title" class="builder-input" placeholder="e.g. Parental Information" required>
@@ -712,7 +694,7 @@ if (!$isAjax): ?>
                     <textarea name="description" class="builder-input" rows="3" placeholder="Explain what the user should provide in this step..."></textarea>
                 </div>
                 <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                    <button type="button" class="builder-btn" onclick="hideAddStepModal()">Cancel</button>
+                    <button type="button" class="builder-btn" data-builder-action="hide-add-step">Cancel</button>
                     <button type="submit" class="builder-btn builder-btn-primary">Create Step</button>
                 </div>
             </form>
@@ -723,7 +705,7 @@ if (!$isAjax): ?>
     <div id="editFieldModal" class="builder-modal">
         <div class="builder-modal-content" style="max-width: 600px;">
             <h3 style="margin-top:0;">Edit Field</h3>
-            <form id="editFieldForm" onsubmit="updateBuilderField(event)">
+            <form id="editFieldForm" data-builder-submit="update-field">
                 <input type="hidden" name="id" id="edit_field_id">
                 <div class="form-grid">
                     <div>
@@ -736,7 +718,7 @@ if (!$isAjax): ?>
                     </div>
                     <div>
                         <label style="font-size: 0.8rem; color: #64748b; font-weight: 600;">Input Type</label>
-                        <select name="type" id="edit_field_type" class="builder-select" onchange="toggleBuilderOptions(this)">
+                        <select name="type" id="edit_field_type" class="builder-select" data-builder-change="toggle-options">
                             <option value="text">Text Input</option>
                             <option value="number">Number Input</option>
                             <option value="email">Email</option>
@@ -760,7 +742,7 @@ if (!$isAjax): ?>
 
                 <div style="margin-top: 20px; padding-top: 15px; border-top: 1px dashed #e2e8f0;">
                     <label class="builder-checkbox-wrapper" style="font-weight: 700; color: #1e293b;">
-                         <input type="checkbox" name="is_conditional" id="edit_field_conditional" onchange="toggleBuilderLogic(this)">
+                         <input type="checkbox" name="is_conditional" id="edit_field_conditional" data-builder-change="toggle-edit-logic">
                          <span>Is this a Conditional Field?</span>
                     </label>
                     <div id="edit_logic_container" style="display:none; margin-top: 15px; background: #f8fafc; padding: 15px; border-radius: 12px; border: 1px solid #e2e8f0;">
@@ -784,7 +766,7 @@ if (!$isAjax): ?>
                         <span>Mark as Required</span>
                     </label>
                     <div style="margin-left: auto; display: flex; gap: 10px;">
-                        <button type="button" class="builder-btn" onclick="hideEditFieldModal()">Cancel</button>
+                        <button type="button" class="builder-btn" data-builder-action="hide-edit-field">Cancel</button>
                         <button type="submit" class="builder-btn builder-btn-primary">Save Changes</button>
                     </div>
                 </div>
@@ -793,6 +775,61 @@ if (!$isAjax): ?>
     </div>
 
     <script>
+        const registrationBuilderCsrfToken = <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>;
+
+        function attachRegistrationBuilderCsrf(formData) {
+            formData.set('csrf_token', registrationBuilderCsrfToken);
+            return formData;
+        }
+
+        document.addEventListener('click', function(e) {
+            const el = e.target.closest('[data-builder-action]');
+            if (!el) return;
+
+            const action = el.dataset.builderAction;
+            if (action === 'reset-default') window.resetBuilderToDefault();
+            if (action === 'show-add-step') window.showAddStepModal();
+            if (action === 'hide-add-step') window.hideAddStepModal();
+            if (action === 'hide-edit-field') window.hideEditFieldModal();
+            if (action === 'toggle-step') window.toggleBuilderStep(el.dataset.id);
+            if (action === 'rename-step') window.renameBuilderStep(el.dataset.id, el.dataset.title || '');
+            if (action === 'delete-step') window.deleteBuilderStep(el.dataset.id);
+            if (action === 'delete-field') window.deleteBuilderField(el.dataset.id);
+            if (action === 'edit-field') {
+                try {
+                    window.editBuilderField(JSON.parse(el.dataset.field || '{}'));
+                } catch (err) {
+                    showToast('Unable to load field details.', 'error');
+                }
+            }
+        });
+
+        document.addEventListener('submit', function(e) {
+            const form = e.target.closest('[data-builder-submit]');
+            if (!form) return;
+
+            const action = form.dataset.builderSubmit;
+            if (action === 'add-field') window.addBuilderField(e, form.dataset.stepId);
+            if (action === 'save-payment') window.savePaymentSettings(e);
+            if (action === 'save-step') window.saveBuilderStep(e);
+            if (action === 'update-field') window.updateBuilderField(e);
+        });
+
+        document.addEventListener('change', function(e) {
+            const el = e.target.closest('[data-builder-change]');
+            if (!el) return;
+
+            const action = el.dataset.builderChange;
+            if (action === 'toggle-options') window.toggleBuilderOptions(el);
+            if (action === 'toggle-edit-logic') window.toggleBuilderLogic(el);
+            if (action === 'toggle-inline-logic') {
+                const logic = el.closest('label')?.nextElementSibling;
+                if (logic) logic.style.display = el.checked ? 'block' : 'none';
+            }
+            if (action === 'toggle-global') window.toggleGlobalRegistration(el.checked);
+            if (action === 'toggle-session') window.toggleBuilderSession(el.dataset.sessionId, el.checked);
+        });
+
         // Use window.functionName to ensure global scope when loaded via AJAX
         window.toggleBuilderStep = function(id) {
             const el = document.getElementById(`step-fields-${id}`);
@@ -827,6 +864,7 @@ if (!$isAjax): ?>
             e.preventDefault();
             const formData = new FormData(e.target);
             formData.append('action', 'add_step');
+            attachRegistrationBuilderCsrf(formData);
             const res = await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
             const data = await res.json();
             if (data.success) {
@@ -854,6 +892,7 @@ if (!$isAjax): ?>
                 formData.append('logic_rules', JSON.stringify(logic));
             }
 
+            attachRegistrationBuilderCsrf(formData);
             const res = await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
             const data = await res.json();
             if (data.success) {
@@ -927,6 +966,7 @@ if (!$isAjax): ?>
                 formData.append('logic_rules', JSON.stringify(logic));
             }
 
+            attachRegistrationBuilderCsrf(formData);
             const res = await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
             const data = await res.json();
             if (data.success) {
@@ -943,6 +983,7 @@ if (!$isAjax): ?>
                 const formData = new FormData();
                 formData.append('action', 'delete_field');
                 formData.append('id', id);
+                attachRegistrationBuilderCsrf(formData);
                 await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
                 showToast('Field deleted', 'info');
                 refreshBuilder();
@@ -954,6 +995,7 @@ if (!$isAjax): ?>
                 const formData = new FormData();
                 formData.append('action', 'delete_step');
                 formData.append('id', id);
+                attachRegistrationBuilderCsrf(formData);
                 const res = await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
                 const data = await res.json();
                 if (data.success) {
@@ -973,6 +1015,7 @@ if (!$isAjax): ?>
                 formData.append('action', 'rename_step');
                 formData.append('id', id);
                 formData.append('title', newTitle.trim());
+                attachRegistrationBuilderCsrf(formData);
                 
                 const res = await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
                 const data = await res.json();
@@ -990,6 +1033,7 @@ if (!$isAjax): ?>
             formData.append('action', 'toggle_session');
             formData.append('session_id', sessionId);
             formData.append('status', status ? 1 : 0);
+            attachRegistrationBuilderCsrf(formData);
             
             const res = await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
             const data = await res.json();
@@ -1004,6 +1048,7 @@ if (!$isAjax): ?>
             const formData = new FormData();
             formData.append('action', 'toggle_global_registration');
             formData.append('status', status ? 1 : 0);
+            attachRegistrationBuilderCsrf(formData);
             
             const res = await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
             const data = await res.json();
@@ -1018,6 +1063,7 @@ if (!$isAjax): ?>
             e.preventDefault();
             const formData = new FormData(e.target);
             formData.append('action', 'save_payment_settings');
+            attachRegistrationBuilderCsrf(formData);
             
             const res = await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
             const data = await res.json();
@@ -1043,6 +1089,7 @@ if (!$isAjax): ?>
                 async () => {
                     const formData = new FormData();
                     formData.append('action', 'reset_to_default');
+                    attachRegistrationBuilderCsrf(formData);
                     const res = await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
                     const data = await res.json();
                     if (data.success) {
@@ -1073,6 +1120,7 @@ if (!$isAjax): ?>
                         const formData = new FormData();
                         formData.append('action', 'reorder_fields');
                         order.forEach(id => formData.append('order[]', id));
+                        attachRegistrationBuilderCsrf(formData);
                         
                         await fetch('registration_builder.php?ajax=1', {
                             method: 'POST',
@@ -1093,6 +1141,7 @@ if (!$isAjax): ?>
                         const formData = new FormData();
                         formData.append('action', 'reorder_steps');
                         order.forEach(id => formData.append('order[]', id));
+                        attachRegistrationBuilderCsrf(formData);
                         
                         await fetch('registration_builder.php?ajax=1', {
                             method: 'POST',

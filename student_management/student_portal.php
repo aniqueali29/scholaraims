@@ -471,7 +471,7 @@ if (!empty($institution['logo_small_path'])) {
                      <div class="dropdown-menu dropdown-menu-right navbar-dropdown" aria-labelledby="profileDropdown">
                         <a class="dropdown-item" href="#student_profile.php">
                         <i class="ti-settings text-primary"></i> My Profile </a>
-                        <a class="dropdown-item" href="javascript:void(0)" onclick="handleLogout()">
+                        <a class="dropdown-item" id="btnHeaderLogout" href="javascript:void(0)">
                         <i class="ti-power-off text-primary"></i> Logout </a>
                      </div>
                   </li>
@@ -567,7 +567,7 @@ if (!empty($institution['logo_small_path'])) {
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" onclick="handleLogout()">
+                     <a class="nav-link" id="btnSidebarLogout" href="javascript:void(0)">
                      <i class="ti-power-off menu-icon text-danger"></i>
                      <span class="menu-title text-danger">Logout</span>
                      </a>
@@ -709,6 +709,30 @@ if (!empty($institution['logo_small_path'])) {
       // Load initial module on page load
       document.addEventListener("DOMContentLoaded", handleHashChange);
 
+      // Prevent full page reload on hash link clicks (e.g. sidebar navigation)
+      document.addEventListener('click', function(e) {
+          const hashLink = e.target.closest('a[href^="#"]');
+          if (hashLink) {
+              const href = hashLink.getAttribute('href');
+              if (href && href.length > 1 && !href.startsWith('#!')) {
+                  e.preventDefault();
+                  const hash = href.substring(1);
+                  if (window.location.hash === '#' + hash) {
+                      handleHashChange();
+                  } else {
+                      window.location.hash = hash;
+                  }
+              }
+          }
+      });
+
+      const triggerLogout = function(e) {
+           e.preventDefault();
+           if (typeof handleLogout === 'function') handleLogout();
+       };
+       document.getElementById('btnSidebarLogout')?.addEventListener('click', triggerLogout);
+       document.getElementById('btnHeaderLogout')?.addEventListener('click', triggerLogout);
+
       function loadModule(url, element = null) {
           let cleanHash = url;
           if (cleanHash.startsWith('#')) cleanHash = cleanHash.substring(1);
@@ -817,8 +841,10 @@ if (!empty($institution['logo_small_path'])) {
 
       function executeScripts(container) {
           const scripts = container.querySelectorAll("script");
+          const nonce = document.querySelector('script[nonce]')?.getAttribute('nonce') || '';
           scripts.forEach((script) => {
               const newScript = document.createElement("script");
+              if (nonce) newScript.setAttribute('nonce', nonce);
               if (script.src) {
                   newScript.src = script.src;
                   newScript.async = true;
@@ -827,8 +853,6 @@ if (!empty($institution['logo_small_path'])) {
                   newScript.textContent = '{' + script.textContent + '}';
               }
               document.body.appendChild(newScript);
-              // Optional: remove after execution to keep DOM clean
-              // document.body.removeChild(newScript); 
           });
       }
 

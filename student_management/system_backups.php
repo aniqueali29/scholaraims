@@ -254,10 +254,10 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
             <p class="text-muted small mb-0">Automated database snapshots, media archives, and cloud disaster recovery</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            <button onclick="openCronModal()" class="btn btn-light border d-flex align-items-center gap-2 px-4" style="border-radius: 10px; font-weight: 600; height: 42px; font-size: 0.875rem;">
+            <button class="btn btn-light border d-flex align-items-center gap-2 px-4 js-open-cron-modal" style="border-radius: 10px; font-weight: 600; height: 42px; font-size: 0.875rem;">
                 <i class="ti ti-clock"></i> Smart Scheduler
             </button>
-            <button onclick="triggerInstantBackup(this)" class="btn d-flex align-items-center gap-2 px-4 shadow-sm" style="border-radius: 10px; font-weight: 600; height: 42px; background-color: #4b49ac; border-color: #4b49ac; color:#fff; min-width: 150px; font-size: 0.875rem;">
+            <button class="btn d-flex align-items-center gap-2 px-4 shadow-sm js-trigger-backup" style="border-radius: 10px; font-weight: 600; height: 42px; background-color: #4b49ac; border-color: #4b49ac; color:#fff; min-width: 150px; font-size: 0.875rem;">
                 <i class="ti ti-player-play" id="backup-icon"></i>
                 <span id="backup-btn-text">Backup Now</span>
             </button>
@@ -359,10 +359,10 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                         <div class="d-flex justify-content-between align-items-center pt-3" style="border-top:1px solid #f1f5f9;">
                             <span class="text-muted" style="font-size:0.75rem;"><i class="ti ti-lock me-1" style="color:#4b49ac;"></i>Encrypted via <code>drive.file</code> scope</span>
                             <div class="d-flex gap-2">
-                                <button type="button" class="btn btn-sm btn-light border px-3" style="border-radius:8px;font-size:0.78rem;" onclick="openApiConfigModal()">
+                                <button type="button" class="btn btn-sm btn-light border px-3 js-open-api-config" style="border-radius:8px;font-size:0.78rem;">
                                     <i class="ti ti-key me-1"></i>API Keys
                                 </button>
-                                <form action="../student_management/system_backups.php?action=disconnect_gdrive" method="POST" class="d-inline" onsubmit="return confirm('Disconnect Google Drive?')">
+                                <form action="../student_management/system_backups.php?action=disconnect_gdrive" method="POST" class="d-inline js-confirm-disconnect-gdrive">
                                     <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
                                     <button type="submit" class="btn btn-sm btn-light border px-3" style="border-radius:8px;font-size:0.78rem;color:#dc3545;">Disconnect</button>
                                 </form>
@@ -373,7 +373,7 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                             <a href="../student_management/system_backups.php?action=connect_gdrive" class="btn flex-grow-1 d-flex align-items-center justify-content-center gap-2" style="border-radius:10px;font-weight:600;font-size:0.85rem;background:#4b49ac;color:#fff;border:none;height:40px;">
                                 <i class="fab fa-google"></i> Connect Google Drive
                             </a>
-                            <button type="button" class="btn btn-light border" style="border-radius:10px;" onclick="openApiConfigModal()" title="Configure API Credentials">
+                            <button type="button" class="btn btn-light border js-open-api-config" style="border-radius:10px;" title="Configure API Credentials">
                                 <i class="ti ti-key"></i>
                             </button>
                         </div>
@@ -465,9 +465,9 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                 <div class="d-flex align-items-center gap-2">
                     <div class="d-flex align-items-center rounded-pill px-3" style="background:#f1f5f9;height:36px;min-width:200px;">
                         <i class="ti ti-search text-muted me-2" style="font-size:0.85rem;"></i>
-                        <input type="text" id="logSearchInput" onkeyup="filterBackupLogs()" class="border-0 bg-transparent shadow-none w-100" placeholder="Search archives &amp; logs..." aria-label="Search archives and logs" style="font-size:0.8rem;outline:none;">
+                        <input type="text" id="logSearchInput" class="border-0 bg-transparent shadow-none w-100 js-filter-backup-logs" placeholder="Search archives &amp; logs..." aria-label="Search archives and logs" style="font-size:0.8rem;outline:none;">
                     </div>
-                    <button onclick="loadModule('system-backups', this)" class="btn btn-light border" style="border-radius:10px;font-size:0.8rem;height:36px;padding:0 0.9rem;">
+                    <button class="btn btn-light border js-refresh-backups" style="border-radius:10px;font-size:0.8rem;height:36px;padding:0 0.9rem;">
                         <i class="ti ti-refresh me-1"></i>Refresh
                     </button>
                 </div>
@@ -531,7 +531,7 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                             </td>
                                             <td class="py-3 font-monospace small text-muted text-nowrap" style="font-size: 0.78rem;">
                                                 <?php if (!empty($j['checksum_sha256'])): ?>
-                                                    <span title="<?= htmlspecialchars($j['checksum_sha256']) ?>" style="cursor: pointer;" onclick="copyChecksum('<?= htmlspecialchars($j['checksum_sha256'], ENT_QUOTES) ?>')">
+                                                    <span title="<?= htmlspecialchars($j['checksum_sha256']) ?>" style="cursor: pointer;" class="js-copy-checksum" data-checksum="<?= htmlspecialchars($j['checksum_sha256'], ENT_QUOTES) ?>">
                                                         <?= htmlspecialchars(substr($j['checksum_sha256'], 0, 14)) ?>...
                                                         <i class="ti ti-copy ms-1 text-primary"></i>
                                                     </span>
@@ -564,8 +564,8 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                                         </button>
                                                         <ul class="dropdown-menu dropdown-menu-end shadow border-0 py-2" style="border-radius: 12px; font-size: 0.84rem; min-width: 175px;">
                                                             <li>
-                                                                <button class="dropdown-item py-2 px-3 fw-medium text-dark d-flex align-items-center" 
-                                                                        onclick="confirmRestoreBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')">
+                                                                <button class="dropdown-item py-2 px-3 fw-medium text-dark d-flex align-items-center js-restore-backup"
+                                                                        data-file="<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>">
                                                                     <i class="ti ti-rotate-clockwise text-success me-2 fs-5"></i>
                                                                     Restore Snapshot
                                                                 </button>
@@ -579,8 +579,8 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                                             </li>
                                                             <li><hr class="dropdown-divider my-1 text-muted opacity-25"></li>
                                                             <li>
-                                                                <button class="dropdown-item py-2 px-3 fw-medium text-danger d-flex align-items-center" 
-                                                                        onclick="confirmDeleteBackup('<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>')">
+                                                                <button class="dropdown-item py-2 px-3 fw-medium text-danger d-flex align-items-center js-delete-backup"
+                                                                        data-file="<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>">
                                                                     <i class="ti ti-trash text-danger me-2 fs-5"></i>
                                                                     Delete Archive
                                                                 </button>
@@ -1037,6 +1037,55 @@ function openApiConfigModal() {
         bsModal.show();
     }
 }
+
+document.addEventListener('click', function(e) {
+    if (e.target.closest('.js-open-cron-modal')) {
+        openCronModal();
+        return;
+    }
+
+    const backupButton = e.target.closest('.js-trigger-backup');
+    if (backupButton) {
+        triggerInstantBackup(backupButton);
+        return;
+    }
+
+    if (e.target.closest('.js-open-api-config')) {
+        openApiConfigModal();
+        return;
+    }
+
+    if (e.target.closest('.js-refresh-backups')) {
+        loadModule('system-backups', document.querySelector('.sidebar-link.active'));
+        return;
+    }
+
+    const checksum = e.target.closest('.js-copy-checksum');
+    if (checksum) {
+        copyChecksum(checksum.dataset.checksum);
+        return;
+    }
+
+    const restore = e.target.closest('.js-restore-backup');
+    if (restore) {
+        confirmRestoreBackup(restore.dataset.file);
+        return;
+    }
+
+    const deleteBackup = e.target.closest('.js-delete-backup');
+    if (deleteBackup) {
+        confirmDeleteBackup(deleteBackup.dataset.file);
+    }
+});
+
+document.addEventListener('input', function(e) {
+    if (e.target.closest('.js-filter-backup-logs')) filterBackupLogs();
+});
+
+document.addEventListener('submit', function(e) {
+    if (!e.target.closest('.js-confirm-disconnect-gdrive')) return;
+    if (!confirm('Disconnect Google Drive?')) e.preventDefault();
+});
 </script>
 
 <!-- Google Drive API Credentials Modal -->

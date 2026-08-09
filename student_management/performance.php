@@ -325,18 +325,17 @@ try {
                     </button>
                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2" style="min-width: 220px;">
 
-                        <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="exportPerformance('pdf')">
+                        <li><a class="dropdown-item py-2" href="javascript:void(0)" id="btnExportPdf">
                             <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Report (PDF)
                         </a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="exportPerformance('csv')">
+                        <li><a class="dropdown-item py-2" href="javascript:void(0)" id="btnExportCsv">
                             <i class="fas fa-file-csv me-2 text-success"></i>Raw Data (CSV)
                         </a></li>
                     </ul>
                 </div>
             </div>
         </div>
-
 <div class="row">
     <!-- Filters Sidebar -->
     <div class="col-xl-3 col-lg-4 mb-4">
@@ -350,7 +349,7 @@ try {
             
             <div class="mb-3">
                 <label class="filter-label">Academic Session</label>
-                <select id="filter-session" class="form-select filter-control" onchange="updateFiltersDynamic()">
+                <select id="filter-session" class="form-select filter-control">
                     <option value="-1">All Sessions</option>
                     <?php foreach($sessions_list as $s): ?>
                         <option value="<?php echo $s['id']; ?>" <?php echo ($s['is_active'] ? 'selected' : ''); ?>>
@@ -382,7 +381,7 @@ try {
 
             <div class="mb-3">
                 <label class="filter-label">Exam Type</label>
-                <select id="filter-exam-type" class="form-select filter-control" onchange="updateFiltersDynamic()">
+                <select id="filter-exam-type" class="form-select filter-control">
                     <option value="">All Types</option>
                     <?php foreach($exam_types as $type): ?>
                         <option value="<?php echo htmlspecialchars($type); ?>"><?php echo htmlspecialchars($type); ?></option>
@@ -392,7 +391,7 @@ try {
 
                     <div class="mb-3">
                         <label class="filter-label">Academic Program / Technology</label>
-                        <select id="filter-technology" class="form-select filter-control" onchange="updateFiltersDynamic()">
+                        <select id="filter-technology" class="form-select filter-control">
                             <option value="0">All Programs</option>
                             <?php foreach($technologies as $tech): ?>
                                 <option value="<?php echo $tech['id']; ?>">
@@ -404,7 +403,7 @@ try {
 
                     <div class="mb-3">
                         <label class="filter-label">Class</label>
-                <select id="filter-class" class="form-select filter-control" onchange="updateFiltersDynamic()">
+                <select id="filter-class" class="form-select filter-control">
                     <option value="">All Classes</option>
                     <?php foreach($classes as $c): ?>
                         <option value="<?php echo htmlspecialchars($c); ?>"><?php echo htmlspecialchars($c); ?></option>
@@ -414,7 +413,7 @@ try {
 
             <div class="mb-3">
                 <label class="filter-label">Section</label>
-                <select id="filter-section" class="form-select filter-control" onchange="updateFiltersDynamic()">
+                <select id="filter-section" class="form-select filter-control">
                     <option value="">All Sections</option>
                     <?php foreach($sections as $sec): ?>
                         <option value="<?php echo htmlspecialchars($sec); ?>"><?php echo htmlspecialchars($sec); ?></option>
@@ -426,7 +425,7 @@ try {
 
             <div class="mb-3">
                 <label class="filter-label">Individual Student</label>
-                <select id="filter-student" class="form-select filter-control" onchange="loadPerformanceHistory()">
+                <select id="filter-student" class="form-select filter-control">
                     <option value="0">All Students</option>
                     <?php foreach($all_students as $st): ?>
                         <option value="<?php echo $st['id']; ?>">
@@ -436,11 +435,11 @@ try {
                 </select>
             </div>
 
-            <button type="button" class="apply-btn" onclick="loadPerformanceHistory()">
+            <button type="button" class="apply-btn" id="btnApplyPerfFilters">
                 <i class="fas fa-sync-alt me-2"></i> Apply Filters
             </button>
             
-            <a href="javascript:void(0)" class="reset-link" onclick="loadModule('performance.php')">
+            <a href="javascript:void(0)" class="reset-link" id="btnResetPerfFilters">
                 <i class="fas fa-undo me-1"></i> Reset to Defaults
             </a>
         </div>
@@ -518,7 +517,7 @@ try {
                     <div class="p-3 border-bottom d-flex align-items-center justify-content-between">
                         <h6 class="fw-bold mb-0">Student Reports</h6>
                         <div class="d-flex gap-2">
-                             <input type="text" id="tableSearch" class="form-control form-control-sm rounded-pill border-0 bg-light" placeholder="Search students..." style="width: 200px;" onkeyup="filterTable()">
+                             <input type="text" id="tableSearch" class="form-control form-control-sm rounded-pill border-0 bg-light" placeholder="Search students..." style="width: 200px;">
                         </div>
                     </div>
                     <div class="table-responsive" style="max-height: 700px;">
@@ -852,6 +851,36 @@ try {
                 row.style.display = name.includes(query) ? '' : 'none';
             });
         };
+
+        // CSP Event Listener Bindings for performance.php
+        document.getElementById('btnExportPdf')?.addEventListener('click', () => {
+            if (typeof exportPerformance === 'function') exportPerformance('pdf');
+        });
+        document.getElementById('btnExportCsv')?.addEventListener('click', () => {
+            if (typeof exportPerformance === 'function') exportPerformance('csv');
+        });
+
+        ['filter-session', 'filter-exam-type', 'filter-technology', 'filter-class', 'filter-section'].forEach(id => {
+            document.getElementById(id)?.addEventListener('change', () => {
+                if (typeof updateFiltersDynamic === 'function') updateFiltersDynamic();
+            });
+        });
+
+        document.getElementById('filter-student')?.addEventListener('change', () => {
+            if (typeof loadPerformanceHistory === 'function') loadPerformanceHistory();
+        });
+
+        document.getElementById('btnApplyPerfFilters')?.addEventListener('click', () => {
+            if (typeof loadPerformanceHistory === 'function') loadPerformanceHistory();
+        });
+
+        document.getElementById('btnResetPerfFilters')?.addEventListener('click', () => {
+            if (typeof loadModule === 'function') loadModule('performance.php');
+        });
+
+        document.getElementById('tableSearch')?.addEventListener('input', () => {
+            if (typeof filterTable === 'function') filterTable();
+        });
 
         // Auto load
         loadPerformanceHistory();

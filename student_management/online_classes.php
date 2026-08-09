@@ -419,14 +419,14 @@ tbody tr { position: relative; }
             <p class="mb-0" style="color: #4482F6;">Schedule and manage virtual learning sessions</p>
         </div>
         <div class="d-flex align-items-center gap-3">
-            <select class="pro-filter-select shadow-none" style="min-width: 150px;" onchange="loadOnlineClasses()">
+            <select id="filterClass" class="pro-filter-select shadow-none" style="min-width: 150px;">
                 <option value="" <?= empty($class_filter)?'selected':'' ?>>All Classes</option>
                 <?php foreach($classes as $c): ?>
                     <option value="<?= $c ?>" <?= $class_filter==$c?'selected':'' ?>>Class <?= $c ?></option>
                 <?php endforeach; ?>
             </select>
             <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-            <select id="filterDeptTech" class="pro-filter-select shadow-none" style="min-width: 200px;" onchange="loadOnlineClasses()">
+            <select id="filterDeptTech" class="pro-filter-select shadow-none" style="min-width: 200px;">
                 <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Departs/Progs'; ?></option>
                 <?php foreach ($departments as $dept): 
                     // If restricted, only show if this department contains any of their assigned technologies
@@ -569,7 +569,7 @@ tbody tr { position: relative; }
                                                     <input type="hidden" name="action" value="delete_online_class">
                                                     <input type="hidden" name="id" value="<?= $oc['id'] ?>">
                                                     <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
-                                                    <button type="button" class="dropdown-item text-danger rounded-2 py-2" onclick="confirmDeleteClass(this.form)">
+                                                    <button type="button" class="dropdown-item text-danger rounded-2 py-2 js-btn-delete-class">
                                                         <i class="fas fa-trash-alt me-2"></i>Delete
                                                     </button>
                                                 </form>
@@ -590,7 +590,7 @@ tbody tr { position: relative; }
             <nav>
                 <ul class="pagination pagination-sm mb-0 gap-1">
                     <li class="page-item <?= $page <= 1 ? 'disabled' : '' ?>">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="loadOnlineClasses(<?= (int)($page - 1) ?>)">
+                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-online-page" href="javascript:void(0)" data-page="<?= (int)($page - 1) ?>">
                             <i class="fas fa-chevron-left small"></i>
                         </a>
                     </li>
@@ -600,11 +600,11 @@ tbody tr { position: relative; }
                     for ($i = $start_page; $i <= $end_page; $i++): 
                     ?>
                         <li class="page-item <?= $page == $i ? 'active' : '' ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none <?= $page == $i ? 'text-white' : 'bg-white text-dark' ?>" style="<?= $page == $i ? 'background-color: #0056b3 !important;' : '' ?>" href="javascript:void(0)" onclick="loadOnlineClasses(<?= (int)$i ?>)"><?= (int)$i ?></a>
+                            <a class="page-link rounded-2 border-0 shadow-none js-btn-online-page <?= $page == $i ? 'text-white' : 'bg-white text-dark' ?>" style="<?= $page == $i ? 'background-color: #0056b3 !important;' : '' ?>" href="javascript:void(0)" data-page="<?= (int)$i ?>"><?= (int)$i ?></a>
                         </li>
                     <?php endfor; ?>
                     <li class="page-item <?= $page >= $total_pages ? 'disabled' : '' ?>">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="loadOnlineClasses(<?= (int)($page + 1) ?>)">
+                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-online-page" href="javascript:void(0)" data-page="<?= (int)($page + 1) ?>">
                             <i class="fas fa-chevron-right small"></i>
                         </a>
                     </li>
@@ -874,6 +874,30 @@ tbody tr { position: relative; }
             document.getElementById('deptTechSelectOnline')?.addEventListener('change', function() {
                 const classVal = document.getElementById('classSelectOnline')?.value || 'All';
                 loadSubjectsOnline(classVal);
+            });
+
+            // CSP Event Listener Bindings for online_classes.php
+            document.getElementById('filterClass')?.addEventListener('change', () => {
+                if (typeof loadOnlineClasses === 'function') loadOnlineClasses();
+            });
+            document.getElementById('filterDeptTech')?.addEventListener('change', () => {
+                if (typeof loadOnlineClasses === 'function') loadOnlineClasses();
+            });
+
+            document.addEventListener('click', function(e) {
+                const delBtn = e.target.closest('.js-btn-delete-class');
+                if (delBtn) {
+                    const form = delBtn.closest('form');
+                    if (form && typeof confirmDeleteClass === 'function') confirmDeleteClass(form);
+                    return;
+                }
+
+                const pageBtn = e.target.closest('.js-btn-online-page');
+                if (pageBtn) {
+                    const pageNum = parseInt(pageBtn.dataset.page);
+                    if (typeof loadOnlineClasses === 'function') loadOnlineClasses(pageNum);
+                    return;
+                }
             });
         }
         // Run immediately if DOM ready (AJAX case), otherwise wait

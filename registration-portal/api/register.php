@@ -89,6 +89,10 @@ foreach ($_POST as $key => $value) {
 $allowedExtensions = ['jpg', 'jpeg', 'png', 'pdf', 'doc', 'docx', 'webp'];
 foreach ($_FILES as $key => $file) {
     if ($file['error'] === UPLOAD_ERR_OK) {
+        if (!preg_match('/^[a-zA-Z0-9_]{1,64}$/', $key)) {
+            continue;
+        }
+
         $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
         
         if (!in_array($ext, $allowedExtensions)) {
@@ -101,7 +105,10 @@ foreach ($_FILES as $key => $file) {
 
         if (move_uploaded_file($file['tmp_name'], $targetPath)) {
             if ($key === 'payment_proof') {
-                $conn->query("UPDATE reg_submissions SET payment_proof = '$fileName' WHERE id = $submissionId");
+                $proofStmt = $conn->prepare("UPDATE reg_submissions SET payment_proof = ? WHERE id = ?");
+                $proofStmt->bind_param("si", $fileName, $submissionId);
+                $proofStmt->execute();
+                $proofStmt->close();
             } else {
                 $fieldStmt->bind_param("iss", $submissionId, $key, $fileName);
                 $fieldStmt->execute();

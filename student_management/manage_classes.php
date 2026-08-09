@@ -392,7 +392,7 @@ if ($stmt_stats) {
                                         </div>
                                         <span class="fw-800 text-dark text-truncate" style="font-size: 1rem;" title="<?php echo htmlspecialchars($c); ?>"><?php echo htmlspecialchars($c); ?></span>
                                     </div>
-                                    <button class="btn-rename-pill" onclick="openRenameModal('<?php echo addslashes($c); ?>')">
+                                    <button class="btn-rename-pill js-btn-rename-class" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>">
                                         <i class="fas fa-pen me-1"></i> Sync Rename
                                     </button>
                                 </div>
@@ -427,7 +427,7 @@ if ($stmt_stats) {
                                         </div>
                                         <span class="fw-800 text-dark text-truncate" style="font-size: 1rem;" title="<?php echo htmlspecialchars($s); ?>"><?php echo htmlspecialchars($s); ?></span>
                                     </div>
-                                    <button class="btn-rename-pill bg-info-subtle text-info" onclick="openRenameSectionModal('<?php echo addslashes($s); ?>')">
+                                    <button class="btn-rename-pill bg-info-subtle text-info js-btn-rename-section" data-section-name="<?php echo htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); ?>">
                                         <i class="fas fa-pen me-1"></i> Rename
                                     </button>
                                 </div>
@@ -448,7 +448,7 @@ if ($stmt_stats) {
                 <h5 class="fw-800"><i class="fas fa-sync-alt me-2 text-primary"></i>Centralized Rename</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form data-ajax-self onsubmit="processRenameClass(event, this)">
+            <form id="formRenameClass" data-ajax-self>
                 <div class="modal-body-clean">
                     <div class="alert alert-info border-0 rounded-4 mb-4 px-3 py-3" style="background:#eef2ff; color:#4f46e5; font-size:0.85rem;">
                         <i class="fas fa-info-circle me-2"></i> This will rename the class across <strong>all academic modules</strong> including students, subjects, and timetables.
@@ -587,6 +587,30 @@ function processRenameSection(e, form) {
         btn.innerHTML = orig;
     });
 }
+
+document.addEventListener('click', function(e) {
+    const classBtn = e.target.closest('.js-btn-rename-class[data-class-name]');
+    if (classBtn) {
+        const className = classBtn.dataset.className;
+        if (typeof openRenameModal === 'function') openRenameModal(className);
+        return;
+    }
+
+    const secBtn = e.target.closest('.js-btn-rename-section[data-section-name]');
+    if (secBtn) {
+        const secName = secBtn.dataset.sectionName;
+        if (typeof openRenameSectionModal === 'function') openRenameSectionModal(secName);
+        return;
+    }
+});
+
+document.getElementById('formRenameClass')?.addEventListener('submit', function(e) {
+    if (typeof processRenameClass === 'function') processRenameClass(e, this);
+});
+
+document.getElementById('formRenameSection')?.addEventListener('submit', function(e) {
+    if (typeof processRenameSection === 'function') processRenameSection(e, this);
+});
 </script>
 
 <!-- Rename Section Modal -->
@@ -597,7 +621,7 @@ function processRenameSection(e, form) {
                 <h5 class="fw-800"><i class="fas fa-sync-alt me-2 text-info"></i>Rename Section</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form data-ajax-self onsubmit="processRenameSection(event, this)">
+            <form id="formRenameSection" data-ajax-self>
                 <div class="modal-body-clean">
                     <input type="hidden" name="action" value="rename_section">
                     <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">

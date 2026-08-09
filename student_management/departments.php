@@ -583,14 +583,14 @@ $ss->close();
                             <i class="fas fa-ellipsis-v"></i>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-premium dropdown-menu-end shadow-lg">
-                            <li><a class="dropdown-item dropdown-item-premium" href="javascript:void(0)" onclick="openAddTech(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>')">
+                            <li><a class="dropdown-item dropdown-item-premium js-open-add-tech" href="javascript:void(0)" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
                                 <i class="fas fa-plus-circle text-success"></i> Add Program
                             </a></li>
-                            <li><a class="dropdown-item dropdown-item-premium" href="javascript:void(0)" onclick="openEditDept(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>', <?php echo $dept['hod_id'] ?? 'null'; ?>, '<?php echo addslashes($dept['description'] ?? ''); ?>')">
+                            <li><a class="dropdown-item dropdown-item-premium js-open-edit-dept" href="javascript:void(0)" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" data-hod-id="<?php echo htmlspecialchars((string)($dept['hod_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($dept['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                                 <i class="fas fa-edit text-primary"></i> Edit Department
                             </a></li>
                             <li><hr class="dropdown-divider mx-2"></li>
-                            <li><a class="dropdown-item dropdown-item-premium text-danger fw-bold" href="javascript:void(0)" onclick="confirmDeleteDept(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>')">
+                            <li><a class="dropdown-item dropdown-item-premium text-danger fw-bold js-delete-dept" href="javascript:void(0)" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
                                 <i class="fas fa-trash"></i> Remove Dept
                             </a></li>
                         </ul>
@@ -603,7 +603,7 @@ $ss->close();
                 <?php if (empty($dept['technologies'])): ?>
                     <div class="text-center py-4 bg-light rounded-4 border-dashed">
                         <p class="text-muted small mb-2">No programs added yet</p>
-                        <button class="btn btn-sm btn-outline-primary rounded-pill px-3" onclick="openAddTech(<?php echo $dept['id']; ?>, '<?php echo addslashes($dept['name']); ?>')">
+                        <button class="btn btn-sm btn-outline-primary rounded-pill px-3 js-open-add-tech" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
                             <i class="fas fa-plus me-1"></i>Add First Program
                         </button>
                     </div>
@@ -619,10 +619,10 @@ $ss->close();
                                 </div>
                             </div>
                             <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-2">
-                                <button class="btn-action-dim edit-btn" title="Edit Program" onclick="openEditTech(<?php echo $tech['id']; ?>, '<?php echo addslashes($tech['name']); ?>', <?php echo $tech['coordinator_id'] ?? 'null'; ?>, '<?php echo addslashes($tech['description'] ?? ''); ?>')">
+                                <button class="btn-action-dim edit-btn js-open-edit-tech" title="Edit Program" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-coordinator-id="<?php echo htmlspecialchars((string)($tech['coordinator_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($tech['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                                     <i class="fas fa-pencil-alt" style="font-size: 0.75rem;"></i>
                                 </button>
-                                <button class="btn-action-dim delete-btn" title="Delete Program" onclick="confirmDeleteTech(<?php echo $tech['id']; ?>, '<?php echo addslashes($tech['name']); ?>', <?php echo $tech['student_count']; ?>)">
+                                <button class="btn-action-dim delete-btn js-delete-tech" title="Delete Program" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-student-count="<?php echo $tech['student_count']; ?>">
                                     <i class="fas fa-times" style="font-size: 0.85rem;"></i>
                                 </button>
                             </div>
@@ -645,7 +645,7 @@ $ss->close();
                 <h5><i class="fas fa-plus-circle me-2" style="color:#6366f1;"></i>New Department</h5>
                 <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal"></button>
             </div>
-            <form data-ajax-self onsubmit="submitForm(event, this, 'add_department', 'addDeptModal')">
+            <form data-ajax-self data-action="add_department" data-modal-id="addDeptModal">
                 <div class="modal-body-clean">
                     <input type="hidden" name="action" value="add_department">
                     <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
@@ -684,7 +684,7 @@ $ss->close();
                 <h5><i class="fas fa-pen me-2" style="color:#6366f1;"></i>Edit Department</h5>
                 <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal"></button>
             </div>
-            <form data-ajax-self onsubmit="submitForm(event, this, 'edit_department', 'editDeptModal')">
+            <form data-ajax-self data-action="edit_department" data-modal-id="editDeptModal">
                 <div class="modal-body-clean">
                     <input type="hidden" name="action" value="edit_department">
                     <input type="hidden" name="dept_id" id="editDeptId">
@@ -727,7 +727,7 @@ $ss->close();
                 </div>
                 <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal"></button>
             </div>
-            <form data-ajax-self id="addTechModalForm" onsubmit="submitForm(event, this, 'add_technology', 'addTechModal')">
+            <form data-ajax-self id="addTechModalForm" data-action="add_technology" data-modal-id="addTechModal">
                 <div class="modal-body-clean">
                     <input type="hidden" name="action" value="add_technology">
                     <input type="hidden" name="dept_id" id="techDeptIdInput">
@@ -767,7 +767,7 @@ $ss->close();
                 <h5><i class="fas fa-pen me-2" style="color:#6366f1;"></i>Edit Technology</h5>
                 <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal"></button>
             </div>
-            <form data-ajax-self id="editTechModalForm" onsubmit="submitForm(event, this, 'edit_technology', 'editTechModal')">
+            <form data-ajax-self id="editTechModalForm" data-action="edit_technology" data-modal-id="editTechModal">
                 <div class="modal-body-clean">
                     <input type="hidden" name="action" value="edit_technology">
                     <input type="hidden" name="tech_id" id="editTechId">
@@ -904,6 +904,52 @@ function processDeleteTech(id) {
         if (typeof showToast === 'function') showToast(d.message, d.status === 'success' ? 'success' : 'error');
         else alert(d.message);
         if (d.status === 'success') setTimeout(() => loadModule('departments.php'), 280);
+    });
+}
+
+if (!window.departmentHandlersBound) {
+    window.departmentHandlersBound = true;
+
+    document.addEventListener('click', function(e) {
+        const addTech = e.target.closest('.js-open-add-tech');
+        if (addTech) {
+            e.preventDefault();
+            openAddTech(addTech.dataset.deptId, addTech.dataset.deptName);
+            return;
+        }
+
+        const editDept = e.target.closest('.js-open-edit-dept');
+        if (editDept) {
+            e.preventDefault();
+            openEditDept(editDept.dataset.deptId, editDept.dataset.deptName, editDept.dataset.hodId, editDept.dataset.description);
+            return;
+        }
+
+        const deleteDept = e.target.closest('.js-delete-dept');
+        if (deleteDept) {
+            e.preventDefault();
+            confirmDeleteDept(deleteDept.dataset.deptId, deleteDept.dataset.deptName);
+            return;
+        }
+
+        const editTech = e.target.closest('.js-open-edit-tech');
+        if (editTech) {
+            e.preventDefault();
+            openEditTech(editTech.dataset.techId, editTech.dataset.techName, editTech.dataset.coordinatorId, editTech.dataset.description);
+            return;
+        }
+
+        const deleteTech = e.target.closest('.js-delete-tech');
+        if (deleteTech) {
+            e.preventDefault();
+            confirmDeleteTech(deleteTech.dataset.techId, deleteTech.dataset.techName, parseInt(deleteTech.dataset.studentCount, 10) || 0);
+        }
+    });
+
+    document.addEventListener('submit', function(e) {
+        const form = e.target.closest('form[data-ajax-self]');
+        if (!form) return;
+        submitForm(e, form, form.dataset.action, form.dataset.modalId);
     });
 }
 </script>

@@ -279,11 +279,11 @@
 
 <!-- Structure -->
 <div id="sessMgrOverlay" class="sess-mgr-overlay">
-    <div class="sess-mgr-modal" onclick="event.stopPropagation()">
+    <div class="sess-mgr-modal js-sess-stop-click">
         
         <div class="sess-mgr-header">
             <h3 class="sess-mgr-title">Session</h3>
-            <button type="button" class="sess-mgr-close-btn" onclick="closeSessionModal()">&times;</button>
+            <button type="button" class="sess-mgr-close-btn js-sess-close">&times;</button>
         </div>
 
         <div class="sess-mgr-body">
@@ -292,7 +292,7 @@
             <div class="sess-custom-select-wrapper" id="sessSelectWrapper">
                 <label class="sess-label">Active Session</label>
                 
-                <div class="sess-select-trigger" onclick="toggleSessDropdown()">
+                <div class="sess-select-trigger js-sess-toggle">
                     <span id="sessTriggerText">Loading...</span>
                     <div class="sess-select-arrow"></div>
                 </div>
@@ -310,8 +310,8 @@
 
             <!-- Main Actions -->
             <div id="sessMainActions">
-                <button class="sess-btn sess-primary-btn" onclick="sessMgrSwitch()">Switch Session</button>
-                <button class="sess-btn sess-secondary-btn" onclick="toggleSessPanel('create')">
+                <button class="sess-btn sess-primary-btn js-sess-switch">Switch Session</button>
+                <button class="sess-btn sess-secondary-btn js-sess-panel" data-panel="create">
                     <i class="fas fa-plus"></i> Create New Session
                 </button>
             </div>
@@ -320,9 +320,9 @@
             <div id="sessCreatePanel" class="sess-panel d-none-custom">
                 <div class="sess-input-group">
                     <input type="text" id="sessNewName" class="sess-input" placeholder="e.g. 2026-2027">
-                    <button class="sess-btn sess-primary-btn" onclick="sessMgrCreate()">Save</button>
+                    <button class="sess-btn sess-primary-btn js-sess-create">Save</button>
                 </div>
-                <button class="sess-btn sess-secondary-btn" style="margin-top:8px; border:none; padding:8px; height:auto; font-size:13px;" onclick="resetSessPanels()">Cancel</button>
+                <button class="sess-btn sess-secondary-btn js-sess-reset" style="margin-top:8px; border:none; padding:8px; height:auto; font-size:13px;">Cancel</button>
             </div>
 
             <!-- Delete Panel -->
@@ -340,8 +340,8 @@
                     <p style="font-size: 13px; color: #d32f2f; margin-bottom: 15px; background: #fff0f0; padding: 8px; border-radius: 6px; border: 1px solid #ffcccc;">
                         <strong>Warning:</strong> Deleting this session will <strong>permanently delete ALL</strong> related data (Students, Grades, Attendance, etc.). This action cannot be undone.
                     </p>
-                    <button class="sess-btn sess-primary-btn" onclick="sessMgrSendOtp()">Send Verification Code</button>
-                    <button class="sess-btn sess-secondary-btn" style="margin-top:8px; border:none; padding:8px; height:auto; font-size:13px; background:transparent;" onclick="resetSessPanels()">Cancel</button>
+                    <button class="sess-btn sess-primary-btn js-sess-send-otp">Send Verification Code</button>
+                    <button class="sess-btn sess-secondary-btn js-sess-reset" style="margin-top:8px; border:none; padding:8px; height:auto; font-size:13px; background:transparent;">Cancel</button>
                 </div>
 
                 <!-- Step 2: Verify OTP -->
@@ -349,10 +349,10 @@
                     <label class="sess-label" style="color: #e74c3c;">Enter Verification Code</label>
                     <div class="sess-input-group">
                         <input type="text" id="sessOtpInput" class="sess-input" placeholder="Enter 6-digit code..." style="border-color:#ffcccc; letter-spacing: 2px; text-align: center; font-weight: bold;">
-                        <button class="sess-btn sess-danger-btn" onclick="sessMgrDelete()">Delete</button>
+                        <button class="sess-btn sess-danger-btn js-sess-delete">Delete</button>
                     </div>
                      <p style="font-size: 11px; color: #888; text-align: center; margin-top: 5px;">Code sent. Check your inbox (and spam).</p>
-                    <button class="sess-btn sess-secondary-btn" style="margin-top:8px; border:none; padding:8px; height:auto; font-size:13px; background:transparent;" onclick="resetSessPanels()">Cancel</button>
+                    <button class="sess-btn sess-secondary-btn js-sess-reset" style="margin-top:8px; border:none; padding:8px; height:auto; font-size:13px; background:transparent;">Cancel</button>
                 </div>
 
                 <input type="hidden" id="sessDeleteId">
@@ -372,6 +372,12 @@
     // FIX: Injection of CSRF Token for Global Access
     // We prioritize window.currentCsrfToken if it exists (sync with fees.php), otherwise fall back to PHP session
     const getCsrf = () => window.currentCsrfToken || "<?php echo $_SESSION['csrf_token'] ?? ''; ?>";
+    const escapeHtml = (text) => String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
     
     // -- Global API --
     window.openSessionModal = function() {
@@ -392,6 +398,33 @@
     if(overlay) {
         overlay.addEventListener('click', function(e) {
              if(e.target === overlay) closeSessionModal();
+        });
+
+        overlay.addEventListener('click', function(e) {
+            if (e.target.closest('.js-sess-stop-click')) e.stopPropagation();
+
+            const closeBtn = e.target.closest('.js-sess-close');
+            if (closeBtn) closeSessionModal();
+
+            const toggleBtn = e.target.closest('.js-sess-toggle');
+            if (toggleBtn) toggleSessDropdown();
+
+            const selected = e.target.closest('.js-sess-option');
+            if (selected && !e.target.closest('.js-sess-delete-option')) {
+                selectSessItem(selected.dataset.id, selected.dataset.name);
+            }
+
+            const deleteOption = e.target.closest('.js-sess-delete-option');
+            if (deleteOption) confirmSessDelete(e, deleteOption.dataset.id);
+
+            const panelBtn = e.target.closest('.js-sess-panel');
+            if (panelBtn) toggleSessPanel(panelBtn.dataset.panel);
+
+            if (e.target.closest('.js-sess-switch')) sessMgrSwitch();
+            if (e.target.closest('.js-sess-create')) sessMgrCreate();
+            if (e.target.closest('.js-sess-reset')) resetSessPanels();
+            if (e.target.closest('.js-sess-send-otp')) sessMgrSendOtp();
+            if (e.target.closest('.js-sess-delete')) sessMgrDelete();
         });
     }
 
@@ -479,7 +512,7 @@
                 document.getElementById('sessSelectedId').value = -1;
             }
             html += `
-                <div class="sess-option ${isAllTime ? 'selected' : ''}" onclick="selectSessItem(-1, 'All Time')">
+                <div class="sess-option js-sess-option ${isAllTime ? 'selected' : ''}" data-id="-1" data-name="All Time">
                     <span class="sess-opt-name">All Time</span>
                 </div>
             `;
@@ -488,7 +521,8 @@
                 data.sessions.forEach(s => {
                     const isActive = s.is_active == 1;
                     const isSel = (s.id == activeId);
-                    const label = s.name + (isActive ? ' (Active)' : '');
+                    const label = String(s.name || '') + (isActive ? ' (Active)' : '');
+                    const safeLabel = escapeHtml(label);
 
                     if(isSel && !isAllTime) {
                          trigText.textContent = label;
@@ -497,12 +531,12 @@
 
                     let delIcon = '';
                     if(!isActive) {
-                        delIcon = `<div class="sess-opt-delete" onclick="confirmSessDelete(event, ${s.id})"><i class="fas fa-trash-alt"></i></div>`;
+                        delIcon = `<div class="sess-opt-delete js-sess-delete-option" data-id="${parseInt(s.id, 10) || 0}"><i class="fas fa-trash-alt"></i></div>`;
                     }
 
                     html += `
-                        <div class="sess-option ${isSel ? 'selected' : ''}" onclick="selectSessItem(${s.id}, '${label}')">
-                            <span class="sess-opt-name">${label}</span>
+                        <div class="sess-option js-sess-option ${isSel ? 'selected' : ''}" data-id="${parseInt(s.id, 10) || 0}" data-name="${safeLabel}">
+                            <span class="sess-opt-name">${safeLabel}</span>
                             ${delIcon}
                         </div>
                     `;

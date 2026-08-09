@@ -449,10 +449,10 @@ while($row = $res_s->fetch_assoc()) $sections[] = $row['section'];
             <p class="text-muted small mb-0">Generate and print student QR codes from CSV or Database.</p>
         </div>
         <div class="d-flex gap-2">
-            <button class="btn-qr" onclick="location.reload()">
+            <button class="btn-qr" id="btnReloadQr">
                 <i class="ti ti-rotate"></i> Reset
             </button>
-            <a href="javascript:void(0)" onclick="loadModule('dashboard_home.php')" class="btn-qr">
+            <a href="javascript:void(0)" id="btnHomeQr" class="btn-qr">
                 <i class="ti ti-arrow-left"></i> Back
             </a>
         </div>
@@ -460,17 +460,17 @@ while($row = $res_s->fetch_assoc()) $sections[] = $row['section'];
 
     <!-- Mode Mode Switcher -->
     <div class="mode-switcher mt-3">
-        <button class="mode-btn active" id="mode-db-btn" onclick="switchMode('db')">
+        <button class="mode-btn active" id="mode-db-btn">
             <i class="ti ti-database"></i> Database Fetch
         </button>
-        <button class="mode-btn" id="mode-csv-btn" onclick="switchMode('csv')">
+        <button class="mode-btn" id="mode-csv-btn">
             <i class="ti ti-file-text"></i> CSV Import
         </button>
     </div>
 
     <!-- Step 1: Upload (CSV Mode) -->
     <div class="mode-panel hidden" id="csv-panel">
-        <div class="upload-zone" id="drop-zone" onclick="document.getElementById('csv-input').click()">
+        <div class="upload-zone" id="drop-zone">
             <input type="file" id="csv-input" accept=".csv">
             <div style="font-size:40px;margin-bottom:15px; color: #4f46e5;">
                 <i class="ti ti-cloud-upload"></i>
@@ -488,7 +488,7 @@ while($row = $res_s->fetch_assoc()) $sections[] = $row['section'];
             <div class="row g-3">
                 <div class="col-lg-3 col-md-6">
                     <label class="ctrl-label mb-2">Department</label>
-                    <select id="db-dept" class="form-select-qr" onchange="filterTechsByDept()">
+                    <select id="db-dept" class="form-select-qr">
                         <option value="0">All Departments</option>
                         <?php foreach($departments as $d): ?>
                             <option value="<?php echo $d['id']; ?>"><?php echo htmlspecialchars($d['name']); ?></option>
@@ -524,7 +524,7 @@ while($row = $res_s->fetch_assoc()) $sections[] = $row['section'];
                 </div>
             </div>
             <div class="mt-4">
-                <button class="btn-qr btn-qr-primary w-100 py-3" onclick="fetchStudentsFromDB()">
+                <button class="btn-qr btn-qr-primary w-100 py-3" id="btnFetchStudents">
                     <i class="ti ti-search"></i> Fetch Matching Students
                 </button>
             </div>
@@ -554,7 +554,7 @@ while($row = $res_s->fetch_assoc()) $sections[] = $row['section'];
             </div>
             <div class="preview-row" id="col-preview">Select columns to see preview...</div>
             <div class="mt-4">
-                <button class="btn-qr btn-qr-primary w-100" onclick="confirmColumns()">
+                <button class="btn-qr btn-qr-primary w-100" id="btnConfirmCols">
                     <i class="ti ti-check"></i> Confirm & Generate QR codes
                 </button>
             </div>
@@ -593,14 +593,14 @@ while($row = $res_s->fetch_assoc()) $sections[] = $row['section'];
                         <div class="ctrl-group">
                             <div class="ctrl-label">Columns</div>
                             <div class="ctrl-row">
-                                <input type="range" id="cols" min="1" max="10" value="6" step="1" oninput="liveUpdate(this,'cols-val');qrScheduleRebuild()">
+                                <input type="range" id="cols" min="1" max="10" value="6" step="1">
                                 <span class="ctrl-val" id="cols-val">6</span>
                             </div>
                         </div>
                         <div class="ctrl-group">
                             <div class="ctrl-label">Rows</div>
                             <div class="ctrl-row">
-                                <input type="range" id="rows" min="1" max="15" value="6" step="1" oninput="liveUpdate(this,'rows-val');qrScheduleRebuild()">
+                                <input type="range" id="rows" min="1" max="15" value="6" step="1">
                                 <span class="ctrl-val" id="rows-val">6</span>
                             </div>
                         </div>
@@ -611,14 +611,14 @@ while($row = $res_s->fetch_assoc()) $sections[] = $row['section'];
                         <div class="ctrl-group">
                             <div class="ctrl-label">QR Size</div>
                             <div class="ctrl-row">
-                                <input type="range" id="qrsize" min="40" max="250" value="80" step="2" oninput="liveUpdate(this,'qrsize-val','px');qrScheduleRebuild()">
+                                <input type="range" id="qrsize" min="40" max="250" value="80" step="2">
                                 <span class="ctrl-val" id="qrsize-val">80px</span>
                             </div>
                         </div>
                         <div class="ctrl-group">
                             <div class="ctrl-label">Cell Padding</div>
                             <div class="ctrl-row">
-                                <input type="range" id="padding" min="0" max="30" value="4" step="1" oninput="liveUpdate(this,'padding-val','px');qrScheduleRebuild()">
+                                <input type="range" id="padding" min="0" max="30" value="4" step="1">
                                 <span class="ctrl-val" id="padding-val">4px</span>
                             </div>
                         </div>
@@ -628,20 +628,20 @@ while($row = $res_s->fetch_assoc()) $sections[] = $row['section'];
                     <div class="ctrl-group mb-3">
                         <div class="ctrl-label">Font Size</div>
                         <div class="ctrl-row">
-                            <input type="range" id="fontsize" min="5" max="20" value="8" step="1" oninput="liveUpdate(this,'fontsize-val','pt');qrScheduleRebuild()">
+                            <input type="range" id="fontsize" min="5" max="20" value="8" step="1">
                             <span class="ctrl-val" id="fontsize-val">8pt</span>
                         </div>
                     </div>
                     <div class="ctrl-group mb-3">
                         <div class="ctrl-label">Cell Gap</div>
                         <div class="ctrl-row">
-                            <input type="range" id="gap" min="0" max="30" value="8" step="1" oninput="liveUpdate(this,'gap-val','px');qrScheduleRebuild()">
+                            <input type="range" id="gap" min="0" max="30" value="8" step="1">
                             <span class="ctrl-val" id="gap-val">8px</span>
                         </div>
                     </div>
                     <div class="ctrl-group mb-4">
                         <label class="ctrl-label">Border Style</label>
-                        <select id="border-style" class="form-select-qr" onchange="qrScheduleRebuild()">
+                        <select id="border-style" class="form-select-qr">
                             <option value="0.5px solid #e2e8f0">Thin Border</option>
                             <option value="1px solid #cbd5e1">Dashed Border</option>
                             <option value="none">No Border</option>
@@ -649,9 +649,9 @@ while($row = $res_s->fetch_assoc()) $sections[] = $row['section'];
                     </div>
 
                     <div class="d-flex flex-column gap-2">
-                        <label class="check-row"><input type="checkbox" id="show-name" checked onchange="qrScheduleRebuild()"> Show Name</label>
-                        <label class="check-row"><input type="checkbox" id="show-roll" checked onchange="qrScheduleRebuild()"> Show Roll No.</label>
-                        <label class="check-row"><input type="checkbox" id="show-serial" onchange="qrScheduleRebuild()"> Show Serial #</label>
+                        <label class="check-row"><input type="checkbox" id="show-name" checked> Show Name</label>
+                        <label class="check-row"><input type="checkbox" id="show-roll" checked> Show Roll No.</label>
+                        <label class="check-row"><input type="checkbox" id="show-serial"> Show Serial #</label>
                     </div>
                 </div>
             </div>
@@ -664,11 +664,11 @@ while($row = $res_s->fetch_assoc()) $sections[] = $row['section'];
                     </div>
                     <div class="d-flex align-items-center gap-3">
                         <div class="d-flex align-items-center gap-2">
-                            <button class="btn-qr p-2" id="prev-btn" onclick="qrChangePage(-1)"><i class="ti ti-chevron-left"></i></button>
+                            <button class="btn-qr p-2" id="prev-btn"><i class="ti ti-chevron-left"></i></button>
                             <span class="small fw-700">Page <strong id="cur-page">1</strong> / <strong id="total-pages">1</strong></span>
-                            <button class="btn-qr p-2" id="next-btn" onclick="qrChangePage(1)"><i class="ti ti-chevron-right"></i></button>
+                            <button class="btn-qr p-2" id="next-btn"><i class="ti ti-chevron-right"></i></button>
                         </div>
-                        <button class="btn-qr btn-qr-primary" onclick="qrPrintAll()">
+                        <button class="btn-qr btn-qr-primary" id="btnPrintAll">
                             <i class="ti ti-printer"></i> Print All
                         </button>
                     </div>
@@ -1087,5 +1087,59 @@ while($row = $res_s->fetch_assoc()) $sections[] = $row['section'];
     }
 
     loadSettings();
+
+    // CSP Event Listener Bindings for qr_generator.php
+    document.getElementById('btnReloadQr')?.addEventListener('click', () => location.reload());
+    document.getElementById('btnHomeQr')?.addEventListener('click', () => {
+        if (typeof loadModule === 'function') loadModule('dashboard_home.php');
+    });
+    document.getElementById('mode-db-btn')?.addEventListener('click', () => switchMode('db'));
+    document.getElementById('mode-csv-btn')?.addEventListener('click', () => switchMode('csv'));
+    document.getElementById('drop-zone')?.addEventListener('click', () => document.getElementById('csv-input')?.click());
+
+    document.getElementById('db-dept')?.addEventListener('change', () => {
+        if (typeof filterTechsByDept === 'function') filterTechsByDept();
+    });
+    document.getElementById('btnFetchStudents')?.addEventListener('click', () => {
+        if (typeof fetchStudentsFromDB === 'function') fetchStudentsFromDB();
+    });
+    document.getElementById('btnConfirmCols')?.addEventListener('click', () => {
+        if (typeof confirmColumns === 'function') confirmColumns();
+    });
+
+    const rangeInputs = [
+        { id: 'cols', valId: 'cols-val', unit: '' },
+        { id: 'rows', valId: 'rows-val', unit: '' },
+        { id: 'qrsize', valId: 'qrsize-val', unit: 'px' },
+        { id: 'padding', valId: 'padding-val', unit: 'px' },
+        { id: 'fontsize', valId: 'fontsize-val', unit: 'pt' },
+        { id: 'gap', valId: 'gap-val', unit: 'px' }
+    ];
+
+    rangeInputs.forEach(item => {
+        document.getElementById(item.id)?.addEventListener('input', function() {
+            if (typeof liveUpdate === 'function') liveUpdate(this, item.valId, item.unit);
+            if (typeof qrScheduleRebuild === 'function') qrScheduleRebuild();
+        });
+    });
+
+    document.getElementById('border-style')?.addEventListener('change', () => {
+        if (typeof qrScheduleRebuild === 'function') qrScheduleRebuild();
+    });
+    ['show-name', 'show-roll', 'show-serial'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', () => {
+            if (typeof qrScheduleRebuild === 'function') qrScheduleRebuild();
+        });
+    });
+
+    document.getElementById('prev-btn')?.addEventListener('click', () => {
+        if (typeof qrChangePage === 'function') qrChangePage(-1);
+    });
+    document.getElementById('next-btn')?.addEventListener('click', () => {
+        if (typeof qrChangePage === 'function') qrChangePage(1);
+    });
+    document.getElementById('btnPrintAll')?.addEventListener('click', () => {
+        if (typeof qrPrintAll === 'function') qrPrintAll();
+    });
 })();
 </script>

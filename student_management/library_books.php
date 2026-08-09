@@ -284,7 +284,7 @@ while ($cat_row = $categories_res->fetch_assoc()) {
             <p class="text-muted small m-0">Catalog, track, and manage school books and resources</p>
         </div>
         <div>
-            <button class="btn btn-primary-saas px-4 py-2" onclick="openAddBookModal()">
+            <button class="btn btn-primary-saas px-4 py-2" id="btnAddBook">
                 <i class="ti ti-plus me-2 fs-5"></i> Add New Book
             </button>
         </div>
@@ -344,7 +344,7 @@ while ($cat_row = $categories_res->fetch_assoc()) {
 
     <!-- Filters -->
     <div class="p-3 custom-table-container mb-4">
-        <form method="GET" action="" id="libraryFilterForm" data-ajax-self="1" onsubmit="event.preventDefault(); applyLibraryFilters();" class="row g-2 align-items-center">
+        <form method="GET" action="" id="libraryFilterForm" data-ajax-self="1" class="row g-2 align-items-center">
             <div class="col-md-5 position-relative">
                 <input type="text" id="libSearch" class="form-control-saas w-100" placeholder="Search by Book Title, Author, ISBN or Donor..." value="<?php echo htmlspecialchars($search); ?>">
                 <i class="ti ti-search position-absolute text-muted" style="right: 20px; top: 50%; transform: translateY(-50%);"></i>
@@ -365,7 +365,7 @@ while ($cat_row = $categories_res->fetch_assoc()) {
                 </button>
             </div>
             <div class="col-md-2">
-                <button type="button" onclick="resetLibraryFilters()" class="btn btn-light w-100 py-2 fw-700" style="border-radius: 10px; border: 1px solid #e2e8f0;">
+                <button type="button" id="btnResetLibraryFilters" class="btn btn-light w-100 py-2 fw-700" style="border-radius: 10px; border: 1px solid #e2e8f0;">
                     Reset
                 </button>
             </div>
@@ -442,10 +442,10 @@ while ($cat_row = $categories_res->fetch_assoc()) {
                                 </td>
                                 <td style="padding: 15px 10px; text-align: right;">
                                     <div class="d-flex align-items-center justify-content-end gap-2">
-                                        <button class="btn btn-sm btn-light-primary rounded-circle" style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;" onclick="openEditBookModal(<?php echo htmlspecialchars(json_encode($book)); ?>)" title="Edit details">
+                                        <button class="btn btn-sm btn-light-primary rounded-circle js-btn-edit-book" style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;" data-book="<?php echo htmlspecialchars(json_encode($book)); ?>" title="Edit details">
                                             <i class="ti ti-edit"></i>
                                         </button>
-                                        <button class="btn btn-sm btn-light-danger rounded-circle" style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;" onclick="deleteBook(<?php echo $book['id']; ?>)" title="Delete book">
+                                        <button class="btn btn-sm btn-light-danger rounded-circle js-btn-delete-book" style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;" data-book-id="<?php echo (int)$book['id']; ?>" title="Delete book">
                                             <i class="ti ti-trash"></i>
                                         </button>
                                     </div>
@@ -474,7 +474,7 @@ while ($cat_row = $categories_res->fetch_assoc()) {
                 <span class="text-slate-300">|</span>
                 <div class="d-flex align-items-center gap-1">
                     <span class="text-slate-500 fw-600" style="font-size: 0.78rem;">Per Page:</span>
-                    <select id="booksPerPage" onchange="changeBooksPerPage()" class="form-select-saas py-1 px-2 text-slate-700 fw-600 border-slate-200" style="font-size: 0.75rem; width: auto; height: auto; min-width: 65px; border-radius: 8px;">
+                    <select id="booksPerPage" class="form-select-saas py-1 px-2 text-slate-700 fw-600 border-slate-200" style="font-size: 0.75rem; width: auto; height: auto; min-width: 65px; border-radius: 8px;">
                         <?php foreach ($allowed_limits as $limit): ?>
                             <option value="<?php echo (int)$limit; ?>" <?php echo $limit === $books_per_page ? 'selected' : ''; ?>><?php echo (int)$limit; // nosemgrep ?></option>
                         <?php endforeach; ?>
@@ -485,23 +485,23 @@ while ($cat_row = $categories_res->fetch_assoc()) {
             <?php if ($books_total_pages > 1): ?>
             <div class="d-flex gap-1">
                 <?php if ($books_page > 1): ?>
-                    <button onclick="changeBooksPage(1)" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevrons-left"></i></button>
-                    <button onclick="changeBooksPage(<?php echo (int)($books_page - 1); // nosemgrep ?>)" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevron-left"></i></button>
+                    <button data-page="1" class="btn btn-sm btn-light rounded-2 fw-600 js-btn-books-page" style="font-size: 0.75rem;"><i class="ti ti-chevrons-left"></i></button>
+                    <button data-page="<?php echo (int)($books_page - 1); // nosemgrep ?>" class="btn btn-sm btn-light rounded-2 fw-600 js-btn-books-page" style="font-size: 0.75rem;"><i class="ti ti-chevron-left"></i></button>
                 <?php endif; ?>
                 <?php 
                     $start_p = max(1, $books_page - 2);
                     $end_p   = min($books_total_pages, $books_page + 2);
                     for ($p = $start_p; $p <= $end_p; $p++): 
                 ?>
-                    <button onclick="changeBooksPage(<?php echo (int)$p; // nosemgrep ?>)" 
-                       class="btn btn-sm rounded-2 fw-700 <?php echo $p === $books_page ? 'btn-primary' : 'btn-light'; ?>" 
+                    <button data-page="<?php echo (int)$p; // nosemgrep ?>"
+                       class="btn btn-sm rounded-2 fw-700 js-btn-books-page <?php echo $p === $books_page ? 'btn-primary' : 'btn-light'; ?>"
                        style="font-size: 0.75rem; <?php echo $p === $books_page ? 'background:#4f46e5; border-color:#4f46e5; color: #fff;' : ''; ?>">
                         <?php echo (int)$p; // nosemgrep ?>
                     </button>
                 <?php endfor; ?>
                 <?php if ($books_page < $books_total_pages): ?>
-                    <button onclick="changeBooksPage(<?php echo (int)($books_page + 1); // nosemgrep ?>)" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevron-right"></i></button>
-                    <button onclick="changeBooksPage(<?php echo (int)$books_total_pages; // nosemgrep ?>)" class="btn btn-sm btn-light rounded-2 fw-600" style="font-size: 0.75rem;"><i class="ti ti-chevrons-right"></i></button>
+                    <button data-page="<?php echo (int)($books_page + 1); // nosemgrep ?>" class="btn btn-sm btn-light rounded-2 fw-600 js-btn-books-page" style="font-size: 0.75rem;"><i class="ti ti-chevron-right"></i></button>
+                    <button data-page="<?php echo (int)$books_total_pages; // nosemgrep ?>" class="btn btn-sm btn-light rounded-2 fw-600 js-btn-books-page" style="font-size: 0.75rem;"><i class="ti ti-chevrons-right"></i></button>
                 <?php endif; ?>
 
             </div>
@@ -519,7 +519,7 @@ while ($cat_row = $categories_res->fetch_assoc()) {
                 <h5 class="modal-title fw-800 text-slate-800" id="bookModalTitle">Add New Book</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="bookForm" data-ajax-self="1" onsubmit="saveBook(event)">
+            <form id="bookForm" data-ajax-self="1">
                 <input type="hidden" name="action" id="bookAction" value="add_book">
                 <input type="hidden" name="id" id="bookId" value="">
                 
@@ -565,7 +565,7 @@ while ($cat_row = $categories_res->fetch_assoc()) {
                     </div>
                     <div class="col-md-6">
                         <label class="small fw-700 text-slate-500 text-uppercase d-block mb-1">Source</label>
-                        <select name="book_source" id="bookSource" class="form-select-saas w-100" onchange="onBookSourceChange()">
+                        <select name="book_source" id="bookSource" class="form-select-saas w-100">
                             <option value="">— Select Source —</option>
                             <option value="Donated">Donated</option>
                             <option value="Purchased">Purchased</option>
@@ -742,4 +742,50 @@ while ($cat_row = $categories_res->fetch_assoc()) {
             }
         }
     }
+
+    // CSP Event Listener Bindings for library_books.php
+    document.getElementById('btnAddBook')?.addEventListener('click', function() {
+        if (typeof openAddBookModal === 'function') openAddBookModal();
+    });
+    document.getElementById('btnResetLibraryFilters')?.addEventListener('click', function() {
+        if (typeof resetLibraryFilters === 'function') resetLibraryFilters();
+    });
+    document.getElementById('libraryFilterForm')?.addEventListener('submit', function(e) {
+        e.preventDefault();
+        if (typeof applyLibraryFilters === 'function') applyLibraryFilters();
+    });
+    document.getElementById('bookForm')?.addEventListener('submit', function(e) {
+        if (typeof saveBook === 'function') saveBook(e);
+    });
+    document.getElementById('booksPerPage')?.addEventListener('change', function() {
+        if (typeof changeBooksPerPage === 'function') changeBooksPerPage();
+    });
+    document.getElementById('bookSource')?.addEventListener('change', function() {
+        if (typeof onBookSourceChange === 'function') onBookSourceChange();
+    });
+
+    document.addEventListener('click', function(e) {
+        const editBtn = e.target.closest('.js-btn-edit-book');
+        if (editBtn) {
+            try {
+                const bookData = JSON.parse(editBtn.dataset.book);
+                if (typeof openEditBookModal === 'function') openEditBookModal(bookData);
+            } catch(err) {}
+            return;
+        }
+
+        const delBtn = e.target.closest('.js-btn-delete-book');
+        if (delBtn) {
+            const bookId = parseInt(delBtn.dataset.bookId);
+            if (typeof deleteBook === 'function') deleteBook(bookId);
+            return;
+        }
+
+        const pageBtn = e.target.closest('.js-btn-books-page');
+        if (pageBtn) {
+            const pageNum = parseInt(pageBtn.dataset.page);
+            if (typeof changeBooksPage === 'function') changeBooksPage(pageNum);
+            return;
+        }
+    });
 </script>

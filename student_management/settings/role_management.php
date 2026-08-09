@@ -6,7 +6,7 @@ require_once('../../includes/app_context.php');
 
 // ACCESS CONTROL: Only Institution Admin
 if (!in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])) {
-    echo "<script>showToast('Access Denied: Only Superadmins can manage institution roles.', 'danger'); window.location.href='index.php';</script>";
+    header("Location: ../index.php");
     exit;
 }
 
@@ -129,7 +129,7 @@ if ($needs_refresh) {
                                 <div class="dropdown">
                                     <button class="btn btn-light btn-sm rounded-circle shadow-none" data-bs-toggle="dropdown"><i class="fas fa-ellipsis-v"></i></button>
                                     <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 p-2" style="border-radius:12px;">
-                                        <li><a class="dropdown-item py-2 rounded-3 text-danger" href="javascript:void(0)" onclick="deleteRole(<?= $role['id'] ?>, '<?= htmlspecialchars(addslashes($role['role_name']), ENT_QUOTES) ?>')"><i class="ti ti-trash me-2"></i>Delete Role</a></li>
+                                        <li><a class="dropdown-item py-2 rounded-3 text-danger" href="#" data-role-action="delete-role" data-id="<?= (int)$role['id'] ?>" data-name="<?= htmlspecialchars((string)$role['role_name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash me-2"></i>Delete Role</a></li>
                                     </ul>
                                 </div>
                             <?php else: ?>
@@ -159,11 +159,11 @@ if ($needs_refresh) {
 
                         <div class="mt-auto">
                             <?php if (!$role['is_system']): ?>
-                                <button class="btn btn-outline-primary btn-sm w-100 rounded-3 py-2" onclick="editRole(<?= $role['id'] ?>, false)">
+                                <button class="btn btn-outline-primary btn-sm w-100 rounded-3 py-2" data-role-action="edit-role" data-id="<?= (int)$role['id'] ?>" data-system="0">
                                     <i class="ti ti-settings me-1"></i> Configure Permissions
                                 </button>
                             <?php else: ?>
-                                <button class="btn btn-outline-secondary btn-sm w-100 rounded-3 py-2" onclick="editRole(<?= $role['id'] ?>, true)">
+                                <button class="btn btn-outline-secondary btn-sm w-100 rounded-3 py-2" data-role-action="edit-role" data-id="<?= (int)$role['id'] ?>" data-system="1">
                                     <i class="ti ti-eye me-1"></i> View System Permissions
                                 </button>
                             <?php endif; ?>
@@ -178,7 +178,7 @@ if ($needs_refresh) {
 <!-- Add Role Modal -->
 <div class="modal fade" id="addRoleModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <form id="addRoleForm" onsubmit="submitAddRole(event)" class="modal-content rounded-4 border-0 shadow-lg">
+        <form id="addRoleForm" data-role-submit="add-role" class="modal-content rounded-4 border-0 shadow-lg">
             <div class="modal-header border-0 p-4 pb-0">
                 <h5 class="fw-bold mb-0">Create New Authority Role</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -186,7 +186,7 @@ if ($needs_refresh) {
             <div class="modal-body p-4">
                 <div class="mb-3">
                     <label class="form-label small fw-bold">Role Name</label>
-                    <input type="text" name="role_name" class="form-control rounded-3" placeholder="e.g. Librarian" required onkeyup="syncSlug(this)">
+                    <input type="text" name="role_name" class="form-control rounded-3" placeholder="e.g. Librarian" required data-role-input="sync-slug">
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-bold">Role Slug (System ID)</label>
@@ -205,7 +205,7 @@ if ($needs_refresh) {
 <!-- Edit Permission Modal -->
 <div class="modal fade" id="editRoleModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-        <form id="editRoleForm" onsubmit="submitEditRole(event)" class="modal-content rounded-4 border-0 shadow-lg">
+        <form id="editRoleForm" data-role-submit="edit-role" class="modal-content rounded-4 border-0 shadow-lg">
             <div class="modal-header border-0 p-4 pb-0">
                 <h5 class="fw-bold mb-0">Configure Role Permissions</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -225,7 +225,7 @@ if ($needs_refresh) {
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
 const global_csrf_token = <?= json_encode($_SESSION['csrf_token'] ?? '') ?>;
 
 function syncSlug(input) {
@@ -326,5 +326,34 @@ function deleteRole(id, name) {
             }
         });
     }
+}
+
+if (!window.roleManagementDelegatedEventsBound) {
+    window.roleManagementDelegatedEventsBound = true;
+
+    document.addEventListener('click', function(e) {
+        const el = e.target.closest('[data-role-action]');
+        if (!el) return;
+
+        e.preventDefault();
+        if (el.dataset.roleAction === 'edit-role') {
+            editRole(Number(el.dataset.id || 0), el.dataset.system === '1');
+        } else if (el.dataset.roleAction === 'delete-role') {
+            deleteRole(Number(el.dataset.id || 0), el.dataset.name || '');
+        }
+    });
+
+    document.addEventListener('submit', function(e) {
+        const form = e.target.closest('[data-role-submit]');
+        if (!form) return;
+
+        if (form.dataset.roleSubmit === 'add-role') submitAddRole(e);
+        else if (form.dataset.roleSubmit === 'edit-role') submitEditRole(e);
+    });
+
+    document.addEventListener('input', function(e) {
+        const el = e.target.closest('[data-role-input="sync-slug"]');
+        if (el) syncSlug(el);
+    });
 }
 </script>

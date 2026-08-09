@@ -26,9 +26,6 @@ if (!checkPermission('attendance')) {
     exit;
 }
 
-// [MIGRATION] Ensure working_days column exists to prevent crash
-$conn->query("ALTER TABLE global_attendance_settings ADD COLUMN IF NOT EXISTS working_days VARCHAR(255) DEFAULT 'Mon,Tue,Wed,Thu,Fri,Sat'");
-
 /**
  * Shared logic to mark absents automatically based on time trigger.
  */
@@ -992,12 +989,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     } else {
         foreach ($students as $s) {
             $class = htmlspecialchars($s['class_name'] . ($s['section'] ? " - " . $s['section'] : ''));
-            $safe_roll = json_encode($s['roll_no']);
             $status = $s['status'];
             $is_active = ($status === 'active');
             
-            $btn_attr = $is_active ? "onclick='processScan({$safe_roll})'" : "disabled";
-            $btn_class = $is_active ? "btn-primary" : "btn-secondary";
+            $safe_roll_attr = htmlspecialchars($s['roll_no'], ENT_QUOTES, 'UTF-8');
+            $btn_attr = $is_active ? "class='btn btn-sm btn-primary py-0 px-2 js-btn-process-scan' data-roll='{$safe_roll_attr}'" : "class='btn btn-sm btn-secondary py-0 px-2' disabled";
             $btn_label = $is_active ? "<i class='fas fa-check'></i> Mark" : ucfirst($status);
             
             echo "<li class='list-group-item d-flex justify-content-between align-items-center py-2'>
@@ -1005,7 +1001,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     <div class='fw-bold' style='font-size:0.85rem;'>".htmlspecialchars($s['name'])."</div>
                     <div class='text-muted' style='font-size:0.75rem;'>".htmlspecialchars($s['roll_no'])." | $class</div>
                 </div>
-                <button class='btn btn-sm {$btn_class} py-0 px-2' {$btn_attr}>{$btn_label}</button>
+                <button {$btn_attr}>{$btn_label}</button>
             </li>";
         }
     }
@@ -1465,17 +1461,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
              <!-- Date Changer Implementation -->
              <div class="pro-date-box">
                 <i class="fas fa-calendar-alt text-primary"></i>
-                <a href="javascript:void(0)" class="date-nav-btn-prev date-nav-btn" onclick="navDate(-1)"><i class="fas fa-chevron-left fa-xs"></i></a>
-                <input type="date" id="selectedDate" value="<?= $selected_date ?>" max="<?= date('Y-m-d') ?>" onchange="changeDate(this.value)">
-                <a href="javascript:void(0)" class="date-nav-btn-next date-nav-btn" onclick="navDate(1)"><i class="fas fa-chevron-right fa-xs"></i></a>
+                <a href="#" class="date-nav-btn-prev date-nav-btn" data-global-attendance-action="nav-date" data-days="-1"><i class="fas fa-chevron-left fa-xs"></i></a>
+                <input type="date" id="selectedDate" value="<?= $selected_date ?>" max="<?= date('Y-m-d') ?>" data-global-attendance-change="change-date">
+                <a href="#" class="date-nav-btn-next date-nav-btn" data-global-attendance-action="nav-date" data-days="1"><i class="fas fa-chevron-right fa-xs"></i></a>
              </div>
 
              <div class="d-flex justify-content-center align-items-center gap-2 mt-2 mt-sm-0">
-                 <button class="action-btn-header btn-mark-absences flex-shrink-0" onclick="sendAbsenceAlerts(event)" title="Mark Absences">
+                 <button type="button" class="action-btn-header btn-mark-absences flex-shrink-0" id="btnMarkAbsences" data-global-attendance-action="send-absence-alerts" title="Mark Absences">
                     <i class="fas fa-user-slash"></i>
                  </button>
 
-                 <button class="action-btn-header btn-history flex-shrink-0" onclick="loadModule('global_attendance_records.php', this)" title="History View">
+                 <button type="button" class="action-btn-header btn-history flex-shrink-0" data-global-attendance-action="load-module" data-module="global_attendance_records.php" title="History View">
                     <i class="fas fa-history"></i>
                  </button>
 
@@ -1558,7 +1554,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                         </span>
                     </span>
                 </div>
-                <button class="btn btn-sm btn-warning rounded-pill py-1 px-3 fw-bold text-white shadow-sm" onclick="processSmsQueue(event)" id="btnProcessSms">
+                <button type="button" class="btn btn-sm btn-warning rounded-pill py-1 px-3 fw-bold text-white shadow-sm" data-global-attendance-action="process-sms-queue" id="btnProcessSms">
                     <i class="fas fa-play small me-1"></i> Send
                 </button>
             </div>
@@ -1571,7 +1567,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             <div class="card shadow-sm border-0 rounded-4 mb-4">
                 <div class="card-body p-4 text-center">
                     
-                    <div id="scannerWrapper" class="scanner-view focus-active" onclick="document.getElementById('qrInput').focus()">
+                    <div id="scannerWrapper" class="scanner-view focus-active" data-global-attendance-action="focus-scanner">
                         <div class="pulse-ring"></div>
                         
                         <div class="live-indicator mb-3 position-relative z-2">
@@ -1604,7 +1600,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     </div>
                         
                     <div class="mt-3 d-flex gap-2 justify-content-center">
-                        <button class="btn btn-light border btn-sm rounded-pill fw-bold shadow-sm px-3" onclick="document.getElementById('qrInput').focus();">
+                        <button type="button" class="btn btn-light border btn-sm rounded-pill fw-bold shadow-sm px-3" data-global-attendance-action="focus-scanner">
                             <i class="fas fa-keyboard me-2"></i> Ready
                         </button>
                         <button class="btn btn-white border btn-sm rounded-pill fw-bold shadow-sm px-3" data-bs-toggle="modal" data-bs-target="#cameraModal">
@@ -1650,10 +1646,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     <div class="d-flex align-items-center gap-2">
                         <div class="simple-search-logs">
                             <i class="fas fa-search"></i>
-                            <input type="text" id="logSearchInput" class="form-control shadow-none" placeholder="Search logs..." onkeyup="handleLogSearch(event)">
-                            <i class="fas fa-times-circle clear-logs-icon" onclick="clearLogSearch()" title="Clear search"></i>
+                            <input type="text" id="logSearchInput" class="form-control shadow-none" placeholder="Search logs..." data-global-attendance-keyup="log-search">
+                            <i class="fas fa-times-circle clear-logs-icon" data-global-attendance-action="clear-log-search" title="Clear search"></i>
                         </div>
-                        <button class="btn btn-sm btn-light text-primary fw-bold rounded-pill" onclick="refreshLogs()">
+                        <button type="button" class="btn btn-sm btn-light text-primary fw-bold rounded-pill" data-global-attendance-action="refresh-logs">
                             <i class="fas fa-sync-alt me-1"></i> Refresh
                         </button>
                     </div>
@@ -1839,7 +1835,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                                     </div>
                                     <h6 class="fw-bold text-dark small mb-1">Centralized API Credentials</h6>
                                     <p class="small text-muted mb-0" style="font-size: 0.7rem;">Secrets are managed in the Institution Profile.</p>
-                                    <a href="javascript:void(0)" class="btn btn-link btn-sm p-0 mt-2 text-decoration-none fw-bold" onclick="loadModule('institution_profile.php')" style="font-size: 0.7rem;">
+                                    <a href="#" class="btn btn-link btn-sm p-0 mt-2 text-decoration-none fw-bold" data-global-attendance-action="load-module" data-module="institution_profile.php" style="font-size: 0.7rem;">
                                         Manage API Profile <i class="fas fa-external-link-alt ms-1"></i>
                                     </a>
                                 </div>
@@ -1868,7 +1864,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             <div class="modal-body p-4">
                 <div class="input-group mb-3 shadow-sm rounded-3 overflow-hidden border">
                     <span class="input-group-text bg-white border-0"><i class="fas fa-search text-muted"></i></span>
-                    <input type="text" id="manualSearchInput" class="form-control border-0" placeholder="Type name or roll no..." onkeyup="searchStudents(this.value)">
+                    <input type="text" id="manualSearchInput" class="form-control border-0" placeholder="Type name or roll no..." data-global-attendance-keyup="manual-search">
                 </div>
                 <ul class="list-group list-group-flush rounded-3 border" id="manualSearchList">
                     <li class="list-group-item text-muted small py-3">Wait for typing...</li>
@@ -1884,7 +1880,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         <div class="modal-content border-0 shadow rounded-4">
             <div class="modal-header border-0 pb-0">
                 <h6 class="fw-bold mb-0">Camera Scanner</h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" onclick="stopCamera()"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" data-global-attendance-action="stop-camera"></button>
             </div>
             <div class="modal-body p-4 text-center">
                 <div id="cameraScannerContainer" class="mb-3">
@@ -1902,6 +1898,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     var scannerWrapper = document.getElementById('scannerWrapper');
     var scanTimeout;
     var isProcessing = false;
+
+    if (!window.globalAttendanceDelegatedEventsBound) {
+        window.globalAttendanceDelegatedEventsBound = true;
+
+        document.addEventListener('click', function(e) {
+            const el = e.target.closest('[data-global-attendance-action]');
+            if (!el) return;
+
+            const action = el.dataset.globalAttendanceAction;
+            if (action === 'nav-date') {
+                e.preventDefault();
+                navDate(parseInt(el.dataset.days || '0', 10));
+            }
+            if (action === 'load-module') {
+                e.preventDefault();
+                loadModule(el.dataset.module || 'global_attendance.php', el);
+            }
+            if (action === 'send-absence-alerts') sendAbsenceAlerts(e);
+            if (action === 'process-sms-queue') processSmsQueue(e);
+            if (action === 'focus-scanner') document.getElementById('qrInput')?.focus();
+            if (action === 'clear-log-search') clearLogSearch();
+            if (action === 'refresh-logs') refreshLogs();
+            if (action === 'delete-entry') deleteEntry(el.dataset.id);
+            if (action === 'refresh-logs-page') {
+                e.preventDefault();
+                refreshLogs(parseInt(el.dataset.page || '1', 10));
+            }
+            if (action === 'stop-camera') stopCamera();
+        });
+
+        document.addEventListener('change', function(e) {
+            const el = e.target.closest('[data-global-attendance-change]');
+            if (!el) return;
+
+            if (el.dataset.globalAttendanceChange === 'change-date') changeDate(el.value);
+        });
+
+        document.addEventListener('keyup', function(e) {
+            const el = e.target.closest('[data-global-attendance-keyup]');
+            if (!el) return;
+
+            if (el.dataset.globalAttendanceKeyup === 'log-search') handleLogSearch(e);
+            if (el.dataset.globalAttendanceKeyup === 'manual-search') searchStudents(el.value);
+        });
+    }
+
+    document.addEventListener('click', function(e) {
+        const scanBtn = e.target.closest('.js-btn-process-scan[data-roll]');
+        if (scanBtn) {
+            const rollNo = scanBtn.dataset.roll;
+            if (rollNo && typeof processScan === 'function') processScan(rollNo);
+        }
+    });
 
     // Keep focus mechanically
     document.body.addEventListener('click', function(e){
@@ -2167,7 +2216,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                         </td>
                         <td class="text-nowrap">${checkinBadge}</td>
                         <td class="text-nowrap">${oTime !== '--' ? `<span class='badge bg-primary bg-opacity-10 text-primary fw-bold p-1 px-2'><i class='fas fa-sign-out-alt me-1'></i> ${oTime}</span>` : `<span class='text-muted'>${oTime}</span>`}</td>
-                        <td><button class='btn btn-sm text-danger border-0 bg-transparent' onclick='deleteEntry(${log.id})'><i class='fas fa-trash-alt'></i></button></td>
+                        <td><button type='button' class='btn btn-sm text-danger border-0 bg-transparent' data-global-attendance-action='delete-entry' data-id='${log.id}'><i class='fas fa-trash-alt'></i></button></td>
                      </tr>`;
                  });
                  if(tbody) tbody.innerHTML = html;
@@ -2207,7 +2256,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             <nav>
                 <ul class="pagination pagination-sm mb-0 gap-1">
                     <li class="page-item ${p.current_page <= 1 ? 'disabled' : ''}">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="refreshLogs(${p.current_page - 1})">
+                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-global-attendance-action="refresh-logs-page" data-page="${p.current_page - 1}">
                             <i class="fas fa-chevron-left small"></i>
                         </a>
                     </li>`;
@@ -2220,13 +2269,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 <li class="page-item ${p.current_page == i ? 'active' : ''}">
                     <a class="page-link rounded-2 border-0 shadow-none ${p.current_page == i ? 'text-white' : 'bg-white text-dark'}" 
                        style="${p.current_page == i ? 'background-color: #0056b3 !important;' : ''}" 
-                       href="javascript:void(0)" onclick="refreshLogs(${i})">${i}</a>
+                       href="#" data-global-attendance-action="refresh-logs-page" data-page="${i}">${i}</a>
                 </li>`;
         }
 
         html += `
                     <li class="page-item ${p.current_page >= p.total_pages ? 'disabled' : ''}">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="refreshLogs(${p.current_page + 1})">
+                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-global-attendance-action="refresh-logs-page" data-page="${p.current_page + 1}">
                             <i class="fas fa-chevron-right small"></i>
                         </a>
                     </li>
@@ -2519,7 +2568,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     function executeAbsenceAlerts(event) {
 
-        const btn = event ? event.target.closest('button') : document.querySelector('button[onclick*="sendAbsenceAlerts"]');
+        const btn = event ? event.target.closest('button') : document.getElementById('btnMarkAbsences');
 
         const originalHtml = btn.innerHTML;
         btn.disabled = true;

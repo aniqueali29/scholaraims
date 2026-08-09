@@ -340,7 +340,7 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
         ID Card Batch Preview
         <small>&nbsp;—&nbsp;<?= (int)count($students) ?> student<?= count($students) > 1 ? 's' : '' // nosemgrep ?></small>
     </div>
-    <button class="btn-print" onclick="window.print()">
+    <button class="btn-print" id="btnPrintIdCards">
         <i class="fas fa-print"></i> Print Cards
     </button>
 </div>
@@ -434,7 +434,7 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
         <div class="col-right">
             <div class="qr-wrap">
                 <img src="<?= htmlspecialchars(qrUrl($s['id'], $s['roll_no']), ENT_QUOTES, 'UTF-8') ?>"
-                     onerror="this.style.display='none';this.nextElementSibling.style.display='block';" alt="QR">
+                     class="js-qr-img" alt="QR">
                 <i class="fas fa-qrcode" style="display:none;"></i>
             </div>
             <div class="sig-area">
@@ -564,8 +564,14 @@ window.addEventListener('load', () => {
             if (img.nextElementSibling) img.nextElementSibling.style.display = 'block';
         }
     });
-
 });
+document.addEventListener('error', function(e) {
+    if (e.target && e.target.tagName === 'IMG' && e.target.classList.contains('js-qr-img')) {
+        e.target.style.display = 'none';
+        if (e.target.nextElementSibling) e.target.nextElementSibling.style.display = 'block';
+    }
+}, true);
+document.getElementById('btnPrintIdCards')?.addEventListener('click', () => window.print());
 </script>
 </body>
 </html>

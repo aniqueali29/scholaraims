@@ -12,6 +12,13 @@ require_once(__DIR__ . '/GoogleDriveAdapter.php');
 EnvLoader::load(__DIR__ . '/../.env');
 
 class BackupEngine {
+    private static function getMasterSecret() {
+        if (!defined('APP_ENCRYPTION_KEY') || APP_ENCRYPTION_KEY === '') {
+            throw new Exception('Application encryption key is not configured.');
+        }
+        return APP_ENCRYPTION_KEY;
+    }
+
     private static function getBackupDir() {
         $dir = __DIR__ . '/../storage/backups';
         if (!is_dir($dir)) {
@@ -172,7 +179,7 @@ class BackupEngine {
             $finalFileName = "scholaraims-backup-{$timestamp}.slbackup";
             $finalFilePath = "{$dir}/{$finalFileName}";
 
-            $masterSecret = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
+            $masterSecret = self::getMasterSecret();
             $encKey = hash_hmac('sha256', 'enc_key_v1', $masterSecret, true);
             $macKey = hash_hmac('sha256', 'mac_key_v1', $masterSecret, true);
 
@@ -480,7 +487,7 @@ class BackupEngine {
             // Step 1: Decrypt & Authenticate HMAC if .slbackup container
             if (substr($fileName, -9) === '.slbackup') {
                 $rawContent = file_get_contents($filePath);
-                $masterSecret = defined('APP_ENCRYPTION_KEY') && !empty(APP_ENCRYPTION_KEY) ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
+            $masterSecret = self::getMasterSecret();
 
                 // Check V1 Container Format Signature (SA_ENC_V1 = 9 bytes)
                 if (substr($rawContent, 0, 9) === 'SA_ENC_V1') {
@@ -544,6 +551,7 @@ class BackupEngine {
             if ($zip->open($zipPath) !== true) {
                 throw new Exception("Corrupted backup zip container.");
             }
+            self::validateZipEntries($zip);
             $zip->extractTo($tempFolder);
             $zip->close();
             @unlink($zipPath);
@@ -647,6 +655,7 @@ class BackupEngine {
             if (file_exists($uploadsZip) && $targetUploads) {
                 $uZip = new ZipArchive();
                 if ($uZip->open($uploadsZip) === true) {
+                    self::validateZipEntries($uZip, true);
                     $uZip->extractTo($targetUploads);
                     $uZip->close();
                 }
@@ -657,6 +666,35 @@ class BackupEngine {
         } finally {
             // Guarantee cleanup of restore temp directory
             self::deleteRecursive($tempFolder);
+        }
+    }
+
+    private static function validateZipEntries($zip, $uploadsOnly = false) {
+        $blockedExtensions = ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1'];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = $zip->getNameIndex($i);
+            if ($name === false || $name === '' || strpos($name, "\0") !== false) {
+                throw new Exception("Security Alert: Backup archive contains an invalid path.");
+            }
+
+            $normalized = str_replace('\\', '/', $name);
+            if ($normalized[0] === '/' || preg_match('/^[a-zA-Z]:\//', $normalized)) {
+                throw new Exception("Security Alert: Backup archive contains an absolute path.");
+            }
+
+            $parts = array_filter(explode('/', $normalized), 'strlen');
+            foreach ($parts as $part) {
+                if ($part === '..' || $part === '.') {
+                    throw new Exception("Security Alert: Backup archive contains path traversal.");
+                }
+            }
+
+            if ($uploadsOnly) {
+                $ext = strtolower(pathinfo($normalized, PATHINFO_EXTENSION));
+                if (in_array($ext, $blockedExtensions, true)) {
+                    throw new Exception("Security Alert: Backup uploads archive contains executable content.");
+                }
+            }
         }
     }
 

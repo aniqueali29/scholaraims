@@ -13,15 +13,6 @@ if ($refId && preg_match('/^[A-Z0-9\-]+$/i', $refId)) {
     $stmt->execute();
     $student = $stmt->get_result()->fetch_assoc();
 
-    if ($student) {
-        $sid = $student['id'];
-        $dataRes = $conn->query("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = $sid");
-        $studentData = [];
-        while ($row = $dataRes->fetch_assoc()) {
-            $studentData[$row['field_name']] = $row['field_value'];
-        }
-        $student['data'] = $studentData;
-    }
 }
 
 // Fetch institution info
@@ -173,7 +164,6 @@ $statusColors = [
         <?php if ($student): 
             $status = $student['status'];
             $color = $statusColors[$status] ?? '#64748b';
-            $photo = $student['data']['profile_photo'] ?? $student['data']['profilePic'] ?? null;
         ?>
             <div class="header">
                 <div class="logo">
@@ -188,11 +178,7 @@ $statusColors = [
             </div>
             <div class="content">
                 <div class="photo-box">
-                    <?php if ($photo && $status === 'approved'): ?>
-                        <img src="uploads/<?php echo htmlspecialchars(basename($photo)); ?>" alt="Student">
-                    <?php else: ?>
-                        <i class="fas fa-user-circle"></i>
-                    <?php endif; ?>
+                    <i class="fas fa-user-circle"></i>
                 </div>
 
                 <div class="status-badge" style="background: <?php echo $color; ?>20; color: <?php echo $color; ?>;">
@@ -203,20 +189,12 @@ $statusColors = [
                 <div class="info-grid">
                     <?php if ($status === 'approved'): ?>
                         <div class="info-item">
-                            <span class="label">Full Name</span>
-                            <span class="val"><?php echo htmlspecialchars($student['data']['full_name'] ?? $student['data']['fullName'] ?? 'N/A'); ?></span>
-                        </div>
-                        <div class="info-item">
                             <span class="label">Reference ID</span>
                             <span class="val" style="font-family: monospace; color: var(--primary);"><?php echo htmlspecialchars($student['reference_id']); ?></span>
                         </div>
                         <div class="info-item">
                             <span class="label">Academic Session</span>
                             <span class="val"><?php echo htmlspecialchars($student['session_name']); ?></span>
-                        </div>
-                        <div class="info-item">
-                            <span class="label">Course / Technology</span>
-                            <span class="val"><?php echo htmlspecialchars($student['data']['technology'] ?? $student['data']['courseOfInterest'] ?? 'N/A'); ?></span>
                         </div>
                     <?php else: ?>
                         <div class="info-item" style="text-align: center; border-bottom: none;">

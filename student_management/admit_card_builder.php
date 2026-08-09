@@ -3,6 +3,25 @@ require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
 require_once('../includes/app_context.php');
 
+$isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
+
+function admitCardBuilderDeny($message = 'Access denied.', $statusCode = 403) {
+    global $isAjax;
+    http_response_code($statusCode);
+    if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (ob_get_length()) ob_clean();
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => $message]);
+    } else {
+        echo "<div class='alert alert-danger m-4'>" . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . "</div>";
+    }
+    exit;
+}
+
+if (empty($_SESSION['user_id']) || (($_SESSION['role'] ?? '') === 'student')) {
+    admitCardBuilderDeny('Please sign in with a staff account.', 401);
+}
+
 $institution = requireInstitutionApproval($conn);
 if (!isModuleEnabled('admit_card_builder', $institution)) {
     echo "<script>if(typeof showToast === 'function') showToast('Module Disabled: Admit Card Builder requires Online Registration to be enabled.', 'warning'); window.location.href='index.php';</script>";
@@ -10,8 +29,9 @@ if (!isModuleEnabled('admit_card_builder', $institution)) {
 }
 $inst_id = $institution['id'];
 
-// Check if AJAX
-$isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
+if (!checkPermission('admit_card_builder')) {
+    admitCardBuilderDeny('You do not have permission to manage admit card settings.');
+}
 
 // 1. Fetch current config
 $configRes = $conn->query("SELECT * FROM admit_card_configs LIMIT 1");
@@ -21,18 +41,19 @@ if ($configRes->num_rows === 0) {
 }
 $config = $configRes->fetch_assoc();
 
-// Migration: Add logo_style column if not exists
-$chkStyle = $conn->query("SHOW COLUMNS FROM admit_card_configs LIKE 'logo_style'");
-if ($chkStyle->num_rows == 0) {
-    $conn->query("ALTER TABLE admit_card_configs ADD COLUMN logo_style VARCHAR(20) DEFAULT 'normal' AFTER show_logo");
-    $config['logo_style'] = 'normal';
-}
+$config['logo_style'] = $config['logo_style'] ?? 'normal';
 
 // Handle POST Actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($isAjax) {
         ob_clean();
         header('Content-Type: application/json');
+    }
+
+    $csrfToken = $_POST['csrf_token'] ?? '';
+    if (empty($csrfToken) || !hash_equals($_SESSION['csrf_token'] ?? '', $csrfToken)) {
+        echo json_encode(['success' => false, 'message' => 'Invalid security token.']);
+        exit;
     }
 
     if (isset($_POST['reset_to_default'])) {
@@ -212,7 +233,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <p class="text-muted small mb-0">Customize branding, field labels, and visibility.</p>
             </div>
             <div class="d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-light border fw-bold text-danger" onclick="resetToDefault()">
+                <button type="button" id="admitResetBtn" class="btn btn-sm btn-light border fw-bold text-danger">
                     <i class="fas fa-undo me-1"></i> Back to Default
                 </button>
                 <a href="../registration-portal/print_admit_card.php?ref_id=PREVIEW" target="_blank" class="btn btn-sm btn-outline-primary fw-bold">
@@ -222,6 +243,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
 
         <form id="admitCardForm" method="POST" data-ajax-self>
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
             <div class="card-designer-body">
                 
                 <div class="designer-section-title"><i class="fas fa-id-card"></i> Main Identity</div>
@@ -320,21 +342,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div class="col-md-4">
                         <label class="form-label">Header BG</label>
                         <div class="color-input-group">
-                            <input type="color" name="header_bg_color" class="color-preview" value="<?= $config['header_bg_color'] ?>" oninput="this.nextElementSibling.value = this.value">
+                            <input type="color" name="header_bg_color" class="color-preview" value="<?= $config['header_bg_color'] ?>">
                             <input type="text" class="form-control-custom" value="<?= $config['header_bg_color'] ?>" style="width: 100px;">
                         </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">Header Text</label>
                         <div class="color-input-group">
-                            <input type="color" name="header_text_color" class="color-preview" value="<?= $config['header_text_color'] ?>" oninput="this.nextElementSibling.value = this.value">
+                            <input type="color" name="header_text_color" class="color-preview" value="<?= $config['header_text_color'] ?>">
                             <input type="text" class="form-control-custom" value="<?= $config['header_text_color'] ?>" style="width: 100px;">
                         </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">Accent Theme</label>
                         <div class="color-input-group">
-                            <input type="color" name="primary_color" class="color-preview" value="<?= $config['primary_color'] ?>" oninput="this.nextElementSibling.value = this.value">
+                            <input type="color" name="primary_color" class="color-preview" value="<?= $config['primary_color'] ?>">
                             <input type="text" class="form-control-custom" value="<?= $config['primary_color'] ?>" style="width: 100px;">
                         </div>
                     </div>
@@ -358,13 +380,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 
 <script>
+    const admitCardBuilderCsrfToken = <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>;
+    document.getElementById('admitResetBtn')?.addEventListener('click', resetToDefault);
+    document.querySelectorAll('#admitCardForm .color-preview').forEach(input => {
+        input.addEventListener('input', function() {
+            if (this.nextElementSibling) this.nextElementSibling.value = this.value;
+        });
+    });
+
     // Reset Handler
     function resetToDefault() {
         const resetCb = function() {
             $.ajax({
                 url: 'admit_card_builder.php',
                 type: 'POST',
-                data: { reset_to_default: 1 },
+                data: { reset_to_default: 1, csrf_token: admitCardBuilderCsrfToken },
                 success: function(response) {
                     if (response.success) {
                         if (typeof loadModule === 'function') {
