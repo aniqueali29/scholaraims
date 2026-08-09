@@ -11,14 +11,12 @@ function initializeBackupSchema($conn) {
     static $initialized = false;
     if ($initialized) return;
 
-    // Fast Version Gate: Check if latest version is already applied in schema_version
-    $latestVersion = 'm001_add_performance_indexes';
-    $check = $conn->query("SELECT version FROM schema_version ORDER BY id DESC LIMIT 1");
-    if ($check !== false && $row = $check->fetch_assoc()) {
-        if ($row['version'] === $latestVersion) {
-            $initialized = true;
-            return;
-        }
+    require_once(__DIR__ . '/migrations/MigrationRunner.php');
+
+    // Dynamic Gate: If all disk migrations are recorded in schema_version, return immediately
+    if (MigrationRunner::isUpToDate($conn)) {
+        $initialized = true;
+        return;
     }
 
     // 1. Ensure core backup tables exist

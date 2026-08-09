@@ -1,11 +1,46 @@
 <?php
 /**
  * MigrationRunner.php
- * Lightweight, framework-free schema migration engine for ScholarAIMS.
+ * Framework-free schema migration engine for ScholarAIMS.
  * Tracks applied migrations in schema_version and executes pending migration scripts in order.
  */
 
 class MigrationRunner {
+    private static $cachedStatus = null;
+
+    /**
+     * Dynamically checks whether all available migration files have been applied
+     */
+    public static function isUpToDate($conn) {
+        if (self::$cachedStatus !== null) return self::$cachedStatus;
+
+        // 1. Check if schema_version table exists
+        $res = $conn->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'schema_version' LIMIT 1");
+        if (!$res || $res->num_rows === 0) {
+            self::$cachedStatus = false;
+            return false;
+        }
+
+        // 2. Count applied migrations in DB vs migration files on disk
+        $appliedCount = 0;
+        $countRes = $conn->query("SELECT COUNT(*) FROM schema_version");
+        if ($countRes && $row = $countRes->fetch_row()) {
+            $appliedCount = intval($row[0]);
+        }
+
+        $dir = __DIR__ . '/list';
+        $fileCount = 0;
+        if (is_dir($dir)) {
+            $files = scandir($dir);
+            foreach ($files as $f) {
+                if (pathinfo($f, PATHINFO_EXTENSION) === 'php') $fileCount++;
+            }
+        }
+
+        self::$cachedStatus = ($fileCount > 0 && $appliedCount >= $fileCount);
+        return self::$cachedStatus;
+    }
+
     /**
      * Executes pending migrations in numerical order
      */
@@ -77,6 +112,7 @@ class MigrationRunner {
             }
         }
 
+        self::$cachedStatus = $allSuccess;
         $alreadyExecutedInRequest = true;
         return $allSuccess;
     }
