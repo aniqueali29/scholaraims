@@ -293,8 +293,8 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
         <div class="card-body px-4 py-3">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                 <div class="d-flex align-items-center gap-3">
-                    <div class="rounded-3 flex-shrink-0 d-flex align-items-center justify-content-center <?= $isProtected ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' ?>" style="width:52px;height:52px;">
-                        <i class="ti <?= $isProtected ? 'ti-shield-check' : 'ti-alert-triangle' ?> fs-2"></i>
+                    <div class="rounded-3 flex-shrink-0 d-flex align-items-center justify-content-center <?= $isProtected ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' ?>" style="width:64px;height:64px;">
+                        <i class="ti <?= $isProtected ? 'ti-shield-check' : 'ti-alert-triangle' ?>" style="font-size:2rem;"></i>
                     </div>
                     <div>
                         <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
@@ -324,8 +324,8 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                     <!-- Header -->
                     <div class="d-flex justify-content-between align-items-center mb-4">
                         <div class="d-flex align-items-center gap-2">
-                            <div class="rounded-3 d-flex align-items-center justify-content-center" style="width:44px;height:44px;background:#e8f5e9;">
-                                <i class="fab fa-google-drive" style="color:#34a853;font-size:1.35rem;"></i>
+                            <div class="rounded-3 d-flex align-items-center justify-content-center" style="width:50px;height:50px;background:#e8f5e9;">
+                                <i class="fab fa-google-drive" style="color:#34a853;font-size:1.6rem;"></i>
                             </div>
                             <span class="fw-bold text-dark" style="font-size:0.95rem;">Google Drive Backup</span>
                         </div>
@@ -392,8 +392,8 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                         <!-- Header -->
                         <div class="d-flex justify-content-between align-items-center mb-4">
                             <div class="d-flex align-items-center gap-2">
-                                <div class="rounded-3 d-flex align-items-center justify-content-center" style="width:44px;height:44px;background:#ede7f6;">
-                                    <i class="ti ti-settings" style="color:#4b49ac;font-size:1.35rem;"></i>
+                                <div class="rounded-3 d-flex align-items-center justify-content-center" style="width:50px;height:50px;background:#ede7f6;">
+                                    <i class="ti ti-settings" style="color:#4b49ac;font-size:1.6rem;"></i>
                                 </div>
                                 <span class="fw-bold text-dark" style="font-size:0.95rem;">Automatic Configuration</span>
                             </div>
