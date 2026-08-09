@@ -28,18 +28,26 @@ class GoogleDriveAdapter {
                 $id = $res['gdrive_client_id'];
                 $rawSecret = $res['gdrive_client_secret'] ?? '';
                 if (!empty($rawSecret)) {
-                    $decryptedSecret = SecurityHelper::decrypt($rawSecret);
-                    if (!empty($decryptedSecret)) {
-                        $secret = $decryptedSecret;
+                    $decoded = base64_decode($rawSecret, true);
+                    $isSecV1 = ($decoded !== false && substr($decoded, 0, 6) === 'SEC_V1');
+
+                    if ($isSecV1) {
+                        // Encrypted SEC_V1 payload: Decrypt directly and DO NOT auto-migrate if decrypt fails
+                        $secret = SecurityHelper::decrypt($rawSecret);
                     } else {
-                        // Pre-existing unencrypted plaintext migration fallback
-                        $secret = $rawSecret;
-                        $encryptedSecret = SecurityHelper::encrypt($rawSecret);
-                        if (!empty($encryptedSecret)) {
-                            $stmt = $conn->prepare("UPDATE backup_settings SET gdrive_client_secret = ? WHERE id = 1");
-                            $stmt->bind_param("s", $encryptedSecret);
-                            $stmt->execute();
-                            $stmt->close();
+                        // Pre-existing unencrypted legacy plaintext: Migrate once to SEC_V1
+                        $decryptedSecret = SecurityHelper::decrypt($rawSecret);
+                        if (!empty($decryptedSecret)) {
+                            $secret = $decryptedSecret;
+                        } else {
+                            $secret = $rawSecret;
+                            $encryptedSecret = SecurityHelper::encrypt($rawSecret);
+                            if (!empty($encryptedSecret)) {
+                                $stmt = $conn->prepare("UPDATE backup_settings SET gdrive_client_secret = ? WHERE id = 1");
+                                $stmt->bind_param("s", $encryptedSecret);
+                                $stmt->execute();
+                                $stmt->close();
+                            }
                         }
                     }
                 }

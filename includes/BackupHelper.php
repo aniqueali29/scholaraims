@@ -41,7 +41,9 @@ class BackupHelper {
             $is_slbackup = (substr($f, -9) === '.slbackup');
 
             $type = 'general';
-            if ($is_slbackup || $is_db) {
+            if ($is_slbackup) {
+                $type = 'full';
+            } else if ($is_db) {
                 $type = 'database';
             } else if ($is_uploads) {
                 $type = 'uploads';
@@ -92,8 +94,8 @@ class BackupHelper {
 
         foreach ($list as $item) {
             $totalSize += $item['size_bytes'];
-            if ($item['type'] === 'database') $dbCount++;
-            if ($item['type'] === 'uploads') $filesCount++;
+            if ($item['type'] === 'database' || $item['type'] === 'full') $dbCount++;
+            if ($item['type'] === 'uploads' || $item['type'] === 'full') $filesCount++;
             if ($lastBackup === null || $item['created_at'] > $lastBackup) {
                 $lastBackup = $item['created_at'];
             }

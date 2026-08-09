@@ -39,14 +39,18 @@ if ($action === 'authorize') {
         die("Security Alert: Invalid return_url format.");
     }
 
-    $isAllowed = ($targetHost === $currentHost || $targetHost === 'localhost' || $targetHost === '127.0.0.1' || (!empty($allowedHost) && $targetHost === $allowedHost));
+    if (!empty($allowedHost)) {
+        $isAllowed = ($targetHost === $allowedHost || $targetHost === 'localhost' || $targetHost === '127.0.0.1');
+    } else {
+        $isAllowed = ($targetHost === $currentHost || $targetHost === 'localhost' || $targetHost === '127.0.0.1');
+    }
 
     if (!$isAllowed) {
         die("Security Alert: Unauthorized return_url host domain [{$targetHost}]. Direct redirection rejected.");
     }
 
-    // Secure state with HMAC-SHA256 signature and timestamp
-    $secretKey = defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
+    // Secure state with HMAC-SHA256 signature and timestamp using unified SecurityHelper KDF
+    $secretKey = SecurityHelper::getEncryptionKey();
     $payload = json_encode(['return_url' => $returnUrl, 'timestamp' => time()]);
     $signature = hash_hmac('sha256', $payload, $secretKey);
     $state = base64_encode(json_encode(['payload' => $payload, 'sig' => $signature]));
@@ -89,7 +93,7 @@ if ($action === 'callback') {
         die("Error: Invalid OAuth callback parameters.");
     }
 
-    $secretKey = defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : 'SA_FALLBACK_KEY_2025';
+    $secretKey = SecurityHelper::getEncryptionKey();
     $stateDecoded = json_decode(base64_decode($stateRaw), true);
 
     if (empty($stateDecoded['payload']) || empty($stateDecoded['sig'])) {

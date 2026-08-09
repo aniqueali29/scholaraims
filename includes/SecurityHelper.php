@@ -55,6 +55,12 @@ class SecurityHelper {
         if (empty($ip) || $ip === '::1' || $ip === '127.0.0.1' || $ip === '0.0.0.0' || str_starts_with($ip, '192.168.') || str_starts_with($ip, '10.')) {
             return 'Localhost';
         }
+        if (str_starts_with($ip, '172.')) {
+            $parts = explode('.', $ip);
+            if (isset($parts[1]) && (int)$parts[1] >= 16 && (int)$parts[1] <= 31) {
+                return 'Localhost';
+            }
+        }
         
         // Fast GeoIP API call with 400ms micro-timeout to prevent blocking worker threads
         $url = "http://ip-api.com/json/{$ip}?fields=status,country,city";

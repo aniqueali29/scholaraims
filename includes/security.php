@@ -65,21 +65,47 @@ function verifyCSRFToken() {
 }
 
 /**
+ * Check if an IP address falls within a CIDR range or matches an exact IP
+ */
+function ipInCidrRange($ip, $range) {
+    $range = trim($range);
+    if (empty($range)) return false;
+
+    if (strpos($range, '/') === false) {
+        return $ip === $range;
+    }
+
+    list($subnet, $bits) = explode('/', $range, 2);
+    $ipLong = ip2long($ip);
+    $subnetLong = ip2long($subnet);
+
+    if ($ipLong === false || $subnetLong === false) return false;
+
+    $mask = -1 << (32 - (int)$bits);
+    $subnetLong &= $mask;
+
+    return ($ipLong & $mask) === $subnetLong;
+}
+
+/**
  * Robustly get the user's IP address
- * Prioritizes REMOTE_ADDR and only checks proxy headers if REMOTE_ADDR is a trusted proxy
+ * Prioritizes REMOTE_ADDR and parses proxy headers right-to-left if REMOTE_ADDR is a trusted proxy/CDN range
  */
 function getUserIP() {
     $remoteIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
     $remoteIp = normalizeLocalhost(trim($remoteIp));
 
-    // Trust proxy headers ONLY if REMOTE_ADDR is a known trusted proxy (e.g. localhost or TRUSTED_PROXIES env)
+    // Trust proxy headers ONLY if REMOTE_ADDR is a known trusted proxy (localhost or TRUSTED_PROXIES env)
     $trustedProxies = getenv('TRUSTED_PROXIES') ?: ($_ENV['TRUSTED_PROXIES'] ?? '');
     $isTrusted = ($remoteIp === '127.0.0.1');
 
     if (!$isTrusted && !empty($trustedProxies)) {
         $allowedList = array_map('trim', explode(',', $trustedProxies));
-        if (in_array($remoteIp, $allowedList)) {
-            $isTrusted = true;
+        foreach ($allowedList as $allowed) {
+            if (ipInCidrRange($remoteIp, $allowed)) {
+                $isTrusted = true;
+                break;
+            }
         }
     }
 
@@ -87,20 +113,21 @@ function getUserIP() {
         return $remoteIp;
     }
 
-    $proxy_headers = [
-        'HTTP_CF_CONNECTING_IP',
-        'HTTP_X_FORWARDED_FOR',
-        'HTTP_CLIENT_IP'
-    ];
+    // CF-Connecting-IP is set by Cloudflare and cannot be forged by clients
+    if (!empty($_SERVER['HTTP_CF_CONNECTING_IP'])) {
+        $cfIp = trim($_SERVER['HTTP_CF_CONNECTING_IP']);
+        if (filter_var($cfIp, FILTER_VALIDATE_IP)) {
+            return normalizeLocalhost($cfIp);
+        }
+    }
 
-    foreach ($proxy_headers as $header) {
-        if (!empty($_SERVER[$header])) {
-            $ips = explode(',', $_SERVER[$header]);
-            foreach ($ips as $ip) {
-                $ip = trim($ip);
-                if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-                    return normalizeLocalhost($ip);
-                }
+    // X-Forwarded-For appends to the RIGHT. Parse right-to-left to find the client IP set by the proxy.
+    if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        $ips = array_map('trim', explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']));
+        $ips = array_reverse($ips);
+        foreach ($ips as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                return normalizeLocalhost($ip);
             }
         }
     }
