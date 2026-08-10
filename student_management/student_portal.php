@@ -319,7 +319,7 @@ if (!empty($institution['logo_small_path'])) {
          .sidebar {
              background: var(--sidebar-bg) !important;
              width: 200px;
-             padding: 8px 10px !important;
+             padding: 4px 8px !important;
              border-right: none !important;
              transition: width 0.25s ease, background 0.25s ease;
          }
@@ -336,12 +336,22 @@ if (!empty($institution['logo_small_path'])) {
          .sidebar-icon-only .main-panel {
              width: calc(100% - 70px) !important;
          }
+         .sidebar .nav:not(.sub-menu) {
+             margin-top: 0.35rem !important;
+             margin-left: 0 !important;
+             margin-right: 0 !important;
+             padding-left: 0 !important;
+             padding-right: 0 !important;
+         }
+         .sidebar .nav:not(.sub-menu) > .nav-item {
+             margin-top: 0 !important;
+         }
          .sidebar .nav .nav-item .nav-link {
              color: var(--sidebar-text) !important;
-             padding: 10px 14px !important;
+             padding: 9px 12px !important;
              border-radius: 10px !important;
              height: auto !important;
-             margin-bottom: 8px;
+             margin-bottom: 6px;
              transition: background 0.18s, color 0.18s;
          }
          .sidebar .nav .nav-item .nav-link:hover {

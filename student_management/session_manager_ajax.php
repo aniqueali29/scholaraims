@@ -62,25 +62,19 @@ $action = $_POST['action'] ?? $_GET['action'] ?? '';
 
 if ($action === 'get_all_sessions') {
     $sessions = [];
-    $stmt = $conn->prepare("SELECT id, name, is_active, start_date, end_date FROM academic_sessions WHERE institution_id = ? ORDER BY start_date DESC");
+    $stmt = $conn->prepare(
+        "SELECT id, name, is_active, start_date, end_date FROM academic_sessions WHERE institution_id = ? ORDER BY start_date DESC"
+    );
     $stmt->bind_param("i", $institution_id);
     $stmt->execute();
     $res = $stmt->get_result();
     while ($row = $res->fetch_assoc()) {
         $sessions[] = $row;
     }
-    
-    $current_active_id = isset($_SESSION['override_session_id']) ? $_SESSION['override_session_id'] : 0;
-    
-    if ($current_active_id == 0) {
-        foreach ($sessions as $s) {
-            if ($s['is_active'] == 1) {
-                $current_active_id = $s['id'];
-                break;
-            }
-        }
-    }
-    
+
+    // Use the canonical resolver so the dropdown pre-selects the true effective session
+    $current_active_id = getEffectiveSessionId($conn, $institution_id);
+
     sendJsonResponse(['sessions' => $sessions, 'active_id' => $current_active_id]);
     
 } elseif ($action === 'create_session') {
@@ -112,36 +106,108 @@ if ($action === 'get_all_sessions') {
     
 } elseif ($action === 'switch_session') {
     $session_id = intval($_POST['session_id'] ?? 0);
-    
-    if ($session_id == -1) {
-        // All-time view
-        $_SESSION['override_session_id'] = -1;
+
+    if ($session_id === 0) {
+        // Auto Active — clear the browser-session override for this institution
+        if (isset($_SESSION['override_session_id'][$institution_id])) {
+            unset($_SESSION['override_session_id'][$institution_id]);
+        }
+        unset($_SESSION['institution_cache']);
+        sendJsonResponse(['success' => true, 'message' => 'Switched to Auto Active Session']);
+
+    } elseif ($session_id === ALL_TIME_SENTINEL) {
+        // All Time view — store sentinel value, institution-keyed
+        if (!isset($_SESSION['override_session_id']) || !is_array($_SESSION['override_session_id'])) {
+            $_SESSION['override_session_id'] = [];
+        }
+        $_SESSION['override_session_id'][$institution_id] = ALL_TIME_SENTINEL;
+        unset($_SESSION['institution_cache']);
         sendJsonResponse(['success' => true, 'message' => 'Switched to All Time View']);
+
     } elseif ($session_id > 0) {
-        
-        $chk_active = $conn->prepare("SELECT id, name FROM academic_sessions WHERE id = ? AND institution_id = ?");
+        // Validate session belongs to this institution
+        $chk_active = $conn->prepare(
+            "SELECT id, name FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1"
+        );
         $chk_active->bind_param("ii", $session_id, $institution_id);
         $chk_active->execute();
         $res = $chk_active->get_result();
-        
+
         if ($res->num_rows === 0) {
-            sendJsonResponse(['success' => false, 'message' => 'Session not found'], 404);
+            sendJsonResponse(['success' => false, 'message' => 'Session not found or does not belong to your institution'], 404);
         }
         $session_data = $res->fetch_assoc();
         $chk_active->close();
 
-        // Apply Personal Session Override (Does NOT affect global DB state)
-        $_SESSION['override_session_id'] = $session_id;
-
-        // Synchronize local cache to ensure immediate UI reflection
-        if (isset($_SESSION['institution_cache'])) {
-            $_SESSION['institution_cache']['active_session_id'] = $session_id;
-            $_SESSION['institution_cache']['active_session'] = $session_data['name'];
+        // Store override institution-keyed so it survives multi-institution scenarios
+        if (!isset($_SESSION['override_session_id']) || !is_array($_SESSION['override_session_id'])) {
+            $_SESSION['override_session_id'] = [];
         }
+        $_SESSION['override_session_id'][$institution_id] = $session_id;
+        unset($_SESSION['institution_cache']);
 
-        sendJsonResponse(['success' => true, 'message' => 'Personal View Switched to ' . $session_data['name']]);
+        sendJsonResponse(['success' => true, 'message' => 'Temporary view switched to ' . $session_data['name']]);
+
     } else {
         sendJsonResponse(['success' => false, 'message' => 'Invalid Session ID'], 400);
+    }
+
+} elseif ($action === 'activate_session') {
+    // Permanently mark a session as the System Active (is_active=1).
+    // This is the ONLY place where academic_sessions.is_active should be changed.
+    if (!in_array($_SESSION['role'], ['admin', 'super_admin', 'institution_admin'])) {
+        sendJsonResponse(['success' => false, 'message' => 'Unauthorized: Only admins can change the System Active session'], 403);
+    }
+
+    $session_id = intval($_POST['session_id'] ?? 0);
+    if ($session_id <= 0) {
+        sendJsonResponse(['success' => false, 'message' => 'Invalid session ID'], 400);
+    }
+
+    // Confirm ownership
+    $own_chk = $conn->prepare(
+        "SELECT id, name FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1"
+    );
+    $own_chk->bind_param("ii", $session_id, $institution_id);
+    $own_chk->execute();
+    $own_res = $own_chk->get_result();
+    if ($own_res->num_rows === 0) {
+        sendJsonResponse(['success' => false, 'message' => 'Session not found or does not belong to your institution'], 404);
+    }
+    $target_session = $own_res->fetch_assoc();
+    $own_chk->close();
+
+    $conn->begin_transaction();
+    try {
+        // Step 1: Deactivate all sessions for this institution
+        $deact = $conn->prepare("UPDATE academic_sessions SET is_active = 0 WHERE institution_id = ?");
+        $deact->bind_param("i", $institution_id);
+        $deact->execute();
+        $deact->close();
+
+        // Step 2: Activate the selected session
+        $act = $conn->prepare("UPDATE academic_sessions SET is_active = 1 WHERE id = ? AND institution_id = ?");
+        $act->bind_param("ii", $session_id, $institution_id);
+        $act->execute();
+        $act->close();
+
+        $conn->commit();
+
+        // Clear institution cache so the new active session is picked up immediately
+        unset($_SESSION['institution_cache']);
+
+        logAdminAction(
+            $conn, $institution_id, $_SESSION['email'],
+            "SESSION_ACTIVATE",
+            "Set session '{$target_session['name']}' (ID: $session_id) as System Active."
+        );
+
+        sendJsonResponse(['success' => true, 'message' => "'{$target_session['name']}' is now the System Active session."]);
+
+    } catch (Exception $e) {
+        $conn->rollback();
+        error_log("Session Activate Error: " . $e->getMessage());
+        sendJsonResponse(['success' => false, 'message' => 'Failed to update System Active session.'], 500);
     }
 
 } elseif ($action === 'send_delete_otp') {

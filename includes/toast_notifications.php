@@ -4,8 +4,8 @@
 </div>
 
 <!-- Global Confirmation Modal -->
-<div class="modal fade" id="smartConfirmModal" tabindex="-1" style="display: none; z-index: 10500;">
-    <div class="modal-dialog modal-sm modal-dialog-centered">
+<div class="modal fade" id="smartConfirmModal" tabindex="-1" style="display: none; z-index: 105000;">
+    <div class="modal-dialog modal-sm modal-dialog-centered" style="z-index: 105001;">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-body p-4 text-center">
                 <div class="mb-3 text-warning">
@@ -23,8 +23,8 @@
 </div>
 
 <!-- Global Prompt Modal -->
-<div class="modal fade" id="smartPromptModal" tabindex="-1" style="display: none; z-index: 10500;">
-    <div class="modal-dialog modal-sm modal-dialog-centered">
+<div class="modal fade" id="smartPromptModal" tabindex="-1" style="display: none; z-index: 105000;">
+    <div class="modal-dialog modal-sm modal-dialog-centered" style="z-index: 105001;">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-body p-4">
                 <div class="mb-3 text-center text-primary">

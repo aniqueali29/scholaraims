@@ -176,14 +176,14 @@ if ($can_search_students) {
         $stmt->bind_param($types, ...$params);
         $stmt->execute();
         $res = $stmt->get_result();
-            while ($row = $res->fetch_assoc()) {
-                $title = $row['name'];
-                $url = 'student_performance_view.php?student_id=' . $row['id'];
-                $icon = 'ti ti-school';
-                $typeText = 'STUDENT';
-                $meta = "Roll: " . $row['roll_no'] . " | " . $row['class_name'] . " (" . $row['section'] . ")";
-                if (!empty($row['parent_phone'])) $meta .= " | Ph: " . $row['parent_phone'];
-                if (!empty($row['email'])) $meta .= " | Email: " . $row['email'];
+        while ($row = $res->fetch_assoc()) {
+            $title = $row['name'];
+            $url = 'student_performance_view.php?student_id=' . $row['id'];
+            $icon = 'ti ti-school';
+            $typeText = 'STUDENT';
+            $meta = "Roll: " . $row['roll_no'] . " | " . $row['class_name'] . " (" . $row['section'] . ")";
+            if (!empty($row['parent_phone'])) $meta .= " | Ph: " . $row['parent_phone'];
+            if (!empty($row['email'])) $meta .= " | Email: " . $row['email'];
 
             // Adjust based on intent
             if ($intent === 'fee') {
@@ -204,12 +204,15 @@ if ($can_search_students) {
             }
 
             $results[] = [
-                'id'    => $row['id'],
-                'type'  => strtolower($typeText),
-                'title' => $title,
-                'url'   => $url,
-                'icon'  => $icon,
-                'meta'  => $meta
+                'id'         => $row['id'],
+                'student_id' => $row['id'],
+                'type'       => strtolower($typeText),
+                'title'      => $title,
+                'url'        => $url,
+                'icon'       => $icon,
+                'meta'       => $meta,
+                'phone'      => $row['parent_phone'] ?? '',
+                'email'      => $row['email'] ?? ''
             ];
         }
         $stmt->close();

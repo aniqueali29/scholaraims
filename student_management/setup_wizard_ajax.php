@@ -74,7 +74,10 @@ if ($action === 'create_initial_session') {
             $row = $existing->fetch_assoc();
             $conn->commit(); // Release transaction
             
-            $_SESSION['override_session_id'] = $row['id'];
+            if (!isset($_SESSION['override_session_id']) || !is_array($_SESSION['override_session_id'])) {
+                $_SESSION['override_session_id'] = [];
+            }
+            $_SESSION['override_session_id'][$institution_id] = $row['id'];
             die(json_encode([
                 'success' => true, 
                 'message' => 'Sessions already exist. Redirecting...', 
@@ -105,8 +108,11 @@ if ($action === 'create_initial_session') {
 
             $conn->commit();
             
-            // Update Session State immediately
-            $_SESSION['override_session_id'] = $new_session_id;
+            // Update Session State immediately (institution-keyed override)
+            if (!isset($_SESSION['override_session_id']) || !is_array($_SESSION['override_session_id'])) {
+                $_SESSION['override_session_id'] = [];
+            }
+            $_SESSION['override_session_id'][$institution_id] = $new_session_id;
             
             echo json_encode([
                 'success' => true, 
@@ -125,7 +131,10 @@ if ($action === 'create_initial_session') {
              $chk->bind_param("i", $institution_id);
              $chk->execute();
              $row = $chk->get_result()->fetch_assoc();
-             $_SESSION['override_session_id'] = $row['id'];
+             if (!isset($_SESSION['override_session_id']) || !is_array($_SESSION['override_session_id'])) {
+                 $_SESSION['override_session_id'] = [];
+             }
+             $_SESSION['override_session_id'][$institution_id] = $row['id'];
              die(json_encode(['success' => true, 'message' => 'Session already created. Redirecting...']));
         }
         // Log the actual error for admins

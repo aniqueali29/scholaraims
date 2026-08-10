@@ -11,6 +11,14 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $institution = requireInstitutionApproval($conn, 'index.php');
+$institution_id = (int)$institution['id'];
+
+$global_session_stmt = $conn->prepare("SELECT active_session_id FROM institutions WHERE id = ?");
+$global_session_stmt->bind_param("i", $institution_id);
+$global_session_stmt->execute();
+$global_session_row = $global_session_stmt->get_result()->fetch_assoc();
+$global_session_stmt->close();
+$global_active_session_id = (int)($global_session_row['active_session_id'] ?? 0);
 
 // Ensure logo_small_path column exists
 $conn->query("ALTER TABLE institutions ADD COLUMN IF NOT EXISTS logo_small_path VARCHAR(255) DEFAULT NULL AFTER logo_path");
@@ -98,6 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_brand_upload']))
 
 $message = '';
 $messageType = '';
+$sessionContextChanged = false;
 
 // Active Tab Persistence (from POST, GET or default)
 $active_tab = $_POST['active_tab'] ?? $_GET['tab'] ?? null;
@@ -122,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_institution'])
         $principal_name = trim($_POST['principal_name'] ?? '');
         $principal_phone = trim($_POST['principal_phone'] ?? '');
 
-        $active_session_id = isset($_POST['active_session_id']) ? intval($_POST['active_session_id']) : ($institution['active_session_id'] ?? 0);
+        $active_session_id = 0; // Reserved: no longer written from profile page
 
         // Use proper fallback — variable names prefixed to avoid intl extension constant collision
         $INST_CURRENCY_SYMBOL = trim($_POST['currency_symbol'] ?? '') ?: 'Rs.';
@@ -159,15 +168,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_institution'])
             }
         }
 
-        $stmt = $conn->prepare("UPDATE institutions SET institution_name=?,phone=?,website=?,address=?,city=?,state=?,postal_code=?,principal_name=?,principal_phone=?,logo_path=?,logo_small_path=?,favicon_path=?,currency_symbol=?,currency_code=?,currency_name=?,active_session_id=? WHERE id=?");
-        $stmt->bind_param("sssssssssssssssii", $institution_name,$phone,$website,$address,$city,$state,$postal_code,$principal_name,$principal_phone,$logo_path,$logo_small_path,$favicon_path,$INST_CURRENCY_SYMBOL,$INST_CURRENCY_CODE,$INST_CURRENCY_NAME,$active_session_id,$institution_id);
+        if ($messageType !== 'error') {
+            // active_session_id is intentionally excluded — session state is managed by session_manager_ajax.php only
+            $stmt = $conn->prepare("UPDATE institutions SET institution_name=?,phone=?,website=?,address=?,city=?,state=?,postal_code=?,principal_name=?,principal_phone=?,logo_path=?,logo_small_path=?,favicon_path=?,currency_symbol=?,currency_code=?,currency_name=? WHERE id=?");
+            $stmt->bind_param("ssssssssssssssi", $institution_name,$phone,$website,$address,$city,$state,$postal_code,$principal_name,$principal_phone,$logo_path,$logo_small_path,$favicon_path,$INST_CURRENCY_SYMBOL,$INST_CURRENCY_CODE,$INST_CURRENCY_NAME,$institution_id);
 
-        if ($stmt->execute()) {
-            // SUCCESS - Explicitly refresh the session cache and clear temporary session override
+            if ($stmt->execute()) {
+            // SUCCESS - Clear institution cache to force a fresh fetch on next request
             if (session_status() !== PHP_SESSION_NONE) {
                 unset($_SESSION['institution_cache']);
-                unset($_SESSION['override_session_id']);
-                // Clear user session cache so global default change reflects instantly
+                // NOTE: Do NOT clear override_session_id here — profile saves must not affect browser-session view
                 if (isset($_SESSION['user_default_session_id']) && $_SESSION['user_default_session_id'] === null) {
                     unset($_SESSION['user_default_session_id']);
                 }
@@ -180,20 +190,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_institution'])
             if (($institution['website'] ?? '') !== $website) $changes[] = "Website updated";
             if (($institution['currency_code'] ?? '') !== $INST_CURRENCY_CODE) $changes[] = "Currency: '{$institution['currency_code']}' -> '$INST_CURRENCY_CODE'";
             if (($institution['principal_name'] ?? '') !== $principal_name) $changes[] = "Principal: '$principal_name'";
-            if (($institution['active_session_id'] ?? 0) != $active_session_id) $changes[] = "Default Session ID: '{$institution['active_session_id']}' -> '$active_session_id'";
             
             $change_str = !empty($changes) ? " Changes: " . implode(", ", $changes) : " No field changes detected (likely re-saved)";
             
             // Re-fetch to confirm and update local variable context
             $institution = requireInstitutionApproval($conn);
-            $message = "Profile updated successfully! Permanent default session saved.";
+            $message = "Profile updated successfully!";
             $messageType = "success";
             logAdminAction($conn, $institution_id, $_SESSION['email'], "INSTITUTION_PROFILE_UPDATE", "Updated profile details for: $institution_name." . $change_str);
-        } else {
-            $message = "Database Error: Failed to update profile. " . $stmt->error;
-            $messageType = "error";
+            } else {
+                $message = "Database Error: Failed to update profile. " . $stmt->error;
+                $messageType = "error";
+            }
+            $stmt->close();
         }
-        $stmt->close();
     }
 }
 
@@ -876,6 +886,15 @@ $stmt->close();
                 } else {
                     triggerToast();
                 }
+                <?php if (!empty($sessionContextChanged)): ?>
+                setTimeout(() => {
+                    if (typeof getCleanDisplayUrl === 'function') {
+                        window.location.href = getCleanDisplayUrl('institution_profile.php?tab=tab-academic');
+                    } else {
+                        window.location.reload();
+                    }
+                }, 900);
+                <?php endif; ?>
             })();
         </script>
     <?php endif; ?>
@@ -1161,34 +1180,19 @@ $stmt->close();
                         </div>
                         <div class="iph-panel-body">
                             <div class="iph-field">
-                                <label class="iph-label"><i class="fas fa-building" style="color:#4f46e5;margin-right:4px;"></i> Global Institution Default Session</label>
-                                <select name="active_session_id" class="iph-input" style="font-weight: 600;">
-                                    <?php
-                                    $sys_active_name = 'Active';
-                                    $sys_act_q = $conn->query("SELECT name FROM academic_sessions WHERE institution_id = " . (int)$institution['id'] . " AND is_active = 1 LIMIT 1");
-                                    if ($sys_act_q && $s_row = $sys_act_q->fetch_assoc()) {
-                                        $sys_active_name = $s_row['name'];
-                                    }
-                                    ?>
-                                    <option value="0" <?php echo (($institution['active_session_id'] ?? 0) == 0) ? 'selected' : ''; ?>>System Default (Auto Active: <?php echo htmlspecialchars($sys_active_name); ?>)</option>
-                                    <option value="-1" <?php echo (($institution['active_session_id'] ?? 0) == -1) ? 'selected' : ''; ?>>All Time (View All Records Across Sessions)</option>
-                                    <?php
-                                    $all_sess_stmt = $conn->prepare("SELECT id, name, is_active FROM academic_sessions WHERE institution_id = ? ORDER BY start_date DESC, id DESC");
-                                    if ($all_sess_stmt) {
-                                        $inst_id_val = (int)$institution['id'];
-                                        $all_sess_stmt->bind_param("i", $inst_id_val);
-                                        $all_sess_stmt->execute();
-                                        $all_sess_res = $all_sess_stmt->get_result();
-                                        while ($srow = $all_sess_res->fetch_assoc()) {
-                                            $sel = ($srow['id'] == ($institution['active_session_id'] ?? 0)) ? 'selected' : '';
-                                            $active_tag = ($srow['is_active'] == 1) ? ' (System Active)' : '';
-                                            echo '<option value="' . $srow['id'] . '" ' . $sel . '>' . htmlspecialchars($srow['name']) . $active_tag . '</option>';
-                                        }
-                                        $all_sess_stmt->close();
-                                    }
-                                    ?>
-                                </select>
-                                <p class="iph-hint" style="margin-top:12px;"><i class="fas fa-info-circle"></i> This sets the <strong>Global Active Academic Session</strong> for the entire institution. All staff and students will default to this session unless a personal preference is configured in their profile.</p>
+                                <label class="iph-label"><i class="fas fa-building" style="color:#4f46e5;margin-right:4px;"></i> Institution Session Mode</label>
+                                <?php
+                                $sys_active_name = 'Active';
+                                $sys_act_q = $conn->query("SELECT name FROM academic_sessions WHERE institution_id = " . (int)$institution['id'] . " AND is_active = 1 LIMIT 1");
+                                if ($sys_act_q && $s_row = $sys_act_q->fetch_assoc()) {
+                                    $sys_active_name = $s_row['name'];
+                                }
+                                ?>
+                                <input type="hidden" name="active_session_id" value="0">
+                                <div class="iph-input" style="font-weight:600;background:#f8fafc;">
+                                    System Default (Auto Active: <?php echo htmlspecialchars($sys_active_name); ?>)
+                                </div>
+                                <p class="iph-hint" style="margin-top:12px;"><i class="fas fa-info-circle"></i> This profile follows the session marked <strong>System Active</strong>. To change that session, use the sidebar session control.</p>
                             </div>
                         </div>
                     </div>

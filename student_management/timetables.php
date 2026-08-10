@@ -2003,7 +2003,46 @@ document.addEventListener('click', function(e) {
     }
 
     if (e.target.closest('.js-print-timetable')) {
-        window.print();
+        const urlParams = new URLSearchParams(window.location.search);
+        let view = urlParams.get('view') || 'class';
+        let cls = urlParams.get('class') || '<?php echo htmlspecialchars($selected_class, ENT_QUOTES); ?>';
+        let sec = urlParams.get('section') || '<?php echo htmlspecialchars($selected_section, ENT_QUOTES); ?>';
+        let tech = urlParams.get('technology') || '<?php echo (int)$selected_technology; ?>';
+        let teacher = urlParams.get('teacher') || '<?php echo (int)$selected_teacher; ?>';
+
+        const clsEl = document.querySelector('select[name="class"]');
+        if (clsEl && clsEl.value) cls = clsEl.value;
+        const secEl = document.querySelector('select[name="section"]');
+        if (secEl && secEl.value) sec = secEl.value;
+        const techEl = document.querySelector('select[name="technology"]');
+        if (techEl && techEl.value) tech = techEl.value;
+        const tchEl = document.querySelector('select[name="teacher"]');
+        if (tchEl && tchEl.value) teacher = tchEl.value;
+
+        const cleanParams = new URLSearchParams();
+        if (view) cleanParams.set('view', view);
+        if (view === 'class') {
+            if (cls) cleanParams.set('class', cls);
+            if (sec) cleanParams.set('section', sec);
+            if (parseInt(tech, 10) > 0) cleanParams.set('technology', tech);
+        } else if (view === 'teacher') {
+            if (parseInt(teacher, 10) > 0) cleanParams.set('teacher', teacher);
+        }
+
+        // Canonical clean URL path (e.g. /scholaraims/print-timetable)
+        let basePath = window.location.pathname;
+        if (basePath.includes('/student_management')) {
+            basePath = basePath.substring(0, basePath.indexOf('/student_management')) + '/print-timetable';
+        } else if (basePath.endsWith('/timetables')) {
+            basePath = basePath.replace(/\/timetables$/, '/print-timetable');
+        } else if (basePath.includes('/timetables')) {
+            basePath = basePath.substring(0, basePath.indexOf('/timetables')) + '/print-timetable';
+        } else {
+            basePath = 'print-timetable';
+        }
+
+        const printUrl = basePath + '?' + cleanParams.toString();
+        window.open(printUrl, '_blank');
         return;
     }
 

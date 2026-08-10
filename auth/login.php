@@ -308,10 +308,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     <label for="exampleInputEmail1" class="form-label">Email or Username</label>
                     <input type="text" name="email" class="form-control" id="exampleInputEmail1" aria-describedby="emailHelp" value="<?php echo isset($email) ? htmlspecialchars($email) : ''; // nosemgrep ?>">
                   </div>
-                  <div class="mb-4 position-relative">
+                  <div class="mb-4">
                     <label for="exampleInputPassword1" class="form-label">Password</label>
-                    <input type="password" name="password" class="form-control" id="exampleInputPassword1">
-                    <i class="bi bi-eye-slash position-absolute top-50 end-0 me-3 translate-middle-y cursor-pointer" id="togglePassword" style="cursor: pointer; margin-top: 10px;"></i>
+                    <div class="position-relative">
+                      <input type="password" name="password" class="form-control pe-5" id="exampleInputPassword1">
+                      <i class="bi bi-eye-slash position-absolute top-50 end-0 me-3 translate-middle-y cursor-pointer" id="togglePassword" style="cursor: pointer;"></i>
+                    </div>
                   </div>
                   <div class="d-flex align-items-center justify-content-between mb-4">
                     <div class="form-check">

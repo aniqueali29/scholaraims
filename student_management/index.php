@@ -133,7 +133,6 @@ $currentPage = basename($_SERVER['PHP_SELF']);
 $basePath = '../';
 define('APP_SHELL_LOADED', true);
 ?>
-
 <!doctype html>
 <html lang="en">
 
@@ -217,7 +216,6 @@ define('APP_SHELL_LOADED', true);
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
   <!-- Font Awesome -->
-  <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   <!-- QR/Barcode Scanner Library -->
   <script src="https://cdn.jsdelivr.net/npm/html5-qrcode/html5-qrcode.min.js"></script>
@@ -226,7 +224,6 @@ define('APP_SHELL_LOADED', true);
   <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
   <style nonce="<?php echo CSP_NONCE; ?>">
     /* Reset any default spacing */
-    *,
     html,
     body {
       margin: 0;
@@ -305,6 +302,28 @@ define('APP_SHELL_LOADED', true);
       }
     }
 
+    #main-wrapper[data-layout=vertical][data-header-position=fixed] .app-header {
+      top: 0 !important;
+      left: 215px !important;
+      width: calc(100% - 215px) !important;
+      background: rgba(255, 255, 255, 0.8) !important;
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+    }
+
+    @media (max-width: 1199px) {
+      #main-wrapper[data-layout=vertical][data-header-position=fixed] .app-header {
+        left: 0 !important;
+        width: 100% !important;
+      }
+    }
+
+    #main-wrapper[data-layout=vertical][data-header-position=fixed] .body-wrapper > .container-fluid {
+      padding-top: 65px !important;
+      padding-left: 20px !important;
+      padding-right: 20px !important;
+    }
+
     /* Hide the irritating global loader */
     #loader {
       display: none !important;
@@ -328,160 +347,147 @@ define('APP_SHELL_LOADED', true);
       box-shadow: 0 0 10px rgba(79, 70, 229, 0.4);
     }
 
-    /* Sleek Ultra-Premium Profile Dropdown */
+    /* Clean Enterprise ERP Profile Dropdown */
     .premium-profile-dropdown {
-      border: 1px solid rgba(226, 232, 240, 0.9) !important;
+      border: 1px solid #e2e8f0 !important;
       background: #ffffff !important;
-      border-radius: 18px !important;
-      box-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.15), 0 10px 20px -5px rgba(15, 23, 42, 0.05) !important;
+      border-radius: 8px !important;
+      box-shadow: 0 4px 16px -2px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04) !important;
       padding: 0 !important;
       overflow: hidden;
-      min-width: 295px !important;
+      min-width: 240px !important;
       z-index: 1060 !important;
-      animation: dropdownFadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      animation: dropdownFadeIn 0.15s ease-out forwards;
     }
 
     @keyframes dropdownFadeIn {
-      from { opacity: 0; transform: translateY(-8px) scale(0.97); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
     }
 
     .profile-header-clean {
-      padding: 16px 18px 14px 18px;
-      background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-      border-bottom: 1px solid #e2e8f0;
-      position: relative;
+      padding: 12px 14px;
+      background: #ffffff;
+      border-bottom: 1px solid #f1f5f9;
     }
 
     .profile-avatar-wrap {
-      position: relative;
       flex-shrink: 0;
     }
 
     .profile-avatar-wrap img {
-      width: 46px;
-      height: 46px;
-      border-radius: 50%;
+      width: 38px;
+      height: 38px;
+      border-radius: 6px;
       object-fit: cover;
-      border: 2px solid #ffffff;
-      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
-    }
-
-    .profile-role-badge-clean {
-      font-size: 0.625rem;
-      font-weight: 800;
-      letter-spacing: 0.06em;
-      padding: 3px 10px;
-      border-radius: 20px;
-      background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
-      color: #ffffff;
-      display: inline-block;
-      white-space: nowrap;
-      box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
-      text-transform: uppercase;
-      margin-top: 4px;
+      border: 1px solid #e2e8f0;
     }
 
     .profile-name-clean {
-      font-size: 0.95rem;
-      font-weight: 800;
+      font-size: 0.875rem;
+      font-weight: 600;
       color: #0f172a;
-      line-height: 1.2;
-      letter-spacing: -0.01em;
+      line-height: 1.25;
+      margin-bottom: 1px;
     }
 
     .profile-email-clean {
-      font-size: 0.775rem;
+      font-size: 0.75rem;
       color: #64748b;
-      font-weight: 500;
+      font-weight: 400;
+      line-height: 1.2;
       margin-bottom: 2px;
+    }
+
+    .profile-role-clean { font-size: 0.6875rem; font-weight: 600; color: #64748b;
+      text-transform: capitalize;
+      letter-spacing: 0.02em;
     }
 
     .profile-tech-box {
       display: flex;
       align-items: center;
-      gap: 8px;
-      margin-top: 10px;
-      padding: 6px 10px;
-      border-radius: 10px;
-      background: #ffffff;
+      gap: 6px;
+      margin-top: 8px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: #f8fafc;
       border: 1px solid #e2e8f0;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+      font-size: 0.72rem;
+      color: #475569;
     }
 
     .profile-tech-box i {
-      color: #4f46e5;
-      font-size: 0.9rem;
-    }
-
-    .profile-tech-box span {
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: #334155;
+      color: #64748b;
+      font-size: 0.8rem;
     }
 
     .profile-menu-container {
-      padding: 8px;
+      padding: 4px;
     }
 
     .profile-menu-item-clean {
-      padding: 9px 12px !important;
-      margin: 2px 0;
-      border-radius: 10px;
-      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      padding: 7px 10px !important;
+      margin: 1px 0;
+      border-radius: 6px;
+      transition: background-color 0.15s ease, color 0.15s ease;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 8px;
       color: #334155 !important;
-      font-weight: 600;
-      font-size: 0.85rem !important;
+      font-weight: 500;
+      font-size: 0.8125rem !important;
       text-decoration: none !important;
     }
 
-    .profile-menu-item-clean .menu-icon-box {
-      width: 32px;
-      height: 32px;
-      border-radius: 8px;
-      display: flex;
+    .profile-menu-item-clean i {
+      font-size: 1rem;
+      color: #64748b;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: #f1f5f9;
-      color: #64748b;
-      transition: all 0.2s ease;
+      width: 18px;
       flex-shrink: 0;
+      transition: color 0.15s ease;
     }
 
     .profile-menu-item-clean:hover {
-      background-color: #eff6ff !important;
-      color: #2563eb !important;
-      transform: translateX(3px);
+      background-color: #f8fafc !important;
+      color: #0f172a !important;
     }
 
-    .profile-menu-item-clean:hover .menu-icon-box {
-      background: #2563eb;
-      color: #ffffff;
-      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+    .profile-menu-item-clean:hover i {
+      color: #0f172a;
     }
 
     .profile-menu-logout-clean {
       color: #dc2626 !important;
     }
 
-    .profile-menu-logout-clean .menu-icon-box {
-      background: #fef2f2;
-      color: #ef4444;
+    .profile-menu-logout-clean i {
+      color: #dc2626 !important;
     }
 
     .profile-menu-logout-clean:hover {
       background-color: #fef2f2 !important;
-      color: #dc2626 !important;
-      transform: translateX(3px);
+      color: #b91c1c !important;
     }
 
-    .profile-menu-logout-clean:hover .menu-icon-box {
-      background: #dc2626;
-      color: #ffffff;
-      box-shadow: 0 4px 10px rgba(220, 38, 38, 0.3);
+    .profile-menu-logout-clean:hover i {
+      color: #b91c1c !important;
+    }
+
+    .sa-profile-photo {
+      width: 38px;
+      height: 38px;
+      object-fit: cover;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 50%;
+      transition: border-color 0.15s ease;
+    }
+
+    .sa-profile-photo:hover {
+      border-color: #cbd5e1;
     }
 
     .top-loader.loading {
@@ -525,6 +531,12 @@ define('APP_SHELL_LOADED', true);
       }
     }
 
+    #main-wrapper[data-layout=vertical][data-header-position=fixed] .body-wrapper > .container-fluid {
+      padding-top: 100px !important;
+      padding-left: 20px !important;
+      padding-right: 20px !important;
+    }
+
     .brand-logo {
       padding: 0 15px !important;
       min-height: auto !important;
@@ -541,15 +553,121 @@ define('APP_SHELL_LOADED', true);
       padding: 10px 0;
     }
 
-    .sa-profile-photo {
-      object-fit: cover;
-      border: 2.5px solid #6366f1;
-      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
-    }
+    /* Profile Photo managed by unified .sa-profile-photo */
 
     .sa-empty-search-icon {
       font-size: 2rem;
       display: block;
+    }
+
+    .form-control-saas,
+    .form-select-saas {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      color: #1e293b;
+      font-weight: 500;
+      transition: all 0.15s ease;
+      width: 100%;
+      line-height: 1.5;
+    }
+
+    .form-control-saas::placeholder {
+      color: #94a3b8;
+    }
+
+    .form-control-saas:focus,
+    .form-select-saas:focus {
+      border-color: #6366f1;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+      outline: none;
+    }
+
+    .sms-suggestions-container-saas {
+      position: absolute;
+      width: 100%;
+      background: #fff;
+      border-radius: 12px;
+      margin-top: 6px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+      border: 1px solid #e2e8f0;
+      z-index: 100;
+      display: none;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .char-count-saas {
+      position: absolute;
+      bottom: 10px;
+      right: 12px;
+      font-size: 0.65rem;
+      font-weight: 600;
+      color: #94a3b8;
+      pointer-events: none;
+    }
+
+    .btn-primary-saas {
+      background: #4f46e5;
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 12px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      cursor: pointer;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    }
+
+    .btn-primary-saas:hover {
+      background: #4338ca;
+      transform: translateY(-1px);
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    }
+
+    .icon-spin {
+      animation: icon-spin 1s linear infinite;
+      display: inline-block;
+    }
+
+    .btn-primary-saas:active {
+      transform: translateY(0);
+    }
+
+    .iti-container-saas .iti {
+      width: 100%;
+    }
+
+    .iti-container-saas .iti__flag-container {
+      border-radius: 8px 0 0 8px;
+    }
+
+    .tag-helper-btn {
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      color: #475569;
+      font-size: 0.6rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .tag-helper-btn:hover {
+      background: #6366f1;
+      border-color: #6366f1;
+      color: #fff;
     }
 
     .sa-compose-modal {
@@ -681,6 +799,15 @@ define('APP_SHELL_LOADED', true);
       color: #fff;
     }
 
+    @media (max-width: 1199px) and (min-width: 769px) {
+      .premium-search-box {
+        min-width: 180px;
+      }
+      .search-shortcut {
+        display: none;
+      }
+    }
+
     @media (max-width: 768px) {
       .premium-search-box {
         min-width: 40px;
@@ -713,6 +840,13 @@ define('APP_SHELL_LOADED', true);
     .messenger-header-btn span {
       color: #4f46e5;
       font-weight: 700;
+    }
+
+    @media (max-width: 1199px) and (min-width: 769px) {
+      .messenger-header-btn {
+        padding: 5px 10px;
+        font-size: 0.8rem;
+      }
     }
 
     @media (max-width: 768px) {
@@ -823,8 +957,8 @@ define('APP_SHELL_LOADED', true);
       font-weight: 700 !important;
       letter-spacing: 0.1em !important;
       text-transform: uppercase !important;
-      color: #94a3b8 !important;
-      /* Professional Slate/Gray */
+      color: #64748b !important;
+      /* Professional Slate/Gray (WCAG AA) */
       white-space: nowrap !important;
     }
 
@@ -994,7 +1128,7 @@ define('APP_SHELL_LOADED', true);
       font-size: 0.7rem;
       font-weight: 700;
       text-transform: uppercase;
-      color: #94a3b8;
+      color: #64748b;
       background: rgba(0, 0, 0, 0.05);
       padding: 2px 8px;
       border-radius: 5px;
@@ -1050,9 +1184,7 @@ define('APP_SHELL_LOADED', true);
 <body>
   <div class="top-loader" id="top-loader"></div>
   <?php include '../includes/layout/loader.php'; ?>
-  <!-- Body Wrapper -->
-
-  <!--  Body Wrapper -->
+  <!-- Page Wrapper -->
   <div class="page-wrapper" id="main-wrapper" data-layout="vertical" data-navbarbg="skin6" data-sidebartype="full"
     data-sidebar-position="fixed" data-header-position="fixed">
     <!-- Sidebar Start -->
@@ -1085,7 +1217,7 @@ define('APP_SHELL_LOADED', true);
               <span class="hide-menu">Management</span>
             </li>
             <li class="sidebar-item">
-              <a class="sidebar-link js-open-session-modal" href="javascript:void(0)" aria-expanded="false">
+              <a class="sidebar-link js-open-session-modal" href="javascript:void(0)">
                 <span>
                   <i class="ti ti-calendar"></i>
                 </span>
@@ -1094,8 +1226,7 @@ define('APP_SHELL_LOADED', true);
               </a>
             </li>
             <li class="sidebar-item">
-              <a class="sidebar-link active" href="javascript:void(0)" data-module="dashboard_home.php"
-                aria-expanded="false">
+              <a class="sidebar-link active" href="javascript:void(0)" data-module="dashboard_home.php">
                 <span>
                   <i class="ti ti-layout-dashboard"></i>
                 </span>
@@ -1104,8 +1235,7 @@ define('APP_SHELL_LOADED', true);
             </li>
             <?php if (isModuleEnabled('students', $institution) && checkPermission('students')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="students.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="students.php">
                   <span>
                     <i class="ti ti-users"></i>
                   </span>
@@ -1116,8 +1246,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('attendance', $institution) && checkPermission('attendance')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="attendance.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="attendance.php">
                   <span>
                     <i class="ti ti-calendar-time"></i>
                   </span>
@@ -1125,8 +1254,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="attendance_records.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="attendance_records.php">
                   <span>
                     <i class="ti ti-history"></i>
                   </span>
@@ -1134,8 +1262,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="global_attendance.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="global_attendance.php">
                   <span>
                     <i class="ti ti-scan"></i>
                   </span>
@@ -1143,7 +1270,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="global_attendance_records.php" aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="global_attendance_records.php">
                   <span>
                     <i class="ti ti-history"></i>
                   </span>
@@ -1155,8 +1282,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('performance', $institution) && checkPermission('performance')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="performance.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="performance.php">
                   <span>
                     <i class="ti ti-chart-bar"></i>
                   </span>
@@ -1175,8 +1301,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('academics', $institution) && checkPermission('homework')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="homework.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="homework.php">
                   <span>
                     <i class="ti ti-notebook"></i>
                   </span>
@@ -1187,8 +1312,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('academics', $institution) && checkPermission('online_classes')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="online_classes.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="online_classes.php">
                   <span>
                     <i class="ti ti-video"></i>
                   </span>
@@ -1199,8 +1323,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('academics', $institution) && checkPermission('quizzes')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="quizzes.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="quizzes.php">
                   <span>
                     <i class="ti ti-clipboard-text"></i>
                   </span>
@@ -1224,8 +1347,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if ($can_see_reg): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="registration_builder.php"
-                    aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="registration_builder.php">
                     <span>
                       <i class="ti ti-user-plus"></i>
                     </span>
@@ -1233,8 +1355,7 @@ define('APP_SHELL_LOADED', true);
                   </a>
                 </li>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="student_admissions.php"
-                    aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="student_admissions.php">
                     <span>
                       <i class="ti ti-history"></i>
                     </span>
@@ -1245,8 +1366,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder') && isModuleEnabled('registration', $institution)): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="admit_card_builder.php"
-                    aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="admit_card_builder.php">
                     <span>
                       <i class="ti ti-id-badge"></i>
                     </span>
@@ -1257,8 +1377,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if ($can_see_id): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="id_card_builder.php"
-                    aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="id_card_builder.php">
                     <span>
                       <i class="ti ti-id-badge-2"></i>
                     </span>
@@ -1269,8 +1388,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if ($can_see_qr): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="qr_generator.php"
-                    aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="qr_generator.php">
                     <span>
                       <i class="ti ti-qrcode"></i>
                     </span>
@@ -1288,8 +1406,7 @@ define('APP_SHELL_LOADED', true);
               </li>
               <?php if (checkPermission('library') || in_array($_SESSION['role'] ?? '', ['super_admin', 'owner', 'institution_admin', 'admin'])): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="library_analytics.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="library_analytics.php">
                   <span>
                     <i class="ti ti-chart-bar"></i>
                   </span>
@@ -1297,8 +1414,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="library_books.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="library_books.php">
                   <span>
                     <i class="ti ti-books"></i>
                   </span>
@@ -1306,8 +1422,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="library_transactions.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="library_transactions.php">
                   <span>
                     <i class="ti ti-arrows-left-right"></i>
                   </span>
@@ -1316,8 +1431,7 @@ define('APP_SHELL_LOADED', true);
               </li>
               <?php endif; ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="staff_library.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="staff_library.php">
                   <span>
                     <i class="ti ti-book"></i>
                   </span>
@@ -1351,8 +1465,7 @@ define('APP_SHELL_LOADED', true);
               </li>
               <?php if (checkPermission('finance')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="fees.php"
-                    aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="fees.php">
                     <span>
                       <i class="ti ti-cash"></i>
                     </span>
@@ -1362,8 +1475,7 @@ define('APP_SHELL_LOADED', true);
               <?php endif; ?>
               <?php if (checkPermission('fee_invoices')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="fee_invoices.php"
-                    aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="fee_invoices.php">
                     <span>
                       <i class="ti ti-file-invoice"></i>
                     </span>
@@ -1373,8 +1485,7 @@ define('APP_SHELL_LOADED', true);
               <?php endif; ?>
               <?php if (checkPermission('finance') || checkPermission('fee_invoices')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="fee_reports.php"
-                    aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="fee_reports.php">
                     <span>
                       <i class="ti ti-report-money"></i>
                     </span>
@@ -1398,8 +1509,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('departments', $institution) && checkPermission('departments')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="departments.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="departments.php">
                   <span>
                     <i class="ti ti-sitemap"></i>
                   </span>
@@ -1409,8 +1519,7 @@ define('APP_SHELL_LOADED', true);
             <?php endif; ?>
             <?php if (isModuleEnabled('manage_classes', $institution) && checkPermission('manage_classes')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="manage_classes.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="manage_classes.php">
                   <span>
                     <i class="ti ti-folders"></i>
                   </span>
@@ -1424,8 +1533,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('subjects', $institution) && checkPermission('subjects')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="subjects.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="subjects.php">
                   <span>
                     <i class="ti ti-book"></i>
                   </span>
@@ -1435,8 +1543,7 @@ define('APP_SHELL_LOADED', true);
             <?php endif; ?>
             <?php if (isModuleEnabled('timetable', $institution) && (checkPermission('subjects') || checkPermission('timetable'))): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="timetables.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="timetables.php">
                   <span>
                     <i class="ti ti-calendar"></i>
                   </span>
@@ -1455,8 +1562,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('announcements', $institution) && checkPermission('announcements')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="announcements.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="announcements.php">
                   <span>
                     <i class="ti ti-speakerphone"></i>
                   </span>
@@ -1464,8 +1570,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="sms_report.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="sms_report.php">
                   <span>
                     <i class="ti ti-message-dots"></i>
                   </span>
@@ -1481,8 +1586,7 @@ define('APP_SHELL_LOADED', true);
                 <span class="hide-menu">My Account</span>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="staff_profile.php"
-                  aria-expanded="false">
+                <a class="sidebar-link" href="javascript:void(0)" data-module="staff_profile.php">
                   <span>
                     <i class="ti ti-user-circle"></i>
                   </span>
@@ -1498,8 +1602,7 @@ define('APP_SHELL_LOADED', true);
               </li>
               <?php if (checkPermission('institution_profile')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="institution_profile.php"
-                    aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="institution_profile.php">
                     <span>
                       <i class="ti ti-building"></i>
                     </span>
@@ -1510,7 +1613,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (checkPermission('staff_management')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="index.php?module=settings/staff_management.php" aria-expanded="false">
+                  <a class="sidebar-link" href="index.php?module=settings/staff_management.php">
                     <span>
                       <i class="ti ti-users"></i>
                     </span>
@@ -1519,9 +1622,9 @@ define('APP_SHELL_LOADED', true);
                 </li>
               <?php endif; ?>
 
-              <?php if (in_array($_SESSION['role'], ['super_admin', 'institution_admin'])): ?>
+              <?php if (in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="settings/role_management.php" aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="settings/role_management.php">
                     <span>
                       <i class="ti ti-shield-lock"></i>
                     </span>
@@ -1532,7 +1635,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (checkPermission('module_management')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="settings/module_management.php" aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="settings/module_management.php">
                     <span>
                       <i class="ti ti-settings-automation"></i>
                     </span>
@@ -1541,9 +1644,9 @@ define('APP_SHELL_LOADED', true);
                 </li>
               <?php endif; ?>
 
-              <?php if ($_SESSION['role'] === 'institution_admin'): /* Security Lockout */ ?>
+              <?php if (($_SESSION['role'] ?? '') === 'institution_admin'): /* Security Lockout */ ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="../student_management/license_status.php" aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="../student_management/license_status.php">
                     <span>
                       <i class="ti ti-shield-check"></i>
                     </span>
@@ -1551,7 +1654,7 @@ define('APP_SHELL_LOADED', true);
                   </a>
                 </li>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="system-backups" aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="system-backups">
                     <span>
                       <i class="ti ti-database-export"></i>
                     </span>
@@ -1562,8 +1665,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (checkPermission('sms_monitoring')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="sms_debug.php"
-                    aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="sms_debug.php">
                     <span>
                       <i class="ti ti-message-report"></i>
                     </span>
@@ -1574,8 +1676,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (checkPermission('audit_logs')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="audit_logs.php"
-                    aria-expanded="false">
+                  <a class="sidebar-link" href="javascript:void(0)" data-module="audit_logs.php">
                     <span>
                       <i class="ti ti-history"></i>
                     </span>
@@ -1594,7 +1695,6 @@ define('APP_SHELL_LOADED', true);
     <!--  Sidebar End -->
     <!--  Main wrapper -->
     <div class="body-wrapper">
-      <!--  Header Start -->
       <!--  Header Start -->
       <header class="app-header">
         <nav class="navbar navbar-expand-lg navbar-light">
@@ -1625,18 +1725,18 @@ define('APP_SHELL_LOADED', true);
                   <img src="<?php echo htmlspecialchars($profilePicView); ?>" alt="Profile" width="38" height="38"
                     class="rounded-circle sa-profile-photo">
                 </a>
-                <div class="dropdown-menu dropdown-menu-end premium-profile-dropdown dropdown-menu-animate-up border-0" aria-labelledby="drop2">
+                <div class="dropdown-menu dropdown-menu-end premium-profile-dropdown border-0" aria-labelledby="drop2">
                   <div class="profile-header-clean">
-                    <div class="d-flex align-items-start gap-3">
+                    <div class="d-flex align-items-center gap-3">
                       <div class="profile-avatar-wrap">
                         <img src="<?php echo htmlspecialchars($profilePicView); ?>" alt="Profile">
                       </div>
                       <div class="overflow-hidden me-auto">
                         <h6 class="profile-name-clean text-truncate mb-0"><?php echo htmlspecialchars($userData['name'] ?? 'Staff Member'); ?></h6>
                         <p class="profile-email-clean text-truncate mb-0"><?php echo htmlspecialchars($userData['email'] ?? ''); ?></p>
-                        <span class="profile-role-badge-clean">
+                        <div class="profile-role-clean text-truncate">
                           <?php echo htmlspecialchars(str_replace('_', ' ', $_SESSION['role'] ?? $userData['role'] ?? 'Staff')); ?>
-                        </span>
+                        </div>
                       </div>
                     </div>
                     
@@ -1651,36 +1751,28 @@ define('APP_SHELL_LOADED', true);
                   <div class="profile-menu-container">
                     <a href="javascript:void(0)" data-module="staff_profile.php"
                       class="profile-menu-item-clean dropdown-item">
-                      <div class="menu-icon-box">
-                        <i class="ti ti-user-circle"></i>
-                      </div>
+                      <i class="ti ti-user"></i>
                       <span>My Profile</span>
                     </a>
 
                     <?php if (($_SESSION['role'] ?? '') === 'institution_admin' || checkPermission('institution_profile')): ?>
                       <a href="javascript:void(0)" data-module="institution_profile.php"
                         class="profile-menu-item-clean dropdown-item">
-                        <div class="menu-icon-box">
-                          <i class="ti ti-settings"></i>
-                        </div>
+                        <i class="ti ti-settings"></i>
                         <span>Institution Settings</span>
                       </a>
                     <?php else: ?>
                       <a href="javascript:void(0)" data-module="staff_profile.php?focus=password"
                         class="profile-menu-item-clean dropdown-item">
-                        <div class="menu-icon-box">
-                          <i class="ti ti-lock"></i>
-                        </div>
+                        <i class="ti ti-lock"></i>
                         <span>Change Password</span>
                       </a>
                     <?php endif; ?>
 
-                    <div class="my-1 border-top border-light-subtle opacity-75"></div>
+                    <div class="dropdown-divider my-1" style="border-top:1px solid #f1f5f9;"></div>
                     
                     <a href="javascript:void(0)" class="profile-menu-item-clean profile-menu-logout-clean dropdown-item js-handle-logout">
-                      <div class="menu-icon-box">
-                        <i class="ti ti-logout"></i>
-                      </div>
+                      <i class="ti ti-logout"></i>
                       <span>Log out</span>
                     </a>
                   </div>
@@ -1790,6 +1882,32 @@ define('APP_SHELL_LOADED', true);
       }
       file = file.replace(/-/g, '_');
       return file + '.php' + query;
+    }
+
+    // Helper: Format clean URL path for address bar display (hides student_management)
+    // Helper: Dynamic App Base Path
+    function getAppBasePath() {
+      let pathname = window.location.pathname;
+      let appBase = '/scholaraims';
+      let smIdx = pathname.indexOf('/student_management');
+      if (smIdx !== -1) {
+        appBase = pathname.substring(0, smIdx);
+      } else {
+        let pParts = pathname.split('/').filter(Boolean);
+        if (pParts.length > 0) appBase = '/' + pParts[0];
+      }
+      if (appBase === '/' || !appBase) appBase = '';
+      return appBase;
+    }
+
+    // Helper: Dynamic AJAX target URL
+    function getAjaxTargetUrl(fileUrl) {
+      let base = getAppBasePath();
+      let cleanFile = (fileUrl || '').replace(/^\/+/, '');
+      if (cleanFile.startsWith('student_management/')) {
+        return (base ? base + '/' : '/') + cleanFile;
+      }
+      return (base ? base + '/student_management/' : '/student_management/') + cleanFile;
     }
 
     // Helper: Format clean URL path for address bar display (hides student_management)
@@ -1952,10 +2070,7 @@ define('APP_SHELL_LOADED', true);
       }
 
       // Fetch content with cache-busting timestamp - target physical student_management/ path
-      let ajaxTarget = fileUrl;
-      if (!ajaxTarget.startsWith('student_management/') && !ajaxTarget.startsWith('/scholaraims/student_management/')) {
-        ajaxTarget = '/scholaraims/student_management/' + ajaxTarget;
-      }
+      let ajaxTarget = getAjaxTargetUrl(fileUrl);
       const requestUrl = ajaxTarget + (ajaxTarget.includes('?') ? '&' : '?') + 't=' + new Date().getTime();
       $.ajax({
         url: requestUrl,
@@ -2084,10 +2199,7 @@ define('APP_SHELL_LOADED', true);
       }
 
       // Append ajax=1 to URL for the backend to know
-      var postUrl = url;
-      if (!postUrl.startsWith('student_management/') && !postUrl.startsWith('/scholaraims/student_management/')) {
-        postUrl = '/scholaraims/student_management/' + postUrl;
-      }
+      var postUrl = getAjaxTargetUrl(url);
       if (postUrl.indexOf('?') !== -1) {
         postUrl += '&ajax=1';
       } else {
@@ -2377,7 +2489,7 @@ define('APP_SHELL_LOADED', true);
         const quickNav = `
                 <div class="px-3 py-2 text-muted small fw-bold text-uppercase border-bottom">Quick Navigation</div>
                 <div class="search-item js-search-result" data-url="dashboard_home.php"><div class="search-item-icon"><i class="ti ti-layout-dashboard"></i></div><div class="search-item-content"><span class="search-item-title">Dashboard</span><span class="search-item-meta">Main Overview</span></div></div>
-                <div class="search-item js-search-result" data-url="students.php"><div class="search-item-icon"><i class="ti ti-users"></i></div><div class="search-item-content"><span class="search-item-title">Student Admission</span><span class="search-item-meta">Manage Records</span></div></div>
+                <div class="search-item js-search-result" data-url="students.php"><div class="search-item-icon"><i class="ti ti-users"></i></div><div class="search-item-content"><span class="search-item-title">Students</span><span class="search-item-meta">Manage Records</span></div></div>
                 <div class="search-item js-search-result" data-url="fees.php"><div class="search-item-icon"><i class="ti ti-cash"></i></div><div class="search-item-content"><span class="search-item-title">Finance & Fees</span><span class="search-item-meta">Challans & Billing</span></div></div>
                 <div class="search-item js-search-result" data-url="settings/module_management.php"><div class="search-item-icon"><i class="ti ti-settings-automation"></i></div><div class="search-item-content"><span class="search-item-title">Settings</span><span class="search-item-meta">Customize Portal</span></div></div>
             `;
@@ -2509,10 +2621,8 @@ define('APP_SHELL_LOADED', true);
         <!-- Recipient Input -->
         <div class="mb-4">
           <div class="d-flex justify-content-between align-items-center mb-2">
-            <label class="small fw-700 text-slate-500 text-uppercase"
-              class="sa-compose-label">Recipient</label>
-            <span id="selectedRecipientTag" class="badge rounded-pill bg-indigo-50 text-indigo-600 px-2 py-1 d-none"
-              class="sa-compose-tag">Student Linked</span>
+            <label class="small fw-700 text-slate-500 text-uppercase sa-compose-label">Recipient</label>
+            <span id="selectedRecipientTag" class="badge rounded-pill bg-indigo-50 text-indigo-600 px-2 py-1 d-none sa-compose-tag">Student Linked</span>
           </div>
           <div class="position-relative">
             <input type="text" id="smsStudentSearch" class="form-control-saas"
@@ -2524,15 +2634,13 @@ define('APP_SHELL_LOADED', true);
 
         <div class="row g-3 mb-4">
           <div class="col-7">
-            <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block"
-              class="sa-compose-label">Phone Number</label>
+            <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block sa-compose-label">Phone Number</label>
             <div class="iti-container-saas">
               <input type="tel" id="smsPhoneInput" class="form-control-saas w-100">
             </div>
           </div>
           <div class="col-5">
-            <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block"
-              class="sa-compose-label">Channel</label>
+            <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block sa-compose-label">Channel</label>
             <select id="smsMessagingMode" class="form-select-saas">
               <option value="sms">SMS Text</option>
               <option value="whatsapp">WhatsApp</option>
@@ -2544,22 +2652,19 @@ define('APP_SHELL_LOADED', true);
 
         <!-- Email Specific Field: Subject -->
         <div id="emailSubjectContainer" class="mb-4 d-none">
-          <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block"
-            class="sa-compose-label">Email Subject</label>
+          <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block sa-compose-label">Email Subject</label>
           <input type="text" id="emailSubjectInput" class="form-control-saas" placeholder="Enter email subject...">
         </div>
 
         <!-- Alternate Contact Info (For Email) -->
         <div id="emailAddressContainer" class="mb-4 d-none">
-          <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block"
-            class="sa-compose-label">Email Address</label>
+          <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block sa-compose-label">Email Address</label>
           <input type="email" id="emailAddressInput" class="form-control-saas" placeholder="example@email.com">
         </div>
 
         <div class="mb-4">
           <div class="d-flex justify-content-between align-items-center mb-2">
-            <label class="small fw-700 text-slate-500 text-uppercase"
-              class="sa-compose-label">Message Content</label>
+            <label class="small fw-700 text-slate-500 text-uppercase sa-compose-label">Message Content</label>
             <div class="d-flex gap-1" id="dynamicTagsHelper">
               <button class="tag-helper-btn js-insert-sms-tag" data-tag="[Student Name]"
                 title="Insert student name">Name</button>
@@ -2572,8 +2677,7 @@ define('APP_SHELL_LOADED', true);
             </div>
           </div>
           <div class="position-relative">
-            <textarea id="smsMessageContent" class="form-control-saas" rows="4" placeholder="Type your message here..."
-              class="sa-no-resize"></textarea>
+            <textarea id="smsMessageContent" class="form-control-saas sa-no-resize" rows="4" placeholder="Type your message here..."></textarea>
             <div class="char-count-saas" id="charCount">0 characters</div>
           </div>
         </div>
@@ -2582,276 +2686,13 @@ define('APP_SHELL_LOADED', true);
           <span>Send Message Now</span>
           <i class="ti ti-send sa-send-icon"></i>
         </button>
-        <div class="mt-3 text-center d-flex align-items-center justify-content-center gap-1 opacity-50"
-          class="sa-compose-footnote">
+        <div class="mt-3 text-center d-flex align-items-center justify-content-center gap-1 opacity-50 sa-compose-footnote">
           <i class="ti ti-lock"></i>
           End-to-End Audit Trail Enabled
         </div>
       </div>
     </div>
   </div>
-
-  <style>
-    /* Global Search & Messenger Modal Overlay (Forced Inline to bypass cache) */
-    .search-modal-overlay {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100vh;
-      background: rgba(15, 23, 42, 0.4);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      z-index: 9999;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-
-    .search-modal {
-      background: #ffffff;
-      width: 100%;
-      max-width: 600px;
-      border-radius: 20px;
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-      display: flex;
-      flex-direction: column;
-      max-height: 80vh;
-      overflow: hidden;
-    }
-
-    .search-header {
-      display: flex;
-      align-items: center;
-      padding: 16px 24px;
-      border-bottom: 1px solid #e2e8f0;
-      position: relative;
-    }
-
-    .search-input-icon {
-      font-size: 1.2rem;
-      color: #64748b;
-      margin-right: 12px;
-    }
-
-    .search-input {
-      flex: 1;
-      border: none;
-      background: transparent;
-      font-size: 1.1rem;
-      color: #1e293b;
-      outline: none;
-    }
-
-    .search-input::placeholder {
-      color: #94a3b8;
-    }
-
-    .search-results {
-      overflow-y: auto;
-      flex: 1;
-      max-height: 60vh;
-    }
-
-    .search-item {
-      display: flex;
-      align-items: center;
-      padding: 12px 24px;
-      cursor: pointer;
-      border-bottom: 1px solid #f1f5f9;
-      transition: background 0.2s;
-    }
-
-    .search-item:hover,
-    .search-item.active {
-      background: #f8fafc;
-    }
-
-    .search-item-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
-      background: #eef2ff;
-      color: #4f46e5;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-right: 16px;
-      font-size: 1.2rem;
-    }
-
-    .search-item-content {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .search-item-title {
-      font-weight: 600;
-      color: #1e293b;
-      font-size: 0.95rem;
-    }
-
-    .search-item-meta {
-      font-size: 0.8rem;
-      color: #64748b;
-    }
-
-    .search-item-type {
-      font-size: 0.7rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      color: #94a3b8;
-      background: #f1f5f9;
-      padding: 4px 8px;
-      border-radius: 6px;
-    }
-
-    .search-footer {
-      padding: 12px 24px;
-      background: #f8fafc;
-      border-top: 1px solid #e2e8f0;
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      font-size: 0.75rem;
-      color: #64748b;
-      font-weight: 600;
-    }
-
-    .kbd-hint {
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      padding: 2px 6px;
-      border-radius: 4px;
-      color: #475569;
-      font-weight: 700;
-      margin-right: 4px;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-    }
-
-
-    .form-control-saas,
-    .form-select-saas {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 10px;
-      padding: 10px 14px;
-      font-size: 0.9rem;
-      color: #1e293b;
-      font-weight: 500;
-      transition: all 0.15s ease;
-      width: 100%;
-      line-height: 1.5;
-    }
-
-    .form-control-saas::placeholder {
-      color: #94a3b8;
-    }
-
-    .form-control-saas:focus,
-    .form-select-saas:focus {
-      border-color: #6366f1;
-      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
-      outline: none;
-    }
-
-    .sms-suggestions-container-saas {
-      position: absolute;
-      width: 100%;
-      background: #fff;
-      border-radius: 12px;
-      margin-top: 6px;
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
-      border: 1px solid #e2e8f0;
-      z-index: 100;
-      display: none;
-      max-height: 180px;
-      overflow-y: auto;
-    }
-
-    .char-count-saas {
-      position: absolute;
-      bottom: 10px;
-      right: 12px;
-      font-size: 0.65rem;
-      font-weight: 600;
-      color: #94a3b8;
-      pointer-events: none;
-    }
-
-    .btn-primary-saas {
-      background: #4f46e5;
-      color: #ffffff;
-      border: none;
-      border-radius: 10px;
-      padding: 12px;
-      font-weight: 700;
-      font-size: 0.9rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-      cursor: pointer;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-    }
-
-    .btn-primary-saas:hover {
-      background: #4338ca;
-      transform: translateY(-1px);
-      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-    }
-
-    @keyframes icon-spin {
-      from {
-        transform: rotate(0deg);
-      }
-
-      to {
-        transform: rotate(360deg);
-      }
-    }
-
-    .icon-spin {
-      animation: icon-spin 1s linear infinite;
-      display: inline-block;
-    }
-
-    .btn-primary-saas:active {
-      transform: translateY(0);
-    }
-
-    .iti-container-saas .iti {
-      width: 100%;
-    }
-
-    .iti-container-saas .iti__flag-container {
-      border-radius: 8px 0 0 8px;
-    }
-
-    .tag-helper-btn {
-      background: #f1f5f9;
-      border: 1px solid #e2e8f0;
-      color: #475569;
-      font-size: 0.6rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      padding: 2px 6px;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 0.2s;
-      display: inline-flex;
-      align-items: center;
-    }
-
-    .tag-helper-btn:hover {
-      background: #6366f1;
-      border-color: #6366f1;
-      color: #fff;
-    }
-  </style>
 
   <script>
     var smsIti = null;
@@ -2941,12 +2782,9 @@ define('APP_SHELL_LOADED', true);
         if (students.length === 0) { $('#smsSearchSuggestions').hide(); return; }
 
         students.forEach(s => {
-          const phoneMatch = s.meta.match(/📞\s*([0-9+]+)/);
-          const phone = phoneMatch ? phoneMatch[1] : '';
-          const emailMatch = s.meta.match(/📧\s*([^\s|<]+)/);
-          const email = emailMatch ? emailMatch[1] : '';
-          const idMatch = s.url.match(/student_id=(\d+)/);
-          const id = idMatch ? idMatch[1] : '';
+          const phone = s.phone || (s.meta.match(/📞\s*([0-9+]+)/) ? s.meta.match(/📞\s*([0-9+]+)/)[1] : '');
+          const email = s.email || (s.meta.match(/📧\s*([^\s|<]+)/) ? s.meta.match(/📧\s*([^\s|<]+)/)[1] : '');
+          const id = s.student_id || s.id || (s.url.match(/student_id=(\d+)/) ? s.url.match(/student_id=(\d+)/)[1] : '');
 
           html += `
                     <div class="p-2 border-bottom cursor-pointer hover-bg-light js-select-sms-recipient sa-clickable" data-name="${escapeHtml(s.title)}" data-phone="${escapeHtml(phone)}" data-id="${escapeHtml(id)}" data-email="${escapeHtml(email)}">
@@ -3070,6 +2908,4 @@ define('APP_SHELL_LOADED', true);
   <script src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/intlTelInput.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/utils.js"></script>
 </body>
-
-
 </html>

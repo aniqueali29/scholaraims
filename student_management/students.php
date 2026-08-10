@@ -2536,7 +2536,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     </button>
     <?php endif; ?>
 
-    <div class="container pt-4 mb-5">
+    <div class="container mb-5">
         
         <?php if ($isOverLimit): ?>
         <!-- Soft Lock Warning -->

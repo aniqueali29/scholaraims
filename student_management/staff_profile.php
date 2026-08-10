@@ -93,11 +93,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
                     $_SESSION['name'] = $name;
                     $_SESSION['user_default_session_id'] = $default_sess;
                     if (session_status() !== PHP_SESSION_NONE) {
-                        unset($_SESSION['override_session_id']);
+                        // Clear institution cache to force re-resolution, but do NOT
+                        // clear override_session_id — the browser-session override should
+                        // survive a personal-default save (per session precedence rules).
                         unset($_SESSION['institution_cache']);
                     }
                     logAdminAction($conn, $institution_id, $_SESSION['email'], "STAFF_PROFILE_UPDATE", "Updated their own profile information and default session.");
-                    $msg = 'Profile updated successfully! Permanent default session saved.';
+                    $msg = 'Profile updated successfully!';
                     $msgType = 'success';
                 } else {
                     $msg = 'Failed to update profile.';
