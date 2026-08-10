@@ -42,8 +42,8 @@ if (!defined('SCHOLARAIMS_CSP_NONCE_BUFFER')) {
 
 $csp = "default-src 'self' https:; ";
 $csp .= "script-src 'self' 'nonce-{$cspNonce}' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; ";
-$csp .= "script-src-attr 'unsafe-inline'; ";
-$csp .= "style-src 'self' 'unsafe-inline' 'nonce-{$cspNonce}' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com; ";
+$csp .= "script-src-attr 'none'; ";
+$csp .= "style-src 'self' 'nonce-{$cspNonce}' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com; ";
 $csp .= "style-src-attr 'unsafe-inline'; ";
 $csp .= "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; ";
 $csp .= "img-src 'self' data: https:; ";
@@ -55,4 +55,3 @@ $csp .= "form-action 'self'; ";
 $csp .= "object-src 'none';";
 
 header("Content-Security-Policy: $csp");
-

@@ -12,13 +12,14 @@ if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
 
 class LicenseHelper {
     private static $license_file = __DIR__ . '/../config/license.key';
+    private static $api_url = null;
+
     private static function getSecretKey() {
         $envSecret = getenv('LICENSE_HMAC_SECRET') ?: ($_ENV['LICENSE_HMAC_SECRET'] ?? '');
-        if (!empty($envSecret)) {
-            return $envSecret;
+        if ($envSecret === '' || strlen($envSecret) < 32) {
+            throw new Exception('LICENSE_HMAC_SECRET is not configured.');
         }
-        $appKey = self::getLocalKey();
-        return hash('sha256', 'license_hmac_secret_salt_' . $appKey);
+        return $envSecret;
     }
 
     private static function getLocalKey() {
@@ -29,7 +30,7 @@ class LicenseHelper {
             }
             $appKey = $_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: '';
             if ($appKey === '') {
-                throw new Exception('Application encryption key is not configured.');
+                throw new Exception('APP_KEY is not configured.');
             }
             define('APP_ENCRYPTION_KEY', $appKey);
         }
@@ -91,7 +92,7 @@ class LicenseHelper {
      * Global License Check
      * Verifies domain lock and server cache
      */
-    public static function checkLicense() {
+    public static function checkLicense($forceSync = false) {
         if (!file_exists(self::$license_file)) return false;
 
         $storage = json_decode(file_get_contents(self::$license_file), true);
@@ -126,19 +127,14 @@ class LicenseHelper {
         // Periodic Server Verification & Status Recovery
         // We MUST verify if:
         // 1. Manual sync requested
-        // 2. Session not yet verified
-        // 3. Last check was too old
-        // 4. Surprise check triggered
-        // 5. LOCAL STATUS IS BLOCKED (Crucial for recovery)
+        // 2. Last check was too old
+        // 3. LOCAL STATUS IS BLOCKED (Crucial for recovery)
         
-        $is_force_sync = isset($_GET['sync_license']) || isset($_GET['sync']);
+        $is_force_sync = $forceSync || isset($_GET['sync_license']) || isset($_GET['sync']);
         $last_verify = $storage['timestamp'] ?? 0;
-        $session_verified = $_SESSION['license_v_session'] ?? false;
         $is_locally_blocked = isset($data['status']) && $data['status'] === 'blocked';
-        $surprise_check = (mt_rand(1, 100) <= 1); // Reduced to 1%
 
-        // PERFORMANCE: Increase interval to 1 hour (3600s) to minimize latency
-        if ($is_force_sync || !$session_verified || (time() - $last_verify > 3600) || $surprise_check || $is_locally_blocked) {
+        if ($is_force_sync || (time() - $last_verify > 86400) || $is_locally_blocked) {
             $isValid = self::remoteVerify($license_key, $email);
             if ($isValid === true) {
                 $_SESSION['license_v_session'] = true;
@@ -288,27 +284,29 @@ class LicenseHelper {
         if (!$isValid) {
             $is_ajax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] == 'XMLHttpRequest');
             
-            // Determine the path to license_failed.php
-            $current_script = $_SERVER['PHP_SELF'];
-            $is_in_subdir = (strpos($current_script, '/student_management/') !== false);
-            $redirect_url = $is_in_subdir ? 'license_failed.php' : 'student_management/license_failed.php';
-            
+            // Use the app base helper (defined in session_config.php, always included first)
+            $app_base = function_exists('getAppBaseUrl') ? rtrim(getAppBaseUrl(), '/') : '';
+            $redirect_url = $app_base . '/student_management/license_failed.php';
+
             // Map common errors for the UI
             $error_type = 'invalid_license';
-            if (isset($_SESSION['sync_error']) && (strpos($_SESSION['sync_error'], 'Domain') !== false || strpos($_SESSION['sync_error'], 'domain') !== false)) {
+            if (isset($_SESSION['sync_error']) && (
+                strpos($_SESSION['sync_error'], 'Domain') !== false ||
+                strpos($_SESSION['sync_error'], 'domain') !== false
+            )) {
                 $error_type = 'domain_mismatch';
             }
 
             if ($is_ajax) {
                 http_response_code(402); // Payment Required
                 die(json_encode([
-                    'status' => 'license_error',
-                    'message' => $_SESSION['sync_error'] ?? 'License verification failed.',
+                    'status'   => 'license_error',
+                    'message'  => $_SESSION['sync_error'] ?? 'License verification failed.',
                     'redirect' => $redirect_url . '?error=' . $error_type
                 ]));
             }
-            
-            header("Location: " . $redirect_url . "?error=" . $error_type);
+
+            header('Location: ' . $redirect_url . '?error=' . $error_type);
             exit;
         }
     }

@@ -15,10 +15,13 @@ if (!isset($_GET['file']) || empty(trim($_GET['file']))) {
 // Sanitize filename to prevent path traversal
 $filename = basename($_GET['file']);
 $uploadDirReg = "../../registration-portal/uploads/";
+$uploadDirPrivateReg = "../../storage/registration_uploads/";
 $uploadDirStaff = "../../uploads/";
 $filepath = "";
 
-if (file_exists($uploadDirStaff . $filename)) {
+if (file_exists($uploadDirPrivateReg . $filename)) {
+    $filepath = $uploadDirPrivateReg . $filename;
+} elseif (file_exists($uploadDirStaff . $filename)) {
     $filepath = $uploadDirStaff . $filename;
 } elseif (file_exists($uploadDirReg . $filename)) {
     $filepath = $uploadDirReg . $filename;
@@ -89,11 +92,16 @@ if (!$mimeType || $mimeType === 'application/octet-stream') {
     }
 }
 
-// Serve the file inline
+// Serve images inline; force download for all other types to reduce XSS/plugin risk
+$inlineTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
+$disposition = in_array($mimeType, $inlineTypes, true) ? 'inline' : 'attachment';
+$safeFilename = preg_replace('/[^\w.\-]/', '_', $filename);
+
 header("Content-Type: " . $mimeType);
-header("Content-Disposition: inline; filename=\"" . htmlspecialchars($filename, ENT_QUOTES) . "\"");
+header("X-Content-Type-Options: nosniff");
+header("Content-Disposition: " . $disposition . "; filename=\"" . $safeFilename . "\"");
 header("Content-Length: " . filesize($filepath));
-header("Cache-Control: private, max-age=86400, mutable");
+header("Cache-Control: private, max-age=86400, immutable");
 
 readfile($filepath);
 exit;

@@ -53,15 +53,30 @@ $stmt->bind_param("ii", $submissionId, $inst_id);
 $stmt->execute();
 $res = $stmt->get_result();
 
-$uploadDir = "../../registration-portal/uploads/";
+$uploadDirs = [
+    "../../storage/registration_uploads/",
+    "../../registration-portal/uploads/",
+];
 $filesAdded = 0;
+
+function resolveRegistrationAttachmentPath($filename, array $uploadDirs) {
+    $safeName = basename($filename);
+    foreach ($uploadDirs as $dir) {
+        $base = realpath($dir);
+        $path = realpath($dir . $safeName);
+        if ($base && $path && strpos($path, $base) === 0 && is_file($path)) {
+            return $path;
+        }
+    }
+    return null;
+}
 
 while ($row = $res->fetch_assoc()) {
     $fieldValue = $row['field_value'];
     if (empty($fieldValue)) continue;
 
-    $sourcePath = realpath($uploadDir . $fieldValue);
-    if ($sourcePath && file_exists($sourcePath) && is_file($sourcePath)) {
+    $sourcePath = resolveRegistrationAttachmentPath($fieldValue, $uploadDirs);
+    if ($sourcePath) {
         if ($zip->addFile($sourcePath, $row['reference_id'] . "/" . $fieldValue)) {
             $filesAdded++;
         }
@@ -78,8 +93,8 @@ $proofStmt->execute();
 $proofRes = $proofStmt->get_result();
 
 while ($row = $proofRes->fetch_assoc()) {
-    $sourcePath = realpath($uploadDir . $row['payment_proof']);
-    if ($sourcePath && file_exists($sourcePath) && is_file($sourcePath)) {
+    $sourcePath = resolveRegistrationAttachmentPath($row['payment_proof'], $uploadDirs);
+    if ($sourcePath) {
         if ($zip->addFile($sourcePath, $row['reference_id'] . "/" . $row['payment_proof'])) {
             $filesAdded++;
         }

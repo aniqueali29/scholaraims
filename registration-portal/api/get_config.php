@@ -4,15 +4,33 @@ header('Cache-Control: no-cache, no-store, must-revalidate'); // HTTP 1.1.
 header('Pragma: no-cache'); // HTTP 1.0.
 header('Expires: 0'); // Proxies.
 require_once('../../connection/db_config.php');
+require_once('../../includes/session_config.php');
+require_once('../../includes/registration_context.php');
+
+$inst = resolveRegistrationInstitution($conn);
+if (!$inst) {
+    http_response_code(404);
+    echo json_encode(['success' => false, 'message' => 'Registration portal not found']);
+    exit;
+}
+
+$institutionId = (int)$inst['id'];
+$_SESSION['institution_id'] = $institutionId;
 
 // Fetch active session or specific session if provided
 $sessionId = $_GET['session_id'] ?? null;
 
 if (!$sessionId) {
-    $sessionRes = $conn->query("SELECT id FROM academic_sessions WHERE is_active = 1 LIMIT 1");
-    if ($sessionRes && $sessionRes->num_rows > 0) {
-        $sessionId = $sessionRes->fetch_assoc()['id'];
+    $sessionId = getRegistrationActiveSessionId($conn, $institutionId);
+} else {
+    $sessionId = (int)$sessionId;
+    $stmt = $conn->prepare("SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
+    $stmt->bind_param("ii", $sessionId, $institutionId);
+    $stmt->execute();
+    if ($stmt->get_result()->num_rows === 0) {
+        $sessionId = 0;
     }
+    $stmt->close();
 }
 
 // Check if registration is open for this session
@@ -57,8 +75,6 @@ if ($stepsRes) {
 }
 
 // Fetch payment settings
-$instRes = $conn->query("SELECT registration_fee, bank_details, enable_registration_payment FROM institutions LIMIT 1");
-$inst = ($instRes && $instRes->num_rows > 0) ? $instRes->fetch_assoc() : [];
 $fee = $inst['registration_fee'] ?? 0;
 $bank = $inst['bank_details'] ?? '';
 $isPayEnabled = (int)($inst['enable_registration_payment'] ?? 1);

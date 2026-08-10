@@ -1,1 +1,5 @@
-Require all denied
+Options -Indexes
+
+<FilesMatch "\.(php|phtml|phar|htaccess|exe|bat|cmd|sh|vbs|com|ps1|pdf|doc|docx)$">
+    Require all denied
+</FilesMatch>

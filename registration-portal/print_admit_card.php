@@ -116,7 +116,9 @@ function getBase64Image($path) {
 
 $photoPath = '';
 if (!empty($photo) && $photo !== 'N/A') {
-    $realPhotoPath = 'uploads/' . basename($photo);
+    $photoName = basename($photo);
+    $privatePhotoPath = '../storage/registration_uploads/' . $photoName;
+    $realPhotoPath = file_exists($privatePhotoPath) ? $privatePhotoPath : 'uploads/' . $photoName;
     $photoPath = getBase64Image($realPhotoPath);
 }
 

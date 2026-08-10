@@ -138,11 +138,11 @@ class BackupEngine {
             self::updateJob($conn, $jobToken, ['current_stage' => 'packaging_uploads', 'progress' => 35]);
 
             // Step 2: Uploads & Code Inclusion
-            $uploadsDir = realpath(__DIR__ . '/../registration-portal/uploads');
+            $uploadsDir = realpath(__DIR__ . '/../storage/registration_uploads') ?: realpath(__DIR__ . '/../registration-portal/uploads');
             $uploadsSize = 0;
             if ($uploadsDir && is_dir($uploadsDir)) {
                 $uploadsTempZip = "{$tempFolder}/uploads.zip";
-                self::zipFolder($uploadsDir, $uploadsTempZip);
+                self::zipFolder($uploadsDir, $uploadsTempZip, false, true);
                 if (file_exists($uploadsTempZip)) {
                     $uploadsSize = filesize($uploadsTempZip);
                 }
@@ -312,7 +312,7 @@ class BackupEngine {
         return false;
     }
 
-    private static function zipFolder($sourceDir, $outZipPath, $applyExclusions = false) {
+    private static function zipFolder($sourceDir, $outZipPath, $applyExclusions = false, $uploadsOnly = false) {
         if (!class_exists('ZipArchive')) return false;
 
         $zip = new ZipArchive();
@@ -331,12 +331,22 @@ class BackupEngine {
         foreach ($files as $file) {
             $filePath = $file->getRealPath();
             $relativePath = substr($filePath, strlen($sourceDir) + 1);
+            $relativePath = str_replace('\\', '/', $relativePath);
 
             // Exclusion Filter (Only when backing up entire code directory)
             if ($applyExclusions) {
                 if (strpos($relativePath, 'node_modules') !== false ||
                     strpos($relativePath, '.git') !== false ||
                     strpos($relativePath, 'storage/backups') !== false) {
+                    continue;
+                }
+            }
+
+            if ($uploadsOnly) {
+                $blockedExtensions = ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1'];
+                $ext = strtolower(pathinfo($relativePath, PATHINFO_EXTENSION));
+                if (in_array($ext, $blockedExtensions, true)) {
+                    error_log("Skipped unsafe upload entry during backup: " . $relativePath);
                     continue;
                 }
             }
@@ -651,12 +661,16 @@ class BackupEngine {
 
             // Step 5: Restore Uploads Directory
             $uploadsZip = "{$tempFolder}/uploads.zip";
-            $targetUploads = realpath(__DIR__ . '/../registration-portal/uploads');
+            $targetUploads = realpath(__DIR__ . '/../storage/registration_uploads');
+            if (!$targetUploads) {
+                $targetUploads = __DIR__ . '/../storage/registration_uploads';
+                if (!is_dir($targetUploads)) mkdir($targetUploads, 0755, true);
+                $targetUploads = realpath($targetUploads);
+            }
             if (file_exists($uploadsZip) && $targetUploads) {
                 $uZip = new ZipArchive();
                 if ($uZip->open($uploadsZip) === true) {
-                    self::validateZipEntries($uZip, true);
-                    $uZip->extractTo($targetUploads);
+                    self::extractZipSafely($uZip, $targetUploads, true);
                     $uZip->close();
                 }
             }
@@ -673,21 +687,7 @@ class BackupEngine {
         $blockedExtensions = ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1'];
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $name = $zip->getNameIndex($i);
-            if ($name === false || $name === '' || strpos($name, "\0") !== false) {
-                throw new Exception("Security Alert: Backup archive contains an invalid path.");
-            }
-
-            $normalized = str_replace('\\', '/', $name);
-            if ($normalized[0] === '/' || preg_match('/^[a-zA-Z]:\//', $normalized)) {
-                throw new Exception("Security Alert: Backup archive contains an absolute path.");
-            }
-
-            $parts = array_filter(explode('/', $normalized), 'strlen');
-            foreach ($parts as $part) {
-                if ($part === '..' || $part === '.') {
-                    throw new Exception("Security Alert: Backup archive contains path traversal.");
-                }
-            }
+            $normalized = self::normalizeZipEntryName($name);
 
             if ($uploadsOnly) {
                 $ext = strtolower(pathinfo($normalized, PATHINFO_EXTENSION));
@@ -695,6 +695,72 @@ class BackupEngine {
                     throw new Exception("Security Alert: Backup uploads archive contains executable content.");
                 }
             }
+        }
+    }
+
+    private static function normalizeZipEntryName($name) {
+        if ($name === false || $name === '' || strpos($name, "\0") !== false) {
+            throw new Exception("Security Alert: Backup archive contains an invalid path.");
+        }
+
+        $normalized = str_replace('\\', '/', $name);
+        if ($normalized[0] === '/' || preg_match('/^[a-zA-Z]:\//', $normalized)) {
+            throw new Exception("Security Alert: Backup archive contains an absolute path.");
+        }
+
+        $parts = array_filter(explode('/', $normalized), 'strlen');
+        foreach ($parts as $part) {
+            if ($part === '..' || $part === '.') {
+                throw new Exception("Security Alert: Backup archive contains path traversal.");
+            }
+        }
+
+        return $normalized;
+    }
+
+    private static function extractZipSafely($zip, $targetDir, $uploadsOnly = false) {
+        $targetBase = realpath($targetDir);
+        if (!$targetBase || !is_dir($targetBase)) {
+            throw new Exception("Backup restore target directory is unavailable.");
+        }
+
+        $blockedExtensions = ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1'];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $rawName = $zip->getNameIndex($i);
+            $normalized = self::normalizeZipEntryName($rawName);
+            if (substr($normalized, -1) === '/') {
+                continue;
+            }
+
+            $ext = strtolower(pathinfo($normalized, PATHINFO_EXTENSION));
+            if ($uploadsOnly && in_array($ext, $blockedExtensions, true)) {
+                error_log("Skipped unsafe backup upload entry during restore: " . $normalized);
+                continue;
+            }
+
+            $destination = $targetBase . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $normalized);
+            $destinationDir = dirname($destination);
+            if (!is_dir($destinationDir) && !mkdir($destinationDir, 0755, true)) {
+                throw new Exception("Backup restore could not create upload directory.");
+            }
+
+            $realDestinationDir = realpath($destinationDir);
+            if (!$realDestinationDir || strpos($realDestinationDir, $targetBase) !== 0) {
+                throw new Exception("Security Alert: Backup archive extraction escaped the upload directory.");
+            }
+
+            $in = $zip->getStream($rawName);
+            if (!$in) {
+                continue;
+            }
+            $out = fopen($destination, 'wb');
+            if (!$out) {
+                fclose($in);
+                throw new Exception("Backup restore could not write upload file.");
+            }
+            stream_copy_to_stream($in, $out);
+            fclose($out);
+            fclose($in);
         }
     }
 

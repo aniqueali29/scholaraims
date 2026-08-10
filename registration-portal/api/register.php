@@ -3,6 +3,7 @@ header('Content-Type: application/json');
 require_once('../../connection/db_config.php');
 require_once('../../includes/session_config.php');
 require_once('../../includes/email_service.php');
+require_once('../../includes/registration_context.php');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     echo json_encode(['success' => false, 'message' => 'Invalid request method']);
@@ -15,33 +16,21 @@ if (empty($_POST['csrf_token']) || $_POST['csrf_token'] !== ($_SESSION['csrf_tok
     exit;
 }
 
-// 1. Get Institution Context
-$instId = (int)($_SESSION['institution_id'] ?? 0);
-if ($instId > 0) {
-    $instStmt = $conn->prepare("SELECT id, registration_fee, enable_registration_payment FROM institutions WHERE id = ? LIMIT 1");
-    $instStmt->bind_param("i", $instId);
-    $instStmt->execute();
-    $instRes = $instStmt->get_result();
-} else {
-    $instRes = $conn->query("SELECT id, registration_fee, enable_registration_payment FROM institutions ORDER BY id ASC LIMIT 1");
+$inst = resolveRegistrationInstitution($conn);
+if (!$inst) {
+    http_response_code(404);
+    echo json_encode(['success' => false, 'message' => 'Registration portal not found']);
+    exit;
 }
-$inst = ($instRes && $instRes->num_rows > 0) ? $instRes->fetch_assoc() : null;
-$resolvedInstId = (int)($inst['id'] ?? 1);
+$resolvedInstId = (int)$inst['id'];
+$_SESSION['institution_id'] = $resolvedInstId;
 
 // Get Active Session for Institution
-$sessionStmt = $conn->prepare("SELECT id FROM academic_sessions WHERE institution_id = ? AND is_active = 1 LIMIT 1");
-$sessionStmt->bind_param("i", $resolvedInstId);
-$sessionStmt->execute();
-$sessionRes = $sessionStmt->get_result();
-if ($sessionRes->num_rows === 0) {
-    // Fallback to global active session if institution session is not set
-    $sessionRes = $conn->query("SELECT id FROM academic_sessions WHERE is_active = 1 LIMIT 1");
-    if (!$sessionRes || $sessionRes->num_rows === 0) {
-        echo json_encode(['success' => false, 'message' => 'No active session found']);
-        exit;
-    }
+$sessionId = getRegistrationActiveSessionId($conn, $resolvedInstId);
+if ($sessionId <= 0) {
+    echo json_encode(['success' => false, 'message' => 'No active registration session found']);
+    exit;
 }
-$sessionId = $sessionRes->fetch_assoc()['id'];
 
 // Get Registration Fee Info
 $isPayEnabled = (int)($inst['enable_registration_payment'] ?? 1);
@@ -52,13 +41,13 @@ if (isset($_POST['email'])) {
     $email = trim($_POST['email']);
     $checkStmt = $conn->prepare("SELECT d.submission_id FROM reg_submission_data d 
                                 JOIN reg_submissions s ON d.submission_id = s.id 
-                                WHERE d.field_name = 'email' AND d.field_value = ?");
-    $checkStmt->bind_param("s", $email);
+                                WHERE d.field_name = 'email' AND d.field_value = ? AND s.session_id = ?");
+    $checkStmt->bind_param("si", $email, $sessionId);
     $checkStmt->execute();
     if ($checkStmt->get_result()->num_rows > 0) {
         echo json_encode([
             'success' => false, 
-            'message' => 'This email address is already registered. Please use a different email or track your existing application.'
+            'message' => 'This email address is already registered for this active session. Please use a different email or track your existing application.'
         ]);
         exit;
     }
@@ -86,7 +75,7 @@ if (!$stmt->execute()) {
 $submissionId = $stmt->insert_id;
 
 // 4. Handle Uploads and Field Data
-$uploadDir = '../uploads/';
+$uploadDir = '../../storage/registration_uploads/';
 if (!is_dir($uploadDir)) {
     mkdir($uploadDir, 0777, true);
 }

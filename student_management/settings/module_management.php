@@ -381,7 +381,12 @@ foreach($all_modules as $key => $mod) {
         .then(data => {
             if (data.success) {
                 if(typeof showToast === 'function') showToast(data.message, 'success');
-                setTimeout(() => { if (typeof loadModule === 'function') { loadModule('settings/module_management.php'); } else { window.location.reload(); } }, 600);
+                try { localStorage.removeItem('sa_active_module'); } catch(e) {}
+                setTimeout(() => {
+                    window.location.href = (typeof getCleanDisplayUrl === 'function')
+                        ? getCleanDisplayUrl('settings/module_management.php')
+                        : '../module-management';
+                }, 600);
             } else {
                 if(typeof showToast === 'function') showToast(data.message, 'danger');
                 if (btn) {

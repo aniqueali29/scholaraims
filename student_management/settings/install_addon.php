@@ -37,6 +37,10 @@ if (strtolower($info['extension'] ?? '') !== 'zip') {
     die(json_encode(['success' => false, 'message' => 'Only .zip files are allowed.']));
 }
 
+if (($file['size'] ?? 0) > 10 * 1024 * 1024) {
+    die(json_encode(['success' => false, 'message' => 'Addon package exceeds maximum allowed size (10MB).']));
+}
+
 // 5. Secure Verification & Integrity Scan
 $addons_dir = str_replace('/', DIRECTORY_SEPARATOR, realpath('../../student_management/addons'));
 $extract_temp = $addons_dir . DIRECTORY_SEPARATOR . 'tmp_' . uniqid();
@@ -53,7 +57,26 @@ if ($zip->open($temp_path) !== TRUE) {
     die(json_encode(['success' => false, 'message' => 'Invalid or Corrupted Addon File.']));
 }
 
+if ($zip->numFiles > 200) {
+    $zip->close();
+    rrmdir($extract_temp);
+    die(json_encode(['success' => false, 'message' => 'Security Error: Too many entries in addon package (max 200 files allowed).']));
+}
+
+$totalDecompressedBytes = 0;
+$maxDecompressedBytes = 50 * 1024 * 1024; // 50MB
+
 for ($i = 0; $i < $zip->numFiles; $i++) {
+    $stat = $zip->statIndex($i);
+    if ($stat && isset($stat['size'])) {
+        $totalDecompressedBytes += $stat['size'];
+        if ($totalDecompressedBytes > $maxDecompressedBytes) {
+            $zip->close();
+            rrmdir($extract_temp);
+            die(json_encode(['success' => false, 'message' => 'Security Error: Addon package decompressed volume exceeds 50MB limit.']));
+        }
+    }
+
     $filename = $zip->getNameIndex($i);
     if (!isSafeAddonEntry($filename)) {
         $zip->close();
@@ -76,8 +99,14 @@ $module_name = $manifest['module'] ?? '';
 $inst_id = $manifest['institution_id'] ?? 0;
 $provided_sig = $manifest['signature'] ?? '';
 
-// Verify Signature: HMAC-SHA256(module + institution_id, APP_ENCRYPTION_KEY)
-$expected_sig = hash_hmac('sha256', $module_name . '|' . $inst_id, APP_ENCRYPTION_KEY);
+$addonSigningSecret = getenv('ADDON_SIGNING_SECRET') ?: ($_ENV['ADDON_SIGNING_SECRET'] ?? '');
+if ($addonSigningSecret === '' || strlen($addonSigningSecret) < 32) {
+    rrmdir($extract_temp);
+    die(json_encode(['success' => false, 'message' => 'Addon signing secret is not configured.']));
+}
+
+// Verify Signature: HMAC-SHA256(module + institution_id, dedicated add-on signing secret)
+$expected_sig = hash_hmac('sha256', $module_name . '|' . $inst_id, $addonSigningSecret);
 
 if ($provided_sig !== $expected_sig) {
     rrmdir($extract_temp);

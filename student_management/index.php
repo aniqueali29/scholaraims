@@ -16,6 +16,21 @@ if (!isset($_SESSION['user_id'])) {
   exit;
 }
 
+$transientKeys = ['activated', 'sync_license', 'sync'];
+$hasTransientQuery = false;
+foreach ($transientKeys as $key) {
+  if (isset($_GET[$key])) {
+    $hasTransientQuery = true;
+    unset($_GET[$key]);
+  }
+}
+if ($hasTransientQuery && empty($_GET['ajax'])) {
+  $cleanQuery = http_build_query($_GET);
+  $cleanTarget = '../dashboard' . ($cleanQuery !== '' ? '?' . $cleanQuery : '');
+  header('Location: ' . $cleanTarget);
+  exit;
+}
+
 // Redirect Students to their own dashboard if they hit this Admin wrapper
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
   header("Location: student_portal.php");
@@ -518,6 +533,100 @@ define('APP_SHELL_LOADED', true);
       justify-content: center !important;
     }
 
+    .sa-sidebar-logo {
+      max-height: 80px;
+      max-width: 180px;
+      width: 100%;
+      object-fit: contain;
+      padding: 10px 0;
+    }
+
+    .sa-profile-photo {
+      object-fit: cover;
+      border: 2.5px solid #6366f1;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
+    }
+
+    .sa-empty-search-icon {
+      font-size: 2rem;
+      display: block;
+    }
+
+    .sa-compose-modal {
+      max-width: 440px;
+      border-radius: 24px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    }
+
+    .sa-compose-header,
+    .sa-compose-body {
+      background: #fff;
+    }
+
+    .sa-compose-icon {
+      font-size: 1.25rem;
+      color: #6366f1;
+    }
+
+    .sa-compose-title {
+      color: #0f172a;
+      font-size: 1rem;
+      letter-spacing: -0.01em;
+    }
+
+    .sa-compose-esc {
+      font-size: 0.65rem;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      color: #64748b;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    .sa-compose-body {
+      max-height: calc(85vh - 80px);
+      overflow-y: auto;
+    }
+
+    .sa-compose-label {
+      font-size: 0.65rem;
+      letter-spacing: 0.025em;
+    }
+
+    .sa-compose-tag {
+      font-size: 0.65rem;
+    }
+
+    .sa-compose-search-icon {
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #94a3b8;
+    }
+
+    .sa-no-resize {
+      resize: none;
+    }
+
+    .sa-send-icon {
+      font-size: 0.9rem;
+    }
+
+    .sa-compose-footnote {
+      font-size: 0.65rem;
+      font-weight: 600;
+      color: #64748b;
+    }
+
+    .sa-clickable {
+      cursor: pointer;
+    }
+
+    .sa-suggestion-meta {
+      font-size: 0.7rem;
+    }
+
     /* Premium Header Search Redesign */
     .premium-search-box {
       background: #f1f5f9;
@@ -958,7 +1067,7 @@ define('APP_SHELL_LOADED', true);
             ?>
             <img src="<?php echo htmlspecialchars($logoPath); ?>"
               alt="<?php echo htmlspecialchars($institution['institution_name']); ?>"
-              style="max-height: 80px; max-width: 180px; width: 100%; object-fit: contain; padding: 10px 0;"
+              class="sa-sidebar-logo"
               id="sidebarLogo">
           </a>
           <div class="close-btn d-xl-none d-block sidebartoggler cursor-pointer" id="sidebarCollapse">
@@ -1514,7 +1623,7 @@ define('APP_SHELL_LOADED', true);
               <li class="nav-item dropdown">
                 <a class="nav-link nav-icon-hover p-1" href="javascript:void(0)" id="drop2" data-bs-toggle="dropdown" aria-expanded="false">
                   <img src="<?php echo htmlspecialchars($profilePicView); ?>" alt="Profile" width="38" height="38"
-                    class="rounded-circle" style="object-fit: cover; border: 2.5px solid #6366f1; box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);">
+                    class="rounded-circle sa-profile-photo">
                 </a>
                 <div class="dropdown-menu dropdown-menu-end premium-profile-dropdown dropdown-menu-animate-up border-0" aria-labelledby="drop2">
                   <div class="profile-header-clean">
@@ -1638,6 +1747,7 @@ define('APP_SHELL_LOADED', true);
       'library_books': 'library-books',
       'library_transactions': 'library-transactions',
       'staff_library': 'staff-library',
+      'fees': 'finance',
       'fee_invoices': 'invoices',
       'fee_reports': 'fee-reports',
       'manage_classes': 'classes',
@@ -1657,6 +1767,12 @@ define('APP_SHELL_LOADED', true);
     const REVERSE_SHORT_NAMES = {};
     for (let key in MODULE_SHORT_NAMES) {
       REVERSE_SHORT_NAMES[MODULE_SHORT_NAMES[key]] = key + '.php';
+    }
+
+    const TRANSIENT_QUERY_KEYS = new Set(['activated', 'sync_license', 'sync']);
+
+    function isTransientQueryKey(key) {
+      return TRANSIENT_QUERY_KEYS.has(key);
     }
 
     // Helper: Normalize module name for fetching (ensure .php before query params)
@@ -1767,6 +1883,19 @@ define('APP_SHELL_LOADED', true);
       return html;
     }
 
+    function renderModuleUnavailable(message) {
+      const safeMessage = $('<div>').text(message || 'This module is disabled or you do not have access.').html();
+      try { localStorage.removeItem('sa_active_module'); } catch(e) {}
+      $('#top-loader').removeClass('loading').addClass('finished');
+      $('#module-content').html(
+        '<div class="alert alert-warning d-flex align-items-center gap-2">' +
+        '<i class="ti ti-lock"></i><span>' + safeMessage + '</span>' +
+        '</div>'
+      );
+      $('#module-content').css('opacity', '1');
+      setTimeout(() => { $('#top-loader').removeClass('finished'); }, 700);
+    }
+
     // Function to load modules
     function loadModule(url, element, pushState = true) {
       // Purge stale Bootstrap modal state left by the previous module.
@@ -1840,10 +1969,20 @@ define('APP_SHELL_LOADED', true);
             return;
           }
 
+          if (typeof response === 'object' && (response.status === 'error' || response.success === false)) {
+            renderModuleUnavailable(response.message || 'This module is disabled or you do not have access.');
+            return;
+          }
+
           // Check if the response is actually the login page (happens on session timeout)
           if (typeof response === 'string' && response.includes('id="togglePassword"') && response.includes('name="email"') && response.includes('name="password"')) {
             console.warn("Session expired or unauthorized access detected. Redirecting to login...");
             window.location.reload(); // Force full page reload to trigger PHP redirect to login.
+            return;
+          }
+
+          if (typeof response === 'string' && response.trim() === 'Access Denied.') {
+            renderModuleUnavailable();
             return;
           }
 
@@ -1864,6 +2003,10 @@ define('APP_SHELL_LOADED', true);
         error: function (xhr, status, error) {
           if (xhr.status === 401) {
             window.location.href = '<?php echo getLoginUrl(); ?>';
+            return;
+          }
+          if (xhr.status === 403 || xhr.status === 404) {
+            renderModuleUnavailable(xhr.status === 404 ? 'This module page was not found.' : 'This module is disabled or you do not have access.');
             return;
           }
           console.error("Error loading module:", error);
@@ -1894,7 +2037,7 @@ define('APP_SHELL_LOADED', true);
 
         let params = [];
         for (const [key, value] of urlParams) {
-          if (key !== 'module') {
+          if (key !== 'module' && !isTransientQueryKey(key)) {
             params.push(key + '=' + encodeURIComponent(value));
           }
         }
@@ -2002,7 +2145,7 @@ define('APP_SHELL_LOADED', true);
 
     document.addEventListener('click', function (e) {
       const moduleLink = e.target.closest('[data-module]');
-      if (moduleLink) {
+      if (moduleLink && moduleLink.matches('a.sidebar-link, a.profile-menu-item-clean, .js-search-result')) {
         e.preventDefault();
         loadModule(moduleLink.dataset.module, moduleLink);
         return;
@@ -2061,7 +2204,7 @@ define('APP_SHELL_LOADED', true);
 
       let extraParams = [];
       for (const [key, value] of urlParams) {
-        if (key !== 'module' && key !== 'welcome_token' && key !== 'demo_welcome') {
+        if (key !== 'module' && key !== 'welcome_token' && key !== 'demo_welcome' && !isTransientQueryKey(key)) {
           extraParams.push(key + '=' + encodeURIComponent(value));
         }
       }
@@ -2196,7 +2339,7 @@ define('APP_SHELL_LOADED', true);
       </div>
       <div class="search-results" id="searchResults">
         <div class="p-4 text-center text-muted">
-          <i class="ti ti-keyboard mb-2" style="font-size: 2rem; display: block;"></i>
+          <i class="ti ti-keyboard mb-2 sa-empty-search-icon"></i>
           <p class="mb-0">Type something to search...</p>
         </div>
       </div>
@@ -2351,33 +2494,30 @@ define('APP_SHELL_LOADED', true);
 
   <!-- Global Compose SMS Modal -->
   <div class="search-modal-overlay" id="composeSmsOverlay">
-    <div class="search-modal"
-      style="max-width: 440px; border-radius: 24px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);">
-      <div class="px-4 py-3 d-flex align-items-center justify-content-between border-bottom" style="background: #fff;">
+    <div class="search-modal sa-compose-modal">
+      <div class="px-4 py-3 d-flex align-items-center justify-content-between border-bottom sa-compose-header">
         <div class="d-flex align-items-center gap-2">
-          <i class="ti ti-message-2-share" style="font-size: 1.25rem; color: #6366f1;"></i>
-          <h6 class="m-0 fw-700" style="color: #0f172a; font-size: 1rem; letter-spacing: -0.01em;">Messenger</h6>
+          <i class="ti ti-message-2-share sa-compose-icon"></i>
+          <h6 class="m-0 fw-700 sa-compose-title">Messenger</h6>
         </div>
         <div class="d-flex align-items-center gap-2">
-          <span class="kbd-hint js-close-compose-sms"
-            style="font-size: 0.65rem; background: #f1f5f9; border: 1px solid #e2e8f0; color: #64748b; cursor: pointer; padding: 2px 6px; border-radius: 6px;">ESC</span>
+          <span class="kbd-hint js-close-compose-sms sa-compose-esc">ESC</span>
         </div>
       </div>
 
-      <div class="p-4" style="background: #fff; max-height: calc(85vh - 80px); overflow-y: auto;">
+      <div class="p-4 sa-compose-body">
         <!-- Recipient Input -->
         <div class="mb-4">
           <div class="d-flex justify-content-between align-items-center mb-2">
             <label class="small fw-700 text-slate-500 text-uppercase"
-              style="font-size: 0.65rem; letter-spacing: 0.025em;">Recipient</label>
+              class="sa-compose-label">Recipient</label>
             <span id="selectedRecipientTag" class="badge rounded-pill bg-indigo-50 text-indigo-600 px-2 py-1 d-none"
-              style="font-size: 0.65rem;">Student Linked</span>
+              class="sa-compose-tag">Student Linked</span>
           </div>
           <div class="position-relative">
             <input type="text" id="smsStudentSearch" class="form-control-saas"
               placeholder="Search student or type name..." autocomplete="off">
-            <i class="ti ti-search position-absolute"
-              style="right: 14px; top: 50%; transform: translateY(-50%); color: #94a3b8;"></i>
+            <i class="ti ti-search position-absolute sa-compose-search-icon"></i>
             <div id="smsSearchSuggestions" class="sms-suggestions-container-saas"></div>
           </div>
         </div>
@@ -2385,14 +2525,14 @@ define('APP_SHELL_LOADED', true);
         <div class="row g-3 mb-4">
           <div class="col-7">
             <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block"
-              style="font-size: 0.65rem; letter-spacing: 0.025em;">Phone Number</label>
+              class="sa-compose-label">Phone Number</label>
             <div class="iti-container-saas">
               <input type="tel" id="smsPhoneInput" class="form-control-saas w-100">
             </div>
           </div>
           <div class="col-5">
             <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block"
-              style="font-size: 0.65rem; letter-spacing: 0.025em;">Channel</label>
+              class="sa-compose-label">Channel</label>
             <select id="smsMessagingMode" class="form-select-saas">
               <option value="sms">SMS Text</option>
               <option value="whatsapp">WhatsApp</option>
@@ -2405,21 +2545,21 @@ define('APP_SHELL_LOADED', true);
         <!-- Email Specific Field: Subject -->
         <div id="emailSubjectContainer" class="mb-4 d-none">
           <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block"
-            style="font-size: 0.65rem; letter-spacing: 0.025em;">Email Subject</label>
+            class="sa-compose-label">Email Subject</label>
           <input type="text" id="emailSubjectInput" class="form-control-saas" placeholder="Enter email subject...">
         </div>
 
         <!-- Alternate Contact Info (For Email) -->
         <div id="emailAddressContainer" class="mb-4 d-none">
           <label class="small fw-700 text-slate-500 text-uppercase mb-2 d-block"
-            style="font-size: 0.65rem; letter-spacing: 0.025em;">Email Address</label>
+            class="sa-compose-label">Email Address</label>
           <input type="email" id="emailAddressInput" class="form-control-saas" placeholder="example@email.com">
         </div>
 
         <div class="mb-4">
           <div class="d-flex justify-content-between align-items-center mb-2">
             <label class="small fw-700 text-slate-500 text-uppercase"
-              style="font-size: 0.65rem; letter-spacing: 0.025em;">Message Content</label>
+              class="sa-compose-label">Message Content</label>
             <div class="d-flex gap-1" id="dynamicTagsHelper">
               <button class="tag-helper-btn js-insert-sms-tag" data-tag="[Student Name]"
                 title="Insert student name">Name</button>
@@ -2433,17 +2573,17 @@ define('APP_SHELL_LOADED', true);
           </div>
           <div class="position-relative">
             <textarea id="smsMessageContent" class="form-control-saas" rows="4" placeholder="Type your message here..."
-              style="resize: none;"></textarea>
+              class="sa-no-resize"></textarea>
             <div class="char-count-saas" id="charCount">0 characters</div>
           </div>
         </div>
 
         <button class="btn-primary-saas w-100" id="sendSmsBtn">
           <span>Send Message Now</span>
-          <i class="ti ti-send" style="font-size: 0.9rem;"></i>
+          <i class="ti ti-send sa-send-icon"></i>
         </button>
         <div class="mt-3 text-center d-flex align-items-center justify-content-center gap-1 opacity-50"
-          style="font-size: 0.65rem; font-weight: 600; color: #64748b;">
+          class="sa-compose-footnote">
           <i class="ti ti-lock"></i>
           End-to-End Audit Trail Enabled
         </div>
@@ -2809,9 +2949,9 @@ define('APP_SHELL_LOADED', true);
           const id = idMatch ? idMatch[1] : '';
 
           html += `
-                    <div class="p-2 border-bottom cursor-pointer hover-bg-light js-select-sms-recipient" style="cursor: pointer;" data-name="${escapeHtml(s.title)}" data-phone="${escapeHtml(phone)}" data-id="${escapeHtml(id)}" data-email="${escapeHtml(email)}">
+                    <div class="p-2 border-bottom cursor-pointer hover-bg-light js-select-sms-recipient sa-clickable" data-name="${escapeHtml(s.title)}" data-phone="${escapeHtml(phone)}" data-id="${escapeHtml(id)}" data-email="${escapeHtml(email)}">
                         <div class="fw-bold small">${escapeHtml(s.title)}</div>
-                        <div class="text-muted" style="font-size: 0.7rem;">${escapeHtml(s.meta)}</div>
+                        <div class="text-muted sa-suggestion-meta">${escapeHtml(s.meta)}</div>
                     </div>
                 `;
         });

@@ -1,12 +1,15 @@
 <?php
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
+require_once('../includes/registration_context.php');
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-$instRes = $conn->query("SELECT institution_name, logo_path, support_link, is_registration_active FROM institutions LIMIT 1");
-$instData = ($instRes && $instRes->num_rows > 0) ? $instRes->fetch_assoc() : [];
+$instData = resolveRegistrationInstitution($conn) ?? [];
+if (!empty($instData['id'])) {
+    $_SESSION['institution_id'] = (int)$instData['id'];
+}
 
 $supportLink = '#';
 if (!empty($instData['support_link'])) {

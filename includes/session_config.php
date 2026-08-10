@@ -81,6 +81,12 @@ function getLoginUrl($redirectUri = null) {
     $base = getAppBaseUrl();
     $loginUrl = $base . 'login';
     if ($redirectUri !== null && $redirectUri !== false && $redirectUri !== '') {
+        $parts = parse_url($redirectUri);
+        if (!empty($parts['query'])) {
+            parse_str($parts['query'], $query);
+            unset($query['activated'], $query['sync_license'], $query['sync']);
+            $redirectUri = ($parts['path'] ?? '') . (!empty($query) ? '?' . http_build_query($query) : '');
+        }
         $loginUrl .= '?redirect=' . urlencode($redirectUri);
     }
     return $loginUrl;

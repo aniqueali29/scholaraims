@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['activate_license'])) 
         if (file_exists('../connection/db_config.php')) require_once('../connection/db_config.php');
         if (LicenseHelper::activate($license_key, $email)) {
             $_SESSION['license_v_session'] = true;
-            header("Location: index.php?activated=1");
+            header("Location: ../dashboard?activated=1");
             exit;
         }
     } catch (Exception $e) {
@@ -312,7 +312,7 @@ elseif (isset($_SESSION['sync_error'])) {
                 Manage on Gumroad
                 <i class="fas fa-external-link-alt fs-6"></i>
             </a>
-            <a href="index.php?sync_license=1" class="btn btn-ghost">
+            <a href="../dashboard?sync_license=1" class="btn btn-ghost">
                 <i class="fas fa-sync-alt"></i>
                 Retry Verification
             </a>

@@ -22,7 +22,12 @@ define('L_DB_USER', 'root');
 define('L_DB_PASS', '');
 define('L_DB_NAME', 'scholaraims_cms');
 
-define('L_SECRET_KEY', 'm0GVjJSfwmct9qwC+KXLrqctjSSFmEuxywUF+f1d5m8='); // MUST match the client-side secret
+$licenseSecret = getenv('LICENSE_HMAC_SECRET') ?: '';
+if ($licenseSecret === '' || strlen($licenseSecret) < 32) {
+    http_response_code(500);
+    die('LICENSE_HMAC_SECRET is not configured.');
+}
+define('L_SECRET_KEY', $licenseSecret);
 
 date_default_timezone_set('Asia/Karachi');
 

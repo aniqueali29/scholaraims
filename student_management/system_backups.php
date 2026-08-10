@@ -442,7 +442,7 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
     </div>
 
     <!-- Backup Console -->
-    <div class="card border-0 shadow-sm" style="border-radius:16px;">
+    <div class="card border-0 shadow-sm backup-console-card" style="border-radius:16px;">
         <div class="card-header bg-white py-3 px-4" style="border-radius:16px 16px 0 0;border-bottom:1px solid #f1f5f9;">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                 <div class="d-flex align-items-center gap-3 flex-wrap">
@@ -474,13 +474,13 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
             </div>
         </div>
 
-        <div class="card-body p-0" style="overflow: visible;">
+        <div class="card-body p-0">
             <div class="tab-content" id="backupConsoleTabContent">
                 
                 <!-- TAB 1: BACKUP ARCHIVES -->
                 <div class="tab-pane fade show active" id="pane-archives" role="tabpanel">
-                    <div class="table-responsive w-100" style="overflow: visible;">
-                        <table class="table table-hover align-middle mb-0">
+                    <div class="table-responsive w-100 backup-table-wrap">
+                        <table class="table table-hover align-middle mb-0 backup-table">
                             <thead class="bg-light">
                                 <tr>
                                     <th class="ps-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Archive Container</th>
@@ -617,8 +617,8 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
 
                 <!-- TAB 2: EXECUTION AUDIT LOGS -->
                 <div class="tab-pane fade" id="pane-audit" role="tabpanel">
-                    <div class="table-responsive w-100">
-                        <table class="table table-hover align-middle mb-0">
+                    <div class="table-responsive w-100 backup-table-wrap">
+                        <table class="table table-hover align-middle mb-0 backup-table">
                             <thead class="bg-light">
                                 <tr>
                                     <th class="ps-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Job Token / Event</th>
@@ -1251,6 +1251,15 @@ document.addEventListener('submit', function(e) {
 .text-primary { color: #4b49ac !important; }
 .btn-primary { background-color: #4b49ac; border-color: #4b49ac; }
 .btn-primary:hover { background-color: #3f3e91; border-color: #3f3e91; }
+.backup-console-card { overflow: hidden; max-width: 100%; }
+.backup-table-wrap {
+    overflow-x: auto !important;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: touch;
+}
+.backup-table { min-width: 980px; }
+.backup-table th,
+.backup-table td { vertical-align: middle; }
 .icon-spin { animation: icon-spin-anim 1s linear infinite; }
 @keyframes icon-spin-anim { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 </style>

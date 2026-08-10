@@ -30,6 +30,7 @@ RewriteRule ^library-analytics$ student_management/index.php?module=library_anal
 RewriteRule ^library-books$ student_management/index.php?module=library_books.php [QSA,L]
 RewriteRule ^library-transactions$ student_management/index.php?module=library_transactions.php [QSA,L]
 RewriteRule ^staff-library$ student_management/index.php?module=staff_library.php [QSA,L]
+RewriteRule ^finance$ student_management/index.php?module=fees.php [QSA,L]
 RewriteRule ^invoices$ student_management/index.php?module=fee_invoices.php [QSA,L]
 RewriteRule ^fee-reports$ student_management/index.php?module=fee_reports.php [QSA,L]
 RewriteRule ^classes$ student_management/index.php?module=manage_classes.php [QSA,L]
