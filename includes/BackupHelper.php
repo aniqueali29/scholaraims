@@ -5,6 +5,7 @@
  */
 
 require_once(__DIR__ . '/EnvLoader.php');
+require_once(__DIR__ . '/SecurityHelper.php');
 EnvLoader::load(__DIR__ . '/../.env');
 
 class BackupHelper {
@@ -49,11 +50,6 @@ class BackupHelper {
                 $type = 'uploads';
             }
 
-            if (!defined('APP_ENCRYPTION_KEY') || APP_ENCRYPTION_KEY === '') {
-                throw new RuntimeException('Application encryption key is not configured.');
-            }
-            $masterSecret = APP_ENCRYPTION_KEY;
-
             $files[] = [
                 'filename' => $f,
                 'type' => $type,
@@ -61,7 +57,7 @@ class BackupHelper {
                 'size_formatted' => self::formatBytes($size),
                 'created_at' => $ctime,
                 'created_formatted' => date('d M Y, h:i A', $ctime),
-                'token' => hash('sha256', $f . $masterSecret)
+                'token' => self::downloadToken($f)
             ];
         }
 
@@ -71,6 +67,16 @@ class BackupHelper {
         });
 
         return $files;
+    }
+
+    private static function downloadToken($filename) {
+        if (session_status() === PHP_SESSION_NONE) session_start();
+        $csrfToken = $_SESSION['csrf_token'] ?? '';
+        if ($csrfToken === '') {
+            throw new RuntimeException('Session CSRF token is not configured.');
+        }
+
+        return hash('sha256', basename($filename) . $csrfToken . SecurityHelper::getEncryptionKey());
     }
 
     /**
@@ -156,22 +162,16 @@ class BackupHelper {
      */
     public static function downloadBackup($filename, $token) {
         if (session_status() === PHP_SESSION_NONE) session_start();
-        $allowedRoles = ['institution_admin', 'admin', 'super_admin', 'administrator'];
+        $allowedRoles = ['institution_admin', 'super_admin'];
         if (empty($_SESSION['user_id']) || empty($_SESSION['role']) || !in_array($_SESSION['role'], $allowedRoles)) {
             http_response_code(403);
             die("Access Denied: Administrative privileges required.");
         }
 
         $safeName = basename($filename);
-        require_once(__DIR__ . '/security.php');
-        $encKey = SecurityHelper::getEncryptionKey();
-        $csrfToken = $_SESSION['csrf_token'] ?? '';
+        $expectedToken = self::downloadToken($safeName);
 
-        // Session-bound token validation + fallback
-        $expectedToken = hash('sha256', $safeName . $csrfToken . $encKey);
-        $legacyToken = hash('sha256', $safeName . $encKey);
-
-        if (!hash_equals($expectedToken, $token) && !hash_equals($legacyToken, $token)) {
+        if (!hash_equals($expectedToken, $token)) {
             http_response_code(403);
             die("Access Denied: Invalid or expired security token.");
         }

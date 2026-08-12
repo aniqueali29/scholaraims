@@ -138,168 +138,6 @@ while ($row = $res->fetch_assoc()) {
 $stmt->close();
 ?>
 
-<style>
-    /* ─── Dashboard Tokens ───────────────────────────────── */
-    :root {
-        --brand:       #4361ee;
-        --brand-dark:  #3a0ca3;
-        --surface:     #ffffff;
-        --bg:          #f4f6fb;
-        --border:      #e8eaf0;
-        --text:        #1a1d2e;
-        --muted:       #6b7280;
-        --radius:      16px;
-        --shadow:      0 2px 16px rgba(26,29,46,0.07);
-    }
-
-    .dashboard-container {
-        animation: fadeIn 0.5s ease-out;
-    }
-    @keyframes fadeIn {
-        from { opacity: 0; transform: translateY(12px); }
-        to   { opacity: 1; transform: translateY(0); }
-    }
-
-    /* ─── Welcome Banner ─────────────────────────────────── */
-    .welcome-card {
-        background: linear-gradient(130deg, #1e2140 0%, #2d3561 55%, #4361ee 100%);
-        border-radius: 20px;
-        padding: 38px 40px;
-        color: white;
-        position: relative;
-        overflow: hidden;
-        margin-bottom: 28px;
-        box-shadow: 0 12px 40px rgba(67,97,238,0.18);
-    }
-    .welcome-card::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
-    }
-    .welcome-card::after {
-        content: "";
-        position: absolute;
-        width: 280px; height: 280px;
-        background: rgba(255,255,255,0.05);
-        border-radius: 50%;
-        top: -120px; right: -80px;
-        pointer-events: none;
-    }
-    .welcome-card h1 {
-        font-size: 1.9rem;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        margin-bottom: 8px;
-    }
-    .welcome-card p { opacity: 0.7; font-size: 0.92rem; margin-bottom: 24px; }
-    .btn-hero {
-        background: rgba(255,255,255,0.15);
-        border: 1px solid rgba(255,255,255,0.25);
-        color: #fff;
-        border-radius: 50px;
-        padding: 9px 26px;
-        font-weight: 600;
-        font-size: 0.88rem;
-        transition: background 0.2s;
-        backdrop-filter: blur(4px);
-    }
-    .btn-hero:hover { background: rgba(255,255,255,0.25); color: #fff; }
-
-    /* ─── Stat Cards ─────────────────────────────────────── */
-    .s-card {
-        background: var(--surface);
-        border-radius: var(--radius);
-        padding: 22px 24px;
-        border: 1px solid var(--border);
-        box-shadow: var(--shadow);
-        transition: transform 0.22s, box-shadow 0.22s;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        gap: 18px;
-        cursor: pointer;
-    }
-    .s-card:hover {
-        transform: translateY(-4px);
-        box-shadow: 0 10px 30px rgba(67,97,238,0.12);
-    }
-    .s-icon {
-        width: 48px; height: 48px;
-        border-radius: 13px;
-        display: flex; align-items: center; justify-content: center;
-        font-size: 1.15rem;
-        flex-shrink: 0;
-    }
-    .i-att  { background: #ecfdf5; color: #059669; }
-    .i-fee  { background: #fffbeb; color: #d97706; }
-    .i-quiz { background: var(--brand-light, #eef1fd); color: var(--brand); }
-
-    .s-label { font-size: 0.62rem; font-weight: 600; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
-    .s-value { font-size: 1.35rem; font-weight: 700; color: var(--text); line-height: 1; }
-
-    /* ─── Module Cards ───────────────────────────────────── */
-    .m-card {
-        background: var(--surface);
-        border-radius: var(--radius);
-        padding: 24px;
-        border: 1px solid var(--border);
-        box-shadow: var(--shadow);
-    }
-    .m-card-title {
-        font-size: 0.95rem;
-        font-weight: 600;
-        color: var(--text);
-        margin-bottom: 0;
-    }
-
-    /* ─── List Items ─────────────────────────────────────── */
-    .list-item-modern {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        padding: 13px 15px;
-        border-radius: 12px;
-        margin-bottom: 8px;
-        background: #f8fafc;
-        border: 1px solid transparent;
-        transition: all 0.18s;
-        cursor: pointer;
-        text-decoration: none;
-        color: var(--text);
-    }
-    .list-item-modern:hover {
-        background: var(--brand-light, #eef1fd);
-        border-color: rgba(67,97,238,0.15);
-        transform: translateX(3px);
-        color: var(--text);
-    }
-    .schedule-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-
-    /* ─── Section Badge ──────────────────────────────────── */
-    .section-badge {
-        font-size: 0.72rem;
-        font-weight: 600;
-        letter-spacing: 0.05em;
-        background: var(--brand-light, #eef1fd);
-        color: var(--brand);
-        padding: 4px 12px;
-        border-radius: 99px;
-    }
-
-    /* ─── Top bar ────────────────────────────────────────── */
-    .page-title { font-size: 1rem; font-weight: 700; color: var(--text); }
-    .page-date  { font-size: 0.78rem; color: var(--muted); }
-    .class-badge {
-        font-size: 0.78rem; font-weight: 600;
-        background: var(--surface); color: var(--text);
-        border: 1px solid var(--border);
-        border-radius: 99px; padding: 5px 14px;
-        box-shadow: var(--shadow);
-    }
-</style>
-
-
 <div class="container-fluid py-4 dashboard-container">
 
 
@@ -342,7 +180,7 @@ endif; ?>
         </div>
         <div class="col-md-3">
             <div class="s-card js-btn-load-module" data-module="student_homework.php">
-                <div class="s-icon i-quiz" style="background: var(--brand-light, #eef1fd); color: var(--brand);"><i class="fas fa-book-open"></i></div>
+                    <div class="s-icon i-quiz"><i class="fas fa-book-open"></i></div>
                 <div>
                     <div class="s-label">Pending Homework</div>
                     <div class="s-value"><?php echo count($pending_assignments); ?> <?php echo count($pending_assignments) === 1 ? 'Task' : 'Tasks'; ?></div>
@@ -351,7 +189,7 @@ endif; ?>
         </div>
         <div class="col-md-3">
             <div class="s-card js-btn-load-module" data-module="student_online_classes.php">
-                <div class="s-icon i-att" style="background: #e0f2fe; color: #0ea5e9;"><i class="fas fa-video"></i></div>
+                    <div class="s-icon i-video"><i class="fas fa-video"></i></div>
                 <div>
                     <div class="s-label">Today's Classes</div>
                     <div class="s-value"><?php echo count($online_classes); ?> Live</div>
@@ -373,7 +211,7 @@ endif; ?>
                 <div class="row g-3">
                     <?php if (empty($schedule)): ?>
                         <div class="col-12 text-center py-5">
-                            <i class="fas fa-calendar-times text-muted mb-3" style="font-size: 2.8rem; opacity: 0.25;"></i>
+                            <i class="fas fa-calendar-times text-muted mb-3 empty-icon-lg"></i>
                             <p class="text-muted fw-bold mb-1">No classes scheduled for today.</p>
                             <p class="text-muted small mb-0">You're all caught up!</p>
                         </div>
@@ -401,12 +239,12 @@ endif; ?>
             <div class="m-card">
                 <div class="d-flex justify-content-between align-items-center mb-4">
                     <h6 class="m-card-title">Notice Board</h6>
-                    <a href="javascript:void(0)" class="js-btn-load-module" data-module="student_announcements.php" style="font-size:0.8rem;font-weight:600;color:var(--brand);text-decoration:none">View All</a>
+                    <a href="javascript:void(0)" class="js-btn-load-module link-view-all" data-module="student_announcements.php">View All</a>
                 </div>
                 
                 <?php if (empty($announcements)): ?>
                     <div class="text-center py-5">
-                        <i class="fas fa-bell-slash text-muted mb-3" style="font-size: 2.5rem; opacity: 0.25;"></i>
+                        <i class="fas fa-bell-slash text-muted mb-3 empty-icon-md"></i>
                         <p class="text-muted fw-bold mb-1">No announcements right now.</p>
                         <p class="text-muted small mb-0">Check back later for updates.</p>
                     </div>
@@ -414,7 +252,7 @@ endif; ?>
 else: ?>
                     <?php foreach ($announcements as $a): ?>
                         <div class="list-item-modern js-btn-load-module" data-module="student_announcements.php">
-                            <div class="s-icon rounded-circle bg-light text-primary" style="width: 40px; height: 40px;"><i class="fas fa-bell"></i></div>
+                            <div class="s-icon rounded-circle bg-light text-primary notice-icon"><i class="fas fa-bell"></i></div>
                             <div class="flex-grow-1">
                                 <div class="fw-bold text-dark"><?php echo htmlspecialchars($a['title']); ?></div>
                                 <div class="text-muted x-small"><?php echo date('M d, Y', strtotime($a['created_at'])); ?></div>
@@ -438,7 +276,7 @@ endif; ?>
                 <div>
                     <?php if (empty($online_classes)): ?>
                         <div class="text-center py-4">
-                             <i class="fas fa-video-slash text-muted mb-3" style="font-size: 2rem; opacity: 0.25;"></i>
+                             <i class="fas fa-video-slash text-muted mb-3 empty-icon-sm"></i>
                              <p class="text-muted small fw-bold mb-0">No live sessions today.</p>
                         </div>
                     <?php
@@ -448,11 +286,11 @@ else: ?>
 ?>
                             <div class="mb-3 pb-3 border-bottom last-child-no-border">
                                 <div class="d-flex justify-content-between align-items-start mb-1">
-                                    <h6 class="fw-bold mb-0 small text-truncate" style="max-width: 140px;"><?php echo htmlspecialchars($oc['title']); ?></h6>
-                                    <span class="badge border bg-light text-dark small" style="font-size: 0.65rem;"><?php echo date('h:i A', $oc_start); ?></span>
+                                    <h6 class="fw-bold mb-0 small text-truncate compact-title"><?php echo htmlspecialchars($oc['title']); ?></h6>
+                                    <span class="badge border bg-light text-dark small micro-badge"><?php echo date('h:i A', $oc_start); ?></span>
                                 </div>
-                                <div class="text-muted mb-2" style="font-size: 0.75rem;"><?php echo htmlspecialchars($oc['subject_name'] ?? 'General'); ?></div>
-                                <button class="btn btn-sm btn-info w-100 rounded-pill py-2 fw-bold text-white shadow-sm js-btn-load-module" data-module="student_online_classes.php" style="font-size: 0.75rem;">Join Live Session</button>
+                                <div class="text-muted mb-2 compact-muted"><?php echo htmlspecialchars($oc['subject_name'] ?? 'General'); ?></div>
+                                <button class="btn btn-sm btn-info w-100 rounded-pill py-2 fw-bold text-white shadow-sm js-btn-load-module compact-action" data-module="student_online_classes.php">Join Live Session</button>
                             </div>
                         <?php
     endforeach; ?>
@@ -470,9 +308,9 @@ endif; ?>
                 <div>
                      <?php if(empty($pending_assignments)): ?>
                         <div class="text-center py-4">
-                            <i class="fas fa-check-circle text-muted mb-3" style="font-size: 2rem; opacity: 0.25;"></i>
+                            <i class="fas fa-check-circle text-muted mb-3 empty-icon-sm"></i>
                             <p class="text-muted small fw-bold mb-0">All clear!</p>
-                            <p class="text-muted small mb-0" style="font-size: 0.7rem;">No pending assignments.</p>
+                            <p class="text-muted small mb-0 tiny-muted">No pending assignments.</p>
                         </div>
                      <?php else: ?>
                         <?php foreach($pending_assignments as $hw): 
@@ -481,15 +319,15 @@ endif; ?>
                         ?>
                             <div class="mb-3 pb-3 border-bottom last-child-no-border">
                                 <div class="d-flex justify-content-between align-items-start mb-1">
-                                    <h6 class="fw-bold mb-0 small text-truncate" style="max-width: 140px;"><?php echo htmlspecialchars($hw['title']); ?></h6>
+                                    <h6 class="fw-bold mb-0 small text-truncate compact-title"><?php echo htmlspecialchars($hw['title']); ?></h6>
                                     <?php if($isOverdue): ?>
-                                         <span class="badge border border-danger bg-danger bg-opacity-10 text-danger small" style="font-size: 0.65rem;">Overdue</span>
+                                         <span class="badge border border-danger bg-danger bg-opacity-10 text-danger small micro-badge">Overdue</span>
                                     <?php else: ?>
-                                         <span class="badge border border-warning bg-warning bg-opacity-10 text-warning small" style="font-size: 0.65rem;">Due <?php echo date('M d', $dueTime); ?></span>
+                                         <span class="badge border border-warning bg-warning bg-opacity-10 text-warning small micro-badge">Due <?php echo date('M d', $dueTime); ?></span>
                                     <?php endif; ?>
                                 </div>
-                                <div class="text-muted mb-3" style="font-size: 0.75rem;"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></div>
-                                <button class="btn btn-sm btn-info w-100 rounded-pill py-2 fw-bold text-white shadow-sm js-btn-load-module" data-module="student_homework.php" style="font-size: 0.75rem;">Solve Now</button>
+                                <div class="text-muted mb-3 compact-muted"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></div>
+                                <button class="btn btn-sm btn-info w-100 rounded-pill py-2 fw-bold text-white shadow-sm js-btn-load-module compact-action" data-module="student_homework.php">Solve Now</button>
                             </div>
                         <?php endforeach; ?>
                      <?php endif; ?>
@@ -501,12 +339,3 @@ endif; ?>
 
 </div>
 
-<script nonce="<?php echo CSP_NONCE; ?>">
-document.addEventListener('click', function(e) {
-    const btn = e.target.closest('.js-btn-load-module[data-module]');
-    if (btn) {
-        const mod = btn.dataset.module;
-        if (mod && typeof loadModule === 'function') loadModule(mod, btn);
-    }
-});
-</script>

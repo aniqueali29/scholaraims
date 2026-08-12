@@ -1,0 +1,158 @@
+.student-performance-page {
+    font-family: 'Inter', sans-serif;
+}
+
+.student-performance-page .stat-card {
+    background: #fff;
+    border-radius: 12px;
+    border: 1px solid #e5e7eb;
+    padding: 20px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 100px;
+}
+
+.student-performance-page .stat-number,
+.student-performance-page .stat-value {
+    font-size: 1.75rem;
+    font-weight: 600;
+    color: #1f2937;
+    margin-bottom: 2px;
+    line-height: 1;
+}
+
+.student-performance-page .stat-value {
+    color: #0f172a;
+}
+
+.student-performance-page .stat-label {
+    color: #6b7280;
+    font-size: 0.813rem;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.student-performance-page .icon-circle {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.student-performance-page .performance-purple-icon {
+    color: #6f42c1;
+    background-color: rgba(111, 66, 193, 0.1) !important;
+}
+
+.student-performance-page .performance-breadcrumb-icon {
+    font-size: 0.7rem;
+}
+
+.student-performance-page .performance-section-title {
+    font-size: 1.1rem;
+}
+
+.student-performance-page .chart-container {
+    position: relative;
+    height: 300px;
+    width: 100%;
+}
+
+.student-performance-page .performance-table-responsive {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+}
+
+.student-performance-page .performance-table {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.student-performance-page .performance-table thead tr,
+.student-performance-page .performance-table tbody tr {
+    border-bottom: 1px solid #f3f4f6;
+}
+
+.student-performance-page .performance-table th {
+    font-size: 0.813rem;
+}
+
+.student-performance-page .performance-table th:nth-child(1) { width: 25%; }
+.student-performance-page .performance-table th:nth-child(2) { width: 30%; }
+.student-performance-page .performance-table th:nth-child(3) { width: 15%; }
+.student-performance-page .performance-table th:nth-child(4) { width: 30%; }
+
+.student-performance-page .performance-main-text {
+    font-size: 0.85rem;
+}
+
+.student-performance-page .performance-sub-text {
+    font-size: 0.75rem;
+}
+
+.student-performance-page .performance-exam-type {
+    max-width: 100px;
+}
+
+.student-performance-page .performance-grade {
+    font-weight: 700;
+    width: 35px;
+    height: 35px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.student-performance-page .grade-good {
+    background-color: #d1fae5;
+    color: #059669;
+}
+
+.student-performance-page .grade-blue {
+    background-color: #dbeafe;
+    color: #2563eb;
+}
+
+.student-performance-page .grade-warn {
+    background-color: #fef3c7;
+    color: #d97706;
+}
+
+.student-performance-page .grade-muted {
+    background-color: #f3f4f6;
+    color: #4b5563;
+}
+
+.student-performance-page .grade-bad {
+    background-color: #fee2e2;
+    color: #ef4444;
+}
+
+@media (max-width: 768px) {
+    .student-performance-page .chart-container {
+        height: 250px;
+    }
+
+    .student-performance-page .stat-card {
+        padding: 16px 14px;
+    }
+
+    .student-performance-page .stat-number {
+        font-size: 1.5rem;
+    }
+
+    .student-performance-page .icon-circle {
+        width: 36px;
+        height: 36px;
+    }
+}
+
+@media (max-width: 575px) {
+    .student-performance-page .performance-table {
+        min-width: 520px;
+    }
+}

@@ -11,11 +11,39 @@ $inst_id = $institution['id'];
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
+function libraryTransactionsJson($payload, $code = 200) {
+    if (ob_get_level()) ob_clean();
+    http_response_code($code);
+    header('Content-Type: application/json');
+    echo json_encode($payload);
+    exit;
+}
+
+if (!isset($_SESSION['user_id'])) {
+    if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {
+        libraryTransactionsJson(['success' => false, 'message' => 'Authentication required.'], 401);
+    }
+    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
+    exit;
+}
+
+if (!checkPermission('library')) {
+    if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {
+        libraryTransactionsJson(['success' => false, 'message' => 'Access denied.'], 403);
+    }
+    echo "<div class='alert alert-danger'>Access denied.</div>";
+    exit;
+}
+
 // --- ACTION HANDLERS ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($isAjax) {
         ob_clean();
         header('Content-Type: application/json');
+    }
+
+    if (empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
+        libraryTransactionsJson(['success' => false, 'message' => 'Security token invalid.'], 403);
     }
 
     $action = $_POST['action'];
@@ -485,6 +513,7 @@ $tx_res = $conn->query("SELECT t.*, b.title, b.isbn, b.price,
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form id="issueForm" data-ajax-self="1">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="issue_book">
                 
                 <div class="modal-body p-4 row g-3">
@@ -562,6 +591,7 @@ $tx_res = $conn->query("SELECT t.*, b.title, b.isbn, b.price,
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form id="returnForm" data-ajax-self="1">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="return_book">
                 <input type="hidden" name="id" id="returnTxId" value="">
                 
@@ -607,6 +637,7 @@ $tx_res = $conn->query("SELECT t.*, b.title, b.isbn, b.price,
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form id="lostForm" data-ajax-self="1">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="lost_book">
                 <input type="hidden" name="id" id="lostTxId" value="">
                 

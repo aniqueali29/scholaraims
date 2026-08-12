@@ -285,6 +285,16 @@ while ($row = $t_res->fetch_assoc()) {
 }
 $stmt->close();
 
+$subject_chart_source = array_slice($subject_perf, 0, 8);
+$subject_chart_labels = array_map(function($s) { return $s['subject_name']; }, $subject_chart_source);
+$subject_chart_data = array_map(function($s) { return (float)$s['avg_percentage']; }, $subject_chart_source);
+$attendance_chart_data = [
+    (int)($attendance_stats['present'] ?? 0),
+    (int)($attendance_stats['absent'] ?? 0),
+    (int)($attendance_stats['late'] ?? 0),
+    (int)($attendance_stats['excused'] ?? 0),
+];
+
 // Fetch Student Attachments from Registration Submission
 $attachments = [];
 $submission_id = 0;
@@ -328,178 +338,17 @@ $isAjax = isset($_GET['ajax']);
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo time(); ?>">
+    <link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo file_exists(__DIR__ . '/assets/css/student_performance_view.css') ? filemtime(__DIR__ . '/assets/css/student_performance_view.css') : time(); ?>">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <?php endif; ?>
 
-    <style>
-        /* Modern Premium Palette */
-        :root {
-            --primary: #2563eb;
-            --success: #10b981;
-            --warning: #f59e0b;
-            --danger: #ef4444;
-            --info: #06b6d4;
-            --slate-50: #f8fafc;
-            --slate-100: #f1f5f9;
-            --slate-200: #e2e8f0;
-            --slate-700: #4a5568;
-            --slate-800: #2a3042; /* Premium Deep Indigo replacing Black */
-        }
-
-
-        <?php if(!$isAjax): ?>
-        body { background-color: #f8fafc !important; min-height: 100vh; font-family: 'Plus Jakarta Sans', sans-serif !important; }
-        <?php endif; ?>
-        
-        .glass-panel {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
-            border-radius: 20px;
-            padding: 24px;
-        }
-
-        .profile-card {
-            background: linear-gradient(135deg, #3d4094 0%, #2a3042 100%);
-            border-radius: 24px;
-
-            padding: 30px;
-            color: white;
-            position: relative;
-            overflow: hidden;
-            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-        }
-
-        .profile-card::before {
-            content: '';
-            position: absolute;
-            top: -50px;
-            right: -50px;
-            width: 200px;
-            height: 200px;
-            background: rgba(37, 99, 235, 0.15);
-            border-radius: 50%;
-            filter: blur(40px);
-        }
-
-        .avatar-lg {
-            width: 80px;
-            height: 80px;
-            background: rgba(255, 255, 255, 0.1);
-            border: 2px solid rgba(255, 255, 255, 0.2);
-            border-radius: 20px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 2rem;
-            backdrop-filter: blur(4px);
-        }
-
-        .info-item {
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
-
-        .info-label {
-            font-size: 0.65rem;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #94a3b8;
-        }
-
-        .info-value {
-            font-size: 0.9rem;
-            color: #f8fafc;
-        }
-
-        .stat-card {
-            background: #ffffff;
-            border-radius: 20px;
-            padding: 24px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-            border: 1px solid #f1f5f9;
-            height: 100%;
-            position: relative;
-        }
-
-        .stat-icon {
-            width: 44px;
-            height: 44px;
-            border-radius: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.25rem;
-            margin-bottom: 16px;
-        }
-
-        .bg-primary-soft { background: #eff6ff; color: #2563eb; }
-        .bg-success-soft { background: #ecfdf5; color: #10b981; }
-        .bg-warning-soft { background: #fffbeb; color: #f59e0b; }
-        .bg-danger-soft { background: #fef2f2; color: #ef4444; }
-        .bg-info-soft { background: #ecfeff; color: #06b6d4; }
-        
-        .stat-value { font-size: 1.75rem; color: var(--slate-800); line-height: 1; }
-        .stat-label { color: #64748b; font-size: 0.85rem; margin-top: 8px; }
-        
-        .custom-progress { height: 6px; border-radius: 10px; background-color: #f1f5f9; overflow: hidden; }
-        .custom-progress-bar { height: 100%; border-radius: 10px; }
-        
-        .section-header {
-            font-size: 1.1rem;
-            color: var(--slate-800);
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 20px;
-        }
-
-        .text-dark { color: var(--slate-800) !important; }
-        .text-indigo-dark { color: var(--slate-800) !important; }
-
-
-        .subject-row {
-            padding: 12px;
-            border-radius: 12px;
-            background: #f8fafc;
-            border: 1px solid #f1f5f9;
-        }
-
-        .btn-modern {
-            padding: 10px 24px;
-            border-radius: 12px;
-            transition: all 0.2s;
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .btn-modern-white {
-            background: white;
-            border: 1px solid #e2e8f0;
-            color: #475569;
-        }
-
-        .btn-modern-white:hover {
-            background: #f8fafc;
-            border-color: #cbd5e1;
-            color: #1e293b;
-        }
-
-        .x-small { font-size: 0.7rem; }
-        .transition-all { transition: all 0.2s ease-in-out; }
-        .hover-bg-light:hover { background-color: #f1f5f9 !important; transform: translateY(-2px); }
-
-    </style>
-
 <?php if (!$isAjax): ?>
 </head>
-<body>
+<body class="student-performance-view-standalone">
     <?php include('../includes/layout/nav.php'); ?>
 <?php endif; ?>
 
-    <div class="container-fluid pt-4 px-4 pb-5">
+    <div class="container-fluid pt-4 px-4 pb-5 student-performance-view-page" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>" data-export-end-date="<?php echo date('Y-12-31'); ?>">
         
         <!-- Navigation & Actions -->
         <div class="d-flex justify-content-between align-items-center mb-4 no-print flex-wrap gap-3">
@@ -520,7 +369,7 @@ $isAjax = isset($_GET['ajax']);
                 <div class="col-12 col-md-auto mb-4 mb-md-0 d-flex justify-content-center">
                     <div class="avatar-lg overflow-hidden">
                         <?php if (!empty($student['student_image']) && $student['student_image'] !== 'placeholder.png' && file_exists('../registration-portal/uploads/' . $student['student_image'])): ?>
-                            <img src="api/view_attachment.php?file=<?php echo urlencode($student['student_image']); ?>" class="w-100 h-100" style="object-fit: cover;" alt="Student">
+                            <img src="api/view_attachment.php?file=<?php echo urlencode($student['student_image']); ?>" class="w-100 h-100 student-photo" alt="Student">
                         <?php else: ?>
                             <i class="fas fa-user"></i>
                         <?php endif; ?>
@@ -529,7 +378,7 @@ $isAjax = isset($_GET['ajax']);
                 <div class="col-12 col-md">
                     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                         <div>
-                            <h1 class="mb-1 text-white" style="font-size: 2.25rem; letter-spacing: -0.02em;">
+                            <h1 class="mb-1 text-white profile-name">
                                 <?php echo htmlspecialchars($student['name'], ENT_QUOTES, 'UTF-8'); ?>
                             </h1>
                             <div class="d-flex flex-wrap gap-3 align-items-center opacity-75">
@@ -594,7 +443,7 @@ $isAjax = isset($_GET['ajax']);
                     <div class="stat-label">Agg. Attendance</div>
                     <div class="w-100 mt-3">
                         <div class="custom-progress">
-                            <div class="custom-progress-bar bg-success" style="width: <?php echo $attendance_percentage; ?>%"></div>
+                            <div class="custom-progress-bar bg-success js-progress-width" data-progress="<?php echo htmlspecialchars((string)$attendance_percentage, ENT_QUOTES); ?>"></div>
                         </div>
                     </div>
                 </div>
@@ -632,14 +481,14 @@ $isAjax = isset($_GET['ajax']);
             <div class="col-md-8">
                 <div class="glass-panel h-100">
                     <h5 class="mb-4 text-indigo-dark"><i class="fas fa-chart-bar me-2 text-primary"></i>Subject Performance</h5>
-                    <div class="chart-container" style="height: 350px;">
+                    <div class="chart-container chart-subject">
                         <?php if (empty($subject_perf)): ?>
                             <div class="d-flex align-items-center justify-content-center h-100 flex-column text-muted">
                                 <i class="fas fa-chart-bar fa-3x mb-3 opacity-25"></i>
                                 <p>No exam data available yet.</p>
                             </div>
                         <?php else: ?>
-                            <canvas id="performanceChart_v2"></canvas>
+                            <canvas id="performanceChart_v2" data-labels="<?php echo htmlspecialchars(json_encode($subject_chart_labels), ENT_QUOTES); ?>" data-values="<?php echo htmlspecialchars(json_encode($subject_chart_data), ENT_QUOTES); ?>"></canvas>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -647,14 +496,14 @@ $isAjax = isset($_GET['ajax']);
             <div class="col-md-4">
                 <div class="glass-panel h-100">
                     <h5 class="mb-4 text-indigo-dark"><i class="fas fa-chart-pie me-2 text-primary"></i>Attendance Overview</h5>
-                    <div class="chart-container" style="height: 250px;">
+                    <div class="chart-container chart-attendance">
                             <?php if (($attendance_stats['total_days'] ?? 0) == 0): ?>
                             <div class="d-flex align-items-center justify-content-center h-100 flex-column text-muted">
                                 <i class="fas fa-chart-pie fa-3x mb-3 opacity-25"></i>
                                 <p>No attendance data yet.</p>
                             </div>
                         <?php else: ?>
-                            <canvas id="attendanceChart_v2"></canvas>
+                            <canvas id="attendanceChart_v2" data-values="<?php echo htmlspecialchars(json_encode($attendance_chart_data), ENT_QUOTES); ?>"></canvas>
                         <?php endif; ?>
                     </div>
                     <div class="mt-4 text-center">
@@ -686,8 +535,8 @@ $isAjax = isset($_GET['ajax']);
                     <?php if (empty($trend_data)): ?>
                         <p class="text-muted text-center py-4">No data to show trend.</p>
                     <?php else: ?>
-                        <div class="chart-container mt-3" style="height: 300px;">
-                            <canvas id="trendChart"></canvas>
+                        <div class="chart-container mt-3 chart-trend">
+                            <canvas id="trendChart" data-labels="<?php echo htmlspecialchars(json_encode($trend_labels), ENT_QUOTES); ?>" data-values="<?php echo htmlspecialchars(json_encode($trend_data), ENT_QUOTES); ?>" data-names="<?php echo htmlspecialchars(json_encode($trend_names), ENT_QUOTES); ?>"></canvas>
                         </div>
                     <?php endif; ?>
                 </div>
@@ -703,13 +552,13 @@ $isAjax = isset($_GET['ajax']);
                     <?php if ($strongest_subject): ?>
                     <div class="d-flex gap-2 mb-4">
                         <div class="flex-grow-1 p-2 bg-success bg-opacity-10 border border-success rounded">
-                            <div class="small text-success text-uppercase" style="font-size: 0.65rem;">Strongest</div>
+                            <div class="small text-success text-uppercase insight-label">Strongest</div>
                             <div class="text-dark"><?php echo htmlspecialchars($strongest_subject['subject_name']); ?></div>
                             <div class="small text-muted"><?php echo number_format($strongest_subject['avg_percentage'], 1); ?>% Avg</div>
                         </div>
                         <?php if ($weakest_subject && $weakest_subject !== $strongest_subject): ?>
                         <div class="flex-grow-1 p-2 bg-danger bg-opacity-10 border border-danger rounded">
-                            <div class="small text-danger text-uppercase" style="font-size: 0.65rem;">Needs Focus</div>
+                            <div class="small text-danger text-uppercase insight-label">Needs Focus</div>
                             <div class="text-dark"><?php echo htmlspecialchars($weakest_subject['subject_name']); ?></div>
                             <div class="small text-muted"><?php echo number_format($weakest_subject['avg_percentage'], 1); ?>% Avg</div>
                         </div>
@@ -728,7 +577,7 @@ $isAjax = isset($_GET['ajax']);
                                         <span class="text-theme-primary"><?php echo number_format($subj['avg_percentage'], 1); ?>%</span>
                                     </div>
                                     <div class="custom-progress">
-                                        <div class="custom-progress-bar" style="width: <?php echo $subj['avg_percentage']; ?>%"></div>
+                                        <div class="custom-progress-bar js-progress-width" data-progress="<?php echo htmlspecialchars((string)$subj['avg_percentage'], ENT_QUOTES); ?>"></div>
                                     </div>
                                 </div>
                             <?php endforeach; ?>
@@ -752,7 +601,7 @@ $isAjax = isset($_GET['ajax']);
                                 </thead>
                                 <tbody>
                                     <?php foreach (array_slice($recent_performance, 0, 5) as $res): ?>
-                                        <tr style="border-bottom: 1px solid rgba(0,0,0,0.05);">
+                                        <tr class="recent-row">
                                             <td class="py-2 text-dark small"><?php echo date('M d', strtotime($res['exam_date'])); ?></td>
                                             <td class="py-2 text-muted small"><?php echo htmlspecialchars($res['subject_name']); ?></td>
                                             <td class="py-2 text-end">
@@ -821,7 +670,7 @@ $isAjax = isset($_GET['ajax']);
                                         <span class="text-dark small text-truncate"><?php echo htmlspecialchars($hw['title']); ?></span>
                                         <span class="badge bg-light text-dark border"><?php echo date('M d', strtotime($hw['due_date'])); ?></span>
                                     </div>
-                                    <small class="text-secondary d-block text-truncate" style="max-width: 200px;"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></small>
+                                    <small class="text-secondary d-block text-truncate homework-subject"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></small>
                                 </div>
                             <?php endforeach; ?>
                         </div>
@@ -850,7 +699,7 @@ $isAjax = isset($_GET['ajax']);
                                     </div>
                                     <div class="d-flex justify-content-between align-items-center">
                                         <small class="text-info"><?php echo htmlspecialchars($quiz['subject_name'] ?? 'General'); ?></small>
-                                        <small class="text-secondary" style="font-size: 0.7rem;"><?php echo date('M d', strtotime($quiz['start_time'])); ?></small>
+                                        <small class="text-secondary quiz-date"><?php echo date('M d', strtotime($quiz['start_time'])); ?></small>
                                     </div>
                                 </div>
                             <?php endforeach; ?>
@@ -885,7 +734,7 @@ $isAjax = isset($_GET['ajax']);
                         ?>
                         <div class="col-md-3">
                             <div class="p-3 bg-white border rounded shadow-sm d-flex align-items-center gap-3 hover-bg-light transition-all">
-                                <div class="stat-icon bg-light mb-0" style="width: 40px; height: 40px; font-size: 1rem;">
+                                <div class="stat-icon bg-light mb-0 attachment-icon">
                                     <i class="fas <?php echo $icon; ?>"></i>
                                 </div>
                                 <div class="overflow-hidden flex-grow-1">
@@ -907,215 +756,10 @@ $isAjax = isset($_GET['ajax']);
         <?php endif; ?>
     </div>
 
+    <?php if (!$isAjax): ?>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        // Use bolder fonts for charts
-        Chart.defaults.font.family = "'Inter', sans-serif";
-        Chart.defaults.color = '#475569'; /* Slate 600 */
-
-
-        window.exportIndividualCSV = function(studentId) {
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.action = 'performance_export.php';
-            form.target = '_blank';
-
-            const fields = {
-                'format': 'csv',
-                'student_id': studentId,
-                'start_date': '2000-01-01',
-                'end_date': '<?php echo date('Y-12-31'); ?>',
-                'csrf_token': '<?php echo $_SESSION['csrf_token'] ?? ""; ?>'
-            };
-
-            for (const name in fields) {
-                const input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = name;
-                input.value = fields[name];
-                form.appendChild(input);
-            }
-
-            document.body.appendChild(form);
-            form.submit();
-            document.body.removeChild(form);
-            
-            if (typeof showToast === 'function') {
-                showToast('Individual performance data exported.', 'success');
-            }
-        };
-
-
-
-        <?php if (($attendance_stats['total_days'] ?? 0) > 0): ?>
-        // Attendance Chart
-        try {
-            var attCtx = document.getElementById('attendanceChart_v2');
-            if(attCtx) {
-                attCtx = attCtx.getContext('2d');
-                new Chart(attCtx, {
-                    type: 'doughnut',
-                    data: {
-                        labels: ['Present', 'Absent', 'Late', 'Excused'],
-                        datasets: [{
-                            data: [
-                                <?php echo $attendance_stats['present'] ?? 0; ?>, 
-                                <?php echo $attendance_stats['absent'] ?? 0; ?>,
-                                <?php echo $attendance_stats['late'] ?? 0; ?>,
-                                <?php echo $attendance_stats['excused'] ?? 0; ?>
-                            ],
-                            backgroundColor: [
-                                '#10B981', // Emerald 500
-                                '#EF4444', // Red 500
-                                '#F59E0B', // Amber 500
-                                '#3B82F6'  // Blue 500
-                            ],
-                            borderWidth: 2,
-                            borderColor: '#ffffff',
-                            hoverOffset: 4
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: {
-                            legend: {
-                                position: 'bottom',
-                                labels: { padding: 20, usePointStyle: true, font: { weight: 'bold' } }
-                            }
-                        }
-                    }
-                });
-            }
-        } catch(e) { console.error("Attendance Chart Error:", e); }
-        <?php endif; ?>
-
-        <?php if (!empty($subject_perf)): ?>
-        // Performance Chart
-        try {
-            var perfStatsCtx = document.getElementById('performanceChart_v2');
-            if(perfStatsCtx) {
-                    perfStatsCtx = perfStatsCtx.getContext('2d');
-                    new Chart(perfStatsCtx, {
-                    type: 'bar',
-                    data: {
-                        <?php
-                        $sliced_perf = array_slice($subject_perf, 0, 8);
-                        $chart_labels = array_map(function($s) { return $s['subject_name']; }, $sliced_perf);
-                        $chart_data = array_map(function($s) { return $s['avg_percentage']; }, $sliced_perf);
-                        ?>
-                        labels: <?php echo json_encode($chart_labels); ?>,
-                        datasets: [{
-                            label: 'Average Score (%)',
-                            data: <?php echo json_encode($chart_data); ?>,
-                            backgroundColor: 'rgba(59, 130, 246, 0.8)', // Primary Blue
-                            borderRadius: 6,
-                            barThickness: 25
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        scales: {
-                            y: {
-                                beginAtZero: true,
-                                max: 100,
-                                grid: { borderDash: [2, 2], drawBorder: false }
-                            },
-                            x: {
-                                grid: { display: false }
-                            }
-                        },
-                        plugins: {
-                            legend: { display: false }
-                        }
-                    }
-                });
-            }
-        } catch(e) { console.error("Performance Chart Error:", e); }
-        <?php endif; ?>
-        // Trend Chart
-        <?php if (!empty($trend_data)): ?>
-        try {
-            var trendCtx = document.getElementById('trendChart');
-            if(trendCtx) {
-                trendCtx = trendCtx.getContext('2d');
-                
-                // Create gradient
-                var gradient = trendCtx.createLinearGradient(0, 0, 0, 400);
-                gradient.addColorStop(0, 'rgba(59, 130, 246, 0.4)');
-                gradient.addColorStop(1, 'rgba(59, 130, 246, 0.0)');
-
-                new Chart(trendCtx, {
-                    type: 'line',
-                    data: {
-                        labels: <?php echo json_encode($trend_labels); ?>,
-                        datasets: [{
-                            label: 'Exam Score (%)',
-                            data: <?php echo json_encode($trend_data); ?>,
-                            borderColor: '#3b82f6',
-                            backgroundColor: gradient,
-                            borderWidth: 3,
-                            fill: true,
-                            tension: 0.4,
-                            pointBackgroundColor: '#ffffff',
-                            pointBorderColor: '#3b82f6',
-                            pointBorderWidth: 2,
-                            pointRadius: 4,
-                            pointHoverRadius: 6
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        scales: {
-                            y: {
-                                beginAtZero: true,
-                                max: 100,
-                                grid: { borderDash: [2, 2], color: '#f1f5f9' }
-                            },
-                            x: {
-                                grid: { display: false }
-                            }
-                        },
-                        plugins: {
-                            legend: { display: false },
-                            tooltip: {
-                                backgroundColor: '#1e293b',
-                                padding: 12,
-                                titleFont: { size: 13, weight: 'bold' },
-                                bodyFont: { size: 13 },
-                                callbacks: {
-                                    title: function(context) {
-                                        // Retrieve the exam name using the data index
-                                        var names = <?php echo json_encode($trend_names); ?>;
-                                        var index = context[0].dataIndex;
-                                        return names[index] || context[0].label;
-                                    },
-                                    label: function(context) {
-                                        return 'Score: ' + context.parsed.y + '%';
-                                    }
-                                }
-                            }
-                        }
-                    }
-                });
-            }
-        document.getElementById('btnExportPerfData')?.addEventListener('click', function() {
-            const sid = this.dataset.studentId;
-            if (sid && typeof exportIndividualCSV === 'function') exportIndividualCSV(sid);
-        });
-
-        document.addEventListener('click', function(e) {
-            const modBtn = e.target.closest('.js-btn-load-module[data-module]');
-            if (modBtn) {
-                e.preventDefault();
-                const modUrl = modBtn.dataset.module;
-                if (modUrl && typeof loadModule === 'function') loadModule(modUrl, null);
-            }
-        });
-        <?php endif; ?>
-    </script>
+    <?php endif; ?>
+    <script src="assets/js/student_performance_view.js"></script>
 <?php if (!$isAjax): ?>
 </body>
 </html>

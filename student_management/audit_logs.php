@@ -5,8 +5,14 @@ include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/rate_limiter.php');
 
+if (!isset($_SESSION['user_id'])) {
+    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
+    exit;
+}
+
 // 1. AUTH CHECK: Authorized staff with 'audit_logs' permission
 if (!checkPermission('audit_logs')) {
+    http_response_code(403);
     die("<div class='alert alert-danger m-4'>Error 403: You do not have permission to view Audit Logs.</div>");
 }
 

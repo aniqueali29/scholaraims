@@ -359,6 +359,16 @@ function getInstitutionDateTime($institution) {
  * @return int|null Found student ID or null
  */
 function getStudentIdForSession($conn) {
+    if (!isset($_SESSION['user_id'])) {
+        return null;
+    }
+
+    $sessionRole = $_SESSION['role'] ?? '';
+    $isDemoStudentPreview = !empty($_SESSION['is_demo']) && $_SESSION['is_demo'] === true;
+    if ($sessionRole !== 'student' && !$isDemoStudentPreview) {
+        return null;
+    }
+
     // 1. Try session first
     if (isset($_SESSION['student_id']) && !empty($_SESSION['student_id'])) {
         $sid = (int)$_SESSION['student_id'];

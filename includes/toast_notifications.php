@@ -218,6 +218,8 @@ window.smartPrompt = function(title, message, defaultValue, onSubmit) {
 // Add simple animation styles
 if (!window._toast_style_applied) {
     const toastStyle = document.createElement('style');
+    const cspNonce = document.querySelector('script[nonce]')?.nonce || '';
+    if (cspNonce) toastStyle.setAttribute('nonce', cspNonce);
     toastStyle.innerHTML = `
         .slide-in-bottom { animation: slideInBottom 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) both; }
         @keyframes slideInBottom {

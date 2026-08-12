@@ -7,7 +7,7 @@ require_once('../includes/license_helper.php');
 $institution = requireInstitutionApproval($conn);
 $inst_id = $institution['id'];
 
-if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'Admin' && !checkPermission('library'))) {
+if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || ($_SESSION['role'] !== 'Admin' && !checkPermission('library'))) {
     die("Access Denied.");
 }
 

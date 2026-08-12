@@ -22,8 +22,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $user_role = $_SESSION['role'] ?? '';
 $institution_id = $_SESSION['institution_id'] ?? 0;
 
-// Security Check: Allow all staff for initial setup if institution matches (Robust Fix)
-$is_privileged = in_array($user_role, ['admin', 'super_admin', 'institution_admin', 'owner', 'teacher', 'staff']);
+// Security Check: only privileged institution owners/admins can initialize sessions.
+$is_privileged = in_array($user_role, ['admin', 'super_admin', 'institution_admin', 'owner'], true);
 
 if (!$is_privileged || empty($institution_id)) {
     http_response_code(403);

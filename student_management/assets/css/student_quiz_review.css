@@ -1,0 +1,91 @@
+.student-quiz-review-page .review-header {
+    background: #fff;
+    border-radius: 12px;
+    border: 1px solid #e5e7eb;
+    padding: 30px;
+    margin-bottom: 30px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.02);
+}
+
+.student-quiz-review-page .question-card {
+    background: #fff;
+    border-radius: 12px;
+    border: 1px solid #e5e7eb;
+    padding: 24px;
+    margin-bottom: 20px;
+    transition: transform 0.2s;
+}
+
+.student-quiz-review-page .question-card:hover {
+    border-color: #d1d5db;
+}
+
+.student-quiz-review-page .option-row {
+    padding: 12px 18px;
+    border-radius: 10px;
+    margin-bottom: 8px;
+    border: 1px solid #f3f4f6;
+    background: #fdfdfd;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.95rem;
+}
+
+.student-quiz-review-page .option-correct {
+    background-color: #ecfdf5 !important;
+    border-color: #10b981 !important;
+    color: #065f46 !important;
+    font-weight: 600;
+}
+
+.student-quiz-review-page .option-incorrect {
+    background-color: #fef2f2 !important;
+    border-color: #ef4444 !important;
+    color: #991b1b !important;
+}
+
+.student-quiz-review-page .option-selected {
+    border-width: 2px !important;
+}
+
+.student-quiz-review-page .status-badge-lg {
+    font-size: 1.1rem;
+    padding: 8px 25px;
+    border-radius: 50px;
+    font-weight: 700;
+}
+
+.student-quiz-review-page .marks-pill {
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 50px;
+}
+
+.student-quiz-review-page .quiz-review-breadcrumb-icon {
+    font-size: 0.7rem;
+}
+
+.student-quiz-review-page .quiz-review-progress {
+    height: 10px;
+    border-radius: 50px;
+}
+
+.student-quiz-review-page .quiz-review-option-letter {
+    width: 25px;
+}
+
+@media (max-width: 575px) {
+    .student-quiz-review-page .review-header,
+    .student-quiz-review-page .question-card {
+        padding: 20px;
+    }
+
+    .student-quiz-review-page .option-row {
+        padding: 10px 12px;
+        gap: 8px;
+    }
+}

@@ -5,7 +5,7 @@ include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 
 // REQUIRE LOGIN
-if (!isset($_SESSION['email']) || empty($_SESSION['email'])) {
+if (empty($_SESSION['user_id']) || empty($_SESSION['email'])) {
     die("Access Denied: Please login.");
 }
 

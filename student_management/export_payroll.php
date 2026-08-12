@@ -1,8 +1,10 @@
 <?php
 include('../connection/db_config.php');
 include('../includes/session_config.php');
+require_once('../includes/app_context.php');
 
 if (!isset($_SESSION['user_id'])) die("Unauthorized");
+if (!checkPermission('staff_management')) die("Access denied.");
 
 $format = $_GET['format'] ?? 'excel';
 $institution_id = $_SESSION['institution_id'] ?? 1;

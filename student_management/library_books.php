@@ -10,11 +10,39 @@ $inst_id = $institution['id'];
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
+function libraryBooksJson($payload, $code = 200) {
+    if (ob_get_level()) ob_clean();
+    http_response_code($code);
+    header('Content-Type: application/json');
+    echo json_encode($payload);
+    exit;
+}
+
+if (!isset($_SESSION['user_id'])) {
+    if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {
+        libraryBooksJson(['success' => false, 'message' => 'Authentication required.'], 401);
+    }
+    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
+    exit;
+}
+
+if (!checkPermission('library')) {
+    if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {
+        libraryBooksJson(['success' => false, 'message' => 'Access denied.'], 403);
+    }
+    echo "<div class='alert alert-danger'>Access denied.</div>";
+    exit;
+}
+
 // --- ACTION HANDLERS ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($isAjax) {
         ob_clean();
         header('Content-Type: application/json');
+    }
+
+    if (empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
+        libraryBooksJson(['success' => false, 'message' => 'Security token invalid.'], 403);
     }
 
     $action = $_POST['action'];
@@ -520,6 +548,7 @@ while ($cat_row = $categories_res->fetch_assoc()) {
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form id="bookForm" data-ajax-self="1">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" id="bookAction" value="add_book">
                 <input type="hidden" name="id" id="bookId" value="">
                 
@@ -700,7 +729,8 @@ while ($cat_row = $categories_res->fetch_assoc()) {
                     type: 'POST',
                     data: {
                         action: 'delete_book',
-                        id: id
+                        id: id,
+                        csrf_token: <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>
                     },
                     dataType: 'json',
                     success: function(res) {
@@ -724,7 +754,8 @@ while ($cat_row = $categories_res->fetch_assoc()) {
                     type: 'POST',
                     data: {
                         action: 'delete_book',
-                        id: id
+                        id: id,
+                        csrf_token: <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>
                     },
                     dataType: 'json',
                     success: function(res) {

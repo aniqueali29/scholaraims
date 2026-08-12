@@ -20,9 +20,6 @@ $global_session_row = $global_session_stmt->get_result()->fetch_assoc();
 $global_session_stmt->close();
 $global_active_session_id = (int)($global_session_row['active_session_id'] ?? 0);
 
-// Ensure logo_small_path column exists
-$conn->query("ALTER TABLE institutions ADD COLUMN IF NOT EXISTS logo_small_path VARCHAR(255) DEFAULT NULL AFTER logo_path");
-
 // Get enabled modules for feature flagging
 $enabled_modules = explode(',', $institution['enabled_modules'] ?? '');
 $enabled_modules = array_map('trim', $enabled_modules);

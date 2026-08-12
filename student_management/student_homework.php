@@ -181,184 +181,17 @@ foreach ($assignments as $a) {
     <!-- Poppins Font -->
     <link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
-<style>
-    body {
-        font-family: 'Signika', sans-serif !important;
-        background-color: #f5f7ff; /* Match light blueish grey bg */
-    }
+<link rel="stylesheet" href="assets/css/student_homework.css?v=<?php echo file_exists(__DIR__ . '/assets/css/student_homework.css') ? filemtime(__DIR__ . '/assets/css/student_homework.css') : time(); ?>">
 <?php else: ?>
-    <!-- Import Poppins Font if explicit loading needed -->
     <link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    
-    <style>
-    /* Scoped styles for AJAX Content */
-    .text-poppins { font-family: 'Signika', sans-serif !important; }
 <?php endif; ?>
-
-    .text-poppins { font-family: 'Poppins', sans-serif !important; }
-    
-    /* Stats Cards - Clean and professional design matching Attendance/Performance pages */
-    .stat-card {
-        background: #fff;
-        border-radius: 12px;
-        border: 1px solid #e5e7eb;
-        padding: 20px 18px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        min-height: 100px;
-    }
-    .stat-number { 
-        font-size: 1.75rem; 
-        font-weight: 600; 
-        color: #1f2937; 
-        margin-bottom: 2px; 
-        line-height: 1;
-    }
-    .stat-label { 
-        color: #6b7280; 
-        font-size: 0.813rem; 
-        font-weight: 500; 
-        line-height: 1.3;
-    }
-    .icon-circle { 
-        width: 40px; 
-        height: 40px; 
-        border-radius: 50%; 
-        display: flex; 
-        align-items: center; 
-        justify-content: center; 
-        flex-shrink: 0;
-    }
-    
-    /* Responsive Stats */
-    @media (max-width: 768px) {
-        .stat-card { padding: 16px 14px; }
-        .stat-number { font-size: 1.5rem; }
-        .icon-circle { width: 36px; height: 36px; }
-    }
-    
-    /* Table Styling */
-    .custom-table-card { 
-        background: #fff;
-        border-radius: 12px; 
-        border: 1px solid #e5e7eb; 
-        overflow: hidden; 
-    }
-    .table-responsive {
-        overflow-x: visible !important;
-    }
-    .table {
-        table-layout: fixed;
-        width: 100%;
-        margin-bottom: 0;
-    }
-    .table thead th {
-        font-weight: 400;
-        color: #9ca3af;
-        background-color: #fff;
-        border-bottom: 1px solid #f3f4f6 !important;
-        padding: 12px 16px;
-        text-transform: none;
-        font-size: 0.875rem;
-        vertical-align: middle;
-    }
-    .table tbody td {
-        padding: 16px;
-        color: #4a5568;
-        font-size: 0.875rem;
-        border-bottom: 1px solid #f3f4f6;
-        vertical-align: middle;
-    }
-    .table tr:last-child td { border-bottom: none; }
-    
-    /* Fixed Column Widths - Optimized */
-    .table th:nth-child(1) { width: 35%; } /* Assignment */
-    .table th:nth-child(2) { width: 25%; } /* details - hidden on mobile */
-    .table th:nth-child(3) { width: 25%; } /* Status */
-    .table th:nth-child(4) { width: 15%; text-align: right; } /* Action */
-
-    /* Clean Status Badges */
-    .status-badge {
-        display: inline-block;
-        padding: 5px 10px;
-        border-radius: 6px;
-        font-size: 0.65rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.3px;
-        border: none;
-        white-space: nowrap; 
-    }
-    
-    /* Responsive Table Adjustments - Aggressive Mobile Opt */
-    @media (max-width: 576px) {
-        /* Hide Details column */
-        .table th:nth-child(2), 
-        .table td:nth-child(2) {
-            display: none; 
-        }
-        
-        /* Redistribute widths */
-        .table th:nth-child(1) { width: 45% !important; }
-        .table th:nth-child(3) { width: 35% !important; }
-        .table th:nth-child(4) { width: 20% !important; }
-        
-        .table th, .table td {
-            padding: 12px 6px !important;
-        }
-        .action-wrapper {
-            gap: 12px;
-        }
-    }
-    .status-not-submitted { background: #f3f4f6; color: #6b7280; }
-    .status-submitted { background: #dbeafe; color: #2563eb; }
-    .status-approved { background: #d1fae5; color: #059669; }
-    .status-rejected { background: #fee2e2; color: #dc2626; }
-    .status-overdue { background: #fee2e2; color: #991b1b; }
-
-    /* Grade Display */
-    .grade-text {
-        font-weight: 700;
-        color: #4f46e5;
-        font-size: 0.9rem;
-    }
-
-    /* Action Icons Wrapper */
-    .action-wrapper {
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 12px; /* Increased gap */
-    }
-
-    /* Action Icons */
-    .action-btn { 
-        color: #64748b; 
-        font-size: 1.1rem; 
-        transition: color 0.2s; 
-        cursor: pointer;
-        padding: 4px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-    .action-btn:hover { color: #3b82f6; }
-
-    /* Modals */
-    .modal-content { border-radius: 16px; border: none; }
-    .btn-primary { background-color: #3b82f6; border-color: #3b82f6; }
-    .form-control:focus { box-shadow: 0 0 0 0.25rem rgba(59, 130, 246, 0.1); border-color: #3b82f6; }
-    </style>
 <?php if (!isset($_GET['ajax'])): ?>
 </head>
-<body style="background-color: #f5f7ff; font-family: 'Poppins', sans-serif;">
-    <div class="container-fluid p-4">
+<body class="homework-standalone">
+    <div class="container-fluid p-4 student-homework-page">
 <?php else: ?>
     <!-- AJAX Container -> No Body/Container Wrapper -->
-    <div class="row">
-        <div class="col-12">
+    <div class="row student-homework-page"><div class="col-12">
 <?php endif; ?>
 
 <!-- Breadcrumb -->
@@ -366,22 +199,14 @@ foreach ($assignments as $a) {
     <div class="col-12">
         <div class="d-flex align-items-center text-muted small mb-2">
             <i class="fas fa-home me-2"></i> Home 
-            <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> <?php echo htmlspecialchars($class_name); ?>
-            <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> Assignment
+            <i class="fas fa-chevron-right mx-2 homework-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
+            <i class="fas fa-chevron-right mx-2 homework-breadcrumb-icon"></i> Assignment
         </div>
     </div>
 </div>
 
 <?php if ($message): ?>
-    <script>
-        (function() {
-            const msg = "<?php echo addslashes($message); ?>";
-            const type = "<?php echo $messageType; ?>";
-            if (typeof window.showToast === 'function') {
-                window.showToast(msg, type);
-            }
-        })();
-    </script>
+    <div class="student-homework-toast d-none" data-message="<?php echo htmlspecialchars($message, ENT_QUOTES, 'UTF-8'); ?>" data-type="<?php echo htmlspecialchars($messageType, ENT_QUOTES, 'UTF-8'); ?>"></div>
 <?php endif; ?>
 
 <!-- Stats Cards -->
@@ -474,11 +299,11 @@ foreach ($assignments as $a) {
                             ?>
                              <tr>
                                 <td class="fw-bold text-dark">
-                                    <div style="font-size: 0.9rem;" class="text-truncate"><?php echo htmlspecialchars($hw['title']); ?></div>
-                                    <div class="text-muted small fw-normal" style="font-size: 0.75rem;">Due: <?php echo date('M d', $due); ?></div>
+                                    <div class="text-truncate homework-title"><?php echo htmlspecialchars($hw['title']); ?></div>
+                                    <div class="text-muted small fw-normal homework-due">Due: <?php echo date('M d', $due); ?></div>
                                 </td>
                                 <td>
-                                    <div class="text-dark fw-bold" style="font-size: 0.85rem;"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></div>
+                                    <div class="text-dark fw-bold homework-subject"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></div>
                                     <?php if ($hw['grade']): ?>
                                         <div class="grade-text small">Grade: <?php echo htmlspecialchars($hw['grade']); ?></div>
                                     <?php endif; ?>
@@ -507,7 +332,7 @@ foreach ($assignments as $a) {
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-header border-bottom-0 pb-0 pt-4 px-4">
-                <h5 class="modal-title fw-bold" style="font-size: 1.25rem;">Assignment Information</h5>
+                <h5 class="modal-title fw-bold homework-modal-title">Assignment Information</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
@@ -515,31 +340,31 @@ foreach ($assignments as $a) {
                     
                     <!-- Title Section -->
                     <div class="mb-4">
-                        <label class="text-muted small fw-bold text-uppercase mb-1" style="font-size: 0.75rem; letter-spacing: 0.5px;">Title</label>
-                        <h4 class="fw-bold text-dark mb-0" id="viewTitle" style="font-size: 1.5rem;">Assignment Title</h4>
+                        <label class="text-muted small fw-bold text-uppercase mb-1 homework-meta-label">Title</label>
+                        <h4 class="fw-bold text-dark mb-0 homework-view-title" id="viewTitle">Assignment Title</h4>
                     </div>
 
                     <!-- Meta Row -->
                     <div class="row mb-4">
                         <div class="col-md-6">
-                            <label class="text-muted small fw-bold text-uppercase mb-1" style="font-size: 0.75rem; letter-spacing: 0.5px;">Due Date</label>
+                            <label class="text-muted small fw-bold text-uppercase mb-1 homework-meta-label">Due Date</label>
                             <div class="d-flex align-items-center text-dark">
                                 <i class="far fa-calendar-alt me-2 text-secondary"></i>
-                                <span class="fw-bold" id="viewDueDate" style="font-size: 1.1rem;">Dec 12, 2025</span>
+                                <span class="fw-bold homework-view-date" id="viewDueDate">Dec 12, 2025</span>
                             </div>
                         </div>
                         <div class="col-md-6">
-                            <label class="text-muted small fw-bold text-uppercase mb-1" style="font-size: 0.75rem; letter-spacing: 0.5px;">Grade / Status</label>
+                            <label class="text-muted small fw-bold text-uppercase mb-1 homework-meta-label">Grade / Status</label>
                             <div>
-                                <span class="badge border rounded-pill px-3 py-2 fw-bold" id="viewStatus" style="font-size: 0.85rem;">Not Submitted</span>
+                                <span class="badge border rounded-pill px-3 py-2 fw-bold homework-view-status" id="viewStatus">Not Submitted</span>
                             </div>
                         </div>
                     </div>
 
                     <!-- Description as "Reference Links/Content" -->
                     <div class="mb-4">
-                        <label class="text-muted small fw-bold text-uppercase mb-2" style="font-size: 0.75rem; letter-spacing: 0.5px;">Description / Instructions</label>
-                        <div class="bg-light rounded-3 p-3 border border-light text-secondary" id="viewDescription" style="min-height: 60px;">
+                        <label class="text-muted small fw-bold text-uppercase mb-2 homework-meta-label">Description / Instructions</label>
+                        <div class="bg-light rounded-3 p-3 border border-light text-secondary homework-description" id="viewDescription">
                             No description provided.
                         </div>
                     </div>
@@ -547,9 +372,9 @@ foreach ($assignments as $a) {
                     <!-- Teacher Feedback Section -->
                     <div id="feedbackSection" class="mb-4 d-none">
                         <div class="p-3 rounded-4 border-start border-4 border-primary bg-primary bg-opacity-10">
-                            <label class="text-primary small fw-bold text-uppercase mb-1" style="font-size: 0.75rem; letter-spacing: 0.5px;">Teacher's Feedback</label>
+                            <label class="text-primary small fw-bold text-uppercase mb-1 homework-meta-label">Teacher's Feedback</label>
                             <div class="fw-bold text-dark mb-2" id="viewGradeDisplay">Grade: -</div>
-                            <div class="text-secondary small" id="viewFeedback" style="font-style: italic;">
+                            <div class="text-secondary small homework-feedback" id="viewFeedback">
                                 No feedback provided.
                             </div>
                         </div>
@@ -557,7 +382,7 @@ foreach ($assignments as $a) {
 
                     <!-- Attachments as "Reference Images" -->
                     <div>
-                        <label class="text-muted small fw-bold text-uppercase mb-2" style="font-size: 0.75rem; letter-spacing: 0.5px;">Reference Materials</label>
+                        <label class="text-muted small fw-bold text-uppercase mb-2 homework-meta-label">Reference Materials</label>
                         <div id="viewAttachments" class="d-flex flex-wrap gap-2">
                             <!-- Dynamic Content -->
                         </div>
@@ -614,190 +439,7 @@ foreach ($assignments as $a) {
     </div>
 </div>
 
-<script>
-    function updateFileLabel(input) {
-        const label = document.getElementById('fileLabel');
-        const dropZone = document.getElementById('dropZone');
-        
-        if (input.files && input.files[0]) {
-            const fileName = input.files[0].name;
-            label.innerHTML = `<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i> ${fileName}</span>`;
-            dropZone.classList.add('border-primary', 'bg-primary', 'bg-opacity-10');
-            dropZone.classList.remove('border-dashed', 'bg-light');
-        } else {
-            label.innerText = 'Drag & drop or Click to Browse';
-            dropZone.classList.remove('border-primary', 'bg-primary', 'bg-opacity-10');
-            dropZone.classList.add('border-dashed', 'bg-light');
-        }
-    }
-
-    function viewAssignment(data) {
-        document.getElementById('viewTitle').innerText = data.title;
-        document.getElementById('viewDueDate').innerText = data.due_date; // Ideally format this JS
-        document.getElementById('viewDescription').innerText = data.description || 'No description provided.';
-        
-        // Status Badge Logic
-        const badge = document.getElementById('viewStatus');
-        badge.className = 'badge border rounded-pill px-3 py-2 fw-bold'; // Reset classes
-        if (data.sub_status === 'submitted') {
-            badge.classList.add('bg-info', 'bg-opacity-10', 'text-info', 'border-info');
-            badge.innerText = 'SUBMITTED';
-        } else if (data.sub_status === 'approved') {
-            badge.classList.add('bg-success', 'bg-opacity-10', 'text-success', 'border-success');
-            badge.innerText = 'APPROVED';
-        } else if (data.sub_status === 'rejected') {
-            badge.classList.add('bg-danger', 'bg-opacity-10', 'text-danger', 'border-danger');
-            badge.innerText = 'REJECTED';
-        } else {
-            badge.classList.add('bg-secondary', 'bg-opacity-10', 'text-secondary', 'border-secondary');
-            badge.innerText = 'NOT SUBMITTED';
-        }
-
-        // Feedback & Grade Display
-        const feedbackSection = document.getElementById('feedbackSection');
-        if (data.grade || data.feedback) {
-            feedbackSection.classList.remove('d-none');
-            document.getElementById('viewGradeDisplay').innerHTML = data.grade ? `<i class="fas fa-star me-2"></i>Grade: <span class="text-primary">${data.grade} / 100</span>` : 'Grade: Not Assigned';
-            document.getElementById('viewFeedback').innerText = data.feedback || 'No written feedback provided.';
-        } else {
-            feedbackSection.classList.add('d-none');
-        }
-
-        // Attachments
-        const attContainer = document.getElementById('viewAttachments');
-        if (data.file_path) {
-            // Check if image for preview
-            const isImage = data.file_path.match(/\.(jpg|jpeg|png|gif|webp)$/i);
-            
-            if (isImage) {
-                 attContainer.innerHTML = `
-                    <div class="position-relative overflow-hidden rounded-3 border shadow-sm" style="width: 120px; height: 120px;">
-                        <img src="../${data.file_path}" class="w-100 h-100" style="object-fit: cover;" id="viewAttImg">
-                        <a href="../${data.file_path}" class="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-dark bg-opacity-50 opacity-0 hover-opacity-100 text-white text-decoration-none transition-all" download>
-                            <i class="fas fa-download"></i>
-                        </a>
-                    </div>
-                `;
-                const imgEl = document.getElementById('viewAttImg');
-                if (imgEl) {
-                    imgEl.addEventListener('error', function() {
-                        this.src = '../assets/img/logo.png';
-                    });
-                }
-            } else {
-                attContainer.innerHTML = `
-                    <a href="../${data.file_path}" class="d-flex align-items-center p-3 rounded-3 border text-decoration-none text-dark bg-white shadow-sm hover-shadow transition-all" download style="min-width: 200px;">
-                        <div class="bg-primary bg-opacity-10 text-primary rounded-circle p-2 me-3">
-                            <i class="fas fa-file-alt fa-lg"></i>
-                        </div>
-                        <div>
-                            <div class="fw-bold small text-truncate" style="max-width: 120px;">Attachment</div>
-                            <div class="small text-muted" style="font-size: 0.7rem;">Click to download</div>
-                        </div>
-                    </a>
-                `;
-            }
-        } else {
-            attContainer.innerHTML = `
-                <div class="bg-light rounded-3 p-4 text-center w-100 border border-dashed text-muted small">
-                    No reference materials attached.
-                </div>
-            `;
-        }
-
-        new bootstrap.Modal(document.getElementById('viewAssignmentModal')).show();
-    }
-
-    function openSubmitModal(data) {
-        document.getElementById('submitHwId').value = data.id;
-        new bootstrap.Modal(document.getElementById('submitAssignmentModal')).show();
-    }
-
-    // AJAX Submission Fix
-    (function(){
-        const submitForm = document.getElementById('submitHomeworkForm');
-        if (submitForm) {
-            submitForm.addEventListener('submit', function(e) {
-                e.preventDefault();
-                const btn = this.querySelector('button[type="submit"]');
-                const originalText = btn.innerHTML;
-                
-                // UI Loading State
-                btn.disabled = true;
-                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Submitting...';
-
-                const formData = new FormData(this);
-                formData.append('action', 'submit_assignment');
-
-                fetch('student_homework.php?ajax=1', {
-                    method: 'POST',
-                    body: formData
-                })
-                .then(response => response.text()) // Expect HTML response for portal reload
-                .then(html => {
-                     // Check if response looks like JSON error/success or HTML content
-                     try {
-                        const json = JSON.parse(html);
-                        if(json.error) throw new Error(json.error);
-                     } catch(e) {
-                        // It's likely HTML content (success)
-                        const contentArea = document.getElementById('content-area') || document.querySelector('.content-wrapper');
-                        if (contentArea) {
-                            contentArea.innerHTML = html;
-                            // Close modal manually
-                            const modalEl = document.getElementById('submitAssignmentModal');
-                            if(modalEl) {
-                                const modal = bootstrap.Modal.getInstance(modalEl);
-                                if (modal) modal.hide();
-                            }
-                            
-                            // Cleanup modal backdrops
-                            document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
-                            document.body.classList.remove('modal-open');
-                            document.body.style.overflow = '';
-                            document.body.style.paddingRight = '';
-
-                            // Scroll to top
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                        } else {
-                            location.reload();
-                        }
-                     }
-                })
-                .catch(err => {
-                    console.error('Submission Error:', err);
-                    if (typeof showToast === 'function') showToast('Error: ' + err.message, 'danger');
-                    btn.disabled = false;
-                    btn.innerHTML = originalText;
-                });
-            });
-        }
-
-        document.getElementById('fileInput')?.addEventListener('change', function() {
-            if (typeof updateFileLabel === 'function') updateFileLabel(this);
-        });
-
-        document.addEventListener('click', function(e) {
-            const submitBtn = e.target.closest('.js-btn-open-submit[data-hw]');
-            if (submitBtn) {
-                try {
-                    const data = JSON.parse(submitBtn.dataset.hw);
-                    if (typeof openSubmitModal === 'function') openSubmitModal(data);
-                } catch (err) {}
-                return;
-            }
-
-            const viewBtn = e.target.closest('.js-btn-view-assignment[data-hw]');
-            if (viewBtn) {
-                try {
-                    const data = JSON.parse(viewBtn.dataset.hw);
-                    if (typeof viewAssignment === 'function') viewAssignment(data);
-                } catch (err) {}
-                return;
-            }
-        });
-    })();
-</script>
+<script src="assets/js/student_homework.js"></script>
 <?php if (!isset($_GET['ajax'])): ?>
     </div> <!-- End Container -->
     

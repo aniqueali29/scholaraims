@@ -75,7 +75,6 @@ RewriteRule ^([a-zA-Z0-9_-]+)$ student_management/index.php?module=$1 [QSA,L]
 
 <IfModule mod_headers.c>
     Header always set X-Frame-Options "SAMEORIGIN"
-    Header always set X-XSS-Protection "1; mode=block"
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
@@ -85,7 +84,12 @@ RewriteRule ^([a-zA-Z0-9_-]+)$ student_management/index.php?module=$1 [QSA,L]
     Deny from all
 </FilesMatch>
 
-<FilesMatch "\.(env|log|sql|md|lock|json|yml|yaml|ini)$">
-    Order allow,deny
-    Deny from all
+<FilesMatch "\.(env|log|sql|md|lock|json|yml|yaml|ini|key|xml)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
 </FilesMatch>

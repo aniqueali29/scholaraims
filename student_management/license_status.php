@@ -6,8 +6,8 @@
 require_once(__DIR__ . '/../includes/session_config.php');
 require_once(__DIR__ . '/../includes/license_helper.php');
 
-// ACCESS CONTROL: Only Superadmins can view the actual license status page
-if (isset($_SESSION['role']) && $_SESSION['role'] !== 'institution_admin') {
+// ACCESS CONTROL: Only authenticated license administrators can view status.
+if (empty($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['institution_admin', 'super_admin'], true)) {
     echo "<div class='container-fluid py-5 text-center'>
             <i class='fas fa-lock fa-3x text-danger mb-3'></i>
             <h3>Access Denied</h3>

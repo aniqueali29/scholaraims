@@ -9,9 +9,11 @@ require_once(__DIR__ . '/../connection/db_config.php');
 require_once(__DIR__ . '/../includes/create_backup_schema.php');
 require_once(__DIR__ . '/../includes/BackupEngine.php');
 require_once(__DIR__ . '/../includes/BackupHelper.php');
+require_once(__DIR__ . '/../includes/app_context.php');
+require_once(__DIR__ . '/../includes/email_service.php');
 
 // ACCESS CONTROL: Restricted to Institution Admins / Superadmins
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'institution_admin') {
+if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || $_SESSION['role'] !== 'institution_admin') {
     echo "<div class='container-fluid py-5 text-center'>
             <i class='fas fa-lock fa-3x text-danger mb-3'></i>
             <h3>Access Denied</h3>
@@ -26,6 +28,59 @@ if (empty($_SESSION['csrf_token'])) {
 }
 $csrfToken = $_SESSION['csrf_token'];
 
+function backupJson($payload, $code = 200) {
+    if (ob_get_level()) ob_clean();
+    http_response_code($code);
+    header('Content-Type: application/json');
+    echo json_encode($payload);
+    exit;
+}
+
+function logBackupSecurityEvent($conn, $action, $details) {
+    try {
+        if (function_exists('logAdminAction')) {
+            $institutionId = (int)($_SESSION['institution_id'] ?? 0);
+            logAdminAction($conn, $institutionId, $_SESSION['email'] ?? 'Unknown Admin', $action, $details);
+        }
+    } catch (Throwable $e) {
+        error_log("Backup audit logging failed: " . $e->getMessage());
+    }
+}
+
+function requireValidRestoreOtp($conn, $filename, $otp) {
+    $state = $_SESSION['backup_restore_otp'] ?? null;
+    if (!is_array($state) || empty($state['hash']) || empty($state['file']) || empty($state['expires'])) {
+        logBackupSecurityEvent($conn, 'BACKUP_RESTORE_BLOCKED', "Restore blocked for {$filename}: missing OTP challenge.");
+        backupJson(['success' => false, 'message' => 'Restore OTP required. Please request a fresh restore code.'], 403);
+    }
+
+    if (!hash_equals($state['file'], $filename)) {
+        logBackupSecurityEvent($conn, 'BACKUP_RESTORE_BLOCKED', "Restore blocked for {$filename}: OTP was issued for another file.");
+        backupJson(['success' => false, 'message' => 'Restore OTP does not match this backup file.'], 403);
+    }
+
+    if (time() > (int)$state['expires']) {
+        unset($_SESSION['backup_restore_otp']);
+        logBackupSecurityEvent($conn, 'BACKUP_RESTORE_BLOCKED', "Restore blocked for {$filename}: OTP expired.");
+        backupJson(['success' => false, 'message' => 'Restore OTP expired. Please request a new code.'], 403);
+    }
+
+    if ((int)($state['attempts'] ?? 0) >= 3) {
+        unset($_SESSION['backup_restore_otp']);
+        logBackupSecurityEvent($conn, 'BACKUP_RESTORE_BLOCKED', "Restore blocked for {$filename}: too many OTP attempts.");
+        backupJson(['success' => false, 'message' => 'Too many invalid OTP attempts. Please request a new code.'], 403);
+    }
+
+    $otp = trim((string)$otp);
+    if (!preg_match('/^\d{6}$/', $otp) || !password_verify($otp, $state['hash'])) {
+        $_SESSION['backup_restore_otp']['attempts'] = (int)($state['attempts'] ?? 0) + 1;
+        logBackupSecurityEvent($conn, 'BACKUP_RESTORE_BLOCKED', "Restore blocked for {$filename}: invalid OTP attempt.");
+        backupJson(['success' => false, 'message' => 'Invalid restore OTP.'], 403);
+    }
+
+    unset($_SESSION['backup_restore_otp']);
+}
+
 // -------------------------------------------------------------
 // ACTION HANDLERS 
 // -------------------------------------------------------------
@@ -33,7 +88,7 @@ if (isset($_GET['action'])) {
     $action = $_GET['action'];
 
     // CSRF Protection for state-changing actions
-    $stateChangingActions = ['save_gdrive_credentials', 'disconnect_gdrive', 'run_backup', 'delete_backup', 'restore_backup', 'save_settings'];
+    $stateChangingActions = ['save_gdrive_credentials', 'disconnect_gdrive', 'run_backup', 'delete_backup', 'send_restore_otp', 'restore_backup', 'save_settings'];
     if (in_array($action, $stateChangingActions)) {
         $submittedCsrf = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
         if (!hash_equals($csrfToken, $submittedCsrf)) {
@@ -169,14 +224,58 @@ if (isset($_GET['action'])) {
         exit;
     }
 
+    // Send Restore OTP
+    if ($action === 'send_restore_otp' && isset($_POST['file'])) {
+        $filename = basename($_POST['file'] ?? '');
+        if ($filename === '' || !preg_match('/^[\w.\-]+$/', $filename)) {
+            backupJson(['success' => false, 'message' => 'Invalid backup file.'], 400);
+        }
+
+        $lastSent = (int)($_SESSION['backup_restore_otp_last_sent'] ?? 0);
+        if (time() - $lastSent < 60) {
+            backupJson(['success' => false, 'message' => 'Please wait before requesting another restore code.'], 429);
+        }
+
+        $otp = (string)random_int(100000, 999999);
+        $_SESSION['backup_restore_otp'] = [
+            'file' => $filename,
+            'hash' => password_hash($otp, PASSWORD_DEFAULT),
+            'expires' => time() + 300,
+            'attempts' => 0,
+        ];
+        $_SESSION['backup_restore_otp_last_sent'] = time();
+
+        $appEnv = strtolower($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: 'production');
+        $smtpDisabled = strtolower($_ENV['SMTP_ENABLED'] ?? getenv('SMTP_ENABLED') ?: '') === 'false';
+        $to = $_SESSION['email'] ?? '';
+        $sent = false;
+        if (!$smtpDisabled && filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            $message = "A system restore was requested for backup file:\n\n{$filename}\n\nYour restore OTP is: {$otp}\n\nThis code expires in 5 minutes. If you did not request this, change your password immediately.";
+            $sent = EmailService::sendCustomEmail($to, 'Security OTP: Backup Restore', $message, 'ScholarAIMS');
+        }
+
+        logBackupSecurityEvent($conn, 'BACKUP_RESTORE_OTP_SENT', "Restore OTP requested for {$filename}.");
+
+        $response = ['success' => $sent, 'message' => $sent ? 'Restore OTP sent to your account email.' : 'Unable to send restore OTP. Check SMTP settings.'];
+        if ($appEnv !== 'production' && $smtpDisabled) {
+            $response['debug_otp'] = $otp;
+            $response['success'] = true;
+        }
+        backupJson($response, $response['success'] ? 200 : 500);
+    }
+
     // Restore System Snapshot
     if ($action === 'restore_backup' && isset($_POST['file'])) {
         header('Content-Type: application/json');
         try {
             $filename = basename($_POST['file'] ?? '');
+            requireValidRestoreOtp($conn, $filename, $_POST['restore_otp'] ?? '');
+            logBackupSecurityEvent($conn, 'BACKUP_RESTORE_STARTED', "Restore started for {$filename}.");
             BackupEngine::restoreBackup($filename, $conn);
+            logBackupSecurityEvent($conn, 'BACKUP_RESTORE_SUCCESS', "Restore completed for {$filename}.");
             echo json_encode(['success' => true, 'message' => 'System & database restored successfully!']);
         } catch (Exception $e) {
+            logBackupSecurityEvent($conn, 'BACKUP_RESTORE_FAILED', "Restore failed for " . basename($_POST['file'] ?? '') . ": " . $e->getMessage());
             echo json_encode(['success' => false, 'message' => $e->getMessage()]);
         }
         exit;
@@ -884,7 +983,7 @@ function confirmDeleteBackup(filename) {
 }
 
 function confirmRestoreBackup(filename) {
-    const doRestore = function() {
+    const doRestore = function(restoreOtp) {
         const modalEl = document.getElementById('restoreProgressModal');
         if (!modalEl) return;
         
@@ -958,6 +1057,7 @@ function confirmRestoreBackup(filename) {
 
         const formData = new FormData();
         formData.append('file', filename);
+        formData.append('restore_otp', restoreOtp);
         formData.append('csrf_token', '<?= $csrfToken ?>');
 
         fetch('../student_management/system_backups.php?action=restore_backup', {
@@ -1015,10 +1115,37 @@ function confirmRestoreBackup(filename) {
         });
     };
 
+    const requestOtpThenRestore = function() {
+        const formData = new FormData();
+        formData.append('file', filename);
+        formData.append('csrf_token', '<?= $csrfToken ?>');
+
+        fetch('../student_management/system_backups.php?action=send_restore_otp', {
+            method: 'POST',
+            body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (!data.success) {
+                notifyUser(data.message || 'Unable to send restore OTP.', 'danger');
+                return;
+            }
+
+            const helper = data.debug_otp ? `\n\nDevelopment OTP: ${data.debug_otp}` : '';
+            const otp = prompt((data.message || 'Restore OTP sent to your account email.') + helper + '\n\nEnter the 6-digit restore OTP to continue:');
+            if (!otp) return;
+
+            doRestore(String(otp).trim());
+        })
+        .catch(() => {
+            notifyUser('Unable to request restore OTP.', 'danger');
+        });
+    };
+
     if (typeof window.smartConfirm === 'function') {
-        window.smartConfirm('Restore System Snapshot', `Warning: Restoring "${filename}" will overwrite current database records and uploads with this backup snapshot. Continue?`, doRestore);
+        window.smartConfirm('Restore System Snapshot', `Warning: Restoring "${filename}" will overwrite current database records and uploads with this backup snapshot. Continue?`, requestOtpThenRestore);
     } else if (confirm(`Restore system snapshot from "${filename}"?`)) {
-        doRestore();
+        requestOtpThenRestore();
     }
 }
 

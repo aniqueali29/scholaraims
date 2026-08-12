@@ -333,6 +333,10 @@ function checkPermission($module) {
         return false;
     }
 
+    if ($_SESSION['role'] === 'student' || (!empty($_SESSION['is_demo']) && $_SESSION['is_demo'] === true)) {
+        return false;
+    }
+
     // 0. GLOBAL MODULE ENABLEMENT CHECK
     // If we have an institution in session or can fetch it, check if module is globally enabled
     // Note: Some modules/actions are core or sub-permissions and shouldn't be blocked if not in the global modules list

@@ -1,0 +1,237 @@
+body.student-performance-view-standalone {
+    background-color: #f8fafc;
+    min-height: 100vh;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+}
+
+.student-performance-view-page {
+    --spv-primary: #2563eb;
+    --spv-success: #10b981;
+    --spv-warning: #f59e0b;
+    --spv-danger: #ef4444;
+    --spv-info: #06b6d4;
+    --spv-slate-50: #f8fafc;
+    --spv-slate-100: #f1f5f9;
+    --spv-slate-200: #e2e8f0;
+    --spv-slate-700: #4a5568;
+    --spv-slate-800: #2a3042;
+}
+
+.student-performance-view-page .glass-panel {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    border-radius: 20px;
+    padding: 24px;
+}
+
+.student-performance-view-page .profile-card {
+    background: linear-gradient(135deg, #3d4094 0%, #2a3042 100%);
+    border-radius: 24px;
+    padding: 30px;
+    color: white;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+}
+
+.student-performance-view-page .profile-card::before {
+    content: '';
+    position: absolute;
+    top: -50px;
+    right: -50px;
+    width: 200px;
+    height: 200px;
+    background: rgba(37, 99, 235, 0.15);
+    border-radius: 50%;
+    filter: blur(40px);
+}
+
+.student-performance-view-page .avatar-lg {
+    width: 80px;
+    height: 80px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+    backdrop-filter: blur(4px);
+}
+
+.student-performance-view-page .student-photo {
+    object-fit: cover;
+}
+
+.student-performance-view-page .profile-name {
+    font-size: 2.25rem;
+}
+
+.student-performance-view-page .info-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.student-performance-view-page .info-label {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    color: #94a3b8;
+}
+
+.student-performance-view-page .info-value {
+    font-size: 0.9rem;
+    color: #f8fafc;
+}
+
+.student-performance-view-page .stat-card {
+    background: #ffffff;
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    border: 1px solid #f1f5f9;
+    height: 100%;
+    position: relative;
+}
+
+.student-performance-view-page .stat-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    margin-bottom: 16px;
+}
+
+.student-performance-view-page .attachment-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 1rem;
+}
+
+.student-performance-view-page .bg-primary-soft { background: #eff6ff; color: #2563eb; }
+.student-performance-view-page .bg-success-soft { background: #ecfdf5; color: #10b981; }
+.student-performance-view-page .bg-warning-soft { background: #fffbeb; color: #f59e0b; }
+.student-performance-view-page .bg-danger-soft { background: #fef2f2; color: #ef4444; }
+.student-performance-view-page .bg-info-soft { background: #ecfeff; color: #06b6d4; }
+
+.student-performance-view-page .stat-value {
+    font-size: 1.75rem;
+    color: var(--spv-slate-800);
+    line-height: 1;
+}
+
+.student-performance-view-page .stat-label {
+    color: #64748b;
+    font-size: 0.85rem;
+    margin-top: 8px;
+}
+
+.student-performance-view-page .custom-progress {
+    height: 6px;
+    border-radius: 10px;
+    background-color: #f1f5f9;
+    overflow: hidden;
+}
+
+.student-performance-view-page .custom-progress-bar {
+    height: 100%;
+    border-radius: 10px;
+}
+
+.student-performance-view-page .section-header {
+    font-size: 1.1rem;
+    color: var(--spv-slate-800);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.student-performance-view-page .text-dark,
+.student-performance-view-page .text-indigo-dark {
+    color: var(--spv-slate-800) !important;
+}
+
+.student-performance-view-page .subject-row {
+    padding: 12px;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid #f1f5f9;
+}
+
+.student-performance-view-page .btn-modern {
+    padding: 10px 24px;
+    border-radius: 12px;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.student-performance-view-page .btn-modern-white {
+    background: white;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+}
+
+.student-performance-view-page .btn-modern-white:hover {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #1e293b;
+}
+
+.student-performance-view-page .x-small {
+    font-size: 0.7rem;
+}
+
+.student-performance-view-page .transition-all {
+    transition: all 0.2s ease-in-out;
+}
+
+.student-performance-view-page .hover-bg-light:hover {
+    background-color: #f1f5f9 !important;
+    transform: translateY(-2px);
+}
+
+.student-performance-view-page .chart-subject {
+    height: 350px;
+}
+
+.student-performance-view-page .chart-attendance {
+    height: 250px;
+}
+
+.student-performance-view-page .chart-trend {
+    height: 300px;
+}
+
+.student-performance-view-page .insight-label {
+    font-size: 0.65rem;
+}
+
+.student-performance-view-page .recent-row {
+    border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.student-performance-view-page .homework-subject {
+    max-width: 200px;
+}
+
+.student-performance-view-page .quiz-date {
+    font-size: 0.7rem;
+}
+
+@media (max-width: 575px) {
+    .student-performance-view-page .profile-name {
+        font-size: 1.8rem;
+    }
+
+    .student-performance-view-page .glass-panel,
+    .student-performance-view-page .profile-card {
+        padding: 20px;
+    }
+}

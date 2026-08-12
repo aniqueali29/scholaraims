@@ -13,7 +13,8 @@ date_default_timezone_set('Asia/Karachi');
 
 // SECURITY FIX #12: Enhanced session cookie security
 // Set session cookie parameters BEFORE session_start()
-$isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on';
+$secureCookieEnv = strtolower((string)(getenv('SESSION_SECURE_COOKIE') ?: ($_ENV['SESSION_SECURE_COOKIE'] ?? '')));
+$isHttps = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') || in_array($secureCookieEnv, ['1', 'true', 'yes', 'on'], true);
 
 if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.cookie_httponly', '1'); // Prevent JavaScript access
@@ -134,8 +135,8 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-// SECURITY FIX #14: Global CSP Nonce Initialization
-// This allows us to remove 'unsafe-inline' from Content Security Policy
+// CSP nonce is session-stable because portal modules are loaded through AJAX
+// and must share the parent page policy.
 if (empty($_SESSION['csp_nonce'])) {
     $_SESSION['csp_nonce'] = bin2hex(random_bytes(16));
 }

@@ -62,76 +62,15 @@ foreach ($questions as $q) {
 $total_questions = count($questions);
 
 ?>
-
-<style>
-    .review-header {
-        background: #fff;
-        border-radius: 12px;
-        border: 1px solid #e5e7eb;
-        padding: 30px;
-        margin-bottom: 30px;
-        box-shadow: 0 4px 6px rgba(0,0,0,0.02);
-    }
-    .question-card {
-        background: #fff;
-        border-radius: 12px;
-        border: 1px solid #e5e7eb;
-        padding: 24px;
-        margin-bottom: 20px;
-        transition: transform 0.2s;
-    }
-    .question-card:hover {
-        border-color: #d1d5db;
-    }
-    .option-row {
-        padding: 12px 18px;
-        border-radius: 10px;
-        margin-bottom: 8px;
-        border: 1px solid #f3f4f6;
-        background: #fdfdfd;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        font-size: 0.95rem;
-    }
-    .option-correct {
-        background-color: #ecfdf5 !important;
-        border-color: #10b981 !important;
-        color: #065f46 !important;
-        font-weight: 600;
-    }
-    .option-incorrect {
-        background-color: #fef2f2 !important;
-        border-color: #ef4444 !important;
-        color: #991b1b !important;
-    }
-    .option-selected {
-        border-width: 2px !important;
-    }
-    .status-badge-lg {
-        font-size: 1.1rem;
-        padding: 8px 25px;
-        border-radius: 50px;
-        font-weight: 700;
-    }
-    .marks-pill {
-        background: #f1f5f9;
-        color: #475569;
-        font-size: 0.8rem;
-        font-weight: 600;
-        padding: 4px 12px;
-        border-radius: 50px;
-    }
-</style>
-
+<div class="student-quiz-review-page">
 <div class="row">
     <div class="col-12">
         <!-- Breadcrumb & Back -->
         <div class="d-flex justify-content-between align-items-center mb-4">
             <div class="text-muted small">
                 <i class="fas fa-home me-2"></i> Home 
-                <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> Quizzes
-                <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> Review
+                <i class="fas fa-chevron-right mx-2 quiz-review-breadcrumb-icon"></i> Quizzes
+                <i class="fas fa-chevron-right mx-2 quiz-review-breadcrumb-icon"></i> Review
             </div>
             <button class="btn btn-light btn-sm rounded-pill border px-4 js-btn-load-module" data-module="student_quizzes.php">
                 <i class="fas fa-arrow-left me-2"></i> Back to List
@@ -157,8 +96,8 @@ $total_questions = count($questions);
                     </div>
                 </div>
             </div>
-            <div class="progress mt-4" style="height: 10px; border-radius: 50px;">
-                <div class="progress-bar bg-<?php echo $passed ? 'success' : 'danger'; ?>" role="progressbar" style="width: <?php echo $percentage; ?>%"></div>
+            <div class="progress mt-4 quiz-review-progress">
+                <div class="progress-bar bg-<?php echo $passed ? 'success' : 'danger'; ?> js-progress-width" role="progressbar" data-progress="<?php echo htmlspecialchars((string)$percentage, ENT_QUOTES); ?>"></div>
             </div>
         </div>
 
@@ -201,7 +140,7 @@ $total_questions = count($questions);
                             if ($isSelectedOpt) $cls .= ' option-selected';
                         ?>
                             <div class="option-row <?php echo $cls; ?>">
-                                <div class="fw-bold" style="width: 25px;"><?php echo $opt; ?>.</div>
+                                <div class="fw-bold quiz-review-option-letter"><?php echo $opt; ?>.</div>
                                 <div class="flex-grow-1"><?php echo htmlspecialchars($optText); ?></div>
                                 <?php if ($isSelectedOpt): ?>
                                     <span class="ms-auto badge rounded-pill bg-light text-dark border small fw-bold">Your Choice</span>
@@ -224,14 +163,5 @@ $total_questions = count($questions);
     </div>
 </div>
 
-<script>
-(function() {
-    document.addEventListener('click', function(e) {
-        const modBtn = e.target.closest('.js-btn-load-module[data-module]');
-        if (modBtn) {
-            const modUrl = modBtn.dataset.module;
-            if (modUrl && typeof loadModule === 'function') loadModule(modUrl, null);
-        }
-    });
-})();
-</script>
+<script src="assets/js/student_quiz_review.js"></script>
+</div>

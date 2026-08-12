@@ -23,13 +23,24 @@ if (empty($_SESSION['csrf_token'])) {
 // ── Handle Avatar Upload (AJAX) ──────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'upload_avatar') {
     header('Content-Type: application/json');
+    if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        echo json_encode(['success' => false, 'message' => 'Invalid security token.']);
+        exit;
+    }
     if (!isset($_FILES['avatar']) || $_FILES['avatar']['error'] !== UPLOAD_ERR_OK) {
         echo json_encode(['success' => false, 'message' => 'No file uploaded.']);
         exit;
     }
     $ext  = strtolower(pathinfo($_FILES['avatar']['name'], PATHINFO_EXTENSION));
-    $allowed = ['jpg','jpeg','png','gif','webp'];
-    if (!in_array($ext, $allowed)) {
+    $allowed = [
+        'jpg' => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+        'gif' => 'image/gif',
+        'webp' => 'image/webp',
+    ];
+    $detected_mime = mime_content_type($_FILES['avatar']['tmp_name']) ?: '';
+    if (!isset($allowed[$ext]) || $allowed[$ext] !== $detected_mime) {
         echo json_encode(['success' => false, 'message' => 'Invalid file type.']);
         exit;
     }
@@ -715,6 +726,7 @@ function uploadAvatar(input) {
     const form = new FormData();
     form.append('avatar', file);
     form.append('action', 'upload_avatar');
+    form.append('csrf_token', <?php echo json_encode($_SESSION['csrf_token']); ?>);
 
     // Preview instantly
     const reader = new FileReader();

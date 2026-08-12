@@ -9,7 +9,7 @@ $institution = requireInstitutionApproval($conn);
 $inst_id = $institution['id'];
 
 // Permissions
-if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'Admin' && !checkPermission('library'))) {
+if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || ($_SESSION['role'] !== 'Admin' && !checkPermission('library'))) {
     die('<div class="alert alert-danger m-4">Access Denied. You do not have permission to view library analytics.</div>');
 }
 
@@ -459,7 +459,7 @@ function txBulkAction(action) {
         form.method = 'POST';
         form.action = 'library_bulk_action.php';
         form.target = '_blank';
-        [['action', 'export_csv'], ['ids', ids.join(',')]].forEach(([k, v]) => {
+        [['action', 'export_csv'], ['ids', ids.join(',')], ['csrf_token', <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>]].forEach(([k, v]) => {
             const inp = document.createElement('input');
             inp.type = 'hidden'; inp.name = k; inp.value = v;
             form.appendChild(inp);
@@ -476,7 +476,7 @@ function txBulkAction(action) {
     fetch('library_bulk_action.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'action=' + encodeURIComponent(action) + '&ids=' + encodeURIComponent(ids.join(','))
+        body: 'action=' + encodeURIComponent(action) + '&ids=' + encodeURIComponent(ids.join(',')) + '&csrf_token=' + encodeURIComponent(<?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>)
     })
     .then(r => r.json())
     .then(data => {

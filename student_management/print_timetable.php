@@ -17,6 +17,11 @@ if (!isset($_SESSION['user_id'])) {
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
+if (!checkPermission('timetable') && !checkPermission('subjects')) {
+    http_response_code(403);
+    die("Access denied.");
+}
+
 $institution_tz = !empty($institution['timezone']) ? $institution['timezone'] : 'UTC';
 date_default_timezone_set($institution_tz);
 

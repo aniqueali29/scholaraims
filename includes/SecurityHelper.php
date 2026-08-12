@@ -20,13 +20,19 @@ class SecurityHelper {
         return true;
     }
 
-    public function checkLoginThrottle($ip) {
+    public function checkLoginThrottle($ip, $email = '') {
         if (!$this->ensureLoginTable()) return false;
-        // Allow max 5 FAILED attempts per minute
+        // Allow max 5 failed attempts per minute per IP or account identifier.
         $limit = 5;
+        $email = trim(strtolower((string)$email));
         
-        $stmt = $this->conn->prepare("SELECT COUNT(*) as count FROM login_attempts WHERE ip_address = ? AND status = 'failure' AND attempt_time > (NOW() - INTERVAL 1 MINUTE)");
-        $stmt->bind_param("s", $ip);
+        if ($email !== '') {
+            $stmt = $this->conn->prepare("SELECT COUNT(*) as count FROM login_attempts WHERE status = 'failure' AND attempt_time > (NOW() - INTERVAL 1 MINUTE) AND (ip_address = ? OR LOWER(email) = ?)");
+            $stmt->bind_param("ss", $ip, $email);
+        } else {
+            $stmt = $this->conn->prepare("SELECT COUNT(*) as count FROM login_attempts WHERE ip_address = ? AND status = 'failure' AND attempt_time > (NOW() - INTERVAL 1 MINUTE)");
+            $stmt->bind_param("s", $ip);
+        }
         $stmt->execute();
         $res = $stmt->get_result()->fetch_assoc();
         $stmt->close();

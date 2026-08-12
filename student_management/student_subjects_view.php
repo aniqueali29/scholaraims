@@ -50,24 +50,17 @@ if ($class_name) {
 
 
 ?>
-
-<!-- Import Signika Font -->
-<link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<style>
-    body { font-family: 'Signika', sans-serif !important; }
-</style>
-
+<div class="student-subjects-page">
 <!-- Breadcrumb -->
 <div class="row mb-4">
     <div class="col-12">
         <div class="d-flex align-items-center text-muted small mb-2">
             <i class="fas fa-home me-2"></i> Home 
-            <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> <?php echo htmlspecialchars($class_name); ?>
+            <i class="fas fa-chevron-right mx-2 subject-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
             <?php if ($section): ?>
-                <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> Section <?php echo htmlspecialchars($section); ?>
+                <i class="fas fa-chevron-right mx-2 subject-breadcrumb-icon"></i> Section <?php echo htmlspecialchars($section); ?>
             <?php endif; ?>
-            <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> Subjects
+            <i class="fas fa-chevron-right mx-2 subject-breadcrumb-icon"></i> Subjects
         </div>
     </div>
 </div>
@@ -96,7 +89,7 @@ if ($class_name) {
                  <div class="card">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center mb-3">
-                             <div class="icon-box bg-<?php echo $color; ?> bg-opacity-10 text-<?php echo $color; ?> rounded-circle d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
+                             <div class="icon-box bg-<?php echo $color; ?> bg-opacity-10 text-<?php echo $color; ?> rounded-circle d-flex align-items-center justify-content-center subject-icon-box">
                                 <span class="h4 mb-0 font-weight-bold"><?php echo strtoupper(substr($sub['subject_name'], 0, 1)); ?></span>
                              </div>
                              <div class="badge badge-outline-<?php echo $color; ?>">Active</div>
@@ -105,7 +98,7 @@ if ($class_name) {
                         <div class="d-flex align-items-center gap-2">
                            <p class="text-muted mb-0">Class <?php echo htmlspecialchars($sub['class_name']); ?></p>
                            <?php if (!empty($sub['section'])): ?>
-                               <span class="badge bg-info bg-opacity-10 text-info border-info border-opacity-25 rounded-pill px-2" style="font-size: 0.7rem;">
+                               <span class="badge bg-info bg-opacity-10 text-info border-info border-opacity-25 rounded-pill px-2 subject-section-badge">
                                    Sec <?php echo htmlspecialchars($sub['section']); ?>
                                </span>
                            <?php endif; ?>
@@ -116,4 +109,5 @@ if ($class_name) {
         </div>
         <?php endforeach; ?>
     <?php endif; ?>
+</div>
 </div>

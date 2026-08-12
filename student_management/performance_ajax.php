@@ -9,13 +9,24 @@ include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/performance_helper.php'); 
 
+if (empty($_SESSION['user_id'])) {
+    echo json_encode(['success' => false, 'message' => 'Session expired. Please log in again.']);
+    exit;
+}
+
+if (($_SESSION['role'] ?? '') === 'student' || !empty($_SESSION['student_id'])) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Permission Denied']);
+    exit;
+}
+
 $institution = checkInstitutionApproval($conn);
 if (!$institution['approved']) {
     echo json_encode(['success' => false, 'message' => $institution['message']]);
     exit;
 }
 $GLOBALS['institution'] = $institution['institution'];
-date_default_timezone_set($institution['timezone'] ?? 'Asia/Karachi');
+date_default_timezone_set($institution['institution']['timezone'] ?? 'Asia/Karachi');
 
 $institution_id = $institution['institution']['id'];
 $action = $_POST['action'] ?? '';
@@ -27,6 +38,7 @@ if (empty($_SESSION['csrf_token']) || empty($_POST['csrf_token']) || !hash_equal
 
 // PERMISSION CHECK
 if (!checkPermission('performance')) {
+    http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Permission Denied']);
     exit;
 }

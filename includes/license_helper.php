@@ -15,6 +15,10 @@ class LicenseHelper {
     private static $api_url = null;
 
     private static function getSecretKey() {
+        if (file_exists(__DIR__ . '/../includes/EnvLoader.php')) {
+            require_once(__DIR__ . '/../includes/EnvLoader.php');
+            EnvLoader::load(__DIR__ . '/../.env');
+        }
         $envSecret = getenv('LICENSE_HMAC_SECRET') ?: ($_ENV['LICENSE_HMAC_SECRET'] ?? '');
         if ($envSecret === '' || strlen($envSecret) < 32) {
             throw new Exception('LICENSE_HMAC_SECRET is not configured.');
@@ -45,8 +49,12 @@ class LicenseHelper {
             EnvLoader::load(__DIR__ . '/../.env');
         }
 
-        $configuredUrl = trim($_ENV['LICENSE_VERIFY_URL'] ?? getenv('LICENSE_VERIFY_URL') ?: '');
+        $configuredUrl = trim($_ENV['LICENSE_VERIFY_URL'] ?? getenv('LICENSE_VERIFY_URL') ?: ($_ENV['LICENSE_SERVER_URL'] ?? getenv('LICENSE_SERVER_URL') ?: ''));
         if ($configuredUrl !== '' && filter_var($configuredUrl, FILTER_VALIDATE_URL)) {
+            $path = parse_url($configuredUrl, PHP_URL_PATH) ?? '';
+            if (!preg_match('/\.php$/i', $path)) {
+                $configuredUrl = rtrim($configuredUrl, '/') . '/api/verify-license.php';
+            }
             self::$api_url = $configuredUrl;
             return self::$api_url;
         }

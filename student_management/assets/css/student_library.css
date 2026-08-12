@@ -1,0 +1,254 @@
+.student-library-page {
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.student-library-page-title {
+    font-size: 1.5rem;
+}
+
+.student-library-card {
+    background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(15px);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 20px;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
+}
+
+.library-nav-tab {
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: #64748b;
+    padding: 10px 20px;
+    border-radius: 12px;
+    transition: all 0.2s ease;
+    border: 1px solid transparent;
+}
+
+.library-nav-tab.active {
+    background: rgba(99, 102, 241, 0.1);
+    color: #6366f1;
+    border-color: rgba(99, 102, 241, 0.15);
+}
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.form-control-saas,
+.form-select-saas {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 10px 16px;
+    font-size: 0.9rem;
+    color: #1e293b;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    outline: none;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.01);
+}
+
+.form-control-saas:focus,
+.form-select-saas:focus {
+    border-color: #6366f1;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.btn-primary-saas {
+    background: #6366f1;
+    color: #ffffff;
+    border: none;
+    border-radius: 12px;
+    padding: 10px 20px;
+    font-weight: 700;
+    font-size: 0.9rem;
+    transition: all 0.2s ease;
+    box-shadow: 0 4px 10px rgba(99, 102, 241, 0.2);
+}
+
+.btn-primary-saas:hover {
+    background: #4f46e5;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 15px rgba(99, 102, 241, 0.3);
+}
+
+.btn-primary-saas:active {
+    transform: translateY(0);
+}
+
+.student-library-filter-card,
+.student-library-table-card {
+    background: rgba(255, 255, 255, 0.85);
+}
+
+.student-library-search-icon {
+    right: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.student-library-kpi-icon {
+    width: 48px;
+    height: 48px;
+    flex: 0 0 48px;
+}
+
+.student-library-kpi-icon-book {
+    background: rgba(99, 102, 241, 0.08);
+    color: #6366f1;
+}
+
+.student-library-kpi-icon-held {
+    background: rgba(79, 70, 229, 0.08);
+    color: #4f46e5;
+}
+
+.student-library-kpi-icon-ok {
+    background: rgba(16, 185, 129, 0.08);
+    color: #10b981;
+}
+
+.student-library-kpi-icon-due {
+    background: rgba(239, 68, 68, 0.08);
+    color: #ef4444;
+}
+
+.student-library-kpi-label,
+.student-library-category-badge {
+    font-size: 0.65rem;
+    font-weight: 700;
+}
+
+.student-library-kpi-help,
+.student-library-availability-badge,
+.student-library-reserve-button,
+.student-library-status-badge {
+    font-size: 0.7rem;
+    font-weight: 800;
+}
+
+.student-library-tabs {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.student-library-table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.student-library-table-scroll table {
+    min-width: 760px;
+}
+
+.student-library-table thead tr {
+    font-size: 0.7rem;
+    font-weight: 700;
+    border-bottom: 2px solid #f1f5f9;
+}
+
+.student-library-table tbody tr {
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.student-library-table th,
+.student-library-table td {
+    padding: 15px 10px;
+}
+
+.student-library-table .table-cell-center {
+    text-align: center;
+}
+
+.student-library-table .table-cell-right {
+    text-align: right;
+}
+
+.student-library-book-icon {
+    width: 40px;
+    height: 46px;
+    background: rgba(99, 102, 241, 0.05);
+    color: #6366f1;
+    border: 1px solid rgba(99, 102, 241, 0.1);
+}
+
+.student-library-book-title {
+    font-size: 0.9rem;
+}
+
+.student-library-isbn {
+    font-size: 0.75rem;
+}
+
+.student-library-reserve-button {
+    border-width: 2px;
+    box-shadow: 0 4px 10px rgba(99, 102, 241, 0.1);
+}
+
+.student-library-empty-icon {
+    font-size: 3rem;
+    display: block;
+    opacity: 0.3;
+}
+
+.student-library-status-badge {
+    text-transform: uppercase;
+}
+
+@media (max-width: 767.98px) {
+    .student-library-page {
+        padding: 1rem !important;
+    }
+
+    .student-library-page .student-library-card {
+        border-radius: 16px;
+    }
+
+    .student-library-page .student-library-kpi-card {
+        padding: 1rem !important;
+    }
+
+    .student-library-page h4 {
+        font-size: 1.25rem !important;
+    }
+
+    .student-library-tabs {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .library-nav-tab {
+        min-height: 52px;
+        padding: 8px 10px;
+        line-height: 1.15;
+        white-space: normal;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .student-library-filter-card,
+    .student-library-table-card {
+        padding: 1rem !important;
+    }
+
+    .form-control-saas,
+    .form-select-saas,
+    .btn-primary-saas {
+        min-height: 42px;
+    }
+}
+
+@media (max-width: 480px) {
+    .student-library-tabs {
+        grid-template-columns: 1fr;
+    }
+}

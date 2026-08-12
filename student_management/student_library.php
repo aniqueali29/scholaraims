@@ -6,6 +6,11 @@ require_once('../includes/app_context.php');
 require_once('../includes/license_helper.php');
 require_once('../includes/student_security_helpers.php');
 
+if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'student' && (empty($_SESSION['is_demo']) || $_SESSION['is_demo'] !== true))) {
+    http_response_code(403);
+    die("Access Denied. Students only.");
+}
+
 // Enforce student session context
 $student_id = getStudentIdForSession($conn);
 if (!$student_id) {
@@ -20,6 +25,13 @@ if (!$check['approved']) {
 $inst_id = $check['institution']['id'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'reserve_book') {
+    if (empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
+        header('Content-Type: application/json');
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Security token invalid.']);
+        exit;
+    }
+
     $book_id = intval($_POST['book_id'] ?? 0);
     if ($book_id > 0) {
         $chk_stmt = $conn->prepare("SELECT id FROM library_reservations WHERE student_id = ? AND book_id = ? AND status IN ('waiting', 'notified')");
@@ -112,119 +124,53 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                               ORDER BY t.created_at DESC");
 ?>
 
-<style nonce="<?php echo CSP_NONCE; ?>">
-    .student-library-card {
-        background: rgba(255, 255, 255, 0.7);
-        backdrop-filter: blur(15px);
-        border: 1px solid rgba(255, 255, 255, 0.4);
-        border-radius: 20px;
-        transition: all 0.3s ease;
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
-    }
-    .library-nav-tab {
-        font-weight: 700;
-        font-size: 0.85rem;
-        color: #64748b;
-        padding: 10px 20px;
-        border-radius: 12px;
-        transition: all 0.2s ease;
-        border: 1px solid transparent;
-    }
-    .library-nav-tab.active {
-        background: rgba(99, 102, 241, 0.1);
-        color: #6366f1;
-        border-color: rgba(99, 102, 241, 0.15);
-    }
-    .status-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        display: inline-block;
-    }
-    .form-control-saas,
-    .form-select-saas {
-        background: #ffffff;
-        border: 1px solid #cbd5e1;
-        border-radius: 12px;
-        padding: 10px 16px;
-        font-size: 0.9rem;
-        color: #1e293b;
-        font-weight: 500;
-        transition: all 0.2s ease;
-        outline: none;
-        box-shadow: inset 0 2px 4px rgba(0,0,0,0.01);
-    }
-    .form-control-saas:focus,
-    .form-select-saas:focus {
-        border-color: #6366f1;
-        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
-    }
-    .btn-primary-saas {
-        background: #6366f1;
-        color: #ffffff;
-        border: none;
-        border-radius: 12px;
-        padding: 10px 20px;
-        font-weight: 700;
-        font-size: 0.9rem;
-        transition: all 0.2s ease;
-        box-shadow: 0 4px 10px rgba(99, 102, 241, 0.2);
-    }
-    .btn-primary-saas:hover {
-        background: #4f46e5;
-        transform: translateY(-1px);
-        box-shadow: 0 6px 15px rgba(99, 102, 241, 0.3);
-    }
-    .btn-primary-saas:active {
-        transform: translateY(0);
-    }
-</style>
+<script src="assets/js/student_library.js"></script>
 
-<div class="container-fluid p-4">
+<div class="container-fluid p-4 student-library-page" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>">
     <!-- Header -->
     <div class="mb-4">
-        <h4 class="m-0 fw-800 text-slate-800" style="font-size: 1.5rem; letter-spacing: -0.02em;">Digital Library Portal</h4>
+        <h4 class="m-0 fw-800 text-slate-800 student-library-page-title">Digital Library Portal</h4>
         <p class="text-muted small m-0">Browse physical library books, view checkout history, and monitor active due dates</p>
     </div>
 
     <!-- KPI Row -->
     <div class="row g-3 mb-4">
         <div class="col-md-4">
-            <div class="p-4 student-library-card d-flex align-items-center justify-content-between">
+            <div class="p-4 student-library-card student-library-kpi-card d-flex align-items-center justify-content-between">
                 <div>
-                    <span class="text-slate-400 small fw-bold text-uppercase d-block mb-1" style="font-size: 0.65rem;">Total Borrowed</span>
+                    <span class="text-slate-400 small fw-bold text-uppercase d-block mb-1 student-library-kpi-label">Total Borrowed</span>
                     <h3 class="m-0 fw-800 text-slate-800"><?php echo $total_borrowed; ?></h3>
-                    <span class="text-muted small" style="font-size: 0.7rem;">Books issued historically</span>
+                    <span class="text-muted small student-library-kpi-help">Books issued historically</span>
                 </div>
-                <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; background: rgba(99, 102, 241, 0.08); color: #6366f1;">
+                <div class="rounded-circle d-flex align-items-center justify-content-center student-library-kpi-icon student-library-kpi-icon-book">
                     <i class="fa-solid fa-book fs-4"></i>
                 </div>
             </div>
         </div>
         <div class="col-md-4">
-            <div class="p-4 student-library-card d-flex align-items-center justify-content-between">
+            <div class="p-4 student-library-card student-library-kpi-card d-flex align-items-center justify-content-between">
                 <div>
-                    <span class="text-slate-400 small fw-bold text-uppercase d-block mb-1" style="font-size: 0.65rem;">Currently In Possession</span>
+                    <span class="text-slate-400 small fw-bold text-uppercase d-block mb-1 student-library-kpi-label">Currently In Possession</span>
                     <h3 class="m-0 fw-800 text-indigo-600"><?php echo $currently_held; ?></h3>
-                    <span class="text-muted small" style="font-size: 0.7rem;">Due for return</span>
+                    <span class="text-muted small student-library-kpi-help">Due for return</span>
                 </div>
-                <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; background: rgba(79, 70, 229, 0.08); color: #4f46e5;">
+                <div class="rounded-circle d-flex align-items-center justify-content-center student-library-kpi-icon student-library-kpi-icon-held">
                     <i class="fa-solid fa-right-left fs-4"></i>
                 </div>
             </div>
         </div>
         <div class="col-md-4">
-            <div class="p-4 student-library-card d-flex align-items-center justify-content-between">
+            <div class="p-4 student-library-card student-library-kpi-card d-flex align-items-center justify-content-between">
                 <div>
-                    <span class="text-slate-400 small fw-bold text-uppercase d-block mb-1" style="font-size: 0.65rem;">Outstanding Fines & Penalties</span>
+                    <span class="text-slate-400 small fw-bold text-uppercase d-block mb-1 student-library-kpi-label">Outstanding Fines & Penalties</span>
                     <h3 class="m-0 fw-800 <?php echo $total_fines > 0 ? 'text-danger' : 'text-success'; ?>">
                         PKR <?php echo number_format($total_fines, 2); ?>
                     </h3>
-                    <span class="text-muted small" style="font-size: 0.7rem;">
+                    <span class="text-muted small student-library-kpi-help">
                         <?php echo $total_fines > 0 ? 'Action required immediately' : 'Account in good standing'; ?>
                     </span>
                 </div>
-                <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; background: <?php echo $total_fines > 0 ? 'rgba(239, 68, 68, 0.08)' : 'rgba(16, 185, 129, 0.08)'; ?>; color: <?php echo $total_fines > 0 ? '#ef4444' : '#10b981'; ?>;">
+                <div class="rounded-circle d-flex align-items-center justify-content-center student-library-kpi-icon <?php echo $total_fines > 0 ? 'student-library-kpi-icon-due' : 'student-library-kpi-icon-ok'; ?>">
                     <i class="fa-solid fa-wallet fs-4"></i>
                 </div>
             </div>
@@ -232,7 +178,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
     </div>
 
     <!-- Navigation Tabs -->
-    <div class="d-flex gap-2 mb-4">
+    <div class="student-library-tabs mb-4">
         <button class="btn library-nav-tab active" id="tabBooksBtn" data-tab="books">
             <i class="fa-solid fa-book-open me-2"></i> Browse Books & Inventory
         </button>
@@ -244,11 +190,11 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
     <!-- TAB 1: BROWSE CATALOG -->
     <div id="libraryBooksSection">
         <!-- Filter bar -->
-        <div class="p-3 student-library-card mb-4" style="background: rgba(255, 255, 255, 0.85);">
+        <div class="p-3 student-library-card student-library-filter-card mb-4">
             <form id="studentLibFilter" data-ajax-self="1" class="row g-2 align-items-center">
                 <div class="col-md-6 position-relative">
                     <input type="text" id="studLibSearch" class="form-control-saas w-100" placeholder="Search book title, author, or ISBN..." value="<?php echo htmlspecialchars($search); ?>">
-                    <i class="fa-solid fa-magnifying-glass position-absolute text-muted" style="right: 20px; top: 50%; transform: translateY(-50%);"></i>
+                    <i class="fa-solid fa-magnifying-glass position-absolute text-muted student-library-search-icon"></i>
                 </div>
                 <div class="col-md-3">
                     <select id="studLibCat" class="form-select-saas w-100">
@@ -269,16 +215,16 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
         </div>
 
         <!-- Catalog List -->
-        <div class="student-library-card p-4" style="background: rgba(255, 255, 255, 0.85);">
-            <div class="table-responsive">
-                <table class="table align-middle m-0">
+        <div class="student-library-card student-library-table-card p-4">
+            <div class="table-responsive student-library-table-scroll">
+                <table class="table align-middle m-0 student-library-table">
                     <thead>
-                        <tr class="text-muted uppercase" style="font-size: 0.7rem; font-weight: 700; border-bottom: 2px solid #f1f5f9;">
-                            <th style="padding: 15px 10px;">Book Information</th>
-                            <th style="padding: 15px 10px;">ISBN</th>
-                            <th style="padding: 15px 10px;">Category</th>
-                            <th style="padding: 15px 10px;">Rack Location</th>
-                            <th style="padding: 15px 10px; text-align: center;">Availability</th>
+                        <tr class="text-muted uppercase">
+                            <th>Book Information</th>
+                            <th>ISBN</th>
+                            <th>Category</th>
+                            <th>Rack Location</th>
+                            <th class="table-cell-center">Availability</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -286,39 +232,39 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                             <?php while ($book = $books_res->fetch_assoc()): 
                                 $isAvailable = $book['available_qty'] > 0;
                             ?>
-                                <tr style="border-bottom: 1px solid #f1f5f9;">
-                                    <td style="padding: 15px 10px;">
+                                <tr>
+                                    <td>
                                         <div class="d-flex align-items-center gap-3">
-                                            <div class="rounded-3 d-flex align-items-center justify-content-center" style="width: 40px; height: 46px; background: rgba(99, 102, 241, 0.05); color: #6366f1; border: 1px solid rgba(99, 102, 241, 0.1);">
+                                            <div class="rounded-3 d-flex align-items-center justify-content-center student-library-book-icon">
                                                 <i class="fa-solid fa-book fs-5"></i>
                                             </div>
                                             <div>
-                                                <span class="fw-800 text-slate-800 d-block" style="font-size: 0.9rem;"><?php echo htmlspecialchars($book['title']); ?></span>
+                                                <span class="fw-800 text-slate-800 d-block student-library-book-title"><?php echo htmlspecialchars($book['title']); ?></span>
                                                 <span class="text-muted small">by <?php echo htmlspecialchars($book['author'] ?: 'Unknown Author'); ?></span>
                                             </div>
                                         </div>
                                     </td>
-                                    <td style="padding: 15px 10px;" class="fw-700 text-slate-500 font-monospace small">
+                                    <td class="fw-700 text-slate-500 font-monospace small">
                                         <?php echo htmlspecialchars($book['isbn'] ?: '—'); ?>
                                     </td>
-                                    <td style="padding: 15px 10px;">
-                                        <span class="badge bg-indigo-50 text-indigo-600 rounded-pill" style="font-size: 0.65rem; font-weight: 700;"><?php echo htmlspecialchars($book['category'] ?: 'General'); ?></span>
+                                    <td>
+                                        <span class="badge bg-indigo-50 text-indigo-600 rounded-pill student-library-category-badge"><?php echo htmlspecialchars($book['category'] ?: 'General'); ?></span>
                                     </td>
-                                    <td style="padding: 15px 10px;" class="fw-800 text-slate-600 small">
+                                    <td class="fw-800 text-slate-600 small">
                                         <i class="fa-solid fa-border-all me-1 text-indigo-400"></i> <?php echo htmlspecialchars($book['location_rack'] ?: 'N/A'); ?>
                                     </td>
-                                    <td style="padding: 15px 10px; text-align: center;">
+                                    <td class="table-cell-center">
                                         <?php if ($isAvailable): ?>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill" style="font-size: 0.7rem; font-weight: 800;">
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill student-library-availability-badge">
                                                 <span class="status-dot bg-success me-1"></span> Available for Loan
                                             </span>
                                         <?php else: ?>
                                             <?php if (in_array($book['id'], $active_reservations)): ?>
-                                                <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1 rounded-pill" style="font-size: 0.7rem; font-weight: 800;">
+                                                <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1 rounded-pill student-library-availability-badge">
                                                     <i class="fa-solid fa-clock me-1"></i> Waitlisted
                                                 </span>
                                             <?php else: ?>
-                                                <button class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 js-btn-reserve-book" data-book-id="<?php echo (int)$book['id']; ?>" style="font-size: 0.7rem; font-weight: 800; border-width: 2px; box-shadow: 0 4px 10px rgba(99, 102, 241, 0.1);">
+                                                <button class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 js-btn-reserve-book student-library-reserve-button" data-book-id="<?php echo (int)$book['id']; ?>">
                                                     <i class="fa-solid fa-bookmark me-1"></i> Reserve
                                                 </button>
                                             <?php endif; ?>
@@ -329,7 +275,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                         <?php else: ?>
                             <tr>
                                 <td colspan="5" class="text-center p-5 text-muted">
-                                    <i class="fa-solid fa-book mb-2" style="font-size: 3rem; display: block; opacity: 0.3;"></i>
+                                    <i class="fa-solid fa-book mb-2 student-library-empty-icon"></i>
                                     No books available in catalog matching current filters.
                                 </td>
                             </tr>
@@ -342,17 +288,17 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
 
     <!-- TAB 2: BORROW HISTORY -->
     <div id="libraryHistorySection" class="d-none">
-        <div class="student-library-card p-4" style="background: rgba(255, 255, 255, 0.85);">
-            <div class="table-responsive">
-                <table class="table align-middle m-0">
+        <div class="student-library-card student-library-table-card p-4">
+            <div class="table-responsive student-library-table-scroll">
+                <table class="table align-middle m-0 student-library-table">
                     <thead>
-                        <tr class="text-muted uppercase" style="font-size: 0.7rem; font-weight: 700; border-bottom: 2px solid #f1f5f9;">
-                            <th style="padding: 15px 10px;">Book Title</th>
-                            <th style="padding: 15px 10px;">Checkout Date</th>
-                            <th style="padding: 15px 10px;">Due Date</th>
-                            <th style="padding: 15px 10px;">Returned On</th>
-                            <th style="padding: 15px 10px; text-align: center;">Status</th>
-                            <th style="padding: 15px 10px; text-align: right;">Penalties / Overdue Fees</th>
+                        <tr class="text-muted uppercase">
+                            <th>Book Title</th>
+                            <th>Checkout Date</th>
+                            <th>Due Date</th>
+                            <th>Returned On</th>
+                            <th class="table-cell-center">Status</th>
+                            <th class="table-cell-right">Penalties / Overdue Fees</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -368,26 +314,26 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                                 if ($status === 'overdue') $badge_class = 'bg-danger-subtle text-danger border border-danger-subtle';
                                 if ($status === 'lost') $badge_class = 'bg-warning-subtle text-warning border border-warning-subtle';
                             ?>
-                                <tr style="border-bottom: 1px solid #f1f5f9;">
-                                    <td style="padding: 15px 10px;">
+                                <tr>
+                                    <td>
                                         <span class="fw-800 text-slate-800 d-block small"><?php echo htmlspecialchars($tx['title']); ?></span>
-                                        <span class="text-muted font-monospace small" style="font-size: 0.75rem;">ISBN: <?php echo htmlspecialchars($tx['isbn'] ?: '—'); ?></span>
+                                        <span class="text-muted font-monospace small student-library-isbn">ISBN: <?php echo htmlspecialchars($tx['isbn'] ?: '—'); ?></span>
                                     </td>
-                                    <td style="padding: 15px 10px;" class="small fw-700 text-slate-600">
+                                    <td class="small fw-700 text-slate-600">
                                         <?php echo date('F j, Y', strtotime($tx['issue_date'])); ?>
                                     </td>
-                                    <td style="padding: 15px 10px;" class="small fw-700 text-danger">
+                                    <td class="small fw-700 text-danger">
                                         <?php echo date('F j, Y', strtotime($tx['due_date'])); ?>
                                     </td>
-                                    <td style="padding: 15px 10px;" class="small fw-800 text-success">
+                                    <td class="small fw-800 text-success">
                                         <?php echo $tx['return_date'] ? date('F j, Y', strtotime($tx['return_date'])) : '—'; ?>
                                     </td>
-                                    <td style="padding: 15px 10px; text-align: center;">
-                                        <span class="badge <?php echo $badge_class; ?> px-2 py-1 rounded-pill" style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase;">
+                                    <td class="table-cell-center">
+                                        <span class="badge <?php echo $badge_class; ?> px-2 py-1 rounded-pill student-library-status-badge">
                                             <?php echo $status; ?>
                                         </span>
                                     </td>
-                                    <td style="padding: 15px 10px; text-align: right;" class="fw-800 small <?php echo ($tx['fine_amount'] > 0 || $tx['lost_penalty_fee'] > 0) ? 'text-danger' : 'text-slate-700'; ?>">
+                                    <td class="fw-800 small table-cell-right <?php echo ($tx['fine_amount'] > 0 || $tx['lost_penalty_fee'] > 0) ? 'text-danger' : 'text-slate-700'; ?>">
                                         <?php 
                                             if ($tx['status'] === 'lost') {
                                                 echo "PKR " . number_format($tx['lost_penalty_fee'], 2) . " (Lost Penalty)";
@@ -401,7 +347,7 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
                         <?php else: ?>
                             <tr>
                                 <td colspan="6" class="text-center p-5 text-muted">
-                                    <i class="fa-solid fa-clock-rotate-left mb-2" style="font-size: 3rem; display: block; opacity: 0.3;"></i>
+                                    <i class="fa-solid fa-clock-rotate-left mb-2 student-library-empty-icon"></i>
                                     You have not checked out any books yet.
                                 </td>
                             </tr>
@@ -412,65 +358,3 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
         </div>
     </div>
 </div>
-
-<script>
-    function switchLibraryTab(tab) {
-        $('.library-nav-tab').removeClass('active');
-        if (tab === 'books') {
-            $('#tabBooksBtn').addClass('active');
-            $('#libraryBooksSection').removeClass('d-none');
-            $('#libraryHistorySection').addClass('d-none');
-        } else {
-            $('#tabHistoryBtn').addClass('active');
-            $('#libraryBooksSection').addClass('d-none');
-            $('#libraryHistorySection').removeClass('d-none');
-        }
-    }
-
-    function applyStudentLibFilters() {
-        const search = encodeURIComponent($('#studLibSearch').val());
-        const cat = encodeURIComponent($('#studLibCat').val());
-        loadModule('student_library.php?search=' + search + '&category=' + cat);
-    }
-
-    function reserveBook(bookId) {
-        if (!confirm('Are you sure you want to reserve this book? You will receive an email when it is ready to pick up.')) return;
-        $.ajax({
-            url: 'student_library.php',
-            type: 'POST',
-            data: { action: 'reserve_book', book_id: bookId },
-            dataType: 'json',
-            success: function(res) {
-                if (res.success) {
-                    window.showToast(res.message, 'success');
-                    setTimeout(() => { loadModule('student_library.php'); }, 600);
-                } else {
-                    window.showToast(res.message, 'error');
-                }
-            },
-            error: function() {
-                window.showToast('System Error: Unable to reserve book', 'error');
-            }
-        });
-    }
-
-    document.getElementById('tabBooksBtn')?.addEventListener('click', function() {
-        if (typeof switchLibraryTab === 'function') switchLibraryTab('books');
-    });
-    document.getElementById('tabHistoryBtn')?.addEventListener('click', function() {
-        if (typeof switchLibraryTab === 'function') switchLibraryTab('history');
-    });
-
-    document.getElementById('studentLibFilter')?.addEventListener('submit', function(e) {
-        e.preventDefault();
-        if (typeof applyStudentLibFilters === 'function') applyStudentLibFilters();
-    });
-
-    document.addEventListener('click', function(e) {
-        const resBtn = e.target.closest('.js-btn-reserve-book[data-book-id]');
-        if (resBtn) {
-            const bookId = parseInt(resBtn.dataset.bookId);
-            if (bookId && typeof reserveBook === 'function') reserveBook(bookId);
-        }
-    });
-</script>

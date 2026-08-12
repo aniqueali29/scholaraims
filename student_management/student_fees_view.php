@@ -48,46 +48,14 @@ while ($row = $result->fetch_assoc()) {
 }
 ?>
 
-<style>
-    /* Shared Styles Matching Quizzes Module */
-    .glass-panel {
-        background: #fff;
-        border: 1px solid #e0e0e0;
-        border-radius: 8px;
-        box-shadow: 0 2px 5px rgba(0,0,0,0.05);
-    }
-    .info-box {
-        background-color: #f8f9fa;
-        border: 1px solid #e0e0e0;
-        border-radius: 8px;
-        padding: 20px;
-        margin-bottom: 20px;
-    }
-    .table-custom th {
-        font-weight: 600;
-        color: #6b7280;
-        box-shadow: inset 0 -1px 0 0 #e2d9d9;
-        border-bottom: none !important;
-        padding: 15px;
-        text-transform: capitalize;
-        font-size: 0.9rem;
-    }
-    .table-custom td {
-        vertical-align: middle;
-        padding: 15px;
-        color: #333;
-        font-size: 0.95rem;
-    }
-    .icon-circle { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-</style>
-
 <!-- Breadcrumb -->
+<div class="student-fees-page">
 <div class="row mb-4">
     <div class="col-12">
         <div class="d-flex align-items-center text-muted small mb-2">
             <i class="fas fa-home me-2"></i> Home 
-            <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> <?php echo htmlspecialchars($class_name); ?>
-            <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> Fees
+            <i class="fas fa-chevron-right mx-2 fees-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
+            <i class="fas fa-chevron-right mx-2 fees-breadcrumb-icon"></i> Fees
         </div>
     </div>
 </div>
@@ -176,4 +144,5 @@ while ($row = $result->fetch_assoc()) {
             </tbody>
         </table>
     </div>
+</div>
 </div>

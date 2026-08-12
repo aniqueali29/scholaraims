@@ -39,7 +39,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         
         $ip = $_SERVER['REMOTE_ADDR'];
-        if (!$security->checkLoginThrottle($ip)) {
+        if (!$security->checkLoginThrottle($ip, $email)) {
             $error_message = "Too many login attempts. Please wait 1 minute before trying again.";
         }
 
@@ -215,13 +215,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                     }
                                 } else {
                                     $security->logFailedLogin($ip, $email); // Log Failure
-                                    $error_message .= "The password you entered is incorrect.<br>";
+                                    $error_message .= "Invalid email/username or password.<br>";
                                 }
                             }
                         }
                     } else {
                         $security->logFailedLogin($ip, $email); // Log Failure
-                        $error_message .= "No account found with that email or username.";
+                        $error_message .= "Invalid email/username or password.";
                     }
                 } else {
                     $error_message .= "Database error.<br>";

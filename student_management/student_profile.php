@@ -92,20 +92,14 @@ if (!$student) {
 $display_email = !empty($student['email']) ? $student['email'] : ($student['user_email'] ?? '');
 ?>
 
-<!-- Import Signika Font -->
-<link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<style>
-    body { font-family: 'Signika', sans-serif !important; }
-</style>
-
+<div class="student-profile-page">
 <!-- Breadcrumb -->
 <div class="row mb-4">
     <div class="col-12">
         <div class="d-flex align-items-center text-muted small mb-2">
             <i class="fas fa-home me-2"></i> Home 
-            <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> <?php echo htmlspecialchars($student['class_name'] ?? 'Class'); ?>
-            <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> Profile
+            <i class="fas fa-chevron-right mx-2 profile-breadcrumb-icon"></i> <?php echo htmlspecialchars($student['class_name'] ?? 'Class'); ?>
+            <i class="fas fa-chevron-right mx-2 profile-breadcrumb-icon"></i> Profile
         </div>
     </div>
 </div>
@@ -195,18 +189,7 @@ $display_email = !empty($student['email']) ? $student['email'] : ($student['user
                 <h4 class="card-title">Personal Details</h4>
                 
                 <?php if ($message && !isset($_GET['ajax'])): ?>
-                    <script>
-                        (function() {
-                            const msg = "<?php echo addslashes($message); ?>";
-                            const type = "<?php echo $messageType; ?>";
-                            // Ensure the toast function is available (it's defined in the main portal layout)
-                            if (typeof window.showToast === 'function') {
-                                window.showToast(msg, type);
-                            } else {
-                                console.warn('showToast not defined:', msg);
-                            }
-                        })();
-                    </script>
+                    <div class="student-profile-toast d-none" data-message="<?php echo htmlspecialchars($message, ENT_QUOTES); ?>" data-type="<?php echo htmlspecialchars($messageType, ENT_QUOTES); ?>"></div>
                 <?php endif; ?>
 
                 <form class="forms-sample" id="formStudentProfile" method="POST">
@@ -261,51 +244,5 @@ $display_email = !empty($student['email']) ? $student['email'] : ($student['user
     </div>
 </div>
 
-<script>
-function submitProfileForm(e, form) {
-    e.preventDefault();
-    const btn = form.querySelector('button[type="submit"]');
-    const originalText = btn.innerHTML;
-    
-    // UI Feedback
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
-    
-    const formData = new FormData(form);
-    
-    fetch('student_profile.php?ajax=1', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.status === 'success') {
-            if (typeof showToast === 'function') showToast(data.message, 'success');
-        } else if (data.status === 'info') {
-             if (typeof showToast === 'function') showToast(data.message, 'info');
-        } else {
-            if (typeof showToast === 'function') showToast(data.message, 'danger');
-        }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        if (typeof showToast === 'function') showToast('An error occurred while saving.', 'danger');
-    })
-    .finally(() => {
-        btn.disabled = false;
-        btn.innerHTML = originalText;
-    });
-}
-
-document.getElementById('formStudentProfile')?.addEventListener('submit', function(e) {
-    if (typeof submitProfileForm === 'function') submitProfileForm(e, this);
-});
-
-document.addEventListener('click', function(e) {
-    const modBtn = e.target.closest('.js-btn-load-module[data-module]');
-    if (modBtn) {
-        const modUrl = modBtn.dataset.module;
-        if (modUrl && typeof loadModule === 'function') loadModule(modUrl, null);
-    }
-});
-</script>
+<script src="assets/js/student_profile.js"></script>
+</div>

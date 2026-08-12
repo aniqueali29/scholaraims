@@ -6,6 +6,16 @@ require_once('../includes/app_context.php');
 $institution = requireInstitutionApproval($conn);
 $inst_id = $institution['id'];
 
+if (!isset($_SESSION['user_id'])) {
+    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
+    exit;
+}
+
+if (!checkPermission('id_card_builder')) {
+    http_response_code(403);
+    die("Access denied.");
+}
+
 if (!isset($_GET['ids']) || empty($_GET['ids'])) die("No student IDs provided.");
 
 $configRes = $conn->prepare("SELECT * FROM id_card_configs WHERE institution_id = ?");

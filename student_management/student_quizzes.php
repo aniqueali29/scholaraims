@@ -9,6 +9,11 @@ require_once('../includes/student_security_helpers.php');
 $institution = requireInstitutionApproval($conn, '../auth/login.php');
 $institution_id = $institution['id'];
 
+if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'student' && (empty($_SESSION['is_demo']) || $_SESSION['is_demo'] !== true))) {
+    http_response_code(403);
+    die('<div class="alert alert-danger">Access Denied: Students only.</div>');
+}
+
 // Identify Student robustly
 $student_id = getStudentIdForSession($conn);
 
@@ -120,56 +125,7 @@ foreach ($quizzes as $q) {
 }
 ?>
 <!-- AJAX CONTENT WRAPPER -->
-<!-- Manually include styles for Ajax Load -->
-<!-- Note: Common fonts/icons are inherited from parent portal -->
-<style>
-    /* Shared Styles duplicated for AJAX context */
-    .glass-panel {
-        background: #fff;
-        border: 1px solid #e0e0e0;
-        border-radius: 8px;
-        box-shadow: 0 2px 5px rgba(0,0,0,0.05);
-    }
-    .info-box {
-        background-color: #f8f9fa;
-        border: 1px solid #e0e0e0;
-        border-radius: 8px;
-        padding: 20px;
-        margin-bottom: 20px;
-    }
-    .table-custom th {
-        font-weight: 600;
-        color: #6b7280;
-        /* Using box-shadow to force a visible 1px line without browser rounding issues */
-        box-shadow: inset 0 -1px 0 0 #e2d9d9;
-        border-bottom: none !important;
-        padding: 15px;
-        text-transform: capitalize;
-        font-size: 0.9rem;
-    }
-    .table-custom td {
-        vertical-align: middle;
-        padding: 15px;
-        color: #333;
-        font-size: 0.95rem;
-    }
-    .stat-card {
-        background: #fff;
-        border-radius: 12px;
-        border: 1px solid #e5e7eb;
-        padding: 20px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        height: 100%;
-        transition: box-shadow 0.2s;
-    }
-    .stat-card:hover { box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
-    .stat-number { font-size: 1.75rem; font-weight: 400; color: #1f2937; margin-bottom: 4px; }
-    .stat-label { color: #6b7280; font-size: 0.9rem; font-weight: 500; }
-    .icon-circle { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-</style>
-
+<div class="student-quizzes-page">
 <div class="row">
     <div class="col-12">
 
@@ -178,8 +134,8 @@ foreach ($quizzes as $q) {
         <div class="col-12">
             <div class="d-flex align-items-center text-muted small mb-2">
                 <i class="fas fa-home me-2"></i> Home 
-                <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> <?php echo htmlspecialchars($class_name); ?>
-                <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> Quizzes
+                <i class="fas fa-chevron-right mx-2 quiz-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
+                <i class="fas fa-chevron-right mx-2 quiz-breadcrumb-icon"></i> Quizzes
             </div>
         </div>
     </div>
@@ -379,15 +335,4 @@ foreach ($quizzes as $q) {
 
     </div>
 </div>
-
-<script>
-(function() {
-    document.addEventListener('click', function(e) {
-        const modBtn = e.target.closest('.js-btn-load-module[data-module]');
-        if (modBtn) {
-            const modUrl = modBtn.dataset.module;
-            if (modUrl && typeof loadModule === 'function') loadModule(modUrl, modBtn);
-        }
-    });
-})();
-</script>
+</div>

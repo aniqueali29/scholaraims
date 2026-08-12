@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Security Check
-if (!isset($_SESSION['email'])) {
+if (empty($_SESSION['user_id']) || empty($_SESSION['email'])) {
     sendJsonResponse(['success' => false, 'message' => 'Session expired. Please log in again.'], 401);
 }
 
@@ -43,9 +43,9 @@ if ($user_role === 'student') {
 
 $institution_id = 0;
 if (isset($conn) && !$conn->connect_error) {
-    $u_email = $_SESSION['email'];
-    $u_chk = $conn->prepare("SELECT institution_id FROM users WHERE email = ?");
-    $u_chk->bind_param("s", $u_email);
+    $u_id = (int) $_SESSION['user_id'];
+    $u_chk = $conn->prepare("SELECT institution_id FROM users WHERE id = ?");
+    $u_chk->bind_param("i", $u_id);
     $u_chk->execute();
     $u_res = $u_chk->get_result();
     if ($row = $u_res->fetch_assoc()) {
@@ -238,7 +238,7 @@ if ($action === 'get_all_sessions') {
     }
 
 
-    $otp = rand(100000, 999999);
+    $otp = random_int(100000, 999999);
     
     $_SESSION['delete_session_otp'] = [
         'code' => $otp,
@@ -261,9 +261,11 @@ if ($action === 'get_all_sessions') {
     
     if ($email_sent) {
         sendJsonResponse(['success' => true, 'message' => 'OTP sent to ' . $to]);
-    } else {
-        // Fallback or local dev mode simulation
+    } elseif (($_ENV['APP_ENV'] ?? 'production') !== 'production' && ($_ENV['SMTP_ENABLED'] ?? '') === 'false') {
         sendJsonResponse(['success' => true, 'message' => 'OTP sent (Simulated)', 'debug_otp' => $otp]);
+    } else {
+        unset($_SESSION['delete_session_otp']);
+        sendJsonResponse(['success' => false, 'message' => 'Could not send OTP. Please contact support.'], 500);
     }
 
 } elseif ($action === 'delete_session') {

@@ -4,9 +4,19 @@ require_once('../../connection/db_config.php');
 require_once('../../includes/session_config.php');
 require_once('../../includes/email_service.php');
 require_once('../../includes/registration_context.php');
+require_once('../../includes/database_rate_limiter.php');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     echo json_encode(['success' => false, 'message' => 'Invalid request method']);
+    exit;
+}
+
+$limiter = new DatabaseRateLimiter($conn);
+$ipIdentifier = 'ip_' . md5($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+$registrationLimit = $limiter->check($ipIdentifier, 'registration_submit', 5, 3600);
+if (!$registrationLimit['allowed']) {
+    http_response_code(429);
+    echo json_encode(['success' => false, 'message' => 'Too many registration attempts. Please try again later.']);
     exit;
 }
 
@@ -77,7 +87,7 @@ $submissionId = $stmt->insert_id;
 // 4. Handle Uploads and Field Data
 $uploadDir = '../../storage/registration_uploads/';
 if (!is_dir($uploadDir)) {
-    mkdir($uploadDir, 0777, true);
+    mkdir($uploadDir, 0755, true);
 }
 
 // Prepare statement for field data

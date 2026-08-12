@@ -3,6 +3,7 @@ require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
+require_once('../includes/student_security_helpers.php');
 
 $token = $_GET['token'] ?? '';
 
@@ -15,7 +16,11 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'student') {
     exit;
 }
 
-$student_id = $_SESSION['student_id'];
+$student_id = getStudentIdForSession($conn);
+if (!$student_id) {
+    header("Location: ../auth/login.php");
+    exit;
+}
 $user_id = $_SESSION['user_id'];
 $institution_id = $_SESSION['institution_id'];
 

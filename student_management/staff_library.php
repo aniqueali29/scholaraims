@@ -9,6 +9,10 @@ require_once('../includes/license_helper.php');
 if (!isset($_SESSION['user_id'])) {
     die("Access Denied. User authorization required.");
 }
+if (($_SESSION['role'] ?? '') === 'student') {
+    http_response_code(403);
+    die("Access Denied. Staff authorization required.");
+}
 
 $user_id = (int)$_SESSION['user_id'];
 $institution = requireInstitutionApproval($conn);

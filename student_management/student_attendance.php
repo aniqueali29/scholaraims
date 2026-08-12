@@ -109,37 +109,36 @@ $count_q->close();
     <meta charset="UTF-8">
     <title>My Attendance</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/student_attendance.css?v=<?php echo file_exists(__DIR__ . '/assets/css/student_attendance.css') ? filemtime(__DIR__ . '/assets/css/student_attendance.css') : time(); ?>">
+</head>
+<body>
+<?php else: ?>
+<link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <?php endif; ?>
 
-<!-- Import Signika Font -->
-<link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<style>
-    body { font-family: 'Signika', sans-serif !important; }
-</style>
-
+<div class="student-attendance-page">
 <!-- Breadcrumb & Mode Switcher -->
 <div class="row mb-5 align-items-center">
     <div class="col-md-6 mb-3 mb-md-0">
         <div class="d-flex align-items-center text-muted small mb-2">
             <i class="fas fa-home me-2"></i> Home 
-            <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> <?php echo htmlspecialchars($class_name); ?>
-            <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> Attendance
+            <i class="fas fa-chevron-right mx-2 attendance-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
+            <i class="fas fa-chevron-right mx-2 attendance-breadcrumb-icon"></i> Attendance
         </div>
     </div>
     <div class="col-md-6">
         <div class="d-flex justify-content-md-end">
-            <div class="btn-group p-1 bg-light rounded-pill shadow-sm" style="border: 1px solid #e2e8f0;">
+            <div class="btn-group p-1 bg-light rounded-pill shadow-sm attendance-mode-group">
                 <button type="button" 
-                        class="btn btn-sm rounded-pill px-4 py-2 border-0 js-btn-load-module <?php echo $is_daily ? 'btn-primary shadow-sm' : 'btn-light'; ?>"
-                        data-module="student_attendance.php?type=daily"
-                        style="<?php echo $is_daily ? 'background: #4482F6 !important; color: white !important;' : 'background: transparent; color: #64748b !important;'; ?>">
+                        class="btn btn-sm rounded-pill px-4 py-2 border-0 js-btn-load-module attendance-mode-btn <?php echo $is_daily ? 'btn-primary shadow-sm' : 'btn-light'; ?>"
+                        data-module="student_attendance.php?type=daily">
                     <i class="fas fa-calendar-day me-2"></i>Daily Scan
                 </button>
                 <button type="button" 
-                        class="btn btn-sm rounded-pill px-4 py-2 border-0 js-btn-load-module <?php echo !$is_daily ? 'btn-primary shadow-sm' : 'btn-light'; ?>"
-                        data-module="student_attendance.php?type=subject"
-                        style="<?php echo !$is_daily ? 'background: #4482F6 !important; color: white !important;' : 'background: transparent; color: #64748b !important;'; ?>">
+                        class="btn btn-sm rounded-pill px-4 py-2 border-0 js-btn-load-module attendance-mode-btn <?php echo !$is_daily ? 'btn-primary shadow-sm' : 'btn-light'; ?>"
+                        data-module="student_attendance.php?type=subject">
                     <i class="fas fa-book-open me-2"></i>Subject Wise
                 </button>
             </div>
@@ -178,7 +177,7 @@ $count_q->close();
                 <div class="stat-label">Leave / Late</div>
             </div>
             <div class="icon-circle bg-warning bg-opacity-10 text-warning">
-                <i class="far fa-times-circle fa-lg" style="transform: rotate(45deg)"></i>
+                <i class="far fa-times-circle fa-lg icon-rotate-45"></i>
             </div>
         </div>
     </div>
@@ -201,8 +200,8 @@ $count_q->close();
         <div class="card border rounded-4">
             <div class="card-body p-4">
                 <h5 class="fw-bold mb-3">Attendance Overview</h5>
-                <div class="progress" style="height: 10px; border-radius: 10px; background-color: #f3f4f6;">
-                    <div class="progress-bar bg-success" role="progressbar" style="width: <?php echo $percentage; ?>%; border-radius: 10px;" aria-valuenow="<?php echo $percentage; ?>" aria-valuemin="0" aria-valuemax="100"></div>
+                <div class="progress attendance-progress">
+                    <div class="progress-bar bg-success attendance-progress-bar" role="progressbar" data-progress="<?php echo $percentage; ?>" aria-valuenow="<?php echo $percentage; ?>" aria-valuemin="0" aria-valuemax="100"></div>
                 </div>
                 <div class="mt-3 text-success small fw-bold">
                     <?php if($percentage >= 75): ?>
@@ -240,10 +239,10 @@ $count_q->close();
                     <table class="table table-hover align-middle">
                         <thead class="bg-transparent">
                             <tr class="text-muted">
-                                <th class="fw-normal border-0 ps-0" style="font-size: 0.875rem; width: 8%;">#</th>
-                                <th class="fw-normal border-0" style="font-size: 0.875rem; width: 35%;">Date</th>
-                                <th class="fw-normal border-0" style="font-size: 0.875rem; width: 35%;"><?php echo $is_daily ? 'Record Type' : 'Subject'; ?></th>
-                                <th class="fw-normal border-0 text-end" style="font-size: 0.875rem; width: 22%;">Status</th>
+                                <th class="fw-normal border-0 ps-0 col-index">#</th>
+                                <th class="fw-normal border-0 col-date">Date</th>
+                                <th class="fw-normal border-0 col-record"><?php echo $is_daily ? 'Record Type' : 'Subject'; ?></th>
+                                <th class="fw-normal border-0 text-end col-status">Status</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -271,7 +270,7 @@ $count_q->close();
                                     <td class="text-secondary fw-semibold">
                                         <?php if ($is_daily): ?>
                                             <span class="text-primary small d-block">Daily Check</span>
-                                            <span class="text-muted x-small" style="font-size: 0.75rem;"><i class="fas fa-clock me-1"></i> <?php echo !empty($rec['checkin_time']) ? date('h:i A', strtotime($rec['checkin_time'])) : '--'; ?> - <?php echo !empty($rec['checkout_time']) ? date('h:i A', strtotime($rec['checkout_time'])) : '--'; ?></span>
+                                            <span class="text-muted x-small attendance-time-range"><i class="fas fa-clock me-1"></i> <?php echo !empty($rec['checkin_time']) ? date('h:i A', strtotime($rec['checkin_time'])) : '--'; ?> - <?php echo !empty($rec['checkout_time']) ? date('h:i A', strtotime($rec['checkout_time'])) : '--'; ?></span>
                                         <?php else: ?>
                                             <?php echo !empty($rec['subject_name']) ? htmlspecialchars($rec['subject_name']) : '<span class="text-muted small">General</span>'; ?>
                                         <?php endif; ?>
@@ -291,119 +290,6 @@ $count_q->close();
         </div>
     </div>
 </div>
-
-<style>
-    /* Stats Cards - Clean and professional design */
-    .stat-card {
-        background: #fff;
-        border-radius: 12px;
-        border: 1px solid #e5e7eb;
-        padding: 20px 18px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        min-height: 100px;
-    }
-    .stat-number { 
-        font-size: 2rem; 
-        font-weight: 400; 
-        color: #1f2937; 
-        margin-bottom: 2px; 
-        line-height: 1;
-    }
-    .stat-label { 
-        color: #6b7280; 
-        font-size: 0.813rem; 
-        font-weight: 500; 
-        line-height: 1.3;
-    }
-    .icon-circle { 
-        width: 40px; 
-        height: 40px; 
-        border-radius: 50%; 
-        display: flex; 
-        align-items: center; 
-        justify-content: center; 
-        flex-shrink: 0;
-    }
-    
-    .card { border-radius: 12px; }
-    
-    /* Table styling to match second image */
-    .table-responsive {
-        overflow-x: visible !important;
-    }
-    .table {
-        table-layout: fixed;
-        width: 100%;
-    }
-    .table thead th { 
-        font-weight: 400; 
-        font-size: 0.875rem; 
-        color: #9ca3af;
-        padding: 12px 8px;
-        border-bottom: 1px solid #f3f4f6;
-    }
-    .table thead th:first-child {
-        width: 8% !important;
-        padding-left: 0;
-    }
-    .table thead th:nth-child(2) {
-        width: 35% !important;
-    }
-    .table thead th:nth-child(3) {
-        width: 35% !important;
-    }
-    .table thead th:last-child {
-        width: 22% !important;
-        text-align: right;
-        padding-right: 0;
-    }
-    .table tbody td { 
-        padding: 16px 8px; 
-        border-bottom: 1px solid #f3f4f6;
-        font-size: 0.875rem;
-    }
-    .table tbody td:first-child {
-        padding-left: 0;
-        font-weight: 400;
-        color: #1f2937;
-    }
-    .table tbody td:nth-child(2) {
-        color: #6b7280;
-    }
-    .table tbody td:nth-child(3) {
-        color: #4b5563;
-    }
-    .table tbody td:last-child {
-        text-align: right;
-        padding-right: 0;
-    }
-    .table tr:last-child td { border-bottom: none; }
-    
-    /* Status badges matching second image */
-    .status-badge {
-        display: inline-block;
-        padding: 6px 16px;
-        border-radius: 6px;
-        font-size: 0.7rem;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.3px;
-    }
-    .status-present {
-        background-color: #d1fae5;
-        color: #065f46;
-    }
-    .status-absent {
-        background-color: #fee2e2;
-        color: #991b1b;
-    }
-    .status-leave {
-        background-color: #fef3c7;
-        color: #92400e;
-    }
-</style>
 
 <?php if ($total_pages > 1): ?>
 <!-- Simple Pagination Controls -->
@@ -430,18 +316,9 @@ $count_q->close();
 <!-- Bottom Spacer -->
 <div class="mb-5 pb-5"></div>
 
-<script>
-(function() {
-    document.addEventListener('click', function(e) {
-        const btn = e.target.closest('.js-btn-load-module[data-module]');
-        if (btn) {
-            e.preventDefault();
-            const modUrl = btn.dataset.module;
-            if (modUrl && typeof loadModule === 'function') loadModule(modUrl, null);
-        }
-    });
-})();
-</script>
+</div>
+
+<script src="assets/js/student_attendance.js"></script>
 
 <?php if (!$isAjax): ?>
 </body>

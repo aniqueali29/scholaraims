@@ -19,6 +19,10 @@ if (!isModuleEnabled('qr_generator', $institution)) {
     echo "<script>if(typeof showToast === 'function') showToast('Module Disabled: Bulk QR Generator is currently inactive.', 'warning'); window.location.href='index.php';</script>";
     exit;
 }
+if (!checkPermission('qr_generator')) {
+    http_response_code(403);
+    die("Access denied.");
+}
 $institution_id = $institution['id'];
 
 // AJAX Handler for fetching students

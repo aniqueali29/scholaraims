@@ -2,6 +2,7 @@
 require_once('../includes/session_config.php');
 ini_set('display_errors', 0); // Prevent HTML error output corrupting JSON responses
 include('../connection/db_config.php');
+require_once('../includes/student_security_helpers.php');
 
 // Security Headers
 $cspNonce = defined('CSP_NONCE') ? CSP_NONCE : bin2hex(random_bytes(16));
@@ -15,10 +16,9 @@ if (!defined('SCHOLARAIMS_QUIZ_CSP_NONCE_BUFFER')) {
         return preg_replace('/<style\b(?![^>]*\bnonce=)/i', '<style nonce="' . $cspNonce . '"', $html);
     });
 }
-header("Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{$cspNonce}' https://cdnjs.cloudflare.com https://www.googletagmanager.com https://*.googletagmanager.com https://www.google-analytics.com https://ssl.google-analytics.com; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' 'nonce-{$cspNonce}' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://stats.g.doubleclick.net https://*.analytics.google.com https://www.googletagmanager.com https://*.googletagmanager.com;");
+header("Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{$cspNonce}' https://cdnjs.cloudflare.com; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' 'nonce-{$cspNonce}' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none';");
 header("X-Content-Type-Options: nosniff");
 header("X-Frame-Options: DENY");
-header("X-XSS-Protection: 1; mode=block");
 
 // 1. CSRF Token Generation
 if (empty($_SESSION['csrf_token'])) {
@@ -32,11 +32,10 @@ define('RATE_LIMIT_REQUESTS', 60);
 define('RATE_LIMIT_WINDOW', 60);
 
 // Security & Session Checks
-if (!isset($_SESSION['student_id']) || (isset($_SESSION['role']) && $_SESSION['role'] !== 'student')) {
+$student_id = getStudentIdForSession($conn);
+if (!$student_id) {
     die(json_encode(['status' => 'error', 'message' => 'Access Denied']));
 }
-
-$student_id = $_SESSION['student_id'];
 require_once('../includes/app_context.php');
 $check = checkInstitutionApproval($conn);
 

@@ -16,7 +16,7 @@ header("Pragma: no-cache");
 
 // SECURITY: Authorized staff with 'sms_monitoring' permission (Monitoring)
 $csrf_token = generateCSRFToken(); // Seed token
-if (!checkPermission('sms_monitoring')) {
+if (!isset($_SESSION['user_id']) || !checkPermission('sms_monitoring')) {
   die("Access Denied: You do not have permission to monitor SMS logs.");
 }
 

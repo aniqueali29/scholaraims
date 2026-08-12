@@ -5,7 +5,7 @@ include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 
 // REQUIRE LOGIN
-if (empty($_SESSION['email'])) {
+if (empty($_SESSION['user_id']) || empty($_SESSION['email'])) {
     header("location: ../auth/login.php?redirect=" . urlencode($_SERVER['REQUEST_URI']));
     exit;
 }
@@ -19,6 +19,10 @@ if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
 $institution = requireInstitutionApproval($conn);
 $institution_id = $institution['id'];
 $isAjax = isset($_GET['ajax']);
+
+if (!checkPermission('quizzes')) {
+    die("Access Denied: You do not have permission to manage quizzes.");
+}
 
 // Handle Template Download Endpoint
 if (isset($_GET['action']) && $_GET['action'] === 'download_template') {

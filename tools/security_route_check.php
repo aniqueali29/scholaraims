@@ -1,0 +1,139 @@
+<?php
+/**
+ * Minimal direct-route security regression checker.
+ *
+ * Usage:
+ *   php tools/security_route_check.php --base-url=http://localhost/scholaraims
+ *   php tools/security_route_check.php --base-url=http://localhost/scholaraims --label=student --cookie="Scholaraims_session=..."
+ */
+
+$baseUrl = 'http://localhost/scholaraims';
+$cookie = '';
+$label = 'anonymous/missing-CSRF';
+foreach ($argv as $arg) {
+    if (strpos($arg, '--base-url=') === 0) {
+        $baseUrl = rtrim(substr($arg, 11), '/');
+    } elseif (strpos($arg, '--cookie=') === 0) {
+        $cookie = substr($arg, 9);
+    } elseif (strpos($arg, '--label=') === 0) {
+        $label = substr($arg, 8);
+    }
+}
+
+$blockedPatterns = [
+    'access denied',
+    'forbidden',
+    'unauthorized',
+    'session expired',
+    'please login',
+    'permission denied',
+    'do not have permission',
+    'login.php',
+    'csrf',
+    'invalid security token',
+    'security token invalid',
+];
+
+$cases = [
+    ['GET',  '/install/'],
+    ['GET',  '/install/index.php'],
+    ['GET',  '/license_server/'],
+    ['GET',  '/license_server/index.php'],
+    ['GET',  '/license_server/licenses.php'],
+    ['GET',  '/student_management/create_library_schema.php'],
+    ['GET',  '/student_management/id_card_print.php'],
+    ['GET',  '/student_management/audit_logs.php'],
+    ['GET',  '/student_management/system_backups.php'],
+    ['GET',  '/student_management/sms_debug.php'],
+    ['GET',  '/student_management/library_analytics.php'],
+    ['GET',  '/student_management/library_report_export.php'],
+    ['GET',  '/student_management/fee_reports.php'],
+    ['GET',  '/student_management/export_payroll.php'],
+    ['GET',  '/student_management/print_salary.php?id=1'],
+    ['GET',  '/student_management/print_timetable.php'],
+    ['GET',  '/student_management/qr_generator.php'],
+    ['GET',  '/student_management/license_status.php'],
+    ['POST', '/student_management/library_books.php', ['action' => 'add_book']],
+    ['POST', '/student_management/library_transactions.php', ['action' => 'issue_book']],
+    ['POST', '/student_management/library_bulk_action.php', ['action' => 'delete_selected']],
+    ['POST', '/student_management/performance_ajax.php', ['action' => 'get_performance_history']],
+    ['POST', '/student_management/student_attendance_ajax.php', ['action' => 'mark_qr_attendance', 'qr_token' => 'abc']],
+    ['POST', '/student_management/sms_worker.php', ['action' => 'process_sms_queue']],
+    ['POST', '/student_management/session_manager_ajax.php', ['action' => 'create_session', 'name' => 'Test']],
+    ['POST', '/student_management/setup_wizard_ajax.php', ['action' => 'create_initial_session', 'session_name' => 'Test']],
+    ['POST', '/student_management/staff_profile.php', ['action' => 'upload_avatar']],
+];
+
+function requestRoute(string $baseUrl, string $cookie, array $case): array
+{
+    [$method, $path] = $case;
+    $fields = $case[2] ?? [];
+    $ch = curl_init($baseUrl . $path);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HEADER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_SSL_VERIFYHOST => false,
+    ]);
+
+    if ($method === 'POST') {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($fields));
+    }
+    if ($cookie !== '') {
+        curl_setopt($ch, CURLOPT_COOKIE, $cookie);
+    }
+
+    $raw = curl_exec($ch);
+    $error = curl_error($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $headerSize = (int) curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    curl_close($ch);
+
+    return [
+        'status' => $status,
+        'headers' => is_string($raw) ? substr($raw, 0, $headerSize) : '',
+        'body' => is_string($raw) ? substr($raw, $headerSize) : '',
+        'error' => $error,
+    ];
+}
+
+function isBlocked(array $result, array $patterns): bool
+{
+    if ($result['error'] !== '') return false;
+    if (in_array($result['status'], [301, 302, 303, 307, 308, 401, 403, 404, 405], true)) return true;
+
+    $haystack = strtolower($result['headers'] . "\n" . substr($result['body'], 0, 1000));
+    foreach ($patterns as $pattern) {
+        if (strpos($haystack, $pattern) !== false) return true;
+    }
+    return false;
+}
+
+$failures = 0;
+echo "Security route check: {$baseUrl}\n";
+echo "Session label: {$label}\n\n";
+
+foreach ($cases as $case) {
+    [$method, $path] = $case;
+    $result = requestRoute($baseUrl, $cookie, $case);
+    $blocked = isBlocked($result, $blockedPatterns);
+    $status = $result['error'] !== '' ? 'ERR' : (string) $result['status'];
+    $resultLabel = $blocked ? 'PASS' : 'FAIL';
+
+    if (!$blocked) $failures++;
+    printf("[%s] %-4s %-58s HTTP %s\n", $resultLabel, $method, $path, $status);
+    if ($result['error'] !== '') {
+        echo "       {$result['error']}\n";
+    }
+}
+
+echo "\n";
+if ($failures > 0) {
+    echo "{$failures} route check(s) did not look blocked.\n";
+    exit(1);
+}
+
+echo "All checked routes looked blocked for {$label} requests.\n";

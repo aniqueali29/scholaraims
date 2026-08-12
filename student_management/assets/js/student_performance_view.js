@@ -1,0 +1,190 @@
+(function() {
+    const page = document.querySelector('.student-performance-view-page');
+    if (!page) return;
+
+    if (typeof Chart !== 'undefined') {
+        Chart.defaults.font.family = "'Inter', sans-serif";
+        Chart.defaults.color = '#475569';
+    }
+
+    function parseJsonData(el, name, fallback) {
+        try {
+            return JSON.parse(el?.dataset[name] || JSON.stringify(fallback));
+        } catch (e) {
+            return fallback;
+        }
+    }
+
+    function initAttendanceChart() {
+        const canvas = document.getElementById('attendanceChart_v2');
+        if (!canvas || typeof Chart === 'undefined') return;
+
+        new Chart(canvas.getContext('2d'), {
+            type: 'doughnut',
+            data: {
+                labels: ['Present', 'Absent', 'Late', 'Excused'],
+                datasets: [{
+                    data: parseJsonData(canvas, 'values', []),
+                    backgroundColor: ['#10B981', '#EF4444', '#F59E0B', '#3B82F6'],
+                    borderWidth: 2,
+                    borderColor: '#ffffff',
+                    hoverOffset: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { padding: 20, usePointStyle: true, font: { weight: 'bold' } }
+                    }
+                }
+            }
+        });
+    }
+
+    function initPerformanceChart() {
+        const canvas = document.getElementById('performanceChart_v2');
+        if (!canvas || typeof Chart === 'undefined') return;
+
+        new Chart(canvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: parseJsonData(canvas, 'labels', []),
+                datasets: [{
+                    label: 'Average Score (%)',
+                    data: parseJsonData(canvas, 'values', []),
+                    backgroundColor: 'rgba(59, 130, 246, 0.8)',
+                    borderRadius: 6,
+                    barThickness: 25
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, max: 100, grid: { borderDash: [2, 2], drawBorder: false } },
+                    x: { grid: { display: false } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+    }
+
+    function initTrendChart() {
+        const canvas = document.getElementById('trendChart');
+        if (!canvas || typeof Chart === 'undefined') return;
+
+        const ctx = canvas.getContext('2d');
+        const gradient = ctx.createLinearGradient(0, 0, 0, 400);
+        gradient.addColorStop(0, 'rgba(59, 130, 246, 0.4)');
+        gradient.addColorStop(1, 'rgba(59, 130, 246, 0.0)');
+        const names = parseJsonData(canvas, 'names', []);
+
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: parseJsonData(canvas, 'labels', []),
+                datasets: [{
+                    label: 'Exam Score (%)',
+                    data: parseJsonData(canvas, 'values', []),
+                    borderColor: '#3b82f6',
+                    backgroundColor: gradient,
+                    borderWidth: 3,
+                    fill: true,
+                    tension: 0.4,
+                    pointBackgroundColor: '#ffffff',
+                    pointBorderColor: '#3b82f6',
+                    pointBorderWidth: 2,
+                    pointRadius: 4,
+                    pointHoverRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, max: 100, grid: { borderDash: [2, 2], color: '#f1f5f9' } },
+                    x: { grid: { display: false } }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: '#1e293b',
+                        padding: 12,
+                        titleFont: { size: 13, weight: 'bold' },
+                        bodyFont: { size: 13 },
+                        callbacks: {
+                            title: function(context) {
+                                const index = context[0].dataIndex;
+                                return names[index] || context[0].label;
+                            },
+                            label: function(context) {
+                                return 'Score: ' + context.parsed.y + '%';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    function exportIndividualCSV(studentId) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'performance_export.php';
+        form.target = '_blank';
+
+        const fields = {
+            format: 'csv',
+            student_id: studentId,
+            start_date: '2000-01-01',
+            end_date: page.dataset.exportEndDate || '',
+            csrf_token: page.dataset.csrfToken || ''
+        };
+
+        Object.keys(fields).forEach((name) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = fields[name];
+            form.appendChild(input);
+        });
+
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+
+        if (typeof showToast === 'function') {
+            showToast('Individual performance data exported.', 'success');
+        }
+    }
+
+    page.querySelectorAll('.js-progress-width[data-progress]').forEach((bar) => {
+        const value = Math.max(0, Math.min(100, Number(bar.dataset.progress || 0)));
+        bar.style.width = value + '%';
+    });
+
+    initAttendanceChart();
+    initPerformanceChart();
+    initTrendChart();
+
+    if (!window.studentPerformanceViewHandlersBound) {
+        window.studentPerformanceViewHandlersBound = true;
+        document.addEventListener('click', function(e) {
+            const exportBtn = e.target.closest('#btnExportPerfData[data-student-id]');
+            if (exportBtn) {
+                exportIndividualCSV(exportBtn.dataset.studentId);
+                return;
+            }
+
+            const modBtn = e.target.closest('.js-btn-load-module[data-module]');
+            if (modBtn) {
+                e.preventDefault();
+                const modUrl = modBtn.dataset.module;
+                if (modUrl && typeof loadModule === 'function') loadModule(modUrl, null);
+            }
+        });
+    }
+})();

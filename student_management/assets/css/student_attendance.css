@@ -1,0 +1,182 @@
+.student-attendance-page {
+    font-family: 'Signika', sans-serif;
+}
+
+.student-attendance-page .attendance-breadcrumb-icon {
+    font-size: 0.7rem;
+}
+
+.student-attendance-page .attendance-mode-group {
+    border: 1px solid #e2e8f0;
+}
+
+.student-attendance-page .attendance-mode-btn.btn-primary {
+    background: #4482f6 !important;
+    color: #ffffff !important;
+}
+
+.student-attendance-page .attendance-mode-btn.btn-light {
+    background: transparent !important;
+    color: #64748b !important;
+}
+
+.student-attendance-page .icon-rotate-45 {
+    transform: rotate(45deg);
+}
+
+.student-attendance-page .attendance-progress {
+    height: 10px;
+    border-radius: 10px;
+    background-color: #f3f4f6;
+}
+
+.student-attendance-page .attendance-progress-bar {
+    border-radius: 10px;
+}
+
+.student-attendance-page .attendance-time-range {
+    font-size: 0.75rem;
+}
+
+.student-attendance-page .stat-card {
+    background: #fff;
+    border-radius: 12px;
+    border: 1px solid #e5e7eb;
+    padding: 20px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 100px;
+}
+
+.student-attendance-page .stat-number {
+    font-size: 2rem;
+    font-weight: 400;
+    color: #1f2937;
+    margin-bottom: 2px;
+    line-height: 1;
+}
+
+.student-attendance-page .stat-label {
+    color: #6b7280;
+    font-size: 0.813rem;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.student-attendance-page .icon-circle {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.student-attendance-page .card {
+    border-radius: 12px;
+}
+
+.student-attendance-page .table-responsive {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+}
+
+.student-attendance-page .table {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.student-attendance-page .table thead th {
+    font-weight: 400;
+    font-size: 0.875rem;
+    color: #9ca3af;
+    padding: 12px 8px;
+    border-bottom: 1px solid #f3f4f6;
+}
+
+.student-attendance-page .col-index {
+    width: 8%;
+    padding-left: 0;
+}
+
+.student-attendance-page .col-date,
+.student-attendance-page .col-record {
+    width: 35%;
+}
+
+.student-attendance-page .col-status {
+    width: 22%;
+    padding-right: 0;
+}
+
+.student-attendance-page .table tbody td {
+    padding: 16px 8px;
+    border-bottom: 1px solid #f3f4f6;
+    font-size: 0.875rem;
+}
+
+.student-attendance-page .table tbody td:first-child {
+    padding-left: 0;
+    font-weight: 400;
+    color: #1f2937;
+}
+
+.student-attendance-page .table tbody td:nth-child(2) {
+    color: #6b7280;
+}
+
+.student-attendance-page .table tbody td:nth-child(3) {
+    color: #4b5563;
+}
+
+.student-attendance-page .table tbody td:last-child {
+    text-align: right;
+    padding-right: 0;
+}
+
+.student-attendance-page .table tr:last-child td {
+    border-bottom: none;
+}
+
+.student-attendance-page .status-badge {
+    display: inline-block;
+    padding: 6px 16px;
+    border-radius: 6px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.student-attendance-page .status-present {
+    background-color: #d1fae5;
+    color: #065f46;
+}
+
+.student-attendance-page .status-absent {
+    background-color: #fee2e2;
+    color: #991b1b;
+}
+
+.student-attendance-page .status-leave {
+    background-color: #fef3c7;
+    color: #92400e;
+}
+
+@media (max-width: 575px) {
+    .student-attendance-page .attendance-mode-group {
+        display: grid;
+        grid-template-columns: 1fr;
+        width: 100%;
+    }
+
+    .student-attendance-page .attendance-mode-btn {
+        width: 100%;
+    }
+
+    .student-attendance-page .table {
+        min-width: 520px;
+    }
+}

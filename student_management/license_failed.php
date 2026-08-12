@@ -13,7 +13,7 @@ $activation_error = '';
 
 // Handle Manual Activation
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['activate_license'])) {
-    if (!isset($_POST['csrf_token']) || $_POST['csrf_token'] !== $_SESSION['csrf_token']) {
+    if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
         die("Security Violation.");
     }
     

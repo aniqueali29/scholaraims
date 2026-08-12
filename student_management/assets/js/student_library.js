@@ -1,0 +1,77 @@
+(function() {
+    function getLibraryPage() {
+        return document.querySelector('.student-library-page');
+    }
+
+    function switchLibraryTab(tab) {
+        document.querySelectorAll('.library-nav-tab').forEach((button) => {
+            button.classList.toggle('active', button.dataset.tab === tab);
+        });
+
+        document.getElementById('libraryBooksSection')?.classList.toggle('d-none', tab !== 'books');
+        document.getElementById('libraryHistorySection')?.classList.toggle('d-none', tab !== 'history');
+    }
+
+    function applyStudentLibFilters() {
+        const search = encodeURIComponent(document.getElementById('studLibSearch')?.value || '');
+        const cat = encodeURIComponent(document.getElementById('studLibCat')?.value || '');
+
+        if (typeof loadModule === 'function') {
+            loadModule('student_library.php?search=' + search + '&category=' + cat);
+        }
+    }
+
+    function reserveBook(bookId) {
+        const csrfToken = getLibraryPage()?.dataset.csrfToken || '';
+
+        if (!confirm('Are you sure you want to reserve this book? You will receive an email when it is ready to pick up.')) return;
+
+        $.ajax({
+            url: 'student_library.php',
+            type: 'POST',
+            data: {
+                action: 'reserve_book',
+                book_id: bookId,
+                csrf_token: csrfToken
+            },
+            dataType: 'json',
+            success: function(res) {
+                if (res.success) {
+                    window.showToast(res.message, 'success');
+                    setTimeout(function() {
+                        if (typeof loadModule === 'function') loadModule('student_library.php');
+                    }, 600);
+                } else {
+                    window.showToast(res.message, 'error');
+                }
+            },
+            error: function() {
+                window.showToast('System Error: Unable to reserve book', 'error');
+            }
+        });
+    }
+
+    if (window.studentLibraryHandlersBound) return;
+    window.studentLibraryHandlersBound = true;
+
+    document.addEventListener('click', function(e) {
+        const tabBtn = e.target.closest('.library-nav-tab[data-tab]');
+        if (tabBtn) {
+            switchLibraryTab(tabBtn.dataset.tab);
+            return;
+        }
+
+        const resBtn = e.target.closest('.js-btn-reserve-book[data-book-id]');
+        if (resBtn) {
+            const bookId = parseInt(resBtn.dataset.bookId, 10);
+            if (bookId) reserveBook(bookId);
+        }
+    });
+
+    document.addEventListener('submit', function(e) {
+        if (e.target?.matches('#studentLibFilter')) {
+            e.preventDefault();
+            applyStudentLibFilters();
+        }
+    });
+})();

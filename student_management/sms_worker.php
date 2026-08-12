@@ -61,6 +61,14 @@ try {
     }
 }
 
+if (!$is_cli && !checkPermission('sms_monitoring') && !checkPermission('attendance')) {
+    if ($is_ajax) {
+        sendJsonResponse(['success' => false, 'message' => 'Forbidden'], 403);
+    }
+    http_response_code(403);
+    die('Forbidden');
+}
+
 // 4. FETCH INSTITUTION SETTINGS
 $stmt_s = $conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
 $stmt_s->bind_param("i", $institution_id);

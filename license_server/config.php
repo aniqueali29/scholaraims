@@ -22,7 +22,12 @@ define('L_DB_USER', 'root');
 define('L_DB_PASS', '');
 define('L_DB_NAME', 'scholaraims_cms');
 
-$licenseSecret = getenv('LICENSE_HMAC_SECRET') ?: '';
+if (file_exists(__DIR__ . '/../includes/EnvLoader.php')) {
+    require_once __DIR__ . '/../includes/EnvLoader.php';
+    EnvLoader::load(__DIR__ . '/../.env');
+}
+
+$licenseSecret = getenv('LICENSE_HMAC_SECRET') ?: ($_ENV['LICENSE_HMAC_SECRET'] ?? '');
 if ($licenseSecret === '' || strlen($licenseSecret) < 32) {
     http_response_code(500);
     die('LICENSE_HMAC_SECRET is not configured.');

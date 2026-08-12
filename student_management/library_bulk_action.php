@@ -7,9 +7,15 @@ require_once('../includes/license_helper.php');
 $institution = requireInstitutionApproval($conn);
 $inst_id = $institution['id'];
 
-if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'Admin' && !checkPermission('library'))) {
+if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || ($_SESSION['role'] !== 'Admin' && !checkPermission('library'))) {
     http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Access Denied.']);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Security token invalid.']);
     exit;
 }
 

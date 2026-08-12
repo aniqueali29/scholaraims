@@ -239,8 +239,6 @@ if (isset($_POST['action'])) {
             // Clear ALL existing fields and steps
             $conn->query("DELETE FROM reg_form_fields");
             $conn->query("DELETE FROM reg_form_steps");
-            $conn->query("ALTER TABLE reg_form_steps AUTO_INCREMENT = 1");
-            $conn->query("ALTER TABLE reg_form_fields AUTO_INCREMENT = 1");
 
             // Default steps definition
             $defaultSteps = [

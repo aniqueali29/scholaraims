@@ -93,7 +93,7 @@ if (!$mimeType || $mimeType === 'application/octet-stream') {
 }
 
 // Serve images inline; force download for all other types to reduce XSS/plugin risk
-$inlineTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
+$inlineTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 $disposition = in_array($mimeType, $inlineTypes, true) ? 'inline' : 'attachment';
 $safeFilename = preg_replace('/[^\w.\-]/', '_', $filename);
 

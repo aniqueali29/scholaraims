@@ -1,6 +1,6 @@
 <?php
 ob_start();
-session_start();
+require_once('../includes/session_config.php');
 require_once('../connection/db_config.php');
 require_once('../includes/app_context.php');
 
@@ -11,6 +11,10 @@ try {
     // 1. Auth Check
     if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'student') {
         throw new Exception('Unauthorized access.');
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        throw new Exception('Invalid security token.');
     }
 
     require_once('../includes/student_security_helpers.php');

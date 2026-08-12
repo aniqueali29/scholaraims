@@ -125,6 +125,10 @@ SESSION_NAME=$session_name
 # Application
 APP_ENV=production
 APP_DEBUG=false
+
+# Licensing
+LICENSE_SERVER_URL=https://scholaraims.pro/
+LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
 ";
         file_put_contents(__DIR__ . '/../.env', $env_content);
 

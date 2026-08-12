@@ -80,132 +80,7 @@ function getAudienceBadge($audience) {
 
 ?>
 
-<!-- Import Font -->
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-<style>
-    :root {
-        --primary: #3b82f6;
-        --primary-light: #eff6ff;
-        --urgent: #ef4444;
-        --warning: #f59e0b;
-        --info: #3b82f6;
-        --text-main: #1e293b;
-        --text-muted: #64748b;
-        --border-color: #f1f5f9;
-    }
-
-    body { 
-        font-family: 'Signika', sans-serif !important;
-        background-color: #F4F6FA !important;
-    }
-
-    .head-header {
-        font-weight: 800;
-        letter-spacing: -1px;
-        color: var(--text-main);
-    }
-
-    /* Announcement Card Styling - Professional Static View */
-    .announcement-card {
-        border: none !important;
-        border-radius: 20px;
-        background: #ffffff;
-        display: flex;
-        flex-direction: row;
-        width: 100%;
-        position: relative;
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
-        margin-bottom: 24px;
-        overflow: hidden;
-    }
-
-    .priority-strip {
-        width: 6px;
-        flex-shrink: 0;
-        height: 100%;
-    }
-
-    .p-info { background: var(--info); }
-    .p-warning { background: var(--warning); }
-    .p-urgent { background: var(--urgent); }
-
-    .card-inner-content {
-        padding: 30px;
-        display: flex;
-        flex-direction: column;
-        width: 100%;
-    }
-
-    @media (min-width: 992px) {
-        .card-inner-content {
-            flex-direction: row;
-            align-items: flex-start;
-            gap: 40px;
-        }
-    }
-
-    .content-main {
-        flex-grow: 1;
-    }
-
-    .meta-side {
-        display: flex;
-        flex-direction: column;
-        gap: 20px;
-        min-width: 180px;
-        align-items: flex-start;
-    }
-
-    @media (min-width: 992px) {
-        .meta-side {
-            align-items: flex-end;
-            text-align: right;
-            min-height: 100%;
-        }
-    }
-
-    .category-pill {
-        background: #f8fafc;
-        color: #64748b;
-        font-size: 0.75rem;
-        padding: 6px 14px;
-        border-radius: 10px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-    }
-
-    .priority-pill {
-        font-size: 0.7rem;
-        font-weight: 800;
-        padding: 6px 12px;
-        border-radius: 10px;
-        letter-spacing: 0.5px;
-        text-transform: uppercase;
-    }
-    .bg-p-urgent { background: #fee2e2; color: #ef4444; }
-    .bg-p-warning { background: #fef3c7; color: #d97706; }
-    .bg-p-info { background: #e0f2fe; color: #0ea5e9; }
-
-    .attachment-link {
-        background: var(--primary-light);
-        color: var(--primary);
-        font-size: 0.8rem;
-        border-radius: 12px;
-        padding: 8px 16px;
-        font-weight: 700;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        text-decoration: none !important;
-    }
-    .attachment-link:hover {
-        background: var(--primary);
-        color: #fff;
-    }
-</style>
-
+<div class="student-announcements-page">
 <!-- Header -->
 <div class="row mb-5">
     <div class="col-12">
@@ -213,8 +88,8 @@ function getAudienceBadge($audience) {
             <div>
                 <div class="d-flex align-items-center text-muted small mt-1">
                     <i class="fas fa-home me-2"></i> Home 
-                    <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> <?php echo htmlspecialchars($class_name); ?>
-                    <i class="fas fa-chevron-right mx-2" style="font-size: 0.7rem;"></i> Announcements
+                    <i class="fas fa-chevron-right mx-2 announcement-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
+                    <i class="fas fa-chevron-right mx-2 announcement-breadcrumb-icon"></i> Announcements
                 </div>
             </div>
         </div>
@@ -233,6 +108,7 @@ function getAudienceBadge($audience) {
     <?php else: ?>
         <?php foreach ($announcements as $ann): 
             $priority = $ann['priority'] ?? 'info';
+            $priority = in_array($priority, ['info', 'warning', 'urgent'], true) ? $priority : 'info';
             $relativeTime = getRelativeTime($ann['created_at']);
         ?>
             <div class="col-12">
@@ -247,8 +123,8 @@ function getAudienceBadge($audience) {
                                 <span class="priority-pill bg-p-<?php echo $priority; ?>"><?php echo strtoupper($priority); ?></span>
                             </div>
 
-                            <h4 class="fw-800 mb-2" style="color: #1e293b; letter-spacing: -0.5px;"><?php echo htmlspecialchars($ann['title']); ?></h4>
-                            <div class="text-secondary mb-0" style="line-height: 1.7; font-size: 0.95rem; font-weight: 500;">
+                            <h4 class="fw-800 mb-2 announcement-title"><?php echo htmlspecialchars($ann['title']); ?></h4>
+                            <div class="text-secondary mb-0 announcement-message">
                                 <?php echo nl2br(htmlspecialchars($ann['message'])); ?>
                             </div>
                         </div>
@@ -279,4 +155,5 @@ function getAudienceBadge($audience) {
             </div>
         <?php endforeach; ?>
     <?php endif; ?>
+</div>
 </div>
