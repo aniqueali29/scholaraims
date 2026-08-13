@@ -4,23 +4,26 @@ if (!defined('SUPPRESS_ERROR_HANDLER')) {
     require_once(__DIR__ . '/../includes/error_handler.php');
 }
 
+// Load Environment Variables
+require_once(__DIR__ . '/../includes/EnvLoader.php');
+$envFilePath = EnvLoader::getEnvPath(__DIR__ . '/../.env');
+
 // 1. Force Installer if not set up
-$is_installing = (strpos($_SERVER['PHP_SELF'], '/install/') !== false);
-if (!$is_installing && (!file_exists(__DIR__ . '/../.env') || !file_exists(__DIR__ . '/../install/install.lock'))) {
+$is_installing = (strpos($_SERVER['PHP_SELF'] ?? '', '/install/') !== false);
+if (!$is_installing && (!$envFilePath || !file_exists(__DIR__ . '/../install/install.lock'))) {
     header("Location: " . (file_exists('install/index.php') ? 'install/index.php' : '../install/index.php'));
     exit();
 }
 
-// Load Environment Variables
-require_once(__DIR__ . '/../includes/EnvLoader.php');
-EnvLoader::load(__DIR__ . '/../.env');
+if ($envFilePath) {
+    EnvLoader::load($envFilePath);
+}
 
 // Database credentials
 $servername = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: "localhost";
 $username = $_ENV['DB_USER'] ?? getenv('DB_USER') ?: "root";
 $password = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: "";
 $dbname = $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: "";
-
 
 // Ensure MySQLi extension is enabled
 if (!function_exists('mysqli_connect')) {
@@ -62,6 +65,4 @@ if (!defined('APP_ENCRYPTION_KEY')) {
     }
     define('APP_ENCRYPTION_KEY', $appKey);
 }
-
-
-
+?>

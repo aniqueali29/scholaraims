@@ -795,7 +795,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'expor
     fputcsv($out, ['Date', 'Roll No', 'Student Name', 'Class', 'Department', 'Program', 'Check-in', 'Check-out', 'Status']);
     
     while ($row = $res->fetch_assoc()) {
-        fputcsv($out, [$row['att_date'], $row['roll_no'], $row['name'], $row['class_name'], $row['dept_name'], $row['tech_name'], $row['checkin_time'], $row['checkout_time'], ucfirst($row['status'])]);
+        fputcsv($out, sanitizeCsvRow([$row['att_date'], $row['roll_no'], $row['name'], $row['class_name'], $row['dept_name'], $row['tech_name'], $row['checkin_time'], $row['checkout_time'], ucfirst($row['status'])]));
     }
     fclose($out);
     exit;

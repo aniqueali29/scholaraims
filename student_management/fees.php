@@ -2326,7 +2326,7 @@ if (isset($_POST['action']) && $_POST['action'] === 'export_invoices') {
     $res = $stmt->get_result();
     
     while ($row = $res->fetch_assoc()) {
-        fputcsv($output, $row);
+        fputcsv($output, sanitizeCsvRow($row));
     }
     fclose($output);
     logAdminAction($conn, $institution_id, $_SESSION['email'], "INVOICE_EXPORT", "Exported invoice records to CSV. Filters: [Search: ".($q_inv?:'None').", Status: $f_status, Session: $f_sess]");

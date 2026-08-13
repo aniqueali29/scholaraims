@@ -381,7 +381,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_smtp'])) {
             'MAIL_FROM_NAME' => trim($_POST['mail_from_name']),
         ];
 
-        $envPath = '../.env';
+        $envPath = EnvLoader::getEnvPath('../.env') ?: '../.env';
         if (file_exists($envPath)) {
             $envContent = file_get_contents($envPath);
             foreach ($smtp_data as $key => $value) {

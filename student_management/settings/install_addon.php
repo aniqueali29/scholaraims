@@ -11,6 +11,7 @@ require_once('../../includes/app_context.php');
 // 1. Auth check
 // ACCESS CONTROL: Authorized staff with 'module_management' permission.
 if (!checkPermission('module_management')) {
+    http_response_code(403);
     echo json_encode(['success' => false, 'message' => "Access Denied: Administrative privileges required."]);
     exit;
 }
@@ -21,11 +22,13 @@ $institution_id = $institution['id'];
 // 2. CSRF Check
 $csrf_token = $_POST['csrf_token'] ?? '';
 if (empty($csrf_token) || $csrf_token !== ($_SESSION['csrf_token'] ?? '')) {
+    http_response_code(403);
     die(json_encode(['success' => false, 'message' => 'Security token invalid.']));
 }
 
 // 3. File Check
 if (!isset($_FILES['addon_zip']) || $_FILES['addon_zip']['error'] !== UPLOAD_ERR_OK) {
+    http_response_code(400);
     die(json_encode(['success' => false, 'message' => 'No file uploaded or upload error.']));
 }
 
@@ -34,10 +37,12 @@ $temp_path = $file['tmp_name'];
 $info = pathinfo($file['name']);
 
 if (strtolower($info['extension'] ?? '') !== 'zip') {
+    http_response_code(400);
     die(json_encode(['success' => false, 'message' => 'Only .zip files are allowed.']));
 }
 
 if (($file['size'] ?? 0) > 10 * 1024 * 1024) {
+    http_response_code(400);
     die(json_encode(['success' => false, 'message' => 'Addon package exceeds maximum allowed size (10MB).']));
 }
 
@@ -48,18 +53,21 @@ mkdir($extract_temp, 0777, true);
 
 if (!class_exists('ZipArchive')) {
     rrmdir($extract_temp);
+    http_response_code(500);
     die(json_encode(['success' => false, 'message' => 'Addon installation requires the PHP Zip extension.']));
 }
 
 $zip = new ZipArchive;
 if ($zip->open($temp_path) !== TRUE) {
     rrmdir($extract_temp);
+    http_response_code(400);
     die(json_encode(['success' => false, 'message' => 'Invalid or Corrupted Addon File.']));
 }
 
 if ($zip->numFiles > 200) {
     $zip->close();
     rrmdir($extract_temp);
+    http_response_code(400);
     die(json_encode(['success' => false, 'message' => 'Security Error: Too many entries in addon package (max 200 files allowed).']));
 }
 
@@ -73,6 +81,7 @@ for ($i = 0; $i < $zip->numFiles; $i++) {
         if ($totalDecompressedBytes > $maxDecompressedBytes) {
             $zip->close();
             rrmdir($extract_temp);
+            http_response_code(400);
             die(json_encode(['success' => false, 'message' => 'Security Error: Addon package decompressed volume exceeds 50MB limit.']));
         }
     }
@@ -81,6 +90,7 @@ for ($i = 0; $i < $zip->numFiles; $i++) {
     if (!isSafeAddonEntry($filename)) {
         $zip->close();
         rrmdir($extract_temp);
+        http_response_code(400);
         die(json_encode(['success' => false, 'message' => 'Security Error: Unsafe addon archive entry.']));
     }
 }
@@ -91,6 +101,7 @@ $zip->close();
 $manifestPath = $extract_temp . DIRECTORY_SEPARATOR . 'scholaraims_addon.json';
 if (!file_exists($manifestPath)) {
     rrmdir($extract_temp);
+    http_response_code(400);
     die(json_encode(['success' => false, 'message' => 'Invalid or Unauthorized Addon Package.']));
 }
 
@@ -102,6 +113,7 @@ $provided_sig = $manifest['signature'] ?? '';
 $addonSigningSecret = getenv('ADDON_SIGNING_SECRET') ?: ($_ENV['ADDON_SIGNING_SECRET'] ?? '');
 if ($addonSigningSecret === '' || strlen($addonSigningSecret) < 32) {
     rrmdir($extract_temp);
+    http_response_code(500);
     die(json_encode(['success' => false, 'message' => 'Addon signing secret is not configured.']));
 }
 
@@ -110,11 +122,13 @@ $expected_sig = hash_hmac('sha256', $module_name . '|' . $inst_id, $addonSigning
 
 if ($provided_sig !== $expected_sig) {
     rrmdir($extract_temp);
+    http_response_code(403);
     die(json_encode(['success' => false, 'message' => 'Invalid or Unauthorized Addon Package.']));
 }
 
 if ($inst_id !== 0 && (int)$inst_id !== (int)$institution_id) {
     rrmdir($extract_temp);
+    http_response_code(403);
     die(json_encode(['success' => false, 'message' => 'Invalid or Unauthorized Addon Package.']));
 }
 

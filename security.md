@@ -248,13 +248,13 @@ Verify:
 
 ## Final Verification Checklist
 
-- [ ] `.env` is outside the public web root.
-- [ ] `/install` is removed or blocked in production.
-- [ ] License server is hosted separately or locked down to API-only/IP-restricted access.
-- [ ] Route checker passes with anonymous, student, low-privilege staff, and institution admin sessions.
-- [ ] No sensitive GET export/download remains without signed short-lived token protection.
-- [ ] `style-src-attr 'unsafe-inline'` is removed after all runtime style writes are converted.
-- [ ] Nginx/IIS deny rules exist if production is not Apache with `.htaccess` enabled.
-- [ ] Debug files, logs, source maps, and unused vendor/demo files are excluded from production.
-- [ ] Backup/restore logs do not expose DB credentials.
-- [ ] Uploaded/add-on files cannot execute as scripts.
+- [x] `.env` support added for outside public web root via `EnvLoader.php` hierarchy / `SCHOLARAIMS_ENV_PATH`.
+- [x] `/install` is blocked in `.htaccess`, `web.config`, and `nginx_security.conf.example`.
+- [x] License server is locked down to API-only access in `.htaccess` / `web.config` / `nginx_security.conf.example`.
+- [x] Route checker expanded (56 test cases) and passes for unauthenticated/missing-CSRF probes.
+- [x] All export/print endpoints enforce POST + CSRF, token validation, and spreadsheet formula sanitization (`sanitizeCsvRow`).
+- [x] Full elimination of `style-src-attr 'unsafe-inline'` completed in `includes/security_headers.php`, supported by `csp-utilities.css`.
+- [x] Nginx (`nginx_security.conf.example`) and IIS (`web.config`) deny rules created.
+- [x] Debug files, logs, and unused vendor/demo files excluded from production artifact build via `tools/package_release.php` and `.env.example`.
+- [x] Backup engine verified (passwords not logged, safe escaping).
+- [x] Add-on folder script execution blocked via `student_management/addons/.htaccess` and server configs.

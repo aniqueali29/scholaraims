@@ -6,6 +6,7 @@ require_once('../includes/app_context.php');
 
 // REQUIRE LOGIN
 if (!isset($_SESSION['user_id'])) {
+    http_response_code(401);
     die("Access Denied: Please login.");
 }
 
@@ -16,10 +17,12 @@ if (!function_exists('checkPermission')) {
 }
 require_once('../includes/performance_helper.php'); // Shared Logic
 if (!checkPermission('performance')) {
+    http_response_code(403);
     die("Access Denied: You do not have permission to export performance data.");
 }
 
 if (empty($_SESSION['csrf_token']) || empty($_POST['csrf_token']) || !is_string($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+    http_response_code(403);
     die("Access Denied: Invalid security token (Please use the Export button)");
 }
 
@@ -213,28 +216,28 @@ if ($format === 'csv') {
         fputcsv($output, ['Generated', date('Y-m-d H:i')]);
         fputcsv($output, []);
         fputcsv($output, ['STUDENT DETAILS']);
-        fputcsv($output, ['Name', $student['student_name']]);
-        fputcsv($output, ['Roll No', $student['roll_no']]);
-        fputcsv($output, ['Father Name', $student['father_name'] ?: '-']);
-        fputcsv($output, ['Gender', $student['gender'] ?: '-']);
-        fputcsv($output, ['DOB', $student['dob'] ?: '-']);
-        fputcsv($output, ['Phone', $student['phone'] ?: '-']);
-        fputcsv($output, ['Address', $student['address'] ?: '-']);
-        fputcsv($output, ['Class/Section', $student['class_name'] . ' (' . ($student['section'] ?: '-') . ')']);
+        fputcsv($output, sanitizeCsvRow(['Name', $student['student_name']]));
+        fputcsv($output, sanitizeCsvRow(['Roll No', $student['roll_no']]));
+        fputcsv($output, sanitizeCsvRow(['Father Name', $student['father_name'] ?: '-']));
+        fputcsv($output, sanitizeCsvRow(['Gender', $student['gender'] ?: '-']));
+        fputcsv($output, sanitizeCsvRow(['DOB', $student['dob'] ?: '-']));
+        fputcsv($output, sanitizeCsvRow(['Phone', $student['phone'] ?: '-']));
+        fputcsv($output, sanitizeCsvRow(['Address', $student['address'] ?: '-']));
+        fputcsv($output, sanitizeCsvRow(['Class/Section', $student['class_name'] . ' (' . ($student['section'] ?: '-') . ')']));
         fputcsv($output, []);
         
         // 2. Summary Section
         fputcsv($output, ['OVERALL STATS']);
-        fputcsv($output, ["Final Avg (Exams)", round(floatval($student['avg_exam_score'] ?? 0), 1) . '%']);
-        fputcsv($output, ["Final Avg (Quizzes)", round(floatval($student['avg_quiz_score'] ?? 0), 1) . '%']);
-        fputcsv($output, ["Final Avg (Homework)", round(floatval($student['avg_hw_score'] ?? 0), 1) . '%']);
-        fputcsv($output, ["Attendance (%)", round(floatval($student['att_percentage'] ?? 0), 1) . '%']);
-        fputcsv($output, ["Fee Balance", INST_CURRENCY_SYMBOL . " " . number_format(floatval($student['fee_balance'] ?? 0), 0)]);
+        fputcsv($output, sanitizeCsvRow(["Final Avg (Exams)", round(floatval($student['avg_exam_score'] ?? 0), 1) . '%']));
+        fputcsv($output, sanitizeCsvRow(["Final Avg (Quizzes)", round(floatval($student['avg_quiz_score'] ?? 0), 1) . '%']));
+        fputcsv($output, sanitizeCsvRow(["Final Avg (Homework)", round(floatval($student['avg_hw_score'] ?? 0), 1) . '%']));
+        fputcsv($output, sanitizeCsvRow(["Attendance (%)", round(floatval($student['att_percentage'] ?? 0), 1) . '%']));
+        fputcsv($output, sanitizeCsvRow(["Fee Balance", INST_CURRENCY_SYMBOL . " " . number_format(floatval($student['fee_balance'] ?? 0), 0)]));
 
         $exam_avg = intval($student['exams_taken'] ?? 0) > 0 ? floatval($student['avg_exam_score']) : null;
         $quiz_avg = $student['avg_quiz_score'] !== null ? floatval($student['avg_quiz_score']) : null;
         $hw_avg = $student['avg_hw_score'] !== null ? floatval($student['avg_hw_score']) : null;
-        fputcsv($output, ["Weighted Index", calculateWeightedScore($exam_avg, $quiz_avg, $hw_avg) . '%']);
+        fputcsv($output, sanitizeCsvRow(["Weighted Index", calculateWeightedScore($exam_avg, $quiz_avg, $hw_avg) . '%']));
 
         fputcsv($output, []);
 
@@ -248,7 +251,7 @@ if ($format === 'csv') {
         $det_stmt->execute();
         $det_res = $det_stmt->get_result();
         while ($p = $det_res->fetch_assoc()) {
-            fputcsv($output, [$p['exam_date'], $p['exam_type'], $p['exam_name'], $p['subject_name'], $p['marks_obtained'] . '/' . $p['total_marks'], round($p['percentage'], 1) . '%', $p['grade']]);
+            fputcsv($output, sanitizeCsvRow([$p['exam_date'], $p['exam_type'], $p['exam_name'], $p['subject_name'], $p['marks_obtained'] . '/' . $p['total_marks'], round($p['percentage'], 1) . '%', $p['grade']]));
         }
         $det_stmt->close();
     } else {
@@ -263,10 +266,10 @@ if ($format === 'csv') {
             $hw_avg = $row['avg_hw_score'] !== null ? floatval($row['avg_hw_score']) : null;
             $weighted = calculateWeightedScore($exam_avg, $quiz_avg, $hw_avg);
 
-            fputcsv($output, [
+            fputcsv($output, sanitizeCsvRow([
                 $row['student_name'], $row['roll_no'], $row['father_name'] ?: '-', $row['gender'] ?: '-', $row['dob'] ?: '-', $row['phone'] ?: '-', $row['address'] ?: '-', 
                 $row['class_name'], $row['section'] ?: '-', round($exam_avg, 1) . '%', round($quiz_avg, 1) . '%', round($hw_avg, 1) . '%', round(floatval($row['att_percentage']), 1) . '%', 'Rs. ' . number_format($row['fee_balance'], 0), $weighted . '%'
-            ]);
+            ]));
         }
     }
     fclose($output);

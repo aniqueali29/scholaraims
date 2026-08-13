@@ -1,7 +1,7 @@
 <?php
 /**
  * Security Helper Functions
- * CSRF Protection and Security Utilities
+ * CSRF Protection, Anti-CSV Injection, and Security Utilities
  */
 
 if (!function_exists('generateCSRFToken')) {
@@ -30,7 +30,7 @@ if (!function_exists('validateCSRFToken')) {
             session_start();
         }
         
-        if (empty($_SESSION['csrf_token'])) {
+        if (empty($_SESSION['csrf_token']) || !is_string($token)) {
             return false;
         }
         
@@ -51,17 +51,46 @@ if (!function_exists('getCSRFTokenField')) {
 /**
  * Verify CSRF token from POST request or custom header
  */
-function verifyCSRFToken() {
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        return true; // CSRF only applies to state-changing operations (POST)
+if (!function_exists('verifyCSRFToken')) {
+    function verifyCSRFToken() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            return true; // CSRF only applies to state-changing operations (POST)
+        }
+        
+        $token = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
+        if (empty($token)) {
+            return false;
+        }
+        
+        return validateCSRFToken($token);
     }
-    
-    $token = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
-    if (empty($token)) {
-        return false;
+}
+
+/**
+ * Neutralize CSV / Spreadsheet Formula Injection (CWE-1236)
+ * Prefixes cells beginning with =, +, -, @, tab, or newline with a single quote.
+ */
+if (!function_exists('sanitizeCsvCell')) {
+    function sanitizeCsvCell($value) {
+        if ($value === null || $value === '') {
+            return '';
+        }
+        $str = str_replace(["\r", "\n", "\t"], ' ', (string)$value);
+        if (preg_match('/^[=+\-@]/', $str)) {
+            return "'" . $str;
+        }
+        return $str;
     }
-    
-    return validateCSRFToken($token);
+}
+
+if (!function_exists('sanitizeCsvRow')) {
+    function sanitizeCsvRow(array $row): array {
+        $clean = [];
+        foreach ($row as $k => $v) {
+            $clean[$k] = sanitizeCsvCell($v);
+        }
+        return $clean;
+    }
 }
 
 /**

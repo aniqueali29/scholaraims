@@ -1,0 +1,50 @@
+# ScholarAIMS - Nginx Hardening Configuration Snippet
+# Include this inside your Nginx server { ... } block for ScholarAIMS
+
+# 1. Block access to hidden files and sensitive dotfiles
+location ~ /\.(?!well-known) {
+    deny all;
+    return 404;
+}
+
+# 2. Block direct access to sensitive extensions
+location ~* \.(env|sql|log|key|md|lock|ini|yml|yaml|slbackup)$ {
+    deny all;
+    return 404;
+}
+
+# 3. Block sensitive directories
+location ^~ /config/ {
+    deny all;
+    return 404;
+}
+
+location ^~ /storage/ {
+    deny all;
+    return 404;
+}
+
+location ^~ /install/ {
+    deny all;
+    return 404;
+}
+
+# 4. Restrict license server to API only
+location ^~ /license_server/ {
+    location ^~ /license_server/api/ {
+        try_files $uri $uri/ /license_server/api/verify-license.php?$args;
+    }
+    deny all;
+    return 404;
+}
+
+# 5. Prevent script execution in uploads and addons directories
+location ~* ^/(uploads|registration-portal/uploads|student_management/addons)/.*\.php$ {
+    deny all;
+    return 403;
+}
+
+# 6. Global Security Headers (if not already set in fastcgi_params)
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "SAMEORIGIN" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;

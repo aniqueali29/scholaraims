@@ -20,3 +20,7 @@ storage/registration_uploads/*
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Build releases and scratch directories
+dist/
+scratch/

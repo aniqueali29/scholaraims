@@ -1,6 +1,7 @@
 <?php
+require_once __DIR__ . '/includes/EnvLoader.php';
 
-if (!file_exists('.env') || !file_exists('install/install.lock')) {
+if (!EnvLoader::getEnvPath() || !file_exists(__DIR__ . '/install/install.lock')) {
     header("Location: install/index.php");
     exit();
 }

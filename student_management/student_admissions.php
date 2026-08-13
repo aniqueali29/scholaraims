@@ -475,7 +475,7 @@ if ($isCsvExport) {
         foreach ($dynamic_fields as $field) {
             $row_data[] = $submission_values[$sub['id']][$field] ?? '';
         }
-        fputcsv($output, $row_data);
+        fputcsv($output, sanitizeCsvRow($row_data));
     }
     fclose($output);
     logAdminAction($conn, $institution['id'], $_SESSION['email'] ?? 'Unknown Admin', "ADMISSION_EXPORT", "Exported admissions records to CSV: $filename");

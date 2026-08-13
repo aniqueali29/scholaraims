@@ -35,43 +35,73 @@ $blockedPatterns = [
 ];
 
 $cases = [
+    // Web-Root & Installer Files
     ['GET',  '/install/'],
     ['GET',  '/install/index.php'],
     ['GET',  '/license_server/'],
     ['GET',  '/license_server/index.php'],
     ['GET',  '/license_server/licenses.php'],
+
+    // Sensitive Admin Scripts & Schemas
     ['GET',  '/student_management/create_library_schema.php'],
-    ['GET',  '/student_management/id_card_print.php'],
     ['GET',  '/student_management/audit_logs.php'],
     ['GET',  '/student_management/system_backups.php'],
     ['GET',  '/student_management/sms_debug.php'],
+    ['GET',  '/student_management/license_status.php'],
+
+    // Print & Template Endpoints (Direct GET & missing token checks)
+    ['GET',  '/student_management/id_card_print.php'],
+    ['GET',  '/student_management/print_salary.php'],
+    ['GET',  '/student_management/print_salary.php?id=1'],
+    ['GET',  '/student_management/print_challan.php'],
+    ['GET',  '/student_management/print_bulk_challans.php'],
+    ['GET',  '/student_management/print_timetable.php'],
+    ['GET',  '/student_management/qr_generator.php'],
+    ['GET',  '/student_management/create_quiz.php?action=download_template'],
+    ['GET',  '/student_management/fees.php?action=download_csv_template'],
+
+    // Export Endpoints (Direct GET checks)
+    ['GET',  '/student_management/performance_export.php'],
+    ['GET',  '/student_management/attendance_export.php'],
     ['GET',  '/student_management/library_analytics.php'],
     ['GET',  '/student_management/library_report_export.php'],
     ['GET',  '/student_management/fee_reports.php'],
     ['GET',  '/student_management/export_payroll.php'],
-    ['GET',  '/student_management/print_salary.php?id=1'],
-    ['GET',  '/student_management/print_timetable.php'],
-    ['GET',  '/student_management/qr_generator.php'],
-    ['GET',  '/student_management/license_status.php'],
-    ['GET',  '/student_management/create_quiz.php?action=download_template'],
-    ['GET',  '/student_management/fees.php?action=download_csv_template'],
     ['GET',  '/student_management/homework_review.php?id=1'],
     ['GET',  '/student_management/student_quiz_review.php?attempt_id=1'],
     ['GET',  '/student_management/mark_attendance_qr.php?token=0123456789abcdef0123456789abcdef'],
+
+    // Protected File/Attachment Viewers
     ['GET',  '/student_management/api/view_attachment.php?file=security-route-probe.png'],
     ['GET',  '/student_management/api/view_avatar.php?user_id=1'],
     ['GET',  '/student_management/api/view_homework_file.php?kind=assignment&id=1'],
     ['GET',  '/student_management/api/view_announcement_attachment.php?id=1'],
+    ['GET',  '/student_management/api/export_attachments.php'],
     ['GET',  '/student_management/settings/save_role_ajax.php?id=1'],
+    ['GET',  '/student_management/settings/install_addon.php'],
+
+    // POST Actions with Missing/Invalid CSRF
     ['POST', '/student_management/library_books.php', ['action' => 'add_book']],
     ['POST', '/student_management/library_transactions.php', ['action' => 'issue_book']],
     ['POST', '/student_management/library_bulk_action.php', ['action' => 'delete_selected']],
+    ['POST', '/student_management/library_bulk_action.php', ['action' => 'export_csv', 'ids' => '1,2']],
     ['POST', '/student_management/performance_ajax.php', ['action' => 'get_performance_history']],
+    ['POST', '/student_management/performance_export.php', ['action' => 'export_csv', 'format' => 'csv']],
+    ['POST', '/student_management/attendance_export.php', ['format' => 'csv']],
+    ['POST', '/student_management/student_admissions.php', ['action' => 'export_csv']],
+    ['POST', '/student_management/export_payroll.php', ['format' => 'excel']],
+    ['POST', '/student_management/print_salary.php', ['id' => 1]],
+    ['POST', '/student_management/print_challan.php', ['token' => '0123456789abcdef0123456789abcdef']],
+    ['POST', '/student_management/print_bulk_challans.php', ['tokens' => '0123456789abcdef0123456789abcdef']],
+    ['POST', '/student_management/print_timetable.php', ['view' => 'class']],
+    ['POST', '/student_management/id_card_print.php', ['ids' => '1,2']],
+    ['POST', '/student_management/api/export_attachments.php', ['id' => 1]],
     ['POST', '/student_management/student_attendance_ajax.php', ['action' => 'mark_qr_attendance', 'qr_token' => 'abc']],
     ['POST', '/student_management/sms_worker.php', ['action' => 'process_sms_queue']],
     ['POST', '/student_management/session_manager_ajax.php', ['action' => 'create_session', 'name' => 'Test']],
     ['POST', '/student_management/setup_wizard_ajax.php', ['action' => 'create_initial_session', 'session_name' => 'Test']],
     ['POST', '/student_management/staff_profile.php', ['action' => 'upload_avatar']],
+    ['POST', '/student_management/settings/install_addon.php', ['action' => 'install']],
 ];
 
 function requestRoute(string $baseUrl, string $cookie, array $case): array

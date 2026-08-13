@@ -1,11 +1,37 @@
 <?php
 class EnvLoader {
-    public static function load($path) {
-        if (!file_exists($path)) {
-            // If .env is missing, we continue (maybe fallback to defaults or die in strict mode)
-            // For now, simple return so legacy code might work or fail gracefully
+    public static function getEnvPath($preferredPath = null) {
+        if ($preferredPath && file_exists($preferredPath)) {
+            return realpath($preferredPath) ?: $preferredPath;
+        }
+
+        $customPath = getenv('SCHOLARAIMS_ENV_PATH') ?: ($_ENV['SCHOLARAIMS_ENV_PATH'] ?? '');
+        if ($customPath !== '' && file_exists($customPath)) {
+            return realpath($customPath) ?: $customPath;
+        }
+
+        $candidates = [
+            __DIR__ . '/../.env',
+            dirname(__DIR__, 2) . '/.env',
+            dirname(__DIR__, 3) . '/.env',
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (file_exists($candidate)) {
+                return realpath($candidate) ?: $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    public static function load($path = null) {
+        $resolvedPath = self::getEnvPath($path);
+        if (!$resolvedPath) {
             return;
         }
+
+        $path = $resolvedPath;
 
         $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         foreach ($lines as $line) {

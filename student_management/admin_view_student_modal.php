@@ -11,11 +11,13 @@ header("Pragma: no-cache");
 
 // REQUIRE LOGIN & ADMIN ROLE
 if (!isset($_SESSION['user_id'])) {
+    http_response_code(401);
     die('<div class="alert alert-danger">Access Denied: Please log in.</div>');
 }
 
 // Role Check - Use dynamic permission system
 if (!checkPermission('students')) {
+    http_response_code(403);
     die('<div class="alert alert-danger">Access Denied. Authorized personnel only.</div>');
 }
 

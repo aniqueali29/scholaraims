@@ -50,7 +50,7 @@ if ($action === 'export_csv') {
     fputcsv($out, ['ID', 'Borrower', 'Type', 'Book Title', 'Issue Date', 'Due Date', 'Return Date', 'Status', 'Fine (PKR)', 'Penalty (PKR)']);
     if ($q) {
         while ($row = $q->fetch_assoc()) {
-            fputcsv($out, [
+            fputcsv($out, sanitizeCsvRow([
                 $row['id'],
                 $row['borrower_name'],
                 $row['borrower_type'],
@@ -61,7 +61,7 @@ if ($action === 'export_csv') {
                 $row['status'],
                 number_format($row['fine_amount'], 2),
                 number_format($row['lost_penalty_fee'], 2),
-            ]);
+            ]));
         }
     }
     fclose($out);
