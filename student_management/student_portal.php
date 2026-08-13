@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
@@ -106,7 +106,7 @@ if ($u_email) {
                  if (@getimagesize($file)) {
                      $avatar_filename = basename($file);
                      $mtime = filemtime($file); 
-                     $profilePic = '../uploads/avatars/' . $avatar_filename . '?v=' . $mtime;
+                     $profilePic = 'api/view_avatar.php?user_id=' . (int)$_SESSION['user_id'] . '&v=' . $mtime;
                      break;
                  }
             }
@@ -219,12 +219,12 @@ if (!empty($institution['logo_small_path'])) {
                      </button>
                   </li>
                   <li class="nav-item nav-profile dropdown">
-                     <a class="nav-link dropdown-toggle d-flex align-items-center" href="javascript:void(0)" data-bs-toggle="dropdown" id="profileDropdown">
+                     <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" data-bs-toggle="dropdown" id="profileDropdown">
                         <div class="me-3 d-none d-lg-block text-end">
                            <p class="mb-0 fw-bold line-height-1 text-dark"><?php echo $studentName; ?></p>
                            <small class="text-muted">
                                <?php echo $className; ?><?php echo !empty($sectionName) ? ' ('.$sectionName.')' : ''; ?>
-                               <?php echo !empty($techName) ? ' â€¢ '.$techName : ''; ?>
+                               <?php echo !empty($techName) ? ' • '.$techName : ''; ?>
                            </small>
                         </div>
                         <img src="<?php echo htmlspecialchars($profilePic); ?>" class="rounded-circle shadow-sm portal-profile-image" alt="profile" />
@@ -232,7 +232,7 @@ if (!empty($institution['logo_small_path'])) {
                      <div class="dropdown-menu dropdown-menu-right navbar-dropdown" aria-labelledby="profileDropdown">
                         <a class="dropdown-item" href="#student_profile.php">
                         <i class="ti-settings text-primary"></i> My Profile </a>
-                        <a class="dropdown-item" id="btnHeaderLogout" href="javascript:void(0)">
+                        <a class="dropdown-item" id="btnHeaderLogout" href="#">
                         <i class="ti-power-off text-primary"></i> Logout </a>
                      </div>
                   </li>
@@ -328,7 +328,7 @@ if (!empty($institution['logo_small_path'])) {
                      </a>
                   </li>
                   <li class="nav-item">
-                     <a class="nav-link" id="btnSidebarLogout" href="javascript:void(0)">
+                     <a class="nav-link" id="btnSidebarLogout" href="#">
                      <i class="ti-power-off menu-icon text-danger"></i>
                      <span class="menu-title text-danger">Logout</span>
                      </a>

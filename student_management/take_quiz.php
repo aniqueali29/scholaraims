@@ -3,22 +3,7 @@ require_once('../includes/session_config.php');
 ini_set('display_errors', 0); // Prevent HTML error output corrupting JSON responses
 include('../connection/db_config.php');
 require_once('../includes/student_security_helpers.php');
-
-// Security Headers
-$cspNonce = defined('CSP_NONCE') ? CSP_NONCE : bin2hex(random_bytes(16));
-if (!defined('CSP_NONCE')) {
-    define('CSP_NONCE', $cspNonce);
-}
-if (!defined('SCHOLARAIMS_QUIZ_CSP_NONCE_BUFFER')) {
-    define('SCHOLARAIMS_QUIZ_CSP_NONCE_BUFFER', true);
-    ob_start(function($html) use ($cspNonce) {
-        $html = preg_replace('/<script\b(?![^>]*\bnonce=)/i', '<script nonce="' . $cspNonce . '"', $html);
-        return preg_replace('/<style\b(?![^>]*\bnonce=)/i', '<style nonce="' . $cspNonce . '"', $html);
-    });
-}
-header("Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-{$cspNonce}' https://cdnjs.cloudflare.com; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' 'nonce-{$cspNonce}' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none';");
-header("X-Content-Type-Options: nosniff");
-header("X-Frame-Options: DENY");
+require_once('../includes/security_headers.php');
 
 // 1. CSRF Token Generation
 if (empty($_SESSION['csrf_token'])) {
@@ -441,7 +426,7 @@ foreach ($raw_questions as $q) {
     
     <link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
         body { 
             font-family: 'Signika', sans-serif !important; 
             user-select: none;
@@ -506,10 +491,18 @@ foreach ($raw_questions as $q) {
             content: ''; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px;
             background: #F59E0B; border-radius: 50%; border: 2px solid white;
         }
+        .question-btn.legend-dot {
+            width: 20px;
+            height: 20px;
+            font-size: 0;
+        }
         
-        .question-container {
+        .question-container,
+        .question-block {
+            display: none;
             min-height: 400px;
         }
+        .question-block.is-active { display: block; }
         
         .option-card {
             border: 2px solid #f3f3f3;
@@ -547,6 +540,39 @@ foreach ($raw_questions as $q) {
             overflow-y: auto;
             padding: 20px 0;
         }
+        .violation-overlay.is-visible { display: flex; }
+        .fullscreen-card-container { max-width: 600px; }
+        .quiz-rounded-card { border-radius: 20px; }
+        .quiz-security-icon {
+            width: 80px;
+            height: 80px;
+            background: #eef2ff;
+        }
+        .quiz-icon-xl { font-size: 3rem; }
+        .quiz-icon-xxl { font-size: 5rem; }
+        .quiz-brand { font-size: 1.5rem; }
+        .quiz-submit-header { color: white; }
+        .mobile-palette-fab {
+            bottom: 20px;
+            right: 20px;
+            z-index: 999;
+        }
+        .mobile-palette-button {
+            width: 50px;
+            height: 50px;
+        }
+        .mobile-palette-open {
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1050;
+            background: white;
+            padding: 20px;
+        }
+        body.quiz-palette-open { overflow: hidden; }
+        .option-radio { pointer-events: none; }
+        .question-text { font-weight: 500; }
 
         /* Mobile Optimization */
         @media (max-width: 768px) {
@@ -569,12 +595,12 @@ foreach ($raw_questions as $q) {
 
     <!-- Fullscreen Prompt -->
     <div id="fullscreen-overlay">
-        <div class="container my-auto" style="max-width: 600px;">
-            <div class="card shadow-lg border-0" style="border-radius: 20px;">
+        <div class="container my-auto fullscreen-card-container">
+            <div class="card shadow-lg border-0 quiz-rounded-card">
                 <div class="card-body p-5 text-center">
                     <div class="mb-4">
-                        <div class="d-inline-flex align-items-center justify-content-center bg-primary-soft rounded-circle" style="width: 80px; height: 80px; background: #eef2ff;">
-                            <i class="ti-shield text-primary" style="font-size: 3rem;"></i>
+                        <div class="d-inline-flex align-items-center justify-content-center bg-primary-soft rounded-circle quiz-security-icon">
+                            <i class="ti-shield text-primary quiz-icon-xl"></i>
                         </div>
                     </div>
                     <!-- 5. Client-Side Security Reliance Warning -->
@@ -628,7 +654,7 @@ foreach ($raw_questions as $q) {
     <!-- Violation Warning -->
     <div id="violation-overlay" class="violation-overlay">
         <div class="text-center p-4">
-            <i class="ti-alert mb-4 text-warning" style="font-size: 5rem;"></i>
+            <i class="ti-alert mb-4 text-warning quiz-icon-xxl"></i>
             <h2 class="fw-bold text-white">Warning!</h2>
             <p class="fs-4">You have attempted to switch tabs or exit fullscreen.</p>
             <p class="text-warning">Violation <span id="violation-count">1</span>/<?php echo isset($quiz['violation_limit']) ? $quiz['violation_limit'] : 2; ?> Logged</p>
@@ -636,11 +662,11 @@ foreach ($raw_questions as $q) {
         </div>
     </div>
 
-    <div class="container-scroller" id="main-interface" style="display: none;">
+    <div class="container-scroller d-none" id="main-interface">
         <!-- Navbar -->
         <nav class="navbar col-lg-12 col-12 p-0 fixed-top d-flex flex-row quiz-navbar">
             <div class="text-center navbar-brand-wrapper d-flex align-items-center justify-content-center">
-                <a class="navbar-brand brand-logo px-4 text-primary fw-bold" href="#" style="font-size: 1.5rem;">
+                <a class="navbar-brand brand-logo px-4 text-primary fw-bold quiz-brand" href="#">
                     <i class="ti-book me-2"></i>Exam Portal
                 </a>
             </div>
@@ -655,7 +681,7 @@ foreach ($raw_questions as $q) {
                         <i class="ti-timer" aria-hidden="true"></i>
                         <span id="timer">--:--</span>
                     </div>
-                    <button class="btn btn-primary btn-rounded fw-bold" id="btnConfirmSubmitHeader" style="color: white;">
+                    <button class="btn btn-primary btn-rounded fw-bold quiz-submit-header" id="btnConfirmSubmitHeader">
                         Submit Exam <i class="ti-check-box ms-2"></i>
                     </button>
                 </div>
@@ -667,8 +693,8 @@ foreach ($raw_questions as $q) {
                 <div class="content-wrapper">
                 <div class="row h-100">
                     <!-- Mobile Toggle Button -->
-                    <div class="d-md-none position-fixed" style="bottom: 20px; right: 20px; z-index: 999;">
-                        <button class="btn btn-primary rounded-circle shadow-lg js-toggle-mobile-palette" style="width: 50px; height: 50px;">
+                    <div class="d-md-none position-fixed mobile-palette-fab">
+                        <button class="btn btn-primary rounded-circle shadow-lg js-toggle-mobile-palette mobile-palette-button">
                             <i class="ti-layout-grid2"></i>
                         </button>
                     </div>
@@ -697,15 +723,15 @@ foreach ($raw_questions as $q) {
                                 
                                 <div class="mt-4 pt-4 border-top">
                                     <div class="d-flex align-items-center gap-2 mb-2">
-                                        <div class="question-btn completed" style="width: 20px; height: 20px; font-size: 0;"></div>
+                                        <div class="question-btn completed legend-dot"></div>
                                         <small class="text-muted">Answered</small>
                                     </div>
                                     <div class="d-flex align-items-center gap-2 mb-2">
-                                        <div class="question-btn flagged" style="width: 20px; height: 20px; font-size: 0;"></div>
+                                        <div class="question-btn flagged legend-dot"></div>
                                         <small class="text-muted">Flagged</small>
                                     </div>
                                     <div class="d-flex align-items-center gap-2">
-                                        <div class="question-btn active" style="width: 20px; height: 20px; font-size: 0;"></div>
+                                        <div class="question-btn active legend-dot"></div>
                                         <small class="text-muted">Current</small>
                                     </div>
                                 </div>
@@ -715,10 +741,10 @@ foreach ($raw_questions as $q) {
 
                     <!-- Question Container -->
                     <div class="col-md-9">
-                        <div class="card shadow-sm border-0 mb-4" style="border-radius: 20px;">
+                        <div class="card shadow-sm border-0 mb-4 quiz-rounded-card">
                             <div class="card-body p-4 p-md-5">
                                 <?php foreach ($questions as $idx => $q): ?>
-                                    <div class="question-block" id="q-<?php echo $idx; ?>" style="display: <?php echo $idx===0 ? 'block' : 'none'; ?>">
+                                    <div class="question-block <?php echo $idx===0 ? 'is-active' : ''; ?>" id="q-<?php echo $idx; ?>">
                                         <div class="d-flex justify-content-between align-items-start mb-4">
                                             <div class="badge badge-opacity-primary p-3 rounded">
                                                 <h5 class="mb-0 fw-bold text-primary">Question <?php echo $idx + 1; ?></h5>
@@ -733,7 +759,7 @@ foreach ($raw_questions as $q) {
                                             </div>
                                         </div>
                                         
-                                        <h4 class="mb-4 lh-base" style="font-weight: 500;">
+                                        <h4 class="mb-4 lh-base question-text">
                                             <?php echo nl2br(htmlspecialchars($q['question_text'])); ?>
                                         </h4>
                                         
@@ -751,7 +777,6 @@ foreach ($raw_questions as $q) {
                                                            name="q_<?php echo $q['id']; ?>" 
                                                            value="<?php echo $opt; ?>" 
                                                            class="option-radio js-option-input"
-                                                           style="pointer-events: none;"
                                                            data-question-id="<?php echo $q['id']; ?>"
                                                            data-option-key="<?php echo $opt; ?>"
                                                            data-question-idx="<?php echo $idx; ?>"
@@ -798,7 +823,7 @@ foreach ($raw_questions as $q) {
     </div>
 
     <!-- Custom Toast & Modal CSS -->
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
         /* Toast Notification */
         .custom-toast {
             position: fixed;
@@ -832,6 +857,7 @@ foreach ($raw_questions as $q) {
             display: none; align-items: center; justify-content: center;
             opacity: 0; transition: opacity 0.3s;
         }
+        .custom-modal-backdrop.is-visible { display: flex; }
         .custom-modal-backdrop.show { opacity: 1; }
         .custom-confirm-modal {
             background: white; width: 90%; max-width: 400px;
@@ -864,7 +890,7 @@ foreach ($raw_questions as $q) {
     <div id="confirm-modal" class="custom-modal-backdrop">
         <div class="custom-confirm-modal">
             <div class="mb-3 text-warning">
-                <i class="ti-help-alt" style="font-size: 3rem;"></i>
+                <i class="ti-help-alt quiz-icon-xl"></i>
             </div>
             <h4 class="fw-bold mb-2">Are you sure?</h4>
             <p class="text-muted mb-4" id="confirm-msg">Do you want to proceed?</p>
@@ -884,7 +910,7 @@ foreach ($raw_questions as $q) {
     <script src="assets/vendors/js/vendor.bundle.base.js"></script>
     <script src="assets/js/template.js"></script>
     
-    <script>
+    <script nonce="<?= CSP_NONCE ?>">
         const attemptId = <?php echo (int)$attempt_id; ?>;
         const quizId = <?php echo (int)$quiz_id; ?>;
         const totalQuestions = <?php echo (int)count($questions); ?>;
@@ -924,10 +950,14 @@ foreach ($raw_questions as $q) {
         }
 
         let confirmCallback = null;
+        function isQuizInterfaceActive() {
+            return !document.getElementById('main-interface').classList.contains('d-none');
+        }
+
         function showConfirm(msg, callback) {
             document.getElementById('confirm-msg').textContent = msg;
             const modal = document.getElementById('confirm-modal');
-            modal.style.display = 'flex';
+            modal.classList.add('is-visible');
             // Slight delay for animation
             setTimeout(() => modal.classList.add('show'), 10);
             
@@ -937,7 +967,7 @@ foreach ($raw_questions as $q) {
         function closeConfirm() {
             const modal = document.getElementById('confirm-modal');
             modal.classList.remove('show');
-            setTimeout(() => modal.style.display = 'none', 300);
+            setTimeout(() => modal.classList.remove('is-visible'), 300);
             confirmCallback = null;
         }
 
@@ -1035,8 +1065,8 @@ foreach ($raw_questions as $q) {
 
             if (requestMethod) {
                 requestMethod.call(el).then(() => {
-                    document.getElementById('fullscreen-overlay').style.display = 'none';
-                    document.getElementById('main-interface').style.display = 'block';
+                    document.getElementById('fullscreen-overlay').classList.add('d-none');
+                    document.getElementById('main-interface').classList.remove('d-none');
                     isFullScreen = true;
                     startTimer();
                 }).catch(err => {
@@ -1050,7 +1080,7 @@ foreach ($raw_questions as $q) {
         // Detect Fullscreen Exit
         function checkFullscreenState() {
             // If main interface is active, we MUST be in fullscreen
-            if (document.getElementById('main-interface').style.display === 'block') {
+            if (isQuizInterfaceActive()) {
                 if (!document.fullscreenElement && !document.webkitIsFullScreen && !document.mozFullScreen && !document.msFullscreenElement) {
                     isFullScreen = false;
                     logViolation("Exited Fullscreen Mode");
@@ -1066,13 +1096,13 @@ foreach ($raw_questions as $q) {
 
         // Detect Tab Switching
         document.addEventListener('visibilitychange', () => {
-             if(document.hidden && document.getElementById('main-interface').style.display === 'block') {
+             if(document.hidden && isQuizInterfaceActive()) {
                  logViolation("Switched Tabs/Minimized Window");
              }
         });
         
         function checkFocus() {
-            if(!document.hasFocus() && document.getElementById('main-interface').style.display === 'block') {
+            if(!document.hasFocus() && isQuizInterfaceActive()) {
                // Optional: sensitive focus check
                // logViolation("Lost Focus"); 
             }
@@ -1081,11 +1111,11 @@ foreach ($raw_questions as $q) {
 
         function logViolation(reason) {
             // Prevent spamming
-            if(document.getElementById('violation-overlay').style.display === 'flex') return;
+            if(document.getElementById('violation-overlay').classList.contains('is-visible')) return;
 
             violationCount++;
             document.getElementById('violation-count').textContent = violationCount;
-            document.getElementById('violation-overlay').style.display = 'flex';
+            document.getElementById('violation-overlay').classList.add('is-visible');
             
             // Server Log (Using fetch to handle response)
             fetch('take_quiz.php', {
@@ -1115,7 +1145,7 @@ foreach ($raw_questions as $q) {
         }
 
         function dismissViolation() {
-            document.getElementById('violation-overlay').style.display = 'none';
+            document.getElementById('violation-overlay').classList.remove('is-visible');
             // Try re-entering fullscreen
             enableFullscreen();
         }
@@ -1124,8 +1154,8 @@ foreach ($raw_questions as $q) {
         function scrollToQuestion(idx) {
             if(idx < 0 || idx >= totalQuestions) return;
             
-            document.querySelectorAll('.question-block').forEach(el => el.style.display = 'none');
-            document.getElementById('q-' + idx).style.display = 'block';
+            document.querySelectorAll('.question-block').forEach(el => el.classList.remove('is-active'));
+            document.getElementById('q-' + idx).classList.add('is-active');
             
             document.querySelectorAll('[id^="btn-"]').forEach(b => b.classList.remove('active'));
             document.getElementById('btn-' + idx).classList.add('active');
@@ -1262,7 +1292,7 @@ foreach ($raw_questions as $q) {
         // Warn on Reload/Close
         window.onbeforeunload = function() {
             // Only warn if quiz is active and not submitted
-            if (document.getElementById('main-interface').style.display === 'block') {
+            if (isQuizInterfaceActive()) {
                 return "Are you sure you want to leave? Your exam timer will continue running.";
             }
         };
@@ -1272,21 +1302,13 @@ foreach ($raw_questions as $q) {
             if (col.classList.contains('d-md-block')) {
                 // Show palette
                 col.classList.remove('d-md-block');
-                col.classList.add('d-block', 'position-fixed');
-                col.style.top = '0';
-                col.style.left = '0';
-                col.style.width = '100%';
-                col.style.height = '100%';
-                col.style.zIndex = '1050';
-                col.style.background = 'white';
-                col.style.padding = '20px';
-                document.body.style.overflow = 'hidden'; // Prevent scroll
+                col.classList.add('d-block', 'position-fixed', 'mobile-palette-open');
+                document.body.classList.add('quiz-palette-open');
             } else {
                 // Hide palette
                 col.classList.add('d-md-block');
-                col.classList.remove('d-block', 'position-fixed');
-                col.style = ''; // Reset all inline styles
-                document.body.style.overflow = ''; // Restore scroll
+                col.classList.remove('d-block', 'position-fixed', 'mobile-palette-open');
+                document.body.classList.remove('quiz-palette-open');
             }
         }
 

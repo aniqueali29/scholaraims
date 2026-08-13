@@ -57,8 +57,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
     $filename = $email_hash . '.' . $ext;
     if (move_uploaded_file($_FILES['avatar']['tmp_name'], $upload_dir . $filename)) {
+        $profilePhotoName = 'avatar_' . $filename;
+        $staffPhotoPath = '../uploads/' . $profilePhotoName;
+        if (@copy($upload_dir . $filename, $staffPhotoPath)) {
+            $photo_stmt = $conn->prepare("UPDATE users SET profile_photo = ? WHERE id = ? AND institution_id = ?");
+            $photo_stmt->bind_param("sii", $profilePhotoName, $user_id, $institution_id);
+            $photo_stmt->execute();
+            $photo_stmt->close();
+        }
         logAdminAction($conn, $institution_id, $_SESSION['email'], "STAFF_AVATAR_UPDATE", "Updated their own profile avatar/photo.");
-        echo json_encode(['success' => true, 'path' => '../uploads/avatars/' . $filename . '?v=' . time()]);
+        echo json_encode(['success' => true, 'path' => 'api/view_attachment.php?file=' . rawurlencode($profilePhotoName) . '&v=' . time()]);
     } else {
         echo json_encode(['success' => false, 'message' => 'Upload failed.']);
     }
@@ -78,7 +86,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
         $username     = trim($_POST['username'] ?? '');
         $phone        = trim($_POST['phone'] ?? '');
         $bio          = trim($_POST['bio'] ?? '');
-        $default_sess = (isset($_POST['default_session_id']) && $_POST['default_session_id'] !== '') ? intval($_POST['default_session_id']) : null;
 
         if (empty($name)) {
             $msg = 'Name cannot be empty.';
@@ -93,23 +100,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
                 $msg = 'That username is already taken by another staff member.';
                 $msgType = 'error';
             } else {
-                if ($default_sess === null) {
-                    $stmt = $conn->prepare("UPDATE users SET name=?, username=?, phone=?, bio=?, default_session_id=NULL WHERE id=? AND institution_id=?");
-                    $stmt->bind_param("ssssii", $name, $username, $phone, $bio, $user_id, $institution_id);
-                } else {
-                    $stmt = $conn->prepare("UPDATE users SET name=?, username=?, phone=?, bio=?, default_session_id=? WHERE id=? AND institution_id=?");
-                    $stmt->bind_param("ssssiii", $name, $username, $phone, $bio, $default_sess, $user_id, $institution_id);
-                }
+                $stmt = $conn->prepare("UPDATE users SET name=?, username=?, phone=?, bio=? WHERE id=? AND institution_id=?");
+                $stmt->bind_param("ssssii", $name, $username, $phone, $bio, $user_id, $institution_id);
                 if ($stmt->execute()) {
                     $_SESSION['name'] = $name;
-                    $_SESSION['user_default_session_id'] = $default_sess;
-                    if (session_status() !== PHP_SESSION_NONE) {
-                        // Clear institution cache to force re-resolution, but do NOT
-                        // clear override_session_id — the browser-session override should
-                        // survive a personal-default save (per session precedence rules).
-                        unset($_SESSION['institution_cache']);
-                    }
-                    logAdminAction($conn, $institution_id, $_SESSION['email'], "STAFF_PROFILE_UPDATE", "Updated their own profile information and default session.");
+                    logAdminAction($conn, $institution_id, $_SESSION['email'], "STAFF_PROFILE_UPDATE", "Updated their own profile information.");
                     $msg = 'Profile updated successfully!';
                     $msgType = 'success';
                 } else {
@@ -166,7 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
 }
 
 // ── Fetch Current User Data ──────────────────────────────────
-$user_stmt = $conn->prepare("SELECT u.id, u.name, u.email, u.username, u.role, u.phone, u.bio, u.default_session_id, u.created_at, u.blocked, u.permissions, d.name AS dept_name, t.name AS tech_name FROM users u LEFT JOIN departments d ON u.department_id = d.id LEFT JOIN technologies t ON u.technology_id = t.id WHERE u.id = ? AND u.institution_id = ?");
+$user_stmt = $conn->prepare("SELECT u.id, u.name, u.email, u.username, u.role, u.phone, u.bio, u.created_at, u.blocked, u.permissions, u.profile_photo, d.name AS dept_name, t.name AS tech_name FROM users u LEFT JOIN departments d ON u.department_id = d.id LEFT JOIN technologies t ON u.technology_id = t.id WHERE u.id = ? AND u.institution_id = ?");
 $user_stmt->bind_param("ii", $user_id, $institution_id);
 $user_stmt->execute();
 $user = $user_stmt->get_result()->fetch_assoc();
@@ -181,7 +176,18 @@ if (!$user) {
 $email_hash = md5($user['email']);
 $avatar_dir_abs = __DIR__ . '/../uploads/avatars/';
 $avatarFiles = glob($avatar_dir_abs . $email_hash . '.*');
-$avatarSrc = (!empty($avatarFiles)) ? '../uploads/avatars/' . basename($avatarFiles[0]) . '?v=' . time() : '../includes/favicon_icon.php';
+$avatarSrc = '../includes/favicon_icon.php';
+if (!empty($user['profile_photo'])) {
+    $staffPhoto = basename((string)$user['profile_photo']);
+    $isPlaceholderPhoto = in_array(strtolower($staffPhoto), ['staff', 'default', 'avatar', 'user', 'none'], true);
+    $staffPhotoPath = __DIR__ . '/../uploads/' . $staffPhoto;
+    if (!$isPlaceholderPhoto && is_file($staffPhotoPath)) {
+        $avatarSrc = 'api/view_attachment.php?file=' . rawurlencode($staffPhoto) . '&v=' . filemtime($staffPhotoPath);
+    }
+}
+if ($avatarSrc === '../includes/favicon_icon.php' && !empty($avatarFiles)) {
+    $avatarSrc = 'api/view_avatar.php?user_id=' . $user_id . '&v=' . time();
+}
 
 // ── Permissions (Unified Session Logic) ──────────────────────
 $perms = $_SESSION['permissions'] ?? [];
@@ -233,6 +239,7 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
 
 .sp-wrap * { box-sizing: border-box; }
 .sp-wrap { font-family: 'Inter', system-ui, sans-serif; padding: 24px 0 48px; }
+.sp-wrap .d-none { display:none !important; }
 
 /* ── HERO ── */
 .sp-hero {
@@ -304,6 +311,45 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
     align-items:start;
 }
 @media(max-width:900px) { .sp-grid { grid-template-columns:1fr; } }
+.sp-tabs-container {
+    display:flex;
+    gap:8px;
+    overflow-x:auto;
+    background:#fff;
+    border:1px solid #e8ecf4;
+    border-radius:18px;
+    padding:8px;
+    margin-bottom:22px;
+    box-shadow:0 2px 12px rgba(0,0,0,.04);
+    scrollbar-width:none;
+}
+.sp-tabs-container::-webkit-scrollbar { display:none; }
+.sp-tab-btn {
+    border:0;
+    background:transparent;
+    color:#64748b;
+    border-radius:12px;
+    padding:12px 18px;
+    font-size:.84rem;
+    font-weight:800;
+    font-family:'Inter',sans-serif;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    cursor:pointer;
+    white-space:nowrap;
+    transition:all .2s;
+}
+.sp-tab-btn:hover { background:#f5f7fb; color:#2563eb; }
+.sp-tab-btn.active { background:#2563eb; color:#fff; box-shadow:0 8px 22px rgba(37,99,235,.22); }
+.sp-tab-pane { display:none; }
+.sp-tab-pane.active { display:block; }
+.sp-side-stack { display:flex; flex-direction:column; gap:20px; }
+@media(max-width:560px) {
+    .sp-tabs-container { border-radius:14px; padding:6px; }
+    .sp-tab-btn { flex:1; padding:11px 12px; }
+}
 
 /* ── PANEL ── */
 .sp-panel {
@@ -393,7 +439,7 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
 <div class="sp-wrap">
 
     <?php if ($msg): ?>
-    <script>
+    <script nonce="<?php echo CSP_NONCE; ?>">
         (function() {
             const fire = () => {
                 if (typeof window.showToast === 'function') {
@@ -415,7 +461,7 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
                 <button type="button" class="sp-avatar-edit" title="Change Photo" id="btnEditAvatar">
                     <i class="ti ti-camera"></i>
                 </button>
-                <input type="file" id="spAvatarFile" accept="image/*" style="display:none;">
+                <input type="file" id="spAvatarFile" accept="image/*" hidden>
             </div>
 
             <!-- Info -->
@@ -428,9 +474,6 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
                     <?php if ($user['dept_name']): ?>
                     <span class="sp-chip"><i class="ti ti-building"></i> <?php echo htmlspecialchars($user['dept_name']); ?></span>
                     <?php endif; ?>
-                    <?php if ($user['tech_name']): ?>
-                    <span class="sp-chip"><i class="ti ti-code"></i> <?php echo htmlspecialchars($user['tech_name']); ?></span>
-                    <?php endif; ?>
                     <span class="sp-chip"><i class="ti ti-calendar"></i> Joined <?php echo htmlspecialchars($joinedDate); ?></span>
                 </div>
             </div>
@@ -438,13 +481,25 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
     </div>
 
     <!-- ── GRID ── -->
+    <div class="sp-tabs-container" role="tablist" aria-label="Profile sections">
+        <button type="button" class="sp-tab-btn active" data-sp-tab="profile" role="tab" aria-selected="true">
+            <i class="ti ti-user-circle"></i> Profile
+        </button>
+        <button type="button" class="sp-tab-btn" data-sp-tab="security" role="tab" aria-selected="false">
+            <i class="ti ti-lock"></i> Security
+        </button>
+        <button type="button" class="sp-tab-btn" data-sp-tab="access" role="tab" aria-selected="false">
+            <i class="ti ti-shield-check"></i> Access
+        </button>
+    </div>
+
     <div class="sp-grid">
 
         <!-- ════ LEFT COLUMN ════ -->
         <div>
 
             <!-- Edit Profile Panel -->
-            <div class="sp-panel">
+            <div class="sp-panel" data-sp-section="profile">
                 <div class="sp-panel-header">
                     <div class="sp-panel-icon" style="background:#eff4ff;color:#2563eb;"><i class="ti ti-pencil"></i></div>
                     <h5 class="sp-panel-title">Edit Profile</h5>
@@ -477,33 +532,6 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
                         </div>
 
                         <div class="sp-field">
-                            <label class="sp-label"><i class="ti ti-user-check" style="color:#2563eb;margin-right:4px;"></i> Personal Default Academic Session Preference</label>
-                            <select name="default_session_id" class="sp-input" style="font-weight: 600;">
-                                <?php
-                                $rawInstSess = getInstitutionActiveSession($conn, $institution_id);
-                                $instActiveName = !empty($rawInstSess['active_session']) ? $rawInstSess['active_session'] : 'Active';
-                                ?>
-                                <option value="" <?php echo ($user['default_session_id'] === null) ? 'selected' : ''; ?>>Use Institution Default (Current: <?php echo htmlspecialchars($instActiveName); ?>)</option>
-                                <option value="-1" <?php echo ($user['default_session_id'] === -1) ? 'selected' : ''; ?>>All Time (View All Records Across Sessions)</option>
-                                <?php
-                                $all_sess_stmt = $conn->prepare("SELECT id, name, is_active FROM academic_sessions WHERE institution_id = ? ORDER BY start_date DESC, id DESC");
-                                if ($all_sess_stmt) {
-                                    $all_sess_stmt->bind_param("i", $institution_id);
-                                    $all_sess_stmt->execute();
-                                    $all_sess_res = $all_sess_stmt->get_result();
-                                    while ($srow = $all_sess_res->fetch_assoc()) {
-                                        $sel = ($user['default_session_id'] !== null && $srow['id'] == $user['default_session_id']) ? 'selected' : '';
-                                        $active_tag = ($srow['is_active'] == 1) ? ' (System Active)' : '';
-                                        echo '<option value="' . $srow['id'] . '" ' . $sel . '>' . htmlspecialchars($srow['name']) . $active_tag . '</option>';
-                                    }
-                                    $all_sess_stmt->close();
-                                }
-                                ?>
-                            </select>
-                            <p class="sp-hint"><i class="ti ti-info-circle fs-6"></i> Set your individual personal session preference. Selecting <strong>'Use Institution Default'</strong> will keep your session synced with the school's global active session.</p>
-                        </div>
-
-                        <div class="sp-field">
                             <label class="sp-label">Short Bio</label>
                             <textarea name="bio" class="sp-textarea" placeholder="Tell a bit about yourself..."><?php echo htmlspecialchars($user['bio'] ?? ''); ?></textarea>
                         </div>
@@ -516,7 +544,7 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
             </div>
 
             <!-- Change Password Panel -->
-            <div class="sp-panel" id="spPasswordPanel">
+            <div class="sp-panel" id="spPasswordPanel" data-sp-section="security">
                 <div class="sp-panel-header">
                     <div class="sp-panel-icon" style="background:#fff0f0;color:#ef4444;"><i class="ti ti-lock"></i></div>
                     <h5 class="sp-panel-title">Change Password</h5>
@@ -559,7 +587,7 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
             </div>
 
             <!-- Permissions Panel -->
-            <div class="sp-panel">
+            <div class="sp-panel" data-sp-section="access">
                 <div class="sp-panel-header">
                     <div class="sp-panel-icon" style="background:#f0fdf4;color:#059669;"><i class="ti ti-shield"></i></div>
                     <h5 class="sp-panel-title">My Permissions</h5>
@@ -593,7 +621,7 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
         <div style="display:flex;flex-direction:column;gap:20px;">
 
             <!-- Account Info Card -->
-            <div class="sp-panel">
+            <div class="sp-panel" data-sp-section="profile">
                 <div class="sp-panel-header">
                     <div class="sp-panel-icon" style="background:#fefce8;color:#d97706;"><i class="ti ti-id-badge"></i></div>
                     <h5 class="sp-panel-title">Account Info</h5>
@@ -637,7 +665,7 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
             </div>
 
             <!-- Quick Access Card -->
-            <div class="sp-panel">
+            <div class="sp-panel" data-sp-section="access">
                 <div class="sp-panel-header">
                     <div class="sp-panel-icon" style="background:#f0fdf4;color:#059669;"><i class="ti ti-bolt"></i></div>
                     <h5 class="sp-panel-title">Quick Access</h5>
@@ -703,7 +731,7 @@ $joinedDate = date('F j, Y', strtotime($user['created_at']));
 
 </div><!-- /sp-wrap -->
 
-<script>
+<script nonce="<?php echo CSP_NONCE; ?>">
 function spTogglePass(fieldId, eyeId) {
     const f = document.getElementById(fieldId);
     const e = document.getElementById(eyeId);
@@ -731,18 +759,25 @@ function uploadAvatar(input) {
     // Preview instantly
     const reader = new FileReader();
     reader.onload = function(e) {
-        document.getElementById('spAvatarImg').src = e.target.result;
-        document.getElementById('spSideAvatarImg').src = e.target.result;
-        // Also update top-bar avatar
-        const topAvatars = document.querySelectorAll('.navbar .rounded-circle');
-        topAvatars.forEach(a => a.src = e.target.result);
+        document.querySelectorAll('#spAvatarImg, #spSideAvatarImg, .sa-profile-photo, .profile-avatar-wrap img').forEach(img => {
+            img.src = e.target.result;
+        });
     };
     reader.readAsDataURL(file);
 
-    fetch('staff_profile.php', { method: 'POST', body: form })
+    const uploadUrl = (typeof getAjaxTargetUrl === 'function')
+        ? getAjaxTargetUrl('staff_profile.php')
+        : (window.location.pathname.includes('/student_management/') ? 'staff_profile.php' : 'student_management/staff_profile.php');
+
+    fetch(uploadUrl, { method: 'POST', body: form })
         .then(r => r.json())
         .then(d => {
             if (d.success) {
+                if (d.path) {
+                    document.querySelectorAll('#spAvatarImg, #spSideAvatarImg, .sa-profile-photo, .profile-avatar-wrap img').forEach(img => {
+                        img.src = d.path;
+                    });
+                }
                 if (typeof showToast === 'function') showToast('Profile photo updated!', 'success');
             } else {
                 if (typeof showToast === 'function') showToast(d.message || 'Upload failed.', 'error');
@@ -775,7 +810,32 @@ document.getElementById('spAvatarFile')?.addEventListener('change', function() {
     if (typeof uploadAvatar === 'function') uploadAvatar(this);
 });
 
+function spActivateTab(tab, pushUrl) {
+    tab = ['profile', 'security', 'access'].includes(tab) ? tab : 'profile';
+    document.querySelectorAll('.sp-tab-btn').forEach(btn => {
+        const active = btn.dataset.spTab === tab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-sp-section]').forEach(panel => {
+        panel.classList.toggle('d-none', panel.dataset.spSection !== tab);
+    });
+    if (pushUrl !== false && typeof getCleanDisplayUrl === 'function') {
+        const suffix = tab === 'profile' ? '' : '?tab=' + encodeURIComponent(tab);
+        history.replaceState(history.state || {}, '', getCleanDisplayUrl('staff_profile.php' + suffix));
+    }
+}
+
+var spParams = new URLSearchParams(window.location.search);
+spActivateTab(spParams.get('tab') || (spParams.get('focus') === 'password' ? 'security' : 'profile'), false);
+
 document.addEventListener('click', function(e) {
+    const tabBtn = e.target.closest('.sp-tab-btn[data-sp-tab]');
+    if (tabBtn) {
+        spActivateTab(tabBtn.dataset.spTab);
+        return;
+    }
+
     const passEye = e.target.closest('.sp-pass-eye[data-field]');
     if (passEye) {
         const fieldId = passEye.dataset.field;

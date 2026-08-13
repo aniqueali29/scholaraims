@@ -3,7 +3,12 @@ require_once('../../connection/db_config.php');
 require_once('../../includes/session_config.php');
 require_once('../../includes/app_context.php');
 
-// Security Check: Only institution admins/staff can view attachments
+if (empty($_SESSION['user_id'])) {
+    http_response_code(401);
+    exit('Access denied');
+}
+
+// Security Check: Only authenticated users in this institution can view attachments
 $institution = requireInstitutionApproval($conn);
 $inst_id = $institution['id'];
 
@@ -33,8 +38,8 @@ if (!$filepath || !is_file($filepath)) {
 }
 
 // 2c. Whitelist for common system files (Placeholders)
-$whitelist = ['default_staff.png', 'placeholder.png', 'Staff'];
-$isWhitelisted = in_array($filename, $whitelist);
+$whitelist = ['default_staff.png', 'placeholder.png', 'student_default.png'];
+$isWhitelisted = in_array($filename, $whitelist, true);
 
 if (!$isWhitelisted) {
     // Ensure the file belongs to this institution

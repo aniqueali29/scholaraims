@@ -24,7 +24,7 @@ if (empty($_SESSION['user_id']) || (($_SESSION['role'] ?? '') === 'student')) {
 
 $institution = requireInstitutionApproval($conn);
 if (!isModuleEnabled('admit_card_builder', $institution)) {
-    echo "<script>if(typeof showToast === 'function') showToast('Module Disabled: Admit Card Builder requires Online Registration to be enabled.', 'warning'); window.location.href='index.php';</script>";
+    header('Location: index.php');
     exit;
 }
 $inst_id = $institution['id'];
@@ -150,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 ?>
-<style>
+<style nonce="<?= CSP_NONCE ?>">
     .builder-container { padding: 10px; max-width: 1000px; margin: 0 auto; position: relative; z-index: 1; }
     .card-designer { background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); overflow: hidden; }
     .card-designer-header { padding: 20px; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; background: #fff; }
@@ -178,6 +178,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     .color-input-group { display: flex; align-items: center; gap: 10px; }
     .color-preview { width: 38px; height: 38px; border: none; padding: 0; background: none; cursor: pointer; border-radius: 6px; }
+    .color-text-input { width: 100px; }
+    .instructions-input { min-height: 120px; }
     
     .btn-save-designer {
         background: #2563eb; color: #fff; border: none; padding: 12px 24px;
@@ -343,28 +345,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <label class="form-label">Header BG</label>
                         <div class="color-input-group">
                             <input type="color" name="header_bg_color" class="color-preview" value="<?= $config['header_bg_color'] ?>">
-                            <input type="text" class="form-control-custom" value="<?= $config['header_bg_color'] ?>" style="width: 100px;">
+                            <input type="text" class="form-control-custom color-text-input" value="<?= $config['header_bg_color'] ?>">
                         </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">Header Text</label>
                         <div class="color-input-group">
                             <input type="color" name="header_text_color" class="color-preview" value="<?= $config['header_text_color'] ?>">
-                            <input type="text" class="form-control-custom" value="<?= $config['header_text_color'] ?>" style="width: 100px;">
+                            <input type="text" class="form-control-custom color-text-input" value="<?= $config['header_text_color'] ?>">
                         </div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">Accent Theme</label>
                         <div class="color-input-group">
                             <input type="color" name="primary_color" class="color-preview" value="<?= $config['primary_color'] ?>">
-                            <input type="text" class="form-control-custom" value="<?= $config['primary_color'] ?>" style="width: 100px;">
+                            <input type="text" class="form-control-custom color-text-input" value="<?= $config['primary_color'] ?>">
                         </div>
                     </div>
                 </div>
 
                 <div class="designer-section-title"><i class="fas fa-info-circle"></i> Instructions</div>
                 <div class="form-group mb-0">
-                    <textarea name="instructions" class="form-control-custom" style="min-height: 120px;"><?= htmlspecialchars($config['instructions']) ?></textarea>
+                    <textarea name="instructions" class="form-control-custom instructions-input"><?= htmlspecialchars($config['instructions']) ?></textarea>
                     <p class="text-muted small mt-2"><i class="fas fa-code me-1"></i> Tip: Use <code>&lt;li&gt;Text Here&lt;/li&gt;</code> for bullet points.</p>
                 </div>
 
@@ -379,7 +381,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </div>
 
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
+(function() {
     const admitCardBuilderCsrfToken = <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>;
     document.getElementById('admitResetBtn')?.addEventListener('click', resetToDefault);
     document.querySelectorAll('#admitCardForm .color-preview').forEach(input => {
@@ -465,4 +468,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         });
     });
+})();
 </script>

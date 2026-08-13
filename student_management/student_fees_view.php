@@ -131,9 +131,13 @@ while ($row = $result->fetch_assoc()) {
                         </td>
                         <td class="text-center">
                              <?php if ($inv['status'] !== 'paid'): ?>
-                                <a href="print_challan.php?token=<?php echo $inv['token']; ?>" target="_blank" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm ms-1">
-                                    <i class="fas fa-print me-1"></i> Print Challan
-                                </a>
+                                <form method="POST" action="print_challan.php" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                                    <input type="hidden" name="token" value="<?php echo htmlspecialchars($inv['token'], ENT_QUOTES, 'UTF-8'); ?>">
+                                    <button type="submit" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm ms-1">
+                                        <i class="fas fa-print me-1"></i> Print Challan
+                                    </button>
+                                </form>
                              <?php else: ?>
                                 <button class="btn btn-light btn-sm rounded-pill border px-3 text-muted" disabled>Paid</button>
                              <?php endif; ?>

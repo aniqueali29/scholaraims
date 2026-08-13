@@ -21,6 +21,11 @@ document.querySelectorAll('.student-homework-toast[data-message]').forEach(funct
 });
     }
 
+    function homeworkFileUrl(kind, id) {
+        const prefix = window.location.pathname.includes('/student_management/') ? 'api/' : 'student_management/api/';
+        return `${prefix}view_homework_file.php?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`;
+    }
+
     function viewAssignment(data) {
         document.getElementById('viewTitle').innerText = data.title;
         document.getElementById('viewDueDate').innerText = data.due_date; // Ideally format this JS
@@ -56,14 +61,15 @@ document.querySelectorAll('.student-homework-toast[data-message]').forEach(funct
         // Attachments
         const attContainer = document.getElementById('viewAttachments');
         if (data.file_path) {
+            const fileUrl = homeworkFileUrl('assignment', data.id);
             // Check if image for preview
             const isImage = data.file_path.match(/\.(jpg|jpeg|png|gif|webp)$/i);
             
             if (isImage) {
                  attContainer.innerHTML = `
                     <div class="position-relative overflow-hidden rounded-3 border shadow-sm homework-attachment-thumb">
-                        <img src="../${data.file_path}" class="w-100 h-100" id="viewAttImg">
-                        <a href="../${data.file_path}" class="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-dark bg-opacity-50 opacity-0 hover-opacity-100 text-white text-decoration-none transition-all" download>
+                        <img src="${fileUrl}" class="w-100 h-100" id="viewAttImg">
+                        <a href="${fileUrl}" class="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-dark bg-opacity-50 opacity-0 hover-opacity-100 text-white text-decoration-none transition-all" download>
                             <i class="fas fa-download"></i>
                         </a>
                     </div>
@@ -76,7 +82,7 @@ document.querySelectorAll('.student-homework-toast[data-message]').forEach(funct
                 }
             } else {
                 attContainer.innerHTML = `
-                    <a href="../${data.file_path}" class="d-flex align-items-center p-3 rounded-3 border text-decoration-none text-dark bg-white shadow-sm hover-shadow transition-all homework-file-link" download>
+                    <a href="${fileUrl}" class="d-flex align-items-center p-3 rounded-3 border text-decoration-none text-dark bg-white shadow-sm hover-shadow transition-all homework-file-link" download>
                         <div class="bg-primary bg-opacity-10 text-primary rounded-circle p-2 me-3">
                             <i class="fas fa-file-alt fa-lg"></i>
                         </div>

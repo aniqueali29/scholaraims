@@ -6,30 +6,50 @@ require_once('../includes/app_context.php');
 
 // REQUIRE LOGIN
 if (empty($_SESSION['user_id']) || empty($_SESSION['email'])) {
-    die("Access Denied: Please login.");
-}
-
-// PERMISSION CHECK
-if (!checkPermission('attendance')) {
-     die("Access Denied: You do not have permission.");
-}
-
-// CSRF CHECK
-if (empty($_GET['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_GET['csrf_token'])) {
-    die("Access Denied: Invalid Security Token. Please return to the dashboard and try again.");
+    http_response_code(401);
+    exit("Access Denied: Please login.");
 }
 
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institution_id = $institution['id'];
 $institution_name = $institution['institution_name'];
 
-$format = $_GET['format'] ?? 'csv';
-$start_date = !empty($_GET['start_date']) ? $_GET['start_date'] : '2000-01-01';
-$end_date = !empty($_GET['end_date']) ? $_GET['end_date'] : '2050-12-31';
-$subject_id = intval($_GET['subject_id'] ?? 0);
-$class_name = $_GET['class_name'] ?? '';
-$section = $_GET['section'] ?? '';
-$student_id = intval($_GET['student_id'] ?? 0);
+// PERMISSION CHECK
+if (!checkPermission('attendance')) {
+     http_response_code(403);
+     exit("Access Denied: You do not have permission.");
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    exit("Method not allowed.");
+}
+
+// CSRF CHECK
+if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+    http_response_code(403);
+    exit("Access Denied: Invalid Security Token. Please return to the dashboard and try again.");
+}
+
+$format = $_POST['format'] ?? 'csv';
+if (!in_array($format, ['csv', 'pdf'], true)) {
+    http_response_code(400);
+    exit("Invalid export format.");
+}
+$start_date = !empty($_POST['start_date']) ? $_POST['start_date'] : '2000-01-01';
+$end_date = !empty($_POST['end_date']) ? $_POST['end_date'] : '2050-12-31';
+$subject_id = intval($_POST['subject_id'] ?? 0);
+$class_name = $_POST['class_name'] ?? '';
+$section = $_POST['section'] ?? '';
+$student_id = intval($_POST['student_id'] ?? 0);
+
+function attendance_export_cell($value) {
+    $value = str_replace(["\r", "\n", "\t"], ' ', (string)$value);
+    if (preg_match('/^[=+\-@]/', $value)) {
+        return "'" . $value;
+    }
+    return $value;
+}
 
 // SESSION FILTER (Respect Global Session)
 $session_id = $institution['active_session_id'] ?? 0;
@@ -98,16 +118,16 @@ if ($format === 'csv') {
     
     while ($row = $result->fetch_assoc()) {
         fputcsv($output, [
-            $row['date'],
-            $row['class_name'],
-            $row['section'],
-            $row['roll_no'],
-            $row['student_name'],
-            $row['subject_name'] ?? 'Manual/General',
-            ucfirst($row['status']),
-            $row['check_in_time'] ?: '--',
-            $row['marked_by_name'] ?: 'System',
-            $row['remarks']
+            attendance_export_cell($row['date']),
+            attendance_export_cell($row['class_name']),
+            attendance_export_cell($row['section']),
+            attendance_export_cell($row['roll_no']),
+            attendance_export_cell($row['student_name']),
+            attendance_export_cell($row['subject_name'] ?? 'Manual/General'),
+            attendance_export_cell(ucfirst($row['status'])),
+            attendance_export_cell($row['check_in_time'] ?: '--'),
+            attendance_export_cell($row['marked_by_name'] ?: 'System'),
+            attendance_export_cell($row['remarks'])
         ]);
     }
     fclose($output);
@@ -121,7 +141,7 @@ if ($format === 'csv') {
         <meta charset="UTF-8">
         <title>Attendance Export - <?php echo htmlspecialchars($institution_name); ?></title>
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-        <style>
+        <style nonce="<?= CSP_NONCE ?>">
             @media print {
                 .no-print { display: none; }
                 @page { margin: 1cm; }

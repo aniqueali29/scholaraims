@@ -1714,7 +1714,13 @@ $class_filter = $_GET['class'] ?? '';
 $section_filter = $_GET['section'] ?? '';
 $status_filter = $_GET['status'] ?? 'active';
 $technology_filter = !empty($_GET['technology']) ? intval($_GET['technology']) : '';
-$search_roll = $_GET['search_roll'] ?? '';
+$search_roll = trim($_GET['search_roll'] ?? '');
+$students_page = max(1, (int)($_GET['page'] ?? 1));
+$students_limit = (int)($_GET['limit'] ?? 24);
+if (!in_array($students_limit, [12, 24, 48, 96], true)) {
+    $students_limit = 24;
+}
+$students_offset = ($students_page - 1) * $students_limit;
 
 // Access Restriction: Override technology filter if restricted
 if ($is_restricted_role && !empty($user_tech_ids)) {
@@ -1729,67 +1735,78 @@ if ($is_restricted_role && !empty($user_tech_ids)) {
     $use_multi_tech = false;
 }
 
-$query = "SELECT * FROM students WHERE institution_id = ?";
+$where = " FROM students WHERE institution_id = ?";
 $params = [$institution_id];
 $types = 'i';
 
 if ($institution['active_session_id'] != -1) {
-    $query .= " AND session_id = ?";
+    $where .= " AND session_id = ?";
     $params[] = $institution['active_session_id'];
     $types .= 'i';
 }
 
 // ... applies filters ...
 if ($status_filter !== 'all') {
-    $query .= " AND status = ?";
+    $where .= " AND status = ?";
     $params[] = $status_filter;
     $types .= 's';
 }
 
 if (!empty($class_filter)) {
-    $query .= " AND class_name = ?";
+    $where .= " AND class_name = ?";
     $params[] = $class_filter;
     $types .= 's';
 }
 
 if (!empty($section_filter)) {
-    $query .= " AND section = ?";
+    $where .= " AND section = ?";
     $params[] = $section_filter;
     $types .= 's';
 }
 
 if ($use_multi_tech) {
     $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
-    $query .= " AND technology_id IN ($tech_ph)";
+    $where .= " AND technology_id IN ($tech_ph)";
     $params = array_merge($params, $user_tech_ids);
     $types .= str_repeat('i', count($user_tech_ids));
 } elseif (!empty($technology_filter)) {
-    $query .= " AND technology_id = ?";
+    $where .= " AND technology_id = ?";
     $params[] = $technology_filter;
     $types .= 'i';
 }
 
 if (!empty($search_roll)) {
-    $query .= " AND roll_no = ?";
-    $params[] = $search_roll;
-    $types .= 's';
+    $where .= " AND (roll_no LIKE ? OR name LIKE ? OR username LIKE ?)";
+    $search_like = '%' . $search_roll . '%';
+    array_push($params, $search_like, $search_like, $search_like);
+    $types .= 'sss';
 }
 
-$query .= " ORDER BY class_name, section, roll_no LIMIT 2001";
-
-if (!empty($params)) {
-    $stmt = $conn->prepare($query);
-    $stmt->bind_param($types, ...$params);
-    $stmt->execute();
-    $result = $stmt->get_result();
-} else {
-    $result = $conn->query($query);
+$count_query = "SELECT COUNT(*) AS total" . $where;
+$count_stmt = $conn->prepare($count_query);
+$count_stmt->bind_param($types, ...$params);
+$count_stmt->execute();
+$students_total = (int)($count_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+$count_stmt->close();
+$students_total_pages = max(1, (int)ceil($students_total / $students_limit));
+if ($students_page > $students_total_pages) {
+    $students_page = $students_total_pages;
+    $students_offset = ($students_page - 1) * $students_limit;
 }
+
+$query = "SELECT *" . $where . " ORDER BY class_name, section, roll_no LIMIT ? OFFSET ?";
+$page_params = array_merge($params, [$students_limit, $students_offset]);
+$page_types = $types . 'ii';
+$stmt = $conn->prepare($query);
+$stmt->bind_param($page_types, ...$page_params);
+$stmt->execute();
+$result = $stmt->get_result();
 
 $students = [];
 while ($row = $result->fetch_assoc()) {
     $students[] = $row;
 }
+$stmt->close();
 
 // Get unique classes and sections for filters
 $c_sql = "SELECT DISTINCT class_name FROM students WHERE status = 'active' AND institution_id = ? AND class_name != '' AND class_name IS NOT NULL";
@@ -1894,7 +1911,7 @@ $sess_stmt->close();
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo time(); ?>">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <?php endif; ?>.
-<style>
+<style nonce="<?php echo CSP_NONCE; ?>">
 :root {
     --primary-color: #3b82f6;
     --accent-color: #fb923c;
@@ -1946,6 +1963,24 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 .badge {
     font-weight: 500;
 }
+.is-hidden { display: none !important; }
+.is-invisible { visibility: hidden !important; }
+.student-photo-preview { width: 80px; height: 80px; object-fit: cover; }
+.student-photo-btn { width: 28px; height: 28px; font-size: 10px; }
+.restricted-hidden { display: none !important; }
+.preview-table-wrap { max-height: 250px; }
+.modal-overflow-hidden { overflow: hidden; }
+.promote-active-success { --bs-btn-active-bg: #10b981; --bs-btn-active-border-color: #10b981; }
+.btn-success-fixed { background-color: #10b981; border-color: #10b981; }
+.bulk-perf-form { overflow-y: auto; max-height: 400px; }
+.filter-min-sm { min-width: 100px; }
+.filter-min-md { min-width: 120px; }
+.checkbox-sm { width: 18px; height: 18px; }
+.checkbox-md { width: 20px; height: 20px; }
+.student-details-dialog { max-width: 100% !important; width: 100% !important; margin: 0 !important; height: 100% !important; }
+.student-details-content { background: rgba(255, 255, 255, 0.98); }
+.score-col { width: 100px; }
+.global-score-input { width: 80px; }
 
 /* Floating Bulk Toolbar */
 #bulkFloatingToolbar {
@@ -2477,9 +2512,149 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     box-shadow: 0 6px 10px -2px rgba(37, 99, 235, 0.3);
 }
 
+.student-action-modal {
+    --modal-accent: #2563eb;
+}
+
+.student-action-modal .modal-dialog {
+    max-width: 560px;
+}
+
+.student-action-modal .modal-content {
+    border: 0;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+}
+
+.student-action-modal .modal-header {
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid #eef2f7;
+}
+
+.student-action-modal .modal-title {
+    color: #0f172a;
+    font-size: 1.05rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+}
+
+.student-action-modal .modal-title i {
+    color: var(--modal-accent);
+}
+
+.student-action-modal .modal-body {
+    padding: 20px 22px;
+}
+
+.student-action-modal .modal-footer {
+    padding: 14px 22px 18px;
+    border-top: 1px solid #eef2f7;
+}
+
+.student-modal-summary {
+    color: #172033;
+    font-size: 1rem;
+    line-height: 1.45;
+    margin-bottom: 14px;
+}
+
+.student-modal-note {
+    background: #f8fafc;
+    border: 1px solid #eef2f7;
+    border-radius: 14px;
+    padding: 14px 16px;
+}
+
+.student-modal-note .note-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    color: #64748b;
+    font-size: 0.86rem;
+    line-height: 1.4;
+}
+
+.student-modal-note .note-row + .note-row {
+    margin-top: 8px;
+}
+
+.student-modal-note i {
+    color: #22c55e;
+    margin-top: 2px;
+}
+
+.student-option-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 14px 16px;
+}
+
+.student-action-modal .form-control,
+.student-action-modal .form-select {
+    min-height: 44px;
+}
+
+.student-action-modal .form-text {
+    margin-top: 6px;
+}
+
+.student-action-modal .btn-pill-strong {
+    min-height: 44px;
+    border-radius: 999px;
+    font-weight: 800;
+}
+
+#promoteModal.student-action-modal {
+    --modal-accent: #10b981;
+}
+
+#promoteModal .modal-dialog {
+    max-width: 540px;
+}
+
+.promotion-mode-group {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+}
+
+.promotion-mode-group label {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+@media (max-width: 575.98px) {
+    .student-action-modal .modal-dialog {
+        margin: 12px;
+    }
+
+    .student-action-modal .modal-footer {
+        flex-direction: column-reverse;
+    }
+
+    .student-action-modal .modal-footer .btn {
+        width: 100%;
+    }
+
+    .promotion-mode-group {
+        grid-template-columns: 1fr;
+    }
+}
+
 /* Lasso/Marquee Selection */
 .selection-marquee {
     position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
     border: 1.5px solid #2563eb;
     background: rgba(37, 99, 235, 0.15);
     z-index: 10000;
@@ -2588,7 +2763,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
         <?php endif; ?>
 
         <?php if ($message): ?>
-            <script>
+            <script nonce="<?php echo CSP_NONCE; ?>">
                 (function() {
                     const msg = <?php echo json_encode($message); ?>;
                     const type = '<?php echo $messageType === 'success' ? 'success' : 'error'; ?>';
@@ -2612,7 +2787,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
         <?php endif; ?>
         
         <?php if (!empty($auto_download_csv)): ?>
-            <script>
+            <script nonce="<?php echo CSP_NONCE; ?>">
                 (function() {
                      const csvContent = <?php echo json_encode($auto_download_csv); ?>;
                      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -2640,8 +2815,8 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                     <div class="row g-3">
                         <div class="col-12 col-md-4 d-flex align-items-center mb-3">
                             <div class="position-relative me-3">
-                                <img id="add_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm" style="width: 80px; height: 80px; object-fit: cover;">
-                                <label for="add_image_input" class="btn btn-xs btn-primary position-absolute bottom-0 end-0 rounded-circle p-1" style="width: 28px; height: 28px; font-size: 10px;">
+                                <img id="add_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm student-photo-preview">
+                                <label for="add_image_input" class="btn btn-xs btn-primary position-absolute bottom-0 end-0 rounded-circle p-1 student-photo-btn">
                                     <i class="fas fa-camera"></i>
                                 </label>
                             </div>
@@ -2678,7 +2853,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                                 <?php foreach ($sections as $s) echo "<option value='$s'>"; ?>
                             </datalist>
                         </div>
-                        <div class="col-12 col-sm-6 col-md-3" <?php if ($is_restricted_role) echo 'style="display:none;"'; ?>>
+                        <div class="col-12 col-sm-6 col-md-3<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
                             <label class="form-label small text-muted fw-bold">Department</label>
                             <select class="form-select rounded-pill" name="department_id" id="add_department_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
                                 <option value="">-- Select Department --</option>
@@ -2687,7 +2862,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-12 col-sm-6 col-md-3" <?php if ($is_restricted_role) echo 'style="display:none;"'; ?>>
+                        <div class="col-12 col-sm-6 col-md-3<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
                             <label class="form-label small text-muted fw-bold">Technology / Program</label>
                             <select class="form-select rounded-pill" name="technology_id" id="add_technology_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
                                 <option value="">-- Select Technology --</option>
@@ -2810,7 +2985,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                                     <h6 class="fw-bold m-0 text-secondary">Data Preview <span id="previewCount" class="badge bg-light text-dark border ms-2"></span></h6>
                                     <div id="validationStatus"></div>
                                 </div>
-                                <div class="table-responsive border rounded-3 mb-3" style="max-height: 250px;">
+                                <div class="table-responsive border rounded-3 mb-3 preview-table-wrap">
                                     <table class="table table-sm table-striped mb-0 small" id="previewTable">
                                         <thead class="bg-light sticky-top"></thead>
                                         <tbody></tbody>
@@ -2830,19 +3005,19 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
         </div>
 
         <!-- Promote Modal -->
-        <div class="modal fade" id="promoteModal" tabindex="-1" aria-hidden="true">
+        <div class="modal fade student-action-modal" id="promoteModal" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content border-0 shadow-lg rounded-4" style="overflow: hidden;">
-                    <div class="modal-header border-0 pb-0 pt-4 px-4">
-                        <div class="d-flex align-items-center gap-2">
-                             <h5 class="modal-title fw-bold text-success fs-4">Advanced Promotion</h5>
-                             <button type="button" id="btnPromotionHistory" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                             <h5 class="modal-title"><i class="fas fa-level-up-alt"></i>Advanced Promotion</h5>
+                             <button type="button" id="btnPromotionHistory" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold ms-sm-2">
                                  <i class="fas fa-history me-1"></i> Logs
                              </button>
                         </div>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <div class="modal-body px-4 pb-4 pt-3">
+                    <div class="modal-body">
                         <form method="POST" id="promoteForm">
                             <input type="hidden" name="action" value="bulk_promote">
                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
@@ -2852,9 +3027,9 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                             <!-- Action Type Toggle -->
                             <div class="mb-4">
                                 <label class="form-label small text-muted fw-bold mb-2">Action Type</label>
-                                <div class="d-flex w-100 gap-2" role="group" id="actionTypeContainer">
+                                <div class="promotion-mode-group" role="group" id="actionTypeContainer">
                                     <input type="radio" class="btn-check" name="promote_type" id="typePromote" value="promote" checked>
-                                    <label class="btn btn-outline-success flex-fill rounded-pill border-0 shadow-sm fw-bold py-2" for="typePromote" style="--bs-btn-active-bg: #10b981; --bs-btn-active-border-color: #10b981;">
+                                    <label class="btn btn-outline-success flex-fill rounded-pill border-0 shadow-sm fw-bold py-2 promote-active-success" for="typePromote">
                                         Promote to Class
                                     </label>
 
@@ -2920,7 +3095,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 
                             <!-- Submit Button -->
                             <div class="d-grid mt-4">
-                                <button type="submit" class="btn btn-success btn-lg rounded-pill fw-bold shadow-sm" style="background-color: #10b981; border-color: #10b981;">
+                                <button type="submit" class="btn btn-success btn-pill-strong shadow-sm btn-success-fixed">
                                     Confirm Action
                                 </button>
                             </div>
@@ -2989,7 +3164,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                             </div>
                         </div>
 
-                        <form method="POST" id="bulkPerfForm" class="flex-grow-1" style="overflow-y: auto; max-height: 400px;">
+                        <form method="POST" id="bulkPerfForm" class="flex-grow-1 bulk-perf-form">
                              <input type="hidden" name="action" value="save_bulk_performance">
                              <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
                              <input type="hidden" name="subject_id" id="hiddenSubjectId">
@@ -3021,7 +3196,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                     <div class="col-12 col-lg-3 order-1 order-lg-3 ms-lg-auto">
                         <div class="search-box w-100">
                             <i class="fas fa-search search-icon"></i>
-                            <input type="text" id="liveSearch" class="search-input" placeholder="Search name or roll no...">
+                            <input type="text" id="liveSearch" class="search-input" placeholder="Search name or roll no..." value="<?php echo htmlspecialchars($search_roll, ENT_QUOTES, 'UTF-8'); ?>">
                             <i class="fas fa-times-circle clear-search-icon" id="clearSearchIcon" title="Clear search"></i>
                         </div>
                     </div>
@@ -3031,7 +3206,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                         <div class="row g-2">
                              <!-- Class -->
                              <div class="col-6 col-md-auto">
-                                <select id="classFilter" class="filter-select w-100" style="min-width: 100px;">
+                                <select id="classFilter" class="filter-select w-100 filter-min-sm">
                                     <option value="">All Classes</option>
                                     <?php foreach ($classes as $class): ?>
                                         <option value="<?php echo htmlspecialchars($class); ?>" <?php echo $class_filter === $class ? 'selected' : ''; ?>>
@@ -3042,7 +3217,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                              </div>
                              <!-- Section -->
                              <div class="col-6 col-md-auto">
-                                <select id="sectionFilter" class="filter-select w-100" style="min-width: 100px;">
+                                <select id="sectionFilter" class="filter-select w-100 filter-min-sm">
                                     <option value="">All Sections</option>
                                     <?php foreach ($sections as $section): ?>
                                         <option value="<?php echo htmlspecialchars($section); ?>" <?php echo $section_filter === $section ? 'selected' : ''; ?>>
@@ -3053,7 +3228,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                              </div>
                              <!-- Status -->
                              <div class="col-6 col-md-auto">
-                                 <select id="statusFilter" class="filter-select w-100" style="min-width: 100px;">
+                                 <select id="statusFilter" class="filter-select w-100 filter-min-sm">
                                      <option value="active" <?php echo $status_filter === 'active' ? 'selected' : ''; ?>>Active</option>
                                      <option value="suspended" <?php echo $status_filter === 'suspended' ? 'selected' : ''; ?>>Suspended</option>
                                      <option value="graduated" <?php echo $status_filter === 'graduated' ? 'selected' : ''; ?>>Graduated</option>
@@ -3063,7 +3238,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                              <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
                              <!-- Technology -->
                              <div class="col-6 col-md-auto">
-                                 <select id="techFilter" class="filter-select w-100" style="min-width: 120px;">
+                                 <select id="techFilter" class="filter-select w-100 filter-min-md">
                                      <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Technologies'; ?></option>
                                      <?php foreach ($all_technologies as $tech): 
                                          // If restricted, only show their assigned technologies
@@ -3076,10 +3251,19 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                                  </select>
                              </div>
                              <?php endif; ?>
+                             <div class="col-6 col-md-auto">
+                                 <select id="studentLimitFilter" class="filter-select w-100 filter-min-sm">
+                                     <?php foreach ([12, 24, 48, 96] as $limitOption): ?>
+                                         <option value="<?php echo $limitOption; ?>" <?php echo $students_limit === $limitOption ? 'selected' : ''; ?>>
+                                             <?php echo $limitOption; ?> / page
+                                         </option>
+                                     <?php endforeach; ?>
+                                 </select>
+                             </div>
                              <!-- Select All (Mobile: Inline with Status) -->
                              <div class="col-6 d-md-none d-flex align-items-center justify-content-center bg-light rounded border px-2">
                                 <div class="form-check d-flex align-items-center gap-2 m-0 p-0">
-                                    <input class="form-check-input student-checkbox m-0" type="checkbox" id="selectAllMobile" style="width: 18px; height: 18px;">
+                                    <input class="form-check-input student-checkbox m-0 checkbox-sm" type="checkbox" id="selectAllMobile">
                                     <label class="custom-checkbox-label small ms-1 mb-0" for="selectAllMobile">Select All</label>
                                 </div>
                              </div>
@@ -3089,7 +3273,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                     <!-- Select All (Desktop: 1st) -->
                     <div class="col-auto d-none d-md-flex align-items-center order-3 order-lg-1">
                         <div class="form-check d-flex align-items-center gap-2 m-0 p-0">
-                            <input class="form-check-input student-checkbox m-0" type="checkbox" id="selectAll" style="width: 20px; height: 20px;">
+                            <input class="form-check-input student-checkbox m-0 checkbox-md" type="checkbox" id="selectAll">
                             <label class="custom-checkbox-label ms-2" for="selectAll">Select All</label>
                         </div>
                     </div>
@@ -3203,6 +3387,34 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
+        <?php
+            $students_from = $students_total > 0 ? $students_offset + 1 : 0;
+            $students_to = min($students_offset + count($students), $students_total);
+            $pagination_start = max(1, $students_page - 2);
+            $pagination_end = min($students_total_pages, $students_page + 2);
+        ?>
+        <div class="d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 mt-4">
+            <div class="text-muted small">
+                Showing <?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?> students
+            </div>
+            <?php if ($students_total_pages > 1): ?>
+                <nav aria-label="Students pagination">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item <?php echo $students_page <= 1 ? 'disabled' : ''; ?>">
+                            <a class="page-link js-student-page" href="#" data-page="<?php echo max(1, $students_page - 1); ?>">Prev</a>
+                        </li>
+                        <?php for ($p = $pagination_start; $p <= $pagination_end; $p++): ?>
+                            <li class="page-item <?php echo $p === $students_page ? 'active' : ''; ?>">
+                                <a class="page-link js-student-page" href="#" data-page="<?php echo (int)$p; ?>"><?php echo (int)$p; ?></a>
+                            </li>
+                        <?php endfor; ?>
+                        <li class="page-item <?php echo $students_page >= $students_total_pages ? 'disabled' : ''; ?>">
+                            <a class="page-link js-student-page" href="#" data-page="<?php echo min($students_total_pages, $students_page + 1); ?>">Next</a>
+                        </li>
+                    </ul>
+                </nav>
+            <?php endif; ?>
+        </div>
         </form><!-- End Bulk Form -->
     </div>
 
@@ -3230,8 +3442,8 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                         <div class="row g-3">
                             <div class="col-12 d-flex align-items-center mb-2">
                                 <div class="position-relative me-3">
-                                    <img id="edit_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm" style="width: 80px; height: 80px; object-fit: cover;">
-                                    <label for="edit_image_input" class="btn btn-xs btn-primary position-absolute bottom-0 end-0 rounded-circle p-1" style="width: 28px; height: 28px; font-size: 10px;">
+                                    <img id="edit_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm student-photo-preview">
+                                    <label for="edit_image_input" class="btn btn-xs btn-primary position-absolute bottom-0 end-0 rounded-circle p-1 student-photo-btn">
                                         <i class="fas fa-camera"></i>
                                     </label>
                                 </div>
@@ -3293,7 +3505,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                                 <label class="form-label-pro">Parent Phone</label>
                                 <input type="tel" class="form-control-pro phone-input" name="parent_phone" id="edit_parent_phone">
                             </div>
-                            <div class="col-md-4" <?php if ($is_restricted_role) echo 'style="display:none;"'; ?>>
+                            <div class="col-md-4<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
                                 <label class="form-label-pro">Department</label>
                                 <select class="form-select rounded-3" name="department_id" id="edit_department_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
                                     <option value="">-- Select Dept --</option>
@@ -3303,7 +3515,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                                 </select>
                             </div>
 
-                            <div class="col-md-6" <?php if ($is_restricted_role) echo 'style="display:none;"'; ?>>
+                            <div class="col-md-6<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
                                 <label class="form-label-pro">Technology / Program</label>
                                 <select class="form-select rounded-3" name="technology_id" id="edit_technology_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
                                     <option value="">-- Select Technology --</option>
@@ -3351,8 +3563,8 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 
     <!-- Student Details Modal -->
     <div class="modal fade" id="studentDetailsModal" tabindex="-1">
-        <div class="modal-dialog modal-fullscreen modal-dialog-scrollable" style="max-width: 100% !important; width: 100% !important; margin: 0 !important; height: 100% !important;">
-            <div class="modal-content border-0 glass-panel p-0 h-100" style="background: rgba(255, 255, 255, 0.98);">
+        <div class="modal-dialog modal-fullscreen modal-dialog-scrollable student-details-dialog">
+            <div class="modal-content border-0 glass-panel p-0 h-100 student-details-content">
                 <div class="modal-header border-bottom-0 pb-0">
                     <h5 class="modal-title fw-bold text-primary"><i class="fas fa-chart-pie me-2"></i>Student Performance</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -3373,7 +3585,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     <?php if (!$isAjax): ?>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <?php endif; ?>
-    <script>
+    <script nonce="<?php echo CSP_NONCE; ?>">
         // Use an IIFE to prevent global namespace pollution and "Identifier already declared" errors
         (function() {
             // Edit Modal Logic - Expose to global scope for onclick (Issue 10: Use data attributes)
@@ -3449,12 +3661,10 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                     const isPlaceholder = opt.value === "";
                     
                     if (isPlaceholder || !targetDeptId || techDeptId == targetDeptId) {
-                        opt.style.display = ""; // Default display
                         opt.disabled = false;
                         opt.hidden = false;
                         if (!isPlaceholder) visibleCount++;
                     } else {
-                        opt.style.display = 'none';
                         opt.disabled = true;
                         opt.hidden = true;
                     }
@@ -3463,7 +3673,6 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 // Fallback: If NO technologies match, show ALL as safety
                 if (visibleCount === 0 && targetDeptId !== "") {
                     optionsArr.forEach(opt => {
-                        opt.style.display = "";
                         opt.disabled = false;
                         opt.hidden = false;
                     });
@@ -3472,7 +3681,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 // If current selected option is hidden, reset
                 if (techSelect.selectedIndex >= 0) {
                     const currentOpt = techSelect.options[techSelect.selectedIndex];
-                    if (currentOpt && (currentOpt.style.display === 'none' || currentOpt.hidden)) {
+                    if (currentOpt && currentOpt.hidden) {
                         techSelect.value = "";
                     }
                 }
@@ -3481,19 +3690,12 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
             // Live Search Logic
             const searchInput = document.getElementById('liveSearch');
             if (searchInput) {
-                searchInput.addEventListener('keyup', function() {
-                    const searchText = this.value.toLowerCase();
-                    const students = document.querySelectorAll('.student-item');
-                    
-                    students.forEach(student => {
-                        const name = (student.dataset.name || '').toLowerCase();
-                        const roll = (student.dataset.roll || '').toLowerCase();
-                        if(name.includes(searchText) || roll.includes(searchText)) {
-                            student.style.display = '';
-                        } else {
-                            student.style.display = 'none';
-                        }
-                    });
+                let studentSearchTimer = null;
+                searchInput.addEventListener('input', function() {
+                    clearTimeout(studentSearchTimer);
+                    studentSearchTimer = setTimeout(function() {
+                        window.filterStudents(1);
+                    }, 400);
                 });
             }
 
@@ -3501,9 +3703,8 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 const input = document.getElementById('liveSearch');
                 if (input) {
                     input.value = '';
-                    const students = document.querySelectorAll('.student-item');
-                    students.forEach(s => s.style.display = '');
                     input.focus();
+                    window.filterStudents(1);
                 }
             };
 
@@ -3636,18 +3837,20 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 const downloadLink = document.createElement("a");
                 downloadLink.download = filename;
                 downloadLink.href = window.URL.createObjectURL(csvFile);
-                downloadLink.style.display = "none";
+                downloadLink.classList.add('is-hidden');
                 document.body.appendChild(downloadLink);
                 downloadLink.click();
                 document.body.removeChild(downloadLink);
             };
 
-            window.filterStudents = function() {
+            window.filterStudents = function(page = 1) {
                 const classVal = document.getElementById('classFilter').value;
                 const sectionVal = document.getElementById('sectionFilter').value;
                 const statusVal = document.getElementById('statusFilter').value;
                 const techFilterEl = document.getElementById('techFilter');
                 const techVal = techFilterEl ? techFilterEl.value : "<?php echo $is_restricted_role ? $user_tech_id : ''; ?>";
+                const searchVal = document.getElementById('liveSearch')?.value.trim() || '';
+                const limitVal = document.getElementById('studentLimitFilter')?.value || '<?php echo (int)$students_limit; ?>';
                 let url = 'students.php?';
                 
                 const params = new URLSearchParams();
@@ -3655,6 +3858,9 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 if (sectionVal) params.append('section', sectionVal);
                 if (statusVal) params.append('status', statusVal);
                 if (techVal) params.append('technology', techVal);
+                if (searchVal) params.append('search_roll', searchVal);
+                if (limitVal) params.append('limit', limitVal);
+                if (page > 1) params.append('page', page);
                 
                 url += params.toString();
                 
@@ -3711,33 +3917,33 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 
                  if (status === 'graduated') {
                      // Filter is Graduated: Show ONLY Re-Admit
-                     if(typePromote) { typePromote.style.display = 'none'; typePromote.checked = false; }
-                     if(lblPromote) lblPromote.style.display = 'none';
+                     if(typePromote) { typePromote.classList.add('is-hidden'); typePromote.checked = false; }
+                     if(lblPromote) lblPromote.classList.add('is-hidden');
                      
-                     if(typeGraduate) { typeGraduate.style.display = 'none'; typeGraduate.checked = false; }
-                     if(lblGraduate) lblGraduate.style.display = 'none';
+                     if(typeGraduate) { typeGraduate.classList.add('is-hidden'); typeGraduate.checked = false; }
+                     if(lblGraduate) lblGraduate.classList.add('is-hidden');
                      
                      if(typeReadmit) {
-                         typeReadmit.style.display = 'inline-block'; 
+                         typeReadmit.classList.remove('is-hidden'); 
                          typeReadmit.checked = true; 
                      }
                      if(lblReadmit) {
-                         lblReadmit.style.display = 'inline-block';
+                         lblReadmit.classList.remove('is-hidden');
                          lblReadmit.classList.remove('flex-fill');
                          lblReadmit.classList.add('w-100'); 
                          if (actionContainer) actionContainer.classList.add('justify-content-center');
                      }
                  } else if (status === 'suspended' || status === 'all') {
                      // Filter is Suspended or All: Show ALL THREE actions
-                     if(typePromote) { typePromote.style.display = 'inline-block'; typePromote.checked = true; }
-                     if(lblPromote) { lblPromote.style.display = 'inline-block'; lblPromote.classList.add('flex-fill'); lblPromote.classList.remove('w-100'); }
+                     if(typePromote) { typePromote.classList.remove('is-hidden'); typePromote.checked = true; }
+                     if(lblPromote) { lblPromote.classList.remove('is-hidden'); lblPromote.classList.add('flex-fill'); lblPromote.classList.remove('w-100'); }
                      
-                     if(typeGraduate) typeGraduate.style.display = 'inline-block';
-                     if(lblGraduate) lblGraduate.style.display = 'inline-block';
+                     if(typeGraduate) typeGraduate.classList.remove('is-hidden');
+                     if(lblGraduate) lblGraduate.classList.remove('is-hidden');
                      
-                     if(typeReadmit) typeReadmit.style.display = 'inline-block';
+                     if(typeReadmit) typeReadmit.classList.remove('is-hidden');
                      if(lblReadmit) { 
-                        lblReadmit.style.display = 'inline-block'; 
+                        lblReadmit.classList.remove('is-hidden'); 
                         lblReadmit.classList.add('flex-fill'); 
                         lblReadmit.classList.remove('w-100'); 
                      }
@@ -3745,14 +3951,14 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                      if (actionContainer) actionContainer.classList.remove('justify-content-center');
                  } else {
                      // Filter is Active: Show Promote & Graduate
-                     if(typePromote) { typePromote.style.display = 'inline-block'; typePromote.checked = true; }
-                     if(lblPromote) { lblPromote.style.display = 'inline-block'; lblPromote.classList.add('flex-fill'); lblPromote.classList.remove('w-100'); }
+                     if(typePromote) { typePromote.classList.remove('is-hidden'); typePromote.checked = true; }
+                     if(lblPromote) { lblPromote.classList.remove('is-hidden'); lblPromote.classList.add('flex-fill'); lblPromote.classList.remove('w-100'); }
                      
-                     if(typeGraduate) typeGraduate.style.display = 'inline-block';
-                     if(lblGraduate) lblGraduate.style.display = 'inline-block';
+                     if(typeGraduate) typeGraduate.classList.remove('is-hidden');
+                     if(lblGraduate) lblGraduate.classList.remove('is-hidden');
                      
-                     if(typeReadmit) typeReadmit.style.display = 'none';
-                     if(lblReadmit) lblReadmit.style.display = 'none';
+                     if(typeReadmit) typeReadmit.classList.add('is-hidden');
+                     if(lblReadmit) lblReadmit.classList.add('is-hidden');
                      
                      if (actionContainer) actionContainer.classList.remove('justify-content-center'); 
                  }
@@ -3770,11 +3976,11 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                  const classInput = document.getElementById('promoteClassInput');
                  
                  if (isPromote || isReadmit) {
-                     fields.style.display = 'block';
+                     fields.classList.remove('is-hidden');
                      if (alertMsg) alertMsg.classList.add('d-none');
                      if (classInput) classInput.setAttribute('required', 'required');
                  } else {
-                     fields.style.display = 'none';
+                     fields.classList.add('is-hidden');
                      if (alertMsg) alertMsg.classList.remove('d-none');
                      if (classInput) classInput.removeAttribute('required');
                  }
@@ -3805,7 +4011,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                         return;
                     }
                     let html = '<table class="table table-sm table-borderless align-middle mb-0">';
-                    html += '<thead class="text-secondary small fw-bold border-bottom"><tr><th>Roll</th><th>Name</th><th style="width:100px;">Score (%)</th></tr></thead><tbody>';
+                    html += '<thead class="text-secondary small fw-bold border-bottom"><tr><th>Roll</th><th>Name</th><th class="score-col">Score (%)</th></tr></thead><tbody>';
                     
                     data.forEach(s => {
                         html += `<tr>
@@ -3837,8 +4043,8 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                  const classCol = document.getElementById('perfClassCol');
                  
                  // Show row but hide class selector (manual selection)
-                 if (filterRow) filterRow.style.display = 'flex';
-                 if (classCol) classCol.style.display = 'none';
+                 if (filterRow) filterRow.classList.remove('is-hidden');
+                 if (classCol) classCol.classList.add('is-hidden');
                  
                  // Build Table
                  let html = '<div class="alert alert-info small py-2 mb-2"><i class="fas fa-info-circle me-1"></i> Entering scores for <strong>' + checkboxes.length + '</strong> selected students.</div>';
@@ -3846,12 +4052,12 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                  // Quick Fill Controls
                  html += '<div class="d-flex align-items-center mb-3 justify-content-end bg-light p-2 rounded-3 border">';
                  html += '<span class="small fw-bold me-2 text-muted">Quick Fill All:</span>';
-                 html += '<input type="number" id="globalScore" class="form-control form-control-sm me-2 border-0 shadow-sm" style="width: 80px;" placeholder="0-100">';
+                 html += '<input type="number" id="globalScore" class="form-control form-control-sm me-2 border-0 shadow-sm global-score-input" placeholder="0-100">';
                  html += '<button type="button" class="btn btn-sm btn-primary rounded-pill px-3" id="btnApplyGlobalScore">Apply</button>';
                  html += '</div>';
 
                  html += '<table class="table table-sm table-borderless align-middle mb-0">';
-                 html += '<thead class="text-secondary small fw-bold border-bottom"><tr><th>Roll</th><th>Name</th><th style="width:100px;">Score (%)</th></tr></thead><tbody>';
+                 html += '<thead class="text-secondary small fw-bold border-bottom"><tr><th>Roll</th><th>Name</th><th class="score-col">Score (%)</th></tr></thead><tbody>';
                  
                   checkboxes.forEach(cb => {
                       const row = cb.closest('.student-item');
@@ -3918,7 +4124,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                     const url = URL.createObjectURL(blob);
                     link.setAttribute("href", url);
                     link.setAttribute("download", "student_import_template.csv");
-                    link.style.visibility = 'hidden';
+                    link.classList.add('is-invisible');
                     document.body.appendChild(link);
                     link.click();
                     document.body.removeChild(link);
@@ -3933,34 +4139,34 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 if (checkboxes.length === 0) { showToast("Select students first.", 'warning'); return; }
                 
                 // Update Modal Content
-                document.getElementById('bulkModalTitle').innerHTML = '<i class="fas fa-key me-2"></i>Export Credentials';
+                const modalEl = document.getElementById('bulkConfirmModal');
+                modalEl.classList.add('student-action-modal');
+                document.getElementById('bulkModalTitle').innerHTML = '<i class="fas fa-key"></i>Export Credentials';
                 document.getElementById('bulkModalBody').innerHTML = `
-                    <p class="mb-3 lead fw-bold text-dark">You are about to RESET passwords for <span class="text-primary">${checkboxes.length}</span> students.</p>
-                    <ul class="text-muted small mb-4 bg-light p-3 rounded-3">
-                        <li class="mb-2"><i class="fas fa-check text-success me-2"></i>Old passwords will immediately stop working.</li>
-                        <li class="mb-2"><i class="fas fa-check text-success me-2"></i>New random passwords will be generated (unless custom is set).</li>
-                        <li class="mb-0"><i class="fas fa-check text-success me-2"></i>A CSV file with new credentials will download automatically.</li>
-                    </ul>
+                    <p class="student-modal-summary">You are about to reset passwords for <span class="text-primary fw-bold">${checkboxes.length}</span> selected students.</p>
+                    <div class="student-modal-note mb-3">
+                        <div class="note-row"><i class="fas fa-check"></i><span>Old passwords will immediately stop working.</span></div>
+                        <div class="note-row"><i class="fas fa-check"></i><span>New random passwords will be generated unless a custom password is set.</span></div>
+                        <div class="note-row"><i class="fas fa-check"></i><span>A CSV file with the new credentials will download automatically.</span></div>
+                    </div>
                     
-                    <div class="mb-4 text-start bg-light p-3 rounded-3 border">
+                    <div class="student-option-box">
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="toggleCustomPass">
-                            <label class="form-check-label fw-bold text-dark small" for="toggleCustomPass">Set custom password for all?</label>
+                            <label class="form-check-label fw-bold text-dark" for="toggleCustomPass">Set custom password for all?</label>
                         </div>
-                        <div id="customPassWrap" class="d-none mt-2">
-                             <input type="text" id="customPassInput" class="form-control form-control-sm rounded-pill border-primary" placeholder="Enter universal password...">
-                             <div class="form-text small text-muted">All selected students will get this same password.</div>
+                        <div id="customPassWrap" class="d-none mt-3">
+                             <input type="text" id="customPassInput" class="form-control rounded-pill border-primary" placeholder="Enter universal password...">
+                             <div class="form-text text-muted">All selected students will get this same password.</div>
                         </div>
                     </div>
-
-                    <p class="text-center fw-bold text-dark">Are you absolutely sure?</p>
                 `;
                 
                 const btn = document.getElementById('btnConfirmAction');
-                btn.className = 'btn btn-primary rounded-pill px-4';
+                btn.className = 'btn btn-primary btn-pill-strong px-4';
                 btn.innerHTML = '<i class="fas fa-radiation me-2"></i>Yes, RESET & EXPORT';
                 
-                var cfmModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkConfirmModal'));
+                var cfmModal = bootstrap.Modal.getOrCreateInstance(modalEl);
                 cfmModal.show();
                 
                 btn.onclick = function() {
@@ -3979,7 +4185,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                     var form = document.createElement("form");
                     form.method = "POST";
                     form.action = "students.php";
-                    form.style.display = "none";
+                    form.classList.add('is-hidden');
                     document.body.appendChild(form);
                     
                     var hiddenAction = document.createElement("input");
@@ -4059,7 +4265,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                         </select>
                     </div>
 
-                    <div class="mb-3 text-start" id="bulkReasonDiv" style="display: none;">
+                    <div class="mb-3 text-start is-hidden" id="bulkReasonDiv">
                         <label class="form-label-pro">Reason for Suspension</label>
                         <textarea class="form-control-pro" id="bulkReasonInput" rows="3" placeholder="e.g. Disciplinary action..."></textarea>
                     </div>
@@ -4072,11 +4278,11 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 window.toggleBulkStatusReason = function() {
                     const type = document.getElementById('bulkStatusSelect').value;
                     if (type === 'active') {
-                        document.getElementById('bulkReasonDiv').style.display = 'none';
+                        document.getElementById('bulkReasonDiv').classList.add('is-hidden');
                         btn.className = 'btn btn-success rounded-pill px-4';
                         btn.innerHTML = '<i class="fas fa-check-circle me-2"></i>Confirm Activation';
                     } else {
-                        document.getElementById('bulkReasonDiv').style.display = 'block';
+                        document.getElementById('bulkReasonDiv').classList.remove('is-hidden');
                         btn.className = 'btn btn-danger rounded-pill px-4';
                         btn.innerHTML = '<i class="fas fa-ban me-2"></i>Confirm Suspension';
                     }
@@ -4175,7 +4381,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                     const url = URL.createObjectURL(blob);
                     link.setAttribute("href", url);
                     link.setAttribute("download", filename);
-                    link.style.visibility = 'hidden';
+                    link.classList.add('is-invisible');
                     document.body.appendChild(link);
                     link.click();
                     document.body.removeChild(link);
@@ -4260,7 +4466,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
         </div>
     </div>
 
-    <script>
+    <script nonce="<?php echo CSP_NONCE; ?>">
         window.escapeHTML = (str) => {
             if (!str) return "";
             return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
@@ -4529,14 +4735,14 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 document.getElementById('sa_title').className = 'modal-title text-success';
                 document.getElementById('sa_submit').className = 'btn-modal-success';
                 document.getElementById('sa_submit').innerText = 'Confirm Activation';
-                document.getElementById('sa_reason_div').style.display = 'none';
+                document.getElementById('sa_reason_div').classList.add('is-hidden');
             } else {
                 typeSelect.value = 'suspend';
                 document.getElementById('sa_title').innerHTML = '<i class="fas fa-ban me-2 text-danger"></i>Suspend Account';
                 document.getElementById('sa_title').className = 'modal-title text-danger';
                 document.getElementById('sa_submit').className = 'btn-modal-danger';
                 document.getElementById('sa_submit').innerText = 'Confirm Suspension';
-                document.getElementById('sa_reason_div').style.display = 'block';
+                document.getElementById('sa_reason_div').classList.remove('is-hidden');
             }
             new bootstrap.Modal(document.getElementById('suspendAccountModal')).show();
         };
@@ -4544,13 +4750,13 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
         window.toggleSuspendReason = function() {
             const type = document.getElementById('sa_type').value;
              if (type === 'activate') {
-                document.getElementById('sa_reason_div').style.display = 'none';
+                document.getElementById('sa_reason_div').classList.add('is-hidden');
                 document.getElementById('sa_title').className = 'modal-title text-success';
                 document.getElementById('sa_title').innerHTML = '<i class="fas fa-check-circle me-2 text-success"></i>Activate Account';
                 document.getElementById('sa_submit').className = 'btn-modal-success';
                 document.getElementById('sa_submit').innerText = 'Confirm Activation';
              } else {
-                document.getElementById('sa_reason_div').style.display = 'block';
+                document.getElementById('sa_reason_div').classList.remove('is-hidden');
                 document.getElementById('sa_title').className = 'modal-title text-danger';
                 document.getElementById('sa_title').innerHTML = '<i class="fas fa-ban me-2 text-danger"></i>Suspend Account';
                 document.getElementById('sa_submit').className = 'btn-modal-danger';
@@ -4563,10 +4769,25 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
             let isDragging = false;
             let startX, startY;
             let marquee = null;
+            let marqueeRule = null;
             let lastSelectedIndex = -1; // For Shift+Click
 
             const grid = document.getElementById('studentsGrid');
             if (!grid) return;
+            function getMarqueeRule() {
+                if (marqueeRule) return marqueeRule;
+                for (const sheet of Array.from(document.styleSheets)) {
+                    let rules;
+                    try { rules = sheet.cssRules; } catch (e) { continue; }
+                    for (const rule of Array.from(rules || [])) {
+                        if (rule.selectorText === '.selection-marquee') {
+                            marqueeRule = rule;
+                            return marqueeRule;
+                        }
+                    }
+                }
+                return null;
+            }
 
             // Handle Mouse Down
             grid.addEventListener('mousedown', function(e) {
@@ -4631,10 +4852,13 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 const width = Math.abs(startX - currentX);
                 const height = Math.abs(startY - currentY);
 
-                marquee.style.left = left + 'px';
-                marquee.style.top = top + 'px';
-                marquee.style.width = width + 'px';
-                marquee.style.height = height + 'px';
+                const rule = getMarqueeRule();
+                if (rule) {
+                    rule['style'].left = left + 'px';
+                    rule['style'].top = top + 'px';
+                    rule['style'].width = width + 'px';
+                    rule['style'].height = height + 'px';
+                }
 
                 // Real-time selection preview
                 const marqueeRect = marquee.getBoundingClientRect();
@@ -4920,9 +5144,9 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
             document.getElementById('clearSearchIcon')?.addEventListener('click', function() {
                 if (typeof clearStudentSearch === 'function') clearStudentSearch();
             });
-            ['classFilter', 'sectionFilter', 'statusFilter', 'techFilter'].forEach(function(id) {
+            ['classFilter', 'sectionFilter', 'statusFilter', 'techFilter', 'studentLimitFilter'].forEach(function(id) {
                 document.getElementById(id)?.addEventListener('change', function() {
-                    if (typeof filterStudents === 'function') filterStudents();
+                    if (typeof filterStudents === 'function') filterStudents(1);
                 });
             });
             document.getElementById('edit_image_input')?.addEventListener('change', function() {
@@ -4960,6 +5184,14 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
                 const editBtn = e.target.closest('.js-btn-edit-student');
                 if (editBtn) {
                     if (typeof editStudent === 'function') editStudent(editBtn);
+                    return;
+                }
+
+                const pageBtn = e.target.closest('.js-student-page');
+                if (pageBtn) {
+                    e.preventDefault();
+                    if (pageBtn.closest('.page-item')?.classList.contains('disabled')) return;
+                    if (typeof filterStudents === 'function') filterStudents(parseInt(pageBtn.dataset.page || '1', 10));
                     return;
                 }
 

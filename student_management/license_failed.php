@@ -61,7 +61,7 @@ elseif (isset($_SESSION['sync_error'])) {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
         :root {
             --primary: #2563eb;
             --danger: #e11d48;
@@ -248,6 +248,9 @@ elseif (isset($_SESSION['sync_error'])) {
             padding-top: 30px;
         }
 
+        #activation-form.is-visible { display: block; }
+        .is-hidden { display: none !important; }
+
         /* Responsive */
         @media (max-width: 576px) {
             .auth-card {
@@ -257,7 +260,7 @@ elseif (isset($_SESSION['sync_error'])) {
         }
     </style>
     <!-- Frame Breakout Script -->
-    <script>
+    <script nonce="<?= CSP_NONCE ?>">
         if (window.top !== window.self) {
             window.top.location.href = window.location.href;
         }
@@ -323,10 +326,10 @@ elseif (isset($_SESSION['sync_error'])) {
         </a>
     </div>
 
-    <script>
+    <script nonce="<?= CSP_NONCE ?>">
         function showActivationForm() {
-            document.getElementById('activation-form').style.display = 'block';
-            document.getElementById('main-action-btn').style.display = 'none';
+            document.getElementById('activation-form')?.classList.add('is-visible');
+            document.getElementById('main-action-btn')?.classList.add('is-hidden');
         }
 
         document.getElementById('main-action-btn')?.addEventListener('click', showActivationForm);

@@ -735,10 +735,11 @@ try {
         
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'global_attendance.php?export=1';
+        form.action = 'global_attendance.php';
         form.target = '_blank';
 
         const fields = {
+            action: 'export_attendance',
             format: format,
             start_date: start,
             end_date: end,

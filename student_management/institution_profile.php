@@ -26,7 +26,8 @@ $enabled_modules = array_map('trim', $enabled_modules);
 
 // ACCESS CONTROL: Authorized staff with 'institution_profile' permission
 if (!checkPermission('institution_profile')) {
-    echo "<script>if(typeof showToast === 'function') showToast('Access Denied: You do not have permission to access the Institution Profile.', 'danger'); window.location.href='index.php';</script>";
+    http_response_code(403);
+    echo "<div class='container-fluid py-5 text-center'><i class='fas fa-lock fa-3x text-danger mb-3'></i><h3>Access Denied</h3><p class='text-muted'>You do not have permission to access the Institution Profile.</p></div>";
     exit;
 }
 
@@ -424,7 +425,7 @@ $stmt->execute();
 $sms_settings = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 ?>
-<style>
+<style nonce="<?= CSP_NONCE ?>">
 /* ── Google Font ── */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
@@ -866,12 +867,73 @@ $stmt->close();
     transition: background 0.2s ease;
 }
 .smtp-btn-save:hover { background: #0f172a; }
+.smtp-btn-save.sms-save { background: #0369a1; }
+.iph-icon-gold { color: #fbbf24; }
+.iph-icon-brand { color: #4361ee; }
+.iph-icon-green { color: #10b981; }
+.iph-icon-purple { color: #8b5cf6; }
+.iph-icon-blue { color: #0284c7; }
+.iph-icon-whatsapp { color: #16a34a; }
+.iph-stack { display: flex; flex-direction: column; }
+.iph-hidden-input { display: none; }
+.iph-hidden { display: none !important; }
+.iph-favicon-placeholder { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.iph-panel-icon-brand { background: #eef2ff; color: #4361ee; }
+.iph-panel-icon-location { background: #fff0f0; color: #ef4444; }
+.iph-panel-icon-leadership { background: #f0fdf4; color: #059669; }
+.iph-panel-icon-security { background: #fff1f2; color: #e11d48; }
+.iph-panel-icon-id { background: #fefce8; color: #d97706; }
+.iph-panel-icon-academic { background: #e0e7ff; color: #4f46e5; }
+.iph-panel-icon-region { background: #fff7ed; color: #ea580c; }
+.iph-panel-icon-smtp { background: #eff6ff; color: #0284c7; }
+.iph-panel-icon-sms { background: #f0fdf4; color: #16a34a; }
+.iph-actions-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.iph-action-flex { flex: 1; min-width: 180px; }
+.iph-code-val { font-family: monospace; font-size: .8rem; }
+.iph-email-val { font-size: .72rem; }
+.iph-session-mode { font-weight: 600; background: #f8fafc; }
+.iph-hint-spaced { margin-top: 12px; }
+.iph-inline-row { display: flex; gap: 10px; }
+.iph-currency-select { width: 135px; flex-shrink: 0; }
+.iph-section-toggle { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px dashed #e2e8f0; }
+.iph-section-title { margin: 0; font-size: 0.95rem; font-weight: 800; color: #1e293b; }
+.iph-section-title i,
+.iph-btn-icon { margin-right: 8px; }
+.iph-hint-tight { margin: 4px 0 0; }
+.iph-toggle-section { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px dashed #e2e8f0; }
+.iph-subsection-title { font-size: 0.78rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 16px; }
+.iph-subsection-title i { margin-right: 6px; }
+.iph-toggle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.iph-toggle-card { display: flex; align-items: center; justify-content: space-between; background: #fafafa; padding: 12px 16px; border-radius: 10px; border: 1px solid #f1f5f9; }
+.iph-toggle-title { font-size: 0.82rem; font-weight: 700; color: #1e293b; }
+.iph-toggle-desc { font-size: 0.68rem; color: #64748b; }
+.iph-toggle-small { transform: scale(0.85); }
+.iph-toggle-mini { transform: scale(0.75); }
+.iph-password-wrap { position: relative; }
+.iph-password-eye { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); cursor: pointer; color: #94a3b8; font-size: 0.9rem; }
+.iph-danger-hint { color: #ef4444; }
+.iph-mode-grid { display: flex; gap: 14px; flex-wrap: wrap; }
+.iph-mode-label { flex: 1; min-width: 140px; cursor: pointer; }
+.iph-mode-radio { display: none; }
+.mode-selector-card { border: 2px solid #e2e8f0; padding: 14px; border-radius: 12px; text-align: center; background: #fff; }
+.mode-selector-card.is-sms-active { border-color: #2563eb; background: #f0f7ff; }
+.mode-selector-card.is-wa-active { border-color: #10b981; background: #f0fdf4; }
+.iph-mode-icon { font-size: 1.2rem; color: #64748b; display: block; margin-bottom: 6px; }
+.is-sms-active .iph-mode-icon { color: #2563eb; }
+.is-wa-active .iph-mode-icon { color: #10b981; }
+.iph-mode-title { font-size: 0.8rem; font-weight: 800; color: #64748b; }
+.is-sms-active .iph-mode-title { color: #1e40af; }
+.is-wa-active .iph-mode-title { color: #065f46; }
+.iph-template-header { margin: 24px 0 16px; padding-top: 16px; border-top: 1px dashed #e2e8f0; }
+.iph-template-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.iph-label-compact { margin-bottom: 0; }
+.iph-upload-disabled { pointer-events: none; }
 </style>
 
 <div class="iprofile-wrap">
 
     <?php if ($message): ?>
-        <script>
+        <script nonce="<?= CSP_NONCE ?>">
             (function() {
                 const triggerToast = () => {
                     if (typeof window.showToast === 'function') {
@@ -906,7 +968,7 @@ $stmt->close();
                 <div class="iph-meta">
                     <h1 class="iph-name"><?php echo htmlspecialchars($institution['institution_name']); ?></h1>
                     <div class="iph-chips">
-                        <span class="iph-chip"><i class="fas fa-certificate" style="color:#fbbf24;"></i> <?php echo htmlspecialchars($institution['institution_code']); ?></span>
+                        <span class="iph-chip"><i class="fas fa-certificate iph-icon-gold"></i> <?php echo htmlspecialchars($institution['institution_code']); ?></span>
                     </div>
                 </div>
             </div>
@@ -920,19 +982,19 @@ $stmt->close();
     <!-- ═══ TAB NAVIGATION ═══ -->
     <div class="iph-tabs-container">
         <button type="button" class="iph-tab-btn <?php echo ($active_tab === 'tab-branding') ? 'active' : ''; ?>" data-tab="tab-branding">
-            <i class="fas fa-magic" style="color:#4361ee;"></i> General & Branding
+            <i class="fas fa-magic iph-icon-brand"></i> General & Branding
         </button>
         <button type="button" class="iph-tab-btn <?php echo ($active_tab === 'tab-leadership') ? 'active' : ''; ?>" data-tab="tab-leadership">
-            <i class="fas fa-user-tie" style="color:#10b981;"></i> Leadership & Info
+            <i class="fas fa-user-tie iph-icon-green"></i> Leadership & Info
         </button>
         <button type="button" class="iph-tab-btn <?php echo ($active_tab === 'tab-academic') ? 'active' : ''; ?>" data-tab="tab-academic">
-            <i class="fas fa-calendar-alt" style="color:#8b5cf6;"></i> Academic & Regional
+            <i class="fas fa-calendar-alt iph-icon-purple"></i> Academic & Regional
         </button>
         <button type="button" class="iph-tab-btn <?php echo ($active_tab === 'tab-smtp') ? 'active' : ''; ?>" data-tab="tab-smtp">
-            <i class="fas fa-envelope-open-text" style="color:#0284c7;"></i> Email (SMTP)
+            <i class="fas fa-envelope-open-text iph-icon-blue"></i> Email (SMTP)
         </button>
         <button type="button" class="iph-tab-btn <?php echo ($active_tab === 'tab-sms') ? 'active' : ''; ?>" data-tab="tab-sms">
-            <i class="fab fa-whatsapp" style="color:#16a34a;"></i> Messaging (SMS / WA)
+            <i class="fab fa-whatsapp iph-icon-whatsapp"></i> Messaging (SMS / WA)
         </button>
     </div>
 
@@ -945,11 +1007,11 @@ $stmt->close();
         <div class="iph-tab-pane <?php echo ($active_tab === 'tab-branding') ? 'active' : ''; ?>" id="tab-branding">
             <div class="iph-grid-2col">
                 
-                <div style="display:flex;flex-direction:column;">
+                <div class="iph-stack">
                     <!-- Visual Branding Panel -->
                     <div class="iph-panel">
                         <div class="iph-panel-header">
-                            <div class="iph-panel-icon" style="background:#eef2ff;color:#4361ee;"><i class="fas fa-magic"></i></div>
+                            <div class="iph-panel-icon iph-panel-icon-brand"><i class="fas fa-magic"></i></div>
                             <h5 class="iph-panel-title">Visual Branding</h5>
                         </div>
                         <div class="iph-panel-body">
@@ -966,7 +1028,7 @@ $stmt->close();
                                             <label for="ipLogoInput" class="iph-upload-btn">
                                                 <i class="fas fa-cloud-upload-alt"></i> Choose Logo
                                             </label>
-                                            <input type="file" name="logo" id="ipLogoInput" style="display:none;" accept="image/*">
+                                            <input type="file" name="logo" id="ipLogoInput" class="iph-hidden-input" accept="image/*">
                                             <p class="iph-brand-hint">Used in headers and reports. PNG/JPG recommended.</p>
                                         </div>
                                     </div>
@@ -983,7 +1045,7 @@ $stmt->close();
                                             <label for="ipLogoSmallInput" class="iph-upload-btn">
                                                 <i class="fas fa-cloud-upload-alt"></i> Choose Small Logo
                                             </label>
-                                            <input type="file" name="logo_small" id="ipLogoSmallInput" style="display:none;" accept="image/*">
+                                            <input type="file" name="logo_small" id="ipLogoSmallInput" class="iph-hidden-input" accept="image/*">
                                             <p class="iph-brand-hint">Used for sidebar icons or ID cards. Square recommended.</p>
                                         </div>
                                     </div>
@@ -997,20 +1059,20 @@ $stmt->close();
                                             <?php if (!empty($institution['favicon_path'])): ?>
                                                 <img src="<?php echo htmlspecialchars($displayFavicon); ?>" id="ipFaviconPreview" alt="Favicon">
                                             <?php else: ?>
-                                                <span id="ipFaviconPlaceholder" style="display:flex;flex-direction:column;align-items:center;gap:2px;">
+                                                <span id="ipFaviconPlaceholder" class="iph-favicon-placeholder">
                                                     <svg width="24" height="24" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
                                                         <rect width="28" height="28" rx="6" fill="#e0e7ff"/>
                                                         <text x="14" y="19" text-anchor="middle" font-size="9" font-weight="bold" fill="#4f46e5">ICO</text>
                                                     </svg>
                                                 </span>
-                                                <img src="" id="ipFaviconPreview" alt="Favicon" style="display:none;">
+                                                <img src="" id="ipFaviconPreview" alt="Favicon" class="iph-hidden">
                                             <?php endif; ?>
                                         </div>
                                         <div class="iph-brand-details">
                                             <label for="ipFaviconInput" class="iph-upload-btn">
                                                 <i class="fas fa-image"></i> <?php echo empty($institution['favicon_path']) ? 'Upload Favicon' : 'Change Icon'; ?>
                                             </label>
-                                            <input type="file" name="favicon" id="ipFaviconInput" style="display:none;" accept="image/*">
+                                            <input type="file" name="favicon" id="ipFaviconInput" class="iph-hidden-input" accept="image/*">
                                             <p class="iph-brand-hint">Tab icon. Ideal size: 32x32px.</p>
                                         </div>
                                     </div>
@@ -1063,7 +1125,7 @@ $stmt->close();
                 <div>
                     <div class="iph-panel">
                         <div class="iph-panel-header">
-                            <div class="iph-panel-icon" style="background:#fff0f0;color:#ef4444;"><i class="fas fa-map-marker-alt"></i></div>
+                            <div class="iph-panel-icon iph-panel-icon-location"><i class="fas fa-map-marker-alt"></i></div>
                             <h5 class="iph-panel-title">Location Details</h5>
                         </div>
                         <div class="iph-panel-body">
@@ -1097,7 +1159,7 @@ $stmt->close();
                     <!-- Head of Institution -->
                     <div class="iph-panel">
                         <div class="iph-panel-header">
-                            <div class="iph-panel-icon" style="background:#f0fdf4;color:#059669;"><i class="fas fa-user-tie"></i></div>
+                            <div class="iph-panel-icon iph-panel-icon-leadership"><i class="fas fa-user-tie"></i></div>
                             <h5 class="iph-panel-title">Head of Institution</h5>
                         </div>
                         <div class="iph-panel-body">
@@ -1121,14 +1183,14 @@ $stmt->close();
                     <!-- Security Links -->
                     <div class="iph-panel">
                         <div class="iph-panel-header">
-                            <div class="iph-panel-icon" style="background:#fff1f2;color:#e11d48;"><i class="fas fa-shield-alt"></i></div>
+                            <div class="iph-panel-icon iph-panel-icon-security"><i class="fas fa-shield-alt"></i></div>
                             <h5 class="iph-panel-title">Security & Access Controls</h5>
                         </div>
-                        <div class="iph-panel-body" style="display:flex;gap:12px;flex-wrap:wrap;">
-                            <button type="button" id="btnStaffManagement" class="iph-outline-btn" style="flex:1;min-width:180px;">
+                        <div class="iph-panel-body iph-actions-row">
+                            <button type="button" id="btnStaffManagement" class="iph-outline-btn iph-action-flex">
                                 <i class="fas fa-users-cog"></i> Manage Staff Access
                             </button>
-                            <button type="button" id="btnSetup2fa" class="iph-outline-btn btn-teal" style="flex:1;min-width:180px;">
+                            <button type="button" id="btnSetup2fa" class="iph-outline-btn btn-teal iph-action-flex">
                                 <i class="fas fa-lock"></i> Setup 2FA
                             </button>
                         </div>
@@ -1139,13 +1201,13 @@ $stmt->close();
                     <!-- Institution Overview Details -->
                     <div class="iph-panel">
                         <div class="iph-panel-header">
-                            <div class="iph-panel-icon" style="background:#fefce8;color:#d97706;"><i class="fas fa-id-card"></i></div>
+                            <div class="iph-panel-icon iph-panel-icon-id"><i class="fas fa-id-card"></i></div>
                             <h5 class="iph-panel-title">Institution Details</h5>
                         </div>
                         <div class="iph-panel-body">
                             <div class="iph-info-row">
                                 <span class="iph-info-key">ID Code</span>
-                                <span class="iph-info-val" style="font-family:monospace;font-size:.8rem;"><?php echo htmlspecialchars($institution['institution_code']); ?></span>
+                                <span class="iph-info-val iph-code-val"><?php echo htmlspecialchars($institution['institution_code']); ?></span>
                             </div>
                             <div class="iph-info-row">
                                 <span class="iph-info-key">Status</span>
@@ -1157,7 +1219,7 @@ $stmt->close();
                             </div>
                             <div class="iph-info-row">
                                 <span class="iph-info-key">Email</span>
-                                <span class="iph-info-val" style="font-size:.72rem;"><?php echo htmlspecialchars($institution['email']); ?></span>
+                                <span class="iph-info-val iph-email-val"><?php echo htmlspecialchars($institution['email']); ?></span>
                             </div>
                         </div>
                     </div>
@@ -1172,12 +1234,12 @@ $stmt->close();
                     <!-- Academic Session Configuration -->
                     <div class="iph-panel">
                         <div class="iph-panel-header">
-                            <div class="iph-panel-icon" style="background:#e0e7ff;color:#4f46e5;"><i class="fas fa-calendar-alt"></i></div>
+                            <div class="iph-panel-icon iph-panel-icon-academic"><i class="fas fa-calendar-alt"></i></div>
                             <h5 class="iph-panel-title">Academic Session Configuration</h5>
                         </div>
                         <div class="iph-panel-body">
                             <div class="iph-field">
-                                <label class="iph-label"><i class="fas fa-building" style="color:#4f46e5;margin-right:4px;"></i> Institution Session Mode</label>
+                                <label class="iph-label"><i class="fas fa-building iph-icon-purple"></i> Institution Session Mode</label>
                                 <?php
                                 $sys_active_name = 'Active';
                                 $sys_act_q = $conn->query("SELECT name FROM academic_sessions WHERE institution_id = " . (int)$institution['id'] . " AND is_active = 1 LIMIT 1");
@@ -1186,10 +1248,10 @@ $stmt->close();
                                 }
                                 ?>
                                 <input type="hidden" name="active_session_id" value="0">
-                                <div class="iph-input" style="font-weight:600;background:#f8fafc;">
+                                <div class="iph-input iph-session-mode">
                                     System Default (Auto Active: <?php echo htmlspecialchars($sys_active_name); ?>)
                                 </div>
-                                <p class="iph-hint" style="margin-top:12px;"><i class="fas fa-info-circle"></i> This profile follows the session marked <strong>System Active</strong>. To change that session, use the sidebar session control.</p>
+                                <p class="iph-hint iph-hint-spaced"><i class="fas fa-info-circle"></i> This profile follows the session marked <strong>System Active</strong>. To change that session, use the sidebar session control.</p>
                             </div>
                         </div>
                     </div>
@@ -1199,14 +1261,14 @@ $stmt->close();
                     <!-- Regional & Currency Panel -->
                     <div class="iph-panel">
                         <div class="iph-panel-header">
-                            <div class="iph-panel-icon" style="background:#fff7ed;color:#ea580c;"><i class="fas fa-globe"></i></div>
+                            <div class="iph-panel-icon iph-panel-icon-region"><i class="fas fa-globe"></i></div>
                             <h5 class="iph-panel-title">Regional & Currency</h5>
                         </div>
                         <div class="iph-panel-body">
                             <div class="iph-field">
                                 <label class="iph-label">Currency Symbol</label>
-                                <div style="display:flex;gap:10px;">
-                                    <select class="iph-input" id="currencyPresetSelect" style="width:135px;flex-shrink:0;">
+                                <div class="iph-inline-row">
+                                    <select class="iph-input iph-currency-select" id="currencyPresetSelect">
                                         <option value="">Preset...</option>
                                         <option value="Rs." data-code="PKR" data-name="Rupees" <?php echo ($institution['currency_symbol'] == 'Rs.') ? 'selected' : ''; ?>>PKR (Rs.)</option>
                                         <option value="$" data-code="USD" data-name="Dollars" <?php echo ($institution['currency_symbol'] == '$' && $institution['currency_code'] == 'USD') ? 'selected' : ''; ?>>USD ($)</option>
@@ -1251,16 +1313,16 @@ $stmt->close();
 
             <div class="iph-panel">
                 <div class="iph-panel-header">
-                    <div class="iph-panel-icon" style="background:#eff6ff; color:#0284c7;"><i class="fas fa-envelope-open-text"></i></div>
+                    <div class="iph-panel-icon iph-panel-icon-smtp"><i class="fas fa-envelope-open-text"></i></div>
                     <h5 class="iph-panel-title">SMTP (Email) Configuration</h5>
                 </div>
                 <div class="iph-panel-body">
                     
                     <!-- Master Service Toggle -->
-                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px dashed #e2e8f0;">
+                    <div class="iph-section-toggle">
                         <div>
-                            <h6 style="margin: 0; font-size: 0.95rem; font-weight: 800; color: #1e293b;"><i class="fas fa-power-off text-primary" style="margin-right:8px;"></i> Email Service Status</h6>
-                            <p class="iph-hint" style="margin: 4px 0 0;">Turn this OFF to instantly pause all outgoing system emails globally.</p>
+                            <h6 class="iph-section-title"><i class="fas fa-power-off text-primary"></i> Email Service Status</h6>
+                            <p class="iph-hint iph-hint-tight">Turn this OFF to instantly pause all outgoing system emails globally.</p>
                         </div>
                         <label class="global-toggle-switch">
                             <input type="checkbox" name="smtp_enabled" id="smtp_enabled" value="true" <?php echo (($_ENV['SMTP_ENABLED'] ?? 'true') === 'true') ? 'checked' : ''; ?>>
@@ -1269,49 +1331,49 @@ $stmt->close();
                     </div>
 
                     <!-- Granular Service Toggles -->
-                    <div style="margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px dashed #e2e8f0;">
-                        <h6 style="font-size: 0.78rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 16px;"><i class="fas fa-sliders-h" style="margin-right:6px;"></i> Module-Specific Toggles</h6>
+                    <div class="iph-toggle-section">
+                        <h6 class="iph-subsection-title"><i class="fas fa-sliders-h"></i> Module-Specific Toggles</h6>
                         
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
-                            <div style="display: flex; align-items: center; justify-content: space-between; background: #fafafa; padding: 12px 16px; border-radius: 10px; border: 1px solid #f1f5f9;">
+                        <div class="iph-toggle-grid">
+                            <div class="iph-toggle-card">
                                 <div>
-                                    <div style="font-size: 0.82rem; font-weight: 700; color: #1e293b;">Auth & Security</div>
-                                    <div style="font-size: 0.68rem; color: #64748b;">OTPs, PW Resets</div>
+                                    <div class="iph-toggle-title">Auth & Security</div>
+                                    <div class="iph-toggle-desc">OTPs, PW Resets</div>
                                 </div>
-                                <label class="global-toggle-switch" style="transform: scale(0.85);">
+                                <label class="global-toggle-switch iph-toggle-small">
                                     <input type="checkbox" name="smtp_auth_sec" value="true" <?php echo (($_ENV['SMTP_AUTH_SEC'] ?? 'true') === 'true') ? 'checked' : ''; ?>>
                                     <span class="global-toggle-slider"></span>
                                 </label>
                             </div>
                             
-                            <div style="display: flex; align-items: center; justify-content: space-between; background: #fafafa; padding: 12px 16px; border-radius: 10px; border: 1px solid #f1f5f9;">
+                            <div class="iph-toggle-card">
                                 <div>
-                                    <div style="font-size: 0.82rem; font-weight: 700; color: #1e293b;">Online Admissions</div>
-                                    <div style="font-size: 0.68rem; color: #64748b;">Registration Receipts</div>
+                                    <div class="iph-toggle-title">Online Admissions</div>
+                                    <div class="iph-toggle-desc">Registration Receipts</div>
                                 </div>
-                                <label class="global-toggle-switch" style="transform: scale(0.85);">
+                                <label class="global-toggle-switch iph-toggle-small">
                                     <input type="checkbox" name="smtp_enrollment" value="true" <?php echo (($_ENV['SMTP_ENROLLMENT'] ?? 'true') === 'true') ? 'checked' : ''; ?>>
                                     <span class="global-toggle-slider"></span>
                                 </label>
                             </div>
 
-                            <div style="display: flex; align-items: center; justify-content: space-between; background: #fafafa; padding: 12px 16px; border-radius: 10px; border: 1px solid #f1f5f9;">
+                            <div class="iph-toggle-card">
                                 <div>
-                                    <div style="font-size: 0.82rem; font-weight: 700; color: #1e293b;">Fee & Finance</div>
-                                    <div style="font-size: 0.68rem; color: #64748b;">Invoices, Receipts</div>
+                                    <div class="iph-toggle-title">Fee & Finance</div>
+                                    <div class="iph-toggle-desc">Invoices, Receipts</div>
                                 </div>
-                                <label class="global-toggle-switch" style="transform: scale(0.85);">
+                                <label class="global-toggle-switch iph-toggle-small">
                                     <input type="checkbox" name="smtp_finance" value="true" <?php echo (($_ENV['SMTP_FINANCE'] ?? 'true') === 'true') ? 'checked' : ''; ?>>
                                     <span class="global-toggle-slider"></span>
                                 </label>
                             </div>
 
-                            <div style="display: flex; align-items: center; justify-content: space-between; background: #fafafa; padding: 12px 16px; border-radius: 10px; border: 1px solid #f1f5f9;">
+                            <div class="iph-toggle-card">
                                 <div>
-                                    <div style="font-size: 0.82rem; font-weight: 700; color: #1e293b;">Staff Management</div>
-                                    <div style="font-size: 0.68rem; color: #64748b;">Onboarding Info</div>
+                                    <div class="iph-toggle-title">Staff Management</div>
+                                    <div class="iph-toggle-desc">Onboarding Info</div>
                                 </div>
-                                <label class="global-toggle-switch" style="transform: scale(0.85);">
+                                <label class="global-toggle-switch iph-toggle-small">
                                     <input type="checkbox" name="smtp_staff_mgmt" value="true" <?php echo (($_ENV['SMTP_STAFF_MGMT'] ?? 'true') === 'true') ? 'checked' : ''; ?>>
                                     <span class="global-toggle-slider"></span>
                                 </label>
@@ -1358,17 +1420,17 @@ $stmt->close();
                         </div>
                         <div class="iph-field">
                             <label class="iph-label">SMTP Password</label>
-                            <div style="position:relative;">
+                            <div class="iph-password-wrap">
                                 <input type="password" name="mail_pass" id="mail_pass" class="iph-input" 
                                     placeholder="••••••••••••" value="<?php echo htmlspecialchars($_ENV['MAIL_PASS'] ?? ''); ?>">
-                                <i class="fas fa-eye" id="toggleSmtpPass" style="position:absolute; right:15px; top:50%; transform:translateY(-50%); cursor:pointer; color:#94a3b8; font-size:0.9rem;"></i>
+                                <i class="fas fa-eye iph-password-eye" id="toggleSmtpPass"></i>
                             </div>
-                            <p class="iph-hint" style="color:#ef4444;"><i class="fas fa-exclamation-triangle"></i> For Gmail, use an <strong>App Password</strong>.</p>
+                            <p class="iph-hint iph-danger-hint"><i class="fas fa-exclamation-triangle"></i> For Gmail, use an <strong>App Password</strong>.</p>
                         </div>
                     </div>
 
                     <button type="submit" class="smtp-btn-save">
-                        <i class="fas fa-paper-plane" style="margin-right: 8px;"></i> Save SMTP Configuration
+                        <i class="fas fa-paper-plane iph-btn-icon"></i> Save SMTP Configuration
                     </button>
 
                 </div>
@@ -1385,15 +1447,15 @@ $stmt->close();
 
             <div class="iph-panel">
                 <div class="iph-panel-header">
-                    <div class="iph-panel-icon" style="background:#f0fdf4; color:#16a34a;"><i class="fab fa-whatsapp"></i></div>
+                    <div class="iph-panel-icon iph-panel-icon-sms"><i class="fab fa-whatsapp"></i></div>
                     <h5 class="iph-panel-title">SMS & WhatsApp API Configuration</h5>
                 </div>
                 <div class="iph-panel-body">
                     
-                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px dashed #e2e8f0;">
+                    <div class="iph-section-toggle">
                         <div>
-                            <h6 style="margin: 0; font-size: 0.95rem; font-weight: 800; color: #1e293b;"><i class="fas fa-tower-broadcast text-primary" style="margin-right:8px;"></i> Messaging Service Status</h6>
-                            <p class="iph-hint" style="margin: 4px 0 0;">Automated SMS & WhatsApp alerts for attendance, fees, and announcements.</p>
+                            <h6 class="iph-section-title"><i class="fas fa-tower-broadcast text-primary"></i> Messaging Service Status</h6>
+                            <p class="iph-hint iph-hint-tight">Automated SMS & WhatsApp alerts for attendance, fees, and announcements.</p>
                         </div>
                         <label class="global-toggle-switch">
                             <input type="checkbox" name="sms_enabled" id="sms_enabled" value="true" <?php echo (($sms_settings['enable_sms'] ?? 0)) ? 'checked' : ''; ?>>
@@ -1403,21 +1465,21 @@ $stmt->close();
 
                     <div class="iph-field">
                         <label class="iph-label">Messaging Mode</label>
-                        <div style="display:flex;gap:14px;flex-wrap:wrap;">
-                            <label style="flex:1;min-width:140px;cursor:pointer;">
-                                <input type="radio" name="messaging_mode" value="sms" style="display:none;" 
+                        <div class="iph-mode-grid">
+                            <label class="iph-mode-label">
+                                <input type="radio" name="messaging_mode" value="sms" class="iph-mode-radio" 
                                        <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'sms') ? 'checked' : ''; ?>>
-                                <div class="mode-selector-card" style="border: 2px solid <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'sms') ? '#2563eb' : '#e2e8f0'; ?>; padding: 14px; border-radius: 12px; text-align: center; background: <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'sms') ? '#f0f7ff' : '#fff'; ?>;">
-                                    <i class="fas fa-sms" style="font-size: 1.2rem; color: <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'sms') ? '#2563eb' : '#64748b'; ?>; display:block; margin-bottom:6px;"></i>
-                                    <span style="font-size: 0.8rem; font-weight: 800; color: <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'sms') ? '#1e40af' : '#64748b'; ?>;">Direct SMS</span>
+                                <div class="mode-selector-card <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'sms') ? 'is-sms-active' : ''; ?>">
+                                    <i class="fas fa-sms iph-mode-icon"></i>
+                                    <span class="iph-mode-title">Direct SMS</span>
                                 </div>
                             </label>
-                            <label style="flex:1;min-width:140px;cursor:pointer;">
-                                <input type="radio" name="messaging_mode" value="whatsapp" style="display:none;" 
+                            <label class="iph-mode-label">
+                                <input type="radio" name="messaging_mode" value="whatsapp" class="iph-mode-radio" 
                                        <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'whatsapp') ? 'checked' : ''; ?>>
-                                <div class="mode-selector-card" style="border: 2px solid <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'whatsapp') ? '#10b981' : '#e2e8f0'; ?>; padding: 14px; border-radius: 12px; text-align: center; background: <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'whatsapp') ? '#f0fdf4' : '#fff'; ?>;">
-                                    <i class="fab fa-whatsapp" style="font-size: 1.2rem; color: <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'whatsapp') ? '#10b981' : '#64748b'; ?>; display:block; margin-bottom:6px;"></i>
-                                    <span style="font-size: 0.8rem; font-weight: 800; color: <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'whatsapp') ? '#065f46' : '#64748b'; ?>;">WhatsApp</span>
+                                <div class="mode-selector-card <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'whatsapp') ? 'is-wa-active' : ''; ?>">
+                                    <i class="fab fa-whatsapp iph-mode-icon"></i>
+                                    <span class="iph-mode-title">WhatsApp</span>
                                 </div>
                             </label>
                         </div>
@@ -1451,7 +1513,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     </div>
 
                     <!-- Twilio Specific Fields -->
-                    <div id="twilio_fields" <?php echo ($effective_service !== 'twilio') ? 'style="display:none;"' : ''; ?>>
+                    <div id="twilio_fields" <?php echo ($effective_service !== 'twilio') ? 'hidden' : ''; ?>>
                         <div class="iph-field">
                             <label class="iph-label">Twilio Account SID</label>
                             <input type="text" name="twilio_sid" class="iph-input" value="<?php echo htmlspecialchars($sms_settings['twilio_sid'] ?? ''); ?>" placeholder="ACXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX">
@@ -1460,9 +1522,9 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                         <div class="iph-row-2">
                             <div class="iph-field">
                                 <label class="iph-label">Auth Token</label>
-                                <div style="position:relative;">
+                                <div class="iph-password-wrap">
                                     <input type="password" name="twilio_token" id="twilio_token" class="iph-input" placeholder="Enter Twilio Token" value="<?php echo !empty($sms_settings['twilio_token']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['twilio_token'])) : ''; ?>">
-                                    <i class="fas fa-eye" id="toggleSmsToken" style="position:absolute; right:15px; top:50%; transform:translateY(-50%); cursor:pointer; color:#94a3b8; font-size:0.9rem;"></i>
+                                    <i class="fas fa-eye iph-password-eye" id="toggleSmsToken"></i>
                                 </div>
                             </div>
                             <div class="iph-field">
@@ -1473,15 +1535,15 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     </div>
 
                     <!-- AiSMS Specific Fields -->
-                    <div id="aisms_fields" <?php echo ($effective_service !== 'aisms') ? 'style="display:none;"' : ''; ?>>
+                    <div id="aisms_fields" <?php echo ($effective_service !== 'aisms') ? 'hidden' : ''; ?>>
                         <div class="iph-field">
                             <label class="iph-label">AiSMS API Secret</label>
-                            <div style="position:relative;">
+                            <div class="iph-password-wrap">
                                 <input type="password" name="aisms_secret" id="aisms_secret" class="iph-input" placeholder="Enter AiSMS Secret" value="<?php echo !empty($sms_settings['aisms_secret']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['aisms_secret'])) : ''; ?>">
-                                <i class="fas fa-eye" id="toggleAiSmsSecret" style="position:absolute; right:15px; top:50%; transform:translateY(-50%); cursor:pointer; color:#94a3b8; font-size:0.9rem;"></i>
+                                <i class="fas fa-eye iph-password-eye" id="toggleAiSmsSecret"></i>
                             </div>
                         </div>
-                        <div class="iph-row-2" id="aisms_sms_logic" <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'whatsapp') ? 'style="display:none;"' : ''; ?>>
+                        <div class="iph-row-2" id="aisms_sms_logic" <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'whatsapp') ? 'hidden' : ''; ?>>
                             <div class="iph-field">
                                 <label class="iph-label">AiSMS Mode</label>
                                 <select name="aisms_mode" class="iph-input">
@@ -1489,24 +1551,24 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                                     <option value="credits" <?php echo (($sms_settings['aisms_mode'] ?? 'devices') == 'credits') ? 'selected' : ''; ?>>Credit Gateways</option>
                                 </select>
                             </div>
-                            <div class="iph-field" id="aisms_device_field" <?php echo (($sms_settings['aisms_mode'] ?? 'devices') !== 'devices') ? 'style="display:none;"' : ''; ?>>
+                            <div class="iph-field" id="aisms_device_field" <?php echo (($sms_settings['aisms_mode'] ?? 'devices') !== 'devices') ? 'hidden' : ''; ?>>
                                 <label class="iph-label">Device ID</label>
                                 <input type="text" name="aisms_device" class="iph-input" value="<?php echo htmlspecialchars($sms_settings['aisms_device'] ?? ''); ?>" placeholder="e.g. 123">
                             </div>
                         </div>
-                        <div class="iph-field" id="aisms_whatsapp_logic" <?php echo (($sms_settings['messaging_mode'] ?? 'sms') !== 'whatsapp') ? 'style="display:none;"' : ''; ?>>
+                        <div class="iph-field" id="aisms_whatsapp_logic" <?php echo (($sms_settings['messaging_mode'] ?? 'sms') !== 'whatsapp') ? 'hidden' : ''; ?>>
                             <label class="iph-label">WhatsApp Account ID</label>
                             <input type="text" name="aisms_whatsapp_account" class="iph-input" value="<?php echo htmlspecialchars($sms_settings['aisms_whatsapp_account'] ?? ''); ?>" placeholder="e.g. 50">
                         </div>
                     </div>
 
                     <!-- Telerivet Specific Fields -->
-                    <div id="telerivet_fields" <?php echo ($effective_service !== 'telerivet') ? 'style="display:none;"' : ''; ?>>
+                    <div id="telerivet_fields" <?php echo ($effective_service !== 'telerivet') ? 'hidden' : ''; ?>>
                         <div class="iph-field">
                             <label class="iph-label">Telerivet API Key</label>
-                            <div style="position:relative;">
+                            <div class="iph-password-wrap">
                                 <input type="password" name="telerivet_api_key" id="telerivet_api_key" class="iph-input" placeholder="Enter Telerivet Key" value="<?php echo !empty($sms_settings['telerivet_api_key']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['telerivet_api_key'])) : ''; ?>">
-                                <i class="fas fa-eye" id="toggleTelerivetKey" style="position:absolute; right:15px; top:50%; transform:translateY(-50%); cursor:pointer; color:#94a3b8; font-size:0.9rem;"></i>
+                                <i class="fas fa-eye iph-password-eye" id="toggleTelerivetKey"></i>
                             </div>
                         </div>
                         <div class="iph-row-2">
@@ -1522,7 +1584,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     </div>
 
                     <!-- SMS Gate (Cloud Server) Fields -->
-                    <div id="smsgate_cloud_fields" <?php echo ($effective_service !== 'smsgate_cloud') ? 'style="display:none;"' : ''; ?>>
+                    <div id="smsgate_cloud_fields" <?php echo ($effective_service !== 'smsgate_cloud') ? 'hidden' : ''; ?>>
                         <div class="iph-row-2">
                             <div class="iph-field">
                                 <label class="iph-label">Username</label>
@@ -1530,9 +1592,9 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                             </div>
                             <div class="iph-field">
                                 <label class="iph-label">Password</label>
-                                <div style="position:relative;">
+                                <div class="iph-password-wrap">
                                     <input type="password" name="smsgate_cloud_password" class="iph-input" placeholder="Password" value="<?php echo !empty($sms_settings['smsgate_password']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['smsgate_password'])) : ''; ?>">
-                                    <i class="fas fa-eye toggleSmsgatePass" style="position:absolute; right:15px; top:50%; transform:translateY(-50%); cursor:pointer; color:#94a3b8; font-size:0.9rem;"></i>
+                                    <i class="fas fa-eye toggleSmsgatePass iph-password-eye"></i>
                                 </div>
                             </div>
                         </div>
@@ -1549,7 +1611,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     </div>
 
                     <!-- SMS Gate (Local Server) Fields -->
-                    <div id="smsgate_local_fields" <?php echo ($effective_service !== 'smsgate_local') ? 'style="display:none;"' : ''; ?>>
+                    <div id="smsgate_local_fields" <?php echo ($effective_service !== 'smsgate_local') ? 'hidden' : ''; ?>>
                         <div class="iph-row-2">
                             <div class="iph-field">
                                 <label class="iph-label">Local Server Username</label>
@@ -1557,9 +1619,9 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                             </div>
                             <div class="iph-field">
                                 <label class="iph-label">Local Server Password</label>
-                                <div style="position:relative;">
+                                <div class="iph-password-wrap">
                                     <input type="password" name="smsgate_local_password" class="iph-input" placeholder="Password" value="<?php echo !empty($sms_settings['smsgate_password']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['smsgate_password'])) : ''; ?>">
-                                    <i class="fas fa-eye toggleSmsgatePass" style="position:absolute; right:15px; top:50%; transform:translateY(-50%); cursor:pointer; color:#94a3b8; font-size:0.9rem;"></i>
+                                    <i class="fas fa-eye toggleSmsgatePass iph-password-eye"></i>
                                 </div>
                             </div>
                         </div>
@@ -1576,14 +1638,14 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     </div>
 
                     <!-- Message Templates Header -->
-                    <div style="margin:24px 0 16px; padding-top:16px; border-top:1px dashed #e2e8f0;">
-                        <h6 style="font-size:0.85rem; font-weight:800; color:#1e293b;"><i class="fas fa-comment-dots text-primary" style="margin-right:6px;"></i> Message Templates</h6>
+                    <div class="iph-template-header">
+                        <h6 class="iph-section-title"><i class="fas fa-comment-dots text-primary"></i> Message Templates</h6>
                     </div>
 
                     <div class="iph-field">
-                        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-                            <label class="iph-label" style="margin-bottom:0;">Check-in Template</label>
-                            <label class="global-toggle-switch" style="transform: scale(0.75);">
+                        <div class="iph-template-row">
+                            <label class="iph-label iph-label-compact">Check-in Template</label>
+                            <label class="global-toggle-switch iph-toggle-mini">
                                 <input type="checkbox" name="enable_sms_checkin" value="1" <?php echo (($sms_settings['enable_sms_checkin'] ?? 1)) ? 'checked' : ''; ?>>
                                 <span class="global-toggle-slider"></span>
                             </label>
@@ -1592,9 +1654,9 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     </div>
 
                     <div class="iph-field">
-                        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-                            <label class="iph-label" style="margin-bottom:0;">Check-out Template</label>
-                            <label class="global-toggle-switch" style="transform: scale(0.75);">
+                        <div class="iph-template-row">
+                            <label class="iph-label iph-label-compact">Check-out Template</label>
+                            <label class="global-toggle-switch iph-toggle-mini">
                                 <input type="checkbox" name="enable_sms_checkout" value="1" <?php echo (($sms_settings['enable_sms_checkout'] ?? 1)) ? 'checked' : ''; ?>>
                                 <span class="global-toggle-slider"></span>
                             </label>
@@ -1603,9 +1665,9 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     </div>
 
                     <div class="iph-field">
-                        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-                            <label class="iph-label" style="margin-bottom:0;">Absence Alert Template</label>
-                            <label class="global-toggle-switch" style="transform: scale(0.75);">
+                        <div class="iph-template-row">
+                            <label class="iph-label iph-label-compact">Absence Alert Template</label>
+                            <label class="global-toggle-switch iph-toggle-mini">
                                 <input type="checkbox" name="enable_sms_absent" value="1" <?php echo (($sms_settings['enable_sms_absent'] ?? 1)) ? 'checked' : ''; ?>>
                                 <span class="global-toggle-slider"></span>
                             </label>
@@ -1614,9 +1676,9 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     </div>
 
                     <div class="iph-field">
-                        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-                            <label class="iph-label" style="margin-bottom:0;">General Announcements</label>
-                            <label class="global-toggle-switch" style="transform: scale(0.75);">
+                        <div class="iph-template-row">
+                            <label class="iph-label iph-label-compact">General Announcements</label>
+                            <label class="global-toggle-switch iph-toggle-mini">
                                 <input type="checkbox" name="enable_sms_announcement" value="1" <?php echo (($sms_settings['enable_sms_announcement'] ?? 1)) ? 'checked' : ''; ?>>
                                 <span class="global-toggle-slider"></span>
                             </label>
@@ -1625,9 +1687,9 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     </div>
 
                     <div class="iph-field">
-                        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-                            <label class="iph-label" style="margin-bottom:0;">Fees & Invoices</label>
-                            <label class="global-toggle-switch" style="transform: scale(0.75);">
+                        <div class="iph-template-row">
+                            <label class="iph-label iph-label-compact">Fees & Invoices</label>
+                            <label class="global-toggle-switch iph-toggle-mini">
                                 <input type="checkbox" name="enable_sms_fees" value="1" <?php echo (($sms_settings['enable_sms_fees'] ?? 1)) ? 'checked' : ''; ?>>
                                 <span class="global-toggle-slider"></span>
                             </label>
@@ -1635,14 +1697,14 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                         <textarea name="sms_template_fees" class="iph-textarea" placeholder="Fee Alert: [Student Name], your invoice for [Month] of [Amount] is due."><?php echo htmlspecialchars($sms_settings['sms_template_fees'] ?? ''); ?></textarea>
                     </div>
 
-                    <div class="iph-hint" style="margin-bottom: 20px;">
+                    <div class="iph-hint mb-4">
                         <i class="fas fa-info-circle"></i> Dynamic Tags: <strong>[Student Name]</strong>, <strong>[Student Class/Year]</strong>, <strong>[Roll No]</strong>, <strong>[Time]</strong>, <strong>[Date]</strong>
                     </div>
 
                     <!-- Queue Speed -->
-                    <div style="margin-bottom: 24px; padding-top: 20px; border-top: 1px dashed #e2e8f0;">
-                        <h6 style="margin: 0 0 12px 0; font-size: 0.88rem; font-weight: 800; color: #1e293b;">
-                            <i class="fas fa-shield-alt text-primary" style="margin-right:8px;"></i> Queue Anti-Spam Speed
+                    <div class="iph-toggle-section">
+                        <h6 class="iph-section-title mb-3">
+                            <i class="fas fa-shield-alt text-primary"></i> Queue Anti-Spam Speed
                         </h6>
                         <div class="iph-row-2">
                             <div class="iph-field">
@@ -1658,8 +1720,8 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                         </div>
                     </div>
 
-                    <button type="submit" class="smtp-btn-save" style="background:#0369a1;">
-                        <i class="fas fa-save" style="margin-right: 8px;"></i> Save Messaging Configuration
+                    <button type="submit" class="smtp-btn-save sms-save">
+                        <i class="fas fa-save iph-btn-icon"></i> Save Messaging Configuration
                     </button>
 
                 </div>
@@ -1669,7 +1731,8 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
 
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
+(() => {
 // ── Tab Switching & Instant Persistence Logic ─────────────────
 function switchIphTab(tabId, btn) {
     if (!tabId) return;
@@ -1707,22 +1770,25 @@ document.addEventListener('click', function(e) {
 });
 
 function toggleGatewayFields(val) {
-    document.getElementById('twilio_fields').style.display = (val === 'twilio') ? 'block' : 'none';
-    document.getElementById('aisms_fields').style.display = (val === 'aisms') ? 'block' : 'none';
-    document.getElementById('telerivet_fields').style.display = (val === 'telerivet') ? 'block' : 'none';
-    document.getElementById('smsgate_cloud_fields').style.display = (val === 'smsgate_cloud') ? 'block' : 'none';
-    document.getElementById('smsgate_local_fields').style.display = (val === 'smsgate_local') ? 'block' : 'none';
+    ['twilio', 'aisms', 'telerivet', 'smsgate_cloud', 'smsgate_local'].forEach(key => {
+        const el = document.getElementById(key + '_fields');
+        if (el) el.hidden = key !== val;
+    });
 }
 
 function toggleAiSmsMode(val) {
-    document.getElementById('aisms_device_field').style.display = (val === 'devices') ? 'block' : 'none';
+    const field = document.getElementById('aisms_device_field');
+    if (field) field.hidden = val !== 'devices';
 }
 
 function updateMessagingModeUI(radio) {
     const isSms = radio.value === 'sms';
+    document.querySelectorAll('.mode-selector-card').forEach(card => card.classList.remove('is-sms-active', 'is-wa-active'));
+    const card = radio.closest('.iph-mode-label')?.querySelector('.mode-selector-card');
+    if (card) card.classList.add(isSms ? 'is-sms-active' : 'is-wa-active');
     if (document.getElementById('messaging_service').value === 'aisms') {
-        document.getElementById('aisms_sms_logic').style.display = isSms ? 'flex' : 'none';
-        document.getElementById('aisms_whatsapp_logic').style.display = !isSms ? 'block' : 'none';
+        document.getElementById('aisms_sms_logic').hidden = !isSms;
+        document.getElementById('aisms_whatsapp_logic').hidden = isSms;
     }
 }
 
@@ -1732,7 +1798,7 @@ function ipAutoUpload(type, fileInput, btnEl) {
 
     var origHTML = btnEl.innerHTML;
     btnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading...';
-    btnEl.style.pointerEvents = 'none';
+    btnEl.classList.add('iph-upload-disabled');
 
     var fd = new FormData();
     fd.append('ajax_brand_upload', type);
@@ -1742,7 +1808,7 @@ function ipAutoUpload(type, fileInput, btnEl) {
         .then(r => r.json())
         .then(data => {
             btnEl.innerHTML = origHTML;
-            btnEl.style.pointerEvents = '';
+            btnEl.classList.remove('iph-upload-disabled');
             if (data.success) {
                 if (typeof showToast === 'function') showToast(data.message, 'success');
                 setTimeout(function() { location.reload(); }, 1200);
@@ -1752,7 +1818,7 @@ function ipAutoUpload(type, fileInput, btnEl) {
         })
         .catch(() => {
             btnEl.innerHTML = origHTML;
-            btnEl.style.pointerEvents = '';
+            btnEl.classList.remove('iph-upload-disabled');
             if (typeof showToast === 'function') showToast('Upload failed. Please try again.', 'error');
         });
 }
@@ -1777,8 +1843,8 @@ function ipPreviewFavicon(input) {
     r2.onload = function(e) {
         var img = document.getElementById('ipFaviconPreview');
         var placeholder = document.getElementById('ipFaviconPlaceholder');
-        if (placeholder) placeholder.style.display = 'none';
-        if (img) { img.src = e.target.result; img.style.display = 'block'; }
+        if (placeholder) placeholder.hidden = true;
+        if (img) { img.src = e.target.result; img.classList.remove('iph-hidden'); }
     };
     r2.readAsDataURL(input.files[0]);
 
@@ -1798,6 +1864,14 @@ function ipPreviewSmallLogo(input) {
     var btn = document.querySelector('label[for="ipLogoSmallInput"].iph-upload-btn');
     if (btn) ipAutoUpload('logo_small', input, btn);
 }
+
+window.switchIphTab = switchIphTab;
+window.toggleGatewayFields = toggleGatewayFields;
+window.toggleAiSmsMode = toggleAiSmsMode;
+window.updateMessagingModeUI = updateMessagingModeUI;
+window.ipPreviewLogo = ipPreviewLogo;
+window.ipPreviewSmallLogo = ipPreviewSmallLogo;
+window.ipPreviewFavicon = ipPreviewFavicon;
 
 const saveBtn = document.getElementById('ipSaveBtn');
 if (saveBtn) {
@@ -1861,4 +1935,5 @@ document.getElementById('messaging_service')?.addEventListener('change', functio
 document.querySelector('select[name="aisms_mode"]')?.addEventListener('change', function() {
     if (typeof toggleAiSmsMode === 'function') toggleAiSmsMode(this.value);
 });
+})();
 </script>

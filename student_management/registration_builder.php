@@ -382,7 +382,7 @@ if (!$isAjax): ?>
 <?php endif; ?>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
 
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
         body { 
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
             background-color: #f8fafc;
@@ -424,7 +424,59 @@ if (!$isAjax): ?>
         
         /* Modal Style Override */
         .builder-modal { display: none; position: fixed; z-index: 9999; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; }
+        .builder-modal.is-open { display: flex; }
         .builder-modal-content { background: white; padding: 25px; border-radius: 12px; width: 100%; max-width: 500px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
+        .builder-page-icon { font-size: 1.8rem; }
+        .builder-subtitle { color: #64748b; font-weight: 600; font-size: 0.9rem; }
+        .builder-title-sm { margin: 0; font-size: 1.1rem; }
+        .builder-actions { display: flex; gap: 10px; align-items: center; }
+        .builder-reset-btn { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+        .builder-sky-btn { background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd; }
+        .builder-btn-icon { margin-right: 5px; }
+        .builder-empty { text-align: center; padding: 40px; color: #64748b; }
+        .builder-empty-icon { font-size: 3rem; opacity: 0.2; margin-bottom: 15px; display: block; }
+        .builder-drag-muted { cursor: grab; color: #cbd5e1; }
+        .builder-step-handle { margin-right: 15px; }
+        .builder-grow { flex-grow: 1; }
+        .builder-th-sm { width: 40px; }
+        .builder-code { background: #f1f5f9; padding: 2px 5px; border-radius: 4px; color: #2563eb; }
+        .builder-type-badge { background: #e0e7ff; color: #4338ca; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; }
+        .builder-check { color: #10b981; }
+        .builder-cross { color: #d1d5db; }
+        .builder-row-actions { display: flex; gap: 5px; justify-content: flex-end; }
+        .builder-add-field { margin-top: 20px; border-top: 1px solid #f1f5f9; padding: 15px; background: #fafafa; border-radius: 8px; }
+        .builder-add-field-title { margin: 0 0 15px; font-size: 0.95rem; }
+        .builder-label-sm { font-size: 0.8rem; color: #64748b; }
+        .builder-label-xs { font-size: 0.7rem; color: #64748b; }
+        .builder-options { margin-top: 10px; }
+        .builder-conditional { margin-top: 15px; padding-top: 10px; border-top: 1px dashed #eee; }
+        .builder-logic-box { margin-top: 10px; background: #fff; padding: 10px; border-radius: 8px; border: 1px solid #eee; }
+        .builder-form-footer { margin-top: 15px; display: flex; align-items: center; justify-content: space-between; }
+        .builder-inline-check { cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+        .builder-section-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; }
+        .builder-section-title { font-weight: 600; font-size: 0.95rem; }
+        .builder-section-help { font-size: 0.8rem; color: #64748b; margin: 4px 0 0; }
+        .builder-session-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #f1f5f9; }
+        .builder-active-badge { font-size: 0.7rem; background: #dcfce7; color: #166534; padding: 1px 6px; border-radius: 4px; }
+        .builder-setting-row { display: flex; justify-content: space-between; align-items: center; padding-bottom: 15px; border-bottom: 1px dashed #f1f5f9; margin-bottom: 15px; }
+        .builder-setting-help { font-size: 0.75rem; color: #94a3b8; margin: 0; }
+        .builder-field-block { margin-bottom: 15px; }
+        .builder-note { font-size: 0.7rem; color: #94a3b8; margin-top: 5px; }
+        .builder-textarea-fixed { resize: none; }
+        .builder-full-btn { width: 100%; }
+        .builder-tip { background: #eff6ff; border-color: #bfdbfe; }
+        .builder-tip-title { margin: 0; color: #1e3a8a; font-size: 0.95rem; }
+        .builder-tip-copy { font-size: 0.8rem; color: #1e40af; margin-top: 5px; }
+        .builder-modal-title { margin-top: 0; }
+        .builder-modal-wide { max-width: 600px; }
+        .builder-modal-field-label { font-size: 0.8rem; color: #64748b; font-weight: 600; }
+        .builder-edit-logic-wrap { margin-top: 20px; padding-top: 15px; border-top: 1px dashed #e2e8f0; }
+        .builder-edit-check-label { font-weight: 700; color: #1e293b; }
+        .builder-edit-logic-box { margin-top: 15px; background: #f8fafc; padding: 15px; border-radius: 12px; border: 1px solid #e2e8f0; }
+        .builder-logic-copy { margin-top: 0; font-size: 0.75rem; color: #64748b; font-weight: 600; }
+        .builder-block-label { font-size: 0.7rem; color: #64748b; display: block; margin-bottom: 4px; }
+        .builder-modal-footer { margin-top: 25px; display: flex; align-items: center; gap: 15px; }
+        .builder-modal-actions { margin-left: auto; display: flex; gap: 10px; }
     </style>
 
     <div class="builder-container">
@@ -432,10 +484,10 @@ if (!$isAjax): ?>
         <div class="builder-header">
             <div>
                 <h2 class="head-header d-flex align-items-center gap-3">
-                    <i class="fas fa-user-plus text-primary" style="font-size: 1.8rem;"></i>
+                    <i class="fas fa-user-plus text-primary builder-page-icon"></i>
                     Registration Form Builder
                 </h2>
-                <div class="d-flex align-items-center gap-2 mt-2" style="color: #64748b; font-weight: 600; font-size: 0.9rem;">
+                <div class="d-flex align-items-center gap-2 mt-2 builder-subtitle">
                     <i class="fas fa-info-circle"></i>
                     <span>Design and manage your online registration steps and fields</span>
                 </div>
@@ -452,18 +504,18 @@ if (!$isAjax): ?>
             <div>
                 <div class="builder-card">
                     <div class="builder-card-header">
-                        <h3 style="margin:0; font-size: 1.1rem;">Form Configuration</h3>
-                        <div style="display: flex; gap: 10px; align-items: center;">
-                            <button type="button" class="builder-btn builder-btn-sm" style="background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;" data-builder-action="reset-default">
-                                <i class="fas fa-undo-alt" style="margin-right: 5px;"></i>Back To Default
+                        <h3 class="builder-title-sm">Form Configuration</h3>
+                        <div class="builder-actions">
+                            <button type="button" class="builder-btn builder-btn-sm builder-reset-btn" data-builder-action="reset-default">
+                                <i class="fas fa-undo-alt builder-btn-icon"></i>Back To Default
                             </button>
                             <button type="button" class="builder-btn builder-btn-primary builder-btn-sm" data-builder-action="show-add-step">+ Add New Step</button>
                         </div>
                     </div>
                     <div class="builder-card-body sortable-steps">
                         <?php if (empty($steps)): ?>
-                            <div style="text-align: center; padding: 40px; color: #64748b;">
-                                <i class="fas fa-th-list" style="font-size: 3rem; opacity: 0.2; margin-bottom: 15px; display: block;"></i>
+                            <div class="builder-empty">
+                                <i class="fas fa-th-list builder-empty-icon"></i>
                                 <p>No steps configured yet. Click "Add New Step" to get started.</p>
                             </div>
                         <?php endif; ?>
@@ -472,12 +524,12 @@ if (!$isAjax): ?>
 
                             <div class="step-item" data-id="<?= $step['id'] ?>">
                                 <div class="step-header">
-                                    <div class="step-drag-handle" style="cursor: grab; color: #cbd5e1; margin-right: 15px;"><i class="fas fa-grip-vertical"></i></div>
-                                    <span data-builder-action="toggle-step" data-id="<?= $step['id'] ?>" style="flex-grow: 1;">
+                                    <div class="step-drag-handle builder-drag-muted builder-step-handle"><i class="fas fa-grip-vertical"></i></div>
+                                    <span data-builder-action="toggle-step" data-id="<?= $step['id'] ?>" class="builder-grow">
                                         Step <?= $step['step_number'] ?>: <span id="step-title-text-<?= $step['id'] ?>"><?= htmlspecialchars($step['title']) ?></span>
                                     </span>
-                                    <div style="display: flex; gap: 10px; align-items: center;">
-                                        <button type="button" class="builder-btn builder-btn-sm" style="background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd;" data-builder-action="rename-step" data-id="<?= $step['id'] ?>" data-title="<?= htmlspecialchars($step['title'], ENT_QUOTES, 'UTF-8') ?>" title="Rename Step">
+                                    <div class="builder-actions">
+                                        <button type="button" class="builder-btn builder-btn-sm builder-sky-btn" data-builder-action="rename-step" data-id="<?= $step['id'] ?>" data-title="<?= htmlspecialchars($step['title'], ENT_QUOTES, 'UTF-8') ?>" title="Rename Step">
                                             <i class="fas fa-edit"></i>
                                         </button>
                                         <button type="button" class="builder-btn builder-btn-danger builder-btn-sm" data-builder-action="delete-step" data-id="<?= $step['id'] ?>" title="Delete Step">
@@ -491,7 +543,7 @@ if (!$isAjax): ?>
                                     <table class="field-table">
                                         <thead>
                                             <tr>
-                                                <th style="width: 40px;"></th>
+                                                <th class="builder-th-sm"></th>
                                                 <th>Label</th>
                                                 <th>Name / Key</th>
                                                 <th>Type</th>
@@ -502,14 +554,14 @@ if (!$isAjax): ?>
                                         <tbody class="sortable-fields" data-step-id="<?= $step['id'] ?>">
                                             <?php foreach($step['fields'] as $field): ?>
                                                 <tr data-id="<?= $field['id'] ?>">
-                                                    <td class="drag-handle" data-label="Reorder" style="cursor: grab; color: #cbd5e1;"><i class="fas fa-grip-vertical"></i></td>
+                                                    <td class="drag-handle builder-drag-muted" data-label="Reorder"><i class="fas fa-grip-vertical"></i></td>
                                                     <td data-label="Label"><?= htmlspecialchars($field['field_label']) ?></td>
-                                                    <td data-label="Name / Key"><code style="background: #f1f5f9; padding: 2px 5px; border-radius: 4px; color: #2563eb;"><?= htmlspecialchars($field['field_name']) ?></code></td>
-                                                    <td data-label="Type"><span class="badge" style="background: #e0e7ff; color: #4338ca; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem;"><?= strtoupper($field['field_type']) ?></span></td>
-                                                    <td data-label="Required"><?= $field['is_required'] ? '<i class="fas fa-check-circle" style="color:#10b981;"></i>' : '<i class="fas fa-times-circle" style="color:#d1d5db;"></i>' ?></td>
+                                                    <td data-label="Name / Key"><code class="builder-code"><?= htmlspecialchars($field['field_name']) ?></code></td>
+                                                    <td data-label="Type"><span class="badge builder-type-badge"><?= strtoupper($field['field_type']) ?></span></td>
+                                                    <td data-label="Required"><?= $field['is_required'] ? '<i class="fas fa-check-circle builder-check"></i>' : '<i class="fas fa-times-circle builder-cross"></i>' ?></td>
                                                     <td data-label="Action">
-                                                        <div style="display: flex; gap: 5px; justify-content: flex-end;">
-                                                            <button type="button" class="builder-btn builder-btn-sm" style="background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd;" data-builder-action="edit-field" data-field='<?= htmlspecialchars(json_encode($field), ENT_QUOTES, 'UTF-8') ?>'><i class="fas fa-edit"></i></button>
+                                                        <div class="builder-row-actions">
+                                                            <button type="button" class="builder-btn builder-btn-sm builder-sky-btn" data-builder-action="edit-field" data-field='<?= htmlspecialchars(json_encode($field), ENT_QUOTES, 'UTF-8') ?>'><i class="fas fa-edit"></i></button>
                                                             <button type="button" class="builder-btn builder-btn-danger builder-btn-sm" data-builder-action="delete-field" data-id="<?= $field['id'] ?>"><i class="fas fa-trash"></i></button>
                                                         </div>
                                                     </td>
@@ -519,20 +571,20 @@ if (!$isAjax): ?>
                                     </table>
                                 </div>
 
-                                    <div style="margin-top: 20px; border-top: 1px solid #f1f5f9; padding-top: 20px; background: #fafafa; border-radius: 8px; padding: 15px;">
-                                        <h4 style="margin: 0 0 15px; font-size: 0.95rem;">Add New Field to this Step</h4>
+                                    <div class="builder-add-field">
+                                        <h4 class="builder-add-field-title">Add New Field to this Step</h4>
                                         <form data-builder-submit="add-field" data-step-id="<?= $step['id'] ?>">
                                             <div class="form-grid">
                                                 <div>
-                                                    <label style="font-size: 0.8rem; color: #64748b;">Display Label</label>
+                                                    <label class="builder-label-sm">Display Label</label>
                                                     <input type="text" name="label" class="builder-input" placeholder="e.g. Home Address" required>
                                                 </div>
                                                 <div>
-                                                    <label style="font-size: 0.8rem; color: #64748b;">Database Key (No spaces)</label>
+                                                    <label class="builder-label-sm">Database Key (No spaces)</label>
                                                     <input type="text" name="name" class="builder-input" placeholder="e.g. home_address" required>
                                                 </div>
                                                 <div>
-                                                    <label style="font-size: 0.8rem; color: #64748b;">Input Type</label>
+                                                    <label class="builder-label-sm">Input Type</label>
                                                     <select name="type" class="builder-select" data-builder-change="toggle-options">
                                                         <option value="text">Text Input</option>
                                                         <option value="number">Number Input</option>
@@ -546,36 +598,36 @@ if (!$isAjax): ?>
                                                     </select>
                                                 </div>
                                                 <div>
-                                                    <label style="font-size: 0.8rem; color: #64748b;">Placeholder / Hint</label>
+                                                    <label class="builder-label-sm">Placeholder / Hint</label>
                                                     <input type="text" name="placeholder" class="builder-input" placeholder="Enter your address...">
                                                 </div>
                                             </div>
-                                            <div class="options-container" style="display:none; margin-top: 10px;">
-                                                <label style="font-size: 0.8rem; color: #64748b;">Dropdown Options (Comma Separated)</label>
+                                            <div class="options-container builder-options" hidden>
+                                                <label class="builder-label-sm">Dropdown Options (Comma Separated)</label>
                                                 <input type="text" name="options" class="builder-input" placeholder="Option 1, Option 2, Option 3">
                                             </div>
 
-                                            <div style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed #eee;">
-                                                <label class="builder-checkbox-wrapper" style="font-weight: 600; font-size: 0.85rem;">
+                                            <div class="builder-conditional">
+                                                <label class="builder-checkbox-wrapper fw-semibold">
                                                      <input type="checkbox" name="is_conditional" data-builder-change="toggle-inline-logic">
                                                      <span>Is this a Conditional Field?</span>
                                                 </label>
-                                                <div style="display:none; margin-top: 10px; background: #fff; padding: 10px; border-radius: 8px; border: 1px solid #eee;">
+                                                <div class="builder-logic-box" hidden>
                                                     <div class="form-grid">
                                                         <div>
-                                                            <label style="font-size: 0.7rem; color: #64748b;">Parent Field Key</label>
+                                                            <label class="builder-label-xs">Parent Field Key</label>
                                                             <input type="text" name="logic_field" class="builder-input" placeholder="e.g. gender">
                                                         </div>
                                                         <div>
-                                                            <label style="font-size: 0.7rem; color: #64748b;">Expected Value</label>
+                                                            <label class="builder-label-xs">Expected Value</label>
                                                             <input type="text" name="logic_value" class="builder-input" placeholder="e.g. Male">
                                                         </div>
                                                     </div>
                                                 </div>
                                             </div>
 
-                                            <div style="margin-top: 15px; display: flex; align-items: center; justify-content: space-between;">
-                                                <label style="cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 0.9rem;">
+                                            <div class="builder-form-footer">
+                                                <label class="builder-inline-check">
                                                     <input type="checkbox" name="required"> Mark as Required
                                                 </label>
                                                 <button type="submit" class="builder-btn builder-btn-primary">Add Field</button>
@@ -593,13 +645,13 @@ if (!$isAjax): ?>
             <div>
                 <div class="builder-card">
                     <div class="builder-card-header">
-                        <h3 style="margin:0; font-size: 1.1rem;">Global Portal Status</h3>
+                        <h3 class="builder-title-sm">Global Portal Status</h3>
                     </div>
                     <div class="builder-card-body">
-                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 0;">
+                        <div class="builder-section-row">
                             <div>
-                                <div style="font-weight: 600; font-size: 0.95rem;">Online Registration Portal</div>
-                                <p style="font-size: 0.8rem; color: #64748b; margin: 0; margin-top: 4px;">Turn on/off the entire registration portal instantly.</p>
+                                <div class="builder-section-title">Online Registration Portal</div>
+                                <p class="builder-section-help">Turn on/off the entire registration portal instantly.</p>
                             </div>
                             <label class="builder-switch">
                                 <input type="checkbox" <?= $isRegActive ? 'checked' : '' ?> data-builder-change="toggle-global">
@@ -611,16 +663,16 @@ if (!$isAjax): ?>
 
                 <div class="builder-card">
                     <div class="builder-card-header">
-                        <h3 style="margin:0; font-size: 1.1rem;">Session Control</h3>
+                        <h3 class="builder-title-sm">Session Control</h3>
                     </div>
                     <div class="builder-card-body">
-                        <p style="font-size: 0.85rem; color: #64748b; margin-bottom: 20px;">Enable online registration for specific academic sessions here.</p>
+                        <p class="text-muted mb-4">Enable online registration for specific academic sessions here.</p>
                         <?php foreach($sessions as $s): ?>
-                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #f1f5f9;">
+                            <div class="builder-session-row">
                                 <div>
-                                    <div style="font-weight: 600; font-size: 0.95rem;"><?= htmlspecialchars($s['name']) ?></div>
+                                    <div class="builder-section-title"><?= htmlspecialchars($s['name']) ?></div>
                                     <?php if ($s['is_active']): ?>
-                                        <span style="font-size: 0.7rem; background: #dcfce7; color: #166534; padding: 1px 6px; border-radius: 4px;">Active Session</span>
+                                        <span class="builder-active-badge">Active Session</span>
                                     <?php endif; ?>
                                 </div>
                                 <label class="builder-switch">
@@ -634,14 +686,14 @@ if (!$isAjax): ?>
 
                 <div class="builder-card">
                     <div class="builder-card-header">
-                        <h3 style="margin:0; font-size: 1.1rem;">Portal & Payment Settings</h3>
+                        <h3 class="builder-title-sm">Portal & Payment Settings</h3>
                     </div>
                     <div class="builder-card-body">
                         <form data-builder-submit="save-payment">
-                            <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 15px; border-bottom: 1px dashed #f1f5f9; margin-bottom: 15px;">
+                            <div class="builder-setting-row">
                                 <div>
-                                    <div style="font-weight: 600; font-size: 0.95rem;">Enable Registration Payment</div>
-                                    <p style="font-size: 0.75rem; color: #94a3b8; margin: 0;">If disabled, students can register for free.</p>
+                                    <div class="builder-section-title">Enable Registration Payment</div>
+                                    <p class="builder-setting-help">If disabled, students can register for free.</p>
                                 </div>
                                 <label class="builder-switch">
                                     <input type="checkbox" name="enable_registration_payment" <?= $enablePayment ? 'checked' : '' ?>>
@@ -649,29 +701,29 @@ if (!$isAjax): ?>
                                 </label>
                             </div>
 
-                            <div style="margin-bottom: 15px;">
-                                <label style="font-size: 0.8rem; color: #64748b;">Registration Fee (<?= htmlspecialchars($currencySymbol) ?>)</label>
+                            <div class="builder-field-block">
+                                <label class="builder-label-sm">Registration Fee (<?= htmlspecialchars($currencySymbol) ?>)</label>
                                 <input type="number" name="registration_fee" class="builder-input" value="<?= $instData['registration_fee'] ?? 0 ?>" step="0.01" placeholder="0.00">
-                                <p style="font-size: 0.7rem; color: #94a3b8; margin-top: 5px;">This amount will be required if payment is enabled.</p>
+                                <p class="builder-note">This amount will be required if payment is enabled.</p>
                             </div>
-                            <div style="margin-bottom: 15px;">
-                                <label style="font-size: 0.8rem; color: #64748b;">Contact Support Link</label>
+                            <div class="builder-field-block">
+                                <label class="builder-label-sm">Contact Support Link</label>
                                 <input type="text" name="support_link" class="builder-input" value="<?= htmlspecialchars($instData['support_link'] ?? '') ?>" placeholder="https://wa.me/yournumber or email link">
-                                <p style="font-size: 0.7rem; color: #94a3b8; margin-top: 5px;">Link for footer support text.</p>
+                                <p class="builder-note">Link for footer support text.</p>
                             </div>
-                            <div style="margin-bottom: 20px;">
-                                <label style="font-size: 0.8rem; color: #64748b;">Bank/Payment Instructions</label>
-                                <textarea name="bank_details" class="builder-input" rows="4" style="resize: none;" placeholder="Enter bank account details or payment instructions for the student..."><?= htmlspecialchars($instData['challan_instructions'] ?? $instData['bank_details'] ?? '') ?></textarea>
+                            <div class="mb-4">
+                                <label class="builder-label-sm">Bank/Payment Instructions</label>
+                                <textarea name="bank_details" class="builder-input builder-textarea-fixed" rows="4" placeholder="Enter bank account details or payment instructions for the student..."><?= htmlspecialchars($instData['challan_instructions'] ?? $instData['bank_details'] ?? '') ?></textarea>
                             </div>
-                            <button type="submit" class="builder-btn builder-btn-primary" style="width: 100%;">Save All Settings</button>
+                            <button type="submit" class="builder-btn builder-btn-primary builder-full-btn">Save All Settings</button>
                         </form>
                     </div>
                 </div>
 
-                <div class="builder-card" style="background: #eff6ff; border-color: #bfdbfe;">
+                <div class="builder-card builder-tip">
                     <div class="builder-card-body">
-                        <h4 style="margin:0; color: #1e3a8a; font-size: 0.95rem;">Integration Tip</h4>
-                        <p style="font-size: 0.8rem; color: #1e40af; margin-top: 5px;">All submissions are saved in <code>reg_submissions</code> table. You can review them from the "Student Admissions" module (coming soon).</p>
+                        <h4 class="builder-tip-title">Integration Tip</h4>
+                        <p class="builder-tip-copy">All submissions are saved in <code>reg_submissions</code> table. You can review them from the "Student Admissions" module (coming soon).</p>
                     </div>
                 </div>
             </div>
@@ -681,17 +733,17 @@ if (!$isAjax): ?>
     <!-- Add Step Modal -->
     <div id="addStepModal" class="builder-modal">
         <div class="builder-modal-content">
-            <h3 style="margin-top:0;">Add New Form Step</h3>
+            <h3 class="builder-modal-title">Add New Form Step</h3>
             <form data-builder-submit="save-step">
-                <div style="margin-bottom: 15px;">
-                    <label style="display:block; margin-bottom: 5px; font-weight: 600;">Step Title</label>
+                <div class="builder-field-block">
+                    <label class="d-block mb-1 fw-semibold">Step Title</label>
                     <input type="text" name="title" class="builder-input" placeholder="e.g. Parental Information" required>
                 </div>
-                <div style="margin-bottom: 15px;">
-                    <label style="display:block; margin-bottom: 5px; font-weight: 600;">Description (Optional)</label>
+                <div class="builder-field-block">
+                    <label class="d-block mb-1 fw-semibold">Description (Optional)</label>
                     <textarea name="description" class="builder-input" rows="3" placeholder="Explain what the user should provide in this step..."></textarea>
                 </div>
-                <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                <div class="builder-row-actions">
                     <button type="button" class="builder-btn" data-builder-action="hide-add-step">Cancel</button>
                     <button type="submit" class="builder-btn builder-btn-primary">Create Step</button>
                 </div>
@@ -701,21 +753,21 @@ if (!$isAjax): ?>
 
     <!-- Edit Field Modal -->
     <div id="editFieldModal" class="builder-modal">
-        <div class="builder-modal-content" style="max-width: 600px;">
-            <h3 style="margin-top:0;">Edit Field</h3>
+        <div class="builder-modal-content builder-modal-wide">
+            <h3 class="builder-modal-title">Edit Field</h3>
             <form id="editFieldForm" data-builder-submit="update-field">
                 <input type="hidden" name="id" id="edit_field_id">
                 <div class="form-grid">
                     <div>
-                        <label style="font-size: 0.8rem; color: #64748b; font-weight: 600;">Display Label</label>
+                        <label class="builder-modal-field-label">Display Label</label>
                         <input type="text" name="label" id="edit_field_label" class="builder-input" required>
                     </div>
                     <div>
-                        <label style="font-size: 0.8rem; color: #64748b; font-weight: 600;">Database Key (No spaces)</label>
+                        <label class="builder-modal-field-label">Database Key (No spaces)</label>
                         <input type="text" name="name" id="edit_field_name" class="builder-input" required>
                     </div>
                     <div>
-                        <label style="font-size: 0.8rem; color: #64748b; font-weight: 600;">Input Type</label>
+                        <label class="builder-modal-field-label">Input Type</label>
                         <select name="type" id="edit_field_type" class="builder-select" data-builder-change="toggle-options">
                             <option value="text">Text Input</option>
                             <option value="number">Number Input</option>
@@ -729,41 +781,41 @@ if (!$isAjax): ?>
                         </select>
                     </div>
                     <div>
-                        <label style="font-size: 0.8rem; color: #64748b; font-weight: 600;">Placeholder / Hint</label>
+                        <label class="builder-modal-field-label">Placeholder / Hint</label>
                         <input type="text" name="placeholder" id="edit_field_placeholder" class="builder-input">
                     </div>
                 </div>
-                <div id="edit_options_container" class="options-container" style="display:none; margin-top: 15px;">
-                    <label style="font-size: 0.8rem; color: #64748b; font-weight: 600;">Dropdown Options (Comma Separated)</label>
+                <div id="edit_options_container" class="options-container mt-3" hidden>
+                    <label class="builder-modal-field-label">Dropdown Options (Comma Separated)</label>
                     <input type="text" name="options" id="edit_field_options" class="builder-input">
                 </div>
 
-                <div style="margin-top: 20px; padding-top: 15px; border-top: 1px dashed #e2e8f0;">
-                    <label class="builder-checkbox-wrapper" style="font-weight: 700; color: #1e293b;">
+                <div class="builder-edit-logic-wrap">
+                    <label class="builder-checkbox-wrapper builder-edit-check-label">
                          <input type="checkbox" name="is_conditional" id="edit_field_conditional" data-builder-change="toggle-edit-logic">
                          <span>Is this a Conditional Field?</span>
                     </label>
-                    <div id="edit_logic_container" style="display:none; margin-top: 15px; background: #f8fafc; padding: 15px; border-radius: 12px; border: 1px solid #e2e8f0;">
-                        <p style="margin-top: 0; font-size: 0.75rem; color: #64748b; font-weight: 600;">Show this field only if:</p>
+                    <div id="edit_logic_container" class="builder-edit-logic-box" hidden>
+                        <p class="builder-logic-copy">Show this field only if:</p>
                         <div class="form-grid">
                             <div>
-                                <label style="font-size: 0.7rem; color: #64748b; display: block; margin-bottom: 4px;">Parent Field Key</label>
+                                <label class="builder-block-label">Parent Field Key</label>
                                 <input type="text" name="logic_field" id="edit_logic_field" class="builder-input" placeholder="e.g. gender">
                             </div>
                             <div>
-                                <label style="font-size: 0.7rem; color: #64748b; display: block; margin-bottom: 4px;">Expected Value</label>
+                                <label class="builder-block-label">Expected Value</label>
                                 <input type="text" name="logic_value" id="edit_logic_value" class="builder-input" placeholder="e.g. Male">
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div style="margin-top: 25px; display: flex; align-items: center; gap: 15px;">
+                <div class="builder-modal-footer">
                     <label class="builder-checkbox-wrapper">
                         <input type="checkbox" name="required" id="edit_field_required">
                         <span>Mark as Required</span>
                     </label>
-                    <div style="margin-left: auto; display: flex; gap: 10px;">
+                    <div class="builder-modal-actions">
                         <button type="button" class="builder-btn" data-builder-action="hide-edit-field">Cancel</button>
                         <button type="submit" class="builder-btn builder-btn-primary">Save Changes</button>
                     </div>
@@ -772,7 +824,8 @@ if (!$isAjax): ?>
         </div>
     </div>
 
-    <script>
+    <script nonce="<?= CSP_NONCE ?>">
+    (function() {
         const registrationBuilderCsrfToken = <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>;
 
         function attachRegistrationBuilderCsrf(formData) {
@@ -822,7 +875,7 @@ if (!$isAjax): ?>
             if (action === 'toggle-edit-logic') window.toggleBuilderLogic(el);
             if (action === 'toggle-inline-logic') {
                 const logic = el.closest('label')?.nextElementSibling;
-                if (logic) logic.style.display = el.checked ? 'block' : 'none';
+                if (logic) logic.hidden = !el.checked;
             }
             if (action === 'toggle-global') window.toggleGlobalRegistration(el.checked);
             if (action === 'toggle-session') window.toggleBuilderSession(el.dataset.sessionId, el.checked);
@@ -843,19 +896,18 @@ if (!$isAjax): ?>
         window.toggleBuilderOptions = function(select) {
             const container = select.closest('form').querySelector('.options-container');
             if (container) {
-                if (select.value === 'dropdown') container.style.display = 'block';
-                else container.style.display = 'none';
+                container.hidden = select.value !== 'dropdown';
             }
         };
 
         window.showAddStepModal = function() { 
             const modal = document.getElementById('addStepModal');
-            if (modal) modal.style.display = 'flex'; 
+            if (modal) modal.classList.add('is-open');
         };
         
         window.hideAddStepModal = function() { 
             const modal = document.getElementById('addStepModal');
-            if (modal) modal.style.display = 'none'; 
+            if (modal) modal.classList.remove('is-open');
         };
 
         window.saveBuilderStep = async function(e) {
@@ -914,7 +966,7 @@ if (!$isAjax): ?>
             const isCond = parseInt(field.is_conditional) === 1;
             document.getElementById('edit_field_conditional').checked = isCond;
             const logicContainer = document.getElementById('edit_logic_container');
-            logicContainer.style.display = isCond ? 'block' : 'none';
+            logicContainer.hidden = !isCond;
             
             if (field.logic_rules) {
                 try {
@@ -932,20 +984,20 @@ if (!$isAjax): ?>
 
             const optionsContainer = document.getElementById('edit_options_container');
             if (field.field_type === 'dropdown') {
-                optionsContainer.style.display = 'block';
+                optionsContainer.hidden = false;
             } else {
-                optionsContainer.style.display = 'none';
+                optionsContainer.hidden = true;
             }
             
-            document.getElementById('editFieldModal').style.display = 'flex';
+            document.getElementById('editFieldModal').classList.add('is-open');
         };
 
         window.toggleBuilderLogic = function(checkbox) {
-            document.getElementById('edit_logic_container').style.display = checkbox.checked ? 'block' : 'none';
+            document.getElementById('edit_logic_container').hidden = !checkbox.checked;
         }
 
         window.hideEditFieldModal = function() {
-            document.getElementById('editFieldModal').style.display = 'none';
+            document.getElementById('editFieldModal').classList.remove('is-open');
         };
 
         window.updateBuilderField = async function(e) {
@@ -1154,6 +1206,7 @@ if (!$isAjax): ?>
 
         // Start initialization
         window.initBuilderSortable();
+    })();
     </script>
 
 <?php if (!$isAjax): ?>

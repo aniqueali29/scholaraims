@@ -7,11 +7,13 @@ header('Content-Type: application/json');
 
 // 1. SESSION & AUTH GUARD (Admin Role Required)
 if (!isset($_SESSION['user_id']) || !isset($_SESSION['role'])) {
+    http_response_code(401);
     die(json_encode(['success' => false, 'message' => 'Session expired. Please login again.']));
 }
 
 // Ensure user is an Institution Admin or Superadmin to manage roles & permissions
 if (!in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])) {
+    http_response_code(403);
     die(json_encode(['success' => false, 'message' => 'Unauthorized: Only Institution Administrators can manage authority roles and permissions.']));
 }
 
@@ -23,11 +25,13 @@ $is_mutation = in_array($action, ['add_role', 'update_permissions', 'delete_role
 
 if ($is_mutation) {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
         die(json_encode(['success' => false, 'message' => 'Invalid request method. POST required for mutations.']));
     }
     
     $csrf_token = $_POST['csrf_token'] ?? '';
     if (!hash_equals($_SESSION['csrf_token'] ?? '', $csrf_token)) {
+        http_response_code(403);
         die(json_encode(['success' => false, 'message' => 'Security token invalid (CSRF).']));
     }
 }
@@ -116,7 +120,7 @@ if ($action === 'add_role') {
         $s_key = htmlspecialchars($key);
         $s_label = htmlspecialchars($label);
         echo "<div class='col-6'>";
-        echo "<label class='p-3 bg-light rounded-3 border d-block w-100 mb-0' style='cursor: pointer;' for='edit_role_p_{$s_key}'>";
+        echo "<label class='p-3 bg-light rounded-3 border d-block w-100 mb-0 cursor-pointer' for='edit_role_p_{$s_key}'>";
         echo "<div class='form-check m-0'>";
         echo "<input class='form-check-input' type='checkbox' name='permissions[]' value='{$s_key}' id='edit_role_p_{$s_key}' {$checked}>";
         echo "<span class='form-check-label small fw-bold ms-1'>{$s_label}</span>";

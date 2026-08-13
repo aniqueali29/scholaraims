@@ -718,9 +718,9 @@ $isAjax = isset($_GET['ajax']);
                     <div class="d-flex justify-content-between align-items-center mb-4">
                         <h5 class="mb-0 text-dark"><i class="fas fa-paperclip me-2 text-primary"></i>Student Attachments</h5>
                         <?php if ($submission_id > 0): ?>
-                        <a href="api/export_attachments.php?id=<?php echo $submission_id; ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 js-export-attachments" data-submission-id="<?php echo (int)$submission_id; ?>">
                             <i class="fas fa-file-archive me-1"></i> Download All (ZIP)
-                        </a>
+                        </button>
                         <?php endif; ?>
                     </div>
                     

@@ -128,7 +128,7 @@ foreach($all_modules as $key => $mod) {
 
 ?>
 
-<style>
+<style nonce="<?= CSP_NONCE ?>">
     .module-card {
         background: #fff;
         border: 1px solid rgba(0, 0, 0, 0.08);
@@ -210,6 +210,21 @@ foreach($all_modules as $key => $mod) {
         padding: 4px 10px;
         border-radius: 50px;
     }
+    .btn-save-settings { font-weight: 600 !important; }
+    .premium-addon-card { background: rgba(245, 158, 11, 0.03); }
+    .premium-addon-icon { background: rgba(245, 158, 11, 0.1); }
+    .remove-addon-btn { color: #ef4444 !important; border: none; background: none; }
+    .addon-upload-card { border: 2px dashed #cbd5e1; background: #f8fafc; cursor: pointer; }
+    .addon-upload-icon { background: rgba(79, 70, 229, 0.1); }
+    .addon-upload-input { display: none; }
+    .module-dependency-disabled { opacity: 0.6; }
+    .dep-warn { font-size: 0.6rem; margin: 0; font-weight: 700; }
+    <?php foreach($all_modules as $moduleKey => $module): 
+        $moduleClass = preg_replace('/[^a-z0-9_-]/i', '-', $moduleKey);
+        $moduleColor = $module['color'];
+    ?>
+    .module-icon-<?php echo htmlspecialchars($moduleClass, ENT_QUOTES, 'UTF-8'); ?> { background: <?php echo htmlspecialchars($moduleColor, ENT_QUOTES, 'UTF-8'); ?>15; color: <?php echo htmlspecialchars($moduleColor, ENT_QUOTES, 'UTF-8'); ?>; }
+    <?php endforeach; ?>
 
     @media (max-width: 576px) {
         .module-card { padding: 6px 10px; height: 58px; }
@@ -231,7 +246,7 @@ foreach($all_modules as $key => $mod) {
             <p class="text-muted mb-0">Control which features are active across your entire institution.</p>
         </div>
         <div class="ms-md-auto">
-            <button class="btn btn-primary rounded-pill px-4 py-2 text-nowrap shadow-sm d-flex align-items-center gap-2" data-module-action="save-settings" style="font-weight: 600 !important;">
+            <button class="btn btn-primary rounded-pill px-4 py-2 text-nowrap shadow-sm d-flex align-items-center gap-2 btn-save-settings" data-module-action="save-settings">
                 <i class="ti ti-device-floppy"></i> Save Changes
             </button>
         </div>
@@ -243,7 +258,7 @@ foreach($all_modules as $key => $mod) {
         ?>
         <div class="col-6 col-md-6 col-lg-4 col-xl-3">
             <div class="module-card">
-                <div class="module-icon-box" style="background: <?php echo $mod['color']; ?>15; color: <?php echo $mod['color']; ?>;">
+                <div class="module-icon-box module-icon-<?php echo htmlspecialchars(preg_replace('/[^a-z0-9_-]/i', '-', $key), ENT_QUOTES, 'UTF-8'); ?>">
                     <i class="<?php echo $mod['icon']; ?>"></i>
                 </div>
                 
@@ -272,8 +287,8 @@ foreach($all_modules as $key => $mod) {
     <div class="row g-3 mb-4 d-flex align-items-stretch">
         <?php if(!empty($institution['has_pro_sms_addon'])): ?>
             <div class="col-xl-4 col-lg-6">
-                <div class="module-card h-100 border-warning-subtle" style="background: rgba(245, 158, 11, 0.03);">
-                    <div class="module-icon-box text-warning" style="background: rgba(245, 158, 11, 0.1);">
+                <div class="module-card h-100 border-warning-subtle premium-addon-card">
+                    <div class="module-icon-box text-warning premium-addon-icon">
                         <i class="ti ti-message-report"></i>
                     </div>
                     
@@ -285,7 +300,7 @@ foreach($all_modules as $key => $mod) {
                     </div>
 
                     <div class="d-flex align-items-center gap-3">
-                        <button class="btn btn-link link-danger p-0 m-0" data-module-action="remove-addon" data-addon="sms_pro" title="Remove Addon" style="color: #ef4444 !important; border:none; background:none;">
+                        <button class="btn btn-link link-danger p-0 m-0 remove-addon-btn" data-module-action="remove-addon" data-addon="sms_pro" title="Remove Addon">
                             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"></path></svg>
                         </button>
                         <div class="form-check form-switch m-0">
@@ -301,8 +316,8 @@ foreach($all_modules as $key => $mod) {
 
         <!-- Addon Installer Card -->
         <div class="col-xl-4 col-lg-6">
-            <div class="module-card h-100 border-dashed" style="border: 2px dashed #cbd5e1; background: #f8fafc; cursor: pointer;" data-module-action="trigger-addon-upload">
-                <div class="module-icon-box text-primary" style="background: rgba(79, 70, 229, 0.1);">
+            <div class="module-card h-100 border-dashed addon-upload-card" data-module-action="trigger-addon-upload">
+                <div class="module-icon-box text-primary addon-upload-icon">
                     <i class="ti ti-upload"></i>
                 </div>
                 
@@ -311,7 +326,7 @@ foreach($all_modules as $key => $mod) {
                     <span class="module-desc">Upload .zip from ScholarAims Store</span>
                 </div>
                 
-                <input type="file" id="addonZip" accept=".zip" style="display: none;" data-module-change="addon-upload">
+                <input type="file" id="addonZip" accept=".zip" class="addon-upload-input" data-module-change="addon-upload">
             </div>
         </div>
     </div>
@@ -443,12 +458,12 @@ foreach($all_modules as $key => $mod) {
         const admitCardRow = $('#mod_admit_cards').closest('.module-card');
         
         if (!regActive) {
-            admitCardRow.css('opacity', '0.6').attr('title', 'Requires Online Registration');
+            admitCardRow.addClass('module-dependency-disabled').attr('title', 'Requires Online Registration');
             if (!admitCardRow.find('.dep-warn').length) {
-                admitCardRow.find('.module-content').append('<p class="dep-warn text-danger" style="font-size:0.6rem; margin:0; font-weight:700;">(Needs Registration Module)</p>');
+                admitCardRow.find('.module-content').append('<p class="dep-warn text-danger">(Needs Registration Module)</p>');
             }
         } else {
-            admitCardRow.css('opacity', '1').removeAttr('title');
+            admitCardRow.removeClass('module-dependency-disabled').removeAttr('title');
             admitCardRow.find('.dep-warn').remove();
         }
     }

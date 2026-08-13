@@ -2019,15 +2019,16 @@ document.addEventListener('click', function(e) {
         const tchEl = document.querySelector('select[name="teacher"]');
         if (tchEl && tchEl.value) teacher = tchEl.value;
 
-        const cleanParams = new URLSearchParams();
-        if (view) cleanParams.set('view', view);
+        const printFields = {};
+        if (view) printFields.view = view;
         if (view === 'class') {
-            if (cls) cleanParams.set('class', cls);
-            if (sec) cleanParams.set('section', sec);
-            if (parseInt(tech, 10) > 0) cleanParams.set('technology', tech);
+            if (cls) printFields.class = cls;
+            if (sec) printFields.section = sec;
+            if (parseInt(tech, 10) > 0) printFields.technology = tech;
         } else if (view === 'teacher') {
-            if (parseInt(teacher, 10) > 0) cleanParams.set('teacher', teacher);
+            if (parseInt(teacher, 10) > 0) printFields.teacher = teacher;
         }
+        printFields.csrf_token = <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>;
 
         // Canonical clean URL path (e.g. /scholaraims/print-timetable)
         let basePath = window.location.pathname;
@@ -2041,8 +2042,20 @@ document.addEventListener('click', function(e) {
             basePath = 'print-timetable';
         }
 
-        const printUrl = basePath + '?' + cleanParams.toString();
-        window.open(printUrl, '_blank');
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = basePath;
+        form.target = '_blank';
+        Object.keys(printFields).forEach((name) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = printFields[name];
+            form.appendChild(input);
+        });
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
         return;
     }
 

@@ -1,5 +1,6 @@
 <?php
 require_once('../includes/session_config.php');
+require_once('../includes/security_headers.php');
 require_once('../connection/db_config.php');
 require_once('../includes/app_context.php');
 
@@ -7,18 +8,30 @@ $institution = requireInstitutionApproval($conn);
 
 // 1. Validate Login & Permissions
 if (!isset($_SESSION['user_id'])) {
+    http_response_code(401);
     die("Access Denied");
 }
 // FIX #15: Hardened Authorization for Teachers/Staff
 if ($_SESSION['role'] !== 'student') {
     if (!checkPermission('finance')) {
+        http_response_code(403);
         die("Access Denied: Permission 'finance' required.");
     }
 }
 
 // 2. Validate Input
 // 2. Validate Input (Secure Token)
-$token = trim($_GET['token'] ?? '');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    die("Invalid request method.");
+}
+
+if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+    http_response_code(403);
+    die("Invalid security token.");
+}
+
+$token = trim($_POST['token'] ?? '');
 if (empty($token) || strlen($token) < 32)
     die("Invalid or Missing Secure Token");
 
@@ -224,7 +237,7 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
     <meta charset="UTF-8">
     <title>Bank Voucher - <?php echo $data['invoice_id']; ?></title>
     <?php include '../includes/favicons.php'; ?>
-    <style>
+    <style nonce="<?php echo CSP_NONCE; ?>">
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
         
         * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -278,6 +291,8 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
 
         .logo-box { width: 42px; margin-right: 10px; flex-shrink: 0; }
         .logo-box img { max-width: 100%; max-height: 42px; display: block; filter: saturate(1.2); }
+        .fallback-logo { display: block; }
+        .fallback-logo.is-hidden, .is-hidden { display: none !important; }
         
         .inst-info { flex: 1; }
         .inst-name { 
@@ -318,6 +333,8 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
             margin-bottom: 5px;
         }
         .row-kv { }
+        .row-payment { margin-top: 2px; }
+        .row-student-name { margin-top: 4px; }
         .key { font-weight: 500; width: 95px; flex-shrink: 0; color: #666; font-size: 12.5px; }
         .val { flex: 1; border-bottom: none; font-weight: 400; color: #4d4747ff !important;  letter-spacing: 0.1px; }
         .val-bold { font-weight: 600; color: #111; font-size: 13.5px; letter-spacing: 0.2px; }
@@ -343,6 +360,9 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
             letter-spacing: 0;
         }
         .desc-cell { height: 40px; line-height: 1.4; }
+        .desc-col { width: 70%; }
+        .amount-col { text-align: right; }
+        .text-center-cell { text-align: center; }
         .total-row { display: none; }
 
         .amt-words { 
@@ -375,6 +395,8 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
             border-top: 1px solid #f2f2f2; 
             padding-top: 10px; 
         }
+        .challan-note { font-size: 10px; color: #444; margin-bottom: 15px; border: 1px dashed #ccc; padding: 5px; background: #fafafa; }
+        .print-icon { margin-right: 8px; }
 
         @media print {
             body { background: white; -webkit-print-color-adjust: exact !important; }
@@ -410,7 +432,7 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
                             <img src="<?php echo htmlspecialchars($logo_src); ?>" class="js-challan-logo" data-fallback-id="<?php echo $safe_id; ?>">
                         <?php
     endif; ?>
-                        <div id="<?php echo $safe_id; ?>" style="display: <?php echo empty($logo_src) ? 'block' : 'none'; ?>;">
+                        <div id="<?php echo $safe_id; ?>" class="fallback-logo<?php echo empty($logo_src) ? '' : ' is-hidden'; ?>">
                             <svg viewBox="0 0 24 24" width="35" height="35"><path fill="#004d40" d="M12,3L1,9L12,15L21,10.09V17H23V9M5,13.18V17.18L12,21L19,17.18V13.18L12,17L5,13.18Z" /></svg>
                         </div>
                     </div>
@@ -430,16 +452,16 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
                 <div class="row-kv"><span class="key">Session:</span> <span class="val"><b><?php echo htmlspecialchars($institution['active_session'] ?? 'Active'); ?></b></span></div>
                 <div class="row-kv"><span class="key">Issued Date:</span> <span class="val"><b><?php echo date('d-m-Y', strtotime($data['issue_date'])); ?></b></span></div>
                 <div class="row-kv"><span class="key">Due Date:</span> <span class="val"><b><?php echo date('d-m-Y', strtotime($data['due_date'])); ?></b></span></div>
-                <div class="row-kv" style="margin-top:2px;"><span class="key">Payment:</span> <span class="val"><b>Cash at Bank</b></span></div>
-                <div class="row-kv" style="margin-top:4px;"><span class="key">Name:</span> <span class="val"><b><?php echo htmlspecialchars($data['student_name']); ?></b></span></div>
+                <div class="row-kv row-payment"><span class="key">Payment:</span> <span class="val"><b>Cash at Bank</b></span></div>
+                <div class="row-kv row-student-name"><span class="key">Name:</span> <span class="val"><b><?php echo htmlspecialchars($data['student_name']); ?></b></span></div>
                 <div class="row-kv"><span class="key">ID/Roll:</span> <span class="val"><b><?php echo htmlspecialchars($data['roll_no']); ?></b></span></div>
             </div>
 
             <table class="fee-table">
                 <thead>
                     <tr>
-                        <th style="width: 70%;">Description</th>
-                        <th style="text-align: right;">Amount</th>
+                        <th class="desc-col">Description</th>
+                        <th class="amount-col">Amount</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -447,14 +469,14 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
                         <td class="desc-cell">
                             <?php echo htmlspecialchars($data['title']); ?>
                         </td>
-                        <td style="text-align: center;">
+                        <td class="text-center-cell">
                             <?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($data['total_amount']); ?>/=
 
                         </td>
                     </tr>
                     <tr class="total-row">
-                        <td style="text-align: center;">Total:</td>
-                        <td style="text-align: center;"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($data['total_amount']); ?>/=</td>
+                        <td class="text-center-cell">Total:</td>
+                        <td class="text-center-cell"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($data['total_amount']); ?>/=</td>
 
                     </tr>
                 </tbody>
@@ -465,7 +487,7 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
             </div>
 
             <?php if (!empty($data['challan_instructions'])): ?>
-                <div style="font-size: 10px; color: #444; margin-bottom: 15px; border: 1px dashed #ccc; padding: 5px; background: #fafafa;">
+                <div class="challan-note">
                     <b>NOTE:</b> <?php echo nl2br(htmlspecialchars($data['challan_instructions'])); ?>
                 </div>
             <?php
@@ -495,14 +517,14 @@ endforeach; ?>
 
     <!-- Download/Print Button -->
     <button id="downloadBtn">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" style="margin-right: 8px;">
+        <svg class="print-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
             <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
             <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
         </svg>
         Download PDF
     </button>
 
-    <style>
+    <style nonce="<?php echo CSP_NONCE; ?>">
         #downloadBtn {
             position: fixed;
             top: 20px;
@@ -532,15 +554,25 @@ endforeach; ?>
         }
     </style>
 
-    <script>
+    <script nonce="<?php echo CSP_NONCE; ?>">
+    if (window.history && window.history.replaceState) {
+        window.history.replaceState(
+            null,
+            document.title,
+            <?php
+            $cleanVoucherPath = rtrim(str_replace('/student_management', '', dirname($_SERVER['SCRIPT_NAME'])), '/') . '/bank-voucher/' . rawurlencode((string)$data['invoice_id']);
+            echo json_encode($cleanVoucherPath, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+            ?>
+        );
+    }
     document.getElementById('downloadBtn')?.addEventListener('click', () => window.print());
     document.addEventListener('error', function(e) {
         if (e.target && e.target.tagName === 'IMG' && e.target.classList.contains('js-challan-logo')) {
-            e.target.style.display = 'none';
+            e.target.classList.add('is-hidden');
             const fallbackId = e.target.dataset.fallbackId;
             if (fallbackId) {
                 const fallbackEl = document.getElementById(fallbackId);
-                if (fallbackEl) fallbackEl.style.display = 'block';
+                if (fallbackEl) fallbackEl.classList.remove('is-hidden');
             }
         }
     }, true);

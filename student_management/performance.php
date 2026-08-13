@@ -22,7 +22,8 @@ $institution_id = $institution['id'];
 
 // PERMISSION CHECK
 if (!checkPermission('performance')) {
-    echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div><script>window.location.href='index.php';</script>";
+    http_response_code(403);
+    echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div>";
     exit;
 }
 $session_id = $institution['active_session_id'];
@@ -179,7 +180,7 @@ try {
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <?php endif; ?>
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo time(); ?>">
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
     /* Clean & Functional Filter Styles */
     .filter-sidebar {
         background: #ffffff;
@@ -301,6 +302,16 @@ try {
         letter-spacing: -0.5px;
         color: #1e293b;
     }
+    .export-menu { min-width: 220px; }
+    .stat-purple-icon { color: #6f42c1; background-color: rgba(111, 66, 193, 0.1) !important; }
+    .table-search-input { width: 200px; }
+    .perf-table-wrap { max-height: 700px; }
+    .empty-perf-icon { width: 80px; height: 80px; background-color: #f8f9fa; }
+    .empty-perf-icon i { font-size: 2.5rem; color: #cbd5e1; }
+    .perf-avatar-sm { width: 35px; height: 35px; font-size: 0.9rem; }
+    .weighted-badge { font-size: 0.9rem; min-width: 65px; border: none; }
+    .view-report-btn { width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+    .is-search-hidden { display: none !important; }
 </style>
 <?php if (!$isAjax): ?>
 </head>
@@ -323,13 +334,13 @@ try {
                     <button class="btn btn-outline-primary rounded-pill px-4 dropdown-toggle" type="button" data-bs-toggle="dropdown">
                         <i class="fas fa-file-export me-2"></i>Export
                     </button>
-                    <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2" style="min-width: 220px;">
+                    <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 export-menu">
 
-                        <li><a class="dropdown-item py-2" href="javascript:void(0)" id="btnExportPdf">
+                        <li><a class="dropdown-item py-2" href="#" id="btnExportPdf">
                             <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Report (PDF)
                         </a></li>
                         <li><hr class="dropdown-divider"></li>
-                        <li><a class="dropdown-item py-2" href="javascript:void(0)" id="btnExportCsv">
+                        <li><a class="dropdown-item py-2" href="#" id="btnExportCsv">
                             <i class="fas fa-file-csv me-2 text-success"></i>Raw Data (CSV)
                         </a></li>
                     </ul>
@@ -439,7 +450,7 @@ try {
                 <i class="fas fa-sync-alt me-2"></i> Apply Filters
             </button>
             
-            <a href="javascript:void(0)" class="reset-link" id="btnResetPerfFilters">
+            <a href="#" class="reset-link" id="btnResetPerfFilters">
                 <i class="fas fa-undo me-1"></i> Reset to Defaults
             </a>
         </div>
@@ -478,7 +489,7 @@ try {
                     </div>
                     <div class="col-xl col-lg-6 col-md-6">
                         <div class="stat-card">
-                            <div class="stat-icon bg-purple bg-opacity-10 text-purple" style="color: #6f42c1; background-color: rgba(111, 66, 193, 0.1) !important;">
+                            <div class="stat-icon bg-purple bg-opacity-10 text-purple stat-purple-icon">
                                 <i class="fas fa-list-ul"></i>
                             </div>
                             <div class="stat-label text-truncate">HW Average</div>
@@ -517,10 +528,10 @@ try {
                     <div class="p-3 border-bottom d-flex align-items-center justify-content-between">
                         <h6 class="fw-bold mb-0">Student Reports</h6>
                         <div class="d-flex gap-2">
-                             <input type="text" id="tableSearch" class="form-control form-control-sm rounded-pill border-0 bg-light" placeholder="Search students..." style="width: 200px;">
+                             <input type="text" id="tableSearch" class="form-control form-control-sm rounded-pill border-0 bg-light table-search-input" placeholder="Search students...">
                         </div>
                     </div>
-                    <div class="table-responsive" style="max-height: 700px;">
+                    <div class="table-responsive perf-table-wrap">
                         <table class="table table-hover align-middle mb-0" id="perfTable">
                             <thead class="bg-light sticky-top text-secondary small fw-bold">
                                 <tr>
@@ -545,7 +556,7 @@ try {
 
     </div>
 
-    <script>
+    <script nonce="<?= CSP_NONCE ?>">
     (function() {
         // Use var or attach to window to avoid "already declared" errors on re-injection
         var radarChart = null;
@@ -744,8 +755,8 @@ try {
                     <tr>
                         <td colspan="7" class="text-center py-5">
                             <div class="d-flex flex-column align-items-center justify-content-center py-4">
-                                <div class="rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 80px; height: 80px; background-color: #f8f9fa;">
-                                    <i class="fas fa-chart-line" style="font-size: 2.5rem; color: #cbd5e1;"></i>
+                                <div class="rounded-circle d-inline-flex align-items-center justify-content-center mb-3 empty-perf-icon">
+                                    <i class="fas fa-chart-line"></i>
                                 </div>
                                 <h6 class="fw-bold text-secondary mb-1">No Performance Data</h6>
                                 <p class="text-muted small mb-0">Records will appear here once exams or quizzes are graded.</p>
@@ -770,7 +781,7 @@ try {
                     <tr>
                         <td class="ps-4">
                             <div class="d-flex align-items-center">
-                                <div class="avatar-circle me-3" style="width:35px; height:35px; font-size: 0.9rem;">${s.name.charAt(0).toUpperCase()}</div>
+                                <div class="avatar-circle me-3 perf-avatar-sm">${s.name.charAt(0).toUpperCase()}</div>
                                 <div>
                                     <div class="fw-bold text-dark search-name">${s.name}</div>
                                     <div class="small text-muted">Roll: ${s.roll_no}</div>
@@ -784,10 +795,10 @@ try {
                         <td class="text-center">${s.avg_quiz_score > 0 ? s.avg_quiz_score + '%' : '-'}</td>
                         <td class="text-center">${s.avg_hw_score > 0 ? s.avg_hw_score + '%' : '-'}</td>
                         <td class="text-center">
-                            <span class="badge rounded-pill ${bg_class} px-3" style="font-size: 0.9rem; min-width: 65px; border: none;">${weighted}%</span>
+                            <span class="badge rounded-pill ${bg_class} px-3 weighted-badge">${weighted}%</span>
                         </td>
                         <td class="text-end pe-4">
-                            <a href="index.php?module=student_performance_view.php&student_token=${s.student_token}" class="btn btn-sm btn-outline-primary rounded-circle" style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;" title="View Individual Report">
+                            <a href="index.php?module=student_performance_view.php&student_token=${s.student_token}" class="btn btn-sm btn-outline-primary rounded-circle view-report-btn" title="View Individual Report">
                                 <i class="fas fa-arrow-right"></i>
                             </a>
                         </td>
@@ -848,7 +859,7 @@ try {
             rows.forEach(row => {
                 const nameNode = row.querySelector('.search-name');
                 const name = nameNode ? nameNode.innerText.toLowerCase() : '';
-                row.style.display = name.includes(query) ? '' : 'none';
+                row.classList.toggle('is-search-hidden', !name.includes(query));
             });
         };
 

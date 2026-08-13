@@ -2675,7 +2675,7 @@ $staff_stmt->close();
 
 // 7. FETCH PAYROLL LOGS (Improved with Avatars & Emails)
 $payroll_history = [];
-$pay_stmt = $conn->prepare("SELECT p.*, u.name as staff_name, u.role as staff_role, u.email as staff_email FROM staff_payroll p JOIN users u ON p.user_id = u.id WHERE p.institution_id = ? ORDER BY p.payment_date DESC, p.id DESC LIMIT 100");
+$pay_stmt = $conn->prepare("SELECT p.*, p.user_id as staff_user_id, u.name as staff_name, u.role as staff_role, u.email as staff_email FROM staff_payroll p JOIN users u ON p.user_id = u.id WHERE p.institution_id = ? ORDER BY p.payment_date DESC, p.id DESC LIMIT 100");
 $pay_stmt->bind_param("i", $institution_id);
 $pay_stmt->execute();
 $pay_res = $pay_stmt->get_result();
@@ -2797,7 +2797,7 @@ if (!$isAjax): ?>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo time(); ?>">
     <link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
         input:-webkit-autofill,
         input:-webkit-autofill:hover, 
         input:-webkit-autofill:focus,
@@ -2810,7 +2810,7 @@ if (!$isAjax): ?>
 </head>
 <body>
 <?php endif; ?>
-<style>
+<style nonce="<?= CSP_NONCE ?>">
     /* These styles must load even on AJAX requests to ensure premium UI */
     .stat-card {
         background: #ffffff !important; 
@@ -3015,7 +3015,7 @@ if (!$isAjax): ?>
     }
 </style>
 
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
         .action-bar {
             position: fixed;
             bottom: 30px;
@@ -3060,6 +3060,71 @@ if (!$isAjax): ?>
             background-color: #fee2e2;
             color: #ef4444;
         }
+        .fees-page-icon { font-size: 1.8rem; }
+        .fees-chart-box { height: 250px; width: 100%; }
+        .fees-section-badge { font-size: 0.75rem; }
+        .fees-plan-icon-box { width: 38px; height: 38px; }
+        .fees-plan-title { font-size: 0.92rem; }
+        .fees-plan-badge { font-size: 0.65rem; }
+        .fees-session-badge { font-size: 0.6rem; }
+        .fees-plan-action-icon { font-size: 0.7rem; }
+        .fees-plan-total-wrap { border-color: #f1f5f9 !important; }
+        .fees-plan-total-label { letter-spacing: 0.5px; font-size: 0.65rem; }
+        .fees-plan-total { font-size: 1.35rem; }
+        .fees-plan-items { max-height: 180px; overflow-y: auto; }
+        .fees-plan-item { border-color: #f8fafc !important; }
+        .fees-opt-badge { font-size: 0.55rem; }
+        .fees-plan-meta { background: #f8fafc; font-size: 0.72rem; }
+        .fees-category-title { letter-spacing: 0.8px; }
+        .fees-quick-title { font-size: 0.9rem; line-height: 1.3; }
+        .fees-quick-action-btn { width: 28px; height: 28px; }
+        .fees-quick-action-icon { font-size: 0.65rem; }
+        .fees-quick-amount { font-size: 1.15rem; }
+        .fees-quick-desc { font-size: 0.75rem; }
+        .fees-quick-badge { font-size: 0.65rem; }
+        .fees-quick-meta { font-size: 0.72rem; }
+        .fees-empty-icon { font-size: 3rem; opacity: 0.3; }
+        .fees-plan-admission { background: #e0f2fe; color: #0ea5e9; }
+        .fees-plan-tuition { background: #ede9fe; color: #7c3aed; }
+        .fees-plan-monthly { background: #dcfce7; color: #16a34a; }
+        .fees-plan-scholarship { background: #fef3c7; color: #d97706; }
+        .fees-plan-supplementary { background: #fce7f3; color: #db2777; }
+        .fees-plan-custom { background: #f1f5f9; color: #64748b; }
+        .fees-plan-text-admission { color: #0ea5e9; }
+        .fees-plan-text-tuition { color: #7c3aed; }
+        .fees-plan-text-monthly { color: #16a34a; }
+        .fees-plan-text-scholarship { color: #d97706; }
+        .fees-plan-text-supplementary { color: #db2777; }
+        .fees-plan-text-custom { color: #64748b; }
+        .fees-stat-warning { color: #f59e0b; }
+        .fees-cover-img { object-fit: cover; }
+        .fees-icon-45 { width: 45px; height: 45px; }
+        .fees-icon-40 { width: 40px; height: 40px; }
+        .fees-icon-50 { width: 50px; height: 50px; min-width: 50px; }
+        .fees-icon-60 { width: 60px; height: 60px; }
+        .fees-voucher-logo-box { width: 80px; height: 80px; display: flex; align-items: center; justify-content: center; }
+        .fees-voucher-logo-img { max-width: 100%; max-height: 100%; object-fit: contain; }
+        .fees-z2 { z-index: 2; }
+        .fees-muted-title { color: #cbd5e1; }
+        .fees-bg-invoice-icon { font-size: 10rem; bottom: -30px; right: -40px; z-index: 1; }
+        .fees-payment-student { font-size: 1.1rem; }
+        .fees-field-kicker { font-size: 0.65rem; letter-spacing: 0.5px; }
+        .fees-break-ref { word-break: break-all; line-height: 1.2; }
+        .fees-pay-prefix { border-radius: 12px 0 0 12px; }
+        .fees-pay-input { border-radius: 0 12px 12px 0; }
+        .fees-submit-wide { letter-spacing: 0.5px; }
+        .fees-plan-editor-box { border-color: #eef2f7 !important; }
+        .fees-plan-editor-head { background: #f8fafc; font-size: 0.68rem; letter-spacing: 0.5px; gap: 8px; }
+        .fees-student-dropdown { z-index: 1050; max-height: 250px; overflow-y: auto; }
+        .fees-dates-container { max-height: 300px; overflow-y: auto; }
+        .fees-date-number { min-width: 30px; }
+        .fees-date-amount { min-width: 80px; text-align: right; }
+        .fees-small-note { font-size: 0.65rem; }
+        .fees-summary-kicker { font-size: 0.7rem; letter-spacing: 0.5px; }
+        .fees-table-head { background: #f8fafc; }
+        .fees-table-muted-small { font-size: 0.75rem; }
+        .fees-discount-note,
+        .fees-status-small { font-size: 0.65rem; }
         .vr-divider {
             width: 1px;
             height: 24px;
@@ -3074,7 +3139,7 @@ if (!$isAjax): ?>
     <div class="d-md-flex align-items-center justify-content-between gap-3 mb-4">
         <div class="mb-3 mb-md-0">
             <h2 class="head-header d-flex align-items-center gap-3 mb-1">
-                <i class="fas fa-coins text-primary" style="font-size: 1.8rem;"></i>
+                <i class="fas fa-coins text-primary fees-page-icon"></i>
                 Finance Dashboard
             </h2>
             <p class="text-secondary mb-0 small"><i class="fas fa-globe me-1"></i> Fee Structures, Expenses, Payroll &amp; Settings</p>
@@ -3086,7 +3151,7 @@ if (!$isAjax): ?>
         </div>
     </div>
 
-<style>
+<style nonce="<?= CSP_NONCE ?>">
 @media (max-width: 767.98px) {
     .action-scroll-container {
         display: grid !important;
@@ -3163,7 +3228,7 @@ if (!$isAjax): ?>
                     <span class="badge bg-light text-secondary rounded-pill fw-normal px-3 py-1 small">Realtime</span>
                 </div>
                 <div class="card-body">
-                     <div style="height: 250px; width: 100%;">
+                     <div class="fees-chart-box">
                          <canvas id="revenueChart"></canvas>
                      </div>
                 </div>
@@ -3171,7 +3236,7 @@ if (!$isAjax): ?>
         </div>
     </div>
 
-    <script>
+    <script nonce="<?= CSP_NONCE ?>">
     (function() {
         const initChart = () => {
             const canvas = document.getElementById('revenueChart');
@@ -3289,7 +3354,7 @@ if (!$isAjax): ?>
             <!-- ── FEE PLANS SECTION ───────────────────────────── -->
             <div class="mb-5">
                 <div class="d-flex align-items-center gap-2 mb-3">
-                    <span class="badge rounded-pill bg-primary px-3 py-2 fw-bold" style="font-size:0.75rem;">FEE PLANS</span>
+                    <span class="badge rounded-pill bg-primary px-3 py-2 fw-bold fees-section-badge">FEE PLANS</span>
                     <small class="text-muted">Grouped multi-line fee structures (e.g. Admission Package, Tuition Breakdown)</small>
                 </div>
                 <div class="row g-3">
@@ -3305,6 +3370,7 @@ if (!$isAjax): ?>
                     ?>
                     <?php foreach ($fee_plans as $plan):
                         $meta  = $plan_type_meta[$plan['plan_type']] ?? $plan_type_meta['custom'];
+                        $planClass = array_key_exists($plan['plan_type'], $plan_type_meta) ? $plan['plan_type'] : 'custom';
                         $total = array_sum(array_column($plan['items'], 'amount'));
                     ?>
                     <div class="col-md-6 col-xl-4">
@@ -3313,41 +3379,41 @@ if (!$isAjax): ?>
                                 <!-- Plan Header -->
                                 <div class="d-flex justify-content-between align-items-start p-3 pb-2">
                                     <div class="d-flex align-items-center gap-2 flex-grow-1 me-2">
-                                        <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0" style="width:38px;height:38px;background:<?php echo $meta['bg']; ?>;">
-                                            <i class="fas <?php echo $meta['icon']; ?> small" style="color:<?php echo $meta['color']; ?>;"></i>
+                                        <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0 fees-plan-icon-box fees-plan-<?php echo $planClass; ?>">
+                                            <i class="fas <?php echo $meta['icon']; ?> small"></i>
                                         </div>
                                         <div>
-                                            <h6 class="fw-bold mb-0 text-dark" style="font-size:0.92rem;"><?php echo htmlspecialchars($plan['name']); ?></h6>
+                                            <h6 class="fw-bold mb-0 text-dark fees-plan-title"><?php echo htmlspecialchars($plan['name']); ?></h6>
                                             <div class="d-flex align-items-center gap-1">
-                                                <span class="badge rounded-pill small fw-normal" style="background:<?php echo $meta['bg']; ?>;color:<?php echo $meta['color']; ?>;font-size:0.65rem;"><?php echo $meta['label']; ?></span>
+                                                <span class="badge rounded-pill small fw-normal fees-plan-badge fees-plan-<?php echo $planClass; ?>"><?php echo $meta['label']; ?></span>
                                                 <?php if (!empty($plan['session_name'])): ?>
-                                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-10 rounded-pill" style="font-size:0.6rem;"><?php echo htmlspecialchars($plan['session_name']); ?></span>
+                                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-10 rounded-pill fees-session-badge"><?php echo htmlspecialchars($plan['session_name']); ?></span>
                                                 <?php endif; ?>
                                             </div>
                                         </div>
                                     </div>
                                     <div class="d-flex gap-1 flex-shrink-0">
-                                        <button type="button" class="btn btn-sm btn-light text-primary rounded-circle" data-fees-action="open-clone-modal" data-id="<?php echo (int)$plan['id']; ?>" data-name="<?php echo htmlspecialchars($plan['name'], ENT_QUOTES, 'UTF-8'); ?>" title="Clone Plan"><i class="fas fa-copy" style="font-size:0.7rem;"></i></button>
-                                        <button type="button" class="btn btn-sm btn-light text-primary rounded-circle" data-fees-action="open-plan-modal" data-id="<?php echo (int)$plan['id']; ?>" title="Edit Plan"><i class="fas fa-pen" style="font-size:0.7rem;"></i></button>
-                                        <button type="button" class="btn btn-sm btn-light text-danger rounded-circle" data-fees-action="delete-plan" data-id="<?php echo (int)$plan['id']; ?>" title="Delete Plan"><i class="fas fa-trash" style="font-size:0.7rem;"></i></button>
+                                        <button type="button" class="btn btn-sm btn-light text-primary rounded-circle" data-fees-action="open-clone-modal" data-id="<?php echo (int)$plan['id']; ?>" data-name="<?php echo htmlspecialchars($plan['name'], ENT_QUOTES, 'UTF-8'); ?>" title="Clone Plan"><i class="fas fa-copy fees-plan-action-icon"></i></button>
+                                        <button type="button" class="btn btn-sm btn-light text-primary rounded-circle" data-fees-action="open-plan-modal" data-id="<?php echo (int)$plan['id']; ?>" title="Edit Plan"><i class="fas fa-pen fees-plan-action-icon"></i></button>
+                                        <button type="button" class="btn btn-sm btn-light text-danger rounded-circle" data-fees-action="delete-plan" data-id="<?php echo (int)$plan['id']; ?>" title="Delete Plan"><i class="fas fa-trash fees-plan-action-icon"></i></button>
                                     </div>
                                 </div>
 
                                 <!-- Total -->
-                                <div class="text-center py-2 border-top border-bottom mx-3" style="border-color:#f1f5f9 !important;">
-                                    <div class="small text-muted fw-bold text-uppercase" style="letter-spacing:0.5px;font-size:0.65rem;">Total Package</div>
-                                    <div class="fw-bold" style="font-size:1.35rem;color:<?php echo $meta['color']; ?>;"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($total, 2); ?></div>
+                                <div class="text-center py-2 border-top border-bottom mx-3 fees-plan-total-wrap">
+                                    <div class="small text-muted fw-bold text-uppercase fees-plan-total-label">Total Package</div>
+                                    <div class="fw-bold fees-plan-total fees-plan-text-<?php echo $planClass; ?>"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($total, 2); ?></div>
                                 </div>
 
                                 <!-- Line Items -->
                                 <div class="p-3 pt-2">
                                     <?php if (!empty($plan['items'])): ?>
-                                    <div class="d-flex flex-column gap-1" style="max-height:180px;overflow-y:auto;">
+                                    <div class="d-flex flex-column gap-1 fees-plan-items">
                                         <?php foreach ($plan['items'] as $item): ?>
-                                        <div class="d-flex justify-content-between align-items-center py-1 border-bottom" style="border-color:#f8fafc !important;">
+                                        <div class="d-flex justify-content-between align-items-center py-1 border-bottom fees-plan-item">
                                             <div class="d-flex align-items-center gap-1">
                                                 <?php if (!$item['is_mandatory']): ?>
-                                                <span class="badge bg-light text-muted" style="font-size:0.55rem;">OPT</span>
+                                                <span class="badge bg-light text-muted fees-opt-badge">OPT</span>
                                                 <?php endif; ?>
                                                 <span class="text-dark small"><?php echo htmlspecialchars($item['label']); ?></span>
                                             </div>
@@ -3363,7 +3429,7 @@ if (!$isAjax): ?>
                                 <!-- Meta Footer -->
                                 <?php if ($plan['applies_to_class'] || $plan['dept_name'] || $plan['tech_name']): ?>
                                 <div class="px-3 pb-3">
-                                    <div class="p-2 rounded-3 small text-muted" style="background:#f8fafc;font-size:0.72rem;">
+                                    <div class="p-2 rounded-3 small text-muted fees-plan-meta">
                                         <?php if ($plan['tech_name']): ?>
                                             <i class="fas fa-microchip me-1"></i><?php echo htmlspecialchars($plan['tech_name']); ?>
                                         <?php elseif ($plan['dept_name']): ?>
@@ -3387,7 +3453,7 @@ if (!$isAjax): ?>
             <?php if (!empty($structures)): ?>
             <div>
                 <div class="d-flex align-items-center gap-2 mb-3">
-                    <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary px-3 py-2 fw-bold" style="font-size:0.75rem;">QUICK FEE TYPES</span>
+                    <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary px-3 py-2 fw-bold fees-section-badge">QUICK FEE TYPES</span>
                     <small class="text-muted">Simple single-amount fee types used for bulk invoice generation</small>
                 </div>
                 <?php
@@ -3401,7 +3467,7 @@ if (!$isAjax): ?>
                 <?php foreach ($grouped as $cat_name => $cat_structures): ?>
                 <div class="mb-4">
                     <?php if (count($grouped) > 1): ?>
-                    <h6 class="fw-bold text-secondary text-uppercase small mb-2" style="letter-spacing:0.8px;"><?php echo htmlspecialchars($cat_name); ?></h6>
+                    <h6 class="fw-bold text-secondary text-uppercase small mb-2 fees-category-title"><?php echo htmlspecialchars($cat_name); ?></h6>
                     <?php endif; ?>
                     <div class="row g-3">
                         <?php foreach ($cat_structures as $st): ?>
@@ -3409,25 +3475,25 @@ if (!$isAjax): ?>
                             <div class="card h-100 border-0 shadow-sm rounded-4 <?php echo !($st['is_active'] ?? 1) ? 'opacity-50' : ''; ?>">
                                 <div class="card-body p-3">
                                     <div class="d-flex justify-content-between align-items-start mb-2">
-                                        <h6 class="fw-bold text-dark mb-0" style="font-size:0.9rem;line-height:1.3;"><?php echo htmlspecialchars($st['title']); ?></h6>
+                                        <h6 class="fw-bold text-dark mb-0 fees-quick-title"><?php echo htmlspecialchars($st['title']); ?></h6>
                                         <div class="d-flex gap-1">
-                                            <button class="btn btn-sm btn-light text-primary rounded-circle p-1" style="width:28px;height:28px;"
+                                            <button class="btn btn-sm btn-light text-primary rounded-circle p-1 fees-quick-action-btn"
                                                 data-fees-action="open-edit-structure-modal" data-structure='<?php echo htmlspecialchars(json_encode($st), ENT_QUOTES, 'UTF-8'); ?>' title="Edit">
-                                                <i class="fas fa-pen" style="font-size:0.65rem;"></i>
+                                                <i class="fas fa-pen fees-quick-action-icon"></i>
                                             </button>
-                                            <button class="btn btn-sm btn-light text-danger rounded-circle p-1" style="width:28px;height:28px;"
+                                            <button class="btn btn-sm btn-light text-danger rounded-circle p-1 fees-quick-action-btn"
                                                 data-fees-action="delete-structure" data-id="<?php echo (int)$st['id']; ?>" title="Delete">
-                                                <i class="fas fa-trash" style="font-size:0.65rem;"></i>
+                                                <i class="fas fa-trash fees-quick-action-icon"></i>
                                             </button>
                                         </div>
                                     </div>
-                                    <div class="fw-bold text-primary mb-2" style="font-size:1.15rem;"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($st['amount'], 2); ?></div>
+                                    <div class="fw-bold text-primary mb-2 fees-quick-amount"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($st['amount'], 2); ?></div>
                                     <?php if (!empty($st['description'])): ?>
-                                    <p class="text-muted small mb-2" style="font-size:0.75rem;"><?php echo htmlspecialchars($st['description']); ?></p>
+                                    <p class="text-muted small mb-2 fees-quick-desc"><?php echo htmlspecialchars($st['description']); ?></p>
                                     <?php endif; ?>
                                     <div class="d-flex justify-content-between align-items-center border-top pt-2 mt-1">
-                                        <span class="badge bg-light text-secondary border" style="font-size:0.65rem;"><?php echo ucfirst(str_replace('_',' ',$st['frequency'])); ?></span>
-                                        <div class="text-muted" style="font-size:0.72rem;">
+                                        <span class="badge bg-light text-secondary border fees-quick-badge"><?php echo ucfirst(str_replace('_',' ',$st['frequency'])); ?></span>
+                                        <div class="text-muted fees-quick-meta">
                                             <?php if ($st['tech_name']): ?>
                                                 <i class="fas fa-microchip me-1"></i><?php echo htmlspecialchars($st['tech_name']); ?>
                                             <?php elseif ($st['dept_name']): ?>
@@ -3448,7 +3514,7 @@ if (!$isAjax): ?>
             <?php else: ?>
             <?php if (empty($fee_plans)): ?>
             <div class="text-center py-5">
-                <div class="mb-3"><i class="fas fa-layer-group text-muted" style="font-size:3rem;opacity:0.3;"></i></div>
+                <div class="mb-3"><i class="fas fa-layer-group text-muted fees-empty-icon"></i></div>
                 <h5 class="fw-bold text-muted">No Fee Structures Yet</h5>
                 <p class="text-secondary small">Create a <strong>Fee Plan</strong> for complex, grouped fee breakdowns (e.g. Admission Package)<br>or a <strong>Quick Fee Type</strong> for simple recurring fees (e.g. Monthly Tuition).</p>
                 <div class="d-flex justify-content-center gap-2 mt-3">
@@ -3530,7 +3596,7 @@ if (!$isAjax): ?>
                 <div class="col-md-4">
                     <div class="stat-card border-0 shadow-sm">
                         <div class="stat-label">Average Net Salary</div>
-                        <div class="stat-value" style="color: #f59e0b;"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($sal_stats['avg_sal'] ?? 0, 0); ?></div>
+                        <div class="stat-value fees-stat-warning"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($sal_stats['avg_sal'] ?? 0, 0); ?></div>
                         <div class="small text-muted mt-1"><i class="fas fa-calculator me-1"></i> Month average</div>
                     </div>
                 </div>
@@ -3631,10 +3697,9 @@ if (!$isAjax): ?>
                                                 // Dynamic Avatar Detection
                                                 $avatarPath = '';
                                                 $absAvatarDir = __DIR__ . '/../uploads/avatars/';
-                                                $relAvatarDir = '../uploads/avatars/';
                                                 foreach (['jpg', 'jpeg', 'png', 'webp', 'gif'] as $ext) {
                                                     if (file_exists($absAvatarDir . $email_hash . '.' . $ext)) {
-                                                        $avatarPath = $relAvatarDir . $email_hash . '.' . $ext . '?v=' . filemtime($absAvatarDir . $email_hash . '.' . $ext);
+                                                        $avatarPath = 'api/view_avatar.php?user_id=' . (int)$pay['staff_user_id'] . '&v=' . rawurlencode((string)filemtime($absAvatarDir . $email_hash . '.' . $ext));
                                                         break;
                                                     }
                                                 }
@@ -3652,7 +3717,7 @@ if (!$isAjax): ?>
                                                     <div class="d-flex align-items-center gap-3">
                                                         <img src="<?php echo $displayPic; ?>" 
                                                              class="rounded-circle border" width="36" height="36" 
-                                                             style="object-fit: cover;">
+                                                             class="fees-cover-img">
                                                         <div>
                                                             <div class="fw-bold mb-0 text-dark"><?php echo htmlspecialchars($pay['staff_name']); ?></div>
                                                             <div class="small text-muted text-capitalize"><?php echo str_replace('_', ' ', $pay['staff_role']); ?></div>
@@ -3694,7 +3759,7 @@ if (!$isAjax): ?>
                     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
                         <div class="card-header bg-white border-bottom-0 pt-4 px-4 pb-0">
                             <div class="d-flex align-items-center gap-3">
-                                <div class="bg-primary bg-opacity-10 text-primary rounded-4 d-flex align-items-center justify-content-center" style="width: 45px; height: 45px;">
+                                <div class="bg-primary bg-opacity-10 text-primary rounded-4 d-flex align-items-center justify-content-center fees-icon-45">
                                     <i class="fas fa-university fs-5"></i>
                                 </div>
                                 <div>
@@ -3712,9 +3777,9 @@ if (!$isAjax): ?>
                                     <div class="col-12">
                                         <label class="form-label fw-bold text-secondary small text-uppercase">Voucher Brand Logo</label>
                                         <div class="d-flex align-items-center gap-4 p-3 rounded-4 bg-light border border-dashed">
-                                            <div class="bg-white rounded-3 p-2 shadow-sm border" style="width: 80px; height: 80px; display: flex; align-items: center; justify-content: center;">
+                                            <div class="bg-white rounded-3 p-2 shadow-sm border fees-voucher-logo-box">
                                                 <?php if (!empty($institution['voucher_logo_url'])): ?>
-                                                    <img src="../<?php echo htmlspecialchars($institution['voucher_logo_url']); ?>" alt="Voucher Logo" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                                                    <img src="../<?php echo htmlspecialchars($institution['voucher_logo_url']); ?>" alt="Voucher Logo" class="fees-voucher-logo-img">
                                                 <?php else: ?>
                                                     <i class="fas fa-image text-muted fa-2x"></i>
                                                 <?php endif; ?>
@@ -3753,7 +3818,7 @@ if (!$isAjax): ?>
                                 <hr class="my-5 opacity-10">
 
                                 <div class="d-flex align-items-center gap-3 mb-4">
-                                    <div class="bg-warning bg-opacity-10 text-warning rounded-4 d-flex align-items-center justify-content-center" style="width: 45px; height: 45px;">
+                                    <div class="bg-warning bg-opacity-10 text-warning rounded-4 d-flex align-items-center justify-content-center fees-icon-45">
                                         <i class="fas fa-clock fs-5"></i>
                                     </div>
                                     <div>
@@ -3796,9 +3861,9 @@ if (!$isAjax): ?>
                 <div class="col-lg-5">
                     <!-- Help Card -->
                     <div class="card border-0 shadow-sm rounded-4 bg-dark text-white mb-4 overflow-hidden position-relative">
-                        <div class="card-body p-4 position-relative" style="z-index: 2;">
+                        <div class="card-body p-4 position-relative fees-z2">
                             <h6 class="fw-bold text-primary mb-3">Professional Challans</h6>
-                            <h4 class="fw-bold mb-3" style="color: #cbd5e1;">Enterprise Billing</h4>
+                            <h4 class="fw-bold mb-3 fees-muted-title">Enterprise Billing</h4>
                             <p class="text-white text-opacity-75 small mb-4">Your students see these details when they view their fee vouchers online or download the PDF of the bank challan.</p>
                             
                             <ul class="list-unstyled small mb-0">
@@ -3807,14 +3872,14 @@ if (!$isAjax): ?>
                                 <li class="d-flex gap-2 align-items-center"><i class="fas fa-check-circle text-success"></i> Automated Penalty Calculation</li>
                             </ul>
                         </div>
-                        <i class="fas fa-file-invoice position-absolute text-white opacity-10" style="font-size: 10rem; bottom: -30px; right: -40px; z-index: 1;"></i>
+                        <i class="fas fa-file-invoice position-absolute text-white opacity-10 fees-bg-invoice-icon"></i>
                     </div>
 
                     <!-- Historic Importer (Refined) -->
                     <div class="card border-0 shadow-sm rounded-4 bg-white border border-dashed border-success">
                         <div class="card-body p-4">
                             <div class="d-flex align-items-center gap-3 mb-4">
-                                <div class="bg-success bg-opacity-10 text-success rounded-4 d-flex align-items-center justify-content-center" style="width: 45px; height: 45px;">
+                                <div class="bg-success bg-opacity-10 text-success rounded-4 d-flex align-items-center justify-content-center fees-icon-45">
                                     <i class="fas fa-file-csv fs-5"></i>
                                 </div>
                                 <h5 class="fw-bold mb-0 text-dark">Data Import</h5>
@@ -3856,7 +3921,7 @@ if (!$isAjax): ?>
 <!-- Payment Modal -->
 <!-- ... -->
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
 function clearPaymentSettings() {
     const handleAction = function() {
         const pref = document.getElementById('pref_in');
@@ -3979,11 +4044,11 @@ function toggleLateFeeUnit() {
                     <!-- Student Info Banner -->
                     <div class="p-4 bg-white border-bottom">
                         <div class="d-flex align-items-center gap-3 mb-3">
-                            <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center" style="width: 50px; height: 50px; min-width: 50px;">
+                            <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center fees-icon-50">
                                 <i class="fas fa-user-graduate shadow-sm"></i>
                             </div>
                             <div>
-                                <h6 class="fw-bold mb-0 text-dark" id="payStudentName" style="font-size: 1.1rem;">—</h6>
+                                <h6 class="fw-bold mb-0 text-dark fees-payment-student" id="payStudentName">—</h6>
                                 <div class="small text-muted" id="payStudentMeta">—</div>
                             </div>
                         </div>
@@ -3991,13 +4056,13 @@ function toggleLateFeeUnit() {
                         <div class="row g-2">
                              <div class="col-6 d-flex">
                                 <div class="p-3 rounded-4 border bg-light bg-opacity-50 w-100 flex-grow-1">
-                                    <small class="text-secondary d-block mb-1 text-uppercase fw-bold" style="font-size: 0.65rem; letter-spacing: 0.5px;">Voucher Ref</small>
-                                    <span class="fw-bold text-dark d-block" id="payInvRef" style="word-break: break-all; line-height: 1.2;">#000</span>
+                                    <small class="text-secondary d-block mb-1 text-uppercase fw-bold fees-field-kicker">Voucher Ref</small>
+                                    <span class="fw-bold text-dark d-block fees-break-ref" id="payInvRef">#000</span>
                                 </div>
                              </div>
                              <div class="col-6 d-flex">
                                 <div class="p-3 rounded-4 border bg-light bg-opacity-50 w-100 flex-grow-1">
-                                    <small class="text-secondary d-block mb-1 text-uppercase fw-bold" style="font-size: 0.65rem; letter-spacing: 0.5px;">Amount Paid</small>
+                                    <small class="text-secondary d-block mb-1 text-uppercase fw-bold fees-field-kicker">Amount Paid</small>
                                     <span class="fw-bold text-success d-block" id="payAlreadyPaid"><?php echo INST_CURRENCY_SYMBOL; ?> 0.00</span>
                                 </div>
                              </div>
@@ -4010,8 +4075,8 @@ function toggleLateFeeUnit() {
                             <div class="col-12">
                                 <label class="form-label fw-bold small text-secondary">PAYMENT AMOUNT <span class="text-danger">*</span></label>
                                 <div class="input-group input-group-lg shadow-sm">
-                                    <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 12px 0 0 12px;"><?php echo INST_CURRENCY_SYMBOL; ?></span>
-                                    <input type="number" step="0.01" name="amount" id="payAmount" class="form-control border-start-0 fw-bold" style="border-radius: 0 12px 12px 0;" placeholder="0.00" required>
+                                    <span class="input-group-text bg-white border-end-0 text-muted fees-pay-prefix"><?php echo INST_CURRENCY_SYMBOL; ?></span>
+                                    <input type="number" step="0.01" name="amount" id="payAmount" class="form-control border-start-0 fw-bold fees-pay-input" placeholder="0.00" required>
                                 </div>
                                 <div class="d-flex justify-content-between mt-2 px-1">
                                     <small class="text-muted">Remaining Balance:</small>
@@ -4037,7 +4102,7 @@ function toggleLateFeeUnit() {
                     </div>
 
                     <div class="p-4">
-                        <button type="submit" class="btn btn-primary w-100 rounded-pill py-3 fw-bold shadow-lg" style="letter-spacing: 0.5px;">
+                        <button type="submit" class="btn btn-primary w-100 rounded-pill py-3 fw-bold shadow-lg fees-submit-wide">
                             <i class="fas fa-check-circle me-2"></i>CONFIRM & RECORD PAYMENT
                         </button>
                     </div>
@@ -4226,14 +4291,14 @@ function toggleLateFeeUnit() {
                         </button>
                     </div>
 
-                    <div class="rounded-4 overflow-hidden border" style="border-color:#eef2f7 !important;">
+                    <div class="rounded-4 overflow-hidden border fees-plan-editor-box">
                         <!-- Table Header -->
-                        <div class="d-flex align-items-center px-3 py-2 fw-bold small text-uppercase text-muted" style="background:#f8fafc;font-size:0.68rem;letter-spacing:0.5px;gap:8px;">
-                            <div style="flex:3;">Fee Item Label</div>
-                            <div style="flex:1.5;">Amount (<?php echo INST_CURRENCY_CODE; ?>)</div>
-                            <div style="flex:2;">Notes</div>
-                            <div style="flex:0.8;text-align:center;">Required</div>
-                            <div style="width:32px;"></div>
+                        <div class="d-flex align-items-center px-3 py-2 fw-bold small text-uppercase text-muted fees-plan-editor-head">
+                            <div class="plan-item-label-cell">Fee Item Label</div>
+                            <div class="plan-item-amount-cell">Amount (<?php echo INST_CURRENCY_CODE; ?>)</div>
+                            <div class="plan-item-notes-cell">Notes</div>
+                            <div class="plan-item-required-cell">Required</div>
+                            <div class="plan-item-remove-cell"></div>
                         </div>
                         <div id="planItemsContainer">
                             <!-- Items injected via JS -->
@@ -4253,7 +4318,7 @@ function toggleLateFeeUnit() {
 </div>
 
 <!-- Floating Action Bar Styles -->
-<style>
+<style nonce="<?= CSP_NONCE ?>">
     .invoice-action-bar {
         position: fixed;
         bottom: 30px;
@@ -4299,6 +4364,28 @@ function toggleLateFeeUnit() {
         background-color: #fee2e2;
         color: #ef4444;
     }
+    .plan-item-row { gap: 8px; border-color: #f1f5f9 !important; }
+    .plan-item-label-cell { flex: 3; }
+    .plan-item-amount-cell { flex: 1.5; }
+    .plan-item-notes-cell { flex: 2; }
+    .plan-item-required-cell { flex: 0.8; text-align: center; }
+    .plan-item-remove-cell { width: 32px; }
+    .plan-item-remove-btn { width: 28px; height: 28px; }
+    .plan-item-remove-icon { font-size: 0.7rem; }
+    .sort-icon-muted { color: #cbd5e1; }
+    .fees-email-progress-track { height: 12px; }
+    .fees-email-progress-bar { width: 0%; }
+    .fees-email-progress-bar[data-progress="0"] { width: 0%; }
+    .fees-email-progress-bar[data-progress="10"] { width: 10%; }
+    .fees-email-progress-bar[data-progress="20"] { width: 20%; }
+    .fees-email-progress-bar[data-progress="30"] { width: 30%; }
+    .fees-email-progress-bar[data-progress="40"] { width: 40%; }
+    .fees-email-progress-bar[data-progress="50"] { width: 50%; }
+    .fees-email-progress-bar[data-progress="60"] { width: 60%; }
+    .fees-email-progress-bar[data-progress="70"] { width: 70%; }
+    .fees-email-progress-bar[data-progress="80"] { width: 80%; }
+    .fees-email-progress-bar[data-progress="90"] { width: 90%; }
+    .fees-email-progress-bar[data-progress="100"] { width: 100%; }
     .vr-divider {
         width: 1px;
         height: 24px;
@@ -4407,7 +4494,7 @@ function toggleLateFeeUnit() {
                             <input type="text" id="stdSearchInput" class="form-control" placeholder="Type Student Name or Roll No..." autocomplete="off">
                             <input type="hidden" name="student_id" id="hiddenStudentId" required>
                             
-                            <div id="stdDropdown" class="card position-absolute w-100 shadow-lg border-0 mt-1 d-none" style="z-index: 1050; max-height: 250px; overflow-y: auto;">
+                            <div id="stdDropdown" class="card position-absolute w-100 shadow-lg border-0 mt-1 d-none fees-student-dropdown">
                                 <ul class="list-group list-group-flush small" id="stdMatchList">
                                     <!-- Results via AJAX (Performance 10) -->
                                 </ul>
@@ -4483,7 +4570,7 @@ function toggleLateFeeUnit() {
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-header border-0 pb-0">
-                <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center me-2" style="width: 40px; height: 40px;"><i class="fas fa-copy"></i></div>
+                <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center me-2 fees-icon-40"><i class="fas fa-copy"></i></div>
                 <h5 class="modal-title fw-bold">Clone Fee Plan</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -4522,7 +4609,7 @@ function toggleLateFeeUnit() {
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
     // --- Finance Module Namespace (FIX #12) ---
     window.FinanceModule = window.FinanceModule || {};
     // GLOBAL CSRF TOKEN MANAGEMENT
@@ -5018,25 +5105,24 @@ function buildPlanItemRow(label, amount, notes, mandatory) {
     const idx = _planItemIdx++;
     const row = document.createElement('div');
     row.className = 'd-flex align-items-center px-3 py-2 border-top plan-item-row';
-    row.style.cssText = 'gap:8px;border-color:#f1f5f9 !important;';
     row.innerHTML = `
-        <div style="flex:3;">
+        <div class="plan-item-label-cell">
             <input type="text" name="item_label[]" class="form-control form-control-sm rounded-3 border-0 bg-light" placeholder="e.g. Admission Fee" value="${(label||'').replace(/"/g,'&quot;')}" required>
         </div>
-        <div style="flex:1.5;">
+        <div class="plan-item-amount-cell">
             <input type="number" step="0.01" name="item_amount[]" class="form-control form-control-sm rounded-3 border-0 bg-light plan-item-amt" placeholder="0.00" value="${parseFloat(amount||0).toFixed(2)}">
         </div>
-        <div style="flex:2;">
+        <div class="plan-item-notes-cell">
             <input type="text" name="item_notes[]" class="form-control form-control-sm rounded-3 border-0 bg-light" placeholder="Optional note" value="${(notes||'').replace(/"/g,'&quot;')}">
         </div>
-        <div style="flex:0.8;text-align:center;">
+        <div class="plan-item-required-cell">
             <div class="form-check d-flex justify-content-center mb-0">
                 <input class="form-check-input" type="checkbox" name="item_mandatory[${idx}]" ${mandatory !== false && mandatory != 0 ? 'checked' : ''} value="1">
             </div>
         </div>
-        <div style="width:32px;">
-            <button type="button" class="btn btn-sm btn-light text-danger rounded-circle p-0 d-flex align-items-center justify-content-center" style="width:28px;height:28px;" data-fees-action="remove-plan-item">
-                <i class="fas fa-times" style="font-size:0.7rem;"></i>
+        <div class="plan-item-remove-cell">
+            <button type="button" class="btn btn-sm btn-light text-danger rounded-circle p-0 d-flex align-items-center justify-content-center plan-item-remove-btn" data-fees-action="remove-plan-item">
+                <i class="fas fa-times plan-item-remove-icon"></i>
             </button>
         </div>`;
     return row;
@@ -5504,7 +5590,7 @@ window.selectMethod = function(val, el) {
     <div class="modal-dialog modal-dialog-centered"> <!-- Removed modal-sm for more width -->
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-body p-4 text-center">
-                <div class="bg-info bg-opacity-10 text-info rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
+                <div class="bg-info bg-opacity-10 text-info rounded-circle d-inline-flex align-items-center justify-content-center mb-3 fees-icon-60">
                     <i class="fas fa-calendar-alt fs-4"></i>
                 </div>
                 <h5 class="fw-bold mb-2">Split Invoice</h5>
@@ -5543,7 +5629,7 @@ window.selectMethod = function(val, el) {
                     </div>
                     
                     <!-- Dynamic Date Container -->
-                    <div id="datesContainer" class="bg-light rounded-3 p-3 mb-4" style="max-height: 300px; overflow-y: auto;">
+                    <div id="datesContainer" class="bg-light rounded-3 p-3 mb-4 fees-dates-container">
                         <!-- JS will inject rows here -->
                     </div>
 
@@ -5555,7 +5641,7 @@ window.selectMethod = function(val, el) {
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
 // Global State Variables (Safe Check)
 if (typeof currentSplitTotal === 'undefined') var currentSplitTotal = 0;
 if (typeof currentInvoiceDueDate === 'undefined') var currentInvoiceDueDate = '';
@@ -5612,11 +5698,11 @@ window.updateSplitPreview = function() {
         const row = document.createElement('div');
         row.className = 'd-flex align-items-center gap-2 mb-2';
         row.innerHTML = `
-            <div class="badge bg-white text-secondary border" style="min-width: 30px;">#${i}</div>
+            <div class="badge bg-white text-secondary border fees-date-number">#${i}</div>
             <div class="flex-grow-1">
                 <input type="date" name="due_dates[]" class="form-control form-control-sm fw-bold text-dark" value="${dateStr}" required>
             </div>
-            <div class="fw-bold text-dark small" style="min-width: 80px; text-align: right;">
+            <div class="fw-bold text-dark small fees-date-amount">
                 ${amount.toLocaleString()}
             </div>
         `;
@@ -5676,7 +5762,7 @@ window.submitSplit = function(e) {
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content border-0 rounded-4 shadow-lg">
              <div class="modal-body p-4 text-center">
-                <div class="bg-warning bg-opacity-10 text-warning rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
+                <div class="bg-warning bg-opacity-10 text-warning rounded-circle d-inline-flex align-items-center justify-content-center mb-3 fees-icon-60">
                     <i class="fas fa-percent fs-4"></i>
                 </div>
                 <h5 class="fw-bold mb-2">Apply Discount</h5>
@@ -5704,7 +5790,7 @@ window.submitSplit = function(e) {
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
 window.openDiscountModal = function(id, currentTotal) {
     document.getElementById('discInvId').value = id;
     var modal = new bootstrap.Modal(document.getElementById('discountModal'));
@@ -5739,7 +5825,7 @@ window.submitDiscount = function(e) {
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-body p-4">
                 <div class="text-center mb-4">
-                    <div class="bg-dark bg-opacity-10 text-dark rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;">
+                    <div class="bg-dark bg-opacity-10 text-dark rounded-circle d-inline-flex align-items-center justify-content-center mb-3 fees-icon-60">
                         <i class="fas fa-clock fa-2x"></i>
                     </div>
                     <h5 class="fw-bold">Late Fee Scanner</h5>
@@ -5774,7 +5860,7 @@ window.submitDiscount = function(e) {
                         <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                         <button type="submit" class="btn btn-dark w-100 rounded-pill py-3 fw-bold shadow-sm">Process Automatic Late Fees</button>
                         <div class="text-center mt-2">
-                           <small class="text-muted" style="font-size: 0.65rem;">System will apply penalties to all overdue invoices listed above.</small>
+                           <small class="text-muted fees-small-note">System will apply penalties to all overdue invoices listed above.</small>
                         </div>
                     </form>
                 </div>
@@ -5795,7 +5881,7 @@ window.submitDiscount = function(e) {
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
 window.openScannerModal = function() {
     var modal = new bootstrap.Modal(document.getElementById('scannerModal'));
     modal.show();
@@ -5871,7 +5957,7 @@ window.submitLateFee = function(e) {
         <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
              <div class="modal-header bg-white border-bottom py-4 px-4">
                  <div class="d-flex align-items-center gap-3">
-                     <div class="bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
+                     <div class="bg-light rounded-circle d-flex align-items-center justify-content-center fees-icon-50">
                          <i class="fas fa-user-graduate text-secondary fs-4"></i>
                      </div>
                      <div>
@@ -5887,19 +5973,19 @@ window.submitLateFee = function(e) {
                      <div class="row g-4">
                          <div class="col-md-4">
                              <div class="ps-3 border-start border-3 border-secondary">
-                                 <div class="small text-muted fw-bold text-uppercase mb-1" style="font-size: 0.7rem; letter-spacing: 0.5px;">Total Billed</div>
+                                 <div class="small text-muted fw-bold text-uppercase mb-1 fees-summary-kicker">Total Billed</div>
                                  <div class="h4 fw-bold mb-0 text-dark" id="lgTotalBilled"><?php echo INST_CURRENCY_CODE; ?> 0</div>
                              </div>
                          </div>
                          <div class="col-md-4">
                              <div class="ps-3 border-start border-3 border-success">
-                                 <div class="small text-muted fw-bold text-uppercase mb-1" style="font-size: 0.7rem; letter-spacing: 0.5px;">Paid Amount</div>
+                                 <div class="small text-muted fw-bold text-uppercase mb-1 fees-summary-kicker">Paid Amount</div>
                                  <div class="h4 fw-bold text-success mb-0" id="lgTotalPaid"><?php echo INST_CURRENCY_CODE; ?> 0</div>
                              </div>
                          </div>
                          <div class="col-md-4">
                              <div class="ps-3 border-start border-3 border-danger">
-                                 <div class="small text-muted fw-bold text-uppercase mb-1" style="font-size: 0.7rem; letter-spacing: 0.5px;">Balance Due</div>
+                                 <div class="small text-muted fw-bold text-uppercase mb-1 fees-summary-kicker">Balance Due</div>
                                  <div class="h4 fw-bold text-danger mb-0" id="lgBalance"><?php echo INST_CURRENCY_CODE; ?> 0</div>
                              </div>
                          </div>
@@ -5920,7 +6006,7 @@ window.submitLateFee = function(e) {
                  <div class="p-4 bg-white">
                      <div class="table-responsive">
                          <table class="table table-sm table-hover align-middle border-0">
-                             <thead class="text-secondary small fw-bold text-uppercase" style="background: #f8fafc;">
+                             <thead class="text-secondary small fw-bold text-uppercase fees-table-head">
                                  <tr>
                                      <th class="py-3 ps-3">Date</th>
                                      <th class="py-3">Title</th>
@@ -5943,7 +6029,7 @@ window.submitLateFee = function(e) {
                           <div class="p-4 bg-white">
                               <div class="table-responsive">
                                   <table class="table table-sm table-hover align-middle border-0">
-                                      <thead class="text-secondary small fw-bold text-uppercase" style="background: #f8fafc;">
+                                      <thead class="text-secondary small fw-bold text-uppercase fees-table-head">
                                           <tr>
                                               <th class="py-3 ps-3">Date/Time</th>
                                               <th class="py-3">Invoice Ref</th>
@@ -5970,7 +6056,7 @@ window.submitLateFee = function(e) {
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
 window.openLedger = function(studentId) {
     const modal = new bootstrap.Modal(document.getElementById('ledgerModal'));
     modal.show();
@@ -6003,11 +6089,11 @@ window.openLedger = function(studentId) {
                     const safeTitle = (row.title || '').replace(/</g, "&lt;").replace(/>/g, "&gt;");
                     const safeReason = (row.discount_reason || '').replace(/</g, "&lt;").replace(/>/g, "&gt;");
                     
-                    const discText = row.discount_amount > 0 ? `<div class="text-muted" style="font-size:0.65rem">${safeReason}</div>` : '';
+                    const discText = row.discount_amount > 0 ? `<div class="text-muted fees-discount-note">${safeReason}</div>` : '';
                     
-                    let statusBadge = `<span class="badge rounded-pill bg-danger bg-opacity-10 text-danger px-3" style="font-size:0.65rem">Unpaid</span>`;
-                    if(row.status === 'paid') statusBadge = `<span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3" style="font-size:0.65rem">Paid</span>`;
-                    if(row.status === 'partial') statusBadge = `<span class="badge rounded-pill bg-warning bg-opacity-10 text-warning px-3" style="font-size:0.65rem">Partial</span>`;
+                    let statusBadge = `<span class="badge rounded-pill bg-danger bg-opacity-10 text-danger px-3 fees-status-small">Unpaid</span>`;
+                    if(row.status === 'paid') statusBadge = `<span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3 fees-status-small">Paid</span>`;
+                    if(row.status === 'partial') statusBadge = `<span class="badge rounded-pill bg-warning bg-opacity-10 text-warning px-3 fees-status-small">Partial</span>`;
 
                     const tr = document.createElement('tr');
                     tr.className = "border-bottom-0";
@@ -6033,7 +6119,7 @@ window.openLedger = function(studentId) {
                     
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
-                        <td class="py-3 ps-3 text-muted" style="font-size: 0.75rem;">${payDate}</td>
+                        <td class="py-3 ps-3 text-muted fees-table-muted-small">${payDate}</td>
                         <td class="py-3 fw-bold text-dark">${pay.invoice_title} <span class="text-muted smaller">#${pay.invoice_id}</span></td>
                         <td class="py-3">${methodBadge}</td>
                         <td class="py-3 text-end fw-bold text-success pe-3">
@@ -6089,10 +6175,10 @@ window.printLedger = function() {
     const totalPaid = document.getElementById('lgTotalPaid').innerText;
     const balance = document.getElementById('lgBalance').innerText;
 
-    const win = window.open('', '', 'height=800,width=1000');
+    const win = window.open('', '_blank');
     win.document.write('<html><head><title>Account Statement - ' + student + '</title>');
     win.document.write('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">');
-    win.document.write('<style>');
+    win.document.write('<style nonce="<?= CSP_NONCE ?>">');
     win.document.write(`
         @media print { .no-print { display: none; } body { padding: 0; } }
         body { font-family: "Inter", -apple-system, sans-serif; color: #334155; padding: 40px; }
@@ -6111,31 +6197,36 @@ window.printLedger = function() {
         .text-danger { color: #ef4444 !important; }
         .footer-note { font-size: 0.75rem; color: #94a3b8; text-align: center; margin-top: 50px; border-top: 1px solid #f1f5f9; padding-top: 20px; }
         .smaller { font-size: 0.7rem; }
+        .statement-title { font-size: 1.75rem; font-weight: 800; color: #0f172a; margin: 0; }
+        .statement-date { color: #64748b; font-size: 0.88rem; margin-top: 5px; }
+        .statement-brand { font-weight: 800; color: #3b82f6; font-size: 1.5rem; }
+        .statement-kicker { font-size: 0.65rem; }
+        .statement-name { color: #0f172a; }
     `);
     win.document.write('</style></head><body>');
 
     win.document.write(`
         <div class="header-section">
             <div>
-                <h1 style="font-size: 1.75rem; font-weight: 800; color: #0f172a; margin: 0;">Account Statement</h1>
-                <p style="color: #64748b; font-size: 0.88rem; margin-top: 5px;">Report generated on ${new Date().toLocaleDateString('en-US', { dateStyle: 'long' })}</p>
+                <h1 class="statement-title">Account Statement</h1>
+                <p class="statement-date">Report generated on ${new Date().toLocaleDateString('en-US', { dateStyle: 'long' })}</p>
             </div>
             <?php if (!empty($institution['logo_path'])): ?>
                 <img src="../<?php echo $institution['logo_path']; ?>" class="institution-logo">
             <?php else: ?>
-                <div style="font-weight: 800; color: #3b82f6; font-size: 1.5rem;"><?php echo $institution['institution_name']; ?></div>
+                <div class="statement-brand"><?php echo $institution['institution_name']; ?></div>
             <?php endif; ?>
         </div>
 
         <div class="row g-4 mb-4">
             <div class="col-6">
-                <div class="small text-muted text-uppercase fw-bold mb-1" style="font-size: 0.65rem;">Prepared For</div>
-                <div class="fw-bold h5 mb-0" style="color: #0f172a;">${student}</div>
+                <div class="small text-muted text-uppercase fw-bold mb-1 statement-kicker">Prepared For</div>
+                <div class="fw-bold h5 mb-0 statement-name">${student}</div>
                 <div class="text-muted small">${meta}</div>
             </div>
             <div class="col-6 text-end">
-                <div class="small text-muted text-uppercase fw-bold mb-1" style="font-size: 0.65rem;">Institution</div>
-                <div class="fw-bold h5 mb-0" style="color: #0f172a;"><?php echo $institution['institution_name']; ?></div>
+                <div class="small text-muted text-uppercase fw-bold mb-1 statement-kicker">Institution</div>
+                <div class="fw-bold h5 mb-0 statement-name"><?php echo $institution['institution_name']; ?></div>
                 <div class="text-muted small"><?php echo $institution['address'] ?: 'Official Student Statement'; ?></div>
             </div>
         </div>
@@ -6196,7 +6287,7 @@ window.printLedger = function() {
     // Cleanup - Remove any UI elements that shouldn't be in print (buttons specifically)
     win.onload = function() {
         const buttons = win.document.querySelectorAll('button, .no-print');
-        buttons.forEach(btn => btn.style.display = 'none');
+        buttons.forEach(btn => { btn.hidden = true; });
         setTimeout(() => { win.print(); }, 500);
     };
 };
@@ -6400,16 +6491,52 @@ window.voidSalary = function(id) {
 };
 
 window.printSalaryReceipt = function(id) {
-    // Open a print-friendly window for the salary receipt
-    // In a full implementation, we'd fetch the details with AJAX first
-    // For now, we'll demonstrate with a generic template
-    const win = window.open('print_salary.php?id=' + id, '_blank', 'width=800,height=600');
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = 'print_salary.php';
+    form.target = '_blank';
+
+    const fields = {
+        id,
+        csrf_token: window.currentCsrfToken || ''
+    };
+
+    Object.keys(fields).forEach((name) => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = fields[name];
+        form.appendChild(input);
+    });
+
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
 };
 
 window.exportPayroll = function(format) {
     if(typeof showToast === 'function') showToast(`Exporting payroll as ${format.toUpperCase()}...`, 'info');
-    // Implement actual export logic here (e.g., redirect to an export endpoint)
-    window.location.href = `export_payroll.php?format=${format}&token=${window.currentCsrfToken}`;
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = 'export_payroll.php';
+    form.target = '_blank';
+
+    const fields = {
+        format,
+        csrf_token: window.currentCsrfToken || ''
+    };
+
+    Object.keys(fields).forEach((name) => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = fields[name];
+        form.appendChild(input);
+    });
+
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
 };
 </script>
 
@@ -6472,8 +6599,8 @@ window.exportPayroll = function(format) {
                 <h5 class="fw-bold">Sending Notifications</h5>
                 <p class="text-muted small mb-4">Please keep this window open while we notify students in batches.</p>
                 
-                <div class="progress rounded-pill mb-3" style="height: 12px;">
-                    <div id="emailProgressBar" class="progress-bar progress-bar-striped progress-bar-animated" style="width: 0%"></div>
+                <div class="progress rounded-pill mb-3 fees-email-progress-track">
+                    <div id="emailProgressBar" class="progress-bar progress-bar-striped progress-bar-animated fees-email-progress-bar" data-progress="0"></div>
                 </div>
                 
                 <div class="d-flex justify-content-between small fw-bold text-muted mb-4">
@@ -6487,7 +6614,7 @@ window.exportPayroll = function(format) {
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
 window.sortTable = function(n, headerEl) {
     var table = headerEl.closest('table');
     var tbody = table.querySelector('tbody');
@@ -6497,8 +6624,7 @@ window.sortTable = function(n, headerEl) {
     
     var icons = table.querySelectorAll('th .sort-icon');
     icons.forEach(ico => {
-        ico.className = 'fas fa-sort sort-icon ms-1';
-        ico.style.color = '#cbd5e1';
+        ico.className = 'fas fa-sort sort-icon ms-1 sort-icon-muted';
     });
     
     var activeIcon = headerEl.querySelector('.sort-icon');
@@ -6559,7 +6685,7 @@ window.openBatchEmailProgress = function() {
             }
             
             // Reset UI
-            document.getElementById('emailProgressBar').style.width = '0%';
+            document.getElementById('emailProgressBar').dataset.progress = '0';
             document.getElementById('emailSentCount').innerText = '0';
             document.getElementById('emailPercent').innerText = '0%';
             document.getElementById('closeEmailBtn').classList.add('d-none');
@@ -6602,7 +6728,7 @@ window.processNextEmailChunk = function(sent, total) {
             
             // Update Progress
             const pct = Math.min(100, Math.round((newSent / total) * 100));
-            document.getElementById('emailProgressBar').style.width = pct + '%';
+            document.getElementById('emailProgressBar').dataset.progress = String(Math.round(pct / 10) * 10);
             document.getElementById('emailSentCount').innerText = newSent;
             document.getElementById('emailPercent').innerText = pct + '%';
             

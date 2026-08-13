@@ -239,7 +239,7 @@ endif; ?>
             <div class="m-card">
                 <div class="d-flex justify-content-between align-items-center mb-4">
                     <h6 class="m-card-title">Notice Board</h6>
-                    <a href="javascript:void(0)" class="js-btn-load-module link-view-all" data-module="student_announcements.php">View All</a>
+                    <a href="#" class="js-btn-load-module link-view-all" data-module="student_announcements.php">View All</a>
                 </div>
                 
                 <?php if (empty($announcements)): ?>

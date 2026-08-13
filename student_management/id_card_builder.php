@@ -26,7 +26,7 @@ if (empty($_SESSION['user_id']) || (($_SESSION['role'] ?? '') === 'student')) {
 // Security Check
 $institution = requireInstitutionApproval($conn);
 if (!isModuleEnabled('id_cards', $institution)) {
-    echo "<script>if(typeof showToast === 'function') showToast('Module Disabled: Student ID Card Builder is currently inactive.', 'warning'); window.location.href='index.php';</script>";
+    header('Location: index.php');
     exit;
 }
 $inst_id = $institution['id'];
@@ -195,7 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             <input type="checkbox" class="form-check-input student-checkbox" name="student_ids[]" value="'.$s['id'].'">
                             <div class="flex-grow-1">
                                 <div class="fw-bold small">'.htmlspecialchars($s['name']).'</div>
-                                <div class="text-muted" style="font-size:0.7rem;">'.htmlspecialchars($s['roll_no']).'</div>
+                                <div class="text-muted student-roll-note">'.htmlspecialchars($s['roll_no']).'</div>
                             </div>
                           </div>';
             }
@@ -218,12 +218,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
              exit;
         }
         $ids_str = implode(',', array_map('intval', $student_ids));
-        $redirect_url = "id_card_print.php?ids=$ids_str";
-        if (!empty($fee_filter)) {
-            $redirect_url .= "&fee_filter=" . urlencode($fee_filter);
-        }
         header('Content-Type: application/json');
-        echo json_encode(['success' => true, 'redirect' => $redirect_url]); // nosemgrep
+        echo json_encode(['success' => true, 'ids' => $ids_str, 'fee_filter' => $fee_filter]);
         exit;
     }
 }
@@ -236,7 +232,9 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
 ?>
 
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=Raleway:wght@400;600;700;800;900&family=Nunito+Sans:wght@300;400;600;700;800&family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
-<style>
+<style nonce="<?= CSP_NONCE ?>">
+    .student-roll-note { font-size: 0.7rem; }
+    .back-side-note { font-size: 0.65rem; }
     .id-builder-wrap { padding: 20px; max-width: 1200px; margin: 0 auto; overflow-x: hidden; padding-bottom: 100px; }
     .id-grid { display: grid; grid-template-columns: 1fr 400px; gap: 30px; }
     
@@ -365,6 +363,8 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
 
     .col-photo { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; z-index: 1; width: 100px; }
     .photo-frame { width: 96px; height: 116px; border-radius: 10px; overflow: hidden; border: 3px solid #1a2e6e; background: #dce4f0; display: flex; align-items: center; justify-content: center; }
+    .photo-frame-default { background: #fff; border: 2px solid #1e3a8a; }
+    .photo-frame img { width: 100%; height: 100%; object-fit: cover; }
     .photo-frame i { font-size: 2.5rem; color: #94a3b8; }
     .active-chip { background: #1a2e6e; color: #fff; font-size: .46rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding: 4px 14px; border-radius: 20px; }
 
@@ -380,11 +380,37 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
     
     .sig-area { text-align: center; width: 100px; display: flex; flex-direction: column; align-items: center; }
     .sig-text { font-family: 'Dancing Script', cursive; font-size: 1.1rem; color: #334155; line-height: 1; }
+    .sig-img-wrap { height: 30px; display: flex; align-items: flex-end; justify-content: center; }
+    .sig-img-wrap img { height: 100%; object-fit: contain; }
     .sig-line { width: 80px; height: 1.5px; background: #94a3b8; margin: 2px auto; }
     .sig-auth-label { font-size: .57rem; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: .08rem; margin-top: 4px; line-height: 1; }
 
     .card-foot { height: 25px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0 20px; background: #1a2e6e; }
     .foot-address { font-size: .52rem; font-weight: 600; color: rgba(255,255,255,.9); text-align: center; letter-spacing: .02em; }
+
+    .back-preview-inner { padding: 24px; height: 100%; display: flex; flex-direction: column; position: relative; background: #fff; }
+    .back-preview-title { font-size: 1.15rem; font-weight: 800; color: #1e3a8a; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 15px; }
+    .back-preview-terms { font-size: 0.9rem; color: #475569; line-height: 1.8; white-space: pre-line; flex-grow: 1; }
+    .back-preview-meta { margin: 10px 0; display: flex; flex-direction: column; gap: 4px; }
+    .back-preview-session { font-size: 0.75rem; color: #334155; font-weight: 600; }
+    .back-preview-date,
+    .back-preview-address { font-size: 0.7rem; color: #64748b; }
+    .back-preview-address { font-style: italic; }
+    .back-fees-row { margin-top: 5px; display: flex; align-items: center; gap: 8px; }
+    .back-fees-label { font-size: 0.7rem; color: #475569; font-weight: 600; }
+    .back-fees-status { background: #ecfdf5; color: #065f46; font-size: 0.65rem; font-weight: 800; padding: 2px 8px; border-radius: 4px; border: 1px solid #a7f3d0; text-transform: uppercase; letter-spacing: 0.05em; }
+    .back-fees-amount { font-size: 0.65rem; color: #64748b; font-style: italic; }
+    .back-contact-row { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e8f0; z-index: 1; }
+    .back-contact { text-align: right; width: 100%; }
+    .back-contact-label { font-size: 0.65rem; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.05em; }
+    .back-contact-phone { font-size: 1rem; font-weight: 700; color: #1e3a8a; }
+    .back-foot { height: 30px; background: #1e3a8a; margin: auto -24px -24px -24px; display: flex; align-items: center; justify-content: center; }
+    .back-footer-text { font-size: 0.65rem; color: #fff; letter-spacing: 0.15em; font-weight: 700; text-transform: uppercase; }
+    .back-watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 140px; opacity: 0.05; pointer-events: none; }
+    .batch-print-icon { background: #f0fdf4; color: #16a34a; }
+    .student-listing { max-height: 350px; overflow-y: auto; }
+    .is-hidden { display: none !important; }
+    .logo-box-plain { background: transparent; border: none; box-shadow: none; }
 
     .btn-save-id { background: #2563eb; color: #fff; border: none; padding: 14px; border-radius: 12px; font-weight: 700; cursor: pointer; width: 100%; margin-top: 25px; transition: all 0.25s; display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2); }
     .btn-save-id:hover { background: #1d4ed8; transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(37, 99, 235, 0.3); }
@@ -563,14 +589,14 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                                     <input type="color" name="back_footer_bg_color" value="<?= $config['back_footer_bg_color'] ?? '#1e3a8a' ?>">
                                     <div>
                                         <div class="small fw-bold">Footer BG</div>
-                                        <div class="text-muted" style="font-size:0.65rem">Back Side</div>
+                                        <div class="text-muted back-side-note">Back Side</div>
                                     </div>
                                 </div>
                                 <div class="color-box">
                                     <input type="color" name="back_footer_text_color" value="<?= $config['back_footer_text_color'] ?? '#ffffff' ?>">
                                     <div>
                                         <div class="small fw-bold">Footer Text</div>
-                                        <div class="text-muted" style="font-size:0.65rem">Back Side</div>
+                                        <div class="text-muted back-side-note">Back Side</div>
                                     </div>
                                 </div>
                             </div>
@@ -662,8 +688,8 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                                 </div>
 
                                 <div class="col-photo" id="pvPhotoCol">
-                                    <div class="photo-frame" id="pvPhotoFrame" style="background: #fff; border: 2px solid #1e3a8a;">
-                                        <img src="assets/img/student_default.png" alt="Demo Student" style="width: 100%; height: 100%; object-fit: cover;">
+                                    <div class="photo-frame photo-frame-default" id="pvPhotoFrame">
+                                        <img src="assets/img/student_default.png" alt="Demo Student">
                                     </div>
                                     <span class="active-chip" id="pvActiveChip">Active</span>
                                 </div>
@@ -692,9 +718,9 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                                 <div class="col-right" id="pvQrCol">
                                     <div class="qr-wrap" id="pvQrBox"><i class="ti ti-qrcode"></i></div>
                                     <div class="sig-area">
-                                        <div id="pvSigImgWrap" style="height: <?= $config['signature_height'] ?>px; display: flex; align-items: flex-end; justify-content: center;">
+                                        <div id="pvSigImgWrap" class="sig-img-wrap" data-signature-height="<?= (int) $config['signature_height'] ?>">
                                             <?php if (!empty($config['signature_path'])): ?>
-                                                <img src="../<?= $config['signature_path'] ?>" id="pvSigImg" style="height: 100%; object-fit: contain;">
+                                                <img src="../<?= $config['signature_path'] ?>" id="pvSigImg" alt="Signature">
                                             <?php else: ?>
                                                 <div class="sig-text" id="pvSigText">Signature.</div>
                                             <?php endif; ?>
@@ -713,36 +739,36 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
 
                         <!-- BACK SIDE -->
                         <div id="pvCardBack" class="pv-side">
-                           <div style="padding: 24px; height: 100%; display: flex; flex-direction: column; position: relative; background: #fff;">
-                                <h4 style="font-size: 1.15rem; font-weight: 800; color: #1e3a8a; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 15px;" id="backHdr">IMPORTANT INSTRUCTIONS</h4>
-                                <div style="font-size: 0.9rem; color: #475569; line-height: 1.8; white-space: pre-line; flex-grow: 1;" id="pvBackTerms">
+                           <div class="back-preview-inner">
+                                <h4 class="back-preview-title" id="backHdr">IMPORTANT INSTRUCTIONS</h4>
+                                <div class="back-preview-terms" id="pvBackTerms">
                                     <?= htmlspecialchars($config['back_terms']) ?>
                                 </div>
-                                <div style="margin: 10px 0; display: flex; flex-direction: column; gap: 4px;">
-                                    <div id="pvBackSessRow" style="font-size: 0.75rem; color: #334155; font-weight: 600;">Academic Session: 2025-2026</div>
-                                    <div id="pvBackDateRow" style="font-size: 0.7rem; color: #64748b;">Issued: <?= date('M d, Y') ?> | Expires: Jun 30, 2028</div>
-                                    <div id="pvBackAddrRow" style="font-size: 0.7rem; color: #64748b; font-style: italic;">Address: 123 Education Square, North Campus, Karachi, Pakistan.</div>
+                                <div class="back-preview-meta">
+                                    <div id="pvBackSessRow" class="back-preview-session">Academic Session: 2025-2026</div>
+                                    <div id="pvBackDateRow" class="back-preview-date">Issued: <?= date('M d, Y') ?> | Expires: Jun 30, 2028</div>
+                                    <div id="pvBackAddrRow" class="back-preview-address">Address: 123 Education Square, North Campus, Karachi, Pakistan.</div>
                                 </div>
                                 
-                                <div id="pvBackFeesRow" style="margin-top: 5px; display: flex; align-items: center; gap: 8px;">
-                                    <div style="font-size: 0.7rem; color: #475569; font-weight: 600;">Fee Status:</div>
-                                    <div style="background: #ecfdf5; color: #065f46; font-size: 0.65rem; font-weight: 800; padding: 2px 8px; border-radius: 4px; border: 1px solid #a7f3d0; text-transform: uppercase; letter-spacing: 0.05em;">Full Paid</div>
-                                    <div style="font-size: 0.65rem; color: #64748b; font-style: italic;">(Rs. 45,000)</div>
+                                <div id="pvBackFeesRow" class="back-fees-row">
+                                    <div class="back-fees-label">Fee Status:</div>
+                                    <div class="back-fees-status">Full Paid</div>
+                                    <div class="back-fees-amount">(Rs. 45,000)</div>
                                 </div>
                                 
-                                 <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e8f0; z-index:1;">
-                                     <div style="text-align: right; width: 100%;" id="pvBackPhone">
-                                        <div style="font-size: 0.65rem; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.05em;">Contact Phone</div>
-                                        <div style="font-size: 1rem; font-weight: 700; color: #1e3a8a;">+92-300-1234567</div>
+                                 <div class="back-contact-row">
+                                     <div class="back-contact" id="pvBackPhone">
+                                        <div class="back-contact-label">Contact Phone</div>
+                                        <div class="back-contact-phone">+92-300-1234567</div>
                                      </div>
                                 </div>
                                 
-                                <div style="height: 30px; background: #1e3a8a; margin: auto -24px -24px -24px; display: flex; align-items: center; justify-content: center;" id="backFoot">
-                                    <span style="font-size: 0.65rem; color: #fff; letter-spacing: 0.15em; font-weight: 700; text-transform: uppercase;" id="pvBackFooterText"><?= htmlspecialchars($config['back_footer_text'] ?? 'Scannable Security Card') ?></span>
+                                <div class="back-foot" id="backFoot">
+                                    <span class="back-footer-text" id="pvBackFooterText"><?= htmlspecialchars($config['back_footer_text'] ?? 'Scannable Security Card') ?></span>
                                 </div>
 
                                 <!-- Minimal Watermark on Back -->
-                                <img src="../<?= $institution['logo_path'] ?>" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 140px; opacity: 0.05; pointer-events: none;">
+                                <img src="../<?= $institution['logo_path'] ?>" class="back-watermark" alt="Watermark">
                            </div>
                         </div>
                     </div>
@@ -752,10 +778,10 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
             <!-- BATCH PRINT PANEL -->
             <div class="sp-panel mt-4">
                 <div class="sp-panel-header">
-                    <div class="sp-panel-icon" style="background:#f0fdf4;color:#16a34a;"><i class="ti ti-printer"></i></div>
+                    <div class="sp-panel-icon batch-print-icon"><i class="ti ti-printer"></i></div>
                     <h5 class="sp-panel-title">Print Batch Selector</h5>
                 </div>
-                <div class="sp-panel-body" style="padding:15px;">
+                <div class="sp-panel-body">
                     <form id="listingForm" action="id_card_builder.php" method="POST" data-ajax-self>
 
                         <input type="hidden" name="action" value="print_batch">
@@ -810,7 +836,7 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
                                 </select>
                             </div>
                         </div>
-                        <div id="studentListing" style="max-height:350px; overflow-y:auto; display:none;">
+                        <div id="studentListing" class="student-listing is-hidden">
                             <!-- AJAX injection -->
                         </div>
                     </form>
@@ -821,9 +847,48 @@ $fee_structs = $conn->query("SELECT DISTINCT title FROM fee_structures WHERE ins
     </div>
 </div>
 
-<script>
+<style nonce="<?= CSP_NONCE ?>" id="idCardPreviewTheme"></style>
+
+<script nonce="<?= CSP_NONCE ?>">
 function flipCard() {
     document.getElementById('pvCardContainer').classList.toggle('is-flipped');
+}
+
+function setVisible(el, visible) {
+    if (el) el.classList.toggle('is-hidden', !visible);
+}
+
+function safeColor(value, fallback) {
+    return /^#[a-f0-9]{3}([a-f0-9]{3})?$/i.test(value || '') ? value : fallback;
+}
+
+function applyPreviewTheme(values) {
+    const theme = document.getElementById('idCardPreviewTheme');
+    if (!theme) return;
+
+    const border = values.showBorder ? `2px solid ${values.borderColor}` : '1px solid #e2e8f0';
+    const logoBox = values.showLogoBg
+        ? `background:${values.logoBg};border:1px solid #dde3ef;`
+        : 'background:transparent;border:none;box-shadow:none;';
+
+    theme.textContent = `
+        #pvHeader{background:${values.headerBg};color:${values.headerText}}
+        #pvInstName,#pvTitle{color:${values.headerText}}
+        #pvFooterBox{background:${values.footerBg}}
+        #pvFooter{color:${values.footerText}}
+        #pvPhotoFrame{border-color:${values.headerBg}}
+        #pvActiveChip{background:${values.headerBg}}
+        #pvLogoBox{${logoBox}}
+        #pvLogoBox i{color:${values.headerBg}}
+        #pvCardFront{background:${values.cardBg};border:${border}}
+        #pvCardBack{border:${border}}
+        #backHdr{color:${values.headerBg};border-color:${values.headerBg}}
+        #backFoot{background:${values.backFooterBg}}
+        #pvBackFooterText{color:${values.backFooterText}}
+        #pvSigImgWrap{height:${values.signatureHeight}px}
+        #pvSigText{color:${values.headerBg}}
+        .info-lbl{color:${values.accent}}
+    `;
 }
 
 function updatePreview() {
@@ -846,14 +911,14 @@ function updatePreview() {
     const b_foot = document.getElementById('backFoot');
     
     // Toggles
-    pvPhotoCol.style.display = fd.get('show_photo') ? 'flex' : 'none';
-    pvQrCol.style.display = fd.get('show_qr') ? 'flex' : 'none';
-    pvLogoBox.style.display = fd.get('show_logo') ? 'flex' : 'none';
-    pvWatermark.style.display = fd.get('show_logo') ? 'block' : 'none';
+    setVisible(pvPhotoCol, !!fd.get('show_photo'));
+    setVisible(pvQrCol, !!fd.get('show_qr'));
+    setVisible(pvLogoBox, !!fd.get('show_logo'));
+    setVisible(pvWatermark, !!fd.get('show_logo'));
     
-    document.getElementById('pvRollRow').style.display = fd.get('show_roll') ? 'flex' : 'none';
-    document.getElementById('pvDeptRow').style.display = fd.get('show_department') ? 'flex' : 'none';
-    document.getElementById('pvProgRow').style.display = fd.get('show_program') ? 'flex' : 'none';
+    setVisible(document.getElementById('pvRollRow'), !!fd.get('show_roll'));
+    setVisible(document.getElementById('pvDeptRow'), !!fd.get('show_department'));
+    setVisible(document.getElementById('pvProgRow'), !!fd.get('show_program'));
 
     // Logo Swap
     const logoImg = document.getElementById('pvLogoImg');
@@ -873,7 +938,7 @@ function updatePreview() {
     
     // Text Back
     document.getElementById('pvBackTerms').innerText = fd.get('back_terms');
-    document.getElementById('pvBackSessRow').style.display = fd.get('show_back_session') ? 'block' : 'none';
+    setVisible(document.getElementById('pvBackSessRow'), !!fd.get('show_back_session'));
     
     // Dynamic Expiry Calculation for Preview
     const expMonths = parseInt(fd.get('expiry_months') || 24);
@@ -888,76 +953,30 @@ function updatePreview() {
     
     document.getElementById('pvBackDateRow').innerHTML = `Issued: ${formatDate(issueDate)} | Expires: ${formatDate(expiryDate)}`;
     
-    document.getElementById('pvBackDateRow').style.display = fd.get('show_back_dates') ? 'block' : 'none';
-    document.getElementById('pvBackAddrRow').style.display = fd.get('show_back_address') ? 'block' : 'none';
-    document.getElementById('pvBackPhone').style.display = fd.get('show_back_phone') ? 'block' : 'none';
-    document.getElementById('pvBackFeesRow').style.display = fd.get('show_back_fees') ? 'flex' : 'none';
+    setVisible(document.getElementById('pvBackDateRow'), !!fd.get('show_back_dates'));
+    setVisible(document.getElementById('pvBackAddrRow'), !!fd.get('show_back_address'));
+    setVisible(document.getElementById('pvBackPhone'), !!fd.get('show_back_phone'));
+    setVisible(document.getElementById('pvBackFeesRow'), !!fd.get('show_back_fees'));
     const feeFilterCont = document.getElementById('feeFilterContainer');
-    if (feeFilterCont) feeFilterCont.style.display = fd.get('show_back_fees') ? 'block' : 'none';
+    setVisible(feeFilterCont, !!fd.get('show_back_fees'));
     document.getElementById('pvBackFooterText').innerText = fd.get('back_footer_text');
     
     // Colors
-    const h_bg = fd.get('header_bg_color');
-    const h_txt = fd.get('header_text_color');
-    const c_bg = fd.get('card_bg_color');
-    const accent = fd.get('accent_color');
-    const f_bg = fd.get('footer_bg_color');
-    const f_txt = fd.get('footer_text_color');
-    const b_color = fd.get('border_color');
-    const l_bg_color = fd.get('logo_bg_color');
-
-    pvHeader.style.background = h_bg;
-    pvHeader.style.color = h_txt;
-    document.getElementById('pvInstName').style.color = h_txt;
-    pvTitle.style.color = h_txt; 
-    
-    document.getElementById('pvFooterBox').style.background = f_bg;
-    document.getElementById('pvFooter').style.color = f_txt;
-    document.getElementById('pvPhotoFrame').style.borderColor = h_bg;
-    document.getElementById('pvActiveChip').style.background = h_bg;
-
-    const logoBox = document.getElementById('pvLogoBox');
-    if (fd.get('show_logo_bg')) {
-        logoBox.style.background = l_bg_color;
-        logoBox.style.border = '1px solid #dde3ef';
-    } else {
-        logoBox.style.background = 'transparent';
-        logoBox.style.border = 'none';
-        logoBox.style.boxShadow = 'none';
-    }
-    
-    pvCardFront.style.background = c_bg;
-    
-    // Apply Back Side Theme
-    b_hdr.style.color = h_bg;
-    b_hdr.style.borderColor = h_bg;
-
-    const back_f_bg = fd.get('back_footer_bg_color');
-    const back_f_tx = fd.get('back_footer_text_color');
-    b_foot.style.background = back_f_bg;
-    document.getElementById('pvBackFooterText').style.color = back_f_tx;
-    
-    // Apply border to the sides directly
-    if (fd.get('show_border')) {
-        pvCardFront.style.border = `2px solid ${b_color}`;
-        pvCardBack.style.border  = `2px solid ${b_color}`;
-    } else {
-        pvCardFront.style.border = '1px solid #e2e8f0';
-        pvCardBack.style.border  = '1px solid #e2e8f0';
-    }
-    document.getElementById('pvCardContainer').style.border = 'none';
-    // Set fallback icon color if logo is missing
-    const fbIcon = pvLogoBox.querySelector('i');
-    if (fbIcon) fbIcon.style.color = h_bg;
-    
-    // Signature height
-    const wrap = document.getElementById('pvSigImgWrap');
-    if (wrap) wrap.style.height = fd.get('signature_height') + 'px';
-    const pvSigText = document.getElementById('pvSigText');
-    if (pvSigText) pvSigText.style.color = h_bg;
-    
-    // Accent colors for labels
-    document.querySelectorAll('.info-lbl').forEach(lbl => lbl.style.color = accent);
+    applyPreviewTheme({
+        headerBg: safeColor(fd.get('header_bg_color'), '#1e3a8a'),
+        headerText: safeColor(fd.get('header_text_color'), '#ffffff'),
+        cardBg: safeColor(fd.get('card_bg_color'), '#ffffff'),
+        accent: safeColor(fd.get('accent_color'), '#2563eb'),
+        footerBg: safeColor(fd.get('footer_bg_color'), '#1e3a8a'),
+        footerText: safeColor(fd.get('footer_text_color'), '#ffffff'),
+        borderColor: safeColor(fd.get('border_color'), '#000000'),
+        logoBg: safeColor(fd.get('logo_bg_color'), '#ffffff'),
+        backFooterBg: safeColor(fd.get('back_footer_bg_color'), '#1e3a8a'),
+        backFooterText: safeColor(fd.get('back_footer_text_color'), '#ffffff'),
+        signatureHeight: Math.max(10, Math.min(100, parseInt(fd.get('signature_height') || 30, 10))),
+        showBorder: !!fd.get('show_border'),
+        showLogoBg: !!fd.get('show_logo_bg')
+    });
 }
 
 // Initial update
@@ -1042,7 +1061,7 @@ function loadStudents() {
     const sessId = $('#printSess').val();
     const feeFilt = $('#feeFilter').val(); // Get fee filter value
     
-    $('#studentListing').show().html('<div class="p-4 text-center text-muted"><i class="ti ti-loader ti-spin ti-lg"></i> Getting students...</div>');
+    $('#studentListing').removeClass('is-hidden').html('<div class="p-4 text-center text-muted"><i class="ti ti-loader ti-spin ti-lg"></i> Getting students...</div>');
     
     $.ajax({
         url: 'id_card_builder.php?ajax=1', // Keep ajax=1 for consistency with PHP check
@@ -1082,13 +1101,38 @@ function printSelected() {
     }
     
     const feeFilt = $('#feeFilter').val();
-    let redirectUrl = `id_card_print.php?ids=${selected.join(',')}`;
-    if (feeFilt) {
-        redirectUrl += `&fee_filter=${encodeURIComponent(feeFilt)}`;
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = 'id_card_print.php';
+    form.target = '_blank';
+
+    {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'ids';
+        input.value = selected.join(',');
+        form.appendChild(input);
+    }
+
+    {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'fee_filter';
+        input.value = feeFilt || '';
+        form.appendChild(input);
+    }
+
+    {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'csrf_token';
+        input.value = <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>;
+        form.appendChild(input);
     }
     
-    // Open in NEW TAB
-    window.open(redirectUrl, '_blank');
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
     if (typeof showToast === 'function') showToast('Generating print batch...', 'success');
 }
 
@@ -1101,19 +1145,10 @@ function previewSigFile(input) {
         const reader = new FileReader();
         reader.onload = function(e) {
             let imgWrap = document.getElementById('pvSigImgWrap');
-            imgWrap.innerHTML = `<img src="${e.target.result}" id="pvSigImg" style="height: 100%; object-fit: contain;">`;
+            imgWrap.innerHTML = `<img src="${e.target.result}" id="pvSigImg" alt="Signature">`;
         };
         reader.readAsDataURL(input.files[0]);
     }
 }
 
-// In updatePreview, handle signature height
-const oldUpdatePreview = updatePreview;
-updatePreview = function() {
-    oldUpdatePreview();
-    const fd = new FormData(document.getElementById('idCardForm'));
-    const sigH = fd.get('signature_height');
-    const wrap = document.getElementById('pvSigImgWrap');
-    if (wrap) wrap.style.height = sigH + 'px';
-};
 </script>

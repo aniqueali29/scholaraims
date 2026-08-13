@@ -283,7 +283,7 @@ if ($format === 'csv') {
         <title>Performance Report - <?php echo htmlspecialchars($institution_name); ?></title>
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
         
-        <style>
+        <style nonce="<?= CSP_NONCE ?>">
             @media print { .no-print { display: none; } @page { margin: 1cm; } }
             body { font-family: 'Segoe UI', sans-serif; font-size: 11px; }
             .header-info { border-bottom: 2px solid #333; margin-bottom: 20px; padding-bottom: 10px; }
@@ -355,7 +355,7 @@ if ($format === 'csv') {
             
             <div class="mt-4 text-center text-muted small">
                 Calculated Weights: Exams 60% | Quizzes 25% | Homework 15%
-            <script>
+            <script nonce="<?= CSP_NONCE ?>">
                 document.getElementById('btnPrintPerfReport')?.addEventListener('click', () => window.print());
                 document.getElementById('btnClosePerfReport')?.addEventListener('click', () => window.close());
             </script>

@@ -49,7 +49,7 @@ $profilePic = '';
 
 if (isset($_SESSION['user_id'])) {
   $uid = $_SESSION['user_id'];
-  $u_stmt = $conn->prepare("SELECT u.name, u.role, u.email, 
+  $u_stmt = $conn->prepare("SELECT u.name, u.role, u.email, u.profile_photo,
                            COALESCE(
                              NULLIF((SELECT GROUP_CONCAT(DISTINCT t2.name SEPARATOR ', ') FROM user_technologies ut JOIN technologies t2 ON ut.technology_id = t2.id WHERE ut.user_id = u.id), ''),
                              t.name
@@ -68,23 +68,32 @@ if (isset($_SESSION['user_id'])) {
   }
 }
 
-// 1. Check for personal user avatar first
+// 1. Use staff/profile upload first
+if (!empty($userData['profile_photo'])) {
+  $staffPhoto = basename((string)$userData['profile_photo']);
+  $isPlaceholderPhoto = in_array(strtolower($staffPhoto), ['staff', 'default', 'avatar', 'user', 'none'], true);
+  $staffPhotoPath = __DIR__ . '/../uploads/' . $staffPhoto;
+  if (!$isPlaceholderPhoto && is_file($staffPhotoPath)) {
+    $profilePic = 'api/view_attachment.php?file=' . rawurlencode($staffPhoto) . '&v=' . rawurlencode((string)filemtime($staffPhotoPath));
+  }
+}
+
+// 2. Check for personal hashed avatar
 if ($u_email) {
   $email_hash = md5($u_email);
-  $upload_dir_rel = '../uploads/avatars/';
   $upload_dir_abs = __DIR__ . '/../uploads/avatars/';
 
   // PERFORMANCE: Avoid glob() - check common extensions directly
   $exts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
   foreach ($exts as $ext) {
-    if (file_exists($upload_dir_abs . $email_hash . '.' . $ext)) {
-      $profilePic = $upload_dir_rel . $email_hash . '.' . $ext;
+    if (empty($profilePic) && file_exists($upload_dir_abs . $email_hash . '.' . $ext)) {
+      $profilePic = 'api/view_avatar.php?user_id=' . (int)$_SESSION['user_id'] . '&v=' . rawurlencode((string)filemtime($upload_dir_abs . $email_hash . '.' . $ext));
       break;
     }
   }
 }
 
-// 2. Prioritize Institution Small Logo (logo_small_path)
+// 3. Prioritize Institution Small Logo (logo_small_path)
 if (empty($profilePic) && !empty($institution['logo_small_path'])) {
   $candidateSmall = __DIR__ . '/../' . ltrim($institution['logo_small_path'], '/\\');
   if (file_exists($candidateSmall)) {
@@ -92,7 +101,7 @@ if (empty($profilePic) && !empty($institution['logo_small_path'])) {
   }
 }
 
-// 3. Fallback to Institution Main Logo (logo_path)
+// 4. Fallback to Institution Main Logo (logo_path)
 if (empty($profilePic) && !empty($institution['logo_path'])) {
   $candidateLogo = __DIR__ . '/../' . ltrim($institution['logo_path'], '/\\');
   if (file_exists($candidateLogo)) {
@@ -100,7 +109,7 @@ if (empty($profilePic) && !empty($institution['logo_path'])) {
   }
 }
 
-// 4. Fallback to Favicon (favicon_path)
+// 5. Fallback to Favicon (favicon_path)
 if (empty($profilePic) && !empty($institution['favicon_path'])) {
   $favCandidate = __DIR__ . '/../' . ltrim($institution['favicon_path'], '/\\');
   if (file_exists($favCandidate)) {
@@ -108,7 +117,7 @@ if (empty($profilePic) && !empty($institution['favicon_path'])) {
   }
 }
 
-// 5. Default Fallback Small Logo Asset
+// 6. Default Fallback Small Logo Asset
 if (empty($profilePic)) {
   $defaultSmallLogo = __DIR__ . '/assets/img/scholaraims_favicon.png';
   if (file_exists($defaultSmallLogo)) {
@@ -1007,7 +1016,7 @@ define('APP_SHELL_LOADED', true);
 
 
   <!-- Global Command Palette Styles -->
-  <style>
+  <style nonce="<?php echo CSP_NONCE; ?>">
     .search-modal-overlay {
       position: fixed;
       top: 0;
@@ -1233,7 +1242,7 @@ define('APP_SHELL_LOADED', true);
               <span class="hide-menu">Management</span>
             </li>
             <li class="sidebar-item">
-              <a class="sidebar-link js-open-session-modal" href="javascript:void(0)">
+              <a class="sidebar-link js-open-session-modal" href="#">
                 <span>
                   <i class="ti ti-calendar"></i>
                 </span>
@@ -1242,7 +1251,7 @@ define('APP_SHELL_LOADED', true);
               </a>
             </li>
             <li class="sidebar-item">
-              <a class="sidebar-link active" href="javascript:void(0)" data-module="dashboard_home.php">
+              <a class="sidebar-link active" href="#" data-module="dashboard_home.php">
                 <span>
                   <i class="ti ti-layout-dashboard"></i>
                 </span>
@@ -1251,7 +1260,7 @@ define('APP_SHELL_LOADED', true);
             </li>
             <?php if (isModuleEnabled('students', $institution) && checkPermission('students')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="students.php">
+                <a class="sidebar-link" href="#" data-module="students.php">
                   <span>
                     <i class="ti ti-users"></i>
                   </span>
@@ -1262,7 +1271,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('attendance', $institution) && checkPermission('attendance')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="attendance.php">
+                <a class="sidebar-link" href="#" data-module="attendance.php">
                   <span>
                     <i class="ti ti-calendar-time"></i>
                   </span>
@@ -1270,7 +1279,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="attendance_records.php">
+                <a class="sidebar-link" href="#" data-module="attendance_records.php">
                   <span>
                     <i class="ti ti-history"></i>
                   </span>
@@ -1278,7 +1287,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="global_attendance.php">
+                <a class="sidebar-link" href="#" data-module="global_attendance.php">
                   <span>
                     <i class="ti ti-scan"></i>
                   </span>
@@ -1286,7 +1295,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="global_attendance_records.php">
+                <a class="sidebar-link" href="#" data-module="global_attendance_records.php">
                   <span>
                     <i class="ti ti-history"></i>
                   </span>
@@ -1298,7 +1307,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('performance', $institution) && checkPermission('performance')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="performance.php">
+                <a class="sidebar-link" href="#" data-module="performance.php">
                   <span>
                     <i class="ti ti-chart-bar"></i>
                   </span>
@@ -1317,7 +1326,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('academics', $institution) && checkPermission('homework')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="homework.php">
+                <a class="sidebar-link" href="#" data-module="homework.php">
                   <span>
                     <i class="ti ti-notebook"></i>
                   </span>
@@ -1328,7 +1337,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('academics', $institution) && checkPermission('online_classes')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="online_classes.php">
+                <a class="sidebar-link" href="#" data-module="online_classes.php">
                   <span>
                     <i class="ti ti-video"></i>
                   </span>
@@ -1339,7 +1348,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('academics', $institution) && checkPermission('quizzes')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="quizzes.php">
+                <a class="sidebar-link" href="#" data-module="quizzes.php">
                   <span>
                     <i class="ti ti-clipboard-text"></i>
                   </span>
@@ -1363,7 +1372,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if ($can_see_reg): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="registration_builder.php">
+                  <a class="sidebar-link" href="#" data-module="registration_builder.php">
                     <span>
                       <i class="ti ti-user-plus"></i>
                     </span>
@@ -1371,7 +1380,7 @@ define('APP_SHELL_LOADED', true);
                   </a>
                 </li>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="student_admissions.php">
+                  <a class="sidebar-link" href="#" data-module="student_admissions.php">
                     <span>
                       <i class="ti ti-history"></i>
                     </span>
@@ -1382,7 +1391,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder') && isModuleEnabled('registration', $institution)): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="admit_card_builder.php">
+                  <a class="sidebar-link" href="#" data-module="admit_card_builder.php">
                     <span>
                       <i class="ti ti-id-badge"></i>
                     </span>
@@ -1393,7 +1402,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if ($can_see_id): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="id_card_builder.php">
+                  <a class="sidebar-link" href="#" data-module="id_card_builder.php">
                     <span>
                       <i class="ti ti-id-badge-2"></i>
                     </span>
@@ -1404,7 +1413,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if ($can_see_qr): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="qr_generator.php">
+                  <a class="sidebar-link" href="#" data-module="qr_generator.php">
                     <span>
                       <i class="ti ti-qrcode"></i>
                     </span>
@@ -1422,7 +1431,7 @@ define('APP_SHELL_LOADED', true);
               </li>
               <?php if (checkPermission('library') || in_array($_SESSION['role'] ?? '', ['super_admin', 'owner', 'institution_admin', 'admin'])): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="library_analytics.php">
+                <a class="sidebar-link" href="#" data-module="library_analytics.php">
                   <span>
                     <i class="ti ti-chart-bar"></i>
                   </span>
@@ -1430,7 +1439,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="library_books.php">
+                <a class="sidebar-link" href="#" data-module="library_books.php">
                   <span>
                     <i class="ti ti-books"></i>
                   </span>
@@ -1438,7 +1447,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="library_transactions.php">
+                <a class="sidebar-link" href="#" data-module="library_transactions.php">
                   <span>
                     <i class="ti ti-arrows-left-right"></i>
                   </span>
@@ -1447,7 +1456,7 @@ define('APP_SHELL_LOADED', true);
               </li>
               <?php endif; ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="staff_library.php">
+                <a class="sidebar-link" href="#" data-module="staff_library.php">
                   <span>
                     <i class="ti ti-book"></i>
                   </span>
@@ -1481,7 +1490,7 @@ define('APP_SHELL_LOADED', true);
               </li>
               <?php if (checkPermission('finance')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="fees.php">
+                  <a class="sidebar-link" href="#" data-module="fees.php">
                     <span>
                       <i class="ti ti-cash"></i>
                     </span>
@@ -1491,7 +1500,7 @@ define('APP_SHELL_LOADED', true);
               <?php endif; ?>
               <?php if (checkPermission('fee_invoices')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="fee_invoices.php">
+                  <a class="sidebar-link" href="#" data-module="fee_invoices.php">
                     <span>
                       <i class="ti ti-file-invoice"></i>
                     </span>
@@ -1501,7 +1510,7 @@ define('APP_SHELL_LOADED', true);
               <?php endif; ?>
               <?php if (checkPermission('finance') || checkPermission('fee_invoices')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="fee_reports.php">
+                  <a class="sidebar-link" href="#" data-module="fee_reports.php">
                     <span>
                       <i class="ti ti-report-money"></i>
                     </span>
@@ -1525,7 +1534,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('departments', $institution) && checkPermission('departments')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="departments.php">
+                <a class="sidebar-link" href="#" data-module="departments.php">
                   <span>
                     <i class="ti ti-sitemap"></i>
                   </span>
@@ -1535,7 +1544,7 @@ define('APP_SHELL_LOADED', true);
             <?php endif; ?>
             <?php if (isModuleEnabled('manage_classes', $institution) && checkPermission('manage_classes')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="manage_classes.php">
+                <a class="sidebar-link" href="#" data-module="manage_classes.php">
                   <span>
                     <i class="ti ti-folders"></i>
                   </span>
@@ -1549,7 +1558,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('subjects', $institution) && checkPermission('subjects')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="subjects.php">
+                <a class="sidebar-link" href="#" data-module="subjects.php">
                   <span>
                     <i class="ti ti-book"></i>
                   </span>
@@ -1559,7 +1568,7 @@ define('APP_SHELL_LOADED', true);
             <?php endif; ?>
             <?php if (isModuleEnabled('timetable', $institution) && (checkPermission('subjects') || checkPermission('timetable'))): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="timetables.php">
+                <a class="sidebar-link" href="#" data-module="timetables.php">
                   <span>
                     <i class="ti ti-calendar"></i>
                   </span>
@@ -1578,7 +1587,7 @@ define('APP_SHELL_LOADED', true);
 
             <?php if (isModuleEnabled('announcements', $institution) && checkPermission('announcements')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="announcements.php">
+                <a class="sidebar-link" href="#" data-module="announcements.php">
                   <span>
                     <i class="ti ti-speakerphone"></i>
                   </span>
@@ -1586,7 +1595,7 @@ define('APP_SHELL_LOADED', true);
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="sms_report.php">
+                <a class="sidebar-link" href="#" data-module="sms_report.php">
                   <span>
                     <i class="ti ti-message-dots"></i>
                   </span>
@@ -1602,7 +1611,7 @@ define('APP_SHELL_LOADED', true);
                 <span class="hide-menu">My Account</span>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="javascript:void(0)" data-module="staff_profile.php">
+                <a class="sidebar-link" href="#" data-module="staff_profile.php">
                   <span>
                     <i class="ti ti-user-circle"></i>
                   </span>
@@ -1618,7 +1627,7 @@ define('APP_SHELL_LOADED', true);
               </li>
               <?php if (checkPermission('institution_profile')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="institution_profile.php">
+                  <a class="sidebar-link" href="#" data-module="institution_profile.php">
                     <span>
                       <i class="ti ti-building"></i>
                     </span>
@@ -1629,7 +1638,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (checkPermission('staff_management')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="index.php?module=settings/staff_management.php">
+                  <a class="sidebar-link" href="#" data-module="settings/staff_management.php">
                     <span>
                       <i class="ti ti-users"></i>
                     </span>
@@ -1640,7 +1649,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="settings/role_management.php">
+                  <a class="sidebar-link" href="#" data-module="settings/role_management.php">
                     <span>
                       <i class="ti ti-shield-lock"></i>
                     </span>
@@ -1651,7 +1660,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (checkPermission('module_management')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="settings/module_management.php">
+                  <a class="sidebar-link" href="#" data-module="settings/module_management.php">
                     <span>
                       <i class="ti ti-settings-automation"></i>
                     </span>
@@ -1662,7 +1671,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (($_SESSION['role'] ?? '') === 'institution_admin'): /* Security Lockout */ ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="../student_management/license_status.php">
+                  <a class="sidebar-link" href="#" data-module="../student_management/license_status.php">
                     <span>
                       <i class="ti ti-shield-check"></i>
                     </span>
@@ -1670,7 +1679,7 @@ define('APP_SHELL_LOADED', true);
                   </a>
                 </li>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="system-backups">
+                  <a class="sidebar-link" href="#" data-module="system-backups">
                     <span>
                       <i class="ti ti-database-export"></i>
                     </span>
@@ -1681,7 +1690,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (checkPermission('sms_monitoring')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="sms_debug.php">
+                  <a class="sidebar-link" href="#" data-module="sms_debug.php">
                     <span>
                       <i class="ti ti-message-report"></i>
                     </span>
@@ -1692,7 +1701,7 @@ define('APP_SHELL_LOADED', true);
 
               <?php if (checkPermission('audit_logs')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="javascript:void(0)" data-module="audit_logs.php">
+                  <a class="sidebar-link" href="#" data-module="audit_logs.php">
                     <span>
                       <i class="ti ti-history"></i>
                     </span>
@@ -1716,7 +1725,7 @@ define('APP_SHELL_LOADED', true);
         <nav class="navbar navbar-expand-lg navbar-light">
           <ul class="navbar-nav">
             <li class="nav-item d-block d-xl-none">
-              <a class="nav-link sidebartoggler nav-icon-hover" id="headerCollapse" href="javascript:void(0)">
+              <a class="nav-link sidebartoggler nav-icon-hover" id="headerCollapse" href="#">
                 <i class="ti ti-menu-2"></i>
               </a>
             </li>
@@ -1737,7 +1746,7 @@ define('APP_SHELL_LOADED', true);
                 </div>
               </li>
               <li class="nav-item dropdown">
-                <a class="nav-link nav-icon-hover p-1" href="javascript:void(0)" id="drop2" data-bs-toggle="dropdown" aria-expanded="false">
+                <a class="nav-link nav-icon-hover p-1" href="#" id="drop2" data-bs-toggle="dropdown" aria-expanded="false">
                   <img src="<?php echo htmlspecialchars($profilePicView); ?>" alt="Profile" width="38" height="38"
                     class="rounded-circle sa-profile-photo">
                 </a>
@@ -1765,20 +1774,20 @@ define('APP_SHELL_LOADED', true);
                   </div>
 
                   <div class="profile-menu-container">
-                    <a href="javascript:void(0)" data-module="staff_profile.php"
+                    <a href="#" data-module="staff_profile.php"
                       class="profile-menu-item-clean dropdown-item">
                       <i class="ti ti-user"></i>
                       <span>My Profile</span>
                     </a>
 
                     <?php if (($_SESSION['role'] ?? '') === 'institution_admin' || checkPermission('institution_profile')): ?>
-                      <a href="javascript:void(0)" data-module="institution_profile.php"
+                      <a href="#" data-module="institution_profile.php"
                         class="profile-menu-item-clean dropdown-item">
                         <i class="ti ti-settings"></i>
                         <span>Institution Settings</span>
                       </a>
                     <?php else: ?>
-                      <a href="javascript:void(0)" data-module="staff_profile.php?focus=password"
+                      <a href="#" data-module="staff_profile.php?focus=password"
                         class="profile-menu-item-clean dropdown-item">
                         <i class="ti ti-lock"></i>
                         <span>Change Password</span>
@@ -1787,7 +1796,7 @@ define('APP_SHELL_LOADED', true);
 
                     <div class="dropdown-divider my-1 profile-menu-divider-clean"></div>
                     
-                    <a href="javascript:void(0)" class="profile-menu-item-clean profile-menu-logout-clean dropdown-item js-handle-logout">
+                    <a href="#" class="profile-menu-item-clean profile-menu-logout-clean dropdown-item js-handle-logout">
                       <i class="ti ti-logout"></i>
                       <span>Log out</span>
                     </a>
@@ -1819,7 +1828,7 @@ define('APP_SHELL_LOADED', true);
   <link rel="stylesheet" href="assets/vendors/select2/select2.min.css" nonce="<?php echo CSP_NONCE; ?>" />
   <script src="assets/vendors/select2/select2.min.js" nonce="<?php echo CSP_NONCE; ?>"></script>
 
-  <script>
+  <script nonce="<?php echo CSP_NONCE; ?>">
     // --- Global UI Heartbeat (SPA Stabilization) ---
     // This ensures any Select2 components that appear via AJAX or Modals
     // are automatically initialized if module-specific scripts fail.
@@ -2180,6 +2189,24 @@ define('APP_SHELL_LOADED', true);
       }
     };
 
+    document.addEventListener('click', function(e) {
+      const createQuizBtn = e.target.closest('#btnFloatingCreateQuiz');
+      if (createQuizBtn) {
+        e.preventDefault();
+        loadModule('create_quiz.php');
+        return;
+      }
+
+      const addOnlineClassBtn = e.target.closest('#btnFloatingAddOnlineClass');
+      if (addOnlineClassBtn) {
+        const modalEl = document.getElementById('addClassModal');
+        if (modalEl && typeof bootstrap !== 'undefined') {
+          e.preventDefault();
+          bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+      }
+    });
+
     // Handle form submissions inside the dynamic content area
     $(document).on('submit', '#module-content form', function (e) {
       // EXEMPT setup wizard from global handler - it has its own logic
@@ -2409,7 +2436,7 @@ define('APP_SHELL_LOADED', true);
     })();
   </script>
 
-  <script>
+  <script nonce="<?php echo CSP_NONCE; ?>">
     // Handle Welcome Token
     <?php
     if (isset($_GET['welcome_token']) && isset($_SESSION['demo_welcome_token'])) {
@@ -2478,7 +2505,7 @@ define('APP_SHELL_LOADED', true);
     </div>
   </div>
 
-  <script>
+  <script nonce="<?php echo CSP_NONCE; ?>">
     var searchTimeout = null;
     var selectedIdx = -1;
     function escapeHtml(text) {
@@ -2709,7 +2736,7 @@ define('APP_SHELL_LOADED', true);
     </div>
   </div>
 
-  <script>
+  <script nonce="<?php echo CSP_NONCE; ?>">
     var smsIti = null;
 
     function openComposeSmsModal() {

@@ -13,7 +13,9 @@ require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/email_service.php');
 
 // ACCESS CONTROL: Restricted to Institution Admins / Superadmins
-if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || $_SESSION['role'] !== 'institution_admin') {
+$backupAllowedRoles = ['institution_admin', 'super_admin'];
+if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || !in_array($_SESSION['role'], $backupAllowedRoles, true)) {
+    http_response_code(403);
     echo "<div class='container-fluid py-5 text-center'>
             <i class='fas fa-lock fa-3x text-danger mb-3'></i>
             <h3>Access Denied</h3>
@@ -81,6 +83,11 @@ function requireValidRestoreOtp($conn, $filename, $otp) {
     unset($_SESSION['backup_restore_otp']);
 }
 
+function backupPctClass($value) {
+    $pct = max(0, min(100, (int)round((float)$value)));
+    return 'backup-pct-' . $pct;
+}
+
 // -------------------------------------------------------------
 // ACTION HANDLERS 
 // -------------------------------------------------------------
@@ -104,9 +111,23 @@ if (isset($_GET['action'])) {
     }
 
     // Download Backup File
-    if ($action === 'download' && isset($_GET['file']) && isset($_GET['token'])) {
-        $filename = basename($_GET['file']);
-        BackupHelper::downloadBackup($filename, $_GET['token']);
+    if ($action === 'download') {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            exit("Method not allowed.");
+        }
+        $submittedCsrf = $_POST['csrf_token'] ?? '';
+        if (!hash_equals($csrfToken, $submittedCsrf)) {
+            http_response_code(403);
+            exit("Invalid security token.");
+        }
+        $filename = basename($_POST['file'] ?? '');
+        $token = $_POST['token'] ?? '';
+        if ($filename === '' || $token === '') {
+            http_response_code(400);
+            exit("Invalid download request.");
+        }
+        BackupHelper::downloadBackup($filename, $token);
         exit;
     }
 
@@ -348,15 +369,15 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
             <h3 class="fw-bold text-dark mb-1">
-                <i class="ti ti-database-export me-2" style="color:#4b49ac;"></i>System Backups &amp; Recovery
+                <i class="ti ti-database-export me-2 backup-primary-text"></i>System Backups &amp; Recovery
             </h3>
             <p class="text-muted small mb-0">Automated database snapshots, media archives, and cloud disaster recovery</p>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            <button class="btn btn-light border d-flex align-items-center gap-2 px-4 js-open-cron-modal" style="border-radius: 10px; font-weight: 600; height: 42px; font-size: 0.875rem;">
+            <button class="btn btn-light border d-flex align-items-center gap-2 px-4 js-open-cron-modal backup-toolbar-btn">
                 <i class="ti ti-clock"></i> Smart Scheduler
             </button>
-            <button class="btn d-flex align-items-center gap-2 px-4 shadow-sm js-trigger-backup" style="border-radius: 10px; font-weight: 600; height: 42px; background-color: #4b49ac; border-color: #4b49ac; color:#fff; min-width: 150px; font-size: 0.875rem;">
+            <button class="btn d-flex align-items-center gap-2 px-4 shadow-sm js-trigger-backup backup-toolbar-btn backup-primary-btn backup-run-btn">
                 <i class="ti ti-player-play" id="backup-icon"></i>
                 <span id="backup-btn-text">Backup Now</span>
             </button>
@@ -364,7 +385,7 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
     </div>
 
     <?php if (isset($_SESSION['backup_msg'])): ?>
-        <script>
+        <script nonce="<?= CSP_NONCE ?>">
             if (typeof notifyUser === 'function') {
                 notifyUser(<?= json_encode($_SESSION['backup_msg']) ?>, 'success');
             } else if (typeof window.showToast === 'function') {
@@ -375,7 +396,7 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
     <?php endif; ?>
 
     <?php if (isset($_SESSION['backup_err'])): ?>
-        <script>
+        <script nonce="<?= CSP_NONCE ?>">
             if (typeof notifyUser === 'function') {
                 notifyUser(<?= json_encode($_SESSION['backup_err']) ?>, 'danger');
             } else if (typeof window.showToast === 'function') {
@@ -388,26 +409,26 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
     <div id="backup-alert-box"></div>
 
     <!-- Health Protection Banner -->
-    <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px; background: #ffffff;">
+    <div class="card border-0 shadow-sm mb-4 backup-card">
         <div class="card-body px-4 py-3">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                 <div class="d-flex align-items-center gap-3">
-                    <div class="rounded-3 flex-shrink-0 d-flex align-items-center justify-content-center <?= $isProtected ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' ?>" style="width:64px;height:64px;">
-                        <i class="ti <?= $isProtected ? 'ti-shield-check' : 'ti-alert-triangle' ?>" style="font-size:2rem;"></i>
+                    <div class="rounded-3 flex-shrink-0 d-flex align-items-center justify-content-center backup-status-icon <?= $isProtected ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' ?>">
+                        <i class="ti <?= $isProtected ? 'ti-shield-check' : 'ti-alert-triangle' ?> backup-status-glyph"></i>
                     </div>
                     <div>
                         <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
-                            <span class="fw-bold text-dark" style="font-size:0.95rem;"><?= $isProtected ? 'System Protection Active' : 'System Protection Alert' ?></span>
-                            <span class="badge rounded-pill px-3 py-1 <?= $isProtected ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' ?>" style="font-size:0.7rem;">
+                            <span class="fw-bold text-dark backup-section-title"><?= $isProtected ? 'System Protection Active' : 'System Protection Alert' ?></span>
+                            <span class="badge rounded-pill px-3 py-1 backup-small-badge <?= $isProtected ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' ?>">
                                 <?= $isProtected ? '● All Systems &amp; Media Protected' : '● Action Required' ?>
                             </span>
                         </div>
-                        <p class="text-muted mb-0" style="font-size:0.78rem;">Smart Backup Engine &nbsp;·&nbsp; AES-256 Encryption &nbsp;·&nbsp; SHA-256 Verification &nbsp;·&nbsp; Google Drive Sync</p>
+                        <p class="text-muted mb-0 backup-helper-text">Smart Backup Engine &nbsp;·&nbsp; AES-256 Encryption &nbsp;·&nbsp; SHA-256 Verification &nbsp;·&nbsp; Google Drive Sync</p>
                     </div>
                 </div>
                 <div class="text-md-end">
-                    <div class="text-muted text-uppercase fw-semibold mb-1" style="font-size:0.68rem;letter-spacing:0.6px;">Last Successful Run</div>
-                    <div class="fw-bold text-dark" style="font-size:1rem;"><?= $lastBackupTime ?></div>
+                    <div class="text-muted text-uppercase fw-semibold mb-1 backup-kicker">Last Successful Run</div>
+                    <div class="fw-bold text-dark backup-last-run"><?= $lastBackupTime ?></div>
                 </div>
             </div>
         </div>
@@ -418,61 +439,61 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
 
         <!-- Google Drive Backup Card -->
         <div class="col-12 col-lg-6">
-            <div class="card border-0 shadow-sm h-100" style="border-radius:16px;">
+            <div class="card border-0 shadow-sm h-100 backup-card">
                 <div class="card-body p-4 d-flex flex-column">
                     <!-- Header -->
                     <div class="d-flex justify-content-between align-items-center mb-4">
                         <div class="d-flex align-items-center gap-2">
-                            <div class="rounded-3 d-flex align-items-center justify-content-center" style="width:50px;height:50px;background:#e8f5e9;">
-                                <i class="fab fa-google-drive" style="color:#34a853;font-size:1.6rem;"></i>
+                            <div class="rounded-3 d-flex align-items-center justify-content-center backup-drive-icon-wrap">
+                                <i class="fab fa-google-drive backup-drive-icon"></i>
                             </div>
-                            <span class="fw-bold text-dark" style="font-size:0.95rem;">Google Drive Backup</span>
+                            <span class="fw-bold text-dark backup-section-title">Google Drive Backup</span>
                         </div>
                         <?php if (!empty($settings['gdrive_connected'])): ?>
-                            <span class="badge rounded-pill px-3 py-1" style="background:#e8f5e9;color:#1e7e34;font-size:0.7rem;">● Connected</span>
+                            <span class="badge rounded-pill px-3 py-1 backup-drive-connected">● Connected</span>
                         <?php else: ?>
-                            <span class="badge rounded-pill px-3 py-1" style="background:#f1f5f9;color:#64748b;font-size:0.7rem;">Not Connected</span>
+                            <span class="badge rounded-pill px-3 py-1 backup-drive-disconnected">Not Connected</span>
                         <?php endif; ?>
                     </div>
 
                     <!-- Body -->
                     <div class="flex-grow-1">
                         <?php if (!empty($settings['gdrive_connected'])): ?>
-                            <div class="p-3 rounded-3 mb-3" style="background:#f8fafc;border:1px solid #e2e8f0;">
-                                <div class="fw-semibold text-dark mb-2" style="font-size:0.875rem;"><?= htmlspecialchars($settings['gdrive_email']) ?></div>
-                                <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:0.78rem;color:#64748b;">
+                            <div class="p-3 rounded-3 mb-3 backup-drive-account">
+                                <div class="fw-semibold text-dark mb-2 backup-body-small"><?= htmlspecialchars($settings['gdrive_email']) ?></div>
+                                <div class="d-flex justify-content-between align-items-center mb-2 backup-muted-row">
                                     <span><?= $availableFormatted ?> available of <?= $totalFormatted ?></span>
                                     <span><?= $quotaPercent ?>% used</span>
                                 </div>
-                                <div class="rounded-pill overflow-hidden" style="height:5px;background:#e2e8f0;">
-                                    <div class="rounded-pill" style="height:5px;width:<?= $quotaPercent ?>%;background:<?= $quotaPercent > 90 ? '#dc3545' : '#22c55e' ?>;"></div>
+                                <div class="rounded-pill overflow-hidden backup-quota-track">
+                                    <div class="rounded-pill backup-quota-fill <?= backupPctClass($quotaPercent) ?> <?= $quotaPercent > 90 ? 'backup-quota-danger' : 'backup-quota-ok' ?>"></div>
                                 </div>
                             </div>
                         <?php else: ?>
-                            <p class="text-muted mb-3" style="font-size:0.82rem;line-height:1.6;">Connect your Google Drive account to automatically mirror encrypted backup archives to the cloud with 15 GB free storage.</p>
+                            <p class="text-muted mb-3 backup-copy">Connect your Google Drive account to automatically mirror encrypted backup archives to the cloud with 15 GB free storage.</p>
                         <?php endif; ?>
                     </div>
 
                     <!-- Footer -->
                     <?php if (!empty($settings['gdrive_connected'])): ?>
-                        <div class="d-flex justify-content-between align-items-center pt-3" style="border-top:1px solid #f1f5f9;">
-                            <span class="text-muted" style="font-size:0.75rem;"><i class="ti ti-lock me-1" style="color:#4b49ac;"></i>Encrypted via <code>drive.file</code> scope</span>
+                        <div class="d-flex justify-content-between align-items-center pt-3 backup-card-footerline">
+                            <span class="text-muted backup-meta-text"><i class="ti ti-lock me-1 backup-primary-text"></i>Encrypted via <code>drive.file</code> scope</span>
                             <div class="d-flex gap-2">
-                                <button type="button" class="btn btn-sm btn-light border px-3 js-open-api-config" style="border-radius:8px;font-size:0.78rem;">
+                                <button type="button" class="btn btn-sm btn-light border px-3 js-open-api-config backup-small-btn">
                                     <i class="ti ti-key me-1"></i>API Keys
                                 </button>
                                 <form action="../student_management/system_backups.php?action=disconnect_gdrive" method="POST" class="d-inline js-confirm-disconnect-gdrive">
                                     <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
-                                    <button type="submit" class="btn btn-sm btn-light border px-3" style="border-radius:8px;font-size:0.78rem;color:#dc3545;">Disconnect</button>
+                                    <button type="submit" class="btn btn-sm btn-light border px-3 backup-small-btn backup-danger-text">Disconnect</button>
                                 </form>
                             </div>
                         </div>
                     <?php else: ?>
-                        <div class="d-flex gap-2 mt-auto pt-3" style="border-top:1px solid #f1f5f9;">
-                            <a href="../student_management/system_backups.php?action=connect_gdrive" class="btn flex-grow-1 d-flex align-items-center justify-content-center gap-2" style="border-radius:10px;font-weight:600;font-size:0.85rem;background:#4b49ac;color:#fff;border:none;height:40px;">
+                        <div class="d-flex gap-2 mt-auto pt-3 backup-card-footerline">
+                            <a href="../student_management/system_backups.php?action=connect_gdrive" class="btn flex-grow-1 d-flex align-items-center justify-content-center gap-2 backup-connect-btn">
                                 <i class="fab fa-google"></i> Connect Google Drive
                             </a>
-                            <button type="button" class="btn btn-light border js-open-api-config" style="border-radius:10px;" title="Configure API Credentials">
+                            <button type="button" class="btn btn-light border js-open-api-config backup-icon-btn" title="Configure API Credentials">
                                 <i class="ti ti-key"></i>
                             </button>
                         </div>
@@ -483,7 +504,7 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
 
         <!-- Auto Backup Scheduler Card -->
         <div class="col-12 col-lg-6">
-            <div class="card border-0 shadow-sm h-100" style="border-radius:16px;">
+            <div class="card border-0 shadow-sm h-100 backup-card">
                 <div class="card-body p-4 d-flex flex-column">
                     <form action="../student_management/system_backups.php?action=save_settings" method="POST" class="d-flex flex-column h-100">
                         <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
@@ -491,19 +512,19 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                         <!-- Header -->
                         <div class="d-flex justify-content-between align-items-center mb-4">
                             <div class="d-flex align-items-center gap-2">
-                                <div class="rounded-3 d-flex align-items-center justify-content-center" style="width:50px;height:50px;background:#ede7f6;">
-                                    <i class="ti ti-settings" style="color:#4b49ac;font-size:1.6rem;"></i>
+                                <div class="rounded-3 d-flex align-items-center justify-content-center backup-settings-icon-wrap">
+                                    <i class="ti ti-settings backup-settings-icon"></i>
                                 </div>
-                                <span class="fw-bold text-dark" style="font-size:0.95rem;">Automatic Configuration</span>
+                                <span class="fw-bold text-dark backup-section-title">Automatic Configuration</span>
                             </div>
-                            <span class="badge rounded-pill px-3 py-1" style="background:#ede7f6;color:#4b49ac;font-size:0.7rem;">Smart Trigger Active</span>
+                            <span class="badge rounded-pill px-3 py-1 backup-smart-badge">Smart Trigger Active</span>
                         </div>
 
                         <!-- Fields -->
                         <div class="row g-3 mb-3 flex-grow-1">
                             <div class="col-12 col-sm-6">
-                                <label for="preferredTimeSelect" class="form-label fw-medium" style="font-size:0.78rem;color:#64748b;">Preferred Run Time</label>
-                                <select id="preferredTimeSelect" name="preferred_time" class="form-select shadow-none" style="border-radius:10px;font-size:0.85rem;border-color:#e2e8f0;">
+                                <label for="preferredTimeSelect" class="form-label fw-medium backup-form-label">Preferred Run Time</label>
+                                <select id="preferredTimeSelect" name="preferred_time" class="form-select shadow-none backup-select">
                                     <option value="00:00" <?= ($settings['preferred_time'] ?? '') === '00:00' ? 'selected' : '' ?>>12:00 AM (Midnight)</option>
                                     <option value="02:00" <?= ($settings['preferred_time'] ?? '') === '02:00' ? 'selected' : '' ?>>02:00 AM</option>
                                     <option value="04:00" <?= ($settings['preferred_time'] ?? '') === '04:00' ? 'selected' : '' ?>>04:00 AM</option>
@@ -513,8 +534,8 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                 </select>
                             </div>
                             <div class="col-12 col-sm-6">
-                                <label for="retentionSelect" class="form-label fw-medium" style="font-size:0.78rem;color:#64748b;">Retention Policy</label>
-                                <select id="retentionSelect" name="retention_daily" class="form-select shadow-none" style="border-radius:10px;font-size:0.85rem;border-color:#e2e8f0;">
+                                <label for="retentionSelect" class="form-label fw-medium backup-form-label">Retention Policy</label>
+                                <select id="retentionSelect" name="retention_daily" class="form-select shadow-none backup-select">
                                     <option value="7" <?= ($settings['retention_daily'] ?? 7) == 7 ? 'selected' : '' ?>>Keep Last 7 Days</option>
                                     <option value="14" <?= ($settings['retention_daily'] ?? 7) == 14 ? 'selected' : '' ?>>Keep Last 14 Days</option>
                                     <option value="30" <?= ($settings['retention_daily'] ?? 7) == 30 ? 'selected' : '' ?>>Keep Last 30 Days</option>
@@ -525,12 +546,12 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                         </div>
 
                         <!-- Footer -->
-                        <div class="d-flex justify-content-between align-items-center pt-3" style="border-top:1px solid #f1f5f9;">
+                        <div class="d-flex justify-content-between align-items-center pt-3 backup-card-footerline">
                             <div class="form-check form-switch mb-0">
                                 <input class="form-check-input" type="checkbox" name="enabled" value="1" id="autoBackupSwitch" <?= !empty($settings['enabled']) ? 'checked' : '' ?>>
-                                <label class="form-check-label fw-semibold text-dark" style="font-size:0.85rem;" for="autoBackupSwitch">Enable Auto Scheduler</label>
+                                <label class="form-check-label fw-semibold text-dark backup-switch-label" for="autoBackupSwitch">Enable Auto Scheduler</label>
                             </div>
-                            <button type="submit" class="btn px-4" style="border-radius:10px;background:#4b49ac;color:#fff;border:none;font-size:0.85rem;font-weight:600;height:38px;">
+                            <button type="submit" class="btn px-4 backup-save-btn">
                                 Save Settings
                             </button>
                         </div>
@@ -541,32 +562,32 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
     </div>
 
     <!-- Backup Console -->
-    <div class="card border-0 shadow-sm backup-console-card" style="border-radius:16px;">
-        <div class="card-header bg-white py-3 px-4" style="border-radius:16px 16px 0 0;border-bottom:1px solid #f1f5f9;">
+    <div class="card border-0 shadow-sm backup-console-card">
+        <div class="card-header bg-white py-3 px-4 backup-console-header">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                 <div class="d-flex align-items-center gap-3 flex-wrap">
-                    <span class="fw-bold text-dark" style="font-size:0.95rem;">Backup Console</span>
-                    <ul class="nav p-1 rounded-pill gap-1" id="backupConsoleTabs" role="tablist" style="background:#f1f5f9;">
+                    <span class="fw-bold text-dark backup-section-title">Backup Console</span>
+                    <ul class="nav p-1 rounded-pill gap-1 backup-tabs" id="backupConsoleTabs" role="tablist">
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link active rounded-pill fw-semibold text-nowrap" id="tab-archives" data-bs-toggle="pill" data-bs-target="#pane-archives" type="button" role="tab" style="padding:0.3rem 0.9rem;font-size:0.8rem;">
+                            <button class="nav-link active rounded-pill fw-semibold text-nowrap backup-tab-btn" id="tab-archives" data-bs-toggle="pill" data-bs-target="#pane-archives" type="button" role="tab">
                                 <i class="ti ti-archive me-1"></i>Backup Archives
-                                <span class="badge rounded-pill ms-1" style="font-size:0.68rem;background:#4b49ac;color:#fff;"><?= count($archiveJobs) ?></span>
+                                <span class="badge rounded-pill ms-1 backup-tab-badge-active"><?= count($archiveJobs) ?></span>
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link rounded-pill fw-semibold text-nowrap" id="tab-audit" data-bs-toggle="pill" data-bs-target="#pane-audit" type="button" role="tab" style="padding:0.3rem 0.9rem;font-size:0.8rem;">
+                            <button class="nav-link rounded-pill fw-semibold text-nowrap backup-tab-btn" id="tab-audit" data-bs-toggle="pill" data-bs-target="#pane-audit" type="button" role="tab">
                                 <i class="ti ti-history me-1"></i>Execution Audit Logs
-                                <span class="badge rounded-pill ms-1" style="font-size:0.68rem;background:#e2e8f0;color:#64748b;"><?= count($auditJobs) ?></span>
+                                <span class="badge rounded-pill ms-1 backup-tab-badge-muted"><?= count($auditJobs) ?></span>
                             </button>
                         </li>
                     </ul>
                 </div>
                 <div class="d-flex align-items-center gap-2">
-                    <div class="d-flex align-items-center rounded-pill px-3" style="background:#f1f5f9;height:36px;min-width:200px;">
-                        <i class="ti ti-search text-muted me-2" style="font-size:0.85rem;"></i>
-                        <input type="text" id="logSearchInput" class="border-0 bg-transparent shadow-none w-100 js-filter-backup-logs" placeholder="Search archives &amp; logs..." aria-label="Search archives and logs" style="font-size:0.8rem;outline:none;">
+                    <div class="d-flex align-items-center rounded-pill px-3 backup-log-search">
+                        <i class="ti ti-search text-muted me-2 backup-search-icon"></i>
+                        <input type="text" id="logSearchInput" class="border-0 bg-transparent shadow-none w-100 js-filter-backup-logs backup-search-input" placeholder="Search archives &amp; logs..." aria-label="Search archives and logs">
                     </div>
-                    <button class="btn btn-light border js-refresh-backups" style="border-radius:10px;font-size:0.8rem;height:36px;padding:0 0.9rem;">
+                    <button class="btn btn-light border js-refresh-backups backup-refresh-btn">
                         <i class="ti ti-refresh me-1"></i>Refresh
                     </button>
                 </div>
@@ -582,13 +603,13 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                         <table class="table table-hover align-middle mb-0 backup-table">
                             <thead class="bg-light">
                                 <tr>
-                                    <th class="ps-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Archive Container</th>
-                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Stage / Status</th>
-                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">File Size</th>
-                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">SHA-256 Checksum</th>
-                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Cloud Status</th>
-                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Timestamp</th>
-                                    <th class="text-end pe-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Actions</th>
+                                    <th class="ps-4 py-3 text-muted text-uppercase text-nowrap backup-th">Archive Container</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Stage / Status</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap backup-th">File Size</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap backup-th">SHA-256 Checksum</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Cloud Status</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Timestamp</th>
+                                    <th class="text-end pe-4 py-3 text-muted text-uppercase text-nowrap backup-th">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -608,29 +629,29 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                                     <div class="me-2 fs-4 text-primary">
                                                         <i class="ti ti-shield-lock"></i>
                                                     </div>
-                                                    <div style="min-width: 0;">
-                                                        <div class="fw-bold text-dark font-monospace text-truncate" style="font-size: 0.82rem; max-width: 220px;" title="<?= htmlspecialchars($j['file_path']) ?>">
+                                                    <div class="backup-min-cell">
+                                                        <div class="fw-bold text-dark font-monospace text-truncate backup-file-name" title="<?= htmlspecialchars($j['file_path']) ?>">
                                                             <?= htmlspecialchars(basename($j['file_path'])) ?>
                                                         </div>
-                                                        <small class="text-muted" style="font-size: 0.75rem;">Type: <?= htmlspecialchars(strtoupper($j['type'] ?? '')) ?></small>
+                                                        <small class="text-muted backup-file-type">Type: <?= htmlspecialchars(strtoupper($j['type'] ?? '')) ?></small>
                                                     </div>
                                                 </div>
                                             </td>
                                             <td class="py-3 text-nowrap">
                                                 <?php if ($j['status'] === 'completed'): ?>
-                                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;"><i class="ti ti-circle-check me-1"></i> Completed</span>
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill backup-status-badge"><i class="ti ti-circle-check me-1"></i> Completed</span>
                                                 <?php elseif ($j['status'] === 'running'): ?>
-                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;"><i class="ti ti-loader icon-spin me-1"></i> <?= htmlspecialchars($j['current_stage']) ?></span>
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill backup-status-badge"><i class="ti ti-loader icon-spin me-1"></i> <?= htmlspecialchars($j['current_stage']) ?></span>
                                                 <?php else: ?>
-                                                    <span class="badge bg-danger-subtle text-danger rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;">Failed</span>
+                                                    <span class="badge bg-danger-subtle text-danger rounded-pill backup-status-badge">Failed</span>
                                                 <?php endif; ?>
                                             </td>
-                                            <td class="py-3 fw-semibold text-dark text-nowrap" style="font-size: 0.82rem;">
+                                            <td class="py-3 fw-semibold text-dark text-nowrap backup-body-small">
                                                 <?= $j['file_size'] > 0 ? BackupHelper::formatBytes($j['file_size']) : '—' ?>
                                             </td>
-                                            <td class="py-3 font-monospace small text-muted text-nowrap" style="font-size: 0.78rem;">
+                                            <td class="py-3 font-monospace small text-muted text-nowrap backup-meta-text">
                                                 <?php if (!empty($j['checksum_sha256'])): ?>
-                                                    <span title="<?= htmlspecialchars($j['checksum_sha256']) ?>" style="cursor: pointer;" class="js-copy-checksum" data-checksum="<?= htmlspecialchars($j['checksum_sha256'], ENT_QUOTES) ?>">
+                                                    <span title="<?= htmlspecialchars($j['checksum_sha256']) ?>" class="js-copy-checksum backup-clickable" data-checksum="<?= htmlspecialchars($j['checksum_sha256'], ENT_QUOTES) ?>">
                                                         <?= htmlspecialchars(substr($j['checksum_sha256'], 0, 14)) ?>...
                                                         <i class="ti ti-copy ms-1 text-primary"></i>
                                                     </span>
@@ -640,28 +661,27 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                             </td>
                                             <td class="py-3 text-nowrap">
                                                 <?php if (!empty($j['drive_file_id'])): ?>
-                                                    <span class="badge bg-success-subtle text-success rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;"><i class="fab fa-google-drive me-1"></i> Mirrored</span>
+                                                    <span class="badge bg-success-subtle text-success rounded-pill backup-status-badge"><i class="fab fa-google-drive me-1"></i> Mirrored</span>
                                                 <?php else: ?>
-                                                    <span class="badge bg-light text-muted border rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;">Local Only</span>
+                                                    <span class="badge bg-light text-muted border rounded-pill backup-status-badge">Local Only</span>
                                                 <?php endif; ?>
                                             </td>
-                                            <td class="py-3 text-muted small text-nowrap" style="font-size: 0.78rem;">
+                                            <td class="py-3 text-muted small text-nowrap backup-meta-text">
                                                 <?= date('d M Y, h:i A', strtotime($j['created_at'])) ?>
                                             </td>
-                                            <td class="text-end pe-4 py-3 text-nowrap" style="position: relative;">
+                                            <td class="text-end pe-4 py-3 text-nowrap backup-actions-cell">
                                                 <?php if (!empty($j['file_path'])): ?>
                                                     <?php $downloadToken = hash('sha256', basename($j['file_path']) . $csrfToken . SecurityHelper::getEncryptionKey()); ?>
                                                     <div class="dropdown d-inline-block">
-                                                        <button class="btn btn-sm btn-light border-0 rounded-circle p-0" 
+                                                        <button class="btn btn-sm btn-light border-0 rounded-circle p-0 backup-action-dot" 
                                                                 type="button" 
                                                                 data-bs-toggle="dropdown" 
                                                                 data-bs-popper-config='{"strategy":"fixed"}'
                                                                 aria-expanded="false" 
-                                                                style="width: 32px; height: 32px; line-height: 32px; background: #f1f5f9;" 
                                                                 title="Actions">
-                                                            <i class="ti ti-dots-vertical text-secondary fs-5" style="vertical-align: middle;"></i>
+                                                            <i class="ti ti-dots-vertical text-secondary fs-5 backup-valign-middle"></i>
                                                         </button>
-                                                        <ul class="dropdown-menu dropdown-menu-end shadow border-0 py-2" style="border-radius: 12px; font-size: 0.84rem; min-width: 175px;">
+                                                        <ul class="dropdown-menu dropdown-menu-end shadow border-0 py-2 backup-action-menu">
                                                             <li>
                                                                 <button class="dropdown-item py-2 px-3 fw-medium text-dark d-flex align-items-center js-restore-backup"
                                                                         data-file="<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>">
@@ -670,11 +690,15 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                                                 </button>
                                                             </li>
                                                             <li>
-                                                                <a class="dropdown-item py-2 px-3 fw-medium text-dark d-flex align-items-center" 
-                                                                   href="../student_management/system_backups.php?action=download&file=<?= urlencode($j['file_path']) ?>&token=<?= $downloadToken ?>">
-                                                                    <i class="ti ti-download text-primary me-2 fs-5"></i>
-                                                                    Download Archive
-                                                                </a>
+                                                                <form method="POST" action="../student_management/system_backups.php?action=download" class="m-0">
+                                                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>">
+                                                                    <input type="hidden" name="file" value="<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>">
+                                                                    <input type="hidden" name="token" value="<?= htmlspecialchars($downloadToken, ENT_QUOTES) ?>">
+                                                                    <button type="submit" class="dropdown-item py-2 px-3 fw-medium text-dark d-flex align-items-center">
+                                                                        <i class="ti ti-download text-primary me-2 fs-5"></i>
+                                                                        Download Archive
+                                                                    </button>
+                                                                </form>
                                                             </li>
                                                             <li><hr class="dropdown-divider my-1 text-muted opacity-25"></li>
                                                             <li>
@@ -695,18 +719,18 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                         </table>
                     </div>
                     <!-- Archives Pagination Footer -->
-                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center px-4 py-3 gap-2" style="border-top:1px solid #f1f5f9;">
-                        <span class="text-muted" style="font-size:0.78rem;" id="archives-pagination-info">
-                            Showing <strong><?= count($archiveJobs) ?></strong> archive entries<?= $archiveLastId > 0 ? " <span style='color:#94a3b8;'>(after ID #{$archiveLastId})</span>" : '' ?>
+                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center px-4 py-3 gap-2 backup-card-footerline">
+                        <span class="text-muted backup-meta-text" id="archives-pagination-info">
+                            Showing <strong><?= count($archiveJobs) ?></strong> archive entries<?php if ($archiveLastId > 0): ?> <span class="backup-muted-light">(after ID #<?= (int)$archiveLastId ?>)</span><?php endif; ?>
                         </span>
                         <div class="d-flex align-items-center gap-2">
                             <?php if ($archiveLastId > 0): ?>
-                                <a href="../student_management/system_backups.php?tab=archives&per_page=<?= $perPage ?>" class="btn btn-sm btn-light border" style="border-radius:8px;font-size:0.78rem;">
+                                <a href="../student_management/system_backups.php?tab=archives&per_page=<?= $perPage ?>" class="btn btn-sm btn-light border backup-small-btn">
                                     <i class="ti ti-arrow-left me-1"></i>First Page
                                 </a>
                             <?php endif; ?>
                             <?php if ($archiveHasNext && $archiveLastJobId > 0): ?>
-                                <a href="../student_management/system_backups.php?tab=archives&archive_last_id=<?= $archiveLastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm" style="border-radius:8px;font-size:0.78rem;background:#4b49ac;color:#fff;border:none;">
+                                <a href="../student_management/system_backups.php?tab=archives&archive_last_id=<?= $archiveLastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm backup-small-btn backup-primary-btn">
                                     Next Page <i class="ti ti-arrow-right ms-1"></i>
                                 </a>
                             <?php endif; ?>
@@ -720,12 +744,12 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                         <table class="table table-hover align-middle mb-0 backup-table">
                             <thead class="bg-light">
                                 <tr>
-                                    <th class="ps-4 py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Job Token / Event</th>
-                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Trigger Type</th>
-                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Current Stage</th>
-                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Progress</th>
-                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Status</th>
-                                    <th class="py-3 text-muted text-uppercase text-nowrap" style="font-size: 11px; letter-spacing: 0.5px;">Timestamp</th>
+                                    <th class="ps-4 py-3 text-muted text-uppercase text-nowrap backup-th">Job Token / Event</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Trigger Type</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Current Stage</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Progress</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Status</th>
+                                    <th class="py-3 text-muted text-uppercase text-nowrap backup-th">Timestamp</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -748,46 +772,46 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                                                         <div class="fw-bold text-dark small font-monospace">
                                                             <?= htmlspecialchars($a['job_token'] ?? 'SYSTEM_EVENT') ?>
                                                         </div>
-                                                        <small class="text-muted" style="font-size: 0.72rem;">
+                                                        <small class="text-muted backup-audit-file">
                                                             <?= !empty($a['file_path']) ? htmlspecialchars(basename($a['file_path'])) : 'System Snapshot Pipeline' ?>
                                                         </small>
                                                     </div>
                                                 </div>
                                             </td>
                                             <td class="py-3 text-nowrap">
-                                                <span class="badge bg-light text-dark border rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.72rem;">
+                                                <span class="badge bg-light text-dark border rounded-pill backup-status-badge backup-audit-badge">
                                                     <i class="ti ti-bolt me-1 text-warning"></i><?= strtoupper(htmlspecialchars($a['type'] ?? 'daily')) ?>
                                                 </span>
                                             </td>
                                             <td class="py-3 text-nowrap">
-                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.72rem;">
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill backup-status-badge backup-audit-badge">
                                                     <?= htmlspecialchars($a['current_stage'] ?? 'completed') ?>
                                                 </span>
                                             </td>
-                                            <td class="py-3 text-nowrap" style="width: 140px;">
+                                            <td class="py-3 text-nowrap backup-progress-cell">
                                                 <div class="d-flex align-items-center gap-2">
-                                                    <div class="progress flex-grow-1" style="height: 6px; border-radius: 6px;">
-                                                        <div class="progress-bar bg-success" style="width: <?= intval($a['progress'] ?? 100) ?>%;"></div>
+                                                    <div class="progress flex-grow-1 backup-progress-mini">
+                                                        <div class="progress-bar bg-success <?= backupPctClass($a['progress'] ?? 100) ?>"></div>
                                                     </div>
-                                                    <small class="fw-bold text-muted" style="font-size: 11px;"><?= intval($a['progress'] ?? 100) ?>%</small>
+                                                    <small class="fw-bold text-muted backup-progress-label"><?= intval($a['progress'] ?? 100) ?>%</small>
                                                 </div>
                                             </td>
                                             <td class="py-3 text-nowrap">
                                                 <?php if (($a['status'] ?? '') === 'completed'): ?>
-                                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.72rem;">
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill backup-status-badge backup-audit-badge">
                                                         <i class="ti ti-check me-1"></i>Completed
                                                     </span>
                                                 <?php elseif (($a['status'] ?? '') === 'failed'): ?>
-                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.72rem;">
+                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill backup-status-badge backup-audit-badge">
                                                         <i class="ti ti-alert-triangle me-1"></i>Failed
                                                     </span>
                                                 <?php else: ?>
-                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style="padding: 0.25rem 0.6rem; font-size: 0.72rem;">
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill backup-status-badge backup-audit-badge">
                                                         <i class="ti ti-loader icon-spin me-1"></i>In Progress
                                                     </span>
                                                 <?php endif; ?>
                                             </td>
-                                            <td class="py-3 text-muted small text-nowrap" style="font-size: 0.75rem;">
+                                            <td class="py-3 text-muted small text-nowrap backup-file-type">
                                                 <?= date('d M Y, h:i A', strtotime($a['created_at'])) ?>
                                             </td>
                                         </tr>
@@ -803,12 +827,12 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
                         </div>
                         <div class="d-flex align-items-center gap-2">
                             <?php if ($auditLastId > 0): ?>
-                                <a href="../student_management/system_backups.php?tab=audit&per_page=<?= $perPage ?>" class="btn btn-sm btn-outline-secondary rounded-pill px-3" style="font-size: 0.78rem;">
+                                <a href="../student_management/system_backups.php?tab=audit&per_page=<?= $perPage ?>" class="btn btn-sm btn-outline-secondary rounded-pill px-3 backup-small-btn">
                                     <i class="ti ti-arrow-left me-1"></i> First Page
                                 </a>
                             <?php endif; ?>
                             <?php if ($auditHasNext && $auditLastJobId > 0): ?>
-                                <a href="../student_management/system_backups.php?tab=audit&audit_last_id=<?= $auditLastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm btn-primary rounded-pill px-3" style="font-size: 0.78rem; background-color: #4b49ac; border-color: #4b49ac;">
+                                <a href="../student_management/system_backups.php?tab=audit&audit_last_id=<?= $auditLastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm btn-primary rounded-pill px-3 backup-small-btn backup-primary-btn">
                                     Next Page <i class="ti ti-arrow-right ms-1"></i>
                                 </a>
                             <?php endif; ?>
@@ -821,18 +845,25 @@ $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status']
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
 function notifyUser(msg, type = 'info') {
     if (typeof window.showToast === 'function') {
         window.showToast(msg, type);
     } else {
-        const toastBg = type === 'success' ? '#10b981' : (type === 'danger' || type === 'error' ? '#ef4444' : '#3b82f6');
         const alertDiv = document.createElement('div');
-        alertDiv.style.cssText = `position: fixed; bottom: 20px; right: 20px; z-index: 99999; background: ${toastBg}; color: #fff; padding: 12px 20px; border-radius: 12px; font-size: 14px; font-weight: 600; box-shadow: 0 10px 25px rgba(0,0,0,0.15); transition: all 0.3s ease;`;
+        const toastType = type === 'success' ? 'success' : ((type === 'danger' || type === 'error') ? 'danger' : 'info');
+        alertDiv.className = 'backup-toast backup-toast-' + toastType;
         alertDiv.innerText = msg;
         document.body.appendChild(alertDiv);
         setTimeout(() => { alertDiv.remove(); }, 4000);
     }
+}
+
+function setBackupProgress(el, pct) {
+    if (!el) return;
+    const nextPct = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+    el.className = el.className.replace(/\bbackup-pct-\d+\b/g, '').trim();
+    el.classList.add('backup-pct-' + nextPct);
 }
 
 function copyChecksum(hash) {
@@ -859,13 +890,17 @@ function filterBackupLogs() {
         const rows = Array.from(pane.querySelectorAll('tbody tr'));
         rows.forEach(r => {
             if (r.children.length === 1 && r.children[0].hasAttribute('colspan')) return;
-            if (!query) {
-                r.style.display = '';
-            } else {
-                r.style.display = r.innerText.toLowerCase().includes(query) ? '' : 'none';
-            }
+            r.hidden = Boolean(query && !r.innerText.toLowerCase().includes(query));
         });
     });
+}
+
+function cleanupBackupModalState() {
+    if (document.querySelector('.modal.show')) return;
+    document.body.classList.remove('modal-open');
+    document.body.style.removeProperty('overflow');
+    document.body.style.removeProperty('padding-right');
+    document.querySelectorAll('.modal-backdrop').forEach(backdrop => backdrop.remove());
 }
 
 function triggerInstantBackup(btn) {
@@ -873,7 +908,7 @@ function triggerInstantBackup(btn) {
     let bsModal = null;
     if (modalEl) {
         bsModal = new bootstrap.Modal(modalEl, { backdrop: 'static', keyboard: false });
-        document.getElementById('backup-progress-bar').style.width = '15%';
+        setBackupProgress(document.getElementById('backup-progress-bar'), 15);
         document.getElementById('backup-stage-percent').innerText = '15%';
         document.getElementById('backup-stage-label').innerText = 'Dumping Database Schema & Records...';
         document.getElementById('backup-modal-close-btn').disabled = true;
@@ -889,14 +924,14 @@ function triggerInstantBackup(btn) {
         if (!modalEl) return;
         if (currentPct < 45) {
             currentPct += 5;
-            document.getElementById('backup-progress-bar').style.width = currentPct + '%';
+            setBackupProgress(document.getElementById('backup-progress-bar'), currentPct);
             document.getElementById('backup-stage-percent').innerText = currentPct + '%';
             if (currentPct >= 40) {
                 document.getElementById('backup-stage-label').innerText = 'Compressing & Generating Manifest...';
             }
         } else if (currentPct < 85) {
             currentPct += 4;
-            document.getElementById('backup-progress-bar').style.width = currentPct + '%';
+            setBackupProgress(document.getElementById('backup-progress-bar'), currentPct);
             document.getElementById('backup-stage-percent').innerText = currentPct + '%';
             if (currentPct >= 70) {
                 document.getElementById('backup-stage-label').innerText = 'Authenticating HMAC & Encrypting AES-256...';
@@ -920,7 +955,7 @@ function triggerInstantBackup(btn) {
 
         if (data.success) {
             if (modalEl) {
-                document.getElementById('backup-progress-bar').style.width = '100%';
+                setBackupProgress(document.getElementById('backup-progress-bar'), 100);
                 document.getElementById('backup-progress-bar').className = 'progress-bar bg-success';
                 document.getElementById('backup-stage-percent').innerText = '100%';
                 document.getElementById('backup-stage-label').innerText = 'Backup Created & Encrypted Successfully!';
@@ -933,7 +968,7 @@ function triggerInstantBackup(btn) {
             }, 1200);
         } else {
             if (modalEl) {
-                document.getElementById('backup-progress-bar').style.width = '100%';
+                setBackupProgress(document.getElementById('backup-progress-bar'), 100);
                 document.getElementById('backup-progress-bar').className = 'progress-bar bg-danger';
                 document.getElementById('backup-stage-percent').innerText = 'Failed';
                 document.getElementById('backup-stage-label').innerText = data.message || 'Backup execution failed.';
@@ -999,7 +1034,7 @@ function confirmRestoreBackup(filename) {
 
         mainIcon.className = 'ti ti-rotate-clockwise icon-spin fa-2x text-primary';
         progressBar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-primary';
-        progressBar.style.width = '15%';
+        setBackupProgress(progressBar, 15);
         stageLabel.className = 'fw-bold text-dark small';
         stageLabel.innerText = 'Initializing System Recovery...';
         stagePercent.innerText = '15%';
@@ -1025,7 +1060,7 @@ function confirmRestoreBackup(filename) {
         const stageTimer = setInterval(() => {
             if (currentPct < 40) {
                 currentPct += 5;
-                progressBar.style.width = currentPct + '%';
+                setBackupProgress(progressBar, currentPct);
                 stagePercent.innerText = currentPct + '%';
                 if (currentPct >= 35) {
                     stageLabel.innerText = 'Checking local storage & Google Drive mirror...';
@@ -1036,7 +1071,7 @@ function confirmRestoreBackup(filename) {
                 }
             } else if (currentPct < 75) {
                 currentPct += 3;
-                progressBar.style.width = currentPct + '%';
+                setBackupProgress(progressBar, currentPct);
                 stagePercent.innerText = currentPct + '%';
                 if (currentPct >= 60) {
                     stageLabel.innerText = 'Decrypting AES-256 HMAC container...';
@@ -1047,7 +1082,7 @@ function confirmRestoreBackup(filename) {
                 }
             } else if (currentPct < 90) {
                 currentPct += 1;
-                progressBar.style.width = currentPct + '%';
+                setBackupProgress(progressBar, currentPct);
                 stagePercent.innerText = currentPct + '%';
                 if (currentPct >= 80) {
                     stageLabel.innerText = 'Restoring database tables & system state...';
@@ -1068,7 +1103,7 @@ function confirmRestoreBackup(filename) {
         .then(data => {
             clearInterval(stageTimer);
             if (data.success) {
-                progressBar.style.width = '100%';
+                setBackupProgress(progressBar, 100);
                 progressBar.className = 'progress-bar bg-success';
                 stagePercent.innerText = '100%';
                 stageLabel.className = 'fw-bold text-success small';
@@ -1086,7 +1121,7 @@ function confirmRestoreBackup(filename) {
 
                 setTimeout(() => { location.reload(); }, 1400);
             } else {
-                progressBar.style.width = '100%';
+                setBackupProgress(progressBar, 100);
                 progressBar.className = 'progress-bar bg-danger';
                 stagePercent.innerText = 'Failed';
                 stageLabel.className = 'fw-bold text-danger small';
@@ -1102,7 +1137,7 @@ function confirmRestoreBackup(filename) {
         })
         .catch(err => {
             clearInterval(stageTimer);
-            progressBar.style.width = '100%';
+            setBackupProgress(progressBar, 100);
             progressBar.className = 'progress-bar bg-danger';
             stagePercent.innerText = 'Error';
             stageLabel.className = 'fw-bold text-danger small';
@@ -1152,7 +1187,7 @@ function confirmRestoreBackup(filename) {
 function openCronModal() {
     const modalEl = document.getElementById('smartSchedulerInfoModal');
     if (modalEl) {
-        const bsModal = new bootstrap.Modal(modalEl);
+        const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
         bsModal.show();
     }
 }
@@ -1160,10 +1195,14 @@ function openCronModal() {
 function openApiConfigModal() {
     const modalEl = document.getElementById('gdriveApiModal');
     if (modalEl) {
-        const bsModal = new bootstrap.Modal(modalEl);
+        const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
         bsModal.show();
     }
 }
+
+document.querySelectorAll('#smartSchedulerInfoModal, #gdriveApiModal, #instantBackupProgressModal, #restoreProgressModal').forEach(modalEl => {
+    modalEl.addEventListener('hidden.bs.modal', cleanupBackupModalState);
+});
 
 document.addEventListener('click', function(e) {
     if (e.target.closest('.js-open-cron-modal')) {
@@ -1218,7 +1257,7 @@ document.addEventListener('submit', function(e) {
 <!-- Google Drive API Credentials Modal -->
 <div class="modal fade" id="gdriveApiModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow" style="border-radius: 16px;">
+        <div class="modal-content border-0 shadow backup-modal-card">
             <div class="modal-header border-0 pb-0">
                 <h5 class="modal-title fw-bold text-dark"><i class="ti ti-key text-primary me-2"></i>Google Drive API Credentials</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -1234,12 +1273,12 @@ document.addEventListener('submit', function(e) {
                     <div class="mb-3">
                         <label for="gdriveClientSecretInput" class="form-label small fw-bold text-dark">Google Client Secret</label>
                         <input id="gdriveClientSecretInput" type="password" name="gdrive_client_secret" class="form-control rounded-3" placeholder="Enter Client Secret" value="">
-                        <small class="text-muted" style="font-size: 11px;">Leave empty to keep existing encrypted secret.</small>
+                        <small class="text-muted backup-progress-label">Leave empty to keep existing encrypted secret.</small>
                     </div>
                 </div>
                 <div class="modal-footer border-0 pt-0">
                     <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-4" style="background-color: #4b49ac; border-color: #4b49ac;">Save API Keys</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 backup-primary-btn">Save API Keys</button>
                 </div>
             </form>
         </div>
@@ -1249,7 +1288,7 @@ document.addEventListener('submit', function(e) {
 <!-- Enterprise System Restore Progress Modal -->
 <div class="modal fade" id="restoreProgressModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 20px; overflow: hidden;">
+        <div class="modal-content border-0 shadow-lg backup-progress-modal-card">
             <div class="modal-header border-0 bg-light py-3 px-4">
                 <h5 class="modal-title fw-bold text-dark d-flex align-items-center mb-0">
                     <i class="ti ti-rotate-clockwise text-primary me-2 fs-4"></i>
@@ -1258,7 +1297,7 @@ document.addEventListener('submit', function(e) {
             </div>
             <div class="modal-body p-4">
                 <div class="text-center mb-4">
-                    <div class="d-inline-flex align-items-center justify-content-center mb-3 bg-primary-subtle text-primary rounded-circle" style="width: 64px; height: 64px;">
+                    <div class="d-inline-flex align-items-center justify-content-center mb-3 bg-primary-subtle text-primary rounded-circle backup-modal-icon-wrap">
                         <i class="ti ti-rotate-clockwise icon-spin fa-2x text-primary" id="restore-main-icon"></i>
                     </div>
                     <h6 class="fw-bold text-dark mb-1">Restoring System Snapshot</h6>
@@ -1271,17 +1310,16 @@ document.addEventListener('submit', function(e) {
                         <span class="fw-bold text-dark small" id="restore-stage-label">Initializing System Recovery...</span>
                         <span class="fw-bold text-primary small" id="restore-stage-percent">15%</span>
                     </div>
-                    <div class="progress" style="height: 10px; border-radius: 10px; background-color: #e2e8f0;">
+                    <div class="progress backup-progress-track">
                         <div id="restore-progress-bar" 
-                             class="progress-bar progress-bar-striped progress-bar-animated bg-primary" 
-                             role="progressbar" 
-                             style="width: 15%; transition: width 0.3s ease; border-radius: 10px;">
+                             class="progress-bar progress-bar-striped progress-bar-animated bg-primary backup-progress-bar backup-pct-15" 
+                             role="progressbar">
                         </div>
                     </div>
                 </div>
 
                 <!-- Modern Step Checklist -->
-                <div class="bg-light rounded-3 p-3" style="border: 1px solid #e2e8f0;">
+                <div class="bg-light rounded-3 p-3 backup-step-box">
                     <div class="d-flex align-items-center mb-2" id="step-row-archive">
                         <i class="ti ti-circle-dot me-2 fs-5 text-primary icon-spin" id="step-icon-archive"></i>
                         <span class="small fw-bold text-dark" id="step-text-archive">Checking archive & cloud mirror</span>
@@ -1311,7 +1349,7 @@ document.addEventListener('submit', function(e) {
 <!-- Instant Backup Progress Modal -->
 <div class="modal fade" id="instantBackupProgressModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 20px; overflow: hidden;">
+        <div class="modal-content border-0 shadow-lg backup-progress-modal-card">
             <div class="modal-header border-0 bg-light py-3 px-4">
                 <h5 class="modal-title fw-bold text-dark d-flex align-items-center mb-0">
                     <i class="ti ti-shield-lock text-primary me-2 fs-4"></i>
@@ -1319,7 +1357,7 @@ document.addEventListener('submit', function(e) {
                 </h5>
             </div>
             <div class="modal-body p-4 text-center">
-                <div class="d-inline-flex align-items-center justify-content-center mb-3 bg-primary-subtle text-primary rounded-circle" style="width: 64px; height: 64px;">
+                <div class="d-inline-flex align-items-center justify-content-center mb-3 bg-primary-subtle text-primary rounded-circle backup-modal-icon-wrap">
                     <i class="ti ti-player-play icon-spin fa-2x text-primary" id="backup-main-icon"></i>
                 </div>
                 <h6 class="fw-bold text-dark mb-1">Creating Encrypted System Snapshot</h6>
@@ -1330,8 +1368,8 @@ document.addEventListener('submit', function(e) {
                         <span class="fw-bold text-dark small" id="backup-stage-label">Dumping Database Schema & Records...</span>
                         <span class="fw-bold text-primary small" id="backup-stage-percent">15%</span>
                     </div>
-                    <div class="progress" style="height: 10px; border-radius: 10px; background-color: #e2e8f0;">
-                        <div id="backup-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated bg-primary" role="progressbar" style="width: 15%; transition: width 0.3s ease; border-radius: 10px;"></div>
+                    <div class="progress backup-progress-track">
+                        <div id="backup-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated bg-primary backup-progress-bar backup-pct-15" role="progressbar"></div>
                     </div>
                 </div>
             </div>
@@ -1346,7 +1384,7 @@ document.addEventListener('submit', function(e) {
 <!-- Smart Scheduler Info Modal -->
 <div class="modal fade" id="smartSchedulerInfoModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
+        <div class="modal-content border-0 shadow-lg backup-progress-modal-card">
             <div class="modal-header border-0 pb-0">
                 <h5 class="modal-title fw-bold text-dark"><i class="ti ti-clock text-primary me-2"></i>Smart Trigger Engine Configuration</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -1369,7 +1407,7 @@ document.addEventListener('submit', function(e) {
     </div>
 </div>
 
-<style>
+<style nonce="<?= CSP_NONCE ?>">
 .bg-primary-subtle { background-color: #f1f0ff !important; color: #4b49ac !important; }
 .bg-success-subtle { background-color: #e8fbed !important; color: #166534 !important; }
 .bg-danger-subtle { background-color: #fef2f2 !important; color: #991b1b !important; }
@@ -1378,7 +1416,58 @@ document.addEventListener('submit', function(e) {
 .text-primary { color: #4b49ac !important; }
 .btn-primary { background-color: #4b49ac; border-color: #4b49ac; }
 .btn-primary:hover { background-color: #3f3e91; border-color: #3f3e91; }
-.backup-console-card { overflow: hidden; max-width: 100%; }
+.backup-primary-text { color: #4b49ac; }
+.backup-danger-text { color: #dc3545; }
+.backup-card { border-radius: 16px; background: #fff; }
+.backup-toolbar-btn { border-radius: 10px; font-weight: 600; height: 42px; font-size: 0.875rem; }
+.backup-run-btn { min-width: 150px; }
+.backup-primary-btn { background: #4b49ac !important; border-color: #4b49ac !important; color: #fff !important; }
+.backup-status-icon { width: 64px; height: 64px; }
+.backup-status-glyph { font-size: 2rem; }
+.backup-section-title { font-size: 0.95rem; }
+.backup-small-badge,
+.backup-drive-connected,
+.backup-drive-disconnected,
+.backup-smart-badge { font-size: 0.7rem; }
+.backup-helper-text,
+.backup-muted-row { font-size: 0.78rem; }
+.backup-kicker { font-size: 0.68rem; letter-spacing: 0.6px; }
+.backup-last-run { font-size: 1rem; }
+.backup-drive-icon-wrap { width: 50px; height: 50px; background: #e8f5e9; }
+.backup-drive-icon { color: #34a853; font-size: 1.6rem; }
+.backup-drive-connected { background: #e8f5e9; color: #1e7e34; }
+.backup-drive-disconnected { background: #f1f5f9; color: #64748b; }
+.backup-drive-account { background: #f8fafc; border: 1px solid #e2e8f0; }
+.backup-body-small { font-size: 0.875rem; }
+.backup-muted-row { color: #64748b; }
+.backup-quota-track { height: 5px; background: #e2e8f0; }
+.backup-quota-fill { height: 5px; }
+.backup-quota-ok { background: #22c55e; }
+.backup-quota-danger { background: #dc3545; }
+.backup-copy { font-size: 0.82rem; line-height: 1.6; }
+.backup-card-footerline { border-top: 1px solid #f1f5f9; }
+.backup-meta-text { font-size: 0.78rem; }
+.backup-small-btn { border-radius: 8px; font-size: 0.78rem; }
+.backup-connect-btn { border-radius: 10px; font-weight: 600; font-size: 0.85rem; background: #4b49ac; color: #fff; border: none; height: 40px; }
+.backup-icon-btn { border-radius: 10px; }
+.backup-settings-icon-wrap { width: 50px; height: 50px; background: #ede7f6; }
+.backup-settings-icon { color: #4b49ac; font-size: 1.6rem; }
+.backup-smart-badge { background: #ede7f6; color: #4b49ac; }
+.backup-form-label { font-size: 0.78rem; color: #64748b; }
+.backup-select { border-radius: 10px; font-size: 0.85rem; border-color: #e2e8f0; }
+.backup-switch-label { font-size: 0.85rem; }
+.backup-save-btn { border-radius: 10px; background: #4b49ac; color: #fff; border: none; font-size: 0.85rem; font-weight: 600; height: 38px; }
+.backup-console-card { overflow: hidden; max-width: 100%; border-radius: 16px; }
+.backup-console-header { border-radius: 16px 16px 0 0; border-bottom: 1px solid #f1f5f9; }
+.backup-tabs,
+.backup-log-search { background: #f1f5f9; }
+.backup-tab-btn { padding: 0.3rem 0.9rem; font-size: 0.8rem; }
+.backup-tab-badge-active { font-size: 0.68rem; background: #4b49ac; color: #fff; }
+.backup-tab-badge-muted { font-size: 0.68rem; background: #e2e8f0; color: #64748b; }
+.backup-log-search { height: 36px; min-width: 200px; }
+.backup-search-icon { font-size: 0.85rem; }
+.backup-search-input { font-size: 0.8rem; outline: none; }
+.backup-refresh-btn { border-radius: 10px; font-size: 0.8rem; height: 36px; padding: 0 0.9rem; }
 .backup-table-wrap {
     overflow-x: auto !important;
     overflow-y: visible;
@@ -1387,6 +1476,134 @@ document.addEventListener('submit', function(e) {
 .backup-table { min-width: 980px; }
 .backup-table th,
 .backup-table td { vertical-align: middle; }
+.backup-th { font-size: 11px; letter-spacing: 0.5px; }
+.backup-min-cell { min-width: 0; }
+.backup-file-name { font-size: 0.82rem; max-width: 220px; }
+.backup-file-type,
+.backup-status-badge { font-size: 0.75rem; }
+.backup-status-badge { padding: 0.25rem 0.6rem; }
+.backup-clickable { cursor: pointer; }
+.backup-actions-cell { position: relative; }
+.backup-action-dot { width: 32px; height: 32px; line-height: 32px; background: #f1f5f9; }
+.backup-valign-middle { vertical-align: middle; }
+.backup-action-menu { border-radius: 12px; font-size: 0.84rem; min-width: 175px; }
+.backup-muted-light { color: #94a3b8; }
+.backup-audit-file,
+.backup-audit-badge { font-size: 0.72rem; }
+.backup-progress-cell { width: 140px; }
+.backup-progress-mini { height: 6px; border-radius: 6px; }
+.backup-progress-label { font-size: 11px; }
+.backup-modal-card { border-radius: 16px; }
+.backup-progress-modal-card { border-radius: 20px; overflow: hidden; }
+.backup-modal-icon-wrap { width: 64px; height: 64px; }
+.backup-progress-track { height: 10px; border-radius: 10px; background-color: #e2e8f0; }
+.backup-progress-bar { transition: width 0.3s ease; border-radius: 10px; }
+.backup-step-box { border: 1px solid #e2e8f0; }
+.backup-toast { position: fixed; bottom: 20px; right: 20px; z-index: 99999; color: #fff; padding: 12px 20px; border-radius: 12px; font-size: 14px; font-weight: 600; box-shadow: 0 10px 25px rgba(0,0,0,0.15); transition: all 0.3s ease; }
+.backup-toast-success { background: #10b981; }
+.backup-toast-danger { background: #ef4444; }
+.backup-toast-info { background: #3b82f6; }
+.backup-pct-0 { width: 0%; }
+.backup-pct-1 { width: 1%; }
+.backup-pct-2 { width: 2%; }
+.backup-pct-3 { width: 3%; }
+.backup-pct-4 { width: 4%; }
+.backup-pct-5 { width: 5%; }
+.backup-pct-6 { width: 6%; }
+.backup-pct-7 { width: 7%; }
+.backup-pct-8 { width: 8%; }
+.backup-pct-9 { width: 9%; }
+.backup-pct-10 { width: 10%; }
+.backup-pct-11 { width: 11%; }
+.backup-pct-12 { width: 12%; }
+.backup-pct-13 { width: 13%; }
+.backup-pct-14 { width: 14%; }
+.backup-pct-15 { width: 15%; }
+.backup-pct-16 { width: 16%; }
+.backup-pct-17 { width: 17%; }
+.backup-pct-18 { width: 18%; }
+.backup-pct-19 { width: 19%; }
+.backup-pct-20 { width: 20%; }
+.backup-pct-21 { width: 21%; }
+.backup-pct-22 { width: 22%; }
+.backup-pct-23 { width: 23%; }
+.backup-pct-24 { width: 24%; }
+.backup-pct-25 { width: 25%; }
+.backup-pct-26 { width: 26%; }
+.backup-pct-27 { width: 27%; }
+.backup-pct-28 { width: 28%; }
+.backup-pct-29 { width: 29%; }
+.backup-pct-30 { width: 30%; }
+.backup-pct-31 { width: 31%; }
+.backup-pct-32 { width: 32%; }
+.backup-pct-33 { width: 33%; }
+.backup-pct-34 { width: 34%; }
+.backup-pct-35 { width: 35%; }
+.backup-pct-36 { width: 36%; }
+.backup-pct-37 { width: 37%; }
+.backup-pct-38 { width: 38%; }
+.backup-pct-39 { width: 39%; }
+.backup-pct-40 { width: 40%; }
+.backup-pct-41 { width: 41%; }
+.backup-pct-42 { width: 42%; }
+.backup-pct-43 { width: 43%; }
+.backup-pct-44 { width: 44%; }
+.backup-pct-45 { width: 45%; }
+.backup-pct-46 { width: 46%; }
+.backup-pct-47 { width: 47%; }
+.backup-pct-48 { width: 48%; }
+.backup-pct-49 { width: 49%; }
+.backup-pct-50 { width: 50%; }
+.backup-pct-51 { width: 51%; }
+.backup-pct-52 { width: 52%; }
+.backup-pct-53 { width: 53%; }
+.backup-pct-54 { width: 54%; }
+.backup-pct-55 { width: 55%; }
+.backup-pct-56 { width: 56%; }
+.backup-pct-57 { width: 57%; }
+.backup-pct-58 { width: 58%; }
+.backup-pct-59 { width: 59%; }
+.backup-pct-60 { width: 60%; }
+.backup-pct-61 { width: 61%; }
+.backup-pct-62 { width: 62%; }
+.backup-pct-63 { width: 63%; }
+.backup-pct-64 { width: 64%; }
+.backup-pct-65 { width: 65%; }
+.backup-pct-66 { width: 66%; }
+.backup-pct-67 { width: 67%; }
+.backup-pct-68 { width: 68%; }
+.backup-pct-69 { width: 69%; }
+.backup-pct-70 { width: 70%; }
+.backup-pct-71 { width: 71%; }
+.backup-pct-72 { width: 72%; }
+.backup-pct-73 { width: 73%; }
+.backup-pct-74 { width: 74%; }
+.backup-pct-75 { width: 75%; }
+.backup-pct-76 { width: 76%; }
+.backup-pct-77 { width: 77%; }
+.backup-pct-78 { width: 78%; }
+.backup-pct-79 { width: 79%; }
+.backup-pct-80 { width: 80%; }
+.backup-pct-81 { width: 81%; }
+.backup-pct-82 { width: 82%; }
+.backup-pct-83 { width: 83%; }
+.backup-pct-84 { width: 84%; }
+.backup-pct-85 { width: 85%; }
+.backup-pct-86 { width: 86%; }
+.backup-pct-87 { width: 87%; }
+.backup-pct-88 { width: 88%; }
+.backup-pct-89 { width: 89%; }
+.backup-pct-90 { width: 90%; }
+.backup-pct-91 { width: 91%; }
+.backup-pct-92 { width: 92%; }
+.backup-pct-93 { width: 93%; }
+.backup-pct-94 { width: 94%; }
+.backup-pct-95 { width: 95%; }
+.backup-pct-96 { width: 96%; }
+.backup-pct-97 { width: 97%; }
+.backup-pct-98 { width: 98%; }
+.backup-pct-99 { width: 99%; }
+.backup-pct-100 { width: 100%; }
 .icon-spin { animation: icon-spin-anim 1s linear infinite; }
 @keyframes icon-spin-anim { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 </style>

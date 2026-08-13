@@ -39,7 +39,8 @@ $user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : ($_SESSION['technol
 
 // PERMISSION CHECK
 if (!checkPermission('homework') && !checkPermission('quizzes') && !checkPermission('timetable')) {
-    echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div><script>window.location.href='index.php';</script>";
+    http_response_code(403);
+    echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div>";
     exit;
 }
 
@@ -286,7 +287,7 @@ $stmt->close();
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 <?php endif; ?>
-<style>
+<style nonce="<?= CSP_NONCE ?>">
 /* Hyper-Professional Clean Dashboard */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
@@ -332,6 +333,11 @@ tbody tr { position: relative; }
 
 /* Avatars & Badges */
 .subject-avatar { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 1rem; margin-right: 16px; flex-shrink: 0; box-shadow: none; border: 1px solid rgba(0,0,0,0.05); }
+.avatar-tone-0 { background: #f0fdf4; color: #16a34a; }
+.avatar-tone-1 { background: #eff6ff; color: #1d4ed8; }
+.avatar-tone-2 { background: #fef2f2; color: #dc2626; }
+.avatar-tone-3 { background: #fff7ed; color: #d97706; }
+.avatar-tone-4 { background: #f0f9ff; color: #0891b2; }
 .target-badge, .status-badge, .badge, .filter-pill .pill-count { padding: 4px 10px; border-radius: 16px; font-size: 0.75rem; font-weight: 500; background: #f3f4f6; color: #374151; border: none; display: inline-flex; align-items: center; justify-content: center; letter-spacing: normal; text-transform: none; }
 .badge-active, .status-ongoing { background: #dcfce7 !important; color: #166534 !important; }
 .badge-upcoming, .status-scheduled { background: #fef3c7 !important; color: #92400e !important; }
@@ -353,6 +359,23 @@ tbody tr { position: relative; }
 .modal-header { padding: 20px 24px; background: #fff; border-bottom: 1px solid #e5e7eb; }
 .modal-body { padding: 24px; }
 .modal-footer { padding: 16px 24px; border-top: 1px solid #e5e7eb; background: #f9fafb; }
+.page-title-icon { font-size: 1.8rem; }
+.page-subtitle { color: #4482F6; }
+.filter-class-select { min-width: 150px; }
+.filter-program-select { min-width: 200px; }
+.empty-state { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:56px 24px; text-align:center; }
+.empty-state-icon { width:72px; height:72px; background:#f1f5f9; border-radius:20px; display:flex; align-items:center; justify-content:center; }
+.empty-state-icon i { font-size:2rem; color:#94a3b8; }
+.empty-state-title { font-weight:700; font-size:1rem; color:#111827; margin-bottom:6px; }
+.empty-state-text { font-size:0.875rem; color:#6b7280; }
+.table-primary-col { width: 25%; }
+.dropdown-menu-soft { border-radius: 12px; min-width: 180px; }
+.page-link-active-blue { background-color: #0056b3 !important; }
+.item-title { font-size: 1.1rem; }
+.item-subtitle { letter-spacing: 0.5px; opacity: 0.8; }
+.target-meta { font-size: 0.75rem; }
+.schedule-date { color: #1e293b; }
+.is-search-hidden { display: none !important; }
 
 @media (max-width: 991px) {
     /* Main Layout */
@@ -413,20 +436,20 @@ tbody tr { position: relative; }
     <div class="d-flex justify-content-between align-items-center mb-5">
         <div>
             <h2 class="head-header d-flex align-items-center gap-3 mb-1">
-                <i class="fas fa-video text-primary" style="font-size: 1.8rem;"></i>
+                <i class="fas fa-video text-primary page-title-icon"></i>
                 Online Classes
             </h2>
-            <p class="mb-0" style="color: #4482F6;">Schedule and manage virtual learning sessions</p>
+            <p class="mb-0 page-subtitle">Schedule and manage virtual learning sessions</p>
         </div>
         <div class="d-flex align-items-center gap-3">
-            <select id="filterClass" class="pro-filter-select shadow-none" style="min-width: 150px;">
+            <select id="filterClass" class="pro-filter-select shadow-none filter-class-select">
                 <option value="" <?= empty($class_filter)?'selected':'' ?>>All Classes</option>
                 <?php foreach($classes as $c): ?>
                     <option value="<?= $c ?>" <?= $class_filter==$c?'selected':'' ?>>Class <?= $c ?></option>
                 <?php endforeach; ?>
             </select>
             <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-            <select id="filterDeptTech" class="pro-filter-select shadow-none" style="min-width: 200px;">
+            <select id="filterDeptTech" class="pro-filter-select shadow-none filter-program-select">
                 <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Departs/Progs'; ?></option>
                 <?php foreach ($departments as $dept): 
                     // If restricted, only show if this department contains any of their assigned technologies
@@ -461,7 +484,7 @@ tbody tr { position: relative; }
     </div>
 
     <?php if ($message): ?>
-        <script>
+        <script nonce="<?= CSP_NONCE ?>">
             if (typeof showToast === 'function') {
                 showToast("<?= addslashes($message) ?>", "<?= $messageType == 'success' ? 'success' : 'danger' ?>");
             }
@@ -470,13 +493,13 @@ tbody tr { position: relative; }
 
     <div class="custom-table-card">
         <?php if (empty($online_classes)): ?>
-            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:56px 24px;text-align:center;">
-                <div style="width:72px;height:72px;background:#f1f5f9;border-radius:20px;display:flex;align-items:center;justify-content:center;">
-                    <i class="fas fa-video" style="font-size:2rem;color:#94a3b8;"></i>
+            <div class="empty-state">
+                <div class="empty-state-icon">
+                    <i class="fas fa-video"></i>
                 </div>
                 <div>
-                    <div style="font-weight:700;font-size:1rem;color:#111827;margin-bottom:6px;">No online classes found</div>
-                    <div style="font-size:0.875rem;color:#6b7280;">Scheduled classes for selected filters will appear here.</div>
+                    <div class="empty-state-title">No online classes found</div>
+                    <div class="empty-state-text">Scheduled classes for selected filters will appear here.</div>
                 </div>
             </div>
         <?php else: ?>
@@ -484,7 +507,7 @@ tbody tr { position: relative; }
             <table class="table table-hover align-middle mb-0" id="onlineClassesTable">
                 <thead>
                     <tr>
-                        <th class="ps-4" style="width: 25%;">CLASS DETAILS</th>
+                        <th class="ps-4 table-primary-col">CLASS DETAILS</th>
                         <th>TARGET</th>
                         <th>SCHEDULE</th>
                         <th class="text-center">STATS</th>
@@ -501,18 +524,17 @@ tbody tr { position: relative; }
                             $colors = ['#f0fdf4', '#eff6ff', '#fef2f2', '#fff7ed', '#f0f9ff'];
                             $textColors = ['#16a34a', '#1d4ed8', '#dc2626', '#d97706', '#0891b2'];
                             $colorIndex = (crc32($oc['subject_name'] ?? 'Class') % count($colors));
-                            $bg = $colors[abs($colorIndex)];
-                            $text = $textColors[abs($colorIndex)];
+                            $avatarTone = 'avatar-tone-' . abs($colorIndex);
                         ?>
                             <tr class="online-class-item">
                                 <td class="ps-4">
                                     <div class="d-flex align-items-center">
-                                        <div class="subject-avatar" style="background: <?php echo $bg; ?>; color: <?php echo $text; ?>;">
+                                        <div class="subject-avatar <?php echo $avatarTone; ?>">
                                             <?php echo $initial; ?>
                                         </div>
                                         <div>
-                                            <div class="fw-bold mb-0" style="font-size: 1.1rem;"><?php echo htmlspecialchars($oc['title']); ?></div>
-                                            <div class="text-muted small" style="letter-spacing: 0.5px; opacity: 0.8;"><?php echo htmlspecialchars($oc['subject_name'] ?? 'General'); ?></div>
+                                            <div class="fw-bold mb-0 item-title"><?php echo htmlspecialchars($oc['title']); ?></div>
+                                            <div class="text-muted small item-subtitle"><?php echo htmlspecialchars($oc['subject_name'] ?? 'General'); ?></div>
                                         </div>
                                     </div>
                                 </td>
@@ -521,16 +543,16 @@ tbody tr { position: relative; }
                                         Class <?php echo htmlspecialchars($oc['class_name']); ?>
                                     </span>
                                     <?php if ($oc['tech_name']): ?>
-                                        <div class="mt-1 small text-primary fw-bold" style="font-size: 0.75rem;"><i class="fas fa-graduation-cap me-1"></i><?php echo htmlspecialchars($oc['tech_name']); ?></div>
+                                        <div class="mt-1 small text-primary fw-bold target-meta"><i class="fas fa-graduation-cap me-1"></i><?php echo htmlspecialchars($oc['tech_name']); ?></div>
                                     <?php elseif ($oc['dept_name']): ?>
-                                        <div class="mt-1 small text-info fw-bold" style="font-size: 0.75rem;"><i class="fas fa-university me-1"></i><?php echo htmlspecialchars($oc['dept_name']); ?></div>
+                                        <div class="mt-1 small text-info fw-bold target-meta"><i class="fas fa-university me-1"></i><?php echo htmlspecialchars($oc['dept_name']); ?></div>
                                     <?php endif; ?>
                                     <?php if (!empty($oc['section'])): ?>
                                         <div class="mt-1 small text-muted opacity-75">Section: <?php echo htmlspecialchars($oc['section']); ?></div>
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <div class="fw-medium" style="color: #1e293b;"><?php echo $date; ?></div>
+                                    <div class="fw-medium schedule-date"><?php echo $date; ?></div>
                                     <div class="small text-muted fw-bold">
                                         <i class="far fa-calendar-alt me-1 opacity-50"></i><?php echo $time; ?>
                                     </div>
@@ -557,7 +579,7 @@ tbody tr { position: relative; }
                                         <button class="btn btn-light btn-sm rounded-circle action-circle-btn border shadow-none" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport">
                                             <i class="fas fa-ellipsis-v"></i>
                                         </button>
-                                        <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 mt-2" style="border-radius: 12px; min-width: 180px;">
+                                        <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 mt-2 dropdown-menu-soft">
                                             <li>
                                                 <a class="dropdown-item rounded-2 py-2 mb-1" href="<?= htmlspecialchars($oc['meeting_url']) ?>" target="_blank">
                                                     <i class="fas fa-external-link-alt me-2 text-primary"></i>Join URL
@@ -590,7 +612,7 @@ tbody tr { position: relative; }
             <nav>
                 <ul class="pagination pagination-sm mb-0 gap-1">
                     <li class="page-item <?= $page <= 1 ? 'disabled' : '' ?>">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-online-page" href="javascript:void(0)" data-page="<?= (int)($page - 1) ?>">
+                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-online-page" href="#" data-page="<?= (int)($page - 1) ?>">
                             <i class="fas fa-chevron-left small"></i>
                         </a>
                     </li>
@@ -600,11 +622,11 @@ tbody tr { position: relative; }
                     for ($i = $start_page; $i <= $end_page; $i++): 
                     ?>
                         <li class="page-item <?= $page == $i ? 'active' : '' ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none js-btn-online-page <?= $page == $i ? 'text-white' : 'bg-white text-dark' ?>" style="<?= $page == $i ? 'background-color: #0056b3 !important;' : '' ?>" href="javascript:void(0)" data-page="<?= (int)$i ?>"><?= (int)$i ?></a>
+                            <a class="page-link rounded-2 border-0 shadow-none js-btn-online-page <?= $page == $i ? 'text-white page-link-active-blue' : 'bg-white text-dark' ?>" href="#" data-page="<?= (int)$i ?>"><?= (int)$i ?></a>
                         </li>
                     <?php endfor; ?>
                     <li class="page-item <?= $page >= $total_pages ? 'disabled' : '' ?>">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-online-page" href="javascript:void(0)" data-page="<?= (int)($page + 1) ?>">
+                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-online-page" href="#" data-page="<?= (int)($page + 1) ?>">
                             <i class="fas fa-chevron-right small"></i>
                         </a>
                     </li>
@@ -615,7 +637,7 @@ tbody tr { position: relative; }
         <?php endif; ?>
     </div>
     <!-- Floating Action Button -->
-    <button class="floating-add-btn shadow-lg" data-bs-toggle="modal" data-bs-target="#addClassModal">
+    <button class="floating-add-btn shadow-lg" id="btnFloatingAddOnlineClass" data-bs-toggle="modal" data-bs-target="#addClassModal">
         <i class="fas fa-plus"></i>
     </button>
 </div>
@@ -643,7 +665,7 @@ tbody tr { position: relative; }
                         </select>
                     </div>
                     
-                    <div class="col-md-4" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'style="display:none;"' : ''; ?>>
+                    <div class="col-md-4 <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'd-none' : ''; ?>">
                         <label class="form-label small fw-bold">Department / Program</label>
                         <select name="dept_tech" id="deptTechSelectOnline" class="form-select rounded-3">
                             <option value="">All Departments</option>
@@ -732,7 +754,7 @@ tbody tr { position: relative; }
     </div>
 </div>
 
-    <script>
+    <script nonce="<?= CSP_NONCE ?>">
         function confirmDeleteClass(form) {
             if (typeof window.smartConfirm === 'function') {
                 window.smartConfirm('Delete Online Class', 'Are you sure you want to delete this class? Students will no longer be able to join this session.', function() {
@@ -764,7 +786,7 @@ tbody tr { position: relative; }
             const items = document.querySelectorAll('.online-class-item');
             items.forEach(item => {
                 const text = item.innerText.toLowerCase();
-                item.style.display = text.includes(filter) ? "" : "none";
+                item.classList.toggle('is-search-hidden', !text.includes(filter));
             });
         });
 
@@ -882,6 +904,14 @@ tbody tr { position: relative; }
             });
             document.getElementById('filterDeptTech')?.addEventListener('change', () => {
                 if (typeof loadOnlineClasses === 'function') loadOnlineClasses();
+            });
+            document.getElementById('btnFloatingAddOnlineClass')?.addEventListener('click', function(e) {
+                e.stopPropagation();
+                const modalEl = document.getElementById('addClassModal');
+                if (modalEl && typeof bootstrap !== 'undefined') {
+                    e.preventDefault();
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
             });
 
             document.addEventListener('click', function(e) {

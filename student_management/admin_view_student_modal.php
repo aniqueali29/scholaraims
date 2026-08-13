@@ -169,6 +169,21 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
 }
 ?>
 
+<style nonce="<?= CSP_NONCE ?>">
+    .student-attendance-progress { height: 8px; }
+    .student-attendance-progress-bar {
+        width: <?= max(0, min(100, (float)$attendance_percentage)); ?>%;
+        background-color: var(--success-color) !important;
+    }
+    .student-chart-sm { height: 250px; }
+    .student-table-row { border-bottom: 1px solid rgba(0,0,0,0.05); }
+    .student-homework-subject { max-width: 200px; }
+    .student-ann-date { font-size: 0.7rem; }
+    <?php foreach (array_slice($subject_perf, 0, 3) as $idx => $subj): ?>
+    .student-subject-progress-<?= (int)$idx ?> { width: <?= max(0, min(100, (float)$subj['avg_percentage'])); ?>%; }
+    <?php endforeach; ?>
+</style>
+
 <!-- Individual Student Dashboard Content (Modal Ready) -->
 <div class="row align-items-center mb-4">
     <div class="col-md-8">
@@ -197,8 +212,8 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
             <i class="fas fa-calendar-check stat-icon text-theme-success"></i>
             <div class="stat-value text-theme-success"><?php echo number_format($attendance_percentage, 1); ?>%</div>
             <div class="stat-label">Attendance Rate</div>
-            <div class="progress mt-3 bg-light border" style="height: 8px;">
-                <div class="progress-bar bg-success" role="progressbar" style="width: <?php echo $attendance_percentage; ?>%; background-color: var(--success-color) !important;" aria-valuenow="<?php echo $attendance_percentage; ?>" aria-valuemin="0" aria-valuemax="100"></div>
+            <div class="progress mt-3 bg-light border student-attendance-progress">
+                <div class="progress-bar bg-success student-attendance-progress-bar" role="progressbar" aria-valuenow="<?php echo $attendance_percentage; ?>" aria-valuemin="0" aria-valuemax="100"></div>
             </div>
         </div>
     </div>
@@ -253,7 +268,7 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
     <div class="col-md-4">
         <div class="glass-panel h-100">
             <h5 class="mb-4 text-dark fw-bold"><i class="fas fa-chart-pie me-2 text-primary"></i>Attendance Overview</h5>
-            <div class="chart-container" style="height: 250px;">
+            <div class="chart-container student-chart-sm">
                     <?php if (($attendance_stats['total_days'] ?? 0) == 0): ?>
                     <div class="d-flex align-items-center justify-content-center h-100 flex-column text-muted">
                         <i class="fas fa-chart-pie fa-3x mb-3 opacity-25"></i>
@@ -308,7 +323,7 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
                                     $allowedStatuses = ['present', 'absent', 'late', 'excused'];
                                     $attStatusClass = in_array($attStatus, $allowedStatuses, true) ? $attStatus : 'unknown';
                                 ?>
-                                <tr style="border-bottom: 1px solid rgba(0,0,0,0.05);">
+                                <tr class="student-table-row">
                                     <td class="py-3 fw-bold text-dark"><?php echo date('M d, Y', strtotime($att['date'])); ?></td>
                                     <td class="py-3">
                                         <span class="attendance-badge badge-<?php echo htmlspecialchars($attStatusClass, ENT_QUOTES, 'UTF-8'); ?>">
@@ -340,7 +355,7 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
                 <p class="text-muted text-center py-4">No performance records found.</p>
             <?php else: ?>
                 <div class="d-flex flex-column gap-3 mb-4">
-                    <?php foreach (array_slice($subject_perf, 0, 3) as $subj): ?>
+                    <?php foreach (array_slice($subject_perf, 0, 3) as $idx => $subj): ?>
                         <div class="p-3 bg-white rounded-3 border">
                             <div class="d-flex justify-content-between mb-1">
                                 <span class="fw-bold text-dark"><?php echo htmlspecialchars($subj['subject_name'], ENT_QUOTES, 'UTF-8'); ?></span>
@@ -348,7 +363,7 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
                             </div>
                             <div class="custom-progress">
                                 <?php $subjectAvg = max(0, min(100, (float)$subj['avg_percentage'])); ?>
-                                <div class="custom-progress-bar" style="width: <?php echo $subjectAvg; ?>%"></div>
+                                <div class="custom-progress-bar student-subject-progress-<?= (int)$idx ?>"></div>
                             </div>
                         </div>
                     <?php endforeach; ?>
@@ -372,7 +387,7 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
                         </thead>
                         <tbody>
                             <?php foreach (array_slice($recent_performance, 0, 5) as $res): ?>
-                                <tr style="border-bottom: 1px solid rgba(0,0,0,0.05);">
+                                <tr class="student-table-row">
                                     <td class="py-2 text-dark small fw-bold"><?php echo date('M d', strtotime($res['exam_date'])); ?></td>
                                     <td class="py-2 text-muted small"><?php echo htmlspecialchars($res['subject_name']); ?></td>
                                     <td class="py-2 text-end">
@@ -406,7 +421,7 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
                                 <span class="fw-bold text-dark small text-truncate"><?php echo htmlspecialchars($hw['title']); ?></span>
                                 <span class="badge bg-light text-dark border"><?php echo date('M d', strtotime($hw['due_date'])); ?></span>
                             </div>
-                            <small class="text-secondary d-block text-truncate" style="max-width: 200px;"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></small>
+                            <small class="text-secondary d-block text-truncate student-homework-subject"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></small>
                         </div>
                     <?php endforeach; ?>
                 </div>
@@ -426,7 +441,7 @@ while ($row = $a_res->fetch_assoc()) $announcements[] = $row;
                         <div class="border-start border-4 border-info ps-3">
                             <h6 class="fw-bold text-dark mb-0 small"><?php echo htmlspecialchars($ann['title']); ?></h6>
                             <p class="text-muted small mb-0 text-truncate"><?php echo htmlspecialchars($ann['message']); ?></p>
-                            <small class="text-secondary" style="font-size: 0.7rem;"><?php echo date('M d', strtotime($ann['created_at'])); ?></small>
+                            <small class="text-secondary student-ann-date"><?php echo date('M d', strtotime($ann['created_at'])); ?></small>
                         </div>
                     <?php endforeach; ?>
                 </div>

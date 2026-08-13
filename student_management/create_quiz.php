@@ -330,7 +330,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <?php endif; ?>
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo time(); ?>">
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
         body { background-color: #f8f9fa; }
         .glass-panel {
             background: rgba(255, 255, 255, 0.95);
@@ -381,6 +381,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             border-color: #1d4ed8;
             transform: translateY(-1px);
         }
+        .quiz-settings-panel { top: 100px; z-index: 10; }
+        .restricted-program-control { display: none; }
+        .csv-input-hidden { display: none; }
+        .question-marks-input { width: 70px; }
     </style>
 </head>
 <?php if (!$isAjax): 
@@ -413,7 +417,7 @@ endif; ?>
         <div class="row g-4">
             <!-- Left Column: Quiz Details -->
             <div class="col-lg-4">
-                <div class="glass-panel sticky-top" style="top: 100px; z-index: 10;">
+                <div class="glass-panel sticky-top quiz-settings-panel">
                     <h5 class="fw-bold mb-3"><i class="fas fa-cog me-2"></i>Settings</h5>
                     
                     <div class="mb-3">
@@ -426,7 +430,7 @@ endif; ?>
                         <textarea name="description" class="form-control rounded-3" rows="3" placeholder="Instructions/Topics..."><?php echo htmlspecialchars($quiz_data['description'] ?? ''); ?></textarea>
                     </div>
 
-                    <div class="mb-3" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'style="display:none;"' : ''; ?>>
+                    <div class="mb-3 <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'restricted-program-control' : ''; ?>">
                         <label class="form-label small fw-bold text-muted">Department / Program</label>
                         <select name="dept_tech" id="deptTechSelect" class="form-select rounded-pill" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? '' : 'required'; ?>>
                             <option value="">Select Dept/Prog</option>
@@ -549,7 +553,7 @@ endif; ?>
                         <button type="button" class="btn btn-primary btn-sm rounded-pill shadow-sm flex-grow-1" data-quiz-action="trigger-csv">
                             <i class="fas fa-file-upload me-1"></i> Import CSV
                         </button>
-                        <input type="file" id="csvInput" style="display:none" accept=".csv" data-quiz-change="csv-upload">
+                        <input type="file" id="csvInput" class="csv-input-hidden" accept=".csv" data-quiz-change="csv-upload">
                     </div>
                 </div>
                 <div id="questions-container">
@@ -596,7 +600,7 @@ endif; ?>
     }
 
     function addQuestion(data = null) {
-        if(emptyState) emptyState.style.display = 'none';
+        if(emptyState) emptyState.classList.add('d-none');
         
         const qIndex = questionCount++;
         const idField = data && data.id ? `<input type="hidden" name="questions[${qIndex}][id]" value="${Number(data.id) || 0}">` : '';
@@ -661,7 +665,7 @@ endif; ?>
 
             <div class="d-flex justify-content-end align-items-center">
                 <label class="small fw-bold text-muted me-2">Marks:</label>
-                <input type="number" name="questions[${qIndex}][marks]" class="form-control form-control-sm text-center rounded-pill" value="${marks}" style="width: 70px;" required>
+                <input type="number" name="questions[${qIndex}][marks]" class="form-control form-control-sm text-center rounded-pill question-marks-input" value="${marks}" required>
             </div>
         </div>
         `;
@@ -678,7 +682,7 @@ endif; ?>
             el.remove();
             reindexQuestions();
             if(container.children.length === 1 && emptyState) {
-                emptyState.style.display = 'block';
+                emptyState.classList.remove('d-none');
             }
         }
     }
@@ -853,7 +857,7 @@ endif; ?>
             const lines = parseCSV(text);
             
             if (lines.length > 0) {
-                if(emptyState) emptyState.style.display = 'none';
+                if(emptyState) emptyState.classList.add('d-none');
 
                 // CHECK: If there is only 1 question and it is blank, remove it
                 // This prevents "Question 1" being empty and imported questions starting at 2

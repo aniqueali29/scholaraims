@@ -726,13 +726,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
-// Global Attendance CSV Export [FIX 2: Switch to POST for CSRF and Params]
-if (isset($_GET['export']) && $_GET['export'] == '1') {
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        die("Invalid Request Method for Export.");
-    }
+// Global Attendance CSV Export
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'export_attendance') {
     $csrf = $_POST['csrf_token'] ?? '';
-    if (!hash_equals($_SESSION['csrf_token'], $csrf)) {
+    if (empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $csrf)) {
+        http_response_code(403);
         die("Unauthorized Export Access.");
     }
 

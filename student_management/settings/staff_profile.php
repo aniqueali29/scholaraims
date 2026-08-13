@@ -12,6 +12,9 @@ if (!checkPermission('staff_management')) {
 
 $institution = requireInstitutionApproval($conn, getLoginUrl());
 $institution_id = $institution['id'];
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 
 // 2. GET STAFF DATA
 $staff_id = isset($_GET['id']) ? intval($_GET['id']) : 0;
@@ -27,11 +30,19 @@ if (!$staff) {
 }
 
 // 2b. CSV EXPORT LOGIC
-if (isset($_GET['export_csv'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'export_csv') {
     // CSRF Protection (Audit Issue 48)
-    if (!isset($_GET['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_GET['csrf_token'])) {
+    if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
+        http_response_code(403);
         echo '<div class="alert alert-danger">Security Verification Failed (CSRF). Export denied.</div>';
         exit;
+    }
+
+    if (!function_exists('staffProfileCsvCell')) {
+        function staffProfileCsvCell($value) {
+            $value = (string)$value;
+            return preg_match('/^[=+\-@]/', $value) ? "'" . $value : $value;
+        }
     }
 
     logAdminAction($conn, $institution_id, $_SESSION['email'], "HR_DOSSIER_EXPORT", "Exported full HR record for: " . $staff['name'] . " (ID: " . $staff['id'] . ")");
@@ -51,22 +62,22 @@ if (isset($_GET['export_csv'])) {
     fputcsv($output, ['HR DOSSIER RECORD', '', 'Generated On:', date('Y-m-d H:i:s')]);
     fputcsv($output, []); // Spacer
     fputcsv($output, ['Field', 'Details']);
-    fputcsv($output, ['Full Name', $staff['name']]);
-    fputcsv($output, ['System Role', $staff['role']]);
-    fputcsv($output, ['Designation', $staff['designation'] ?: 'Faculty Member']);
-    fputcsv($output, ['Joined Date', $staff['joining_date'] ?: $staff['created_at']]);
-    fputcsv($output, ['CNIC / Identity', $masked_cnic]);
-    fputcsv($output, ['Email', $staff['email']]);
-    fputcsv($output, ['Phone', $staff['phone'] ?: 'N/A']);
-    fputcsv($output, ['Gender', $staff['gender'] ?: 'N/A']);
-    fputcsv($output, ['Birth Date', $staff['dob'] ?: 'N/A']);
-    fputcsv($output, ['Address', $staff['address'] ?: 'N/A']);
-    fputcsv($output, ['Base Salary', INST_CURRENCY_SYMBOL . ' ' . ($staff['base_salary'] ?? '0.00')]);
-    fputcsv($output, ['Bank Account', $masked_bank]);
-    fputcsv($output, ['Permissions', $staff['permissions'] ?: 'N/A']);
-    fputcsv($output, ['Academic Qualifications', $staff['qualifications'] ?: 'N/A']);
-    fputcsv($output, ['Subject Expertise', $staff['subjects'] ?: 'N/A']);
-    fputcsv($output, ['Emergency Contact', $staff['emergency_contact'] ?: 'N/A']);
+    fputcsv($output, ['Full Name', staffProfileCsvCell($staff['name'])]);
+    fputcsv($output, ['System Role', staffProfileCsvCell($staff['role'])]);
+    fputcsv($output, ['Designation', staffProfileCsvCell($staff['designation'] ?: 'Faculty Member')]);
+    fputcsv($output, ['Joined Date', staffProfileCsvCell($staff['joining_date'] ?: $staff['created_at'])]);
+    fputcsv($output, ['CNIC / Identity', staffProfileCsvCell($masked_cnic)]);
+    fputcsv($output, ['Email', staffProfileCsvCell($staff['email'])]);
+    fputcsv($output, ['Phone', staffProfileCsvCell($staff['phone'] ?: 'N/A')]);
+    fputcsv($output, ['Gender', staffProfileCsvCell($staff['gender'] ?: 'N/A')]);
+    fputcsv($output, ['Birth Date', staffProfileCsvCell($staff['dob'] ?: 'N/A')]);
+    fputcsv($output, ['Address', staffProfileCsvCell($staff['address'] ?: 'N/A')]);
+    fputcsv($output, ['Base Salary', staffProfileCsvCell(INST_CURRENCY_SYMBOL . ' ' . ($staff['base_salary'] ?? '0.00'))]);
+    fputcsv($output, ['Bank Account', staffProfileCsvCell($masked_bank)]);
+    fputcsv($output, ['Permissions', staffProfileCsvCell($staff['permissions'] ?: 'N/A')]);
+    fputcsv($output, ['Academic Qualifications', staffProfileCsvCell($staff['qualifications'] ?: 'N/A')]);
+    fputcsv($output, ['Subject Expertise', staffProfileCsvCell($staff['subjects'] ?: 'N/A')]);
+    fputcsv($output, ['Emergency Contact', staffProfileCsvCell($staff['emergency_contact'] ?: 'N/A')]);
     
     fclose($output);
     exit();
@@ -159,7 +170,7 @@ $perm_labels = [
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <?php endif; ?>
 
-    <style>
+    <style nonce="<?php echo CSP_NONCE; ?>">
         :root {
             --primary: #2563eb;
             --success: #10b981;
@@ -221,6 +232,19 @@ $perm_labels = [
             overflow: hidden;
             box-shadow: 0 10px 20px rgba(0,0,0,0.1);
         }
+        .staff-avatar-img { object-fit: cover; }
+        .staff-avatar-default { object-fit: cover; opacity: 0.8; }
+        .active-profile-badge { font-size: 0.75rem; }
+        .progress-full { width: 100%; }
+        .staff-notes { font-size: 0.95rem; color: #4b5563; line-height: 1.8; white-space: pre-line; }
+        .emergency-label { color: #ef4444; }
+        .emergency-value { font-size: 1.1rem; }
+        <?php foreach ($perm_labels as $permKey => $permMeta): 
+            $permClass = preg_replace('/[^a-z0-9_-]/i', '-', $permKey);
+            $color = $permMeta[2];
+        ?>
+        .perm-badge-<?php echo htmlspecialchars($permClass, ENT_QUOTES, 'UTF-8'); ?> { color: <?php echo htmlspecialchars($color, ENT_QUOTES, 'UTF-8'); ?>; border-color: <?php echo htmlspecialchars($color, ENT_QUOTES, 'UTF-8'); ?>20; background: <?php echo htmlspecialchars($color, ENT_QUOTES, 'UTF-8'); ?>05; }
+        <?php endforeach; ?>
 
         .hero-name { font-size: 2.25rem; font-weight: 800; letter-spacing: -0.02em; color: #fff !important; margin-bottom: 0.25rem; }
         .hero-meta-row { display: flex; flex-wrap: wrap; gap: 15px; align-items: center; opacity: 0.75; font-size: 0.9rem; margin-top: 5px; }
@@ -322,13 +346,16 @@ $perm_labels = [
     
     <!-- Top Actions -->
     <div class="d-flex justify-content-between align-items-center mb-4 no-print flex-wrap gap-3">
-        <a href="javascript:void(0)" id="btnBackToStaffList" class="btn btn-modern-white shadow-sm">
+        <a href="#" id="btnBackToStaffList" class="btn btn-modern-white shadow-sm">
             <i class="fas fa-chevron-left me-2"></i> Back to List
         </a>
-        <a href="settings/staff_profile.php?id=<?php echo (int)$staff_id; // nosemgrep ?>&export_csv=1&csrf_token=<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); // nosemgrep ?>" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold">
-
+        <form method="POST" action="settings/staff_profile.php?id=<?php echo (int)$staff_id; // nosemgrep ?>" target="_blank" class="m-0">
+            <input type="hidden" name="action" value="export_csv">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+            <button type="submit" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold">
             <i class="fas fa-file-export me-2"></i> Export HR Record (CSV)
-        </a>
+            </button>
+        </form>
     </div>
 
     <!-- ── Hero Profile Card Replicate ── -->
@@ -353,7 +380,7 @@ $perm_labels = [
                         foreach ($exts as $ext) {
                             $fullPath = $avatar_dir_abs . $email_hash . '.' . $ext;
                             if (file_exists($fullPath)) {
-                                $photoSrc = "../uploads/avatars/" . $email_hash . "." . $ext . "?v=" . filemtime($fullPath);
+                                $photoSrc = "api/view_avatar.php?user_id=" . (int)$staff_id . "&v=" . filemtime($fullPath);
                                 $foundPhoto = true;
                                 break;
                             }
@@ -361,9 +388,9 @@ $perm_labels = [
                     }
 
                     if ($foundPhoto) {
-                        echo '<img src="'.htmlspecialchars($photoSrc).'" class="w-100 h-100" style="object-fit: cover;" alt="Staff">';
+                        echo '<img src="'.htmlspecialchars($photoSrc).'" class="w-100 h-100 staff-avatar-img" alt="Staff">';
                     } else {
-                        echo '<img src="api/view_attachment.php?file=default_staff.png" class="w-100 h-100" style="object-fit: cover; opacity: 0.8;" alt="Staff">';
+                        echo '<img src="api/view_attachment.php?file=default_staff.png" class="w-100 h-100 staff-avatar-default" alt="Staff">';
                     }
                     ?>
                 </div>
@@ -379,7 +406,7 @@ $perm_labels = [
                         </div>
                     </div>
                     <div>
-                        <span class="badge bg-success rounded-pill px-3 py-2 fw-bold" style="font-size: 0.75rem;">ACTIVE PROFILE</span>
+                        <span class="badge bg-success rounded-pill px-3 py-2 fw-bold active-profile-badge">ACTIVE PROFILE</span>
                     </div>
                 </div>
 
@@ -431,7 +458,7 @@ $perm_labels = [
                 <div class="stat-value"><?php echo $experience; ?></div>
                 <div class="stat-label">Work Experience</div>
                 <div class="custom-progress">
-                    <div class="custom-progress-bar bg-success" style="width: 100%"></div>
+                    <div class="custom-progress-bar bg-success progress-full"></div>
                 </div>
             </div>
         </div>
@@ -468,7 +495,7 @@ $perm_labels = [
             <!-- Qualifications -->
             <div class="glass-panel mb-4">
                 <h5 class="section-header"><i class="fas fa-graduation-cap"></i> Academic Qualifications</h5>
-                <div style="font-size: 0.95rem; color: #4b5563; line-height: 1.8; white-space: pre-line;">
+                <div class="staff-notes">
                     <?php echo htmlspecialchars($staff['qualifications'] ?: 'No educational background recorded in the system.'); ?>
                 </div>
             </div>
@@ -476,7 +503,7 @@ $perm_labels = [
             <!-- Expertise -->
             <div class="glass-panel mb-4">
                 <h5 class="section-header"><i class="fas fa-book"></i> Expert Subjects & Domain</h5>
-                <div style="font-size: 0.95rem; color: #4b5563; line-height: 1.8; white-space: pre-line;">
+                <div class="staff-notes">
                     <?php echo htmlspecialchars($staff['subjects'] ?: 'No specific subjects assigned to this faculty member.'); ?>
                 </div>
             </div>
@@ -492,7 +519,7 @@ $perm_labels = [
                             if (!isset($perm_labels[$perm])) continue;
                             [$label, $icon, $color] = $perm_labels[$perm];
                         ?>
-                            <div class="perm-badge" style="color: <?php echo $color; ?>; border-color: <?php echo $color; ?>20; background: <?php echo $color; ?>05;">
+                            <div class="perm-badge perm-badge-<?php echo htmlspecialchars(preg_replace('/[^a-z0-9_-]/i', '-', $perm), ENT_QUOTES, 'UTF-8'); ?>">
                                 <i class="ti <?php echo $icon; ?>"></i>
                                 <span><?php echo $label; ?></span>
                             </div>
@@ -530,8 +557,8 @@ $perm_labels = [
             <div class="glass-panel">
                 <h5 class="section-header text-danger"><i class="fas fa-heartbeat"></i> Emergency Contact</h5>
                 <div class="p-3 bg-danger bg-opacity-10 border border-danger border-opacity-25 rounded-3">
-                    <div class="prof-info-label mb-1" style="color: #ef4444;">Name & Phone</div>
-                    <div class="fw-bold text-dark" style="font-size: 1.1rem;"><?php echo htmlspecialchars($staff['emergency_contact'] ?: 'NOT PROVIDED'); ?></div>
+                    <div class="prof-info-label mb-1 emergency-label">Name & Phone</div>
+                    <div class="fw-bold text-dark emergency-value"><?php echo htmlspecialchars($staff['emergency_contact'] ?: 'NOT PROVIDED'); ?></div>
                 </div>
             </div>
         </div>

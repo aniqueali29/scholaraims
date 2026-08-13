@@ -21,7 +21,8 @@ $institution = requireInstitutionApproval($conn, 'institution_register.php');
 
 // PERMISSION CHECK
 if (!checkPermission('quizzes')) {
-    echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div><script>window.location.href='index.php';</script>";
+    http_response_code(403);
+    echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div>";
     exit;
 }
 $institution_id = $institution['id'];
@@ -271,7 +272,7 @@ $stmt->close();
 <?php endif; ?>
     <!-- student_owner_portal.css is now loaded globally in index.php -->
     
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
 /* Hyper-Professional Clean Dashboard */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
@@ -337,6 +338,30 @@ tbody tr { position: relative; }
 .text-info { color: #0284c7 !important; }
 .text-warning { color: #d97706 !important; }
 .small { font-size: 0.875rem !important; }
+.avatar-tone-0 { background: #f0fdf4; color: #16a34a; }
+.avatar-tone-1 { background: #eff6ff; color: #1d4ed8; }
+.avatar-tone-2 { background: #fef2f2; color: #dc2626; }
+.avatar-tone-3 { background: #fff7ed; color: #d97706; }
+.avatar-tone-4 { background: #f0f9ff; color: #0891b2; }
+.page-title-icon { font-size: 1.8rem; }
+.page-subtitle { font-size: 0.95rem; opacity: 0.9; }
+.filter-class-select { min-width: 150px; }
+.filter-program-select { min-width: 200px; }
+.empty-state { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:56px 24px; text-align:center; }
+.empty-state-icon { width:72px; height:72px; background:#f1f5f9; border-radius:20px; display:flex; align-items:center; justify-content:center; }
+.empty-state-icon i { font-size:2rem; color:#94a3b8; }
+.empty-state-title { font-weight:700; font-size:1rem; color:#111827; margin-bottom:6px; }
+.empty-state-text { font-size:0.875rem; color:#6b7280; }
+.table-primary-col { width: 25%; }
+.dropdown-min-180 { min-width: 180px; }
+.page-link-active-blue { background-color: #0056b3 !important; }
+.item-title { font-size: 1.1rem; }
+.item-subtitle { letter-spacing: 0.5px; opacity: 0.8; }
+.target-meta { font-size: 0.75rem; }
+.timeline-start { color: #64748b; }
+.timeline-end { color: #94a3b8; font-size: 0.85rem; }
+.timeline-icon { width: 15px; }
+.is-search-hidden { display: none !important; }
 </style>
 <?php if (!$isAjax): ?>
 </head>
@@ -347,7 +372,7 @@ tbody tr { position: relative; }
 <div class="container-fluid pt-4 mb-5 px-4">
     
     <?php if ($message): ?>
-        <script>
+        <script nonce="<?= CSP_NONCE ?>">
             (function() {
                 const msg = "<?php echo addslashes($message); ?>";
                 const type = "<?php echo $messageType === 'success' ? 'success' : 'error'; ?>";
@@ -362,13 +387,13 @@ tbody tr { position: relative; }
     <div class="d-flex justify-content-between align-items-center mb-5">
         <div>
             <h2 class="head-header d-flex align-items-center gap-3 mb-1">
-                <i class="fas fa-clipboard-check text-primary" style="font-size: 1.8rem;"></i>
+                <i class="fas fa-clipboard-check text-primary page-title-icon"></i>
                 My Quizzes
             </h2>
-            <p class="text-info fw-medium mb-0" style="font-size: 0.95rem; opacity: 0.9;">Create and manage your online assessments</p>
+            <p class="text-info fw-medium mb-0 page-subtitle">Create and manage your online assessments</p>
         </div>
         <div class="d-flex align-items-center gap-3">
-             <select id="filterClass" class="pro-filter-select shadow-none" style="min-width: 150px;">
+             <select id="filterClass" class="pro-filter-select shadow-none filter-class-select">
                 <option value="" <?php echo empty($class_filter) ? 'selected' : ''; ?>>All Classes</option>
                 <?php foreach ($classes as $c): ?>
                     <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
@@ -377,7 +402,7 @@ tbody tr { position: relative; }
                 <?php endforeach; ?>
             </select>
             <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-            <select id="filterDeptTech" class="pro-filter-select shadow-none" style="min-width: 200px;">
+            <select id="filterDeptTech" class="pro-filter-select shadow-none filter-program-select">
                 <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Departs/Progs'; ?></option>
                 <?php foreach ($departments as $dept): 
                     // If restricted, only show if this department contains any of their assigned technologies
@@ -414,13 +439,13 @@ tbody tr { position: relative; }
     <!-- Quizzes Table -->
     <div class="custom-table-card">
         <?php if (empty($quizzes)): ?>
-            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:56px 24px;text-align:center;">
-                <div style="width:72px;height:72px;background:#f1f5f9;border-radius:20px;display:flex;align-items:center;justify-content:center;">
-                    <i class="fas fa-clipboard-check" style="font-size:2rem;color:#94a3b8;"></i>
+            <div class="empty-state">
+                <div class="empty-state-icon">
+                    <i class="fas fa-clipboard-check"></i>
                 </div>
                 <div>
-                    <div style="font-weight:700;font-size:1rem;color:#111827;margin-bottom:6px;">No quizzes found</div>
-                    <div style="font-size:0.875rem;color:#6b7280;">Quizzes for selected classes will appear here.</div>
+                    <div class="empty-state-title">No quizzes found</div>
+                    <div class="empty-state-text">Quizzes for selected classes will appear here.</div>
                 </div>
             </div>
         <?php else: ?>
@@ -428,7 +453,7 @@ tbody tr { position: relative; }
                 <table class="table table-hover align-middle mb-0" id="quizTable">
                     <thead>
                         <tr>
-                            <th class="ps-4" style="width: 25%;">QUIZ DETAILS</th>
+                            <th class="ps-4 table-primary-col">QUIZ DETAILS</th>
                             <th>TARGET</th>
                             <th>TIMELINE</th>
                             <th class="text-center">STATS</th>
@@ -456,18 +481,17 @@ tbody tr { position: relative; }
                             $colors = ['#f0fdf4', '#eff6ff', '#fef2f2', '#fff7ed', '#f0f9ff'];
                             $textColors = ['#16a34a', '#1d4ed8', '#dc2626', '#d97706', '#0891b2'];
                             $colorIndex = (crc32($quiz['subject_name'] ?? 'Quiz') % count($colors));
-                            $bg = $colors[abs($colorIndex)];
-                            $text = $textColors[abs($colorIndex)];
+                            $avatarTone = 'avatar-tone-' . abs($colorIndex);
                         ?>
                         <tr class="quiz-item">
                             <td class="ps-4">
                                 <div class="d-flex align-items-center">
-                                    <div class="subject-avatar" style="background: <?php echo $bg; ?>; color: <?php echo $text; ?>;">
+                                    <div class="subject-avatar <?php echo $avatarTone; ?>">
                                         <?php echo $initial; ?>
                                     </div>
                                     <div>
-                                        <div class="fw-bold mb-0" style="font-size: 1.1rem;"><?php echo htmlspecialchars($quiz['title']); ?></div>
-                                        <div class="text-muted small" style="letter-spacing: 0.5px; opacity: 0.8;"><?php echo htmlspecialchars($quiz['subject_name'] ?? 'General'); ?></div>
+                                        <div class="fw-bold mb-0 item-title"><?php echo htmlspecialchars($quiz['title']); ?></div>
+                                        <div class="text-muted small item-subtitle"><?php echo htmlspecialchars($quiz['subject_name'] ?? 'General'); ?></div>
                                     </div>
                                 </div>
                             </td>
@@ -476,9 +500,9 @@ tbody tr { position: relative; }
                                     Class <?php echo htmlspecialchars($quiz['class_name'] ?? ''); ?>
                                 </span>
                                 <?php if (!empty($quiz['tech_name'])): ?>
-                                    <div class="mt-1 small text-primary fw-bold" style="font-size: 0.75rem;"><i class="fas fa-graduation-cap me-1"></i><?php echo htmlspecialchars($quiz['tech_name']); ?></div>
+                                    <div class="mt-1 small text-primary fw-bold target-meta"><i class="fas fa-graduation-cap me-1"></i><?php echo htmlspecialchars($quiz['tech_name']); ?></div>
                                 <?php elseif (!empty($quiz['dept_name'])): ?>
-                                    <div class="mt-1 small text-info fw-bold" style="font-size: 0.75rem;"><i class="fas fa-university me-1"></i><?php echo htmlspecialchars($quiz['dept_name']); ?></div>
+                                    <div class="mt-1 small text-info fw-bold target-meta"><i class="fas fa-university me-1"></i><?php echo htmlspecialchars($quiz['dept_name']); ?></div>
                                 <?php endif; ?>
                                 <?php if (!empty($quiz['section'])): ?>
                                     <div class="mt-1 small text-muted opacity-75">Section: <?php echo htmlspecialchars($quiz['section']); ?></div>
@@ -486,12 +510,12 @@ tbody tr { position: relative; }
                             </td>
                             <td>
                                 <div class="timeline-box">
-                                    <div class="d-flex align-items-center gap-2 mb-1" style="color: #64748b;">
-                                        <i class="far fa-calendar-alt text-primary opacity-50" style="width: 15px;"></i>
+                                    <div class="d-flex align-items-center gap-2 mb-1 timeline-start">
+                                        <i class="far fa-calendar-alt text-primary opacity-50 timeline-icon"></i>
                                         <b><?php echo date('M d, h:i A', $start); ?></b>
                                     </div>
-                                    <div class="d-flex align-items-center gap-2" style="color: #94a3b8; font-size: 0.85rem;">
-                                        <i class="fas fa-hourglass-end text-danger opacity-50" style="width: 15px;"></i>
+                                    <div class="d-flex align-items-center gap-2 timeline-end">
+                                        <i class="fas fa-hourglass-end text-danger opacity-50 timeline-icon"></i>
                                         Ends: <?php echo date('M d, h:i A', $end); ?>
                                     </div>
                                 </div>
@@ -518,10 +542,10 @@ tbody tr { position: relative; }
                                     <button class="btn btn-light btn-sm rounded-circle action-circle-btn border shadow-none" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}'>
                                         <i class="fas fa-ellipsis-v"></i>
                                     </button>
-                                    <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 rounded-4 mt-2" style="min-width: 180px;">
-                                        <li><a class="dropdown-item rounded-2 py-2 js-btn-load-module" href="javascript:void(0)" data-module="quiz_results.php?quiz_id=<?php echo $quiz['id']; ?>"><i class="fas fa-chart-bar me-2 text-primary"></i>Results</a></li>
+                                    <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 rounded-4 mt-2 dropdown-min-180">
+                                        <li><a class="dropdown-item rounded-2 py-2 js-btn-load-module" href="#" data-module="quiz_results.php?quiz_id=<?php echo $quiz['id']; ?>"><i class="fas fa-chart-bar me-2 text-primary"></i>Results</a></li>
                                         <?php if ($status !== 'ENDED'): ?>
-                                            <li><a class="dropdown-item rounded-2 py-2 js-btn-load-module" href="javascript:void(0)" data-module="create_quiz.php?edit_id=<?php echo $quiz['id']; ?>"><i class="fas fa-pen me-2 text-info"></i>Edit</a></li>
+                                            <li><a class="dropdown-item rounded-2 py-2 js-btn-load-module" href="#" data-module="create_quiz.php?edit_id=<?php echo $quiz['id']; ?>"><i class="fas fa-pen me-2 text-info"></i>Edit</a></li>
                                         <?php endif; ?>
                                         <li><hr class="dropdown-divider"></li>
                                         <li>
@@ -550,7 +574,7 @@ tbody tr { position: relative; }
             <nav>
                 <ul class="pagination pagination-sm mb-0 gap-1">
                     <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-quiz-page" href="javascript:void(0)" data-page="<?php echo (int)($page - 1); // nosemgrep ?>">
+                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-quiz-page" href="#" data-page="<?php echo (int)($page - 1); // nosemgrep ?>">
                             <i class="fas fa-chevron-left small"></i>
                         </a>
                     </li>
@@ -560,11 +584,11 @@ tbody tr { position: relative; }
                     for ($i = $start_page; $i <= $end_page; $i++): 
                     ?>
                         <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none js-btn-quiz-page <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="javascript:void(0)" data-page="<?php echo (int)$i; // nosemgrep ?>"><?php echo (int)$i; // nosemgrep ?></a>
+                            <a class="page-link rounded-2 border-0 shadow-none js-btn-quiz-page <?php echo $page == $i ? 'text-white page-link-active-blue' : 'bg-white text-dark'; ?>" href="#" data-page="<?php echo (int)$i; // nosemgrep ?>"><?php echo (int)$i; // nosemgrep ?></a>
                         </li>
                     <?php endfor; ?>
                     <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : '' ?>">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-quiz-page" href="javascript:void(0)" data-page="<?php echo (int)($page + 1); // nosemgrep ?>">
+                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-quiz-page" href="#" data-page="<?php echo (int)($page + 1); // nosemgrep ?>">
 
                             <i class="fas fa-chevron-right small"></i>
                         </a>
@@ -582,7 +606,7 @@ tbody tr { position: relative; }
     </button>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
     function loadQuizzes(pageNum = 1) {
         const classVal = document.querySelector('.pro-filter-select')?.value || '';
         const dtVal = document.getElementById('filterDeptTech')?.value || '';
@@ -598,9 +622,9 @@ tbody tr { position: relative; }
         items.forEach(function(item) {
             let text = item.textContent.toLowerCase();
             if(text.includes(filter)) {
-                item.style.display = "";
+                item.classList.remove('is-search-hidden');
             } else {
-                item.style.display = "none";
+                item.classList.add('is-search-hidden');
             }
         });
     });
@@ -632,41 +656,43 @@ tbody tr { position: relative; }
         } else if (confirm('Delete this quiz?')) {
             form.submit();
         }
-
-        // CSP Event Listener Bindings for quizzes.php
-        document.getElementById('filterClass')?.addEventListener('change', () => {
-            if (typeof loadQuizzes === 'function') loadQuizzes();
-        });
-        document.getElementById('filterDeptTech')?.addEventListener('change', () => {
-            if (typeof loadQuizzes === 'function') loadQuizzes();
-        });
-        document.getElementById('btnFloatingCreateQuiz')?.addEventListener('click', () => {
-            if (typeof loadModule === 'function') loadModule('create_quiz.php');
-        });
-
-        document.addEventListener('click', function(e) {
-            const modBtn = e.target.closest('.js-btn-load-module');
-            if (modBtn) {
-                const modUrl = modBtn.dataset.module;
-                if (modUrl && typeof loadModule === 'function') loadModule(modUrl);
-                return;
-            }
-
-            const delBtn = e.target.closest('.js-btn-delete-quiz');
-            if (delBtn) {
-                const form = delBtn.closest('form');
-                if (form && typeof confirmDeleteQuiz === 'function') confirmDeleteQuiz(form);
-                return;
-            }
-
-            const pageBtn = e.target.closest('.js-btn-quiz-page');
-            if (pageBtn) {
-                const pageNum = parseInt(pageBtn.dataset.page);
-                if (typeof loadQuizzes === 'function') loadQuizzes(pageNum);
-                return;
-            }
-        });
     }
+
+    // CSP Event Listener Bindings for quizzes.php
+    document.getElementById('filterClass')?.addEventListener('change', () => {
+        if (typeof loadQuizzes === 'function') loadQuizzes();
+    });
+    document.getElementById('filterDeptTech')?.addEventListener('change', () => {
+        if (typeof loadQuizzes === 'function') loadQuizzes();
+    });
+    document.getElementById('btnFloatingCreateQuiz')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (typeof loadModule === 'function') loadModule('create_quiz.php');
+        else window.location.href = 'create_quiz.php';
+    });
+
+    document.addEventListener('click', function(e) {
+        const modBtn = e.target.closest('.js-btn-load-module');
+        if (modBtn) {
+            const modUrl = modBtn.dataset.module;
+            if (modUrl && typeof loadModule === 'function') loadModule(modUrl);
+            return;
+        }
+
+        const delBtn = e.target.closest('.js-btn-delete-quiz');
+        if (delBtn) {
+            const form = delBtn.closest('form');
+            if (form && typeof confirmDeleteQuiz === 'function') confirmDeleteQuiz(form);
+            return;
+        }
+
+        const pageBtn = e.target.closest('.js-btn-quiz-page');
+        if (pageBtn) {
+            const pageNum = parseInt(pageBtn.dataset.page);
+            if (typeof loadQuizzes === 'function') loadQuizzes(pageNum);
+            return;
+        }
+    });
 </script>
 
 <?php if (!$isAjax): ?>

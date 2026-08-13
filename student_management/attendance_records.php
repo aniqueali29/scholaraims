@@ -155,37 +155,41 @@ try {
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
             <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-                <i class="fas fa-calendar-check text-primary" style="font-size: 1.8rem;"></i>
+                <i class="fas fa-calendar-check text-primary page-title-icon"></i>
                 Subject Attendance Records
             </h2>
             <p class="text-secondary mb-0">View and analyze historical attendance data</p>
         </div>
         <div class="d-flex flex-row gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
-            <div class="dropdown" style="flex: 1 1 auto;">
-                <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle w-100 text-nowrap" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
+            <div class="dropdown header-action-flex">
+                <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle w-100 text-nowrap header-action-btn" type="button" data-bs-toggle="dropdown">
                     <i class="fas fa-file-export me-2"></i>Export
                 </button>
-                <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2" style="min-width: 220px;">
+                <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 export-menu">
 
-                    <li><a class="dropdown-item py-2 js-export-attendance" href="javascript:void(0)" data-format="pdf">
+                    <li><a class="dropdown-item py-2 js-export-attendance" href="#" data-format="pdf">
                         <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)
                     </a></li>
                     <li><hr class="dropdown-divider"></li>
-                    <li><a class="dropdown-item py-2 js-export-attendance" href="javascript:void(0)" data-format="csv">
+                    <li><a class="dropdown-item py-2 js-export-attendance" href="#" data-format="csv">
                         <i class="fas fa-file-csv me-2 text-success"></i>Raw Records (CSV)
                     </a></li>
                 </ul>
             </div>
-            <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap w-100 js-load-history" style="flex: 1 1 auto; min-width: 120px;">
+            <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap w-100 js-load-history header-action-flex header-action-btn">
                 <i class="fas fa-sync-alt me-2"></i>Refresh
             </button>
         </div>
-        <style>
+        <style nonce="<?= CSP_NONCE ?>">
             .head-header {
                 font-weight: 800;
                 letter-spacing: -0.5px;
                 color: #1e293b;
             }
+            .page-title-icon { font-size: 1.8rem; }
+            .header-action-flex { flex: 1 1 auto; }
+            .header-action-btn { min-width: 120px; }
+            .export-menu { min-width: 220px; }
             @media (min-width: 768px) {
                 .d-flex .dropdown,
                 .d-flex .js-load-history {
@@ -343,14 +347,14 @@ try {
                         </div>
                     </div>
                 </div>
-                <div class="table-responsive" style="max-height: 600px;">
+                <div class="table-responsive attendance-history-table-wrap">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="bg-light sticky-top">
                             <tr>
-                                <th class="ps-4 js-sort-table" style="min-width: 120px; cursor: pointer;" data-column="0">Date & Time <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                                <th class="js-sort-table" style="cursor: pointer;" data-column="1">Class/Section <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                                <th class="d-none d-lg-table-cell js-sort-table" style="cursor: pointer;" data-column="2">Attendance Mix <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                                <th class="text-center d-none d-md-table-cell js-sort-table" style="cursor: pointer;" data-column="3">Rate <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                                <th class="ps-4 js-sort-table sortable-date-col" data-column="0">Date & Time <i class="fas fa-sort sort-icon ms-1"></i></th>
+                                <th class="js-sort-table sortable-col" data-column="1">Class/Section <i class="fas fa-sort sort-icon ms-1"></i></th>
+                                <th class="d-none d-lg-table-cell js-sort-table sortable-col" data-column="2">Attendance Mix <i class="fas fa-sort sort-icon ms-1"></i></th>
+                                <th class="text-center d-none d-md-table-cell js-sort-table sortable-col" data-column="3">Rate <i class="fas fa-sort sort-icon ms-1"></i></th>
                                 <th class="text-end pe-4">Action</th>
                             </tr>
                         </thead>
@@ -433,7 +437,7 @@ try {
                         </div>
                     </div>
                 </div>
-                <div class="table-responsive" style="max-height: 400px;">
+                <div class="table-responsive attendance-detail-table-wrap">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="bg-white sticky-top">
                             <tr class="small text-uppercase text-muted">
@@ -454,7 +458,7 @@ try {
     </div>
 </div>
 
-<style>
+<style nonce="<?= CSP_NONCE ?>">
     .head-header {
         font-weight: 800;
         letter-spacing: -0.5px;
@@ -491,6 +495,27 @@ try {
     .bar-present { background: #22c55e; height: 100%; }
     .bar-absent { background: #dcb6b6ff; height: 100%; }
     .bar-late { background: #f59e0b; height: 100%; }
+    .pct-0 { width: 0%; }
+    .pct-5 { width: 5%; }
+    .pct-10 { width: 10%; }
+    .pct-15 { width: 15%; }
+    .pct-20 { width: 20%; }
+    .pct-25 { width: 25%; }
+    .pct-30 { width: 30%; }
+    .pct-35 { width: 35%; }
+    .pct-40 { width: 40%; }
+    .pct-45 { width: 45%; }
+    .pct-50 { width: 50%; }
+    .pct-55 { width: 55%; }
+    .pct-60 { width: 60%; }
+    .pct-65 { width: 65%; }
+    .pct-70 { width: 70%; }
+    .pct-75 { width: 75%; }
+    .pct-80 { width: 80%; }
+    .pct-85 { width: 85%; }
+    .pct-90 { width: 90%; }
+    .pct-95 { width: 95%; }
+    .pct-100 { width: 100%; }
     
     .table thead th {
         font-weight: 600;
@@ -502,6 +527,31 @@ try {
     .row-hover:hover {
         background: rgba(var(--bs-primary-rgb), 0.05) !important;
     }
+    .attendance-history-table-wrap { max-height: 600px; }
+    .attendance-detail-table-wrap { max-height: 400px; }
+    .sortable-col { cursor: pointer; }
+    .sortable-date-col { min-width: 120px; cursor: pointer; }
+    .sort-icon { color: #cbd5e1; font-size: 0.75rem; }
+    .empty-records-icon {
+        width: 80px;
+        height: 80px;
+        background-color: #f8f9fa;
+    }
+    .empty-records-icon i {
+        font-size: 2.5rem;
+        color: #cbd5e1;
+    }
+    .empty-records-icon-sm {
+        width: 60px;
+        height: 60px;
+        background-color: #f8f9fa;
+    }
+    .empty-records-icon-sm i {
+        font-size: 1.5rem;
+        color: #cbd5e1;
+    }
+    .history-date-col { min-width: 120px; }
+    .history-subject { max-width: 250px; }
     
     @media print {
         .app-header, .left-sidebar, .sidebar-nav, .btn, .search-box, .filter-sidebar {
@@ -520,7 +570,7 @@ try {
     }
 </style>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
     var historyModal = new bootstrap.Modal(document.getElementById('recordDetailsModal'));
     var activeRequestId = 0; // For race condition handling
 
@@ -532,6 +582,11 @@ try {
             .replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;")
             .replace(/'/g, "&#039;");
+    }
+
+    function percentClass(value) {
+        const pct = Math.max(0, Math.min(100, Math.round(Number(value || 0) / 5) * 5));
+        return `pct-${pct}`;
     }
 
     function loadHistory() {
@@ -652,8 +707,8 @@ try {
                 <tr>
                     <td colspan="5" class="text-center py-5">
                         <div class="d-flex flex-column align-items-center justify-content-center py-4">
-                            <div class="rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 80px; height: 80px; background-color: #f8f9fa;">
-                                <i class="fas fa-folder-open" style="font-size: 2.5rem; color: #cbd5e1;"></i>
+                            <div class="rounded-circle d-inline-flex align-items-center justify-content-center mb-3 empty-records-icon">
+                                <i class="fas fa-folder-open"></i>
                             </div>
                             <h6 class="fw-bold text-secondary mb-1">No Records Found</h6>
                             <p class="text-muted small mb-0">Try adjusting your filters to find what you're looking for.</p>
@@ -668,25 +723,25 @@ try {
         data.forEach((row, index) => {
             const total = parseInt(row.present||0) + parseInt(row.absent||0) + parseInt(row.late||0);
             const rate = total > 0 ? Math.round((parseInt(row.present||0)/total)*100) : 0;
-            const pPct = total > 0 ? (row.present/total)*100 : 0;
-            const aPct = total > 0 ? (row.absent/total)*100 : 0;
-            const lPct = total > 0 ? (row.late/total)*100 : 0;
+            const pPct = percentClass(total > 0 ? (row.present/total)*100 : 0);
+            const aPct = percentClass(total > 0 ? (row.absent/total)*100 : 0);
+            const lPct = percentClass(total > 0 ? (row.late/total)*100 : 0);
 
             html += `
                 <tr class="row-hover">
-                    <td class="ps-4" style="min-width: 120px;">
+                    <td class="ps-4 history-date-col">
                         <div class="fw-bold text-dark">${escapeHtml(formatDate(row.date))}</div>
                         <div class="small text-muted">${escapeHtml(row.time || '--')} &bull; Created by ${escapeHtml(row.creator || 'System')}</div>
                     </td>
                     <td>
                         <div class="fw-bold text-dark">Class ${escapeHtml(row.class_name)} ${escapeHtml(row.section || '')}</div>
-                        <div class="small text-muted text-wrap" style="max-width: 250px;">${escapeHtml(row.subject_name)}</div>
+                        <div class="small text-muted text-wrap history-subject">${escapeHtml(row.subject_name)}</div>
                     </td>
                     <td class="d-none d-lg-table-cell">
                         <div class="attendance-bar">
-                            <div class="bar-present" style="width: ${pPct}%" title="Present: ${row.present}"></div>
-                            <div class="bar-absent" style="width: ${aPct}%" title="Absent: ${row.absent}"></div>
-                            <div class="bar-late" style="width: ${lPct}%" title="Late: ${row.late}"></div>
+                            <div class="bar-present ${pPct}" title="Present: ${row.present}"></div>
+                            <div class="bar-absent ${aPct}" title="Absent: ${row.absent}"></div>
+                            <div class="bar-late ${lPct}" title="Late: ${row.late}"></div>
                         </div>
                         <div class="small text-muted">${row.present}P / ${row.absent}A / ${row.late}L</div>
                     </td>
@@ -800,8 +855,8 @@ try {
                 <tr>
                     <td colspan="5" class="text-center py-5">
                         <div class="d-flex flex-column align-items-center justify-content-center py-4">
-                            <div class="rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px; background-color: #f8f9fa;">
-                                <i class="fas fa-folder-open" style="font-size: 1.5rem; color: #cbd5e1;"></i>
+                            <div class="rounded-circle d-inline-flex align-items-center justify-content-center mb-3 empty-records-icon-sm">
+                                <i class="fas fa-folder-open"></i>
                             </div>
                             <h6 class="fw-bold text-secondary mb-1">No matching records found.</h6>
                             <p class="text-muted small mb-0">Try a different search term.</p>
@@ -834,7 +889,7 @@ try {
         return new Date(dateStr).toLocaleDateString(undefined, options);
     }
 
-    function exportAttendance(format) {
+    async function exportAttendance(format) {
         const start = document.getElementById('filter-date-start').value;
         const end = document.getElementById('filter-date-end').value;
         const subject = document.getElementById('filter-subject').value;
@@ -843,7 +898,7 @@ try {
         const studentId = document.getElementById('filter-student').value;
         const technology = document.getElementById('filter-technology').value;
         
-        const params = new URLSearchParams({
+        const fields = {
             format: format,
             start_date: start,
             end_date: end,
@@ -852,17 +907,70 @@ try {
             section: section,
             student_id: studentId,
             csrf_token: document.getElementById('att_records_csrf').value
+        };
+
+        if(technology > 0) fields.technology_id = technology;
+
+        const fd = new FormData();
+        Object.keys(fields).forEach((name) => {
+            fd.append(name, fields[name]);
         });
 
-        if(technology > 0) params.append('technology_id', technology);
-        
-        window.open('attendance_export.php?' + params.toString(), '_blank');
+        try {
+            const exportUrl = typeof getAjaxTargetUrl === 'function'
+                ? getAjaxTargetUrl('attendance_export.php')
+                : 'student_management/attendance_export.php';
+            const response = await fetch(exportUrl, {
+                method: 'POST',
+                body: fd,
+                credentials: 'same-origin'
+            });
 
-        if (typeof showToast === 'function') {
-            const msg = format === 'pdf' 
-                ? 'Attendance report generated! Opening print view.' 
-                : 'Attendance data exported to CSV.';
-            showToast(msg, 'success');
+            if (!response.ok) {
+                const errorText = (await response.text()).replace(/\s+/g, ' ').trim();
+                if (typeof showToast === 'function') {
+                    let message = 'Attendance export failed.';
+                    if (response.status === 401) message = 'Your session expired. Please sign in again.';
+                    if (response.status === 403) message = 'You do not have permission to export attendance records.';
+                    if (response.status === 405) message = 'Attendance export was blocked by an invalid request method.';
+                    showToast(message || errorText, 'danger');
+                }
+                return;
+            }
+
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+
+            if (format === 'pdf') {
+                const preview = window.open(url, '_blank', 'noopener');
+                if (!preview && typeof showToast === 'function') {
+                    showToast('Popup blocked. Please allow popups to view the print report.', 'warning');
+                }
+                setTimeout(() => URL.revokeObjectURL(url), 60000);
+            } else {
+                const disposition = response.headers.get('Content-Disposition') || '';
+                const match = disposition.match(/filename="?([^"]+)"?/i);
+                const filename = match ? match[1] : 'attendance_raw.csv';
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                URL.revokeObjectURL(url);
+            }
+
+            if (typeof showToast === 'function') {
+                const msg = format === 'pdf' 
+                    ? 'Attendance report generated! Opening print view.' 
+                    : 'Attendance data exported to CSV.';
+                showToast(msg, 'success');
+            }
+        } catch (err) {
+            console.error('Attendance export failed:', err);
+            if (typeof showToast === 'function') {
+                showToast('Attendance export failed. Please try again.', 'danger');
+            }
         }
     }
 
@@ -877,7 +985,6 @@ try {
         var icons = table.querySelectorAll('th .sort-icon');
         icons.forEach(ico => {
             ico.className = 'fas fa-sort sort-icon ms-1';
-            ico.style.color = '#cbd5e1';
         });
         
         var activeIcon = headerEl.querySelector('.sort-icon');

@@ -23,6 +23,7 @@ require_once __DIR__ . '/../includes/SecurityHelper.php';
 if (!$is_cli && !isset($_SESSION['user_id'])) {
     if ($is_ajax) {
         if (ob_get_level()) ob_clean();
+        http_response_code(401);
         die(json_encode(['success' => false, 'message' => 'Unauthorized Access']));
     }
     header('Location: ../auth/login.php');
@@ -37,6 +38,7 @@ if (!$is_cli && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
         // Log CSRF failure if needed, but sms_log is removed
         header('Content-Type: application/json');
+        http_response_code(403);
         die(json_encode(['success' => false, 'message' => 'CSRF validation failed']));
     }
 }
@@ -57,6 +59,7 @@ try {
     } else {
         
         header('Content-Type: application/json');
+        http_response_code(403);
         die(json_encode(['success' => false, 'message' => 'Institution check failed']));
     }
 }

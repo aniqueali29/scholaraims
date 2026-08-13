@@ -20,19 +20,7 @@ $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institution_id = $institution['id'];
 $isAjax = isset($_GET['ajax']);
 
-// Token Support
-$token = $_GET['token'] ?? '';
-$hw_id = 0;
-
-if ($token) {
-    $stmt = $conn->prepare("SELECT id FROM homework WHERE token = ? AND institution_id = ?");
-    $stmt->bind_param("si", $token, $institution_id);
-    $stmt->execute();
-    $res = $stmt->get_result()->fetch_assoc();
-    if ($res) $hw_id = $res['id'];
-} else {
-    $hw_id = intval($_GET['id'] ?? 0);
-}
+$hw_id = intval($_GET['id'] ?? 0);
 
 if ($hw_id <= 0) {
     if ($isAjax) { echo json_encode(['error' => 'Invalid Homework ID.']); exit; }
@@ -290,7 +278,11 @@ $stmt->close();
 
 // Handle CSV Export
 // 14. CSV Export Access Control (Explicit Check)
-if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['export'] ?? '') === 'csv') {
+    if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        http_response_code(403);
+        exit('Invalid security token.');
+    }
     // Note: Access control is inherently handled by the script's top-level checks 
     // (login, permissions, institution check) which run before this block.
     // However, to be extra safe against bypasses/includes:
@@ -1018,12 +1010,13 @@ tbody tr { position: relative; }
             const ext = data.file_path.split('.').pop().toLowerCase();
             const isImg = ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext);
             const isPdf = ext === 'pdf';
+            const fileUrl = `api/view_homework_file.php?kind=submission&id=${encodeURIComponent(data.submission_id)}`;
             
             // Standardized download card available for ALL submitted files
             content += `
             <div class="mb-3">
                 <label class="text-muted small fw-bold mb-2 d-block">Submitted Attachment</label>
-                <a href="../${encodeURI(data.file_path)}" download target="_blank" class="d-flex align-items-center p-3 rounded-4 text-decoration-none bg-white border shadow-sm hover-elevate transition-all">
+                <a href="${fileUrl}" download target="_blank" class="d-flex align-items-center p-3 rounded-4 text-decoration-none bg-white border shadow-sm hover-elevate transition-all">
                     <div class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center me-3" style="width: 45px; height: 45px; flex-shrink: 0;">
                         <i class="fas fa-file-download fa-lg"></i>
                     </div>
@@ -1036,9 +1029,9 @@ tbody tr { position: relative; }
             </div>`;
             
             if(isImg) {
-                content += `<div class="mb-3"><label class="text-muted small fw-bold mb-1">Image Preview:</label><img src="../${encodeURI(data.file_path)}" class="img-fluid rounded-3 border shadow-sm"></div>`;
+                content += `<div class="mb-3"><label class="text-muted small fw-bold mb-1">Image Preview:</label><img src="${fileUrl}" class="img-fluid rounded-3 border shadow-sm"></div>`;
             } else if(isPdf) {
-                content += `<div class="mb-3"><label class="text-muted small fw-bold mb-1">PDF Preview:</label><iframe src="../${encodeURI(data.file_path)}" class="preview-frame" style="width: 100%; height: 350px; border: 1px solid #e5e7eb; border-radius: 8px;"></iframe></div>`;
+                content += `<div class="mb-3"><label class="text-muted small fw-bold mb-1">PDF Preview:</label><iframe src="${fileUrl}" class="preview-frame" style="width: 100%; height: 350px; border: 1px solid #e5e7eb; border-radius: 8px;"></iframe></div>`;
             }
         }
 
@@ -1141,11 +1134,31 @@ tbody tr { position: relative; }
     });
 
     window.exportToCSV = function() {
-        const url = `homework_review.php?export=csv&id=<?php echo (int)$hw_id; ?>`; // nosemgrep
-        window.open(url, '_blank');
-        if (typeof showToast === 'function') {
-            showToast('Submission data exported to CSV.', 'success');
-        }
+        const fd = new FormData();
+        fd.append('export', 'csv');
+        fd.append('csrf_token', <?php echo json_encode($_SESSION['csrf_token']); // nosemgrep ?>);
+        const exportUrl = typeof getAjaxTargetUrl === 'function'
+            ? getAjaxTargetUrl('homework_review.php?id=<?php echo (int)$hw_id; ?>') // nosemgrep
+            : 'homework_review.php?id=<?php echo (int)$hw_id; ?>'; // nosemgrep
+        fetch(exportUrl, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(async response => {
+                if (!response.ok) throw new Error((await response.text()).trim() || 'Export failed');
+                return response.blob();
+            })
+            .then(blob => {
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'homework_submissions.csv';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                URL.revokeObjectURL(url);
+                if (typeof showToast === 'function') showToast('Submission data exported to CSV.', 'success');
+            })
+            .catch(() => {
+                if (typeof showToast === 'function') showToast('Submission export failed.', 'danger');
+            });
     };
 
     window.exportToPDF = function() {

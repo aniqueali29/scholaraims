@@ -3,10 +3,27 @@ include('../connection/db_config.php');
 include('../includes/session_config.php');
 require_once('../includes/app_context.php');
 
-if (!isset($_SESSION['user_id'])) die("Unauthorized");
-if (!checkPermission('staff_management')) die("Access denied.");
+if (!isset($_SESSION['user_id'])) {
+    http_response_code(401);
+    exit('Unauthorized');
+}
+if (!checkPermission('staff_management')) {
+    http_response_code(403);
+    exit('Access denied');
+}
 
-$id = intval($_GET['id'] ?? 0);
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    exit('Method not allowed');
+}
+
+$csrfToken = $_POST['csrf_token'] ?? '';
+if (!hash_equals($_SESSION['csrf_token'] ?? '', $csrfToken)) {
+    http_response_code(403);
+    exit('Invalid request token');
+}
+
+$id = intval($_POST['id'] ?? 0);
 $institution_id = $_SESSION['institution_id'] ?? 1; // Fallback or fetch from session
 
 $stmt = $conn->prepare("SELECT p.*, u.name as staff_name, u.role as staff_role, u.email as staff_email, i.institution_name, i.logo_path, i.address, i.phone as inst_phone
@@ -27,7 +44,7 @@ $status_text = strtoupper($pay['status']);
 <head>
     <title>Salary Receipt - <?php echo htmlspecialchars((string)($pay['staff_name'] ?? '')); ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
         body { font-family: 'Inter', sans-serif; background: #f8fafc; padding: 40px; }
         .receipt-card { background: white; max-width: 800px; margin: auto; padding: 40px; border-radius: 20px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; }
         .header { border-bottom: 2px solid #f1f5f9; padding-bottom: 20px; margin-bottom: 30px; display: flex; justify-content: space-between; align-items: start; }
@@ -37,6 +54,9 @@ $status_text = strtoupper($pay['status']);
         .detail-label { color: #64748b; font-weight: 600; text-transform: uppercase; font-size: 0.75rem; }
         .detail-value { color: #1e293b; font-weight: 700; }
         .net-amount { background: #4B49AC; color: white; padding: 20px; border-radius: 12px; margin-top: 30px; text-align: center; }
+        .section-title { font-size: 0.8rem; letter-spacing: 1px; }
+        .net-label { letter-spacing: 2px; }
+        .signature-box { width: 200px; }
         @media print {
             body { background: white; padding: 0; }
             .receipt-card { box-shadow: none; border: none; width: 100%; max-width: 100%; }
@@ -55,7 +75,7 @@ $status_text = strtoupper($pay['status']);
             </div>
             <div class="text-end">
                 <?php if($pay['logo_path']): ?>
-                    <img src="../<?php echo $pay['logo_path']; ?>" class="logo">
+                    <img src="../<?php echo htmlspecialchars((string)$pay['logo_path'], ENT_QUOTES, 'UTF-8'); ?>" class="logo">
                 <?php else: ?>
                     <div class="fw-bold h4 text-dark"><?php echo htmlspecialchars((string)($pay['institution_name'] ?? '')); ?></div>
                 <?php endif; ?>
@@ -77,7 +97,7 @@ $status_text = strtoupper($pay['status']);
             </div>
         </div>
 
-        <div class="section-title fw-bold text-secondary text-uppercase mb-3" style="font-size: 0.8rem; letter-spacing: 1px;">Earnings Breakdown</div>
+        <div class="section-title fw-bold text-secondary text-uppercase mb-3">Earnings Breakdown</div>
         
         <div class="detail-row">
             <span class="detail-label">Base Salary</span>
@@ -93,7 +113,7 @@ $status_text = strtoupper($pay['status']);
         </div>
 
         <div class="net-amount">
-            <div class="small text-uppercase opacity-75 fw-bold" style="letter-spacing: 2px;">Net Salary Paid</div>
+            <div class="small text-uppercase opacity-75 fw-bold net-label">Net Salary Paid</div>
             <div class="h2 fw-bold mb-0"><?php echo number_format($pay['net_salary'], 2); ?> PKR</div>
         </div>
 
@@ -102,10 +122,10 @@ $status_text = strtoupper($pay['status']);
         </div>
 
         <div class="mt-5 d-flex justify-content-between align-items-end">
-            <div class="text-center" style="width: 200px;">
+            <div class="text-center signature-box">
                 <div class="border-top pt-2 small fw-bold">Receiver Signature</div>
             </div>
-            <div class="text-center" style="width: 200px;">
+            <div class="text-center signature-box">
                 <div class="border-top pt-2 small fw-bold">Authorized Officer</div>
             </div>
         </div>
@@ -123,7 +143,7 @@ $status_text = strtoupper($pay['status']);
             Close
         </button>
     </div>
-    <script>
+    <script nonce="<?= CSP_NONCE ?>">
         document.getElementById('btnPrintSalary')?.addEventListener('click', () => window.print());
         document.getElementById('btnCloseSalary')?.addEventListener('click', () => window.close());
     </script>

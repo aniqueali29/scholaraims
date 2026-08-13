@@ -10,6 +10,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/performance_helper.php'); 
 
 if (empty($_SESSION['user_id'])) {
+    http_response_code(401);
     echo json_encode(['success' => false, 'message' => 'Session expired. Please log in again.']);
     exit;
 }
@@ -22,6 +23,7 @@ if (($_SESSION['role'] ?? '') === 'student' || !empty($_SESSION['student_id'])) 
 
 $institution = checkInstitutionApproval($conn);
 if (!$institution['approved']) {
+    http_response_code(403);
     echo json_encode(['success' => false, 'message' => $institution['message']]);
     exit;
 }
@@ -32,6 +34,7 @@ $institution_id = $institution['institution']['id'];
 $action = $_POST['action'] ?? '';
 
 if (empty($_SESSION['csrf_token']) || empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+    http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Invalid security token']);
     exit;
 }

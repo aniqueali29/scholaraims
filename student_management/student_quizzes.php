@@ -315,7 +315,7 @@ foreach ($quizzes as $q) {
                                         <?php echo date('M d, Y h:i A', strtotime($quiz['end_time'])); ?>
                                     </td>
                                     <td class="text-center">
-                                        <a href="javascript:void(0)" class="btn btn-outline-primary btn-sm rounded-pill px-3 js-btn-load-module" data-module="student_quiz_review.php?attempt_id=<?php echo intval($quiz['attempt_id']); ?>">
+                                        <a href="#" class="btn btn-outline-primary btn-sm rounded-pill px-3 js-btn-load-module" data-module="student_quiz_review.php?attempt_id=<?php echo intval($quiz['attempt_id']); ?>">
                                             <i class="fas fa-eye me-1"></i> Review
                                         </a>
                                     </td>

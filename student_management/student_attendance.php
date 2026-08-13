@@ -229,8 +229,8 @@ $count_q->close();
                             <?php echo date('M Y'); ?>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end border-0 shadow-sm">
-                            <li><a class="dropdown-item" href="javascript:void(0)">Last Month</a></li>
-                            <li><a class="dropdown-item" href="javascript:void(0)">Last 3 Months</a></li>
+                            <li><a class="dropdown-item" href="#">Last Month</a></li>
+                            <li><a class="dropdown-item" href="#">Last 3 Months</a></li>
                         </ul>
                     </div>
                 </div>

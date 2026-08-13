@@ -143,7 +143,7 @@ function getAudienceBadge($audience) {
                                 </div>
                                 
                                 <?php if (!empty($ann['attachment_path'])): ?>
-                                    <a href="../<?php echo $ann['attachment_path']; ?>" class="attachment-link text-decoration-none shadow-none" download>
+                                    <a href="student_management/api/view_announcement_attachment.php?id=<?php echo (int)$ann['id']; ?>" class="attachment-link text-decoration-none shadow-none" download>
                                         <i class="fas fa-cloud-download-alt"></i>
                                         Document
                                     </a>

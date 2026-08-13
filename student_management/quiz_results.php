@@ -22,7 +22,7 @@ $institution_id = $institution['id'];
 // PERMISSION CHECK
 if (!checkPermission('quizzes')) {
     if (isset($_GET['ajax'])) { echo json_encode(['error' => 'Permission Denied']); exit; }
-    echo "<div class='alert alert-danger m-4'>You do not have permission to access quiz results.</div><script>window.location.href='index.php';</script>";
+    header("Location: index.php");
     exit;
 }
 
@@ -72,13 +72,13 @@ if ($active_sess > 0 && !empty($quiz['session_id']) && intval($quiz['session_id'
         <div class="container-fluid pt-3">
             <div class="card border-0 shadow-sm rounded-3 bg-white">
                 <div class="card-body p-4 d-flex flex-column flex-md-row align-items-start align-items-md-center gap-3 gap-md-4">
-                    <div class="flex-shrink-0 bg-primary-subtle text-primary rounded-3 d-flex align-items-center justify-content-center" style="width: 50px; height: 50px; color: #2563eb !important; background-color: #eff6ff !important;">
+                    <div class="flex-shrink-0 bg-primary-subtle text-primary rounded-3 d-flex align-items-center justify-content-center session-icon-box">
                         <i class="ti ti-lock-off fs-5"></i>
                     </div>
                     <div class="flex-grow-1 w-100">
                         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                             <h5 class="fw-bold mb-0">Academic Session Restricted</h5>
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2" style="font-size: 10px; color: #2563eb !important; background-color: #eff6ff !important; border-color: #dbeafe !important;">Session Lock</span>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 session-lock-badge">Session Lock</span>
                         </div>
                         <p class="text-muted mb-0 small">This record belongs to a different academic session. To maintain data integrity, you must switch your active session to the matching year to view or manage this content.</p>
                     </div>
@@ -86,7 +86,7 @@ if ($active_sess > 0 && !empty($quiz['session_id']) && intval($quiz['session_id'
                         <button class="btn btn-light btn-sm fw-bold flex-grow-1 flex-md-grow-0 px-md-4 border js-btn-load-module" data-module="quizzes.php">
                             <i class="ti ti-arrow-left me-1"></i> Back
                         </button>
-                        <button class="btn btn-primary btn-sm fw-bold flex-grow-1 flex-md-grow-0 px-md-4" style="background: #2563eb !important; border-color: #1d4ed8 !important;" id="btnOpenSessionModal">
+                        <button class="btn btn-primary btn-sm fw-bold flex-grow-1 flex-md-grow-0 px-md-4 session-action-btn" id="btnOpenSessionModal">
                             <i class="ti ti-calendar-event me-1"></i> Switch Session
                         </button>
                     </div>
@@ -236,11 +236,20 @@ while ($row = $res->fetch_assoc()) {
 $stmt->close();
 
 // Handle Export
-if (isset($_GET['export']) && $_GET['export'] === 'csv') {
-    if (!checkPermission('quizzes')) {
-        die("Permission Denied");
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['export'] ?? '') === 'csv') {
+    if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        http_response_code(403);
+        exit('Invalid security token.');
     }
-    $sel_ids = isset($_GET['student_ids']) && $_GET['student_ids'] !== '' ? array_map('intval', explode(',', $_GET['student_ids'])) : [];
+    if (!checkPermission('quizzes')) {
+        http_response_code(403);
+        exit("Permission Denied");
+    }
+    $sel_ids = isset($_POST['student_ids']) && is_array($_POST['student_ids']) ? array_map('intval', $_POST['student_ids']) : [];
+    $csvCell = function ($value) {
+        $value = str_replace(["\r", "\n", "\t"], ' ', (string)$value);
+        return preg_match('/^[=+\-@]/', $value) ? "'" . $value : $value;
+    };
     
     $filename = "Quiz_Results_" . preg_replace('/[^a-zA-Z0-9]/', '_', $quiz['title']) . "_" . date('Y-m-d') . ".csv";
     if (ob_get_level()) ob_end_clean();
@@ -253,7 +262,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     foreach ($results as $r) {
         if (!empty($sel_ids) && !in_array(intval($r['student_id']), $sel_ids, true)) continue;
         if (empty($r['attempt_id']) || $r['status'] === 'pending') continue; // Only export actual attempts
-        $fields = [$rank++, $r['name'], $r['roll_no'], $r['student_class'], $r['score'], $quiz['total_marks'], ucfirst($r['status']), $r['violations_count'], $r['end_time'] ?? $r['start_time']];
+        $fields = array_map($csvCell, [$rank++, $r['name'], $r['roll_no'], $r['student_class'], $r['score'], $quiz['total_marks'], ucfirst($r['status']), $r['violations_count'], $r['end_time'] ?? $r['start_time']]);
         fputcsv($output, $fields);
     }
     fclose($output);
@@ -281,7 +290,7 @@ foreach ($results as $r) {
 $avgPerformance = ($actualAttempts > 0) ? round(($totalScore / ($actualAttempts * $quiz['total_marks'] ?: 1)) * 100) : 0;
 ?>
 
-<style>
+<style nonce="<?php echo CSP_NONCE; ?>">
 /* Hyper-Professional Clean Dashboard */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
@@ -328,6 +337,22 @@ tbody tr { position: relative; }
 .text-info { color: #0284c7 !important; }
 .text-warning { color: #d97706 !important; }
 .small { font-size: 0.875rem !important; }
+.session-icon-box { width: 50px; height: 50px; color: #2563eb !important; background-color: #eff6ff !important; }
+.session-lock-badge { font-size: 10px; color: #2563eb !important; background-color: #eff6ff !important; border-color: #dbeafe !important; }
+.session-action-btn { background: #2563eb !important; border-color: #1d4ed8 !important; }
+.attempts-total { font-size: 1rem; }
+.results-card-header { border-radius: 20px 20px 0 0; }
+.results-search-wrap { max-width: 300px; }
+.select-col { width: 40px; }
+.result-avatar { width: 38px; height: 38px; }
+.score-value { font-size: 1.1rem; }
+.score-total { font-size: 0.8rem; }
+.score-progress { height: 4px; width: 60px; }
+.results-divider { height: 30px !important; }
+.is-filter-hidden { display: none !important; }
+<?php for ($i = 0; $i <= 100; $i++): ?>
+.score-width-<?php echo $i; ?> { width: <?php echo $i; ?>%; }
+<?php endfor; ?>
 
 /* Avatars & Badges */
 .subject-avatar { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 1rem; margin-right: 16px; flex-shrink: 0; box-shadow: none; border: 1px solid rgba(0,0,0,0.05); }
@@ -518,7 +543,7 @@ tbody tr { position: relative; }
         <div class="col">
             <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
                 <div class="small fw-bold text-muted mb-1 text-uppercase">Submissions</div>
-                <div class="h3 fw-bold mb-0 text-primary"><?php echo $actualAttempts; ?> <small class="text-muted" style="font-size: 1rem;">/ <?php echo $counts['all']; ?></small></div>
+                <div class="h3 fw-bold mb-0 text-primary"><?php echo $actualAttempts; ?> <small class="text-muted attempts-total">/ <?php echo $counts['all']; ?></small></div>
             </div>
         </div>
         <div class="col">
@@ -559,10 +584,10 @@ tbody tr { position: relative; }
 
     <!-- Main Table -->
     <div class="custom-table-card">
-        <div class="card-header bg-white py-3 border-bottom-0" style="border-radius: 20px 20px 0 0;">
+        <div class="card-header bg-white py-3 border-bottom-0 results-card-header">
             <div class="row align-items-center">
                 <div class="col">
-                    <div class="position-relative ms-3" style="max-width: 300px;">
+                    <div class="position-relative ms-3 results-search-wrap">
                         <i class="fas fa-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
                         <input type="text" id="quizStudentSearch" class="form-control form-control-sm rounded-pill ps-5 bg-light border-0" placeholder="Search roll no or name...">
                     </div>
@@ -574,7 +599,7 @@ tbody tr { position: relative; }
             <table class="table table-hover align-middle mb-0" id="quizResultsTable">
                 <thead class="bg-light small fw-bold text-secondary">
                     <tr>
-                        <th class="ps-4" style="width: 40px;"><input type="checkbox" id="selectAllResults" class="form-check-input"></th>
+                        <th class="ps-4 select-col"><input type="checkbox" id="selectAllResults" class="form-check-input"></th>
                         <th>Student Details</th>
                         <th>Score</th>
                         <th>Status</th>
@@ -592,6 +617,7 @@ tbody tr { position: relative; }
                             $statusClass = "status-" . $status;
                             $hasViolations = $r['violations_count'] > 0;
                             $percentage = ($quiz['total_marks'] > 0 && $r['score'] !== null) ? round(($r['score'] / $quiz['total_marks']) * 100) : 0;
+                            $percentage = max(0, min(100, (int)$percentage));
                             $scoreColor = ($r['score'] === null) ? 'text-muted' : (($percentage >= 80) ? 'text-success' : (($percentage >= 40) ? 'text-warning' : 'text-danger'));
                         ?>
                             <tr class="result-item <?php echo $statusClass; ?> <?php echo $hasViolations ? 'has-violations' : ''; ?>" data-student-id="<?php echo $r['student_id']; ?>">
@@ -600,7 +626,7 @@ tbody tr { position: relative; }
                                 </td>
                                 <td>
                                     <div class="d-flex align-items-center">
-                                        <div class="rounded-circle bg-light d-flex align-items-center justify-content-center me-3" style="width:38px; height:38px;">
+                                        <div class="rounded-circle bg-light d-flex align-items-center justify-content-center me-3 result-avatar">
                                             <i class="fas fa-user text-primary opacity-50"></i>
                                         </div>
                                         <div>
@@ -611,12 +637,12 @@ tbody tr { position: relative; }
                                 </td>
                                 <td>
                                     <?php if ($r['attempt_id']): ?>
-                                        <div class="fw-bold <?php echo $scoreColor; ?>" style="font-size: 1.1rem;">
+                                        <div class="fw-bold <?php echo $scoreColor; ?> score-value">
                                             <?php echo $r['score'] !== null ? intval($r['score']) : 0; ?>
-                                            <small class="text-muted fw-normal" style="font-size: 0.8rem;">/ <?php echo intval($quiz['total_marks']); ?></small>
+                                            <small class="text-muted fw-normal score-total">/ <?php echo intval($quiz['total_marks']); ?></small>
                                         </div>
-                                        <div class="progress mt-1" style="height: 4px; width: 60px;">
-                                            <div class="progress-bar <?php echo str_replace('text-', 'bg-', $scoreColor); ?>" style="width: <?php echo $percentage; ?>%"></div>
+                                        <div class="progress mt-1 score-progress">
+                                            <div class="progress-bar <?php echo str_replace('text-', 'bg-', $scoreColor); ?> score-width-<?php echo $percentage; ?>"></div>
                                         </div>
                                     <?php else: ?>
                                         <span class="text-muted small fw-medium">No Attempt</span>
@@ -668,7 +694,7 @@ tbody tr { position: relative; }
         <span class="bulk-count" id="selectedCount">0</span>
         <span class="small fw-bold text-muted">Selected</span>
     </div>
-    <div class="h-100 border-start border-light mx-2" style="height: 30px !important;"></div>
+    <div class="h-100 border-start border-light mx-2 results-divider"></div>
     <button class="bulk-btn js-btn-bulk-action" data-action="export">
         <i class="fas fa-file-csv text-success"></i> Export CSV
     </button>
@@ -698,7 +724,7 @@ tbody tr { position: relative; }
     </div>
 </div>
 
-<script>
+<script nonce="<?php echo CSP_NONCE; ?>">
 (function() {
     const table = document.getElementById('quizResultsTable');
     const searchInput = document.getElementById('quizStudentSearch');
@@ -731,14 +757,14 @@ tbody tr { position: relative; }
         document.querySelectorAll('.result-item').forEach(tr => {
             const isHiddenSearch = tr.getAttribute('data-search-hidden') === '1';
             const matchesTab = (activeTab === 'all' || tr.classList.contains(activeTab));
-            tr.style.display = (isHiddenSearch || !matchesTab) ? 'none' : '';
+            tr.classList.toggle('is-filter-hidden', isHiddenSearch || !matchesTab);
         });
     }
 
     // 3. Selection Logic
     selectAll.addEventListener('change', function() {
         checks.forEach(c => {
-            if (c.closest('tr').style.display !== 'none') {
+            if (!c.closest('tr').classList.contains('is-filter-hidden')) {
                 c.checked = this.checked;
             }
         });
@@ -788,9 +814,7 @@ tbody tr { position: relative; }
                 })
                 .finally(() => toggleLoading(false));
         } else if (type === 'export') {
-            const studentIds = selected.join(',');
-            window.open(`quiz_results.php?quiz_id=<?php echo intval($quiz_id); // nosemgrep ?>&ajax=1&export=csv&student_ids=${encodeURIComponent(studentIds)}`, '_blank');
-            showToast('Exporting selected results...', 'success');
+            exportQuizResultsCsv(selected);
             clearSelection();
         }
     };
@@ -866,9 +890,36 @@ tbody tr { position: relative; }
     }
 
     const QUIZ_ID = <?php echo intval($quiz_id); // nosemgrep ?>;
+    const QUIZ_CSRF = <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>;
+    function exportQuizResultsCsv(studentIds = []) {
+        const formData = new FormData();
+        formData.append('quiz_id', QUIZ_ID);
+        formData.append('ajax', '1');
+        formData.append('export', 'csv');
+        formData.append('csrf_token', QUIZ_CSRF);
+        studentIds.forEach(id => formData.append('student_ids[]', id));
+
+        const exportUrl = typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('quiz_results.php') : 'quiz_results.php';
+        fetch(exportUrl, { method: 'POST', body: formData, credentials: 'same-origin' })
+            .then(async response => {
+                if (!response.ok) throw new Error((await response.text()).trim() || 'Export failed');
+                return response.blob();
+            })
+            .then(blob => {
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'quiz_results.csv';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                URL.revokeObjectURL(url);
+                showToast('Quiz results exported.', 'success');
+            })
+            .catch(() => showToast('Quiz results export failed.', 'danger'));
+    }
     window.exportToCSV = function() {
-        window.open(`quiz_results.php?quiz_id=${QUIZ_ID}&ajax=1&export=csv`, '_blank');
-        showToast('Exporting results...', 'success');
+        exportQuizResultsCsv();
     };
 
     // Attach dynamic click listeners for review buttons

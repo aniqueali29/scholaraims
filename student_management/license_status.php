@@ -8,6 +8,7 @@ require_once(__DIR__ . '/../includes/license_helper.php');
 
 // ACCESS CONTROL: Only authenticated license administrators can view status.
 if (empty($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['institution_admin', 'super_admin'], true)) {
+    http_response_code(403);
     echo "<div class='container-fluid py-5 text-center'>
             <i class='fas fa-lock fa-3x text-danger mb-3'></i>
             <h3>Access Denied</h3>
@@ -17,25 +18,33 @@ if (empty($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['institut
 }
 
 $license = LicenseHelper::getLicenseData();
-$is_force_sync = isset($_GET['sync']);
+$is_force_sync = ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'sync_license');
 
 // Normalize keys for the UI and logic
 $license_key = $license['license_key'] ?? $license['purchase_code'] ?? '';
 $email = $license['email'] ?? $license['envato_username'] ?? '';
 
 if ($is_force_sync) {
+    header('Content-Type: application/json');
+
+    if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Invalid security token']);
+        exit;
+    }
+
     if (!$license) {
-        die("Fatal: No local license data found in config/license.key");
+        http_response_code(500);
+        echo json_encode(['success' => false, 'message' => 'No local license data found']);
+        exit;
     }
     
     $success = LicenseHelper::remoteVerify($license_key, $email);
-    
-    // Prevent browser caching of the redirect destination
-    header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
-    header("Cache-Control: post-check=0, pre-check=0", false);
-    header("Pragma: no-cache");
-    
-    header("Location: " . $_SERVER['PHP_SELF'] . ($success ? "?synced=1&v=" . time() : "?synced=0&error=server_rejection&v=" . time()));
+
+    echo json_encode([
+        'success' => $success,
+        'message' => $success ? 'License details synchronized successfully.' : ($_SESSION['sync_error'] ?? 'Synchronization failed. Please check your connection.'),
+    ]);
     exit;
 }
 
@@ -72,7 +81,7 @@ function time_ago_luxe($timestamp) {
             <p class="text-muted small mb-0">Manage your system subscription and identity</p>
         </div>
         <div class="ms-md-auto">
-            <button id="btnSyncLicense" class="btn btn-primary d-flex align-items-center justify-content-center gap-2 px-4 shadow-sm w-100" style="border-radius: 10px; height: 45px; font-weight: 600; min-width: 180px;">
+            <button id="btnSyncLicense" class="btn btn-primary d-flex align-items-center justify-content-center gap-2 px-4 shadow-sm w-100 sync-license-btn" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                 <i class="fas fa-sync-alt" id="sync-icon"></i>
                 <span>Refresh Status</span>
             </button>
@@ -80,7 +89,7 @@ function time_ago_luxe($timestamp) {
     </div>
 
     <?php if (isset($_GET['synced'])): ?>
-        <script>
+        <script nonce="<?php echo CSP_NONCE; ?>">
             if (typeof showToast === 'function') {
                 <?php if ($_GET['synced'] == '1'): ?>
                     showToast("License details synchronized successfully.", "success");
@@ -98,7 +107,7 @@ function time_ago_luxe($timestamp) {
     <div class="row g-4">
         <!-- Main Stats -->
         <div class="col-lg-8 order-2 order-lg-1">
-            <div class="card border-0 shadow-sm" style="border-radius: 18px;">
+            <div class="card border-0 shadow-sm license-card-lg">
                 <div class="card-body p-3 p-md-4">
                     <div class="d-flex align-items-center mb-4 overflow-hidden">
                         <div class="bg-primary-subtle p-3 rounded-3 me-3 flex-shrink-0">
@@ -106,14 +115,14 @@ function time_ago_luxe($timestamp) {
                         </div>
                         <div class="overflow-hidden">
                             <h5 class="fw-bold mb-0 text-truncate" title="<?php echo htmlspecialchars($email ?: 'Software License'); ?>"><?php echo htmlspecialchars($email ?: 'Software License'); ?></h5>
-                            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 rounded-pill mt-1" style="font-size: 11px;">Verified Instance</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 rounded-pill mt-1 verified-badge">Verified Instance</span>
                         </div>
                     </div>
 
                     <div class="row g-3">
                         <div class="col-md-6">
                             <div class="p-3 border rounded-3 bg-light-subtle">
-                                <small class="text-muted text-uppercase fw-bold" style="font-size: 10px; letter-spacing: 0.5px;">License Key</small>
+                                <small class="text-muted text-uppercase fw-bold license-field-label">License Key</small>
                                 <div class="d-flex align-items-center mt-1">
                                     <span class="fw-bold text-dark me-2 small"><?php echo mask_license_key($license_key); ?></span>
                                     <i class="fas fa-lock text-muted small"></i>
@@ -122,7 +131,7 @@ function time_ago_luxe($timestamp) {
                         </div>
                         <div class="col-md-6">
                             <div class="p-3 border rounded-3 bg-light-subtle">
-                                <small class="text-muted text-uppercase fw-bold" style="font-size: 10px; letter-spacing: 0.5px;">Authorized Domain</small>
+                                <small class="text-muted text-uppercase fw-bold license-field-label">Authorized Domain</small>
                                 <div class="d-flex align-items-center mt-1">
                                     <span class="fw-bold text-dark me-2 text-truncate"><?php echo htmlspecialchars($license['domain'] ?? $_SERVER['HTTP_HOST']); ?></span>
                                     <i class="fas fa-globe text-muted small"></i>
@@ -143,7 +152,7 @@ function time_ago_luxe($timestamp) {
             <!-- Features Information -->
             <div class="row g-3 mt-1">
                 <div class="col-6 col-md-4">
-                    <div class="card border-0 shadow-sm h-100" style="border-radius: 15px;">
+                    <div class="card border-0 shadow-sm h-100 license-card-sm">
                         <div class="card-body text-center py-4 px-2">
                             <div class="text-primary mb-3">
                                 <i class="fas fa-cloud-upload-alt fs-3"></i>
@@ -155,7 +164,7 @@ function time_ago_luxe($timestamp) {
                     </div>
                 </div>
                 <div class="col-6 col-md-4">
-                    <div class="card border-0 shadow-sm h-100" style="border-radius: 15px;">
+                    <div class="card border-0 shadow-sm h-100 license-card-sm">
                         <div class="card-body text-center py-4 px-2">
                             <div class="text-info mb-3">
                                 <i class="fas fa-bolt fs-3"></i>
@@ -167,7 +176,7 @@ function time_ago_luxe($timestamp) {
                     </div>
                 </div>
                 <div class="col-12 col-md-4">
-                    <div class="card border-0 shadow-sm h-100" style="border-radius: 15px;">
+                    <div class="card border-0 shadow-sm h-100 license-card-sm">
                         <div class="card-body text-center py-4 px-2">
                             <div class="text-success mb-3">
                                 <i class="fas fa-user-shield fs-3"></i>
@@ -183,7 +192,7 @@ function time_ago_luxe($timestamp) {
 
         <!-- Status Sidebar -->
         <div class="col-lg-4 order-1 order-lg-2">
-            <div class="card border-0 shadow-sm text-center overflow-hidden" style="border-radius: 18px;">
+            <div class="card border-0 shadow-sm text-center overflow-hidden license-card-lg">
                 <div class="card-body p-4">
                     <div class="status-indicator mb-4 mx-auto">
                         <div class="status-circle <?php echo (($license['status'] ?? 'active') === 'active' ? 'success' : 'blocked'); ?> shadow-sm">
@@ -191,7 +200,7 @@ function time_ago_luxe($timestamp) {
                         </div>
                     </div>
                     
-                    <h5 class="text-muted text-uppercase fw-bold mb-1" style="font-size: 11px; letter-spacing: 2px;">Core Status</h5>
+                    <h5 class="text-muted text-uppercase fw-bold mb-1 core-status-label">Core Status</h5>
                     <h2 class="fw-bold <?php echo (($license['status'] ?? 'active') === 'active' ? 'text-success' : 'text-danger'); ?> mb-3">
                         <?php echo (($license['status'] ?? 'active') === 'active' ? 'ACTIVE' : (strtoupper($license['status'] ?? 'INACTIVE'))); ?>
                     </h2>
@@ -208,20 +217,20 @@ function time_ago_luxe($timestamp) {
                     </div>
 
                     <div class="d-grid mt-4">
-                        <a href="https://sharelimitless.com" target="_blank" class="btn btn-outline-secondary border-2 fw-bold" style="border-radius: 10px; font-size: 13px;">
+                        <a href="https://sharelimitless.com" target="_blank" class="btn btn-outline-secondary border-2 fw-bold support-btn">
                             <i class="fas fa-headset me-2"></i>Contact Support
                         </a>
                     </div>
                 </div>
                 <div class="bg-dark p-3">
-                    <span class="text-white-50 fs-xs" style="font-size: 10px;">Licensed via ShareLimitless Global Enrollment.</span>
+                    <span class="text-white-50 fs-xs license-footer-text">Licensed via ShareLimitless Global Enrollment.</span>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
-<style>
+<style nonce="<?php echo CSP_NONCE; ?>">
     /* Theme overrides for a cleaner look */
     .bg-primary-subtle { background-color: #f1f0ff !important; }
     .bg-success-subtle { background-color: #e8fbed !important; }
@@ -229,6 +238,14 @@ function time_ago_luxe($timestamp) {
     .text-primary { color: #4b49ac !important; }
     .btn-primary { background-color: #4b49ac; border-color: #4b49ac; }
     .btn-primary:hover { background-color: #3f3e91; border-color: #3f3e91; transform: translateY(-1px); }
+    .sync-license-btn { border-radius: 10px; height: 45px; font-weight: 600; min-width: 180px; }
+    .license-card-lg { border-radius: 18px; }
+    .license-card-sm { border-radius: 15px; }
+    .verified-badge { font-size: 11px; }
+    .license-field-label { font-size: 10px; letter-spacing: 0.5px; }
+    .core-status-label { font-size: 11px; letter-spacing: 2px; }
+    .support-btn { border-radius: 10px; font-size: 13px; }
+    .license-footer-text { font-size: 10px; }
     
     .status-indicator {
         position: relative;
@@ -276,10 +293,34 @@ function time_ago_luxe($timestamp) {
     }
 </style>
 
-<script>
+<script nonce="<?php echo CSP_NONCE; ?>">
 (function() {
     document.getElementById('btnSyncLicense')?.addEventListener('click', function() {
-        if (typeof loadModule === 'function') loadModule('license_status.php?sync=1', this);
+        const button = this;
+        const body = new URLSearchParams();
+        body.set('action', 'sync_license');
+        body.set('csrf_token', button.dataset.csrfToken || '');
+
+        button.disabled = true;
+        fetch('license_status.php', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (typeof showToast === 'function') {
+                showToast(data.message || 'License sync finished.', data.success ? 'success' : 'error');
+            }
+            if (typeof loadModule === 'function') loadModule('license_status.php', button);
+        })
+        .catch(() => {
+            if (typeof showToast === 'function') showToast('License sync failed.', 'error');
+        })
+        .finally(() => {
+            button.disabled = false;
+        });
     });
 })();
 </script>

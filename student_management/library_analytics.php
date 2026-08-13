@@ -10,6 +10,7 @@ $inst_id = $institution['id'];
 
 // Permissions
 if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || ($_SESSION['role'] !== 'Admin' && !checkPermission('library'))) {
+    http_response_code(403);
     die('<div class="alert alert-danger m-4">Access Denied. You do not have permission to view library analytics.</div>');
 }
 
@@ -122,9 +123,12 @@ $overdue_count = count($overdue_books);
             <p class="text-slate-500 small mb-0 fw-600">Overview of inventory, circulation, and finances</p>
         </div>
         <div>
-            <a href="library_report_export.php" target="_blank" class="btn btn-primary d-flex align-items-center rounded-3 px-3 shadow-sm fw-600" style="background: #4f46e5; border-color: #4f46e5;">
+            <form method="POST" action="library_report_export.php" target="_blank" class="m-0">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                <button type="submit" class="btn btn-primary d-flex align-items-center rounded-3 px-3 shadow-sm fw-600" style="background: #4f46e5; border-color: #4f46e5;">
                 <i class="ti ti-printer me-2"></i> Print Report
-            </a>
+                </button>
+            </form>
         </div>
     </div>
 </div>
@@ -289,7 +293,7 @@ $overdue_count = count($overdue_books);
                             <?php endforeach; ?>
                         </select>
                     </form>
-                    <a href="javascript:void(0)" class="js-btn-load-module btn btn-sm btn-light fw-600 rounded-3" data-module="library_transactions" style="font-size: 0.75rem;">View All</a>
+                    <a href="#" class="js-btn-load-module btn btn-sm btn-light fw-600 rounded-3" data-module="library_transactions" style="font-size: 0.75rem;">View All</a>
                 </div>
             </div>
             <div id="txBulkBar" class="d-none align-items-center gap-2 px-4 py-2" style="background: #eef2ff; border-bottom: 1px solid #c7d2fe;">
@@ -392,7 +396,7 @@ $overdue_count = count($overdue_books);
         <div class="card border-0 shadow-sm h-100" style="border-radius: 20px;">
             <div class="card-header bg-white border-0 pt-4 pb-2 px-4 d-flex align-items-center justify-content-between">
                 <h6 class="fw-800 text-slate-800 m-0"><i class="ti ti-package text-teal me-2" style="color: #0d9488;"></i>Inventory Status</h6>
-                <a href="javascript:void(0)" class="js-btn-load-module btn btn-sm btn-light fw-600 rounded-3" data-module="library_books" style="font-size: 0.75rem;">Manage</a>
+                <a href="#" class="js-btn-load-module btn btn-sm btn-light fw-600 rounded-3" data-module="library_books" style="font-size: 0.75rem;">Manage</a>
             </div>
             <div class="card-body px-4 pb-4 pt-2" style="max-height: 360px; overflow-y: auto;">
                 <?php if (empty($inventory)): ?>

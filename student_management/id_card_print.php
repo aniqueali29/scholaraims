@@ -1,6 +1,7 @@
 <?php
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security_headers.php');
 require_once('../includes/app_context.php');
 
 $institution = requireInstitutionApproval($conn);
@@ -16,7 +17,17 @@ if (!checkPermission('id_card_builder')) {
     die("Access denied.");
 }
 
-if (!isset($_GET['ids']) || empty($_GET['ids'])) die("No student IDs provided.");
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    die("Invalid request method.");
+}
+
+if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+    http_response_code(403);
+    die("Invalid security token.");
+}
+
+if (empty($_POST['ids'])) die("No student IDs provided.");
 
 $configRes = $conn->prepare("SELECT * FROM id_card_configs WHERE institution_id = ?");
 $configRes->bind_param("i", $inst_id);
@@ -24,7 +35,7 @@ $configRes->execute();
 $config = $configRes->get_result()->fetch_assoc();
 if (!$config) die("ID Card not configured.");
 
-$ids = array_values(array_map('intval', array_filter(explode(',', $_GET['ids']), 'is_numeric')));
+$ids = array_values(array_map('intval', array_filter(explode(',', $_POST['ids']), 'is_numeric')));
 if (empty($ids)) die("Invalid IDs.");
 
 $placeholders = implode(',', array_fill(0, count($ids), '?'));
@@ -70,7 +81,7 @@ $show_b_addr  = (bool)($config['show_back_address'] ?? true);
 $show_b_phone = (bool)($config['show_back_phone'] ?? true);
 $show_b_fees  = (isset($config['show_back_fees']) && (int)$config['show_back_fees'] === 1);
 $exp_m        = (int)($config['expiry_months'] ?? 24);
-$fee_filter   = $_GET['fee_filter'] ?? '';
+$fee_filter   = $_POST['fee_filter'] ?? '';
 $b_ftr_bg     = $config['back_footer_bg_color'] ?? $hdr_bg;
 $b_ftr_tx     = $config['back_footer_text_color'] ?? $hdr_txt;
 
@@ -90,7 +101,7 @@ $sig_b64  = b64img(!empty($config['signature_path']) ? '../' . $config['signatur
 <title>ID Cards | ScholarAims</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=Raleway:wght@400;600;700;800;900&family=Nunito+Sans:wght@300;400;600;700;800&family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<style>
+<style nonce="<?= CSP_NONCE ?>">
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
@@ -103,6 +114,15 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
 .tbar-l { display: flex; align-items: center; gap: 10px; font-weight: 700; color: #1e293b; font-size: .92rem; }
 .tbar-l i { color: <?= $hdr_bg ?>; font-size: 1.2rem; }
 .tbar-l small { font-weight: 400; color: #94a3b8; }
+.default-institution-icon { font-size: 2rem; color: <?= $hdr_bg ?>; }
+.qr-fallback-icon, .is-hidden { display: none !important; }
+.sig-inner { height: <?= (int)$sig_h ?>px; display: flex; align-items: flex-end; justify-content: center; }
+.sig-img { height: 100%; object-fit: contain; }
+.back-address-row { margin-top: 5px; }
+.fee-status-row { margin-top: 5px; display: flex; align-items: center; gap: 5px; }
+.fee-status-label { font-size: 0.72rem; }
+.fee-payable-note { font-size: 0.65rem; color: #64748b; font-style: italic; }
+.back-contact-wrap { text-align: right; width: 100%; }
 .btn-print {
     background: <?= $hdr_bg ?>; color: #fff; border: none; cursor: pointer;
     padding: 9px 22px; border-radius: 8px; font-weight: 700; font-size: .82rem;
@@ -374,7 +394,7 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
             <?php if ($logo_b64): ?>
                 <img src="<?= $logo_b64 ?>" alt="Logo">
             <?php else: ?>
-                <i class="fas fa-university" style="font-size:2rem; color:<?= $hdr_bg ?>;"></i>
+                <i class="fas fa-university default-institution-icon"></i>
             <?php endif; ?>
         </div>
         <?php endif; ?>
@@ -445,12 +465,12 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
             <div class="qr-wrap">
                 <img src="<?= htmlspecialchars(qrUrl($s['id'], $s['roll_no']), ENT_QUOTES, 'UTF-8') ?>"
                      class="js-qr-img" alt="QR">
-                <i class="fas fa-qrcode" style="display:none;"></i>
+                <i class="fas fa-qrcode qr-fallback-icon"></i>
             </div>
             <div class="sig-area">
-                <div style="height: <?= $sig_h ?>px; display: flex; align-items: flex-end; justify-content: center;">
+                <div class="sig-inner">
                     <?php if ($sig_b64): ?>
-                        <img src="<?= $sig_b64 ?>" style="height: 100%; object-fit: contain;">
+                        <img src="<?= $sig_b64 ?>" class="sig-img">
                     <?php else: ?>
                         <div class="sig-text">Signature.</div>
                     <?php endif; ?>
@@ -494,7 +514,7 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
         <?php endif; ?>
 
         <?php if ($show_b_addr): ?>
-            <div class="back-info-row" style="margin-top:5px;"><span class="back-info-lbl">Resident Address:</span> <?= htmlspecialchars($s['address'] ?? 'N/A') ?></div>
+            <div class="back-info-row back-address-row"><span class="back-info-lbl">Resident Address:</span> <?= htmlspecialchars($s['address'] ?? 'N/A') ?></div>
         <?php endif; ?>
     </div>
 
@@ -529,22 +549,22 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
             $fLabel = "Partial"; $fClass = "f-partial";
         }
     ?>
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
         .f-badge { display:inline-block; font-size: 0.65rem; font-weight: 800; padding: 2px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.05em; margin-left: 5px; }
         .f-paid { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
         .f-partial { background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; }
         .f-unpaid { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
     </style>
-    <div style="margin-top: 5px; display: flex; align-items: center; gap: 5px;">
-        <span class="back-info-lbl" style="font-size: 0.72rem;">Fee Status:</span>
+    <div class="fee-status-row">
+        <span class="back-info-lbl fee-status-label">Fee Status:</span>
         <span class="f-badge <?= $fClass ?>"><?= $fLabel ?></span>
-        <span style="font-size: 0.65rem; color: #64748b; font-style: italic;">(Rs. <?= number_format($payable) ?>)</span>
+        <span class="fee-payable-note">(Rs. <?= number_format($payable) ?>)</span>
     </div>
     <?php endif; ?>
 
     <div class="back-flex">
         <?php if ($show_b_phone): ?>
-        <div style="text-align: right; width: 100%;">
+        <div class="back-contact-wrap">
             <div class="back-blood-lbl">Contact Number</div>
             <div class="back-phone-val"><?= htmlspecialchars($s['phone'] ?: '—') ?></div>
         </div>
@@ -565,20 +585,20 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
 </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE ?>">
 window.addEventListener('load', () => {
     // Check if images are loaded or failed
     document.querySelectorAll('img').forEach(img => {
         if (!img.complete || !img.naturalWidth) {
-            img.style.display = 'none';
-            if (img.nextElementSibling) img.nextElementSibling.style.display = 'block';
+            img.classList.add('is-hidden');
+            if (img.nextElementSibling) img.nextElementSibling.classList.remove('qr-fallback-icon', 'is-hidden');
         }
     });
 });
 document.addEventListener('error', function(e) {
     if (e.target && e.target.tagName === 'IMG' && e.target.classList.contains('js-qr-img')) {
-        e.target.style.display = 'none';
-        if (e.target.nextElementSibling) e.target.nextElementSibling.style.display = 'block';
+        e.target.classList.add('is-hidden');
+        if (e.target.nextElementSibling) e.target.nextElementSibling.classList.remove('qr-fallback-icon', 'is-hidden');
     }
 }, true);
 document.getElementById('btnPrintIdCards')?.addEventListener('click', () => window.print());

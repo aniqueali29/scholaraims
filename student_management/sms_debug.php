@@ -17,6 +17,7 @@ header("Pragma: no-cache");
 // SECURITY: Authorized staff with 'sms_monitoring' permission (Monitoring)
 $csrf_token = generateCSRFToken(); // Seed token
 if (!isset($_SESSION['user_id']) || !checkPermission('sms_monitoring')) {
+  http_response_code(403);
   die("Access Denied: You do not have permission to monitor SMS logs.");
 }
 
@@ -735,7 +736,7 @@ $stmt->close();
         <input type="text" id="test_phone" placeholder="Default" style="border:none; outline:none; padding:8px; font-size:0.8rem; width:130px; font-family:monospace;">
         <button id="btnRunLiveTest" class="btn btn-primary" style="border-radius:8px;">▶ Run Live API Test</button>
       </div>
-      <a href="javascript:void(0)" id="btnRefreshSmsDebug" class="btn btn-light">↺
+      <a href="#" id="btnRefreshSmsDebug" class="btn btn-light">↺
         Refresh</a>
     </div>
   </div>
@@ -761,7 +762,7 @@ $stmt->close();
     <div class="panel-header">
       <div class="panel-title"><i class="fas fa-inbox me-2" style="color: var(--blue);"></i> SMS Queue (<?= htmlspecialchars(number_format($total_count)) ?> total — Page <?= (int)$page ?>/<?= (int)$total_pages // nosemgrep ?>)</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a href="javascript:void(0)" id="btnDeleteSelected"
+        <a href="#" id="btnDeleteSelected"
           class="btn btn-danger btn-icon" style="display:none;background:#be123c;"><i class="fas fa-check-double"></i>
           Delete Selected (<span id="selectedCount">0</span>)</a>
         
@@ -769,20 +770,20 @@ $stmt->close();
           <i class="fas <?= $settings['auto_send_sms'] ? 'fa-toggle-on' : 'fa-toggle-off' ?>"></i> Auto-Send: <?= $settings['auto_send_sms'] ? 'ON' : 'OFF' ?>
         </button>
 
-        <a href="javascript:void(0)" id="btnProcessPending" class="btn btn-primary btn-icon"><i class="fas fa-play"></i> Process Pending</a>
+        <a href="#" id="btnProcessPending" class="btn btn-primary btn-icon"><i class="fas fa-play"></i> Process Pending</a>
         
-        <a href="javascript:void(0)" id="btnRequeueFailed"
+        <a href="#" id="btnRequeueFailed"
           class="btn btn-warning btn-icon"><i class="fas fa-sync"></i> Re-queue Failed</a>
 
         <!-- Action Dropdown for cleaner UI (Issue 1 - Hick's Law) -->
         <div style="position:relative; display:inline-block;" id="moreActionsContainer">
             <button id="btnMoreActions" class="btn btn-light btn-icon" style="background:#f1f5f9;">More <i class="fas fa-chevron-down" style="font-size:0.6rem;"></i></button>
             <div id="moreActionsMenu" style="display:none; position:absolute; right:0; top:calc(100% + 5px); background:#fff; border:1px solid var(--border); border-radius:8px; box-shadow:var(--shadow-lg); z-index:100; min-width:180px; overflow:hidden;">
-                <a href="javascript:void(0)" id="btnPurgePending"
+                <a href="#" id="btnPurgePending"
                    style="display:block; padding:10px 14px; text-decoration:none; color:var(--red); font-size:0.75rem; font-weight:600; border-bottom:1px solid #f1f5f9;">
                    <i class="fas fa-times-circle"></i> Purge Pending
                 </a>
-                <a href="javascript:void(0)" id="btnClearHistory"
+                <a href="#" id="btnClearHistory"
                    style="display:block; padding:10px 14px; text-decoration:none; color:var(--muted); font-size:0.75rem; font-weight:600;">
                    <i class="fas fa-trash"></i> Clear History
                 </a>
@@ -862,7 +863,7 @@ $stmt->close();
                   <div style="display:flex; flex-direction:column; gap:6px;">
                     <span
                       title="<?= htmlspecialchars($row['error_message']) ?>"><?= $row['error_message'] ? htmlspecialchars(substr($row['error_message'], 0, 40)) . (strlen($row['error_message']) > 40 ? '...' : '') : 'Unknown Error' ?></span>
-                    <a href="javascript:void(0)"
+                    <a href="#"
                       class="btn btn-primary btn-icon js-requeue-single" data-id="<?= $safe_id ?>"
                       style="width:fit-content; padding:2px 8px; font-size:0.65rem;"><i
                         class="fas fa-redo"></i> Re-queue</a>
@@ -892,7 +893,7 @@ $stmt->close();
       </div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
         <?php if ($page > 1): ?>
-          <a href="javascript:void(0)" class="btn btn-light btn-icon js-page-link" data-page-url="sms_debug.php?page=<?= (int)$page - 1 ?>">‹ Prev</a>
+          <a href="#" class="btn btn-light btn-icon js-page-link" data-page-url="sms_debug.php?page=<?= (int)$page - 1 ?>">‹ Prev</a>
         <?php endif; ?>
 
         <?php
@@ -902,14 +903,14 @@ $stmt->close();
           for ($i = $start_pg; $i <= $end_pg; $i++):
             $active = ($i === $page) ? 'background:var(--blue);color:#fff;' : '';
         ?>
-          <a href="javascript:void(0)" class="btn btn-light btn-icon js-page-link" data-page-url="sms_debug.php?page=<?= (int)$i ?>"
+          <a href="#" class="btn btn-light btn-icon js-page-link" data-page-url="sms_debug.php?page=<?= (int)$i ?>"
             style="min-width:34px;<?= htmlspecialchars($active, ENT_QUOTES, 'UTF-8') ?>"><?= (int)$i ?></a>
         <?php endfor;
           if ($end_pg < $total_pages) echo '<span style="color:var(--muted);padding:0 4px;">...</span>';
         ?>
 
         <?php if ($page < $total_pages): ?>
-          <a href="javascript:void(0)" class="btn btn-light btn-icon js-page-link" data-page-url="sms_debug.php?page=<?= (int)$page + 1 ?>">Next ›</a>
+          <a href="#" class="btn btn-light btn-icon js-page-link" data-page-url="sms_debug.php?page=<?= (int)$page + 1 ?>">Next ›</a>
         <?php endif; ?>
       </div>
     </div>

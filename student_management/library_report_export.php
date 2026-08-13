@@ -8,7 +8,18 @@ $institution = requireInstitutionApproval($conn);
 $inst_id = $institution['id'];
 
 if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || ($_SESSION['role'] !== 'Admin' && !checkPermission('library'))) {
-    die("Access Denied.");
+    http_response_code(403);
+    exit("Access Denied.");
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    exit("Method not allowed.");
+}
+
+if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+    http_response_code(403);
+    exit("Invalid security token.");
 }
 
 $today = date('Y-m-d');
@@ -105,7 +116,7 @@ if ($q_recent) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Library Analytical Report - <?php echo htmlspecialchars($institution['institution_name'] ?? ''); ?></title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-    <style>
+    <style nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
         body { font-family: 'Inter', sans-serif; color: #1e293b; background: #fff; margin: 0; padding: 40px; font-size: 14px; }
         .header { text-align: center; margin-bottom: 40px; border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; }
         .header h1 { font-size: 24px; font-weight: 800; margin: 0 0 5px 0; color: #0f172a; }
@@ -303,7 +314,7 @@ if ($q_recent) {
     <div style="text-align: center; font-size: 11px; color: #94a3b8; margin-top: 50px; padding-top: 20px; border-top: 1px solid #e2e8f0;">
         Powered by ScholarAims ERP - Document printed on <?php echo date('Y-m-d H:i:s'); ?>
     </div>
-    <script>
+    <script nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
     (function() {
         window.addEventListener('load', function() {
             window.print();

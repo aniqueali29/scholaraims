@@ -1,8 +1,8 @@
 <?php
 ob_start();
 
-require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security_headers.php');
 include('../connection/db_config.php');
 
 if (!isset($_SESSION['user_id'])) {
@@ -152,7 +152,7 @@ if (!$isAjax): ?>
 <body>
 <?php endif; ?>
 
-<style>
+<style nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
     .finance-container { background-color: #F4F6FA !important; min-height: calc(100vh - 100px); margin: -24px; padding: 24px; }
     @media (max-width: 767.98px) { .finance-container { margin: 0px !important; padding: 16px 8px !important; } }
     .head-header { font-weight: 800; letter-spacing: -0.5px; color: #1e293b; }
@@ -165,6 +165,10 @@ if (!$isAjax): ?>
     .table-compact th { padding: 10px !important; font-size: 0.85rem; font-weight: 700; background: #f8fafc; color: #475569; text-transform: uppercase; border: none; }
     .table-compact td { padding: 10px !important; font-size: 0.85rem; vertical-align: middle; border-bottom: 1px solid #f8fafc; }
     .table-compact tfoot th { border: none; }
+    .fee-report-search-input { padding-left: 15px; }
+    .fee-report-title-icon { font-size: 1.8rem; }
+    .fee-report-stat-label { letter-spacing: 0.5px; font-size: 0.8rem; }
+    .fee-report-stat-icon { width: 48px; height: 48px; }
 </style>
 
 <?php if (!$isAjax) include('../includes/layout/nav.php'); ?>
@@ -176,7 +180,7 @@ if (!$isAjax): ?>
         <div class="d-md-flex align-items-center justify-content-between gap-3 mb-4">
             <div class="mb-3 mb-md-0">
                 <h2 class="head-header d-flex align-items-center gap-3 mb-1">
-                    <i class="fas fa-chart-line text-primary" style="font-size: 1.8rem;"></i>
+                    <i class="fas fa-chart-line text-primary fee-report-title-icon"></i>
                     Fee Reports & Analytics
                 </h2>
                 <p class="text-secondary mb-0 small"><i class="fas fa-calendar-alt me-1"></i> Generate detailed collection reports</p>
@@ -223,8 +227,8 @@ if (!$isAjax): ?>
             <div class="col-12 col-md-6 col-xl-4">
                 <div class="card stat-card stat-collected bg-white shadow-sm h-100 p-4">
                     <div class="d-flex align-items-center justify-content-between mb-3">
-                        <h6 class="fw-bold text-secondary text-uppercase mb-0" style="letter-spacing: 0.5px; font-size: 0.8rem;">Total Collected</h6>
-                        <div class="bg-success bg-opacity-10 text-success rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px;">
+                        <h6 class="fw-bold text-secondary text-uppercase mb-0 fee-report-stat-label">Total Collected</h6>
+                        <div class="bg-success bg-opacity-10 text-success rounded-circle d-flex align-items-center justify-content-center fee-report-stat-icon">
                             <i class="fas fa-hand-holding-usd fs-4"></i>
                         </div>
                     </div>
@@ -238,8 +242,8 @@ if (!$isAjax): ?>
             <div class="col-12 col-md-6 col-xl-4">
                 <div class="card stat-card stat-discount bg-white shadow-sm h-100 p-4">
                     <div class="d-flex align-items-center justify-content-between mb-3">
-                        <h6 class="fw-bold text-secondary text-uppercase mb-0" style="letter-spacing: 0.5px; font-size: 0.8rem;">Total Discounts Granted</h6>
-                        <div class="bg-warning bg-opacity-10 text-warning rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px;">
+                        <h6 class="fw-bold text-secondary text-uppercase mb-0 fee-report-stat-label">Total Discounts Granted</h6>
+                        <div class="bg-warning bg-opacity-10 text-warning rounded-circle d-flex align-items-center justify-content-center fee-report-stat-icon">
                             <i class="fas fa-tags fs-4"></i>
                         </div>
                     </div>
@@ -253,8 +257,8 @@ if (!$isAjax): ?>
             <div class="col-12 col-md-6 col-xl-4">
                 <div class="card stat-card stat-pending bg-white shadow-sm h-100 p-4">
                     <div class="d-flex align-items-center justify-content-between mb-3">
-                        <h6 class="fw-bold text-secondary text-uppercase mb-0" style="letter-spacing: 0.5px; font-size: 0.8rem;">Total Pending</h6>
-                        <div class="bg-danger bg-opacity-10 text-danger rounded-circle d-flex align-items-center justify-content-center" style="width: 48px; height: 48px;">
+                        <h6 class="fw-bold text-secondary text-uppercase mb-0 fee-report-stat-label">Total Pending</h6>
+                        <div class="bg-danger bg-opacity-10 text-danger rounded-circle d-flex align-items-center justify-content-center fee-report-stat-icon">
                             <i class="fas fa-exclamation-circle fs-4"></i>
                         </div>
                     </div>
@@ -338,7 +342,7 @@ if (!$isAjax): ?>
 <script src="https://cdn.jsdelivr.net/npm/datatables.net-buttons@2.4.2/js/buttons.print.min.js"></script>
 <?php endif; ?>
 
-<script>
+<script nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
     window.setFilter = function(type) {
         document.getElementById('filterType').value = type;
         document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
@@ -457,7 +461,7 @@ if (!$isAjax): ?>
                     "searchPlaceholder": "Search records..."
                 }
             });
-            $('.dataTables_filter input').addClass('form-control rounded-pill border-0 shadow-sm').css('padding-left', '15px');
+            $('.dataTables_filter input').addClass('form-control rounded-pill border-0 shadow-sm fee-report-search-input');
         } else if (typeof $ !== 'undefined' && (!$.fn.DataTable || !$.fn.dataTable || !$.fn.dataTable.ext || !$.fn.dataTable.ext.buttons || !$.fn.dataTable.ext.buttons.excelHtml5)) {
             if (!window._dtReportsLoading) {
                 window._dtReportsLoading = true;

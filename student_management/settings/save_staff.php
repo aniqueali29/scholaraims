@@ -540,7 +540,13 @@ try {
         logAdminAction($conn, $institution_id, $_SESSION['email'], "STAFF_EDIT", "Updated profile for staff: $name (Email: $email | ID: $id)");
 
         $conn->commit();
-        sendJsonResponse(['success' => true, 'message' => 'Staff profile updated successfully.']);
+
+        $response = ['success' => true, 'message' => 'Staff profile updated successfully.'];
+        if ($id === (int)$_SESSION['user_id'] && !empty($photo_params[0])) {
+            $newPhotoPath = '../../uploads/' . basename($photo_params[0]);
+            $response['profile_photo_url'] = 'api/view_attachment.php?file=' . rawurlencode(basename($photo_params[0])) . '&v=' . (is_file($newPhotoPath) ? filemtime($newPhotoPath) : time());
+        }
+        sendJsonResponse($response);
     } elseif ($action === 'update_permissions') {
         $conn->begin_transaction();
         $id = (int)$_POST['id'];

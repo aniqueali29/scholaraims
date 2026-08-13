@@ -993,7 +993,7 @@ tbody tr { position: relative; }
                                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 mt-2" style="border-radius: 12px; min-width: 200px;">
                                         <?php if ($hw['file_path']): ?>
                                         <li>
-                                            <a class="dropdown-item rounded-2 py-2 mb-1" href="../<?php echo $hw['file_path']; ?>" download>
+                                            <a class="dropdown-item rounded-2 py-2 mb-1" href="api/view_homework_file.php?kind=assignment&id=<?php echo (int)$hw['id']; ?>" download>
                                                 <i class="fas fa-download me-2 text-primary"></i>Download File
                                             </a>
                                         </li>
@@ -1011,7 +1011,7 @@ tbody tr { position: relative; }
                                         </li>
                                         <?php endif; ?>
                                         <li>
-                                            <button class="dropdown-item rounded-2 py-2 mb-1 js-load-module" data-module="homework_review.php?token=<?php echo htmlspecialchars($hw['token'], ENT_QUOTES, 'UTF-8'); ?>">
+                                            <button class="dropdown-item rounded-2 py-2 mb-1 js-load-module" data-module="homework_review.php?id=<?php echo (int)$hw['id']; ?>">
                                                 <i class="fas fa-file-export me-2 text-success"></i>View Submissions
                                             </button>
                                         </li>
@@ -1042,7 +1042,7 @@ tbody tr { position: relative; }
                 <nav>
                     <ul class="pagination pagination-sm mb-0 gap-1">
                         <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-load-homework-page" href="javascript:void(0)" data-page="<?php echo $page - 1; ?>">
+                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-load-homework-page" href="#" data-page="<?php echo $page - 1; ?>">
                                 <i class="fas fa-chevron-left small"></i>
                             </a>
                         </li>
@@ -1052,11 +1052,11 @@ tbody tr { position: relative; }
                         for ($i = $start_page; $i <= $end_page; $i++): 
                         ?>
                             <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                                <a class="page-link rounded-2 border-0 shadow-none js-load-homework-page <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="javascript:void(0)" data-page="<?php echo $i; ?>"><?php echo $i; ?></a>
+                                <a class="page-link rounded-2 border-0 shadow-none js-load-homework-page <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="#" data-page="<?php echo $i; ?>"><?php echo $i; ?></a>
                             </li>
                         <?php endfor; ?>
                         <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-load-homework-page" href="javascript:void(0)" data-page="<?php echo $page + 1; ?>">
+                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-load-homework-page" href="#" data-page="<?php echo $page + 1; ?>">
                                 <i class="fas fa-chevron-right small"></i>
                             </a>
                         </li>
@@ -1281,7 +1281,7 @@ tbody tr { position: relative; }
         const attachmentLink = document.getElementById('currentAttachmentLink');
         if (hw.file_path) {
             attachmentInfo.style.display = 'block';
-            attachmentLink.href = '../' + hw.file_path;
+            attachmentLink.href = 'api/view_homework_file.php?kind=assignment&id=' + encodeURIComponent(hw.id);
             attachmentLink.textContent = 'View Current File';
         } else {
             attachmentInfo.style.display = 'none';

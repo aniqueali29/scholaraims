@@ -456,7 +456,7 @@ while($row = $res_s->fetch_assoc()) $sections[] = $row['section'];
             <button class="btn-qr" id="btnReloadQr">
                 <i class="ti ti-rotate"></i> Reset
             </button>
-            <a href="javascript:void(0)" id="btnHomeQr" class="btn-qr">
+            <a href="#" id="btnHomeQr" class="btn-qr">
                 <i class="ti ti-arrow-left"></i> Back
             </a>
         </div>

@@ -4,8 +4,8 @@
  * Professional A4 Landscape printable schedule document.
  */
 ob_start();
-require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security_headers.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 
@@ -20,6 +20,16 @@ $institution_id = (int)$institution['id'];
 if (!checkPermission('timetable') && !checkPermission('subjects')) {
     http_response_code(403);
     die("Access denied.");
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    exit("Method not allowed.");
+}
+
+if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+    http_response_code(403);
+    exit("Invalid security token.");
 }
 
 $institution_tz = !empty($institution['timezone']) ? $institution['timezone'] : 'UTC';
@@ -45,11 +55,11 @@ if ($session_name === 'Active' || empty($session_name)) {
 }
 
 // Request Parameters
-$view_mode           = $_GET['view'] ?? 'class'; // 'class', 'teacher'
-$selected_class      = trim($_GET['class'] ?? '');
-$selected_section    = trim($_GET['section'] ?? '');
-$selected_teacher    = intval($_GET['teacher'] ?? 0);
-$selected_technology = intval($_GET['technology'] ?? 0);
+$view_mode           = $_POST['view'] ?? 'class'; // 'class', 'teacher'
+$selected_class      = trim($_POST['class'] ?? '');
+$selected_section    = trim($_POST['section'] ?? '');
+$selected_teacher    = intval($_POST['teacher'] ?? 0);
+$selected_technology = intval($_POST['technology'] ?? 0);
 
 // Fetch all classes for quick filter toolbar
 $all_classes = [];
@@ -206,7 +216,7 @@ if ($view_mode === 'teacher') {
 }
 
 // Logo Type Selection ('long' vs 'small')
-$logo_type = $_GET['logo_type'] ?? 'long';
+$logo_type = $_POST['logo_type'] ?? 'long';
 
 $chosen_logo_rel = '';
 if ($logo_type === 'small' && !empty($institution['logo_small_path'])) {
@@ -277,6 +287,11 @@ if (!empty($chosen_logo_rel)) {
             align-items: center;
             gap: 10px;
         }
+        .toolbar-filter-form {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
         .toolbar-title {
             font-size: 15px;
             font-weight: 700;
@@ -328,6 +343,8 @@ if (!empty($chosen_logo_rel)) {
         .toolbar-select:focus {
             border-color: #2563eb;
         }
+        .toolbar-section-input { width: 100px; }
+        .toolbar-btn-compact { padding: 7px 12px; }
         .print-hint {
             font-size: 12px;
             color: #64748b;
@@ -386,6 +403,7 @@ if (!empty($chosen_logo_rel)) {
             color: #475569;
             margin-top: 3px;
         }
+        .inst-phone { margin-left: 8px; }
         .doc-badge-box {
             text-align: right;
             flex-shrink: 0;
@@ -496,6 +514,11 @@ if (!empty($chosen_logo_rel)) {
             line-height: 1.25;
             margin-bottom: 3px;
         }
+        .slot-subject-code {
+            font-size: 9.5px;
+            color: #64748b;
+            font-weight: 500;
+        }
         .slot-meta-row {
             display: flex;
             justify-content: space-between;
@@ -548,6 +571,7 @@ if (!empty($chosen_logo_rel)) {
             font-size: 10px;
             color: #64748b;
         }
+        .doc-footer-note { margin-top: 2px; }
         .signatures-grid {
             display: flex;
             gap: 48px;
@@ -809,7 +833,8 @@ if (!empty($chosen_logo_rel)) {
 
         <!-- Filter / Switcher Bar -->
         <div class="toolbar-group">
-            <form method="GET" action="print-timetable" id="filterForm" style="display:flex;gap:8px;align-items:center;">
+            <form method="POST" action="print-timetable" id="filterForm" class="toolbar-filter-form">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                 <!-- View Mode -->
                 <select name="view" id="viewModeSelect" class="toolbar-select auto-submit">
                     <option value="class" <?php echo $view_mode === 'class' ? 'selected' : ''; ?>>Class View</option>
@@ -827,7 +852,7 @@ if (!empty($chosen_logo_rel)) {
                     </select>
 
                     <!-- Section Selector -->
-                    <input type="text" name="section" id="sectionInput" placeholder="Section (e.g. A)" value="<?php echo htmlspecialchars($selected_section); ?>" class="toolbar-select" style="width:100px;" title="Filter by Section">
+                    <input type="text" name="section" id="sectionInput" placeholder="Section (e.g. A)" value="<?php echo htmlspecialchars($selected_section); ?>" class="toolbar-select toolbar-section-input" title="Filter by Section">
 
                     <!-- Technology Selector -->
                     <?php if (!empty($all_technologies)): ?>
@@ -858,7 +883,7 @@ if (!empty($chosen_logo_rel)) {
                     <option value="small" <?php echo $logo_type === 'small' ? 'selected' : ''; ?>>Small Logo</option>
                 </select>
 
-                <button type="submit" class="toolbar-btn btn-back" style="padding:7px 12px;" title="Apply Filter">
+                <button type="submit" class="toolbar-btn btn-back toolbar-btn-compact" title="Apply Filter">
                     <i class="fas fa-filter"></i> Apply
                 </button>
             </form>
@@ -889,7 +914,7 @@ if (!empty($chosen_logo_rel)) {
                                 <span><i class="fas fa-map-marker-alt"></i> <?php echo htmlspecialchars($institution['address']); ?></span>
                             <?php endif; ?>
                             <?php if (!empty($institution['phone'])): ?>
-                                <span style="margin-left:8px;"><i class="fas fa-phone"></i> <?php echo htmlspecialchars($institution['phone']); ?></span>
+                                <span class="inst-phone"><i class="fas fa-phone"></i> <?php echo htmlspecialchars($institution['phone']); ?></span>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -932,7 +957,7 @@ if (!empty($chosen_logo_rel)) {
                                                 <div class="slot-subject">
                                                     <?php echo htmlspecialchars($slot['subject_name'] ?? 'General Slot'); ?>
                                                     <?php if (!empty($slot['subject_code'])): ?>
-                                                        <span style="font-size:9.5px;color:#64748b;font-weight:500;">(<?php echo htmlspecialchars($slot['subject_code']); ?>)</span>
+                                                        <span class="slot-subject-code">(<?php echo htmlspecialchars($slot['subject_code']); ?>)</span>
                                                     <?php endif; ?>
                                                 </div>
 
@@ -970,7 +995,7 @@ if (!empty($chosen_logo_rel)) {
             <div class="doc-footer">
                 <div>
                     <div>Generated on: <strong><?php echo date('d M Y, h:i A'); ?></strong></div>
-                    <div style="margin-top:2px;">ScholarAIMS ERP &bull; Official Academic Document</div>
+                    <div class="doc-footer-note">ScholarAIMS ERP &bull; Official Academic Document</div>
                 </div>
 
                 <div class="signatures-grid">
@@ -1008,32 +1033,11 @@ if (!empty($chosen_logo_rel)) {
                 });
             }
 
-            // Clean Form Submission
+            // POST-only form submission
             const form = document.getElementById('filterForm');
             const submitClean = function(e) {
                 if (e) e.preventDefault();
-                const view = document.getElementById('viewModeSelect')?.value || 'class';
-                const cleanParams = new URLSearchParams();
-                cleanParams.set('view', view);
-
-                if (view === 'class') {
-                    const cls = document.getElementById('classSelect')?.value;
-                    const sec = document.getElementById('sectionInput')?.value?.trim();
-                    const tech = document.getElementById('techSelect')?.value;
-                    if (cls) cleanParams.set('class', cls);
-                    if (sec) cleanParams.set('section', sec);
-                    if (tech && parseInt(tech, 10) > 0) cleanParams.set('technology', tech);
-                } else if (view === 'teacher') {
-                    const tch = document.getElementById('teacherSelect')?.value;
-                    if (tch && parseInt(tch, 10) > 0) cleanParams.set('teacher', tch);
-                }
-
-                const logoType = document.getElementById('logoTypeSelect')?.value;
-                if (logoType === 'small') {
-                    cleanParams.set('logo_type', 'small');
-                }
-
-                window.location.href = window.location.pathname + '?' + cleanParams.toString();
+                form?.submit();
             };
 
             if (form) {

@@ -204,7 +204,7 @@ function getSortAttrs($col) {
 }
 function getSortIcon($col) {
     global $sort_by, $sort_order;
-    if ($sort_by != $col) return '<i class="fas fa-sort text-slate-300 ms-1" style="font-size:0.7rem;"></i>';
+    if ($sort_by != $col) return '<i class="fas fa-sort text-slate-300 ms-1 staff-sort-icon"></i>';
     return $sort_order == 'ASC' ? '<i class="fas fa-sort-up text-primary ms-1"></i>' : '<i class="fas fa-sort-down text-primary ms-1"></i>';
 }
 ?>
@@ -219,7 +219,7 @@ function getSortIcon($col) {
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../../css/student_owner_portal.css?v=<?php echo (defined('SA_BUILD') ? SA_BUILD : filemtime('../../css/student_owner_portal.css')); ?>">
 <?php endif; ?>
-<style>
+<style nonce="<?= CSP_NONCE ?>">
 /* Hyper-Professional Clean Dashboard - Mirroring Online Classes */
 /* Combined fonts in head for performance */
 
@@ -231,6 +231,52 @@ function getSortIcon($col) {
 }
 
 .head-header { font-weight: 700; letter-spacing: -0.025em; color: #111827; }
+.staff-header-icon { font-size: 1.4rem; }
+.staff-page-title { font-size: 1.8rem; letter-spacing: -0.02em; }
+.staff-page-subtitle { color: #4482F6; font-size: 0.95rem; font-weight: 500; }
+.staff-role-filter { min-width: 140px; }
+.staff-dept-filter { min-width: 160px; }
+.staff-search-input { width: 240px; }
+.staff-empty-icon { font-size: 4rem; opacity: 0.3; }
+.staff-sortable { cursor: pointer; }
+.staff-sort-icon { font-size: 0.7rem; }
+.staff-row { border-bottom: 1px solid #f8fafc !important; }
+.staff-photo-wrapper { width: 42px; height: 42px; }
+.staff-photo-img,
+.staff-photo-preview-img { width: 100%; height: 100%; object-fit: cover; }
+.staff-initials { width: 100%; height: 100%; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 1rem; }
+.staff-initials-bg-0 { background: #EEF2FF; color: #4F46E5; }
+.staff-initials-bg-1 { background: #FEF2F2; color: #EF4444; }
+.staff-initials-bg-2 { background: #ECFDF5; color: #10B981; }
+.staff-initials-bg-3 { background: #FFFBEB; color: #F59E0B; }
+.staff-cell-min { min-width: 0; }
+.staff-name { font-size: 0.95rem; }
+.staff-role-institution-admin { background: #FDF4FF; color: #A21CAF; }
+.staff-role-admin { background: #E0F2FE; color: #0369A1; }
+.staff-role-teacher { background: #ECFDF5; color: #059669; }
+.staff-role-accountant { background: #FFFBEB; color: #D97706; }
+.staff-role-operator { background: #F4F4F5; color: #52525B; }
+.staff-role-staff { background: #F0F9FF; color: #0369A1; }
+.staff-role-hod { background: #F5F3FF; color: #7C3AED; }
+.staff-role-coordinator { background: #EFF6FF; color: #2563EB; }
+.staff-role-default { background: #F1F5F9; color: #475569; }
+.staff-role-badge { border: 1px solid rgba(0,0,0,0.05); min-width: 60px; text-align: center; }
+.staff-department { font-size: 0.85rem; }
+.staff-tech-badge { font-size: 0.7rem; }
+.staff-designation { font-size: 0.65rem; letter-spacing: 0.5px; }
+.staff-employment { font-size: 0.75rem; }
+.staff-phone-icon { font-size: 0.8rem; }
+.staff-dropdown { border-radius: 16px; min-width: 200px; font-size: 0.875rem; }
+.staff-page-link-active { background-color: #0056b3 !important; }
+.modal-card { border-radius: 16px; overflow: hidden; }
+.modal-card-soft { border-radius: 24px; }
+.staff-avatar-upload { width: 100px; height: 100px; cursor: pointer; }
+.staff-avatar-preview { width: 100%; height: 100%; background: #f8fafc; }
+.staff-clickable { cursor: pointer; }
+.staff-access-btn { font-size: 0.7rem; white-space: nowrap; }
+.staff-access-tip { font-size: 0.75rem; }
+.staff-email-title { letter-spacing: 1px; }
+.staff-photo-placeholder-icon { color: #cbd5e1; }
 
 /* Custom Table Card */
 /* Ensure dropdowns aren't cut off by table boundaries */
@@ -406,21 +452,21 @@ function getSortIcon($col) {
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-5 gap-3">
         <div class="d-flex align-items-center gap-3">
             <div class="icon-indicator">
-                <i class="fas fa-users-cog text-primary" style="font-size: 1.4rem;"></i>
+                <i class="fas fa-users-cog text-primary staff-header-icon"></i>
             </div>
             <div>
-                <h1 class="head-header mb-1" style="font-size: 1.8rem; letter-spacing: -0.02em;">Staff Management</h1>
-                <p class="mb-0" style="color: #4482F6; font-size: 0.95rem; font-weight: 500;">Control administrative access and manage team profiles</p>
+                <h1 class="head-header mb-1 staff-page-title">Staff Management</h1>
+                <p class="mb-0 staff-page-subtitle">Control administrative access and manage team profiles</p>
             </div>
         </div>
         <div class="header-right-side">
-            <select id="roleFilter" class="pro-filter-select shadow-none" style="min-width: 140px;">
+            <select id="roleFilter" class="pro-filter-select shadow-none staff-role-filter">
                 <option value="">All Roles</option>
                 <?php foreach($dynamic_roles as $slug => $name): ?>
                     <option value="<?= htmlspecialchars($slug) ?>" <?= $roleFilter == $slug ? 'selected' : '' ?>><?= htmlspecialchars($name) ?></option>
                 <?php endforeach; ?>
             </select>
-            <select id="deptFilter" class="pro-filter-select shadow-none" style="min-width: 160px;">
+            <select id="deptFilter" class="pro-filter-select shadow-none staff-dept-filter">
                 <option value="">All Departments</option>
                 <?php foreach($departments_tree as $d): ?>
                     <option value="<?= $d['id'] ?>" <?= $deptFilter == $d['id'] ? 'selected' : '' ?>><?= htmlspecialchars($d['name']) ?></option>
@@ -428,7 +474,7 @@ function getSortIcon($col) {
             </select>
             <div class="pro-search-box shadow-none">
                 <i class="fas fa-search pro-search-icon"></i>
-                <input type="text" id="staffSearchInput" class="form-control pro-search-input shadow-none" style="width: 240px;" placeholder="Search team...">
+                <input type="text" id="staffSearchInput" class="form-control pro-search-input shadow-none staff-search-input" placeholder="Search team...">
             </div>
         </div>
     </div>
@@ -437,30 +483,30 @@ function getSortIcon($col) {
     <div class="custom-table-card mt-4">
         <?php if ($totalRecords == 0): ?>
             <div class="p-5 text-center text-muted">
-                <div class="mb-3 text-slate-200"><i class="ti ti-users fs-10" style="font-size:4rem; opacity:0.3;"></i></div>
+                <div class="mb-3 text-slate-200"><i class="ti ti-users fs-10 staff-empty-icon"></i></div>
                 <h5 class="fw-bold text-slate-800">No Staff Members Found</h5>
             </div>
         <?php else: ?>
-            <div class="table-responsive" style="overflow: visible !important;">
+            <div class="table-responsive">
                 <table class="table align-middle mb-0" id="staffTable">
                     <thead>
                         <tr>
-                            <th class="ps-4" style="cursor:pointer;" <?= getSortAttrs('u.name') ?>>Staff Member <?= getSortIcon('u.name') ?></th>
-                            <th style="cursor:pointer;" <?= getSortAttrs('u.role') ?>>Role & Access <?= getSortIcon('u.role') ?></th>
-                            <th style="cursor:pointer;" <?= getSortAttrs('d.name') ?>>Department <?= getSortIcon('d.name') ?></th>
+                            <th class="ps-4 staff-sortable" <?= getSortAttrs('u.name') ?>>Staff Member <?= getSortIcon('u.name') ?></th>
+                            <th class="staff-sortable" <?= getSortAttrs('u.role') ?>>Role & Access <?= getSortIcon('u.role') ?></th>
+                            <th class="staff-sortable" <?= getSortAttrs('d.name') ?>>Department <?= getSortIcon('d.name') ?></th>
                             <th>Technologies</th>
-                            <th style="cursor:pointer;" <?= getSortAttrs('u.designation') ?>>Designation <?= getSortIcon('u.designation') ?></th>
+                            <th class="staff-sortable" <?= getSortAttrs('u.designation') ?>>Designation <?= getSortIcon('u.designation') ?></th>
                             <th>Contact</th>
                             <th class="text-end pe-4">Actions</th>
                         </tr>
                     </thead>
                     <tbody class="border-0">
                         <?php while ($staff = $staff_res->fetch_assoc()): ?>
-                            <tr class="staff-row" style="border-bottom: 1px solid #f8fafc !important;">
+                            <tr class="staff-row">
                                 <td class="ps-4 py-4">
                                     <div class="d-flex align-items-center gap-3">
                                         <div class="staff-avatar-circle shadow-sm">
-                                            <div class="staff-photo-wrapper bg-slate-50 border rounded-circle d-flex align-items-center justify-content-center overflow-hidden" style="width:42px; height:42px;">
+                                            <div class="staff-photo-wrapper bg-slate-50 border rounded-circle d-flex align-items-center justify-content-center overflow-hidden">
                                                 <?php 
                                                     $foundPhoto = false;
                                                     $photoSrc = "";
@@ -475,7 +521,6 @@ function getSortIcon($col) {
                                                     if (!$foundPhoto && !empty($staff['email'])) {
                                                         $email_hash = md5($staff['email']);
                                                         $avatar_dir_abs = __DIR__ . '/../../uploads/avatars/';
-                                                        $avatar_rel = "../uploads/avatars/";
                                                         
                                                         $exts = ['jpg', 'jpeg', 'png', 'webp'];
                                                         foreach ($exts as $ext) {
@@ -483,7 +528,7 @@ function getSortIcon($col) {
                                                             if (file_exists($local_file)) { // nosemgrep
                                                                 // Use filemtime for caching instead of time() (Point 15)
                                                                 $v = filemtime($local_file); // nosemgrep
-                                                                $photoSrc = htmlspecialchars($avatar_rel . $email_hash . "." . $ext . "?v=" . $v);
+                                                                $photoSrc = "api/view_avatar.php?user_id=" . (int)$staff['id'] . "&v=" . rawurlencode((string)$v);
                                                                 $foundPhoto = true;
                                                                 break;
                                                             }
@@ -492,7 +537,7 @@ function getSortIcon($col) {
 
                                                     if($foundPhoto): 
                                                 ?>
-                                                    <img src="<?= $photoSrc ?>" alt="Photo" style="width:100%; height:100%; object-fit:cover;">
+                                                    <img src="<?= $photoSrc ?>" alt="Photo" class="staff-photo-img">
                                                 <?php else: ?>
                                                 <?php 
                                                     $initials = strtoupper(substr($staff['name'] ?? 'U', 0, 1));
@@ -500,14 +545,14 @@ function getSortIcon($col) {
                                                     $text_colors = ['#4F46E5', '#EF4444', '#10B981', '#F59E0B'];
                                                     $bgIdx = ((int)$staff['id'] % count($colors));
                                                 ?>
-                                                <div style="width:100%; height:100%; background:<?= htmlspecialchars($colors[$bgIdx]) ?>; color:<?= htmlspecialchars($text_colors[$bgIdx]) ?>; font-weight:700; display:flex; align-items:center; justify-content:center; font-size: 1rem;">
+                                                <div class="staff-initials staff-initials-bg-<?= (int)$bgIdx ?>">
                                                     <?= htmlspecialchars($initials) ?>
                                                 </div>
                                                 <?php endif; ?>
                                             </div>
                                         </div>
-                                        <div style="min-width: 0;">
-                                            <div class="fw-bold text-slate-900 text-truncate" style="font-size: 0.95rem;"><?= htmlspecialchars($staff['name']) ?></div>
+                                        <div class="staff-cell-min">
+                                            <div class="fw-bold text-slate-900 text-truncate staff-name"><?= htmlspecialchars($staff['name']) ?></div>
                                             <div class="text-slate-400 small text-truncate"><?= htmlspecialchars($staff['email']) ?></div>
                                         </div>
                                     </div>
@@ -528,20 +573,22 @@ function getSortIcon($col) {
                                         $r_slug = strtolower(trim($staff['role'] ?? ''));
                                         if (!empty($r_slug) && isset($roleMap[$r_slug])) {
                                             $style = $roleMap[$r_slug];
+                                            $roleClass = 'staff-role-' . str_replace('_', '-', $r_slug);
                                         } else {
                                             $style = [
                                                 'bg' => '#F1F5F9', 
                                                 'text' => '#475569', 
                                                 'label' => !empty($r_slug) ? ucfirst(str_replace('_', ' ', $r_slug)) : 'No Role'
                                             ];
+                                            $roleClass = 'staff-role-default';
                                         }
                                     ?>
-                                    <span class="badge-role" style="background:<?= htmlspecialchars($style['bg']) ?>; color:<?= htmlspecialchars($style['text']) ?>; border: 1px solid rgba(0,0,0,0.05); min-width: 60px; display: inline-block; text-align: center;">
+                                    <span class="badge-role staff-role-badge <?= htmlspecialchars($roleClass) ?>">
                                         <?= htmlspecialchars($style['label']) ?>
                                     </span>
                                 </td>
                                 <td>
-                                    <div class="fw-600 text-slate-700" style="font-size: 0.85rem;"><?= htmlspecialchars($staff['department_name'] ?? 'General') ?></div>
+                                    <div class="fw-600 text-slate-700 staff-department"><?= htmlspecialchars($staff['department_name'] ?? 'General') ?></div>
                                 </td>
                                 <td>
                                     <?php 
@@ -550,18 +597,18 @@ function getSortIcon($col) {
                                         } else {
                                             $techs = explode(', ', $staff['technology_names']);
                                             foreach ($techs as $t_name) {
-                                                echo '<span class="badge bg-light text-primary border me-1 mb-1" style="font-size: 0.7rem;">' . htmlspecialchars($t_name) . '</span>';
+                                                echo '<span class="badge bg-light text-primary border me-1 mb-1 staff-tech-badge">' . htmlspecialchars($t_name) . '</span>';
                                             }
                                         }
                                     ?>
                                 </td>
                                 <td>
-                                    <div class="small fw-700 text-slate-600 text-uppercase" style="font-size: 0.65rem; letter-spacing: 0.5px;"><?= htmlspecialchars($staff['designation'] ?? 'Staff') ?></div>
-                                    <div class="text-slate-400" style="font-size:0.75rem;"><?= htmlspecialchars($staff['employment_type'] ?? 'Active') ?></div>
+                                    <div class="small fw-700 text-slate-600 text-uppercase staff-designation"><?= htmlspecialchars($staff['designation'] ?? 'Staff') ?></div>
+                                    <div class="text-slate-400 staff-employment"><?= htmlspecialchars($staff['employment_type'] ?? 'Active') ?></div>
                                 </td>
                                 <td>
                                     <div class="d-flex align-items-center gap-2">
-                                        <div class="p-1.5 bg-light rounded-circle"><i class="ti ti-phone text-slate-400" style="font-size: 0.8rem;"></i></div>
+                                        <div class="p-1.5 bg-light rounded-circle"><i class="ti ti-phone text-slate-400 staff-phone-icon"></i></div>
                                         <span class="small fw-500 text-slate-600"><?= htmlspecialchars($staff['phone'] ?? '---') ?></span>
                                     </div>
                                 </td>
@@ -570,7 +617,7 @@ function getSortIcon($col) {
                                         <button class="btn btn-light btn-sm rounded-circle shadow-none action-btn" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
                                             <i class="fas fa-ellipsis-v"></i>
                                         </button>
-                                        <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2" style="border-radius:16px; min-width:200px; font-size:0.875rem;">
+                                        <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 staff-dropdown">
                                             <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="#" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</a></li>
                                             <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="#" data-staff-action="edit-staff" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-edit text-primary fs-5"></i>Edit Profile</a></li>
                                             <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="#" data-staff-action="manage-access" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-shield-lock text-primary fs-5"></i>Module Permissions</a></li>
@@ -598,7 +645,7 @@ function getSortIcon($col) {
                             </li>
                             <?php for($i=max(1, $page-2); $i<=min($totalPages, $page+2); $i++): ?>
                                 <li class="page-item <?= $page == $i ? 'active' : '' ?>">
-                                    <a class="page-link rounded-2 border-0 shadow-none <?= $page == $i ? 'text-white' : 'bg-white text-dark' ?>" style="<?= $page == $i ? 'background-color: #0056b3 !important;' : '' ?>" href="#" data-staff-action="load-page" data-page="<?= $i ?>"><?= $i ?></a>
+                                    <a class="page-link rounded-2 border-0 shadow-none <?= $page == $i ? 'text-white staff-page-link-active' : 'bg-white text-dark' ?>" href="#" data-staff-action="load-page" data-page="<?= $i ?>"><?= $i ?></a>
                                 </li>
                             <?php endfor; ?>
                             <li class="page-item <?= $page >= $totalPages ? 'disabled' : '' ?>">
@@ -612,7 +659,7 @@ function getSortIcon($col) {
 </div>
 
 <!-- Select2 styles moved to global index.php -->
-<style>
+<style nonce="<?= CSP_NONCE ?>">
     /* Professional Select2 Styling */
     .select2-container--default .select2-selection--multiple {
         border: 1px solid #dee2e6 !important;
@@ -689,19 +736,19 @@ function getSortIcon($col) {
 <!-- Add Staff Modal -->
 <div class="modal fade" id="addStaffModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-        <form id="addStaffForm" data-staff-submit="add-staff" class="modal-content modal-card shadow-lg border-0" style="border-radius:16px; overflow:hidden;">
+        <form id="addStaffForm" data-staff-submit="add-staff" class="modal-content modal-card shadow-lg border-0">
             <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
             <div class="modal-header-clean bg-white p-4 d-flex justify-content-between align-items-center flex-shrink-0">
                 <h5 class="fw-bold mb-0 text-slate-800"><i class="ti ti-user-plus me-2 text-primary"></i>Add Staff Member</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body-clean modal-body p-4 pt-2">
-                <div class="avatar-upload-container mb-4 mx-auto" data-staff-action="trigger-file" data-target="add_staff_photo_input" style="width:100px; height:100px; cursor:pointer;">
-                    <div class="avatar-upload-preview border rounded-circle d-flex align-items-center justify-content-center overflow-hidden" id="add_staff_photo_preview" style="width:100%; height:100%; background:#f8fafc;">
+                <label class="avatar-upload-container staff-avatar-upload mb-4 mx-auto d-block" for="add_staff_photo_input">
+                    <div class="avatar-upload-preview staff-avatar-preview border rounded-circle d-flex align-items-center justify-content-center overflow-hidden" id="add_staff_photo_preview">
                         <i class="ti ti-camera fs-6 text-slate-300"></i>
                     </div>
                     <input type="file" id="add_staff_photo_input" name="profile_photo" class="d-none" accept="image/*" data-staff-change="preview-avatar" data-preview="add_staff_photo_preview">
-                </div>
+                </label>
                 
                 <div class="row g-3">
                     <div class="col-md-6"><label class="small fw-bold">Full Name *</label><input type="text" name="name" class="form-control rounded-3" placeholder="e.g. John Doe" required></div>
@@ -757,10 +804,10 @@ function getSortIcon($col) {
                 <div class="row g-2">
                     <?php foreach($full_modules_list as $key => $label): ?>
                     <div class="col-6">
-                        <label class="p-3 bg-light rounded-3 border d-block w-100" style="cursor: pointer;" for="add_p_<?= $key ?>">
+                        <label class="p-3 bg-light rounded-3 border d-block w-100 staff-clickable" for="add_p_<?= $key ?>">
                             <div class="form-check m-0">
-                                <input class="form-check-input access-perm" style="cursor:pointer;" type="checkbox" name="permissions[]" value="<?= $key ?>" id="add_p_<?= $key ?>">
-                                <span class="form-check-label small fw-bold ms-1" style="cursor:pointer;"><?= $label ?></span>
+                                <input class="form-check-input access-perm staff-clickable" type="checkbox" name="permissions[]" value="<?= $key ?>" id="add_p_<?= $key ?>">
+                                <span class="form-check-label small fw-bold ms-1 staff-clickable"><?= $label ?></span>
                             </div>
                         </label>
                     </div>
@@ -778,7 +825,7 @@ function getSortIcon($col) {
 <!-- Edit Staff Modal -->
 <div class="modal fade" id="editStaffModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-        <form id="editStaffForm" data-staff-submit="edit-staff" class="modal-content modal-card shadow-lg border-0" style="border-radius:16px; overflow:hidden;">
+        <form id="editStaffForm" data-staff-submit="edit-staff" class="modal-content modal-card shadow-lg border-0">
             <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
             <div class="modal-header-clean bg-white p-4 d-flex justify-content-between align-items-center flex-shrink-0">
                 <h5 class="fw-bold mb-0 text-slate-800"><i class="ti ti-edit me-2 text-primary"></i>Update Profile Details</h5>
@@ -786,12 +833,12 @@ function getSortIcon($col) {
             </div>
             <input type="hidden" name="id" id="edit_staff_id">
             <div class="modal-body-clean modal-body p-4 pt-2">
-                <div class="avatar-upload-container mb-4 mx-auto" data-staff-action="trigger-file" data-target="edit_staff_photo_input" style="width:100px; height:100px; cursor:pointer;">
-                        <div class="avatar-upload-preview border rounded-circle d-flex align-items-center justify-content-center overflow-hidden" id="edit_staff_photo_preview" style="width:100%; height:100%; background:#f8fafc;">
+                <label class="avatar-upload-container staff-avatar-upload mb-4 mx-auto d-block" for="edit_staff_photo_input">
+                        <div class="avatar-upload-preview staff-avatar-preview border rounded-circle d-flex align-items-center justify-content-center overflow-hidden" id="edit_staff_photo_preview">
                             <i class="ti ti-camera fs-6 text-slate-300"></i>
                         </div>
                         <input type="file" id="edit_staff_photo_input" name="profile_photo" class="d-none" accept="image/*" data-staff-change="preview-avatar" data-preview="edit_staff_photo_preview">
-                    </div>
+                    </label>
                     
                     <div class="row g-3">
                         <div class="col-md-6"><label class="small fw-bold">Full Name *</label><input type="text" name="name" id="edit_name" class="form-control rounded-3" placeholder="e.g. John Doe" required></div>
@@ -853,7 +900,7 @@ function getSortIcon($col) {
 <!-- Manage Access Modal -->
 <div class="modal fade" id="manageAccessModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form id="manageAccessForm" data-staff-submit="manage-access" class="modal-content modal-card shadow-lg border-0" style="border-radius:16px; overflow:hidden;">
+        <form id="manageAccessForm" data-staff-submit="manage-access" class="modal-content modal-card shadow-lg border-0">
             <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
             <div class="modal-header-clean bg-white p-4 flex-shrink-0 d-flex justify-content-between align-items-center">
                 <h5 class="fw-bold mb-0 text-slate-800"><i class="ti ti-shield-lock me-2 text-primary"></i>Module Authorization Control</h5>
@@ -864,25 +911,25 @@ function getSortIcon($col) {
                 <div class="d-flex justify-content-between align-items-center mb-4">
                     <p class="text-muted small mb-0">Check the modules this user is allowed to access and manage.</p>
                     <div class="d-flex gap-2">
-                         <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1 d-flex align-items-center" style="font-size:0.7rem; white-space:nowrap;" data-staff-action="set-access" data-checked="0">
+                         <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1 d-flex align-items-center staff-access-btn" data-staff-action="set-access" data-checked="0">
                             <i class="ti ti-square-minus me-1"></i>Uncheck All
                          </button>
-                         <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1 d-flex align-items-center" style="font-size:0.7rem; white-space:nowrap;" data-staff-action="set-access" data-checked="1">
+                         <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1 d-flex align-items-center staff-access-btn" data-staff-action="set-access" data-checked="1">
                             <i class="ti ti-square-check me-1"></i>Select All
                          </button>
                     </div>
                 </div>
-                <div class="alert alert-info py-2 px-3 rounded-3 mb-4 d-flex align-items-center" style="font-size: 0.75rem;">
+                <div class="alert alert-info py-2 px-3 rounded-3 mb-4 d-flex align-items-center staff-access-tip">
                     <i class="ti ti-info-circle me-2 fs-5"></i>
                     <span><strong>Pro Tip:</strong> Uncheck all boxes to have this user automatically follow their <span class="fw-bold">Role defaults</span>.</span>
                 </div>
                     <div class="row g-2">
                         <?php foreach($full_modules_list as $key => $label): ?>
                         <div class="col-6">
-                            <label class="p-3 bg-light rounded-3 border d-block w-100" style="cursor: pointer;" for="acc_p_<?= $key ?>">
+                            <label class="p-3 bg-light rounded-3 border d-block w-100 staff-clickable" for="acc_p_<?= $key ?>">
                                 <div class="form-check m-0">
-                                    <input class="form-check-input access-perm" style="cursor:pointer;" type="checkbox" name="permissions[]" value="<?= $key ?>" id="acc_p_<?= $key ?>">
-                                    <span class="form-check-label small fw-bold ms-1" style="cursor:pointer;"><?= $label ?></span>
+                                    <input class="form-check-input access-perm staff-clickable" type="checkbox" name="permissions[]" value="<?= $key ?>" id="acc_p_<?= $key ?>">
+                                    <span class="form-check-label small fw-bold ms-1 staff-clickable"><?= $label ?></span>
                                 </div>
                             </label>
                         </div>
@@ -900,7 +947,7 @@ function getSortIcon($col) {
 <!-- Reset Password Modal -->
 <div class="modal fade" id="resetPasswordModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content modal-card shadow-lg border-0" style="border-radius:16px;">
+        <div class="modal-content modal-card shadow-lg border-0">
             <div class="modal-header p-4 border-bottom-0"><h5 class="fw-bold mb-0">Reset Security Credentials</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <form id="resetPasswordForm" data-staff-submit="reset-password">
                 <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
@@ -918,13 +965,13 @@ function getSortIcon($col) {
 <!-- Success Password Display Modal -->
 <div class="modal fade" id="passwordDisplayModal" tabindex="-1" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content modal-card shadow-lg border-0" style="border-radius:24px;">
+        <div class="modal-content modal-card modal-card-soft shadow-lg border-0">
             <div class="modal-body p-4 text-center">
                 <div class="p-3 bg-success bg-opacity-10 rounded-circle d-inline-block mb-3"><i class="ti ti-circle-check fs-9 text-success"></i></div>
                 <h4 class="fw-bold mb-1" id="pwdModalTitle">Operation Success</h4>
                 <p class="text-muted small" id="pwdModalDesc">Credential updated successfully.</p>
                 <div class="p-3 bg-light rounded-4 border my-4">
-                    <div class="h3 fw-bold mb-0 text-success" style="letter-spacing:1px;"><i class="ti ti-mail me-2"></i>Email Sent</div>
+                    <div class="h3 fw-bold mb-0 text-success staff-email-title"><i class="ti ti-mail me-2"></i>Email Sent</div>
                     <div class="small text-muted mt-2">Credentials sent to staff email</div>
                 </div>
                 <button type="button" id="pwdModalCloseBtn" class="btn btn-dark w-100 rounded-pill py-2 fw-bold" data-bs-dismiss="modal">Close</button>
@@ -933,6 +980,7 @@ function getSortIcon($col) {
     </div>
 </div>
 <script nonce="<?= CSP_NONCE ?>">
+(() => {
     window.currentCsrfToken = <?= json_encode($_SESSION['csrf_token'] ?? '') ?>;
     
     window.getCsrf = window.getCsrf || ((form) => form ? form.querySelector('input[name=csrf_token]').value : (window.currentCsrfToken || ''));
@@ -968,6 +1016,14 @@ function getSortIcon($col) {
         $('#staffSearchInput').val(<?= json_encode($search) ?>);
     });
 
+    function refreshStaffModule(url = 'settings/staff_management.php') {
+        if (typeof loadModule === 'function') {
+            loadModule(url, document.querySelector('.sidebar-link[data-module="settings/staff_management.php"]'));
+        } else {
+            location.href = 'index.php?module=' + encodeURIComponent(url);
+        }
+    }
+
     function loadStaffList(p = 1, r = '', d = '', s = '', sort = '', order = '') {
         if ($('.modal.show').length > 0) return;
 
@@ -979,7 +1035,7 @@ function getSortIcon($col) {
         
         var url = 'settings/staff_management.php?page='+p+'&role='+encodeURIComponent(role)+'&dept='+encodeURIComponent(dept)+'&search='+encodeURIComponent(search)+'&sort='+encodeURIComponent(curSort)+'&order='+encodeURIComponent(curOrder);
         
-        location.href = 'index.php?module=' + encodeURIComponent(url);
+        refreshStaffModule(url);
     }
 
     function resetFilters() {
@@ -996,9 +1052,7 @@ function getSortIcon($col) {
                 const preview = document.getElementById(previewId);
                 const img = document.createElement('img');
                 img.src = e.target.result;
-                img.style.width = '100%';
-                img.style.height = '100%';
-                img.style.objectFit = 'cover';
+                img.className = 'staff-photo-preview-img';
                 preview.innerHTML = '';
                 preview.appendChild(img);
             }
@@ -1009,7 +1063,7 @@ function getSortIcon($col) {
     function openAddStaffModal() {
         document.getElementById('add_staff_photo_preview').innerHTML = `<i class="ti ti-camera fs-6 text-slate-300"></i>`;
         document.getElementById('addStaffForm').reset();
-        if(!_modAdd) _modAdd = new bootstrap.Modal(document.getElementById('addStaffModal'));
+        _modAdd = bootstrap.Modal.getOrCreateInstance(document.getElementById('addStaffModal'));
         _modAdd.show();
     }
 
@@ -1038,7 +1092,7 @@ function getSortIcon($col) {
                 document.getElementById('pwdModalDesc').innerText = 'Login credentials have been securely transmitted to ' + (data.email_sent ? email : 'staff email');
                 var pwdModal = new bootstrap.Modal(document.getElementById('passwordDisplayModal'));
                 document.getElementById('pwdModalCloseBtn').onclick = () => {
-                    location.href = 'index.php?module=settings/staff_management.php';
+                    refreshStaffModule();
                 };
                 pwdModal.show();
             } else {
@@ -1095,38 +1149,30 @@ function getSortIcon($col) {
                     deptEl.value = staff.department_id ? (staff.department_id + '|0') : '';
                 }
 
-                // Fix Audit Issue: Proactively initialize Phone plugin
-                if (typeof window.initPhone === 'function') window.editPhoneIti = window.initPhone('edit_staff_phone');
-
-
-                // Load multiple technologies
-                if (staff.technology_ids) {
-                    $('#edit_tech_select').val(staff.technology_ids).trigger('change');
-                } else {
-                    $('#edit_tech_select').val([]).trigger('change');
-                }
-                
                 // Fix Audit Issue 4.2: Apply filter immediately to reflect staff's department
                 filterTechOptions(deptEl, 'edit_tech_select');
+
+                const techIds = Array.isArray(staff.technology_ids) ? staff.technology_ids.map(String) : [];
+                $('#edit_tech_select').val(techIds).trigger('change');
                 
                 var preview = document.getElementById('edit_staff_photo_preview');
                 preview.innerHTML = '';
                 if (staff.profile_photo) {
                     const img = document.createElement('img');
                     img.src = `api/view_attachment.php?file=${encodeURIComponent(staff.profile_photo)}`;
-                    img.style.width = '100%';
-                    img.style.height = '100%';
-                    img.style.objectFit = 'cover';
+                    img.className = 'staff-photo-preview-img';
                     preview.appendChild(img);
                 } else {
                     const icon = document.createElement('i');
-                    icon.className = 'fas fa-camera fa-2x text-slate-300';
-                    icon.style.color = '#cbd5e1';
+                    icon.className = 'fas fa-camera fa-2x text-slate-300 staff-photo-placeholder-icon';
                     preview.appendChild(icon);
                 }
                 
-                if(!_modEdit) _modEdit = new bootstrap.Modal(document.getElementById('editStaffModal'));
+                _modEdit = bootstrap.Modal.getOrCreateInstance(document.getElementById('editStaffModal'));
                 _modEdit.show();
+                setTimeout(() => {
+                    if (typeof window.initEditStaffPhone === 'function') window.initEditStaffPhone();
+                }, 250);
             } else {
                 if (typeof showToast === 'function') showToast(data.message, "danger");
             }
@@ -1211,8 +1257,13 @@ function getSortIcon($col) {
                 }
                 
                 if (typeof showToast === 'function') showToast("Staff details updated!", "success");
+                if (data.profile_photo_url) {
+                    document.querySelectorAll('.sa-profile-photo, .profile-avatar-wrap img').forEach(img => {
+                        img.src = data.profile_photo_url;
+                    });
+                }
                 setTimeout(() => {
-                    location.href = 'index.php?module=settings/staff_management.php';
+                    refreshStaffModule();
                 }, 300);
             } else {
                 if (typeof showToast === 'function') showToast(data.message || "Error updating staff.", "danger");
@@ -1258,7 +1309,7 @@ function getSortIcon($col) {
             if (data.success) {
                 if (typeof showToast === 'function') showToast("Staff access removed.", "success");
                 setTimeout(() => {
-                    location.href = 'index.php?module=settings/staff_management.php';
+                    refreshStaffModule();
                 }, 300);
             } else {
                 if (typeof showToast === 'function') showToast(data.message, "danger");
@@ -1319,6 +1370,8 @@ function getSortIcon($col) {
     // MODULAR INITIALIZATION (Audit Issue 4.1 - AJAX/SPA Compatibility)
     // ─────────────────────────────────────────────────────────────────────────
     function initStaffManagement() {
+        _modAdd = null;
+        _modEdit = null;
 
         var phoneConfig = {
             separateDialCode: true,
@@ -1326,6 +1379,17 @@ function getSortIcon($col) {
             preferredCountries: ["pk", "us", "ae", "gb"],
             utilsScript: "https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/utils.js",
         };
+
+        if (typeof $.fn.select2 === 'function') {
+            $('.tech-select2').each(function() {
+                const $el = $(this);
+                if ($el.hasClass('select2-hidden-accessible')) $el.select2('destroy');
+                const modalId = $el.closest('.modal').attr('id');
+                const config = { placeholder: 'Select Technologies', allowClear: true, width: '100%' };
+                if (modalId) config.dropdownParent = $('#' + modalId);
+                $el.select2(config);
+            });
+        }
 
         // ── initPhone: retry until intlTelInput is available in scope ──────────
         // Previously this called window.intlTelInput once, got undefined, returned
@@ -1350,6 +1414,9 @@ function getSortIcon($col) {
 
             var iti = window.intlTelInput(el, phoneConfig);
             el.classList.add('iti-input-active');
+            if (id === 'edit_staff_phone' && window._pendingEditPhone !== undefined) {
+                iti.setNumber(window._pendingEditPhone || '');
+            }
 
             var validate = () => {
                 var val = el.value.trim();
@@ -1372,14 +1439,14 @@ function getSortIcon($col) {
         // moment the DOM is visible AND the CSS transition is complete.
         var addPhoneIti = null;
 
-        $('#addStaffModal').on('shown.bs.modal', function () {
+        $('#addStaffModal').off('shown.bs.modal.staff').on('shown.bs.modal.staff', function () {
             // Only init once per modal open; re-init if the instance was destroyed
             if (!addPhoneIti || !window.intlTelInputGlobals?.getInstance(document.getElementById('add_staff_phone'))) {
                 addPhoneIti = window.initPhone('add_staff_phone');
             }
         });
 
-        $('#editStaffModal').on('shown.bs.modal', function () {
+        window.initEditStaffPhone = function() {
             // Phone: init or re-init on each open so the number set in openEditStaff resolves
             window.editPhoneIti = window.initPhone('edit_staff_phone');
             if (window._pendingEditPhone !== undefined) {
@@ -1387,6 +1454,10 @@ function getSortIcon($col) {
                 if (window.editPhoneIti) window.editPhoneIti.setNumber(window._pendingEditPhone);
                 window._pendingEditPhone = undefined;
             }
+        };
+
+        $('#editStaffModal').off('shown.bs.modal.staff').on('shown.bs.modal.staff', function () {
+            window.initEditStaffPhone();
         });
 
         // Submit guard uses addPhoneIti from the closure above
@@ -1401,6 +1472,8 @@ function getSortIcon($col) {
         // We stash the number and apply it in the shown.bs.modal handler above.
         window.setEditStaffPhone = (num) => {
             window._pendingEditPhone = num;
+            const el = document.getElementById('edit_staff_phone');
+            if (el) el.value = num || '';
             // If modal is already visible (re-open), apply immediately
             if (window.editPhoneIti) {
                 window.editPhoneIti.setNumber(num);
@@ -1461,20 +1534,22 @@ function getSortIcon($col) {
         }
 
         // Modal cleanup
-        $('#editStaffModal').on('hidden.bs.modal', function () {
+        $('#editStaffModal').off('hidden.bs.modal.staff').on('hidden.bs.modal.staff', function () {
             const form = document.getElementById('editStaffForm');
             if (form) {
                 form.reset();
+                $('#edit_tech_select').val([]).trigger('change');
                 const btn = form.querySelector('[type=submit]');
                 if (btn) { btn.disabled = false; btn.innerHTML = 'Update Profile Details'; }
             }
             window.editPhoneIti = null; // Allow fresh init on next open
         });
 
-        $('#addStaffModal').on('hidden.bs.modal', function () {
+        $('#addStaffModal').off('hidden.bs.modal.staff').on('hidden.bs.modal.staff', function () {
             const form = document.getElementById('addStaffForm');
             if (form) {
                 form.reset();
+                $('#add_tech_select').val([]).trigger('change');
                 const btn = form.querySelector('[type=submit]');
                 if (btn) { btn.disabled = false; btn.innerHTML = 'Create Personnel Account'; }
             }
@@ -1483,6 +1558,7 @@ function getSortIcon($col) {
     }
 
     function filterTechOptions(deptSelect, techSelectId) {
+        if (!deptSelect) return;
         const val = deptSelect.value;
         if (!val) return;
         const deptId = val.split('|')[0];
@@ -1496,8 +1572,20 @@ function getSortIcon($col) {
                 $(this).prop('disabled', true);
             }
         });
-        // Heartbeat in index.php handles Select2
+        $techSelect.trigger('change.select2');
     }
+
+    window.openEditStaff = openEditStaff;
+    window.openManageAccess = openManageAccess;
+    window.resetStaffPassword = resetStaffPassword;
+    window.deleteStaff = deleteStaff;
+    window.loadStaffList = loadStaffList;
+    window.submitAddStaff = submitAddStaff;
+    window.submitEditStaff = submitEditStaff;
+    window.submitManageAccess = submitManageAccess;
+    window.submitResetPassword = submitResetPassword;
+    window.filterTechOptions = filterTechOptions;
+    window.previewStaffAvatar = previewAvatar;
 
     // -------------------------------------------------------------------------
     // ROLE-BASED PERMISSION AUTO-SELECTION (Smart Access)
@@ -1540,7 +1628,7 @@ function getSortIcon($col) {
             e.preventDefault();
 
             if (action === 'sort') {
-                loadStaffList(
+                window.loadStaffList(
                     Number(el.dataset.page || 1),
                     el.dataset.role || '',
                     el.dataset.dept || '',
@@ -1551,15 +1639,15 @@ function getSortIcon($col) {
             } else if (action === 'load-profile') {
                 loadModule('settings/staff_profile.php?id=' + encodeURIComponent(el.dataset.id || ''), null);
             } else if (action === 'edit-staff') {
-                openEditStaff(Number(el.dataset.id || 0));
+                window.openEditStaff(Number(el.dataset.id || 0));
             } else if (action === 'manage-access') {
-                openManageAccess(Number(el.dataset.id || 0));
+                window.openManageAccess(Number(el.dataset.id || 0));
             } else if (action === 'reset-password') {
-                resetStaffPassword(Number(el.dataset.id || 0));
+                window.resetStaffPassword(Number(el.dataset.id || 0));
             } else if (action === 'delete-staff') {
-                deleteStaff(Number(el.dataset.id || 0), el.dataset.name || '');
+                window.deleteStaff(Number(el.dataset.id || 0), el.dataset.name || '');
             } else if (action === 'load-page') {
-                loadStaffList(Number(el.dataset.page || 1));
+                window.loadStaffList(Number(el.dataset.page || 1));
             } else if (action === 'trigger-file') {
                 document.getElementById(el.dataset.target || '')?.click();
             } else if (action === 'set-access') {
@@ -1574,10 +1662,10 @@ function getSortIcon($col) {
             if (!form) return;
 
             const action = form.dataset.staffSubmit;
-            if (action === 'add-staff') submitAddStaff(e);
-            else if (action === 'edit-staff') submitEditStaff(e);
-            else if (action === 'manage-access') submitManageAccess(e);
-            else if (action === 'reset-password') submitResetPassword(e);
+            if (action === 'add-staff') window.submitAddStaff(e);
+            else if (action === 'edit-staff') window.submitEditStaff(e);
+            else if (action === 'manage-access') window.submitManageAccess(e);
+            else if (action === 'reset-password') window.submitResetPassword(e);
         });
 
         document.addEventListener('change', function(e) {
@@ -1585,9 +1673,9 @@ function getSortIcon($col) {
             if (!el) return;
 
             if (el.dataset.staffChange === 'preview-avatar') {
-                previewAvatar(el, el.dataset.preview || '');
+                window.previewStaffAvatar(el, el.dataset.preview || '');
             } else if (el.dataset.staffChange === 'filter-tech') {
-                filterTechOptions(el, el.dataset.target || '');
+                window.filterTechOptions(el, el.dataset.target || '');
             }
         });
     }
@@ -1603,7 +1691,7 @@ function getSortIcon($col) {
     
     // Support for potential global router calls
     window.initStaffManagement = initStaffManagement;
-    
+})();
 </script>
 <?php if (!$isAjax): ?>
 </body>

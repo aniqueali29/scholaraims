@@ -161,6 +161,30 @@
         }
     }
 
+    function exportAttachmentsZip(submissionId) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'api/export_attachments.php';
+        form.target = '_blank';
+
+        const fields = {
+            id: submissionId,
+            csrf_token: page.dataset.csrfToken || ''
+        };
+
+        Object.keys(fields).forEach((name) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = fields[name];
+            form.appendChild(input);
+        });
+
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+    }
+
     page.querySelectorAll('.js-progress-width[data-progress]').forEach((bar) => {
         const value = Math.max(0, Math.min(100, Number(bar.dataset.progress || 0)));
         bar.style.width = value + '%';
@@ -176,6 +200,12 @@
             const exportBtn = e.target.closest('#btnExportPerfData[data-student-id]');
             if (exportBtn) {
                 exportIndividualCSV(exportBtn.dataset.studentId);
+                return;
+            }
+
+            const attachmentsBtn = e.target.closest('.js-export-attachments[data-submission-id]');
+            if (attachmentsBtn) {
+                exportAttachmentsZip(attachmentsBtn.dataset.submissionId);
                 return;
             }
 

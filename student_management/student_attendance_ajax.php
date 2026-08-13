@@ -10,10 +10,12 @@ header('Content-Type: application/json');
 try {
     // 1. Auth Check
     if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'student') {
+        http_response_code(401);
         throw new Exception('Unauthorized access.');
     }
 
     if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        http_response_code(403);
         throw new Exception('Invalid security token.');
     }
 
@@ -27,6 +29,7 @@ try {
     // 2. Institution Check
     $check = checkInstitutionApproval($conn);
     if (!$check['approved']) {
+        http_response_code(403);
         throw new Exception($check['message']);
     }
     $institution_id = $check['institution']['id'];

@@ -99,14 +99,22 @@ if ($needs_refresh) {
 }
 ?>
 
+<style nonce="<?= CSP_NONCE ?>">
+    .role-hero-icon { background: #fff7ed; }
+    .role-hero-icon i { font-size: 1.4rem; }
+    .role-page-title { font-size: 1.8rem; letter-spacing: 0; }
+    .role-actions-menu { border-radius: 12px; }
+    .cursor-pointer { cursor: pointer; }
+</style>
+
 <div class="container-fluid px-4 py-4 main-wrapper-refined">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-5 gap-3">
         <div class="d-flex align-items-center gap-3">
-            <div class="icon-indicator" style="background: #FFF7ED;">
-                <i class="fas fa-shield-alt text-warning" style="font-size: 1.4rem;"></i>
+            <div class="icon-indicator role-hero-icon">
+                <i class="fas fa-shield-alt text-warning"></i>
             </div>
             <div>
-                <h1 class="head-header mb-1" style="font-size: 1.8rem; letter-spacing: -0.02em;">Role & Permission Manager</h1>
+                <h1 class="head-header mb-1 role-page-title">Role & Permission Manager</h1>
                 <p class="mb-0 text-muted small fw-500">Define dynamic administrative roles and granular module access</p>
             </div>
         </div>
@@ -128,7 +136,7 @@ if ($needs_refresh) {
                             <?php if (!$role['is_system']): ?>
                                 <div class="dropdown">
                                     <button class="btn btn-light btn-sm rounded-circle shadow-none" data-bs-toggle="dropdown"><i class="fas fa-ellipsis-v"></i></button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 p-2" style="border-radius:12px;">
+                                    <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 p-2 role-actions-menu">
                                         <li><a class="dropdown-item py-2 rounded-3 text-danger" href="#" data-role-action="delete-role" data-id="<?= (int)$role['id'] ?>" data-name="<?= htmlspecialchars((string)$role['role_name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash me-2"></i>Delete Role</a></li>
                                     </ul>
                                 </div>
@@ -226,6 +234,7 @@ if ($needs_refresh) {
 </div>
 
 <script nonce="<?= CSP_NONCE ?>">
+(() => {
 const global_csrf_token = <?= json_encode($_SESSION['csrf_token'] ?? '') ?>;
 
 function syncSlug(input) {
@@ -328,6 +337,12 @@ function deleteRole(id, name) {
     }
 }
 
+window.syncSlug = syncSlug;
+window.submitAddRole = submitAddRole;
+window.editRole = editRole;
+window.submitEditRole = submitEditRole;
+window.deleteRole = deleteRole;
+
 if (!window.roleManagementDelegatedEventsBound) {
     window.roleManagementDelegatedEventsBound = true;
 
@@ -337,9 +352,9 @@ if (!window.roleManagementDelegatedEventsBound) {
 
         e.preventDefault();
         if (el.dataset.roleAction === 'edit-role') {
-            editRole(Number(el.dataset.id || 0), el.dataset.system === '1');
+            window.editRole(Number(el.dataset.id || 0), el.dataset.system === '1');
         } else if (el.dataset.roleAction === 'delete-role') {
-            deleteRole(Number(el.dataset.id || 0), el.dataset.name || '');
+            window.deleteRole(Number(el.dataset.id || 0), el.dataset.name || '');
         }
     });
 
@@ -347,13 +362,14 @@ if (!window.roleManagementDelegatedEventsBound) {
         const form = e.target.closest('[data-role-submit]');
         if (!form) return;
 
-        if (form.dataset.roleSubmit === 'add-role') submitAddRole(e);
-        else if (form.dataset.roleSubmit === 'edit-role') submitEditRole(e);
+        if (form.dataset.roleSubmit === 'add-role') window.submitAddRole(e);
+        else if (form.dataset.roleSubmit === 'edit-role') window.submitEditRole(e);
     });
 
     document.addEventListener('input', function(e) {
         const el = e.target.closest('[data-role-input="sync-slug"]');
-        if (el) syncSlug(el);
+        if (el) window.syncSlug(el);
     });
 }
+})();
 </script>

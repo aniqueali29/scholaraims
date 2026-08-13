@@ -479,28 +479,28 @@ if (!$isAjax): ?>
                 <nav>
                     <ul class="pagination pagination-sm mb-0 gap-1">
                         <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" data-fee-action="page-search" data-page="<?php echo $page - 1; ?>"><i class="fas fa-chevron-left small"></i></a>
+                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-fee-action="page-search" data-page="<?php echo $page - 1; ?>"><i class="fas fa-chevron-left small"></i></a>
                         </li>
                         <?php
                         $start_page = max(1, $page - 2);
                         $end_page   = min($total_pages, $page + 2);
                         if ($start_page > 1) {
-                            echo '<li class="page-item"><a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" data-fee-action="page-search" data-page="1">1</a></li>';
+                            echo '<li class="page-item"><a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-fee-action="page-search" data-page="1">1</a></li>';
                             if ($start_page > 2) echo '<li class="page-item disabled"><span class="page-link border-0 bg-transparent text-muted">...</span></li>';
                         }
                         for ($i = $start_page; $i <= $end_page; $i++):
                         ?>
                             <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                                <a class="page-link rounded-2 border-0 shadow-none <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="javascript:void(0)" data-fee-action="page-search" data-page="<?php echo $i; ?>"><?php echo $i; ?></a>
+                                <a class="page-link rounded-2 border-0 shadow-none <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="#" data-fee-action="page-search" data-page="<?php echo $i; ?>"><?php echo $i; ?></a>
                             </li>
                         <?php endfor;
                         if ($end_page < $total_pages) {
                             if ($end_page < $total_pages - 1) echo '<li class="page-item disabled"><span class="page-link border-0 bg-transparent text-muted">...</span></li>';
-                            echo '<li class="page-item"><a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" data-fee-action="page-search" data-page="'.$total_pages.'">'.$total_pages.'</a></li>';
+                            echo '<li class="page-item"><a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-fee-action="page-search" data-page="'.$total_pages.'">'.$total_pages.'</a></li>';
                         }
                         ?>
                         <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" data-fee-action="page-search" data-page="<?php echo $page + 1; ?>"><i class="fas fa-chevron-right small"></i></a>
+                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-fee-action="page-search" data-page="<?php echo $page + 1; ?>"><i class="fas fa-chevron-right small"></i></a>
                         </li>
                     </ul>
                 </nav>
@@ -979,7 +979,7 @@ if (!$isAjax): ?>
 </div>
 
 <!-- JAVASCRIPT -->
-<script>
+<script nonce="<?php echo CSP_NONCE; ?>">
 // Use var or window property to allow re-initialization during AJAX reloads
 window.ACTION_HUB = 'fees.php?ajax=1';
 window.MODULE_SELF = 'fee_invoices.php';
@@ -1353,8 +1353,28 @@ window.bulkPrintSelected = function() {
     .then(r => r.json())
     .then(d => {
         if (d.status === 'success' && d.tokens.length > 0) {
-            const tokensParam = d.tokens.join(',');
-            window.open('print_bulk_challans.php?tokens=' + tokensParam, '_blank');
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('print_bulk_challans.php') : 'print_bulk_challans.php';
+            form.target = '_blank';
+
+            d.tokens.forEach((token) => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'tokens[]';
+                input.value = token;
+                form.appendChild(input);
+            });
+
+            const csrf = document.createElement('input');
+            csrf.type = 'hidden';
+            csrf.name = 'csrf_token';
+            csrf.value = window.currentCsrfToken || '';
+            form.appendChild(csrf);
+
+            document.body.appendChild(form);
+            form.submit();
+            form.remove();
         } else {
             if (typeof showToast === 'function') showToast(d.message || 'Failed to prepare bulk print', 'danger');
         }
@@ -1829,7 +1849,7 @@ window.printLedger = function() {
     const totalPaid = escapeHtml(document.getElementById('lgTotalPaid').innerText);
     const balance = escapeHtml(document.getElementById('lgBalance').innerText);
 
-    const win = window.open('', '', 'height=800,width=1000');
+    const win = window.open('', '_blank');
     if (!win) {
         if (typeof showToast === 'function') showToast('Popup blocked! Please allow popups for this site.', 'warning');
         return;
@@ -1932,4 +1952,110 @@ window.printLedger = function() {
         win.onfocus = function() { win.close(); };
     }, 500);
 };
+
+function postPrintChallan(token) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('print_challan.php') : 'print_challan.php';
+    form.target = '_blank';
+
+    const tokenInput = document.createElement('input');
+    tokenInput.type = 'hidden';
+    tokenInput.name = 'token';
+    tokenInput.value = token || '';
+    form.appendChild(tokenInput);
+
+    const csrfInput = document.createElement('input');
+    csrfInput.type = 'hidden';
+    csrfInput.name = 'csrf_token';
+    csrfInput.value = window.currentCsrfToken || '';
+    form.appendChild(csrfInput);
+
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
+}
+
+(function bindInvoiceControls() {
+    if (window.FinanceInvoiceClickHandler) document.removeEventListener('click', window.FinanceInvoiceClickHandler);
+    if (window.FinanceInvoiceSubmitHandler) document.removeEventListener('submit', window.FinanceInvoiceSubmitHandler, true);
+    if (window.FinanceInvoiceChangeHandler) document.removeEventListener('change', window.FinanceInvoiceChangeHandler);
+    if (window.FinanceInvoiceInputHandler) document.removeEventListener('input', window.FinanceInvoiceInputHandler);
+
+    window.FinanceInvoiceClickHandler = function(e) {
+        const trigger = e.target.closest('[data-fee-action]');
+        if (!trigger || !trigger.closest('.finance-container, .modal, #invoiceToolbar')) return;
+
+        const action = trigger.dataset.feeAction;
+        if (action !== 'recalculate-plan-total') e.preventDefault();
+
+        switch (action) {
+            case 'open-voucher-ref': return window.openVoucherRefModal();
+            case 'show-bulk-modal': return window.showBulkModal();
+            case 'show-create-invoice-modal': return window.showCreateInvoiceModal();
+            case 'open-scanner-modal': return window.openScannerModal();
+            case 'start-scanner-scan': return window.startScannerScan();
+            case 'export-csv': return window.exportToCsv();
+            case 'refresh-module': return loadModule(MODULE_SELF);
+            case 'sort-table': return window.sortFeeInvoicesTable(Number(trigger.dataset.column), trigger);
+            case 'open-payment-modal':
+                return window.openPaymentModal(JSON.parse(trigger.dataset.invoice || '{}'));
+            case 'split-invoice':
+                return window.splitInvoice(Number(trigger.dataset.id), Number(trigger.dataset.total), trigger.dataset.dueDate);
+            case 'open-discount-modal': return window.openDiscountModal(trigger.dataset.id);
+            case 'print-challan': return postPrintChallan(trigger.dataset.token);
+            case 'open-ledger': return window.openLedger(Number(trigger.dataset.studentId));
+            case 'resend-email': return window.resendInvoiceEmail(Number(trigger.dataset.id));
+            case 'resend-sms': return window.resendInvoiceSMS(Number(trigger.dataset.id));
+            case 'delete-invoice': return window.deleteInvoice(Number(trigger.dataset.id));
+            case 'page-search': return window.searchInvoices(null, Number(trigger.dataset.page || 1));
+            case 'bulk-print': return window.bulkPrintSelected();
+            case 'bulk-mark-paid': return window.bulkMarkAsPaid();
+            case 'bulk-delete': return window.deleteSelectedInvoices();
+            case 'select-method': return window.selectMethod(trigger.dataset.method, trigger);
+            case 'toggle-manual-fields':
+                return document.getElementById('manualFields')?.classList.toggle('d-none');
+            case 'recalculate-plan-total':
+                return setTimeout(() => window.recalculatePlanTotal(trigger.dataset.context || 'single'), 0);
+            case 'print-ledger': return window.printLedger();
+            case 'void-payment': return window.voidPayment(Number(trigger.dataset.id), Number(trigger.dataset.amount));
+        }
+    };
+
+    window.FinanceInvoiceSubmitHandler = function(e) {
+        const form = e.target.closest('form[data-fee-submit]');
+        if (!form) return;
+
+        switch (form.dataset.feeSubmit) {
+            case 'submit-payment': return window.submitPayment(e);
+            case 'find-invoice-by-ref': return window.findInvoiceByRef(e);
+            case 'submit-bulk-gen': return window.submitBulkGen(e);
+            case 'submit-create-invoice': return window.submitCreateInvoice(e);
+            case 'submit-split': return window.submitSplit(e);
+            case 'submit-discount': return window.submitDiscount(e);
+            case 'submit-late-fee': return window.submitLateFee(e);
+        }
+    };
+
+    window.FinanceInvoiceChangeHandler = function(e) {
+        const el = e.target;
+        if (['filterSession', 'filterDeptTech', 'filterStatus'].includes(el.id)) return window.searchInvoices(e);
+        if (el.id === 'selectAllInvoices') return window.toggleAllInvoices(el);
+        if (el.classList.contains('invoice-check')) return window.updateToolbar();
+        if (el.id === 'bulkBillingMode') { window.toggleBulkBilling(el); return window.updateBulkCount(); }
+        if (el.id === 'feePlanSelect') return window.autoFillFromPlan(el);
+        if (el.id === 'bulkPlanSelect') return window.autoFillFromPlan(el, 'bulk');
+        if (el.id === 'feeTypeSelect') return window.autoFillInvoice(el);
+    };
+
+    window.FinanceInvoiceInputHandler = function(e) {
+        if (e.target.id === 'invoiceSearch') return window.searchInvoices(e);
+        if (e.target.id === 'stdSearchInput') return window.filterStudents(e.target);
+    };
+
+    document.addEventListener('click', window.FinanceInvoiceClickHandler);
+    document.addEventListener('submit', window.FinanceInvoiceSubmitHandler, true);
+    document.addEventListener('change', window.FinanceInvoiceChangeHandler);
+    document.addEventListener('input', window.FinanceInvoiceInputHandler);
+})();
 </script>

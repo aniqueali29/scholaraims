@@ -9,12 +9,14 @@ require_once('../includes/student_security_helpers.php');
 $student_id = getStudentIdForSession($conn);
 
 if (!$student_id) {
+    http_response_code(empty($_SESSION['user_id']) ? 401 : 403);
     die('<div class="alert alert-danger">Access Denied: Student Profile Not Found.</div>');
 }
 
 $attempt_id = isset($_GET['attempt_id']) ? intval($_GET['attempt_id']) : 0;
 
 if (!$attempt_id) {
+    http_response_code(400);
     die('<div class="alert alert-danger">Invalid Attempt ID.</div>');
 }
 
@@ -32,6 +34,7 @@ $attempt = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
 if (!$attempt) {
+    http_response_code(404);
     die('<div class="alert alert-danger">Attempt not found or not yet completed.</div>');
 }
 

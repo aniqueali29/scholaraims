@@ -121,7 +121,7 @@ $display_email = !empty($student['email']) ? $student['email'] : ($student['user
                             if($matches && count($matches) > 0) {
                                 $ext = pathinfo($matches[0], PATHINFO_EXTENSION);
                                 if(in_array(strtolower($ext), ['jpg','jpeg','png','gif','webp'])) {
-                                    $profilePic = '../uploads/avatars/' . basename($matches[0]) . '?v=' . filemtime($matches[0]);
+                                    $profilePic = 'api/view_avatar.php?user_id=' . (int)($_SESSION['user_id'] ?? 0) . '&v=' . filemtime($matches[0]);
                                 }
                             }
                         }

@@ -50,7 +50,10 @@ if (empty($token) || !preg_match('/^[a-f0-9]{32,64}$/', $token)) {
                 $stmt = $conn->prepare("SELECT session_id, class_name, section, subject_id, 
                                         (expires_at > NOW()) as is_valid 
                                         FROM attendance_sessions 
-                                        WHERE token = ? AND institution_id = ? AND session_id = ? FOR SHARE");
+                                        WHERE token = ? AND institution_id = ? AND session_id = ?");
+                if (!$stmt) {
+                    throw new Exception("Unable to validate QR session.");
+                }
                 $stmt->bind_param("sii", $token, $institution_id, $active_session_id);
                 $stmt->execute();
                 $session_data = $stmt->get_result()->fetch_assoc();
@@ -111,6 +114,9 @@ if (empty($token) || !preg_match('/^[a-f0-9]{32,64}$/', $token)) {
         }
     }
 }
+if (isset($error) && !isset($success)) {
+    http_response_code(400);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -121,7 +127,7 @@ if (empty($token) || !preg_match('/^[a-f0-9]{32,64}$/', $token)) {
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
         body { font-family: 'Signika', sans-serif; background: #f4f6f9; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
         .card { width: 100%; max-width: 400px; border: none; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); overflow: hidden; }
         .success-header { background: #1cc88a; padding: 30px; color: white; text-align: center; }
@@ -141,7 +147,7 @@ if (empty($token) || !preg_match('/^[a-f0-9]{32,64}$/', $token)) {
                 <p class="fs-5 text-muted mb-4"><?php echo htmlspecialchars($success); ?></p>
                 <a href="student_portal.php" class="btn btn-success rounded-pill w-100 py-2 fw-bold">Go to Dashboard</a>
             </div>
-            <script>
+            <script nonce="<?= CSP_NONCE ?>">
                 // Auto-redirect after 3 seconds
                 setTimeout(function() { window.location.href = 'student_portal.php'; }, 3000);
             </script>

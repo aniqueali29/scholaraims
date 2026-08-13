@@ -238,7 +238,7 @@ $ann_stmt->close();
 <?php endif; ?>
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo time(); ?>">
 
-    <style>
+    <style nonce="<?= CSP_NONCE ?>">
         :root {
             --primary: #3b82f6;
             --primary-light: #eff6ff;
@@ -286,6 +286,8 @@ $ann_stmt->close();
         .p-info { background: #3b82f6; box-shadow: 0 0 8px rgba(59, 130, 246, 0.3); }
         .p-warning { background: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.3); }
         .p-urgent { background: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.3); }
+        .ann-header-icon { font-size: 1.8rem; }
+        .is-hidden { display: none !important; }
 
         .card-inner-content {
             padding: 24px 30px;
@@ -492,7 +494,7 @@ $ann_stmt->close();
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-5 gap-4">
         <div>
             <h2 class="head-header d-flex align-items-center gap-3 mb-1">
-                <i class="fas fa-bullhorn text-primary" style="font-size: 1.8rem;"></i>
+                <i class="fas fa-bullhorn text-primary ann-header-icon"></i>
                 Announcements
             </h2>
             <p class="text-secondary fw-medium mb-0 ms-1 opacity-75">Broadcast important updates to students and staff</p>
@@ -582,7 +584,7 @@ $ann_stmt->close();
                                     </div>
 
                                     <?php if (!empty($ann['attachment_path'])): ?>
-                                        <a href="../<?php echo htmlspecialchars($ann['attachment_path'], ENT_QUOTES, 'UTF-8'); ?>" class="attachment-link" download>
+                                        <a href="api/view_announcement_attachment.php?id=<?php echo (int)$ann['id']; ?>" class="attachment-link" download>
                                             <i class="fas fa-paperclip"></i>
                                             Document
                                         </a>
@@ -680,7 +682,7 @@ $ann_stmt->close();
                         </div>
                         <p class="small text-muted mb-3 lh-sm">Notify recipients immediately via their registered phone numbers.</p>
                         
-                        <div id="broadcastOptions" style="display: none;">
+                        <div id="broadcastOptions" class="is-hidden">
                             <div class="d-flex gap-3 mt-2">
                                 <div class="form-check">
                                     <input class="form-check-input" type="radio" name="alert_mode" id="modeSMS" value="sms" <?php echo ($sms_settings['messaging_mode'] ?? 'sms') === 'sms' ? 'checked' : ''; ?>>
@@ -718,31 +720,37 @@ document.getElementById('announcementSearch').addEventListener('keyup', function
         let title = card.querySelector('.ann-title').innerText.toLowerCase();
         let message = card.querySelector('.ann-body').innerText.toLowerCase();
         let category = card.querySelector('.category-pill').innerText.toLowerCase();
+        const wrapper = card.closest('.col-12');
         
         if (title.includes(filter) || message.includes(filter) || category.includes(filter)) {
-            card.closest('.col-12').style.display = "";
+            wrapper?.classList.remove('is-hidden');
         } else {
-            card.closest('.col-12').style.display = "none";
+            wrapper?.classList.add('is-hidden');
         }
     });
 });
 
+function setGlobalLoaderVisible(isVisible) {
+    const loader = document.getElementById('loader');
+    if (loader) loader.hidden = !isVisible;
+}
+
 function confirmDeleteAnn(form) {
     const performDelete = function() {
         if (typeof loadModule === 'function') {
-            if (typeof $ !== 'undefined') $('#loader').show();
+            setGlobalLoaderVisible(true);
             const fd = new FormData(form);
             fetch('announcements.php?ajax=1', { method: 'POST', body: fd })
             .then(r => r.text())
             .then(html => {
-                if (typeof $ !== 'undefined') $('#loader').hide();
+                setGlobalLoaderVisible(false);
                 const moduleContent = document.getElementById('module-content');
                 if (moduleContent) moduleContent.innerHTML = html;
                 else loadModule('announcements.php');
             })
             .catch(err => {
                 console.error(err);
-                if (typeof $ !== 'undefined') $('#loader').hide();
+                setGlobalLoaderVisible(false);
                 if (typeof showToast === 'function') showToast('Error archiving announcement', 'danger');
             });
         } else {
@@ -773,7 +781,7 @@ document.addEventListener('click', function(event) {
 
 // Toggle Display for Broadcast Options
 document.getElementById('broadcastToggle').addEventListener('change', function() {
-    document.getElementById('broadcastOptions').style.display = this.checked ? 'block' : 'none';
+    document.getElementById('broadcastOptions')?.classList.toggle('is-hidden', !this.checked);
 });
 </script>
 </body>
