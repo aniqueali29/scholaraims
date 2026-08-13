@@ -1137,7 +1137,8 @@ ALTER TABLE `fee_invoices`
   ADD KEY `idx_inst_fkeys` (`institution_id`),
   ADD KEY `idx_student_fkeys` (`student_id`),
   ADD KEY `idx_fi_status` (`institution_id`,`status`),
-  ADD KEY `idx_fi_duedate` (`institution_id`,`due_date`);
+  ADD KEY `idx_fi_duedate` (`institution_id`,`due_date`),
+  ADD KEY `idx_inst_student_status` (`institution_id`,`student_id`,`status`);
 
 --
 -- Indexes for table `fee_payments`
@@ -1266,7 +1267,8 @@ ALTER TABLE `quizzes`
   ADD PRIMARY KEY (`id`),
   ADD KEY `institution_id` (`institution_id`),
   ADD KEY `token` (`token`),
-  ADD KEY `idx_token` (`token`);
+  ADD KEY `idx_token` (`token`),
+  ADD KEY `idx_quiz_inst_class` (`institution_id`,`class_name`,`session_id`);
 
 --
 -- Indexes for table `quiz_answers`
@@ -1335,7 +1337,8 @@ ALTER TABLE `reg_session_configs`
 --
 ALTER TABLE `reg_submissions`
   ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `reference_id` (`reference_id`);
+  ADD UNIQUE KEY `reference_id` (`reference_id`),
+  ADD KEY `idx_sub_session_status` (`session_id`,`status`);
 
 --
 -- Indexes for table `reg_submission_data`
@@ -1369,7 +1372,8 @@ ALTER TABLE `students`
   ADD KEY `idx_class` (`class_name`,`section`),
   ADD KEY `idx_student_institution` (`institution_id`),
   ADD KEY `department_id` (`department_id`),
-  ADD KEY `idx_inst_status` (`institution_id`,`status`);
+  ADD KEY `idx_inst_status` (`institution_id`,`status`),
+  ADD KEY `idx_inst_class_status` (`institution_id`,`class_name`,`status`);
 
 --
 -- Indexes for table `student_fee_allocations`

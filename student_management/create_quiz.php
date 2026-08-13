@@ -182,141 +182,150 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $total_marks = 0;
     if (isset($_POST['questions'])) {
         foreach ($_POST['questions'] as $q) {
-            $total_marks += intval($q['marks']);
+            $total_marks += intval($q['marks'] ?? 0);
         }
     }
 
-    if ($edit_id) {
-        $dt_input = $_POST['dept_tech'] ?? '';
-        $dt_parts = explode('_', $dt_input);
-        $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
-        $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
+    $conn->begin_transaction();
+    try {
+        if ($edit_id) {
+            $dt_input = $_POST['dept_tech'] ?? '';
+            $dt_parts = explode('_', $dt_input);
+            $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
+            $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
 
-        // Access Restriction: Handle Technology for Staff/Teachers
-        if ($is_restricted_role && !empty($user_tech_ids)) {
-            // If a specific tech was selected, verify it's assigned to the user
-            if ($tech_id && !in_array($tech_id, $user_tech_ids)) {
-                 $tech_id = $user_tech_ids[0];
-                 $dept_id = $user_dept_id;
-            } elseif (!$tech_id) {
-                 $tech_id = $user_tech_ids[0];
-                 $dept_id = $user_dept_id;
+            // Access Restriction: Handle Technology for Staff/Teachers
+            if ($is_restricted_role && !empty($user_tech_ids)) {
+                if ($tech_id && !in_array($tech_id, $user_tech_ids)) {
+                     $tech_id = $user_tech_ids[0];
+                     $dept_id = $user_dept_id;
+                } elseif (!$tech_id) {
+                     $tech_id = $user_tech_ids[0];
+                     $dept_id = $user_dept_id;
+                }
             }
-        }
 
-
-        // UPDATE QUIZ
-        $stmt = $conn->prepare("UPDATE quizzes SET class_name=?, department_id=?, technology_id=?, section=?, subject_id=?, title=?, description=?, start_time=?, end_time=?, duration_minutes=?, total_marks=?, passing_percentage=? WHERE id=? AND institution_id=?");
-        $stmt->bind_param("siisissssiiiii", $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $start_time, $end_time, $duration, $total_marks, $passing_percentage, $edit_id, $institution_id);
-        $stmt->execute();
-        $stmt->close();
-        
-        // Audit Log
-        logAdminAction($conn, $institution_id, $_SESSION['email'], "QUIZ_UPDATE", "Updated quiz: $title (ID: $edit_id)");
-        
-        $quiz_id = $edit_id;
-
-        // SYNC QUESTIONS (Delete removed, Update existing, Insert new)
-        $submitted_questions = $_POST['questions'] ?? [];
-        
-        // 1. Get existing IDs to detect deletions
-        $existing_ids = [];
-        $stmt = $conn->prepare("SELECT id FROM quiz_questions WHERE quiz_id = ?");
-        $stmt->bind_param("i", $quiz_id);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        while($r = $res->fetch_assoc()) $existing_ids[] = $r['id'];
-        $stmt->close();
-
-        // 2. Identify which ones to keep/update
-        $kept_ids = [];
-        foreach ($submitted_questions as $q) {
-            if (!empty($q['id']) && in_array($q['id'], $existing_ids)) {
-                $kept_ids[] = $q['id'];
-                // Update
-                $u_stmt = $conn->prepare("UPDATE quiz_questions SET question_text=?, option_a=?, option_b=?, option_c=?, option_d=?, correct_option=?, marks=? WHERE id=?");
-                $u_stmt->bind_param("ssssssii", $q['text'], $q['options']['A'], $q['options']['B'], $q['options']['C'], $q['options']['D'], $q['correct'], $q['marks'], $q['id']);
-                $u_stmt->execute();
-                $u_stmt->close();
-            } else {
-                // Insert New
-                $i_stmt = $conn->prepare("INSERT INTO quiz_questions (quiz_id, question_text, option_a, option_b, option_c, option_d, correct_option, marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                $i_stmt->bind_param("issssssi", $quiz_id, $q['text'], $q['options']['A'], $q['options']['B'], $q['options']['C'], $q['options']['D'], $q['correct'], $q['marks']);
-                $i_stmt->execute();
-                $i_stmt->close();
+            // UPDATE QUIZ
+            $stmt = $conn->prepare("UPDATE quizzes SET class_name=?, department_id=?, technology_id=?, section=?, subject_id=?, title=?, description=?, start_time=?, end_time=?, duration_minutes=?, total_marks=?, passing_percentage=? WHERE id=? AND institution_id=?");
+            $stmt->bind_param("siisissssiiiii", $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $start_time, $end_time, $duration, $total_marks, $passing_percentage, $edit_id, $institution_id);
+            if (!$stmt->execute()) {
+                throw new Exception("Failed to update quiz record: " . $stmt->error);
             }
-        }
+            $stmt->close();
+            
+            // Audit Log
+            logAdminAction($conn, $institution_id, $_SESSION['email'], "QUIZ_UPDATE", "Updated quiz: $title (ID: $edit_id)");
+            
+            $quiz_id = $edit_id;
 
-        // 3. Delete removed safely
-        $to_delete = array_diff($existing_ids, $kept_ids);
-        if (!empty($to_delete)) {
-            $placeholders = implode(',', array_fill(0, count($to_delete), '?'));
-            $del_stmt = $conn->prepare("DELETE FROM quiz_questions WHERE id IN ($placeholders) AND quiz_id = ?");
-            $del_types = str_repeat('i', count($to_delete)) . 'i';
-            $del_params = array_merge($to_delete, [$quiz_id]);
-            $del_stmt->bind_param($del_types, ...$del_params);
-            $del_stmt->execute();
-            $del_stmt->close();
-        }
+            // SYNC QUESTIONS (Delete removed, Update existing, Insert new)
+            $submitted_questions = $_POST['questions'] ?? [];
+            
+            // 1. Get existing IDs to detect deletions
+            $existing_ids = [];
+            $stmt = $conn->prepare("SELECT id FROM quiz_questions WHERE quiz_id = ?");
+            $stmt->bind_param("i", $quiz_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while($r = $res->fetch_assoc()) $existing_ids[] = $r['id'];
+            $stmt->close();
 
-        $redirectParams = $isAjax ? "?ajax=1&msg=updated" : "?msg=updated";
-        header("Location: quizzes.php" . $redirectParams);
-        exit;
-
-    } else {
-        $dt_input = $_POST['dept_tech'] ?? '';
-        $dt_parts = explode('_', $dt_input);
-        $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
-        $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
-
-        // Access Restriction: Handle Technology for Staff/Teachers
-        if ($is_restricted_role && !empty($user_tech_ids)) {
-            // If a specific tech was selected, verify it's assigned to the user
-            if ($tech_id && !in_array($tech_id, $user_tech_ids)) {
-                 $tech_id = $user_tech_ids[0];
-                 $dept_id = $user_dept_id;
-            } elseif (!$tech_id) {
-                 $tech_id = $user_tech_ids[0];
-                 $dept_id = $user_dept_id;
+            // 2. Identify which ones to keep/update
+            $kept_ids = [];
+            foreach ($submitted_questions as $q) {
+                if (!empty($q['id']) && in_array($q['id'], $existing_ids)) {
+                    $kept_ids[] = $q['id'];
+                    // Update
+                    $u_stmt = $conn->prepare("UPDATE quiz_questions SET question_text=?, option_a=?, option_b=?, option_c=?, option_d=?, correct_option=?, marks=? WHERE id=?");
+                    $u_stmt->bind_param("ssssssii", $q['text'], $q['options']['A'], $q['options']['B'], $q['options']['C'], $q['options']['D'], $q['correct'], $q['marks'], $q['id']);
+                    if (!$u_stmt->execute()) {
+                        throw new Exception("Failed to update question ID " . $q['id']);
+                    }
+                    $u_stmt->close();
+                } else {
+                    // Insert New
+                    $i_stmt = $conn->prepare("INSERT INTO quiz_questions (quiz_id, question_text, option_a, option_b, option_c, option_d, correct_option, marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                    $i_stmt->bind_param("issssssi", $quiz_id, $q['text'], $q['options']['A'], $q['options']['B'], $q['options']['C'], $q['options']['D'], $q['correct'], $q['marks']);
+                    if (!$i_stmt->execute()) {
+                        throw new Exception("Failed to insert new question");
+                    }
+                    $i_stmt->close();
+                }
             }
-        }
 
+            // 3. Delete removed safely
+            $to_delete = array_diff($existing_ids, $kept_ids);
+            if (!empty($to_delete)) {
+                $placeholders = implode(',', array_fill(0, count($to_delete), '?'));
+                $del_stmt = $conn->prepare("DELETE FROM quiz_questions WHERE id IN ($placeholders) AND quiz_id = ?");
+                $del_types = str_repeat('i', count($to_delete)) . 'i';
+                $del_params = array_merge($to_delete, [$quiz_id]);
+                $del_stmt->bind_param($del_types, ...$del_params);
+                if (!$del_stmt->execute()) {
+                    throw new Exception("Failed to delete removed questions");
+                }
+                $del_stmt->close();
+            }
 
-        // INSERT NEW QUIZ
-        // Generate Token
-        $token = bin2hex(random_bytes(16));
-        
-        $stmt = $conn->prepare("INSERT INTO quizzes (institution_id, class_name, department_id, technology_id, section, subject_id, title, description, start_time, end_time, duration_minutes, total_marks, passing_percentage, session_id, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $sess_id = $institution['active_session_id'] > 0 ? $institution['active_session_id'] : 0;
-        $stmt->bind_param("isisiissssiiiis", $institution_id, $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $start_time, $end_time, $duration, $total_marks, $passing_percentage, $sess_id, $token);
-        
-        if ($stmt->execute()) {
+            $conn->commit();
+            $redirectParams = $isAjax ? "?ajax=1&msg=updated" : "?msg=updated";
+            header("Location: quizzes.php" . $redirectParams);
+            exit;
+
+        } else {
+            $dt_input = $_POST['dept_tech'] ?? '';
+            $dt_parts = explode('_', $dt_input);
+            $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
+            $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
+
+            // Access Restriction: Handle Technology for Staff/Teachers
+            if ($is_restricted_role && !empty($user_tech_ids)) {
+                if ($tech_id && !in_array($tech_id, $user_tech_ids)) {
+                     $tech_id = $user_tech_ids[0];
+                     $dept_id = $user_dept_id;
+                } elseif (!$tech_id) {
+                     $tech_id = $user_tech_ids[0];
+                     $dept_id = $user_dept_id;
+                }
+            }
+
+            // INSERT NEW QUIZ
+            $token = bin2hex(random_bytes(16));
+            
+            $stmt = $conn->prepare("INSERT INTO quizzes (institution_id, class_name, department_id, technology_id, section, subject_id, title, description, start_time, end_time, duration_minutes, total_marks, passing_percentage, session_id, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $sess_id = $institution['active_session_id'] > 0 ? $institution['active_session_id'] : 0;
+            $stmt->bind_param("isisiissssiiiis", $institution_id, $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $start_time, $end_time, $duration, $total_marks, $passing_percentage, $sess_id, $token);
+            
+            if (!$stmt->execute()) {
+                throw new Exception("Database error while creating quiz: " . $stmt->error);
+            }
             $quiz_id = $stmt->insert_id;
             $stmt->close();
 
             // Audit Log
             logAdminAction($conn, $institution_id, $_SESSION['email'], "QUIZ_CREATE", "Created quiz: $title (ID: $quiz_id)");
 
-
-
             // Insert Questions
-            if (isset($_POST['questions'])) {
+            if (!empty($_POST['questions'])) {
                 $q_stmt = $conn->prepare("INSERT INTO quiz_questions (quiz_id, question_text, option_a, option_b, option_c, option_d, correct_option, marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
                 foreach ($_POST['questions'] as $q) {
                     $q_stmt->bind_param("issssssi", $quiz_id, $q['text'], $q['options']['A'], $q['options']['B'], $q['options']['C'], $q['options']['D'], $q['correct'], $q['marks']);
-                    $q_stmt->execute();
+                    if (!$q_stmt->execute()) {
+                        throw new Exception("Failed to insert question for new quiz");
+                    }
                 }
                 $q_stmt->close();
             }
 
+            $conn->commit();
             $redirectParams = $isAjax ? "?ajax=1&msg=created" : "?msg=created";
             header("Location: quizzes.php" . $redirectParams);
             exit;
-        } else {
-            // 6. Information Disclosure Fix: Don't show raw DB errors to user
-            error_log("DB Error in create_quiz.php: " . $conn->error);
-            $error = "Error creating quiz. Please contact support.";
         }
+    } catch (Exception $e) {
+        $conn->rollback();
+        error_log("Quiz Transaction Error: " . $e->getMessage());
+        $error = "Error saving quiz. Please try again.";
     }
 }
 ?>
