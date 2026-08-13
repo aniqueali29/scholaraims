@@ -184,4 +184,174 @@ function isLoggedIn() {
     }
     return isset($_SESSION['user_id']) && !empty($_SESSION['user_id']);
 }
+
+/**
+ * Strict File Signature & MIME Validator (CWE-434 Defense)
+ * 
+ * Verifies uploaded files against:
+ * 1. Native PHP upload error flags
+ * 2. Hard file size thresholds
+ * 3. Whitelisted file extensions
+ * 4. Genuine MIME type detected via finfo (magic bytes inspection)
+ * 5. Image structural validation via getimagesize() with anti-bomb pixel limits
+ * 6. Code injection defense (blocks embedded <?php, <?=, <script signatures)
+ * 
+ * @param array $file The $_FILES['input_name'] array
+ * @param array $allowedCategories e.g. ['image', 'document', 'archive'] or specific custom types
+ * @param int $maxBytes Maximum allowed size in bytes (default: 10MB)
+ * @return array ['valid' => bool, 'ext' => string, 'mime' => string, 'error' => string|null]
+ */
+function validateUploadedFile(array $file, array $allowedCategories = ['image'], int $maxBytes = 10485760): array {
+    if (!isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
+        $errMap = [
+            UPLOAD_ERR_INI_SIZE   => 'Uploaded file exceeds server upload_max_filesize limit.',
+            UPLOAD_ERR_FORM_SIZE  => 'Uploaded file exceeds form MAX_FILE_SIZE limit.',
+            UPLOAD_ERR_PARTIAL    => 'File was only partially uploaded.',
+            UPLOAD_ERR_NO_FILE    => 'No file was uploaded.',
+            UPLOAD_ERR_NO_TMP_DIR => 'Missing temporary upload directory.',
+            UPLOAD_ERR_CANT_WRITE => 'Failed to write file to disk.',
+            UPLOAD_ERR_EXTENSION  => 'A PHP extension stopped the file upload.',
+        ];
+        return [
+            'valid' => false,
+            'ext'   => '',
+            'mime'  => '',
+            'error' => $errMap[$file['error'] ?? UPLOAD_ERR_NO_FILE] ?? 'Upload failed with error code: ' . ($file['error'] ?? 'unknown')
+        ];
+    }
+
+    // 1. File size check
+    if ($file['size'] <= 0 || $file['size'] > $maxBytes) {
+        $maxMb = round($maxBytes / (1024 * 1024), 2);
+        return [
+            'valid' => false,
+            'ext'   => '',
+            'mime'  => '',
+            'error' => "File size (" . round($file['size'] / (1024 * 1024), 2) . " MB) exceeds maximum allowed limit of {$maxMb} MB."
+        ];
+    }
+
+    if (php_sapi_name() !== 'cli' && !is_uploaded_file($file['tmp_name'])) {
+        return [
+            'valid' => false,
+            'ext'   => '',
+            'mime'  => '',
+            'error' => 'Security Error: File is not a valid uploaded file.'
+        ];
+    }
+
+    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+
+    // Category mappings: Extension => Allowed MIME types
+    $typeDefinitions = [
+        'image' => [
+            'jpg'  => ['image/jpeg'],
+            'jpeg' => ['image/jpeg'],
+            'png'  => ['image/png'],
+            'webp' => ['image/webp'],
+            'gif'  => ['image/gif'],
+            'ico'  => ['image/x-icon', 'image/vnd.microsoft.icon', 'image/ico'],
+        ],
+        'document' => [
+            'pdf'  => ['application/pdf'],
+            'doc'  => ['application/msword'],
+            'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+            'txt'  => ['text/plain'],
+            'csv'  => ['text/csv', 'text/plain', 'application/vnd.ms-excel'],
+            'xls'  => ['application/vnd.ms-excel'],
+            'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+            'ppt'  => ['application/vnd.ms-powerpoint'],
+            'pptx' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+        ],
+        'archive' => [
+            'zip'  => ['application/zip', 'application/x-zip-compressed'],
+        ],
+    ];
+
+    $allowedMap = [];
+    foreach ($allowedCategories as $catOrExt) {
+        if (isset($typeDefinitions[$catOrExt])) {
+            $allowedMap = array_merge($allowedMap, $typeDefinitions[$catOrExt]);
+        } elseif (is_string($catOrExt)) {
+            // Direct extension match across all categories
+            foreach ($typeDefinitions as $def) {
+                if (isset($def[$catOrExt])) {
+                    $allowedMap[$catOrExt] = $def[$catOrExt];
+                }
+            }
+        }
+    }
+
+    if (empty($allowedMap) || !isset($allowedMap[$ext])) {
+        $allowedExts = implode(', ', array_keys($allowedMap));
+        return [
+            'valid' => false,
+            'ext'   => $ext,
+            'mime'  => '',
+            'error' => "Invalid file extension '.$ext'. Allowed extensions: {$allowedExts}."
+        ];
+    }
+
+    // 2. MIME inspection using finfo (magic bytes)
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $detectedMime = $finfo->file($file['tmp_name']);
+    if (!$detectedMime) {
+        return [
+            'valid' => false,
+            'ext'   => $ext,
+            'mime'  => '',
+            'error' => 'Unable to verify file format signature.'
+        ];
+    }
+
+    if (!in_array($detectedMime, $allowedMap[$ext], true)) {
+        return [
+            'valid' => false,
+            'ext'   => $ext,
+            'mime'  => $detectedMime,
+            'error' => "Security Error: File extension '.$ext' does not match genuine file signature ($detectedMime)."
+        ];
+    }
+
+    // 3. Image deep inspection (Anti-Polyglot / Anti-Bomb)
+    if (strpos($detectedMime, 'image/') === 0 && $ext !== 'ico') {
+        $imgInfo = @getimagesize($file['tmp_name']);
+        if ($imgInfo === false || $imgInfo[0] <= 0 || $imgInfo[1] <= 0) {
+            return [
+                'valid' => false,
+                'ext'   => $ext,
+                'mime'  => $detectedMime,
+                'error' => 'Security Error: File content is not a valid or readable image structure.'
+            ];
+        }
+        if ($imgInfo[0] > 6000 || $imgInfo[1] > 6000) {
+            return [
+                'valid' => false,
+                'ext'   => $ext,
+                'mime'  => $detectedMime,
+                'error' => 'Image dimensions are too large (maximum 6000x6000px).'
+            ];
+        }
+    }
+
+    // 4. Text/Document safety check for PHP tags
+    if (in_array($detectedMime, ['text/plain', 'text/csv'], true)) {
+        $sample = file_get_contents($file['tmp_name'], false, null, 0, 4096);
+        if ($sample !== false && (stripos($sample, '<?php') !== false || stripos($sample, '<?=') !== false || stripos($sample, '<script') !== false)) {
+            return [
+                'valid' => false,
+                'ext'   => $ext,
+                'mime'  => $detectedMime,
+                'error' => 'Security Error: File contains executable code signatures.'
+            ];
+        }
+    }
+
+    return [
+        'valid' => true,
+        'ext'   => $ext,
+        'mime'  => $detectedMime,
+        'error' => null
+    ];
+}
 ?>

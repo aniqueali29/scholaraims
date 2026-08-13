@@ -4,6 +4,7 @@ require_once('../includes/session_config.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/storage_helper.php');
+require_once('../includes/security.php');
 
 require_once('../includes/database_rate_limiter.php');
 
@@ -164,81 +165,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
             $due_date = $_POST['due_date'] ?? null;
             
             if ($subject_id && $title && $class_name && $due_date) {
-                // File Upload
+                // File Upload (Strict MIME & Magic-Byte Validation)
                 $file_path = null;
                 if (isset($_FILES['homework_file']) && $_FILES['homework_file']['error'] === UPLOAD_ERR_OK) {
-                    $upload_dir = '../uploads/homework/';
-                    if (!file_exists($upload_dir)) mkdir($upload_dir, 0777, true);
+                    $validation = validateUploadedFile($_FILES['homework_file'], ['document', 'image', 'archive'], 25 * 1024 * 1024);
                     
-                    $ext = strtolower(pathinfo($_FILES['homework_file']['name'], PATHINFO_EXTENSION));
-                    // Secure MIME Type Validation
-                    $finfo = new finfo(FILEINFO_MIME_TYPE);
-                    $mime_type = $finfo->file($_FILES['homework_file']['tmp_name']);
-                    
-                    // Allow List Mapping (Ext -> Mime)
-                    $allowed_mimes = [
-                        'pdf' => 'application/pdf',
-                        'doc' => 'application/msword', 
-                        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                        'jpg' => 'image/jpeg',
-                        'jpeg' => 'image/jpeg', 
-                        'png' => 'image/png',
-                        'gif' => 'image/gif',
-                        'webp' => 'image/webp',
-                        'txt' => 'text/plain',
-                        'zip' => 'application/zip'
-                    ];
-
-                    $is_valid_type = false;
-                    foreach($allowed_mimes as $ext_key => $mime_val) {
-                         if ($ext === $ext_key && strpos($mime_type, $mime_val) === 0) {
-                             $is_valid_type = true;
-                             break;
-                         }
-                    }
-
-                    // Check Storage Quota
-                    $plan = $institution['plan_type'] ?? ($institution['plan'] ?? 'free');
-                    $quotaCheck = checkStorageQuota($conn, $institution_id, $_FILES['homework_file']['size'], $plan);
-                    
-                    if (!$quotaCheck['allowed']) {
-                        $message = $quotaCheck['message'];
+                    if (!$validation['valid']) {
+                        $message = $validation['error'];
                         $messageType = 'error';
-                    } elseif ($is_valid_type) {
-                        // 8. Predictable File Names Fix
-                        $new_name = bin2hex(random_bytes(16)) . '.' . $ext;
-                        if (move_uploaded_file($_FILES['homework_file']['tmp_name'], $upload_dir . $new_name)) {
-                            $file_path = 'uploads/homework/' . $new_name;
-                            
-                            // 10. File Upload Race Condition / Orphaned Files Cleanup (Probabilistic GC)
-                            // Run 1 in 100 times to clean up files not in DB (Poor man's cron)
-                            if (rand(1, 100) === 1) {
-                                // This is a heavy operation, so we only do it rarely.
-                                // In a real production env, this should be an actual cron job.
-                                $files = glob($upload_dir . '*');
-                                foreach($files as $f) {
-                                    if(is_file($f) && (time() - filemtime($f) > 86400)) { // Older than 24h
-                                        // Check if in DB
-                                        $fname = basename($f);
-                                        $db_path = 'uploads/homework/' . $fname;
-                                        $chk = $conn->prepare("SELECT id FROM homework WHERE file_path = ?");
-                                        $chk->bind_param("s", $db_path);
-                                        $chk->execute();
-                                         if($chk->get_result()->num_rows == 0) {
-                                             $hw_dir = realpath('uploads/homework');
-                                             $real_f = realpath($f);
-                                             if ($hw_dir && $real_f && strpos($real_f, $hw_dir) === 0 && file_exists($real_f)) {
-                                                 @unlink($real_f); // nosemgrep
-                                             }
-                                         }
-                                        $chk->close();
-                                    }
-                                }
+                    } else {
+                        $ext = $validation['ext'];
+                        $upload_dir = '../uploads/homework/';
+                        if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
+
+                        // Check Storage Quota
+                        $plan = $institution['plan_type'] ?? ($institution['plan'] ?? 'free');
+                        $quotaCheck = checkStorageQuota($conn, $institution_id, $_FILES['homework_file']['size'], $plan);
+                        
+                        if (!$quotaCheck['allowed']) {
+                            $message = $quotaCheck['message'];
+                            $messageType = 'error';
+                        } else {
+                            // Predictable File Names Fix
+                            $new_name = bin2hex(random_bytes(16)) . '.' . $ext;
+                            if (move_uploaded_file($_FILES['homework_file']['tmp_name'], $upload_dir . $new_name)) {
+                                $file_path = 'uploads/homework/' . $new_name;
                             }
                         }
-                    } else {
-                        $message = "Invalid file format or spoofed extension detected.";
-                        $messageType = 'error';
                     }
                 }
                 
@@ -294,57 +247,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
             $due_date = $_POST['due_date'] ?? null;
 
             if ($hw_id && $subject_id && $title && $class_name && $due_date) {
-                // File Upload
+                // File Upload (Strict MIME & Magic-Byte Validation)
                 $file_path = null;
                 $update_file = false;
                 if (isset($_FILES['homework_file']) && $_FILES['homework_file']['error'] === UPLOAD_ERR_OK) {
-                    $upload_dir = '../uploads/homework/';
-                    if (!file_exists($upload_dir)) mkdir($upload_dir, 0777, true);
+                    $validation = validateUploadedFile($_FILES['homework_file'], ['document', 'image', 'archive'], 25 * 1024 * 1024);
                     
-                    $ext = strtolower(pathinfo($_FILES['homework_file']['name'], PATHINFO_EXTENSION));
-                    // Secure MIME Type Validation
-                    $finfo = new finfo(FILEINFO_MIME_TYPE);
-                    $mime_type = $finfo->file($_FILES['homework_file']['tmp_name']);
-                    
-                    // Allow List Mapping (Ext -> Mime)
-                    $allowed_mimes = [
-                        'pdf' => 'application/pdf',
-                        'doc' => 'application/msword', 
-                        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                        'jpg' => 'image/jpeg',
-                        'jpeg' => 'image/jpeg', 
-                        'png' => 'image/png',
-                        'gif' => 'image/gif',
-                        'webp' => 'image/webp',
-                        'txt' => 'text/plain',
-                        'zip' => 'application/zip'
-                    ];
-
-                    $is_valid_type = false;
-                    foreach($allowed_mimes as $ext_key => $mime_val) {
-                         if ($ext === $ext_key && strpos($mime_type, $mime_val) === 0) {
-                             $is_valid_type = true;
-                             break;
-                         }
-                    }
-                    
-                    // Check Storage Quota
-                    $plan = $institution['plan_type'] ?? ($institution['plan'] ?? 'free');
-                    $quotaCheck = checkStorageQuota($conn, $institution_id, $_FILES['homework_file']['size'], $plan);
-                    
-                    if (!$quotaCheck['allowed']) {
-                        $message = $quotaCheck['message'];
+                    if (!$validation['valid']) {
+                        $message = $validation['error'];
                         $messageType = 'error';
-                    } elseif ($is_valid_type) {
-                        // 8. Predictable File Names Fix
-                        $new_name = bin2hex(random_bytes(16)) . '.' . $ext;
-                        if (move_uploaded_file($_FILES['homework_file']['tmp_name'], $upload_dir . $new_name)) {
-                            $file_path = 'uploads/homework/' . $new_name;
-                            $update_file = true;
-                        }
                     } else {
-                        $message = "Invalid file format or spoofed extension detected.";
-                        $messageType = 'error';
+                        $ext = $validation['ext'];
+                        $upload_dir = '../uploads/homework/';
+                        if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
+
+                        // Check Storage Quota
+                        $plan = $institution['plan_type'] ?? ($institution['plan'] ?? 'free');
+                        $quotaCheck = checkStorageQuota($conn, $institution_id, $_FILES['homework_file']['size'], $plan);
+                        
+                        if (!$quotaCheck['allowed']) {
+                            $message = $quotaCheck['message'];
+                            $messageType = 'error';
+                        } else {
+                            // Predictable File Names Fix
+                            $new_name = bin2hex(random_bytes(16)) . '.' . $ext;
+                            if (move_uploaded_file($_FILES['homework_file']['tmp_name'], $upload_dir . $new_name)) {
+                                $file_path = 'uploads/homework/' . $new_name;
+                                $update_file = true;
+                            }
+                        }
                     }
                 }
 

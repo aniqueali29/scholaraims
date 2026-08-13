@@ -31,19 +31,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         echo json_encode(['success' => false, 'message' => 'No file uploaded.']);
         exit;
     }
-    $ext  = strtolower(pathinfo($_FILES['avatar']['name'], PATHINFO_EXTENSION));
-    $allowed = [
-        'jpg' => 'image/jpeg',
-        'jpeg' => 'image/jpeg',
-        'png' => 'image/png',
-        'gif' => 'image/gif',
-        'webp' => 'image/webp',
-    ];
-    $detected_mime = mime_content_type($_FILES['avatar']['tmp_name']) ?: '';
-    if (!isset($allowed[$ext]) || $allowed[$ext] !== $detected_mime) {
-        echo json_encode(['success' => false, 'message' => 'Invalid file type.']);
+    $validation = validateUploadedFile($_FILES['avatar'], ['image'], 5 * 1024 * 1024);
+    if (!$validation['valid']) {
+        echo json_encode(['success' => false, 'message' => $validation['error']]);
         exit;
     }
+    $ext = $validation['ext'];
     $email_hash = md5($_SESSION['email'] ?? '');
     $upload_dir = '../uploads/avatars/';
     if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);

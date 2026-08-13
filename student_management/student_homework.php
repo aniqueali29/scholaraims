@@ -5,6 +5,7 @@ include('../connection/db_config.php');
 
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/storage_helper.php');
+require_once('../includes/security.php');
 
 $student_id = getStudentIdForSession($conn);
 
@@ -27,15 +28,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $text = trim($_POST['submission_text'] ?? '');
     $file_path = null;
     
-    // File Upload Logic
+    // File Upload Logic (Strict MIME & Magic-Byte Validation)
     if (isset($_FILES['submission_file']) && $_FILES['submission_file']['error'] === UPLOAD_ERR_OK) {
-        $max_size = 10 * 1024 * 1024; // 10MB
-        if ($_FILES['submission_file']['size'] > $max_size) {
-            $message = "File is too large. Boolean max is 10MB.";
+        $validation = validateUploadedFile($_FILES['submission_file'], ['document', 'image', 'archive'], 10 * 1024 * 1024);
+        
+        if (!$validation['valid']) {
+            $message = $validation['error'];
             $messageType = "danger";
         } else {
-            $allowed = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'zip', 'txt'];
-            $ext = strtolower(pathinfo($_FILES['submission_file']['name'], PATHINFO_EXTENSION));
+            $ext = $validation['ext'];
             
             // Check Storage Quota
             $quotaCheck = checkStorageQuota($conn, $institution_id, $_FILES['submission_file']['size']);
@@ -43,23 +44,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             if (!$quotaCheck['allowed']) {
                 $message = $quotaCheck['message'];
                 $messageType = "danger";
-            } elseif (in_array($ext, $allowed)) {
+            } else {
                 $upload_dir = '../uploads/submissions/';
-                if (!file_exists($upload_dir)) mkdir($upload_dir, 0777, true);
+                if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
                 
-                // Secure unique naming
-                $new_name = 'sub_' . $student_id . '_' . $hw_id . '_' . uniqid() . '.' . $ext;
+                // Secure random naming
+                $new_name = 'sub_' . $student_id . '_' . $hw_id . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
                 $target_path = $upload_dir . $new_name;
                 
                 if (move_uploaded_file($_FILES['submission_file']['tmp_name'], $target_path)) {
                     $file_path = 'uploads/submissions/' . $new_name;
                 } else {
-                    $message = "Failed to upload file.";
+                    $message = "Failed to store uploaded file.";
                     $messageType = "danger";
                 }
-            } else {
-                $message = "Invalid file type. Allowed: " . implode(', ', $allowed);
-                $messageType = "danger";
             }
         }
     }

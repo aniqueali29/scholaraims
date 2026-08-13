@@ -39,10 +39,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_brand_upload']))
     $result  = ['success' => false, 'message' => 'Upload failed.'];
 
     if ($type === 'logo' && isset($_FILES['logo']) && $_FILES['logo']['error'] === UPLOAD_ERR_OK) {
-        $upload_dir = '../uploads/institutions/logos/';
-        if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
-        $ext = strtolower(pathinfo($_FILES['logo']['name'], PATHINFO_EXTENSION));
-        if (in_array($ext, ['jpg','jpeg','png','gif','webp'])) {
+        $validation = validateUploadedFile($_FILES['logo'], ['image'], 5 * 1024 * 1024);
+        if ($validation['valid']) {
+            $ext = $validation['ext'];
+            $upload_dir = '../uploads/institutions/logos/';
+            if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
             $fname = uniqid() . '_' . time() . '.' . $ext;
             if (move_uploaded_file($_FILES['logo']['tmp_name'], $upload_dir . $fname)) {
                 $path = 'uploads/institutions/logos/' . $fname;
@@ -55,13 +56,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_brand_upload']))
                 $result = ['success' => true, 'message' => 'Logo updated!', 'path' => '../' . $path];
             }
         } else {
-            $result['message'] = 'Invalid file type. Use JPG, PNG, GIF or WebP.';
+            $result['message'] = $validation['error'];
         }
     } elseif ($type === 'logo_small' && isset($_FILES['logo_small']) && $_FILES['logo_small']['error'] === UPLOAD_ERR_OK) {
-        $upload_dir = '../uploads/institutions/logos/';
-        if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
-        $ext = strtolower(pathinfo($_FILES['logo_small']['name'], PATHINFO_EXTENSION));
-        if (in_array($ext, ['jpg','jpeg','png','gif','webp'])) {
+        $validation = validateUploadedFile($_FILES['logo_small'], ['image'], 5 * 1024 * 1024);
+        if ($validation['valid']) {
+            $ext = $validation['ext'];
+            $upload_dir = '../uploads/institutions/logos/';
+            if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
             $fname = 'small_' . uniqid() . '_' . time() . '.' . $ext;
             if (move_uploaded_file($_FILES['logo_small']['tmp_name'], $upload_dir . $fname)) {
                 $path = 'uploads/institutions/logos/' . $fname;
@@ -74,13 +76,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_brand_upload']))
                 $result = ['success' => true, 'message' => 'Small Logo updated!', 'path' => '../' . $path];
             }
         } else {
-            $result['message'] = 'Invalid file type. Use JPG, PNG, GIF or WebP.';
+            $result['message'] = $validation['error'];
         }
     } elseif ($type === 'favicon' && isset($_FILES['favicon']) && $_FILES['favicon']['error'] === UPLOAD_ERR_OK) {
-        $upload_dir = '../uploads/institutions/favicons/';
-        if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
-        $ext = strtolower(pathinfo($_FILES['favicon']['name'], PATHINFO_EXTENSION));
-        if (in_array($ext, ['ico','png','jpg','jpeg','gif','webp'])) {
+        $validation = validateUploadedFile($_FILES['favicon'], ['image'], 2 * 1024 * 1024);
+        if ($validation['valid']) {
+            $ext = $validation['ext'];
+            $upload_dir = '../uploads/institutions/favicons/';
+            if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
             $fname = 'favicon_' . uniqid() . '.' . $ext;
             if (move_uploaded_file($_FILES['favicon']['tmp_name'], $upload_dir . $fname)) {
                 $path = 'uploads/institutions/favicons/' . $fname;
@@ -93,7 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_brand_upload']))
                 $result = ['success' => true, 'message' => 'Favicon updated!', 'path' => '../' . $path];
             }
         } else {
-            $result['message'] = 'Invalid type. Use ICO, PNG, JPG, GIF or WebP.';
+            $result['message'] = $validation['error'];
         }
     }
     echo json_encode($result);

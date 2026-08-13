@@ -6,6 +6,7 @@ include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/database_rate_limiter.php'); 
 require_once('../includes/student_security_helpers.php'); 
+require_once('../includes/security.php');
 
 $rateLimiter = new DatabaseRateLimiter($conn);
 
@@ -498,19 +499,18 @@ if ($is_suspended && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $student_image = 'student_default.png';
             if (isset($_FILES['student_image']) && $_FILES['student_image']['error'] === UPLOAD_ERR_OK) {
-                $file = $_FILES['student_image'];
-                $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-                $allowed = ['jpg', 'jpeg', 'png', 'webp'];
-                $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                $mime = finfo_file($finfo, $file['tmp_name']);
-                finfo_close($finfo);
-
-                if (in_array($ext, $allowed) && strpos($mime, 'image/') === 0) {
+                $validation = validateUploadedFile($_FILES['student_image'], ['image'], 5 * 1024 * 1024);
+                if ($validation['valid']) {
+                    $ext = $validation['ext'];
                     $new_name = bin2hex(random_bytes(10)) . '.' . $ext;
                     $target_path = '../registration-portal/uploads/' . $new_name;
-                    if (move_uploaded_file($file['tmp_name'], $target_path)) {
+                    if (move_uploaded_file($_FILES['student_image']['tmp_name'], $target_path)) {
                         $student_image = $new_name;
                     }
+                } else {
+                    $message = $validation['error'];
+                    $messageType = 'error';
+                    $action = "";
                 }
             }
 
@@ -1052,14 +1052,14 @@ if ($is_suspended && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             $img_sql = "";
                             $img_param = "";
                             
-                            // Image Upload Handling for Update
+                            // Image Upload Handling for Update (Strict MIME & Magic-Byte Validation)
                             if (isset($_FILES['student_image']) && $_FILES['student_image']['error'] === UPLOAD_ERR_OK) {
-                                $file = $_FILES['student_image'];
-                                $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-                                if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
+                                $validation = validateUploadedFile($_FILES['student_image'], ['image'], 5 * 1024 * 1024);
+                                if ($validation['valid']) {
+                                    $ext = $validation['ext'];
                                     $new_name = bin2hex(random_bytes(10)) . '.' . $ext;
                                     $target_path = '../registration-portal/uploads/' . $new_name;
-                                    if (move_uploaded_file($file['tmp_name'], $target_path)) {
+                                    if (move_uploaded_file($_FILES['student_image']['tmp_name'], $target_path)) {
                                         // Delete old image if exists
                                         $old_img_stmt = $conn->prepare("SELECT student_image FROM students WHERE id = ?");
                                         $old_img_stmt->bind_param("i", $student_id);
@@ -1078,6 +1078,8 @@ if ($is_suspended && $_SERVER['REQUEST_METHOD'] === 'POST') {
                                         $img_sql = ", student_image = ?";
                                         $img_param = $new_name;
                                     }
+                                } else {
+                                    throw new Exception($validation['error']);
                                 }
                             }
 

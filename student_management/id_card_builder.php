@@ -3,6 +3,7 @@ ob_start();
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
 require_once('../includes/app_context.php');
+require_once('../includes/security.php');
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
@@ -78,15 +79,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $l_bg     = preg_match('/^#[a-fA-F0-9]{3,6}$/', $_POST['logo_bg_color']) ? $_POST['logo_bg_color'] : '#ffffff';
         $sig_h    = intval($_POST['signature_height'] ?? 30);
         
-        // Handle Signature Upload
+        // Handle Signature Upload (Strict MIME & Magic-Byte Validation)
         $sig_path = $config['signature_path'];
-        if (isset($_FILES['signature_img']) && $_FILES['signature_img']['error'] === 0) {
-            $dir = '../uploads/institutions/signatures/';
-            if (!is_dir($dir)) mkdir($dir, 0777, true);
-            $ext = pathinfo($_FILES['signature_img']['name'], PATHINFO_EXTENSION);
-            $new_name = 'sig_' . $inst_id . '_' . time() . '.' . $ext;
-            if (move_uploaded_file($_FILES['signature_img']['tmp_name'], $dir . $new_name)) {
-                $sig_path = 'uploads/institutions/signatures/' . $new_name;
+        if (isset($_FILES['signature_img']) && $_FILES['signature_img']['error'] === UPLOAD_ERR_OK) {
+            $validation = validateUploadedFile($_FILES['signature_img'], ['image'], 2 * 1024 * 1024);
+            if ($validation['valid']) {
+                $dir = '../uploads/institutions/signatures/';
+                if (!is_dir($dir)) mkdir($dir, 0755, true);
+                $ext = $validation['ext'];
+                $new_name = 'sig_' . $inst_id . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
+                if (move_uploaded_file($_FILES['signature_img']['tmp_name'], $dir . $new_name)) {
+                    $sig_path = 'uploads/institutions/signatures/' . $new_name;
+                }
+            } else {
+                idCardBuilderDeny($validation['error'], 400);
             }
         }
         
