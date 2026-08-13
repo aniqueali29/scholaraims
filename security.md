@@ -9,13 +9,11 @@ This is a source-level review, not a live penetration test. Findings below are b
 
 The project has several solid security primitives already: prepared statements in many auth/data paths, bcrypt password verification, CSRF helpers, session hardening, HMAC-backed encryption helpers, CSP/security headers, upload MIME checks in the registration API, and backup archive integrity checks.
 
-Most source-code issues found in the initial pass have been remediated. The remaining work is mostly production hardening plus the final admin-side CSP cleanup. Current highest priorities are:
+Most source-code issues found in the initial pass have been remediated. The remaining work is mostly production hardening and broader route regression testing. Current highest priorities are:
 
-1. Externalize `student_management/student_admissions.php` CSS/JS.
-2. Restore per-response CSP nonces and remove inline style allowances after that final cleanup.
-3. Move `.env`, installer files, and the license server out of the public web root for production.
-4. Add signed short-lived tokens or POST+CSRF for sensitive exports/downloads that remain GET-triggered.
-5. Run route regression checks with anonymous, student, low-privilege staff, and institution admin sessions.
+1. Move `.env`, installer files, and the license server out of the public web root for production.
+2. Add signed short-lived tokens or POST+CSRF for sensitive exports/downloads that remain GET-triggered outside the admissions flow.
+3. Run route regression checks with anonymous, student, low-privilege staff, and institution admin sessions.
 
 ## Remediation Progress
 
@@ -33,7 +31,7 @@ Fixed in this pass:
 10. Registration upload directories are created with `0755` instead of `0777`.
 11. Attachment serving no longer treats SVG as an inline-safe image type.
 12. Session secure cookies can now be forced via `SESSION_SECURE_COOKIE=true`.
-13. CSP hosts are allowlisted, but CSP nonces remain session-stable because the legacy AJAX module loader depends on parent/module nonce reuse.
+13. CSP hosts are allowlisted.
 14. Login throttling now considers both IP and account identifier.
 15. Unknown-user and wrong-password login messages are now generic.
 16. The obsolete `X-XSS-Protection` header was removed from `.htaccess`.
@@ -58,10 +56,10 @@ Fixed in this pass:
 35. `install/.htaccess` now denies all web access, and `license_server/.htaccess` now blocks non-API license-server pages from direct browsing while leaving `license_server/api/` reachable.
 36. Global CSP now uses explicit source allowlists instead of broad `https:` defaults for `default-src`, `img-src`, `connect-src`, and `frame-src`.
 37. `student_management/take_quiz.php` now has a tightened page-specific CSP and no longer allows unused analytics/tag-manager domains.
-38. `includes/security_headers.php` keeps script sources nonce/allowlist controlled, but uses the session-stable nonce required by AJAX-loaded portal modules.
+38. `includes/security_headers.php` keeps script sources nonce/allowlist controlled.
 39. `tools/security_route_check.php` now provides a lightweight route regression check. Run anonymous/missing-CSRF checks with `php tools/security_route_check.php --base-url=http://localhost/scholaraims`, or wrong-role checks with `php tools/security_route_check.php --base-url=http://localhost/scholaraims --label=student --cookie="Scholaraims_session=..."`.
 40. Running the route checker with a real student `Scholaraims_session` exposed two regressions. `student_management/audit_logs.php` and `student_management/performance_ajax.php` now return explicit 403 responses for wrong-role access, and `performance_ajax.php` no longer leaks a PHP warning/local path before authorization completes.
-41. Fixed the student portal UI regression from CSP hardening by restoring session-stable nonce behavior for legacy AJAX modules, moving injected module `<style>` blocks into `<head>`, and allowing legacy inline styling while script sources remain nonce/allowlist controlled.
+41. Fixed the student portal UI regression from CSP hardening by moving module CSS/JS into external assets while script sources remain nonce/allowlist controlled.
 42. Started the CSP cleanup path safely: `student_management/student_overview.php` dashboard CSS now lives in `student_management/assets/css/student_overview.css`, dashboard navigation JavaScript is handled by the parent portal click delegate, and the overview module no longer emits inline `<style>`, inline `<script>`, or `style` attributes.
 43. Fixed the remaining student portal module styling regression by reading CSP nonces through the DOM `nonce` property instead of `getAttribute('nonce')` before cloning AJAX-loaded `<style>` and `<script>` tags. This lets legacy module styles apply without weakening CSP.
 44. `student_management/student_timetables.php` CSS now lives in `student_management/assets/css/student_timetables.css`; the module no longer emits inline `<style>`, inline `<script>`, or `style` attributes.
@@ -79,37 +77,23 @@ Fixed in this pass:
 56. `student_management/student_performance.php` CSS now lives in `student_management/assets/css/student_performance.css`, chart initialization lives in `student_management/assets/js/student_performance.js`, chart data is passed through escaped `data-*` attributes, grade colors use allowlisted CSS classes, AJAX loads no longer inject third-party font/icon links, and the module no longer emits inline `<style>`, inline `<script>`, or `style` attributes.
 57. `student_management/student_performance_view.php` CSS now lives in `student_management/assets/css/student_performance_view.css`, chart/export behavior lives in `student_management/assets/js/student_performance_view.js`, chart/export data is passed through escaped `data-*` attributes, progress widths are applied by external JavaScript, and the view no longer emits inline `<style>`, inline `<script>`, or `style` attributes.
 58. `student_management/student_portal.php` shell CSS now lives in `student_management/assets/css/student_portal_shell.css`, theme/sidebar boot code lives in `student_management/assets/js/student_portal_theme_boot.js` and `student_management/assets/js/student_portal_body_boot.js`, portal routing/theme/sidebar logic lives in `student_management/assets/js/student_portal_shell.js`, logout URL is passed through a `data-logout-url` attribute, and the portal shell no longer emits inline `<style>`, inline `<script>`, or `style` attributes.
-59. Post-cleanup scan of `student_management/student_*.php` shows the student portal shell and student-facing modules are now externalized. The only `student_*.php` file still matching inline `<style>`, inline `<script>`, or `style` attributes is the larger admin-side `student_management/student_admissions.php`.
+59. Post-cleanup scan of `student_management/student_*.php` shows the student portal shell and student-facing modules are now externalized.
+60. `student_management/student_admissions.php` CSS now lives in `student_management/assets/css/student_admissions.css`, admission actions/export/modal behavior lives in `student_management/assets/js/student_admissions.js`, dynamic values are passed through escaped data/form values, and the page no longer emits inline `<style>`, inline `<script>`, or `style` attributes.
+61. `includes/session_config.php` now generates a fresh CSP nonce per response.
+62. `includes/security_headers.php` no longer allows `style-src 'unsafe-inline'`. `style-src-attr 'unsafe-inline'` remains temporarily allowed because Bootstrap/jQuery legacy UI code still writes runtime style attributes.
+63. Admissions CSV export and application attachment export now use POST+CSRF instead of plain GET triggers.
 
 ## Home PC Handoff: Remaining Work
 
 Use this section as the continuation checklist when moving the work to another PC.
 
-### A. Finish Remaining Inline CSP Cleanup
+### A. Inline CSP Cleanup
 
 Status:
 - Student portal modules are done.
 - `student_management/student_portal.php` shell is done.
-- `student_management/student_admissions.php` still has inline CSS, inline JS, and many `style=` attributes.
-
-Next file:
-- `student_management/student_admissions.php`
-
-Known remaining scan points:
-- Inline `<style>` block around lines 498-659.
-- Inline `<script>` block beginning around line 959.
-- Many inline `style=` attributes in KPI cards, tables, modals, pagination, export confirmation HTML, dynamic field rendering, and generated modal HTML strings.
-
-Safe approach:
-1. Create `student_management/assets/css/student_admissions.css`.
-2. Create `student_management/assets/js/student_admissions.js`.
-3. Move static CSS from the inline `<style>` block into the CSS file.
-4. Replace static `style=` attributes with CSS classes.
-5. Replace dynamic color styles with allowlisted CSS classes, not raw color strings.
-6. Move admission actions/export/modal JavaScript into the JS file.
-7. Pass required PHP values through escaped `data-*` attributes or hidden inputs.
-8. Avoid embedding PHP strings inside JavaScript.
-9. Re-run lint and inline scans.
+- `student_management/student_admissions.php` is done.
+- Current `student_*.php` scan is clean for inline `<style>`, inline `<script>`, and `style=` attributes.
 
 Verification commands:
 ```powershell
@@ -119,27 +103,18 @@ Get-ChildItem student_management -Filter 'student_*.php' | ForEach-Object { $mat
 php tools/security_route_check.php --base-url=http://localhost/scholaraims
 ```
 
-### B. Tighten CSP After Inline Cleanup
-
-Do this only after `student_admissions.php` is clean and browser testing passes.
+### B. Tightened CSP
 
 Files:
 - `includes/security_headers.php`
 - `includes/session_config.php`
 - `student_management/assets/js/student_portal_shell.js`
 
-Current temporary state:
-- `includes/security_headers.php` still has `style-src 'unsafe-inline'`.
-- `includes/security_headers.php` still has `style-src-attr 'unsafe-inline'`.
-- `includes/session_config.php` still defines `CSP_NONCE` from `$_SESSION['csp_nonce']`, so the nonce is session-stable.
-- `student_portal_shell.js` still contains `activateInjectedStyles()` for legacy modules, but it should become unnecessary once all modules are externalized.
-
-Target state:
-1. Generate a fresh CSP nonce per response in `includes/session_config.php`.
-2. Remove `style-src 'unsafe-inline'` from `includes/security_headers.php`.
-3. Remove or tighten `style-src-attr 'unsafe-inline'`.
-4. Keep only required style hosts: `'self'`, `https://cdn.jsdelivr.net`, `https://cdnjs.cloudflare.com`, `https://fonts.googleapis.com`.
-5. Remove `activateInjectedStyles()` from `student_portal_shell.js` if no AJAX-loaded module emits `<style>`.
+Status:
+- `includes/session_config.php` generates a fresh CSP nonce per response.
+- `includes/security_headers.php` removed `style-src 'unsafe-inline'`.
+- `includes/security_headers.php` still allows `style-src-attr 'unsafe-inline'` for legacy Bootstrap/jQuery runtime style attributes.
+- `student_portal_shell.js` no longer contains the legacy injected-style helper.
 
 Verification:
 - Refresh the same page twice and confirm the nonce changes.
@@ -243,7 +218,6 @@ Verification:
 
 Severity: High  
 Files:
-- `student_management/api/export_attachments.php`
 - `student_management/system_backups.php`
 - print/export endpoints such as challans, salary, timetable, reports
 
@@ -264,27 +238,7 @@ Verification:
 
 ## Medium Issues
 
-### 5. CSP Nonce Is Session-Stable Instead of Per-Response
-
-Severity: Medium  
-Files:
-- `includes/session_config.php`
-- `includes/security_headers.php`
-
-Problem:
-`csp_nonce` is stored in the session and reused. CSP nonces are strongest when generated per response.
-
-Impact:
-If a nonce leaks once, it can be reused for the session lifetime.
-
-Fix:
-Generate a new nonce for each response rather than caching it in `$_SESSION`.
-
-Verification:
-- Refreshing the same page shows a different nonce.
-- Dynamic module loading still works.
-
-### 6. CAPTCHA Is Math-Based and Session-Stored
+### 5. CAPTCHA Is Math-Based and Session-Stored
 
 Severity: Medium  
 Files:
@@ -303,7 +257,7 @@ Treat CAPTCHA as secondary only. Strengthen rate limits first. Consider turnstil
 Verification:
 - Automated repeated login attempts are throttled before CAPTCHA is relevant.
 
-### 7. Add-On Installer Extracts Signed Content Into Web-Served Addons
+### 6. Add-On Installer Extracts Signed Content Into Web-Served Addons
 
 Severity: Medium  
 Files:
@@ -323,7 +277,7 @@ Verification:
 - Installed add-on files cannot execute as scripts.
 - Unknown file extensions are downloaded or blocked.
 
-### 8. Backup Engine Uses Shell Commands for MySQL Dump/Restore
+### 7. Backup Engine Uses Shell Commands for MySQL Dump/Restore
 
 Severity: Medium  
 Files:
@@ -344,7 +298,7 @@ Verification:
 
 ## Low / Hygiene Issues
 
-### 9. Sensitive Development/Debug Files Are Present
+### 8. Sensitive Development/Debug Files Are Present
 
 Severity: Low  
 Files:
@@ -365,7 +319,7 @@ Remove from production artifacts or deny at server level.
 Verification:
 - These files are absent from production or return 403/404.
 
-### 10. Vendor Assets and Source Maps Are Public
+### 9. Vendor Assets and Source Maps Are Public
 
 Severity: Low  
 Files:
@@ -384,7 +338,7 @@ Remove source maps and unused vendor source from production builds.
 Verification:
 - `.map` files return 404 in production.
 
-### 11. Hardcoded License Server DB Defaults
+### 10. Hardcoded License Server DB Defaults
 
 Severity: Low  
 Files:
@@ -402,7 +356,7 @@ Load these from environment and fail closed if unset.
 Verification:
 - Missing license DB env vars cause startup failure.
 
-### 12. `.htaccess` Protection Is Apache-Specific
+### 11. `.htaccess` Protection Is Apache-Specific
 
 Severity: Low  
 Files:
@@ -438,27 +392,13 @@ Verification:
 
 ## Recommended Fix Order
 
-### Step 1: Finish Remaining CSP Externalization
-
-1. Externalize `student_management/student_admissions.php` CSS/JS.
-2. Remove all remaining `style=` attributes from `student_admissions.php`.
-3. Re-run the `student_*.php` inline scan until only safe external `<script src>` tags remain.
-4. Browser-test admission list, filters, modals, export flow, and dynamic enrollment fields.
-
-### Step 2: Tighten CSP
-
-1. Generate CSP nonces per response.
-2. Remove `style-src 'unsafe-inline'`.
-3. Remove or tighten `style-src-attr 'unsafe-inline'`.
-4. Remove legacy injected-style support from the student portal loader if no module emits inline `<style>`.
-
-### Step 3: Route Authorization Regression Sweep
+### Step 1: Route Authorization Regression Sweep
 
 1. Run `tools/security_route_check.php` with anonymous, student, low-privilege staff, and institution admin cookies.
 2. Add any newly discovered direct-route gaps to this file.
 3. Require signed short-lived tokens or POST+CSRF for sensitive export/download endpoints that remain GET-triggered.
 
-### Step 4: Deployment Hygiene
+### Step 2: Deployment Hygiene
 
 1. Remove installer files, debug notes/logs, source maps, and unused vendor sources from production artifacts.
 2. Move `.env` outside the public document root.
@@ -473,8 +413,9 @@ Verification:
 - [ ] Every POST write action rejects missing/invalid CSRF.
 - [ ] `.env`, `.sql`, `.log`, `.key`, `.md`, and `/storage` are not web-accessible.
 - [ ] `/install` is not web-accessible in production.
-- [ ] `student_management/student_admissions.php` no longer emits inline `<style>`, inline `<script>`, or `style` attributes.
-- [ ] CSP nonce changes on every page response.
-- [ ] `style-src 'unsafe-inline'` and `style-src-attr 'unsafe-inline'` are removed or justified.
+- [x] `student_management/student_admissions.php` no longer emits inline `<style>`, inline `<script>`, or `style` attributes.
+- [x] CSP nonce changes on every page response.
+- [x] `style-src 'unsafe-inline'` is removed.
+- [ ] `style-src-attr 'unsafe-inline'` is removed after remaining legacy runtime style writes are class-based.
 - [ ] Sensitive export/download endpoints require signed short-lived tokens or POST+CSRF.
 - [ ] Backup and restore logs do not expose DB credentials.

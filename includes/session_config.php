@@ -135,11 +135,7 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-// CSP nonce is session-stable because portal modules are loaded through AJAX
-// and must share the parent page policy.
-if (empty($_SESSION['csp_nonce'])) {
-    $_SESSION['csp_nonce'] = bin2hex(random_bytes(16));
-}
-define('CSP_NONCE', $_SESSION['csp_nonce']);
+// CSP nonce must be fresh per response. AJAX modules now use external assets.
+define('CSP_NONCE', bin2hex(random_bytes(16)));
 
 

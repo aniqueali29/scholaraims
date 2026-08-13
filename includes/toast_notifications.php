@@ -1,11 +1,11 @@
 <!-- Global Toast Notifications Container -->
-<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 10600">
+<div class="toast-container position-fixed bottom-0 end-0 p-3 toast-container-high">
     <!-- Toasts get injected here -->
 </div>
 
 <!-- Global Confirmation Modal -->
-<div class="modal fade" id="smartConfirmModal" tabindex="-1" style="display: none; z-index: 105000;">
-    <div class="modal-dialog modal-sm modal-dialog-centered" style="z-index: 105001;">
+<div class="modal fade smart-confirm-modal" id="smartConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered smart-confirm-dialog">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-body p-4 text-center">
                 <div class="mb-3 text-warning">
@@ -14,8 +14,8 @@
                 <h5 class="fw-bold mb-2" id="smartConfirmTitle">Confirmation</h5>
                 <p class="text-muted small mb-4" id="smartConfirmMessage">Are you sure you want to proceed?</p>
                 <div class="d-flex gap-2 justify-content-center mt-3">
-                    <button type="button" class="btn btn-light fw-bold px-4 py-2" data-bs-dismiss="modal" style="border-radius: 10px; border: 1px solid #e2e8f0; min-width: 110px; font-size: 0.85rem;">Cancel</button>
-                    <button type="button" class="btn btn-primary fw-bold px-4 py-2" id="smartConfirmBtn" style="border-radius: 10px; background: #2563eb; border: none; min-width: 110px; font-size: 0.85rem;">Confirm</button>
+                    <button type="button" class="btn btn-light fw-bold px-4 py-2 smart-confirm-cancel" data-smart-confirm-cancel>Cancel</button>
+                    <button type="button" class="btn btn-primary fw-bold px-4 py-2 smart-confirm-btn" id="smartConfirmBtn">Confirm</button>
                 </div>
             </div>
         </div>
@@ -23,8 +23,8 @@
 </div>
 
 <!-- Global Prompt Modal -->
-<div class="modal fade" id="smartPromptModal" tabindex="-1" style="display: none; z-index: 105000;">
-    <div class="modal-dialog modal-sm modal-dialog-centered" style="z-index: 105001;">
+<div class="modal fade smart-confirm-modal" id="smartPromptModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered smart-confirm-dialog">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-body p-4">
                 <div class="mb-3 text-center text-primary">
@@ -114,7 +114,7 @@ window.showToast = function(message, type = 'danger', delay = 5000) {
         });
     } else {
         // Fallback for non-BS environments
-        toastEl.style.display = 'block';
+        toastEl.classList.add('show');
         setTimeout(() => toastEl.remove(), delay);
     }
 }
@@ -130,18 +130,17 @@ window.smartConfirm = function(title, message, onConfirm) {
     
     // RESCUE: If modal is missing from DOM, recreate it on the fly (Issue 31)
     if (!modalEl) {
-        console.warn('SmartConfirm: Modal missing, recreating...');
         const modalHtml = `
-        <div class="modal fade" id="smartConfirmModal" tabindex="-1" style="display: none; z-index: 10500;">
-            <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal fade smart-confirm-modal" id="smartConfirmModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-sm modal-dialog-centered smart-confirm-dialog">
                 <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
                     <div class="modal-body p-4 text-center">
                         <div class="mb-3 text-warning"><i class="fas fa-exclamation-circle fa-3x"></i></div>
                         <h5 class="fw-bold mb-2" id="smartConfirmTitle">Confirmation</h5>
                         <p class="text-muted small mb-4" id="smartConfirmMessage">Are you sure you want to proceed?</p>
                         <div class="d-flex gap-2 justify-content-center mt-3">
-                            <button type="button" class="btn btn-light fw-bold px-4 py-2" data-bs-dismiss="modal" style="border-radius: 10px; border: 1px solid #e2e8f0; min-width: 110px; font-size: 0.85rem;">Cancel</button>
-                            <button type="button" class="btn btn-primary fw-bold px-4 py-2" id="smartConfirmBtn" style="border-radius: 10px; background: #2563eb; border: none; min-width: 110px; font-size: 0.85rem;">Confirm</button>
+                            <button type="button" class="btn btn-light fw-bold px-4 py-2 smart-confirm-cancel" data-smart-confirm-cancel>Cancel</button>
+                            <button type="button" class="btn btn-primary fw-bold px-4 py-2 smart-confirm-btn" id="smartConfirmBtn">Confirm</button>
                         </div>
                     </div>
                 </div>
@@ -151,29 +150,50 @@ window.smartConfirm = function(title, message, onConfirm) {
         modalEl = document.getElementById('smartConfirmModal');
     }
 
-    if (typeof bootstrap === 'undefined') {
-        // Fallback to native ONLY if bootstrap itself is missing
-        if (confirm(message)) onConfirm();
-        return;
-    }
+    const closeConfirm = () => {
+        if (modalEl.contains(document.activeElement)) {
+            document.activeElement.blur();
+        }
+        modalEl.classList.remove('show', 'is-open');
+        modalEl.setAttribute('aria-hidden', 'true');
+        modalEl.removeAttribute('aria-modal');
+        modalEl.removeAttribute('role');
+        document.body.classList.remove('modal-open');
+        document.querySelectorAll('.smart-confirm-backdrop').forEach(backdrop => backdrop.remove());
+    };
 
-    const modal = new bootstrap.Modal(modalEl);
     modalEl.removeAttribute('aria-hidden');
+    modalEl.setAttribute('aria-modal', 'true');
+    modalEl.setAttribute('role', 'dialog');
     document.getElementById('smartConfirmTitle').innerText = title;
     document.getElementById('smartConfirmMessage').innerHTML = message;
     
     const confirmBtn = document.getElementById('smartConfirmBtn');
+    const cancelBtn = modalEl.querySelector('[data-smart-confirm-cancel]');
     
     // Use a fresh listener to avoid multiple callbacks
     const newConfirmBtn = confirmBtn.cloneNode(true);
     confirmBtn.parentNode.replaceChild(newConfirmBtn, confirmBtn);
+    const newCancelBtn = cancelBtn ? cancelBtn.cloneNode(true) : null;
+    if (cancelBtn && newCancelBtn) {
+        cancelBtn.parentNode.replaceChild(newCancelBtn, cancelBtn);
+    }
     
     newConfirmBtn.addEventListener('click', function() {
         onConfirm();
-        modal.hide();
+        closeConfirm();
     });
+    if (newCancelBtn) {
+        newCancelBtn.addEventListener('click', closeConfirm);
+    }
     
-    modal.show();
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop fade show smart-confirm-backdrop';
+    backdrop.addEventListener('click', closeConfirm);
+    document.body.appendChild(backdrop);
+    document.body.classList.add('modal-open');
+    modalEl.classList.add('show', 'is-open');
+    newConfirmBtn.focus();
 }
 
 /**
@@ -186,31 +206,58 @@ window.smartConfirm = function(title, message, onConfirm) {
 window.smartPrompt = function(title, message, defaultValue, onSubmit) {
     const modalEl = document.getElementById('smartPromptModal');
     const inputEl = document.getElementById('smartPromptInput');
-    if (!modalEl || !inputEl || typeof bootstrap === 'undefined') {
+    if (!modalEl || !inputEl) {
         const val = prompt(message, defaultValue);
         if (val !== null) onSubmit(val);
         return;
     }
 
-    const modal = new bootstrap.Modal(modalEl);
+    const closePrompt = () => {
+        if (modalEl.contains(document.activeElement)) {
+            document.activeElement.blur();
+        }
+        modalEl.classList.remove('show', 'is-open');
+        modalEl.setAttribute('aria-hidden', 'true');
+        modalEl.removeAttribute('aria-modal');
+        modalEl.removeAttribute('role');
+        document.body.classList.remove('modal-open');
+        document.querySelectorAll('.smart-prompt-backdrop').forEach(backdrop => backdrop.remove());
+    };
+
+    modalEl.removeAttribute('aria-hidden');
+    modalEl.setAttribute('aria-modal', 'true');
+    modalEl.setAttribute('role', 'dialog');
     document.getElementById('smartPromptTitle').innerText = title;
     document.getElementById('smartPromptMessage').innerText = message;
     inputEl.value = defaultValue || '';
     
     const submitBtn = document.getElementById('smartPromptBtn');
+    const cancelBtn = modalEl.querySelector('[data-bs-dismiss="modal"]');
     const newSubmitBtn = submitBtn.cloneNode(true);
     submitBtn.parentNode.replaceChild(newSubmitBtn, submitBtn);
+    const newCancelBtn = cancelBtn ? cancelBtn.cloneNode(true) : null;
+    if (cancelBtn && newCancelBtn) {
+        cancelBtn.parentNode.replaceChild(newCancelBtn, cancelBtn);
+    }
     
     const handleSubmit = () => {
         const value = inputEl.value;
         onSubmit(value);
-        modal.hide();
+        closePrompt();
     };
 
     newSubmitBtn.addEventListener('click', handleSubmit);
+    if (newCancelBtn) {
+        newCancelBtn.addEventListener('click', closePrompt);
+    }
     inputEl.onkeydown = (e) => { if (e.key === 'Enter') handleSubmit(); };
     
-    modal.show();
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop fade show smart-confirm-backdrop smart-prompt-backdrop';
+    backdrop.addEventListener('click', closePrompt);
+    document.body.appendChild(backdrop);
+    document.body.classList.add('modal-open');
+    modalEl.classList.add('show', 'is-open');
     setTimeout(() => inputEl.focus(), 500);
 }
 
@@ -222,6 +269,24 @@ if (!window._toast_style_applied) {
     if (cspNonce) toastStyle.setAttribute('nonce', cspNonce);
     toastStyle.innerHTML = `
         .slide-in-bottom { animation: slideInBottom 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) both; }
+        .toast-container-high { z-index: 10600; }
+        .smart-confirm-modal { z-index: 11050; display: none; }
+        .smart-confirm-modal.is-open { display: block; }
+        .smart-confirm-dialog { z-index: 11051; }
+        .smart-confirm-backdrop { z-index: 11040; }
+        .smart-confirm-cancel,
+        .smart-confirm-btn {
+            border-radius: 10px;
+            min-width: 110px;
+            font-size: 0.85rem;
+        }
+        .smart-confirm-cancel {
+            border: 1px solid #e2e8f0;
+        }
+        .smart-confirm-btn {
+            background: #2563eb;
+            border: none;
+        }
         @keyframes slideInBottom {
             0% { transform: translateY(20px); opacity: 0; }
             100% { transform: translateY(0); opacity: 1; }

@@ -361,9 +361,11 @@ if (isset($_POST['action'])) {
 }
 
 // --- Filter & Search Logic ---
-$search = $_GET['search'] ?? '';
-$status_filter = $_GET['status'] ?? '';
-$session_filter = $_GET['session_id'] ?? '';
+$isCsvExport = ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'export_csv');
+$filterInput = $isCsvExport ? $_POST : $_GET;
+$search = $filterInput['search'] ?? '';
+$status_filter = $filterInput['status'] ?? '';
+$session_filter = $filterInput['session_id'] ?? '';
 
 $where_clauses = ["sess.institution_id = " . intval($inst_id)]; // Ensure we only see current institution's data
 
@@ -391,7 +393,7 @@ $total_records = $count_res->fetch_assoc()['total'];
 $total_pages = max(1, ceil($total_records / $per_page));
 $offset = ($page - 1) * $per_page;
 
-$limit_sql = isset($_GET['export_csv']) ? "" : " LIMIT $per_page OFFSET $offset";
+$limit_sql = $isCsvExport ? "" : " LIMIT $per_page OFFSET $offset";
 
 $submissions = [];
 $sql = "SELECT s.*, sess.name as session_name FROM reg_submissions s JOIN academic_sessions sess ON s.session_id = sess.id $where_sql ORDER BY s.created_at DESC $limit_sql"; // nosemgrep
@@ -427,10 +429,10 @@ $avg_score = $stats_res['avg_score'] ?? 0;
 $total_overall = $stats_res['total'] ?? 0;
 
 // CSV Export Handling
-if (isset($_GET['export_csv'])) {
+if ($isCsvExport) {
     ob_clean();
-    $dl_status = !empty($_GET['status']) ? ucfirst(preg_replace('/[^a-zA-Z0-9]/', '', $_GET['status'])) : 'AllStatuses';
-    $search_tag = !empty($_GET['search']) ? '_Searched' : '';
+    $dl_status = !empty($status_filter) ? ucfirst(preg_replace('/[^a-zA-Z0-9]/', '', $status_filter)) : 'AllStatuses';
+    $search_tag = !empty($search) ? '_Searched' : '';
     $filename = "Admissions_{$dl_status}{$search_tag}_" . date('Hi') . ".csv";
 
     // Dynamic field extraction for exported submissions
@@ -493,186 +495,28 @@ if (!$isAjax): ?>
     <title>Student Admissions | Admin</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/student_admissions.css?v=<?php echo file_exists(__DIR__ . '/assets/css/student_admissions.css') ? filemtime(__DIR__ . '/assets/css/student_admissions.css') : time(); ?>">
+</head>
+<body>
+<?php else: ?>
+    <link rel="stylesheet" href="assets/css/student_admissions.css?v=<?php echo file_exists(__DIR__ . '/assets/css/student_admissions.css') ? filemtime(__DIR__ . '/assets/css/student_admissions.css') : time(); ?>">
 <?php endif; ?>
 
-<style>
-    :host, .admissions-container, .modal-content, body {
-        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
-    }
-
-    .admissions-container { max-width: 100%; margin: 0 auto; }
-    
-    .head-header {
-        font-weight: 600;
-        letter-spacing: -0.5px;
-        color: #1e293b;
-    }
-
-    /* ── Glassmorphism Core ───── */
-    .glass-panel {
-        background: rgba(255, 255, 255, 0.7);
-        backdrop-filter: blur(15px);
-        -webkit-backdrop-filter: blur(15px);
-        border: 1px solid rgba(255, 255, 255, 0.4);
-        border-radius: 20px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.03);
-    }
-
-    .icon-circle {
-        width: 56px;
-        height: 56px;
-        border-radius: 16px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1.5rem;
-    }
-
-    .admissions-card { 
-        background: white; 
-        border-radius: 20px; 
-        border: 1px solid #f1f5f9; 
-        box-shadow: 0 1px 3px rgba(0,0,0,0.02); 
-        margin-bottom: 20px; 
-        overflow: hidden; 
-    }
-
-    .btn-add-main {
-        background: #4f46e5; color: white; border-radius: 50px; padding: 10px 24px; font-weight: 600; 
-        box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.3); border: none; transition: all 0.3s;
-        cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
-        white-space: nowrap; font-size: 0.9rem;
-    }
-    .btn-add-main:hover { background: #4338ca; color: white; transform: translateY(-1px); }
-
-    .status-badge { padding: 6px 12px; border-radius: 50px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
-    .status-pending { background: #fffbeb; color: #d97706; }
-    .status-approved { background: #f0fdf4; color: #16a34a; }
-    .status-rejected { background: #fef2f2; color: #dc2626; }
-
-    .admissions-table { width: 100%; border-collapse: collapse; }
-    .admissions-table th { text-align: left; padding: 18px 20px; background: #f8fafc; color: #64748b; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #e2e8f0; }
-    .admissions-table td { padding: 18px 20px; border-bottom: 1px solid #f1f5f9; font-size: 0.9rem; color: #1e293b; font-weight: 500; }
-    .admissions-table tr:hover { background: #f8fbff; }
-
-    .action-btn { 
-        width: 36px; height: 36px; border-radius: 10px; border: 1px solid #f1f5f9;
-        background: #fff; color: #94a3b8; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s;
-        text-decoration: none;
-    }
-    .action-btn:hover { background: #f8fafc; color: #4f46e5; border-color: #e2e8f0; }
-    .action-btn.delete:hover { color: #ef4444; }
-
-    /* Detail View Modal Style */
-    .details-overlay { display: none; position: fixed; z-index: 10000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); align-items: center; justify-content: center; backdrop-filter: blur(8px); }
-    .details-modal { background: white; width: 95%; max-width: 750px; max-height: 85vh; border-radius: 24px; overflow: hidden; display: flex; flex-direction: column; border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); }
-    .details-header { padding: 24px 28px; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; background: #fff; }
-    .details-body { padding: 28px; overflow-y: auto; flex-grow: 1; background: #fff; }
-    .details-footer { padding: 20px 28px; border-top: 1px solid #f1f5f9; display: flex; justify-content: flex-end; gap: 12px; background: #f8fafc; }
-    
-    .detail-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 16px; margin-bottom: 10px; }
-    .detail-item { padding: 14px 18px; background: #f8fafc; border-radius: 12px; border: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 6px; }
-    .detail-label { font-weight: 600; color: #64748b; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
-    .detail-value { color: #1e293b; font-size: 0.95rem; font-weight: 500; word-break: break-word; }
-    .detail-value.file-link { color: #4f46e5; text-decoration: none; display: flex; align-items: center; gap: 8px; font-weight: 600; }
-
-    .empty-state { text-align: center; padding: 80px 20px; color: #94a3b8; }
-    .empty-state i { font-size: 4.5rem; margin-bottom: 24px; opacity: 0.15; color: #1e293b; }
-    .empty-state h3 { font-weight: 600; color: #1e293b; margin-bottom: 10px; }
-
-    .btn-status-action.reject:hover { background: #fee2e2; transform: translateY(-1px); }
-
-    .btn-convert { height: 40px; min-width: auto; justify-content: center; background: #6366f1; color: white; border-radius: 10px; padding: 0 20px; font-size: 0.85rem; font-weight: 600; border: none; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 0 4px 12px rgba(99, 102, 241, 0.15); }
-    .btn-convert:hover { background: #4f46e5; transform: translateY(-1px); box-shadow: 0 6px 15px rgba(99, 102, 241, 0.25); }
-
-    .btn-status-action { height: 40px; min-width: auto; justify-content: center; border-radius: 10px; padding: 0 18px; font-weight: 600; font-size: 0.82rem; border: none; cursor: pointer; transition: all 0.3s; display: flex; align-items: center; }
-    .btn-status-action.approve { background: #10b981; color: white; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.15); }
-    .btn-status-action.approve:hover { background: #059669; transform: translateY(-1px); box-shadow: 0 6px 15px rgba(16, 185, 129, 0.25); }
-    .btn-status-action.reject { background: #fff1f2; color: #e11d48; border: 1.5px solid #ffe4e6; }
-    .btn-status-action.reject:hover { background: #ffe4e6; transform: translateY(-1px); }
-
-    /* Custom Scrollbar */
-    .details-body::-webkit-scrollbar { width: 6px; }
-    .details-body::-webkit-scrollbar-track { background: transparent; }
-    .details-body::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
-    .details-body::-webkit-scrollbar-thumb:hover { background: #cbd5e1; }
-
-    /* Enrollment Modal Specific */
-    .enroll-form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; }
-    .enroll-input-group { display: flex; flex-direction: column; gap: 8px; }
-    .enroll-label { font-size: 0.7rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.08em; }
-    .enroll-input { padding: 14px 18px; border-radius: 14px; border: 1.5px solid #f1f5f9; background: #f8fafc; font-family: inherit; font-weight: 500; font-size: 0.95rem; outline: none; transition: all 0.2s; color: #1e293b; }
-    .enroll-input:focus { background: #fff; border-color: #6366f1; box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1); }
-
-    /* Filter Bar Styling */
-    .filter-bar {
-        background: white;
-        padding: 20px;
-        border-radius: 18px;
-        border: 1px solid #f1f5f9;
-        margin-bottom: 25px;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 15px;
-        align-items: flex-end;
-    }
-    .filter-group { flex: 1; min-width: 200px; }
-    .filter-label { font-size: 0.65rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; display: block; }
-    .filter-input { 
-        width: 100%; height: 44px; padding: 0 16px; border-radius: 12px; border: 1.5px solid #f1f5f9; 
-        background: #f8fafc; font-size: 0.9rem; font-weight: 600; color: #1e293b; outline: none; transition: all 0.2s;
-    }
-    .filter-input:focus { border-color: #4f46e5; background: #fff; box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.05); }
-    .btn-filter {
-        height: 44px; padding: 0 25px; border-radius: 12px; background: #4f46e5; color: white; border: none; font-weight: 700; font-size: 0.85rem; transition: all 0.3s;
-    }
-    .btn-filter:hover { background: #4338ca; color: #ffffffff; transform: translateY(-1px); }
-    .btn-reset {
-        height: 44px; width: 44px; padding: 0; border-radius: 12px; background: #f1f5f9; color: #64748b; border: none; display: flex; align-items: center; justify-content: center; transition: all 0.2s;
-    }
-    .btn-reset:hover { background: #e2e8f0; color: #1e293b; }
-
-    @media (max-width: 768px) {
-        .head-header {
-            font-size: 1.4rem !important;
-        }
-        .btn-add-main {
-            padding: 8px 16px;
-            font-size: 0.8rem;
-            flex: 1;
-            justify-content: center;
-        }
-        .admissions-container {
-            padding-left: 15px !important;
-            padding-right: 15px !important;
-        }
-    }
-
-    @media (max-width: 576px) {
-        .d-flex.gap-3 {
-            width: 100%;
-        }
-        .enroll-form-grid {
-            grid-template-columns: 1fr;
-        }
-    }
-</style>
-
-<div class="admissions-container container-fluid px-4 py-4">
+<div class="admissions-container container-fluid px-4 py-4" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
     <!-- Header Area -->
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
             <h2 class="head-header d-flex align-items-center gap-3 mb-0">
-                <i class="fas fa-user-plus text-primary" style="font-size: 1.8rem;"></i>
+                <i class="fas fa-user-plus text-primary admissions-header-icon"></i>
                 Student Admissions
             </h2>
-            <div class="d-flex align-items-center gap-2 mt-1" style="color: #64748b; font-weight: 600; font-size: 0.95rem;">
+            <div class="d-flex align-items-center gap-2 mt-1 admissions-header-subtitle">
                 <i class="fas fa-info-circle"></i>
                 <span>Reviewing applications from the online registration portal</span>
             </div>
         </div>
         <div class="d-flex gap-3">
-            <button class="btn-add-main" style="background: #10b981;" data-admissions-action="export-csv">
+            <button class="btn-add-main btn-export-csv" data-admissions-action="export-csv">
                 <i class="fas fa-file-csv"></i>Export CSV
             </button>
             <button class="btn-add-main" data-admissions-action="refresh">
@@ -684,40 +528,38 @@ if (!$isAjax): ?>
     <!-- Analytics Cards -->
     <div class="row g-4 mb-4">
         <div class="col-md-3">
-            <div class="filter-bar p-4 mb-0 d-block text-center" style="border-radius: 20px;">
-                <span class="filter-label" style="font-size: 0.75rem;">Total Applications</span>
-                <h2 class="mb-0 fw-800" style="color: #4f46e5;"><?= $total_overall ?></h2>
+            <div class="filter-bar p-4 mb-0 d-block text-center admissions-stat-card">
+                <span class="filter-label admissions-stat-label">Total Applications</span>
+                <h2 class="mb-0 fw-800 admissions-stat-total"><?= $total_overall ?></h2>
             </div>
         </div>
         <div class="col-md-3">
-            <div class="filter-bar p-4 mb-0 d-block text-center" style="border-radius: 20px;">
-                <span class="filter-label" style="font-size: 0.75rem;">Pending Review</span>
-                <h2 class="mb-0 fw-800" style="color: #f59e0b;"><?= $pending_count ?></h2>
+            <div class="filter-bar p-4 mb-0 d-block text-center admissions-stat-card">
+                <span class="filter-label admissions-stat-label">Pending Review</span>
+                <h2 class="mb-0 fw-800 admissions-stat-pending"><?= $pending_count ?></h2>
             </div>
         </div>
         <div class="col-md-3">
-            <div class="filter-bar p-4 mb-0 d-block text-center" style="border-radius: 20px;">
-                <span class="filter-label" style="font-size: 0.75rem;">Approved/Enrolled</span>
-                <h2 class="mb-0 fw-800" style="color: #10b981;"><?= $approved_count ?></h2>
+            <div class="filter-bar p-4 mb-0 d-block text-center admissions-stat-card">
+                <span class="filter-label admissions-stat-label">Approved/Enrolled</span>
+                <h2 class="mb-0 fw-800 admissions-stat-approved"><?= $approved_count ?></h2>
             </div>
         </div>
         <div class="col-md-3">
-            <div class="filter-bar p-4 mb-0 d-block text-center" style="border-radius: 20px;">
-                <span class="filter-label" style="font-size: 0.75rem;">Avg. Eval Score</span>
-                <h2 class="mb-0 fw-800" style="color: #6366f1; text-transform: none;"><?= number_format($avg_score, 1) ?>%</h2>
+            <div class="filter-bar p-4 mb-0 d-block text-center admissions-stat-card">
+                <span class="filter-label admissions-stat-label">Avg. Eval Score</span>
+                <h2 class="mb-0 fw-800 admissions-stat-score"><?= number_format($avg_score, 1) ?>%</h2>
             </div>
         </div>
     </div>
 
-
-    
     <!-- Filter Bar -->
     <form id="filterForm" class="filter-bar">
         <div class="filter-group">
             <label class="filter-label">Search Applicant</label>
             <input type="text" name="search" value="<?= htmlspecialchars($search) ?>" class="filter-input" placeholder="Name or Ref ID...">
         </div>
-        <div class="filter-group" style="max-width: 180px;">
+        <div class="filter-group filter-group-narrow">
             <label class="filter-label">Status</label>
             <select name="status" class="filter-input">
                 <option value="">All Statuses</option>
@@ -726,7 +568,7 @@ if (!$isAjax): ?>
                 <option value="rejected" <?= $status_filter === 'rejected' ? 'selected' : '' ?>>Rejected</option>
             </select>
         </div>
-        <div class="filter-group" style="max-width: 180px;">
+        <div class="filter-group filter-group-narrow">
             <label class="filter-label">Academic Session</label>
             <select name="session_id" class="filter-input">
                 <option value="">All Sessions</option>
@@ -765,36 +607,39 @@ if (!$isAjax): ?>
                                 <th>Session</th>
                                 <th>Submission Date</th>
                                 <th>Status</th>
-                                <th style="text-align: right;">Actions</th>
+                                <th class="table-cell-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach($submissions as $sub): ?>
                                 <tr>
-                                    <td><strong style="color: #4f46e5;"><?= $sub['reference_id'] ?></strong></td>
+                                    <td><strong class="admissions-ref-id"><?= htmlspecialchars($sub['reference_id'], ENT_QUOTES, 'UTF-8') ?></strong></td>
                                     <td>
                                         <div class="fw-600 text-dark"><?= htmlspecialchars($sub['applicant_name']) ?></div>
                                     </td>
                                     <td>
-                                        <div class="fw-800" style="color: <?= $sub['evaluation_score'] >= 80 ? '#10b981' : ($sub['evaluation_score'] >= 60 ? '#6366f1' : '#64748b') ?>;">
+                                        <?php 
+                                            $scoreClass = $sub['evaluation_score'] >= 80 ? 'eval-score-high' : ($sub['evaluation_score'] >= 60 ? 'eval-score-mid' : 'eval-score-low');
+                                        ?>
+                                        <div class="fw-800 <?= $scoreClass ?>">
                                             <?= number_format($sub['evaluation_score'], 1) ?>%
                                         </div>
                                     </td>
                                     <td><span class="fw-600 text-muted"><?= htmlspecialchars($sub['session_name']) ?></span></td>
                                     <td>
                                         <div class="small fw-700 text-muted"><?= date('M d, Y', strtotime($sub['created_at'])) ?></div>
-                                        <div class="small fw-600 text-muted" style="opacity: 0.7;"><?= date('h:i A', strtotime($sub['created_at'])) ?></div>
+                                        <div class="small fw-600 text-muted admissions-time-muted"><?= date('h:i A', strtotime($sub['created_at'])) ?></div>
                                     </td>
                                     <td>
                                         <span class="status-badge status-<?= $sub['status'] ?>">
                                             <?= $sub['status'] ?>
                                         </span>
                                     </td>
-                                    <td style="text-align: right;">
+                                    <td class="table-cell-right">
                                         <div class="d-flex gap-2 justify-content-end">
-                                            <a href="api/export_attachments.php?id=<?= $sub['id'] ?>" target="_blank" class="action-btn" style="color: #4f46e5; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;" title="Download Attachments">
+                                            <button type="button" class="action-btn action-btn-download" data-admissions-action="download-attachments" data-id="<?= $sub['id'] ?>" data-ref-id="<?= htmlspecialchars($sub['reference_id'], ENT_QUOTES, 'UTF-8') ?>" title="Download Attachments">
                                                 <i class="fas fa-download"></i>
-                                            </a>
+                                            </button>
                                             <button class="action-btn" data-admissions-action="view-submission" data-id="<?= $sub['id'] ?>" data-ref-id="<?= htmlspecialchars($sub['reference_id'], ENT_QUOTES, 'UTF-8') ?>" data-status="<?= htmlspecialchars($sub['status'], ENT_QUOTES, 'UTF-8') ?>" title="Review Application">
                                                 <i class="fas fa-eye"></i>
                                             </button>
@@ -812,13 +657,13 @@ if (!$isAjax): ?>
                 <!-- Pagination controls -->
                 <?php if ($total_pages > 1): ?>
                 <div class="d-flex justify-content-between align-items-center mt-3 px-3 pb-3 border-top pt-3">
-                    <span style="font-size: 0.85rem; color: #64748b; font-weight: 600;">Showing Page <?= $page ?> of <?= $total_pages ?> (<?= $total_records ?> Total)</span>
+                    <span class="admissions-pagination-info">Showing Page <?= $page ?> of <?= $total_pages ?> (<?= $total_records ?> Total)</span>
                     <div class="d-flex gap-2">
                         <?php if ($page > 1): ?>
-                            <a href="?module=student_admissions.php&page=<?= $page - 1 ?>&search=<?= urlencode($search) ?>&status=<?= urlencode($status_filter) ?>&session_id=<?= urlencode($session_filter) ?>" class="btn-filter" style="background:#f1f5f9; color:#475569; text-decoration:none; display:inline-flex; align-items:center; height: 36px; padding: 0 16px; font-size: 0.8rem;">&laquo; Prev</a>
+                            <a href="?module=student_admissions.php&page=<?= $page - 1 ?>&search=<?= urlencode($search) ?>&status=<?= urlencode($status_filter) ?>&session_id=<?= urlencode($session_filter) ?>" class="btn-filter admissions-pagination-prev">&laquo; Prev</a>
                         <?php endif; ?>
                         <?php if ($page < $total_pages): ?>
-                            <a href="?module=student_admissions.php&page=<?= $page + 1 ?>&search=<?= urlencode($search) ?>&status=<?= urlencode($status_filter) ?>&session_id=<?= urlencode($session_filter) ?>" class="btn-filter" style="text-decoration:none; display:inline-flex; align-items:center; height: 36px; padding: 0 16px; font-size: 0.8rem;">Next &raquo;</a>
+                            <a href="?module=student_admissions.php&page=<?= $page + 1 ?>&search=<?= urlencode($search) ?>&status=<?= urlencode($status_filter) ?>&session_id=<?= urlencode($session_filter) ?>" class="btn-filter admissions-pagination-next">Next &raquo;</a>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -834,10 +679,10 @@ if (!$isAjax): ?>
     <div class="details-modal">
         <div class="details-header">
             <div>
-                <h5 class="fw-600 mb-0" style="color: #1e293b; font-size: 1.25rem;">Application Details</h5>
-                <p style="margin:4px 0 0; color: #94a3b8; font-size: 0.85rem; font-weight: 600;">Reference: <span id="modalRefId" style="color: #4f46e5;"></span></p>
+                <h5 class="fw-600 mb-0 admissions-modal-title">Application Details</h5>
+                <p class="admissions-modal-subtitle">Reference: <span id="modalRefId" class="admissions-modal-ref"></span></p>
             </div>
-            <button data-admissions-action="close-details" style="background:none; border:none; font-size: 1.5rem; cursor:pointer; color:#94a3b8;">&times;</button>
+            <button data-admissions-action="close-details" class="admissions-modal-close">&times;</button>
         </div>
         <div class="details-body" id="modalDataContent">
             <!-- Dynamic data injected here -->
@@ -846,8 +691,8 @@ if (!$isAjax): ?>
             <input type="hidden" id="currentSubId">
             <div class="d-flex gap-3 w-100 justify-content-end align-items-center">
                 <!-- Rejection Dropdown Block -->
-                <div id="rejectActionBlock" style="display: none; align-items: center; gap: 8px;">
-                    <select id="rejectionReason" class="enroll-input" style="padding: 6px 12px; height: 38px; border-radius: 8px; font-size: 0.85rem; width: auto; border-color: #fecaca; background: #fff1f2; color: #991b1b; max-width: 250px;">
+                <div id="rejectActionBlock" class="reject-action-block">
+                    <select id="rejectionReason" class="enroll-input rejection-reason-select">
                         <option value="">Select Rejection Reason...</option>
                         <option value="Did not meet academic requirements">Did not meet academic requirements</option>
                         <option value="Missing required documents">Missing required documents</option>
@@ -856,8 +701,8 @@ if (!$isAjax): ?>
                         <option value="Duplicate application">Duplicate application</option>
                         <option value="Other">Other</option>
                     </select>
-                    <button class="btn-status-action reject" style="height: 38px;" data-admissions-action="trigger-reject">Confirm</button>
-                    <button class="btn-status-action border text-secondary" style="height: 38px; background: white;" data-admissions-action="cancel-reject">Cancel</button>
+                    <button class="btn-status-action reject btn-reject-confirm" data-admissions-action="trigger-reject">Confirm</button>
+                    <button class="btn-status-action border text-secondary btn-reject-cancel" data-admissions-action="cancel-reject">Cancel</button>
                 </div>
                 
                 <!-- Main Action Buttons -->
@@ -872,13 +717,13 @@ if (!$isAjax): ?>
 
 <!-- Enrollment Modal -->
 <div id="enrollModal" class="details-overlay">
-    <div class="details-modal" style="max-width: 850px;">
-        <div class="details-header" style="background: #f8fbff;">
+    <div class="details-modal enroll-modal-dialog">
+        <div class="details-header enroll-modal-header">
             <div>
-                <h5 class="fw-600 mb-0" style="color: #1e293b;">Finalize Enrollment</h5>
-                <p style="margin:4px 0 0; color: #64748b; font-size: 0.85rem; font-weight: 600;">Convert approved submission to a student record</p>
+                <h5 class="fw-600 mb-0 enroll-modal-title">Finalize Enrollment</h5>
+                <p class="enroll-modal-subtitle">Convert approved submission to a student record</p>
             </div>
-            <button data-admissions-action="close-enroll" style="background:none; border:none; font-size: 1.5rem; cursor:pointer; color:#94a3b8;">&times;</button>
+            <button data-admissions-action="close-enroll" class="admissions-modal-close">&times;</button>
         </div>
         <div class="details-body">
             <form id="enrollForm">
@@ -932,16 +777,16 @@ if (!$isAjax): ?>
                     </div>
                 </div>
 
-                <div id="dynamicFieldsContainer" class="enroll-form-grid mt-4" style="border-top: 1px dashed #e2e8f0; padding-top: 20px;">
+                <div id="dynamicFieldsContainer" class="enroll-form-grid mt-4 enroll-dynamic-container">
                     <!-- Auto-generated extra fields will appear here -->
                 </div>
                 
-                <div class="mt-4 p-3 rounded-4" style="background: #f0fdf4; border: 1px solid #bbf7d0;">
+                <div class="mt-4 p-3 rounded-4 enroll-info-box">
                     <div class="d-flex gap-3">
                         <i class="fas fa-shield-halved text-success mt-1"></i>
                         <div>
                             <p class="mb-1 fw-800 text-success small uppercase">Automated Account Creation</p>
-                            <p class="mb-0 text-dark small fw-600" style="opacity: 0.8;">The system will automatically generate a unique username and a temporary password for this student to access the portal.</p>
+                            <p class="mb-0 text-dark small fw-600 enroll-info-text">The system will automatically generate a unique username and a temporary password for this student to access the portal.</p>
                         </div>
                     </div>
                 </div>
@@ -955,437 +800,7 @@ if (!$isAjax): ?>
         </div>
     </div>
 </div>
-
-<script>
-    const admissionsCsrfToken = <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>;
-
-    function attachAdmissionsCsrf(formData) {
-        formData.set('csrf_token', admissionsCsrfToken);
-        return formData;
-    }
-
-    document.addEventListener('click', function(e) {
-        const actionEl = e.target.closest('[data-admissions-action]');
-        if (!actionEl) return;
-        const action = actionEl.dataset.admissionsAction;
-
-        if (action === 'export-csv') exportCSV();
-        else if (action === 'refresh') refreshAdmissions();
-        else if (action === 'reset-filters') resetFilters();
-        else if (action === 'view-submission') viewSubmissionDetails(actionEl.dataset.id, actionEl.dataset.refId, actionEl.dataset.status);
-        else if (action === 'delete-submission') deleteSubmission(actionEl.dataset.id);
-        else if (action === 'close-details') closeDetailsModal();
-        else if (action === 'trigger-reject') triggerRejectFlow();
-        else if (action === 'cancel-reject') cancelRejectFlow();
-        else if (action === 'show-reject') showRejectDropdown();
-        else if (action === 'open-enrollment') openEnrollmentModal();
-        else if (action === 'close-enroll') closeEnrollModal();
-        else if (action === 'submit-enrollment') submitEnrollment();
-    });
-
-    document.getElementById('filterForm')?.addEventListener('submit', applyFilters);
-
-    window.refreshAdmissions = function() {
-        window.location.reload();
-    };
-
-    window.exportCSV = function() {
-        const form = document.getElementById('filterForm');
-        const formData = new FormData(form);
-        const params = new URLSearchParams(formData);
-        
-        let statusStr = formData.get('status') ? formData.get('status').toUpperCase() : '<b style="color:var(--bs-primary)">All Statuses</b>';
-        let searchStr = formData.get('search') ? formData.get('search') : '<b style="color:#ef4444">None (Exporting Everyone)</b>';
-        let sessStr = formData.get('session_id') ? formData.get('session_id') : '<b style="color:var(--bs-primary)">All Sessions</b>';
-
-        smartConfirm(
-            'Confirm Data Export',
-            `You are requesting a CSV export with the following filters explicitly applied:<br><br>
-            <div style="background:#f8fafc; padding:15px; border-radius:10px; text-align:left; font-size:14px; margin-top:10px; border: 1px solid #e2e8f0;">
-                <b>Name/Ref ID:</b> ${searchStr}<br>
-                <b>Status Filter:</b> ${statusStr}<br>
-                <b>Session ID:</b> ${sessStr}
-            </div><br>
-            <i>Note: If you expected a filter but it says 'None' above, please type it into the Search box first!</i>`,
-            function() {
-                showToast("Generating secure CSV... Please wait.", "success");
-                params.set('export_csv', '1');
-                params.set('t', new Date().getTime());
-                window.location.href = 'student_admissions.php?' + params.toString();
-            }
-        );
-    };
-
-    window.viewSubmissionDetails = async function(id, refId, status) {
-        const content = document.getElementById('modalDataContent');
-        content.innerHTML = `
-            <div style="text-align:center; padding: 60px;">
-                <i class="fas fa-spinner fa-spin fa-3x" style="color:#4f46e5; opacity:0.8;"></i>
-                <p style="margin-top:15px; font-weight:700; color:#64748b;">Syncing applicant data...</p>
-            </div>`;
-        
-        document.getElementById('modalRefId').innerText = refId;
-        document.getElementById('currentSubId').value = id;
-        document.getElementById('detailsModal').style.display = 'flex';
-
-        const btnRejectInit = document.getElementById('btnRejectInit');
-        const btnConvert = document.getElementById('btnConvert');
-        
-        cancelRejectFlow(); // always reset visual on open
-        
-        if (status === 'approved') {
-            btnRejectInit.style.display = 'none';
-            btnConvert.style.display = 'none';
-        } else if (status === 'rejected') {
-            btnRejectInit.style.display = 'none';
-            btnConvert.style.display = 'none';
-        } else {
-            btnRejectInit.style.display = 'flex';
-            btnConvert.style.display = 'flex';
-        }
-
-        const formData = new FormData();
-        formData.append('action', 'view_details');
-        formData.append('id', id);
-        attachAdmissionsCsrf(formData);
-
-        try {
-            const res = await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
-            const result = await res.json();
-            
-            if (result.success) {
-                let html = '<div class="row g-3">';
-                
-                const uniqueFields = new Map();
-                result.data.forEach(item => {
-                    const key = item.field_name.toLowerCase().trim();
-                    if (!uniqueFields.has(key) || (uniqueFields.get(key).value === '' && item.field_value !== '')) {
-                        uniqueFields.set(key, { name: item.field_name, value: item.field_value });
-                    }
-                });
-
-                uniqueFields.forEach((field, key) => {
-                    let val = field.value;
-                    let isFile = val && typeof val === 'string' && (val.includes('reg_uploads/') || val.match(/\.(jpg|jpeg|png|pdf|doc|docx)$/i));
-                    
-                    html += `
-                        <div class="col-md-6">
-                            <div class="detail-item">
-                                <span class="detail-label">${field.name.replace(/_/g, ' ')}</span>
-                                ${isFile ? `
-                                    <a href="api/view_attachment.php?file=${val}" target="_blank" class="detail-value file-link">
-                                        <i class="fas fa-file-invoice"></i> ${val.split('/').pop()}
-                                    </a>
-                                ` : `<span class="detail-value">${val || '<span style="color:#cbd5e1;">Not Provided</span>'}</span>`}
-                            </div>
-                        </div>`;
-                });
-                html += '</div>';
-                content.innerHTML = html;
-            } else {
-                content.innerHTML = `<div class="alert alert-danger rounded-4">${result.message}</div>`;
-            }
-        } catch (e) {
-            content.innerHTML = `<div class="alert alert-danger rounded-4">Transmission Error: ${e.message}</div>`;
-        }
-    };
-
-    window.closeDetailsModal = function() {
-        document.getElementById('detailsModal').style.display = 'none';
-        cancelRejectFlow();
-    };
-
-    window.showRejectDropdown = function() {
-        document.getElementById('btnRejectInit').style.display = 'none';
-        document.getElementById('rejectActionBlock').style.display = 'flex';
-    };
-
-    window.cancelRejectFlow = function() {
-        document.getElementById('rejectActionBlock').style.display = 'none';
-        document.getElementById('rejectionReason').value = '';
-        if (document.getElementById('btnRejectInit').style.display !== 'none') {
-            // keep it as is if it's already shown, otherwise we depend on viewSubmissionDetails to reset
-        }
-        // if status is pending, btnRejectInit should be flex.
-        const currentId = document.getElementById('currentSubId').value;
-        if (currentId) {
-            document.getElementById('btnRejectInit').style.display = 'flex';
-        }
-    };
-
-    window.triggerRejectFlow = function() {
-        const reason = document.getElementById('rejectionReason').value;
-        if (!reason) {
-            showToast('Please select a rejection reason from the dropdown.', 'warning');
-            return;
-        }
-        updateSubStatus('rejected', reason);
-    };
-
-    window.updateSubStatus = async function(status, reason = '') {
-        const titleText = status === 'rejected' ? 'Confirm Rejection' : `Confirm ${status.toUpperCase()}`;
-        const bodyText = status === 'rejected' 
-            ? `Are you sure you want to mark this application as <strong>REJECTED</strong> with the reason:<br><br><i>"${reason}"</i> ?<br><br>An email explicitly stating this reason will be sent to the applicant.`
-            : `Are you sure you want to mark this application as <strong>${status.toUpperCase()}</strong>?`;
-            
-        smartConfirm(titleText, bodyText, async function() {
-            const id = document.getElementById('currentSubId').value;
-            const formData = new FormData();
-            formData.append('action', 'update_status');
-            formData.append('id', id);
-            formData.append('status', status);
-            if (reason) formData.append('reason', reason);
-            attachAdmissionsCsrf(formData);
-
-            try {
-                const res = await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
-                const result = await res.json();
-                
-                if (result.success) {
-                    showToast(`Application ${status} successfully`, 'success');
-                    closeDetailsModal();
-                    refreshAdmissions();
-                } else {
-                    showToast(result.message, 'error');
-                }
-            } catch (e) {
-                showToast("Connection Error: " + e.message, 'error');
-            }
-        });
-    };
-
-    window.deleteSubmission = async function(id) {
-        smartConfirm('Permanent Deletion', 'Are you sure you want to remove this application record? This action cannot be undone.', async function() {
-            const formData = new FormData();
-            formData.append('action', 'delete');
-            formData.append('id', id);
-            attachAdmissionsCsrf(formData);
-
-            try {
-                await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
-                showToast('Application deleted successfully', 'success');
-                refreshAdmissions();
-            } catch (e) {
-                showToast("Connection Error: " + e.message, 'error');
-            }
-        });
-    };
-
-    window.applyFilters = function(e) {
-        e.preventDefault();
-        const formData = new FormData(e.target);
-        const params = new URLSearchParams(formData);
-        const url = 'student_admissions.php?' + params.toString();
-        
-        if (typeof loadModule === 'function') {
-            loadModule(url, null, true);
-        } else {
-            window.location.search = params.toString();
-        }
-    };
-
-    window.resetFilters = function() {
-        if (typeof loadModule === 'function') {
-            loadModule('student_admissions.php', null, true);
-        } else {
-            window.location.href = 'student_admissions.php';
-        }
-    };
-
-    window.refreshAdmissions = function() {
-        if (typeof loadModule === 'function') {
-            loadModule('student_admissions.php', null, false);
-        } else {
-            location.reload();
-        }
-    };
-
-    window.openEnrollmentModal = async function() {
-        const id = document.getElementById('currentSubId').value;
-        const formData = new FormData();
-        formData.append('action', 'prepare_enrollment');
-        formData.append('id', id);
-        attachAdmissionsCsrf(formData);
-
-        const res = await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
-        const result = await res.json();
-        if (result.success) {
-            document.getElementById('enrollSubId').value = id;
-            
-            // Name detection: Priority to official Submission Name
-            let name = result.submission.applicant_name || '';
-            if (!name) {
-                const possibleNames = ['fullname', 'full name', 'name', 'firstname', 'full_name'];
-                for (const key of possibleNames) {
-                    if (result.data[key]) {
-                        name = result.data[key];
-                        break;
-                    }
-                }
-            }
-            document.getElementById('ef_name').value = name;
-            
-            document.getElementById('ef_roll').value = result.suggested_roll;
-            
-            // Contact mappings (using normalized lowercase keys from backend)
-            document.getElementById('ef_phone').value = result.data.phone || result.data.phonenumber || result.data.contact || result.data['phone number'] || '';
-            document.getElementById('ef_email').value = result.data.email || result.data.emailaddress || result.data['email address'] || '';
-            
-            // Gender mapping
-            const gender = (result.data.gender || result.data.sex || '').toLowerCase();
-            
-            // Image mapping
-            const photo = result.data.profile_photo || result.data.photo || result.data.profilepic || result.data.profile_pic || result.data.image || 'placeholder.png';
-            let imgInput = document.getElementById('ef_image');
-            if (!imgInput) {
-                imgInput = document.createElement('input');
-                imgInput.type = 'hidden';
-                imgInput.name = 'student_image';
-                imgInput.id = 'ef_image';
-                document.getElementById('enrollForm').appendChild(imgInput);
-            }
-            imgInput.value = photo;
-            if (['male','m'].includes(gender)) document.getElementById('ef_gender').value = 'male';
-            else if (['female','f'].includes(gender)) document.getElementById('ef_gender').value = 'female';
-
-            // Populate select options
-            let sessHtml = '';
-            result.sessions.forEach(s => {
-                sessHtml += `<option value="${s.id}" ${s.id == result.active_session_id ? 'selected' : ''}>${s.name}</option>`;
-            });
-            document.getElementById('ef_session').innerHTML = sessHtml;
-
-            let classHtml = '<option value="">Select Class</option>';
-            result.classes.forEach(c => {
-                classHtml += `<option value="${c}">${c}</option>`;
-            });
-            document.getElementById('ef_class').innerHTML = classHtml;
-
-            let deptHtml = '<option value="">Select Department</option>';
-            result.depts.forEach(d => {
-                deptHtml += `<option value="${d.id}" ${d.id == result.dept_id ? 'selected' : ''}>${d.name}</option>`;
-            });
-            document.getElementById('ef_dept').innerHTML = deptHtml;
-
-            // Store all techs globally
-            window.allTechs = result.techs;
-            const techSelect = document.getElementById('ef_tech');
-            
-            // Department onchange: filter techs by selected dept
-            document.getElementById('ef_dept').onchange = function() {
-                const did = this.value;
-                let techHtml = '<option value="">Select Technology</option>';
-                window.allTechs.filter(t => t.dept_id == did).forEach(t => {
-                    techHtml += `<option value="${t.id}">${t.name}</option>`;
-                });
-                techSelect.innerHTML = techHtml;
-            };
-            
-            // Smart pre-selection logic
-            if (result.dept_id > 0) {
-                // We matched both dept and tech from the submission
-                document.getElementById('ef_dept').dispatchEvent(new Event('change'));
-                // Now select the right tech
-                if (result.tech_id > 0) {
-                    techSelect.value = result.tech_id;
-                }
-            } else if (result.tech_id > 0) {
-                // We only matched a tech — find its dept and pre-select both
-                const matchedTech = result.techs.find(t => t.id == result.tech_id);
-                if (matchedTech) {
-                    document.getElementById('ef_dept').value = matchedTech.dept_id;
-                    document.getElementById('ef_dept').dispatchEvent(new Event('change'));
-                    techSelect.value = result.tech_id;
-                }
-            } else {
-                // Nothing matched — populate all techs so admin can pick manually
-                let techHtml = '<option value="">Select Technology</option>';
-                result.techs.forEach(t => {
-                    techHtml += `<option value="${t.id}">${t.name}</option>`;
-                });
-                techSelect.innerHTML = techHtml;
-            }
-
-            // Auto-generate extra custom fields defined by admin in Registration Builder
-            const standardKeys = [
-                'fullname', 'full name', 'name', 'firstname', 'full_name', 
-                'phone', 'phonenumber', 'contact', 'phone number', 
-                'email', 'emailaddress', 'email address', 
-                'gender', 'sex', 'session_id', 'class_name', 'department_id', 'technology_id',
-                'program', 'course', 'technology', 'department', 'dept'
-            ];
-            if (result.tech_matched_key) {
-                standardKeys.push(result.tech_matched_key);
-            }
-            if (result.dept_matched_key) {
-                standardKeys.push(result.dept_matched_key);
-            }
-            
-            let extraHtml = '';
-            for (const [key, val] of Object.entries(result.data)) {
-                if (!standardKeys.includes(key)) {
-                    // Title Case the label
-                    const label = key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-                    extraHtml += `
-                        <div class="enroll-input-group">
-                            <label class="enroll-label">${label} <span class="badge bg-primary bg-opacity-10 text-primary ms-1" style="font-size:0.6rem; padding: 2px 4px;">Custom</span></label>
-                            <input type="text" name="${key}" value="${val || ''}" class="enroll-input">
-                        </div>
-                    `;
-                }
-            }
-            document.getElementById('dynamicFieldsContainer').innerHTML = extraHtml;
-
-            document.getElementById('enrollModal').style.display = 'flex';
-        }
-    };
-
-    window.closeEnrollModal = function() {
-        document.getElementById('enrollModal').style.display = 'none';
-    };
-
-    window.submitEnrollment = async function() {
-        const btn = document.getElementById('btnSubmitEnroll');
-        const original = btn.innerHTML;
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing Enrollment...';
-
-        const form = document.getElementById('enrollForm');
-        const formData = new FormData(form);
-        formData.append('action', 'complete_enrollment');
-        attachAdmissionsCsrf(formData);
-
-        try {
-            const res = await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
-            const result = await res.json();
-            
-            if (result.success) {
-                showToast(`
-                    <div class="text-start">
-                        <strong>Student Enrolled Successfully!</strong><br>
-                        <small class="d-block mt-2">Credentials Generated:</small>
-                        <div class="mt-1 p-2 bg-white bg-opacity-10 rounded border border-white border-opacity-20 small">
-                            <strong>Username:</strong> ${result.username}<br>
-                            <strong>Password:</strong> ${result.password}
-                        </div>
-                        <p class="mt-2 mb-0 x-small" style="opacity:0.8;">Please save these for the student.</p>
-                    </div>
-                `, 'success', 15000);
-                closeEnrollModal();
-                closeDetailsModal();
-                refreshAdmissions();
-            } else {
-                showToast(result.message, 'error');
-                btn.disabled = false;
-                btn.innerHTML = original;
-            }
-        } catch (e) {
-            showToast("Connection Error: " + e.message, 'error');
-            btn.disabled = false;
-            btn.innerHTML = original;
-        }
-    };
-</script>
+<script src="assets/js/student_admissions.js?v=<?php echo file_exists(__DIR__ . '/assets/js/student_admissions.js') ? filemtime(__DIR__ . '/assets/js/student_admissions.js') : time(); ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>

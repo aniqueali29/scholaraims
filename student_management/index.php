@@ -334,6 +334,10 @@ define('APP_SHELL_LOADED', true);
       transition: opacity 0.2s ease;
     }
 
+    #module-content.is-loading {
+      opacity: 0.6;
+    }
+
     /* Top Progress Bar Loader */
     .top-loader {
       position: fixed;
@@ -475,6 +479,10 @@ define('APP_SHELL_LOADED', true);
 
     .profile-menu-logout-clean:hover i {
       color: #b91c1c !important;
+    }
+
+    .profile-menu-divider-clean {
+      border-top: 1px solid #f1f5f9;
     }
 
     .sa-profile-photo {
@@ -1013,6 +1021,14 @@ define('APP_SHELL_LOADED', true);
       align-items: flex-start;
       justify-content: center;
       padding-top: 10vh;
+    }
+
+    .search-modal-overlay.is-open {
+      display: flex;
+    }
+
+    body.sa-scroll-locked {
+      overflow: hidden;
     }
 
     .search-modal {
@@ -1769,7 +1785,7 @@ define('APP_SHELL_LOADED', true);
                       </a>
                     <?php endif; ?>
 
-                    <div class="dropdown-divider my-1" style="border-top:1px solid #f1f5f9;"></div>
+                    <div class="dropdown-divider my-1 profile-menu-divider-clean"></div>
                     
                     <a href="javascript:void(0)" class="profile-menu-item-clean profile-menu-logout-clean dropdown-item js-handle-logout">
                       <i class="ti ti-logout"></i>
@@ -2010,19 +2026,19 @@ define('APP_SHELL_LOADED', true);
         '<i class="ti ti-lock"></i><span>' + safeMessage + '</span>' +
         '</div>'
       );
-      $('#module-content').css('opacity', '1');
+      $('#module-content').removeClass('is-loading');
       setTimeout(() => { $('#top-loader').removeClass('finished'); }, 700);
     }
 
     // Function to load modules
     function loadModule(url, element, pushState = true) {
       // Purge stale Bootstrap modal state left by the previous module.
-      $('body > .modal').each(function () {
+      $('body > .modal').not('#smartConfirmModal, #smartPromptModal').each(function () {
         try { const inst = bootstrap.Modal.getInstance(this); if (inst) inst.dispose(); } catch(e) {}
         $(this).remove();
       });
       $('.modal-backdrop').remove();
-      $('body').removeClass('modal-open').css({ overflow: '', 'padding-right': '' });
+      $('body').removeClass('modal-open sa-scroll-locked');
 
       const fileUrl = getModuleFile(url);
       currentModule = fileUrl;
@@ -2061,7 +2077,7 @@ define('APP_SHELL_LOADED', true);
 
       // Show loader
       $('#top-loader').removeClass('finished').addClass('loading');
-      $('#module-content').css('opacity', '0.6');
+      $('#module-content').addClass('is-loading');
 
       // PUSH STATE TO BROWSER HISTORY (Clean URL without student_management, index.php or .php)
       if (pushState) {
@@ -2103,7 +2119,7 @@ define('APP_SHELL_LOADED', true);
 
           $('#module-content').html(normalizeModuleCspNonces(response));
           $('#top-loader').removeClass('loading').addClass('finished');
-          $('#module-content').css('opacity', '1');
+          $('#module-content').removeClass('is-loading');
 
           // Restore sidebar scroll position
           if (sidebarScrollContainer) {
@@ -2127,7 +2143,7 @@ define('APP_SHELL_LOADED', true);
           console.error("Error loading module:", error);
           $('#top-loader').removeClass('loading').addClass('finished');
           $('#module-content').html('<div class="alert alert-danger">Error loading content. Please refresh the page and try again.</div>');
-          $('#module-content').css('opacity', '1');
+          $('#module-content').removeClass('is-loading');
         }
       });
     }
@@ -2207,7 +2223,7 @@ define('APP_SHELL_LOADED', true);
       }
 
       $('#top-loader').removeClass('finished').addClass('loading');
-      $('#module-content').css('opacity', '0.6');
+      $('#module-content').addClass('is-loading');
 
       $.ajax({
         url: postUrl,
@@ -2225,7 +2241,7 @@ define('APP_SHELL_LOADED', true);
 
           $('#module-content').html(normalizeModuleCspNonces(response));
           $('#top-loader').removeClass('loading').addClass('finished');
-          $('#module-content').css('opacity', '1');
+          $('#module-content').removeClass('is-loading');
 
           // Reset loader state after it fades out
           setTimeout(() => {
@@ -2233,8 +2249,7 @@ define('APP_SHELL_LOADED', true);
           }, 700);
           $('.modal-backdrop').remove();
           $('body').removeClass('modal-open');
-          $('body').css('overflow', '');
-          $('body').css('padding-right', '');
+          $('body').removeClass('sa-scroll-locked');
         },
         error: function (xhr, status, error) {
           if (xhr.status === 401) {
@@ -2244,7 +2259,7 @@ define('APP_SHELL_LOADED', true);
           console.error("Error submitting form:", error);
           $('#top-loader').removeClass('loading').addClass('finished');
           $('#module-content').html('<div class="alert alert-danger">Error processing form submission. Please try again.</div>');
-          $('#module-content').css('opacity', '1');
+          $('#module-content').removeClass('is-loading');
         }
       });
     });
@@ -2482,7 +2497,7 @@ define('APP_SHELL_LOADED', true);
       const overlay = $('#searchOverlay');
 
       if (!overlay.is(':visible')) {
-        overlay.css('display', 'flex').hide().fadeIn(150);
+        overlay.addClass('is-open');
         $('#globalSearchInput').val('').focus();
 
         // Show QUICK NAVIGATION if empty
@@ -2496,7 +2511,7 @@ define('APP_SHELL_LOADED', true);
         $('#searchResults').html(quickNav);
         selectedIdx = -1;
       } else {
-        overlay.fadeOut(100);
+        overlay.removeClass('is-open');
       }
     }
 
@@ -2699,7 +2714,7 @@ define('APP_SHELL_LOADED', true);
 
     function openComposeSmsModal() {
       const overlay = $('#composeSmsOverlay');
-      overlay.css('display', 'flex').hide().fadeIn(150);
+      overlay.addClass('is-open');
 
       if (!smsIti) {
         const input = document.querySelector("#smsPhoneInput");
@@ -2733,7 +2748,7 @@ define('APP_SHELL_LOADED', true);
       $('#emailAddressInput').val('');
       $('#charCount').text('0 characters');
       $('#smsSearchSuggestions').hide();
-      $('body').css('overflow', 'hidden'); // Lock body scroll
+      $('body').addClass('sa-scroll-locked');
       toggleMessengerFields(); // Reset field visibility
     }
 
@@ -2767,8 +2782,8 @@ define('APP_SHELL_LOADED', true);
     }
 
     function closeComposeSmsModal() {
-      $('#composeSmsOverlay').fadeOut(100);
-      $('body').css('overflow', ''); // Restore scroll
+      $('#composeSmsOverlay').removeClass('is-open');
+      $('body').removeClass('sa-scroll-locked');
     }
 
     // Handle student search in SMS modal

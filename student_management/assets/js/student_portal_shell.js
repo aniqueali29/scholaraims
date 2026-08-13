@@ -211,7 +211,6 @@
                   }
 
                   contentArea.innerHTML = html;
-                  activateInjectedStyles(contentArea);
                   // Re-initialize plugins if needed (e.g., DataTables, Charts) here
                   executeScripts(contentArea);
               })
@@ -221,21 +220,6 @@
               });
       }
       
-      // Helper to execute scripts in injected HTML
-      function activateInjectedStyles(container) {
-          const nonce = document.querySelector('script[nonce]')?.nonce || '';
-          document.querySelectorAll('style[data-module-style="student-portal"]').forEach((style) => style.remove());
-          container.querySelectorAll('style').forEach((style) => {
-              const newStyle = document.createElement('style');
-              if (nonce) newStyle.setAttribute('nonce', nonce);
-              newStyle.setAttribute('data-module-style', 'student-portal');
-              newStyle.textContent = style.textContent;
-              document.head.appendChild(newStyle);
-              style.remove();
-          });
-      }
-
-      // Helper to execute scripts in injected HTML
       // Theme Toggle Logic
       const themeToggle = document.getElementById('theme-toggle');
       const themeIcon = document.getElementById('theme-icon');
