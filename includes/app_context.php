@@ -123,6 +123,39 @@ function getEffectiveSessionId($conn, int $institution_id): int {
 }
 
 /**
+ * Synchronize PHP runtime and MySQL session timezones to match the institution configuration.
+ * Prevents midnight date mismatches between PHP date() and MySQL NOW()/CURDATE().
+ *
+ * @param mysqli|null $conn Database connection.
+ * @param string|null $timezoneName Timezone identifier (e.g. 'Asia/Karachi', 'UTC', 'America/New_York').
+ * @return DateTimeZone
+ */
+function syncInstitutionTimezone($conn = null, ?string $timezoneName = null): DateTimeZone {
+    $tzName = !empty($timezoneName) ? trim($timezoneName) : 'Asia/Karachi';
+    try {
+        $tz = new DateTimeZone($tzName);
+    } catch (Throwable $e) {
+        $tzName = 'Asia/Karachi';
+        $tz = new DateTimeZone($tzName);
+    }
+
+    // Set PHP default timezone
+    date_default_timezone_set($tzName);
+
+    // Calculate exact MySQL offset string (e.g., '+05:00', '-04:00', '+00:00')
+    if ($conn instanceof mysqli && !$conn->connect_error) {
+        $now = new DateTime('now', $tz);
+        $offsetSeconds = $tz->getOffset($now);
+        $hours = intval($offsetSeconds / 3600);
+        $minutes = abs(intval(($offsetSeconds % 3600) / 60));
+        $offsetFormatted = sprintf('%+03d:%02d', $hours, $minutes);
+        $conn->query("SET time_zone = '$offsetFormatted'");
+    }
+
+    return $tz;
+}
+
+/**
  * Checks if the institution is properly set up and approved
  * 
  * @param mysqli $conn Database connection
@@ -207,6 +240,9 @@ function checkInstitutionApproval($conn) {
         if (!defined('INST_CURRENCY_NAME')) {
             define('INST_CURRENCY_NAME', !empty($institution['currency_name']) ? $institution['currency_name'] : 'Rupees');
         }
+
+        // Synchronize PHP runtime and MySQL session timezones to match the institution configuration
+        syncInstitutionTimezone($conn, $institution['timezone'] ?? null);
 
         // Handle approval status
         $status = $institution['approval_status'] ?? 'pending';
