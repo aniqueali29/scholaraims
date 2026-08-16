@@ -1,0 +1,231 @@
+<?php
+/**
+ * ScholarAIMS - Campus Announcements & Multi-Channel Notice Board Service
+ * Handles announcement lifecycle, multi-mime attachment validation,
+ * targeted audience delivery, and SMS/WhatsApp broadcast dispatch.
+ */
+
+require_once(__DIR__ . '/app_context.php');
+
+class AnnouncementService {
+
+    /**
+     * Fetch all announcements, classes for targeting, and messaging settings.
+     */
+    public static function getAnnouncementsData(mysqli $conn, int $institution_id): array {
+        // Fetch Messaging Settings
+        $stmt = $conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
+        $stmt->bind_param("i", $institution_id);
+        $stmt->execute();
+        $sms_settings = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+
+        // Fetch Classes for targeting
+        $classes = [];
+        $c_stmt = $conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active' ORDER BY class_name");
+        $c_stmt->bind_param("i", $institution_id);
+        $c_stmt->execute();
+        $c_res = $c_stmt->get_result();
+        while ($row = $c_res->fetch_assoc()) {
+            if (!empty($row['class_name'])) {
+                $classes[] = $row['class_name'];
+            }
+        }
+        $c_stmt->close();
+
+        // Fetch Announcements
+        $announcements = [];
+        $ann_stmt = $conn->prepare("SELECT * FROM announcements WHERE institution_id = ? ORDER BY created_at DESC");
+        $ann_stmt->bind_param("i", $institution_id);
+        $ann_stmt->execute();
+        $res = $ann_stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $announcements[] = $row;
+        }
+        $ann_stmt->close();
+
+        return [
+            'sms_settings'  => $sms_settings,
+            'classes'       => $classes,
+            'announcements' => $announcements
+        ];
+    }
+
+    /**
+     * Add and optionally broadcast a new announcement.
+     */
+    public static function addAnnouncement(
+        mysqli $conn, 
+        int $institution_id, 
+        array $data, 
+        ?array $file, 
+        array $sms_settings, 
+        array $institution, 
+        string $user_email
+    ): array {
+        $title        = trim($data['title'] ?? '');
+        $msg_body     = trim($data['message'] ?? '');
+        $audience     = $data['audience'] ?? 'all';
+        $priority     = $data['priority'] ?? 'info';
+        $category     = $data['category'] ?? 'General';
+        $target_class = $data['target_class'] ?? 'all';
+
+        if (empty($title) || empty($msg_body)) {
+            return ['status' => 'error', 'message' => 'Announcement title and message are required.'];
+        }
+
+        // Handle Attachment File Upload
+        $attachment_path = null;
+        if (!empty($file) && isset($file['error']) && $file['error'] === UPLOAD_ERR_OK) {
+            $upload_dir = __DIR__ . '/../uploads/announcements/';
+            if (!file_exists($upload_dir)) {
+                @mkdir($upload_dir, 0777, true);
+            }
+
+            $finfo = new finfo(FILEINFO_MIME_TYPE);
+            $mime_type = $finfo->file($file['tmp_name']);
+
+            $allowed_mime_types = [
+                'application/pdf' => 'pdf',
+                'application/msword' => 'doc',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+                'image/jpeg' => 'jpg',
+                'image/png' => 'png',
+                'image/gif' => 'gif',
+                'image/webp' => 'webp', 
+                'text/plain' => 'txt'
+            ];
+
+            if (array_key_exists($mime_type, $allowed_mime_types)) {
+                $safe_ext = $allowed_mime_types[$mime_type];
+                $new_name = 'ann_' . bin2hex(random_bytes(16)) . '.' . $safe_ext;
+                if (move_uploaded_file($file['tmp_name'], $upload_dir . $new_name)) {
+                    $attachment_path = 'uploads/announcements/' . $new_name;
+                }
+            } else {
+                return ['status' => 'error', 'message' => 'Invalid file type. Allowed types: PDF, DOC, Images, TXT.'];
+            }
+        }
+
+        $stmt = $conn->prepare("INSERT INTO announcements (institution_id, title, message, audience, target_class, priority, category, attachment_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Database error: ' . $conn->error];
+        }
+
+        $stmt->bind_param("isssssss", $institution_id, $title, $msg_body, $audience, $target_class, $priority, $category, $attachment_path);
+        if (!$stmt->execute()) {
+            $err = $stmt->error;
+            $stmt->close();
+            return ['status' => 'error', 'message' => 'Failed to save announcement: ' . $err];
+        }
+
+        $stmt->close();
+        logAdminAction($conn, $institution_id, $user_email, "ANNOUNCEMENT_ADD", "Posted announcement: $title (Audience: $audience)");
+        $success_msg = "Announcement posted successfully!";
+
+        // Broadcast Alert via SMS / WhatsApp Queue if requested
+        if (!empty($data['send_broadcast_alert']) && $data['send_broadcast_alert'] === '1') {
+            $mode = $data['alert_mode'] ?? ($sms_settings['messaging_mode'] ?? 'sms');
+            $broadcast_count = 0;
+
+            if ($audience === 'all' || $audience === 'students') {
+                if ($target_class !== 'all') {
+                    $s_stmt = $conn->prepare("SELECT id, name, roll_no, parent_phone, class_name, section FROM students WHERE institution_id = ? AND status = 'active' AND class_name = ? AND (parent_phone IS NOT NULL AND parent_phone != '')");
+                    $s_stmt->bind_param("is", $institution_id, $target_class);
+                } else {
+                    $s_stmt = $conn->prepare("SELECT id, name, roll_no, parent_phone, class_name, section FROM students WHERE institution_id = ? AND status = 'active' AND (parent_phone IS NOT NULL AND parent_phone != '')");
+                    $s_stmt->bind_param("i", $institution_id);
+                }
+
+                if ($s_stmt->execute()) {
+                    $s_res = $s_stmt->get_result();
+                    $q_stmt = $conn->prepare("INSERT INTO sms_queue (institution_id, student_id, phone_number, message, messaging_mode) VALUES (?, ?, ?, ?, ?)");
+                    $template = $sms_settings['sms_template_announcement'] ?? '';
+                    $use_template = !empty($template) && ($sms_settings['enable_sms_announcement'] ?? 1);
+
+                    while ($s = $s_res->fetch_assoc()) {
+                        if ($use_template) {
+                            $s_class = ($s['class_name'] ?? '') . (!empty($s['section']) ? ' (' . $s['section'] . ')' : '');
+                            $msg = str_ireplace(
+                                ['[Student Name]', '[Student Class/Year]', '[Roll No]', '[Title]', '[Message]', '[Time]', '[Date]'], 
+                                [$s['name'], $s_class, $s['roll_no'] ?? '', $title, $msg_body, date('h:i A'), date('d M Y')], 
+                                $template
+                            );
+                        } else {
+                            $inst_name = $institution['institution_name'] ?? 'Alert';
+                            $msg = "$inst_name: $title\n" . substr($msg_body, 0, 100) . (strlen($msg_body) > 100 ? '...' : '');
+                        }
+                        $q_stmt->bind_param("iisss", $institution_id, $s['id'], $s['parent_phone'], $msg, $mode);
+                        $q_stmt->execute();
+                        $broadcast_count++;
+                    }
+                    $q_stmt->close();
+                }
+                $s_stmt->close();
+            }
+
+            if ($audience === 'all' || $audience === 'teachers') {
+                $roles = "('admin','principal','teacher','staff','institution_admin','hod','coordinator')";
+                $staff_q = "SELECT id, phone FROM users WHERE institution_id = ? AND role IN $roles AND (phone IS NOT NULL AND phone != '') AND blocked = 0";
+                $st_stmt = $conn->prepare($staff_q);
+                $st_stmt->bind_param("i", $institution_id);
+                if ($st_stmt->execute()) {
+                    $st_res = $st_stmt->get_result();
+                    $q_stmt = $conn->prepare("INSERT INTO sms_queue (institution_id, phone_number, message, messaging_mode) VALUES (?, ?, ?, ?)");
+                    while ($st = $st_res->fetch_assoc()) {
+                        $inst_name = $institution['institution_name'] ?? 'Alert';
+                        $short_msg = "$inst_name: $title\n" . substr($msg_body, 0, 100) . (strlen($msg_body) > 100 ? '...' : '');
+                        $q_stmt->bind_param("isss", $institution_id, $st['phone'], $short_msg, $mode);
+                        $q_stmt->execute();
+                        $broadcast_count++;
+                    }
+                    $q_stmt->close();
+                }
+                $st_stmt->close();
+            }
+
+            if ($broadcast_count > 0) {
+                $success_msg .= " Alert queued for $broadcast_count recipients.";
+            }
+        }
+
+        return ['status' => 'success', 'message' => $success_msg];
+    }
+
+    /**
+     * Delete an announcement and clean up attachments.
+     */
+    public static function deleteAnnouncement(mysqli $conn, int $institution_id, int $id, string $user_email): array {
+        if ($id <= 0) {
+            return ['status' => 'error', 'message' => 'Invalid announcement ID.'];
+        }
+
+        $qs = $conn->prepare("SELECT title, attachment_path FROM announcements WHERE id=? AND institution_id=?");
+        $qs->bind_param("ii", $id, $institution_id);
+        $qs->execute();
+        $res = $qs->get_result();
+        $ann_title = 'Unknown';
+
+        if ($r = $res->fetch_assoc()) {
+            if (!empty($r['attachment_path'])) {
+                $upload_dir = realpath(__DIR__ . '/../uploads/announcements');
+                $targetFile = realpath(__DIR__ . '/../' . $r['attachment_path']);
+                if ($upload_dir && $targetFile && strpos($targetFile, $upload_dir) === 0 && file_exists($targetFile)) {
+                    @unlink($targetFile);
+                }
+            }
+            $ann_title = $r['title'] ?? 'Unknown';
+        }
+        $qs->close();
+
+        $stmt = $conn->prepare("DELETE FROM announcements WHERE id=? AND institution_id=?");
+        $stmt->bind_param("ii", $id, $institution_id);
+        if ($stmt->execute()) {
+            logAdminAction($conn, $institution_id, $user_email, "ANNOUNCEMENT_DELETE", "Deleted announcement: $ann_title (ID: $id)");
+            $stmt->close();
+            return ['status' => 'success', 'message' => 'Announcement archived/deleted.'];
+        }
+        $stmt->close();
+        return ['status' => 'error', 'message' => 'Failed to delete announcement.'];
+    }
+}

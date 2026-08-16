@@ -1,0 +1,179 @@
+<?php
+/**
+ * View Partial: Library Transactions Modals (Issue, Return, Lost)
+ */
+?>
+
+<!-- 1. ISSUE BOOK MODAL -->
+<div class="modal fade" id="issueBookModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom py-3">
+                <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
+                    <i class="ti ti-book-upload text-primary"></i> Issue / Checkout Book
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="issueBookForm">
+                <input type="hidden" name="action" value="issue_book">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-dark">Select Book to Issue *</label>
+                            <select name="book_id" class="form-select" required>
+                                <option value="">-- Choose Book from Inventory --</option>
+                                <?php foreach ($available_books as $bk): ?>
+                                    <option value="<?= $bk['id'] ?>" <?= ($bk['available_qty'] <= 0) ? 'disabled' : '' ?>>
+                                        <?= htmlspecialchars($bk['title']) ?> (<?= htmlspecialchars($bk['author']) ?>) - <?= $bk['available_qty'] ?> in stock <?= !empty($bk['location_rack']) ? '[' . htmlspecialchars($bk['location_rack']) . ']' : '' ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-dark">Borrower Type *</label>
+                            <select name="borrower_type" id="issue_borrower_type" class="form-select" required>
+                                <option value="student">Student</option>
+                                <option value="staff">Staff / Faculty</option>
+                            </select>
+                        </div>
+
+                        <!-- Student Selector -->
+                        <div class="col-md-8 js-borrower-student-box">
+                            <label class="form-label small fw-bold text-dark">Select Student *</label>
+                            <select name="student_id" id="issue_student_id" class="form-select">
+                                <option value="">-- Select Active Student --</option>
+                                <?php foreach ($borrowers['students'] as $st): ?>
+                                    <option value="<?= $st['id'] ?>">
+                                        <?= htmlspecialchars($st['name']) ?> (Roll: <?= htmlspecialchars($st['roll_no']) ?>) <?= !empty($st['dept_name']) ? ' - ' . htmlspecialchars($st['dept_name']) : '' ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <!-- Staff Selector -->
+                        <div class="col-md-8 js-borrower-staff-box" style="display: none;">
+                            <label class="form-label small fw-bold text-dark">Select Staff Member *</label>
+                            <select name="staff_id" id="issue_staff_id" class="form-select">
+                                <option value="">-- Select Staff Member --</option>
+                                <?php foreach ($borrowers['staff'] as $sf): ?>
+                                    <option value="<?= $sf['id'] ?>">
+                                        <?= htmlspecialchars($sf['name']) ?> (<?= htmlspecialchars(ucfirst($sf['role'])) ?>) - <?= htmlspecialchars($sf['email']) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark">Issue Date</label>
+                            <input type="date" name="issue_date" class="form-control" value="<?= date('Y-m-d') ?>" required>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark">Return Due Date *</label>
+                            <input type="date" name="due_date" class="form-control" value="<?= date('Y-m-d', strtotime('+14 days')) ?>" required>
+                            <div class="form-text text-muted small">Default loan period is 14 days.</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top px-4 py-3">
+                    <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-bold px-4" id="saveIssueBookBtn">
+                        <i class="ti ti-check me-1"></i> Confirm Checkout
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 2. RETURN BOOK MODAL -->
+<div class="modal fade" id="returnBookModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom py-3">
+                <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
+                    <i class="ti ti-check text-success"></i> Return Book & Fine Settlement
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="returnBookForm">
+                <input type="hidden" name="action" value="return_book">
+                <input type="hidden" name="id" id="return_tx_id">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                
+                <div class="modal-body p-4">
+                    <div class="p-3 bg-light rounded-3 mb-3">
+                        <div class="fw-bold text-dark fs-6 mb-1" id="return_book_title"></div>
+                        <div class="text-muted small">Borrower: <strong id="return_borrower_name" class="text-dark"></strong></div>
+                        <div class="text-muted small">Due Date: <span id="return_due_date" class="fw-semibold"></span></div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark">Return Date</label>
+                            <input type="date" name="return_date" class="form-control" value="<?= date('Y-m-d') ?>" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark">Late Fine (PKR)</label>
+                            <input type="number" step="0.01" name="fine_amount" id="return_fine_amount" class="form-control" value="0.00">
+                        </div>
+                    </div>
+
+                    <div id="overdueWarningBox" class="alert alert-warning py-2 px-3 small mt-3 mb-0" style="display: none;">
+                        <i class="ti ti-alert-triangle me-1"></i> <span id="overdueWarningText"></span>
+                    </div>
+                </div>
+                <div class="modal-footer border-top px-4 py-3">
+                    <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success fw-bold px-4" id="saveReturnBookBtn">
+                        <i class="ti ti-check me-1"></i> Process Return
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 3. MARK LOST MODAL -->
+<div class="modal fade" id="markLostModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom py-3">
+                <h5 class="modal-title fw-bold text-danger d-flex align-items-center gap-2">
+                    <i class="ti ti-ban"></i> Report Book Lost / Damaged
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="markLostForm">
+                <input type="hidden" name="action" value="mark_lost">
+                <input type="hidden" name="id" id="lost_tx_id">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                
+                <div class="modal-body p-4">
+                    <div class="p-3 bg-light rounded-3 mb-3">
+                        <div class="fw-bold text-dark fs-6 mb-1" id="lost_book_title"></div>
+                        <div class="text-muted small">Borrower: <strong id="lost_borrower_name" class="text-dark"></strong></div>
+                    </div>
+
+                    <p class="text-muted small">
+                        Marking this book as lost will adjust the catalog quantity and record a replacement penalty fee for the borrower.
+                    </p>
+
+                    <div>
+                        <label class="form-label small fw-bold text-dark">Penalty / Replacement Fee (PKR)</label>
+                        <input type="number" step="0.01" name="lost_penalty_fee" class="form-control" placeholder="e.g. 1500.00" required>
+                    </div>
+                </div>
+                <div class="modal-footer border-top px-4 py-3">
+                    <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger fw-bold px-4" id="saveMarkLostBtn">
+                        <i class="ti ti-ban me-1"></i> Confirm Lost
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

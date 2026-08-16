@@ -1,0 +1,145 @@
+<?php
+/**
+ * Student Grid / Table & Pagination View Partial
+ * Part of the ScholarAIMS ERP Modularization Architecture
+ */
+?>
+
+<!-- Students Grid -->
+<?php if (empty($students)): ?>
+    <div class="text-center py-5 glass-panel">
+        <div class="opacity-25 mb-3">
+            <i class="fas fa-user-graduate fa-4x"></i>
+        </div>
+        <h4 class="text-muted">No students found</h4>
+        <p class="text-secondary">Get started by adding a new student.</p>
+        <button class="btn btn-primary rounded-pill mt-2" type="button" data-bs-toggle="collapse" data-bs-target="#addStudentCollapse">
+            <i class="fas fa-plus me-2"></i>Add Student
+        </button>
+    </div>
+<?php else: ?>
+    <div class="row g-3" id="studentsGrid">
+        <?php foreach ($students as $student): ?>
+            <div class="col-md-6 col-lg-4 student-item" data-name="<?php echo strtolower($student['name']); ?>" data-roll="<?php echo strtolower($student['roll_no']); ?>">
+                <div class="student-card">
+                    <div class="form-check card-checkbox">
+                        <input class="form-check-input student-checkbox" type="checkbox" name="selected_students[]" value="<?php echo $student['id']; ?>">
+                    </div>
+                    
+                    <div class="d-flex align-items-start">
+                        <div class="student-avatar-wrap flex-shrink-0 me-3 position-relative">
+                            <?php 
+                                $img_p = (!empty($student['student_image']) && $student['student_image'] !== 'placeholder.png' && file_exists('../registration-portal/uploads/' . $student['student_image'])) 
+                                    ? "api/view_attachment.php?file=" . urlencode($student['student_image']) 
+                                    : "assets/img/student_default.png";
+                            ?>
+                            <img src="<?php echo $img_p; ?>" class="student-avatar-img shadow-sm" alt="Student">
+                        </div>
+                        <div class="flex-grow-1 overflow-hidden">
+                            
+                            <h6 class="student-name text-truncate" title="<?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?>">
+                                <?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?>
+                            </h6>
+                            
+                            <!-- Badges Row -->
+                            <div class="d-flex align-items-center gap-2 mb-3">
+                                <span class="badge-pro badge-pro-blue">
+                                    <?php echo htmlspecialchars($student['roll_no']); ?>
+                                </span>
+                                 <?php if (($student['status'] ?? 'active') === 'suspended'): ?>
+                                     <span class="badge-pro badge-pro-red">SUSPENDED</span>
+                                 <?php elseif (($student['status'] ?? 'active') === 'graduated'): ?>
+                                     <span class="badge-pro badge-pro-gold">GRADUATED</span>
+                                 <?php else: ?>
+                                     <span class="badge-pro badge-pro-green">ACTIVE</span>
+                                 <?php endif; ?>
+                            </div>
+
+                            <!-- Unified Info Pill -->
+                            <div class="d-flex gap-2 mb-3">
+                                <div class="info-pill">
+                                 <div class="meta-text" title="Username">
+                                    <i class="fas fa-user-circle"></i> 
+                                    <?php echo htmlspecialchars($student['username'] ?? '-'); ?>
+                                 </div>
+                                    <i class="fas fa-graduation-cap"></i>
+                                    <?php echo htmlspecialchars($student['class_name'] ?? '-'); ?> 
+                                    <span class="text-muted mx-1">&bull;</span> 
+                                    Sec <?php echo htmlspecialchars($student['section'] ?? '-'); ?>
+                                </div>
+                            </div>
+
+                             <div class="d-flex gap-1 justify-content-end">
+                                 <button type="button" class="card-action-btn js-btn-edit-student"
+                                     data-id="<?php echo htmlspecialchars($student['id']); ?>"
+                                     data-roll="<?php echo htmlspecialchars($student['roll_no']); ?>"
+                                     data-name="<?php echo htmlspecialchars($student['name']); ?>"
+                                     data-father="<?php echo htmlspecialchars($student['father_name'] ?? ''); ?>"
+                                     data-gender="<?php echo htmlspecialchars($student['gender'] ?? ''); ?>"
+                                     data-dob="<?php echo htmlspecialchars($student['dob'] ?? ''); ?>"
+                                     data-address="<?php echo htmlspecialchars($student['address'] ?? ''); ?>"
+                                     data-cnic="<?php echo htmlspecialchars($student['cnic'] ?? ''); ?>"
+                                     data-email="<?php echo htmlspecialchars($student['email'] ?? ''); ?>"
+                                     data-phone="<?php echo htmlspecialchars($student['phone'] ?? ''); ?>"
+                                     data-parent_phone="<?php echo htmlspecialchars($student['parent_phone'] ?? ''); ?>"
+                                     data-class="<?php echo htmlspecialchars($student['class_name'] ?? ''); ?>"
+                                     data-section="<?php echo htmlspecialchars($student['section'] ?? ''); ?>"
+                                     data-technology="<?php echo htmlspecialchars($student['technology_id'] ?? ''); ?>"
+                                     data-department="<?php echo htmlspecialchars($student['department_id'] ?? ''); ?>"
+                                     data-image="<?php echo htmlspecialchars($student['student_image'] ?? 'placeholder.png'); ?>"
+                                     data-plan="<?php echo htmlspecialchars($student['fee_plan_id'] ?? ''); ?>"
+                                     data-created_at="<?php echo htmlspecialchars($student['created_at'] ?? ''); ?>"
+                                     data-updated_at="<?php echo htmlspecialchars($student['updated_at'] ?? ''); ?>"
+                                     title="Edit">
+                                     <i class="fas fa-pen"></i>
+                                 </button>
+
+                                 <button type="button" class="card-action-btn js-btn-view-details" data-username="<?php echo htmlspecialchars($student['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" title="Performance">
+                                     <i class="fas fa-chart-line"></i>
+                                 </button>
+                                 <button type="button" class="card-action-btn js-btn-change-pass" data-student-id="<?php echo $student['id']; ?>" data-student-name="<?php echo htmlspecialchars($student['name'], ENT_QUOTES); ?>" title="Password">
+                                     <i class="fas fa-key"></i>
+                                 </button>
+                                 <button type="button" class="card-action-btn text-danger js-btn-suspend" data-student-id="<?php echo $student['id']; ?>" data-student-status="<?php echo htmlspecialchars($student['status'] ?? 'active'); ?>" data-reason="<?php echo htmlspecialchars($student['suspension_reason'] ?? ''); ?>" title="Suspend">
+                                     <i class="fas fa-ban"></i>
+                                 </button>
+                             </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    </div>
+<?php endif; ?>
+
+<?php
+    $students_from = $students_total > 0 ? $students_offset + 1 : 0;
+    $students_to = min($students_offset + count($students), $students_total);
+    $pagination_start = max(1, $students_page - 2);
+    $pagination_end = min($students_total_pages, $students_page + 2);
+?>
+
+<div class="d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 mt-4">
+    <div class="text-muted small">
+        Showing <?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?> students
+    </div>
+    <?php if ($students_total_pages > 1): ?>
+        <nav aria-label="Students pagination">
+            <ul class="pagination pagination-sm mb-0">
+                <li class="page-item <?php echo $students_page <= 1 ? 'disabled' : ''; ?>">
+                    <a class="page-link js-student-page" href="#" data-page="<?php echo max(1, $students_page - 1); ?>">Prev</a>
+                </li>
+                <?php for ($p = $pagination_start; $p <= $pagination_end; $p++): ?>
+                    <li class="page-item <?php echo $p === $students_page ? 'active' : ''; ?>">
+                        <a class="page-link js-student-page" href="#" data-page="<?php echo (int)$p; ?>"><?php echo (int)$p; ?></a>
+                    </li>
+                <?php endfor; ?>
+                <li class="page-item <?php echo $students_page >= $students_total_pages ? 'disabled' : ''; ?>">
+                    <a class="page-link js-student-page" href="#" data-page="<?php echo min($students_total_pages, $students_page + 1); ?>">Next</a>
+                </li>
+            </ul>
+        </nav>
+    <?php endif; ?>
+</div>
+</form><!-- End Bulk Form -->
+</div>

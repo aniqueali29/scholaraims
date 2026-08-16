@@ -18,6 +18,25 @@ RewriteRule ^login$ auth/login.php [QSA,L]
 RewriteRule ^logout$ auth/logout.php [QSA,L]
 RewriteRule ^print-timetable$ student_management/print_timetable.php [QSA,L]
 RewriteRule ^student_management/print-timetable$ student_management/print_timetable.php [QSA,L]
+RewriteRule ^print-challan$ student_management/print_challan.php [QSA,L]
+RewriteRule ^student_management/print-challan$ student_management/print_challan.php [QSA,L]
+RewriteRule ^print-id-cards$ student_management/id_card_print.php [QSA,L]
+RewriteRule ^student_management/print-id-cards$ student_management/id_card_print.php [QSA,L]
+RewriteRule ^print-id-card$ student_management/id_card_print.php [QSA,L]
+RewriteRule ^student_management/print-id-card$ student_management/id_card_print.php [QSA,L]
+RewriteRule ^id-cards/print$ student_management/id_card_print.php [QSA,L]
+RewriteRule ^student_management/id-cards/print$ student_management/id_card_print.php [QSA,L]
+
+# Shortcut clean URLs for Registration Portal & Documents
+RewriteRule ^registration/?$ registration-portal/index.php [QSA,L]
+RewriteRule ^register/?$ registration-portal/index.php [QSA,L]
+RewriteRule ^admit-card/([a-zA-Z0-9\-]+)/?$ registration-portal/print_admit_card.php?ref_id=$1 [QSA,L]
+RewriteRule ^admit-card/?$ registration-portal/print_admit_card.php [QSA,L]
+RewriteRule ^registration-challan/([a-zA-Z0-9\-]+)/?$ registration-portal/print_challan.php?ref_id=$1 [QSA,L]
+RewriteRule ^registration-challan/?$ registration-portal/print_challan.php [QSA,L]
+RewriteRule ^verify-registration/([a-zA-Z0-9\-]+)/?$ registration-portal/verify.php?ref_id=$1 [QSA,L]
+RewriteRule ^verify-registration/?$ registration-portal/verify.php [QSA,L]
+
 
 # Shortcut clean URLs for Admin Portal modules (hides student_management)
 RewriteRule ^dashboard$ student_management/index.php?module=dashboard_home.php [QSA,L]
@@ -38,6 +57,7 @@ RewriteRule ^fee-reports$ student_management/index.php?module=fee_reports.php [Q
 RewriteRule ^classes$ student_management/index.php?module=manage_classes.php [QSA,L]
 RewriteRule ^reg-builder$ student_management/index.php?module=registration_builder.php [QSA,L]
 RewriteRule ^online-classes$ student_management/index.php?module=online_classes.php [QSA,L]
+RewriteRule ^student-performance-view$ student_management/index.php?module=student_performance_view.php [QSA,L]
 RewriteRule ^institution-profile$ student_management/index.php?module=institution_profile.php [QSA,L]
 RewriteRule ^staff-profile$ student_management/index.php?module=staff_profile.php [QSA,L]
 RewriteRule ^sms-report$ student_management/index.php?module=sms_report.php [QSA,L]

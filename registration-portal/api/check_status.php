@@ -33,12 +33,34 @@ if ($res->num_rows === 0) {
 }
 
 $data = $res->fetch_assoc();
+$submissionId = (int)$data['id'];
+
+// Get applicant name and email from reg_submission_data
+$nameStmt = $conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ? AND field_name IN ('full_name', 'name', 'student_name', 'email')");
+$nameStmt->bind_param("i", $submissionId);
+$nameStmt->execute();
+$nameRes = $nameStmt->get_result();
+$studentName = 'Applicant';
+$studentEmail = '';
+while ($row = $nameRes->fetch_assoc()) {
+    if (in_array($row['field_name'], ['full_name', 'name', 'student_name']) && !empty($row['field_value'])) {
+        $studentName = $row['field_value'];
+    }
+    if ($row['field_name'] === 'email') {
+        $studentEmail = $row['field_value'];
+    }
+}
+$nameStmt->close();
 
 // Friendly status mapping
 $statusColors = [
+    'pending' => '#f59e0b',
     'Pending' => '#f59e0b',
+    'approved' => '#10b981',
     'Approved' => '#10b981',
+    'rejected' => '#ef4444',
     'Rejected' => '#ef4444',
+    'interviewing' => '#3b82f6',
     'Interviewing' => '#3b82f6'
 ];
 
@@ -46,7 +68,9 @@ echo json_encode([
     'success' => true,
     'data' => [
         'refId' => $data['reference_id'],
-        'status' => $data['status'] ?: 'Pending',
+        'studentName' => $studentName,
+        'studentEmail' => $studentEmail,
+        'status' => ucfirst($data['status'] ?: 'Pending'),
         'paymentStatus' => $data['payment_status'] ?: 'Unpaid',
         'session' => $data['session_name'],
         'statusColor' => $statusColors[$data['status']] ?? '#64748b'

@@ -46,20 +46,36 @@ if ($sessionId <= 0) {
 $isPayEnabled = (int)($inst['enable_registration_payment'] ?? 1);
 $fee = ($isPayEnabled) ? ($inst['registration_fee'] ?? 0) : 0;
 
-// Unique Email Validation
+// Unique Email Validation (Exclude rejected applications; check active student records)
 if (isset($_POST['email'])) {
     $email = trim($_POST['email']);
-    $checkStmt = $conn->prepare("SELECT d.submission_id FROM reg_submission_data d 
-                                JOIN reg_submissions s ON d.submission_id = s.id 
-                                WHERE d.field_name = 'email' AND d.field_value = ? AND s.session_id = ?");
-    $checkStmt->bind_param("si", $email, $sessionId);
-    $checkStmt->execute();
-    if ($checkStmt->get_result()->num_rows > 0) {
-        echo json_encode([
-            'success' => false, 
-            'message' => 'This email address is already registered for this active session. Please use a different email or track your existing application.'
-        ]);
-        exit;
+    if ($email !== '') {
+        $checkStmt = $conn->prepare("SELECT d.submission_id FROM reg_submission_data d 
+                                    JOIN reg_submissions s ON d.submission_id = s.id 
+                                    WHERE d.field_name = 'email' AND d.field_value = ? 
+                                      AND s.session_id = ? 
+                                      AND s.status != 'rejected'
+                                    LIMIT 1");
+        $checkStmt->bind_param("si", $email, $sessionId);
+        $checkStmt->execute();
+        if ($checkStmt->get_result()->num_rows > 0) {
+            echo json_encode([
+                'success' => false, 
+                'message' => 'This email address already has an active application for this session. Please use a different email or track your existing application.'
+            ]);
+            exit;
+        }
+
+        $stuStmt = $conn->prepare("SELECT id FROM students WHERE email = ? AND institution_id = ? AND status != 'inactive' LIMIT 1");
+        $stuStmt->bind_param("si", $email, $resolvedInstId);
+        $stuStmt->execute();
+        if ($stuStmt->get_result()->num_rows > 0) {
+            echo json_encode([
+                'success' => false, 
+                'message' => 'A student with this email address is already enrolled in this institution.'
+            ]);
+            exit;
+        }
     }
 }
 

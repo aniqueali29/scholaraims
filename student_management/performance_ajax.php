@@ -21,16 +21,17 @@ if (($_SESSION['role'] ?? '') === 'student' || !empty($_SESSION['student_id'])) 
     exit;
 }
 
-$institution = checkInstitutionApproval($conn);
-if (!$institution['approved']) {
+$inst_check = checkInstitutionApproval($conn);
+if (!$inst_check['approved'] || empty($inst_check['institution'])) {
     http_response_code(403);
-    echo json_encode(['success' => false, 'message' => $institution['message']]);
+    echo json_encode(['success' => false, 'message' => $inst_check['message'] ?? 'Institution is not approved']);
     exit;
 }
-$GLOBALS['institution'] = $institution['institution'];
-date_default_timezone_set($institution['institution']['timezone'] ?? 'Asia/Karachi');
+$institution = $inst_check['institution'];
+$GLOBALS['institution'] = $institution;
+date_default_timezone_set($institution['timezone'] ?? 'Asia/Karachi');
 
-$institution_id = $institution['institution']['id'];
+$institution_id = (int)$institution['id'];
 $action = $_POST['action'] ?? '';
 
 if (empty($_SESSION['csrf_token']) || empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
@@ -218,9 +219,9 @@ if ($action === 'get_performance_history') {
         $weighted_score = calculateWeightedScore($exam_avg, $quiz_avg, $hw_avg);
          
         $row['weighted_score'] = $weighted_score;
-        $row['avg_exam_score'] = round($exam_avg, 1);
-        $row['avg_quiz_score'] = round($quiz_avg, 1);
-        $row['avg_hw_score'] = round($hw_avg, 1);
+        $row['avg_exam_score'] = $exam_avg !== null ? round($exam_avg, 1) : null;
+        $row['avg_quiz_score'] = $quiz_avg !== null ? round($quiz_avg, 1) : null;
+        $row['avg_hw_score'] = $hw_avg !== null ? round($hw_avg, 1) : null;
         
         $students[] = $row;
         

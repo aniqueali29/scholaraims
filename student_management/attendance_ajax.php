@@ -51,11 +51,13 @@ try {
     }
 
     require_once('../includes/student_security_helpers.php');
+    require_once('../includes/AttendanceService.php');
 
     $institution = $check['institution'];
     $institution_id = $institution['id'];
     $active_session_id = $institution['active_session_id'];
     $user_id = $_SESSION['user_id'];
+    $attendanceService = new AttendanceService($conn, (int)$institution_id, (int)$active_session_id, (int)$user_id);
     $action = $_POST['action'] ?? '';
 
     if (!empty($institution['timezone'])) {
@@ -309,83 +311,11 @@ try {
         $class_name = $_POST['class_name'] ?? $_POST['class'] ?? '';
         $section = $_POST['section'] ?? '';
         $tech_id = intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0);
-        $mode = $_POST['mode'] ?? ''; // 'individual', 'manual', 'qr'
-        
-        $stats_query = "SELECT 
-            COUNT(DISTINCT s.id) as total,
-            SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present,
-            SUM(CASE WHEN a.status = 'absent' THEN 1 ELSE 0 END) as absent,
-            SUM(CASE WHEN a.status = 'late' THEN 1 ELSE 0 END) as late,
-            SUM(CASE WHEN a.status = 'excused' THEN 1 ELSE 0 END) as excused
-            FROM students s
-            LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ? AND a.subject_id = ? AND a.institution_id = ? AND (a.session_id = ? OR ? = -1)
-            WHERE s.institution_id = ? AND s.status = 'active' AND (s.session_id = ? OR ? = -1)";
-            
-        $params = [$date, $subject_id, $institution_id];
-        $types = "sii";
 
-        if ($tech_id > 0) {
-            $stats_query .= " AND s.technology_id = ?";
-            $params[] = $tech_id;
-            $types .= "i";
-        }
-        
-
-
-        if ($active_session_id != -1) {
-            $stats_query .= " AND s.session_id = ?";
-            $params[] = $active_session_id;
-            $types .= "i";
-        }
-        
-        if (!empty($class_name)) {
-            $stats_query .= " AND s.class_name = ?";
-            $params[] = $class_name;
-            $types .= "s";
-        }
-        
-        if (!empty($section)) {
-            $stats_query .= " AND s.section = ?";
-            $params[] = $section;
-            $types .= "s";
-        }
-            
-        $stmt = $conn->prepare($stats_query);
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $stats = $stmt->get_result()->fetch_assoc();
-        
-        // Also fetch Class Total to show as 'Total' in UI
-        $class_total = 0;
-        if (!empty($class_name)) {
-            $total_q = "SELECT COUNT(*) as total FROM students WHERE institution_id = ? AND class_name = ? AND status='active'";
-            $t_params = [$institution_id, $class_name];
-            $t_types = "is";
-            if(!empty($section)) {
-                $total_q .= " AND section = ?";
-                $t_params[] = $section;
-                $t_types .= "s";
-            }
-            if($active_session_id != -1) {
-                $total_q .= " AND session_id = ?";
-                $t_params[] = $active_session_id;
-                $t_types .= "i";
-            }
-            if($tech_id > 0) {
-                $total_q .= " AND technology_id = ?";
-                $t_params[] = $tech_id;
-                $t_types .= "i";
-            }
-            $t_stmt = $conn->prepare($total_q);
-            $t_stmt->bind_param($t_types, ...$t_params);
-            $t_stmt->execute();
-            $class_total = $t_stmt->get_result()->fetch_assoc()['total'];
-        }
-        
-        $stats['total'] = $class_total ?: ($stats['total'] ?? 0);
-        $stats['remaining'] = max(0, $stats['total'] - ($stats['present'] + $stats['absent'] + $stats['late'] + $stats['excused']));
-        
-        ob_clean(); echo json_encode(['success' => true, 'stats' => $stats]);
+        $stats = $attendanceService->getAttendanceStats($date, $subject_id, $class_name, $section, $tech_id);
+        ob_clean();
+        echo json_encode(['success' => true, 'stats' => $stats]);
+        exit;
         
     } elseif ($action === 'get_subjects') {
         // PLAN RESTRICTION REMOVED

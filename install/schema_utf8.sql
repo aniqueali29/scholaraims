@@ -766,6 +766,7 @@ CREATE TABLE `reg_form_fields` (
 
 CREATE TABLE `reg_form_steps` (
   `id` int(11) NOT NULL,
+  `inst_id` int(11) NOT NULL,
   `step_number` int(11) NOT NULL,
   `title` varchar(100) NOT NULL,
   `description` text DEFAULT NULL,

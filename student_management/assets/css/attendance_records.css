@@ -1,0 +1,285 @@
+/**
+ * ScholarAIMS - Subject Attendance Records Stylesheet
+ * 1:1 Pixel-Perfect Replica of Production with Adaptive Proportions
+ */
+
+.head-header {
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: #1e293b;
+}
+.page-title-icon { font-size: 1.8rem; }
+.header-action-flex { flex: 1 1 auto; }
+.header-action-btn { min-width: 110px; }
+.export-menu { min-width: 220px; }
+
+@media (min-width: 768px) {
+    .d-flex .dropdown,
+    .d-flex .js-load-history {
+        flex: 0 0 auto !important;
+        width: auto !important;
+    }
+}
+
+.glass-panel {
+    background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 24px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.glass-panel:hover {
+    box-shadow: 0 14px 35px rgba(0, 0, 0, 0.08);
+}
+
+.icon-shape {
+    width: 60px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.attendance-bar {
+    height: 8px;
+    width: 100px;
+    display: flex;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #f1f5f9;
+    margin: 5px 0;
+}
+.bar-present { background: #22c55e; height: 100%; }
+.bar-absent { background: #ef4444; height: 100%; }
+.bar-late { background: #f59e0b; height: 100%; }
+
+.pct-0 { width: 0%; }
+.pct-5 { width: 5%; }
+.pct-10 { width: 10%; }
+.pct-15 { width: 15%; }
+.pct-20 { width: 20%; }
+.pct-25 { width: 25%; }
+.pct-30 { width: 30%; }
+.pct-35 { width: 35%; }
+.pct-40 { width: 40%; }
+.pct-45 { width: 45%; }
+.pct-50 { width: 50%; }
+.pct-55 { width: 55%; }
+.pct-60 { width: 60%; }
+.pct-65 { width: 65%; }
+.pct-70 { width: 70%; }
+.pct-75 { width: 75%; }
+.pct-80 { width: 80%; }
+.pct-85 { width: 85%; }
+.pct-90 { width: 90%; }
+.pct-95 { width: 95%; }
+.pct-100 { width: 100%; }
+
+.table thead th {
+    font-weight: 600;
+    font-size: 0.78rem;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border-top: none;
+    background-color: #f8fafc !important;
+    padding: 14px 20px;
+    white-space: nowrap;
+}
+
+.table tbody td {
+    padding: 14px 20px;
+    vertical-align: middle;
+}
+
+.row-hover:hover {
+    background: rgba(var(--bs-primary-rgb), 0.04) !important;
+}
+
+.col-xl-9.col-lg-8,
+.col-xl-3.col-lg-4 {
+    min-width: 0 !important;
+}
+
+.attendance-history-table-wrap {
+    max-height: 550px;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: #94a3b8 #f1f5f9;
+    width: 100%;
+}
+
+.attendance-history-table-wrap::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+.attendance-history-table-wrap::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 4px;
+}
+
+.attendance-history-table-wrap::-webkit-scrollbar-thumb {
+    background-color: #94a3b8;
+    border-radius: 4px;
+}
+
+.attendance-history-table-wrap::-webkit-scrollbar-thumb:hover {
+    background-color: #64748b;
+}
+
+#attendanceHistoryTable {
+    min-width: 680px !important;
+    width: 100% !important;
+    table-layout: auto;
+}
+
+.attendance-history-table-wrap thead th {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background-color: #f8fafc !important;
+    box-shadow: 0 1px 0 #e2e8f0;
+}
+
+.attendance-detail-table-wrap {
+    max-height: 400px;
+    overflow-y: auto;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 #ffffff;
+}
+
+.attendance-detail-table-wrap::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.attendance-detail-table-wrap::-webkit-scrollbar-track {
+    background: #ffffff;
+}
+
+.attendance-detail-table-wrap::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 4px;
+}
+
+.attendance-detail-table-wrap thead th {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background-color: #ffffff !important;
+    box-shadow: 0 1px 0 #e2e8f0;
+}
+
+.sortable-col { cursor: pointer; }
+.sortable-date-col { min-width: 120px; cursor: pointer; }
+.sort-icon { color: #cbd5e1; font-size: 0.75rem; }
+
+.empty-records-icon {
+    width: 80px;
+    height: 80px;
+    background-color: #f8f9fa;
+}
+.empty-records-icon i {
+    font-size: 2.5rem;
+    color: #cbd5e1;
+}
+
+.empty-records-icon-sm {
+    width: 60px;
+    height: 60px;
+    background-color: #f8f9fa;
+}
+.empty-records-icon-sm i {
+    font-size: 1.5rem;
+    color: #cbd5e1;
+}
+
+.history-date-col { min-width: 120px; }
+.history-subject { max-width: 250px; }
+
+.page-size-select {
+    padding-left: 14px !important;
+    padding-right: 34px !important;
+    min-width: 135px !important;
+    height: 32px !important;
+    font-size: 0.8rem !important;
+    cursor: pointer !important;
+    background-position: right 12px center !important;
+}
+
+.page-link-active-blue {
+    background-color: #0056b3 !important;
+    border-color: #0056b3 !important;
+    color: #ffffff !important;
+}
+
+/* ── Responsive Offcanvas & Mobile Rules ────────────────────── */
+@media (max-width: 991.98px) {
+    .filter-sidebar-offcanvas {
+        width: 320px !important;
+        max-width: 85vw;
+        background: transparent !important;
+        border: none !important;
+    }
+
+    .filter-sidebar-offcanvas .glass-panel {
+        background: #ffffff !important;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15) !important;
+        border-radius: 0 20px 20px 0 !important;
+        height: 100vh !important;
+        overflow-y: auto !important;
+    }
+}
+
+/* ── Mobile Viewport KPI Proportions Fix (< 576px / 350px) ───── */
+@media (max-width: 575.98px) {
+    .glass-panel.kpi-card-panel {
+        padding: 12px 10px !important;
+        border-radius: 16px !important;
+    }
+
+    .glass-panel.kpi-card-panel .icon-shape {
+        width: 38px !important;
+        height: 38px !important;
+        margin-bottom: 6px !important;
+    }
+
+    .glass-panel.kpi-card-panel .icon-shape i {
+        font-size: 0.95rem !important;
+    }
+
+    .glass-panel.kpi-card-panel h3 {
+        font-size: 1.2rem !important;
+        margin-bottom: 2px !important;
+        line-height: 1.15;
+    }
+
+    .glass-panel.kpi-card-panel p {
+        font-size: 0.72rem !important;
+        line-height: 1.2 !important;
+        margin-bottom: 0 !important;
+    }
+}
+
+@media print {
+    .app-header, .left-sidebar, .sidebar-nav, .btn, .search-box, .filter-sidebar {
+        display: none !important;
+    }
+    .container-fluid {
+        width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    .glass-panel {
+        box-shadow: none !important;
+        border: 1px solid #eee !important;
+        background: white !important;
+    }
+}

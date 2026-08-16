@@ -89,7 +89,7 @@ if (!function_exists('numberToWords')) {
 }
 
 // 1. Get Reference ID
-$refId = isset($_GET['ref_id']) ? trim($_GET['ref_id']) : '';
+$refId = isset($_GET['ref_id']) ? trim($_GET['ref_id']) : (isset($_GET['ref']) ? trim($_GET['ref']) : '');
 if (empty($refId)) die("Reference ID required");
 
 // Security: Lock PREVIEW mode to admin/staff sessions only
@@ -126,21 +126,150 @@ if ($refId === 'PREVIEW') {
     $nameStmt->execute();
     $nameRes = $nameStmt->get_result()->fetch_assoc();
     if ($nameRes) $name = $nameRes['field_value'];
+
+    if (strtolower($data['status'] ?? '') === 'rejected') {
+        http_response_code(403);
+        $instName = !empty($data['institution_name']) ? $data['institution_name'] : 'ScholarAims Institute';
+        $instPhone = !empty($data['phone']) ? $data['phone'] : '';
+        $sessionTitle = !empty($data['session_name']) ? $data['session_name'] : 'Active Session';
+        $portalHome = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/') . '/';
+
+        $raw_logo = !empty($data['voucher_logo_url']) ? $data['voucher_logo_url'] : ($data['logo_path'] ?? '');
+        $logoSrc = '';
+        if (!empty($raw_logo)) {
+            $localLogo = realpath(__DIR__ . '/../' . ltrim($raw_logo, '/'));
+            if ($localLogo && file_exists($localLogo)) {
+                $ext = strtolower(pathinfo($localLogo, PATHINFO_EXTENSION));
+                $mime = ($ext === 'svg') ? 'image/svg+xml' : 'image/' . ($ext === 'jpg' ? 'jpeg' : $ext);
+                $logoSrc = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($localLogo));
+            }
+        }
+        require_once(__DIR__ . '/../includes/version.php');
+        ?>
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>Application Status | <?= htmlspecialchars($instName, ENT_QUOTES, 'UTF-8') ?></title>
+            <link rel="preconnect" href="https://fonts.googleapis.com">
+            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+            <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+            <link rel="stylesheet" href="<?= $portalHome ?>css/style.css?v=<?= getAssetVersion() ?>">
+            <?php include __DIR__ . '/../includes/favicons.php'; ?>
+        </head>
+        <body>
+            <div class="registration-container">
+                <div class="bg-overlay"></div>
+                
+                <div class="registration-card" style="max-width: 520px; min-height: auto; flex-direction: column; padding: 0; margin: auto; z-index: 2;">
+                    <!-- Header with Institute Branding -->
+                    <div style="padding: 2.25rem 2rem 0; text-align: center;">
+                        <?php if (!empty($logoSrc)): ?>
+                            <img src="<?= $logoSrc ?>" alt="Logo" style="max-height: 55px; width: auto; margin: 0 auto 10px; display: block; object-fit: contain;">
+                        <?php else: ?>
+                            <i class="fas fa-graduation-cap logo-icon" style="font-size: 2rem; margin-bottom: 8px; display: inline-block;"></i>
+                        <?php endif; ?>
+                        <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--text-dark); margin-bottom: 2px;"><?= htmlspecialchars($instName, ENT_QUOTES, 'UTF-8') ?></h2>
+                        <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0;">Online Registration Portal</p>
+                    </div>
+
+                    <!-- Content Area -->
+                    <div style="padding: 1.75rem 2rem 2rem;">
+                        <div style="text-align: center; margin-bottom: 1.5rem;">
+                            <div class="success-icon" style="background: #fee2e2; color: #dc2626; box-shadow: 0 0 0 8px #fef2f2; margin: 0 auto 1.25rem auto;">
+                                <i class="fas fa-ban"></i>
+                            </div>
+                            <h1 style="font-size: 1.6rem; font-weight: 800; color: var(--text-dark); margin-bottom: 0.5rem;">Fee Challan Unavailable</h1>
+                            <p style="color: var(--text-muted); font-size: 0.92rem; max-width: 420px; margin: 0 auto; line-height: 1.55;">
+                                This registration application has been reviewed and marked as <strong style="color: #dc2626;">Rejected</strong> by the admissions office. Payment vouchers are only issued for active candidate applications.
+                            </p>
+                        </div>
+
+                        <!-- Status Card (Exact match with status result card) -->
+                        <div class="status-card" style="margin-top: 0; margin-bottom: 1.5rem;">
+                            <div style="margin-bottom: 15px; padding-bottom: 12px; border-bottom: 1px dashed var(--border);">
+                                <span class="info-label">Applicant Name</span>
+                                <span class="info-val" style="font-size: 1.15rem; color: var(--text-dark);"><?= htmlspecialchars($name, ENT_QUOTES, 'UTF-8') ?></span>
+                            </div>
+
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
+                                <div>
+                                    <span class="info-label">Current Status</span>
+                                    <div class="status-badge" style="background: #fee2e2; color: #dc2626;">
+                                        <i class="fas fa-circle" style="font-size: 0.5rem;"></i>
+                                        <span>Rejected</span>
+                                    </div>
+                                </div>
+                                <div style="text-align: right;">
+                                    <span class="info-label">Reference ID</span>
+                                    <span class="info-val ref-value"><?= htmlspecialchars($refId, ENT_QUOTES, 'UTF-8') ?></span>
+                                </div>
+                            </div>
+
+                            <div class="grid-info" style="margin: 1.2rem 0; padding: 1.2rem 0;">
+                                <div>
+                                    <span class="info-label">Academic Session</span>
+                                    <span class="info-val"><?= htmlspecialchars($sessionTitle, ENT_QUOTES, 'UTF-8') ?></span>
+                                </div>
+                                <div>
+                                    <span class="info-label">Review Result</span>
+                                    <span class="info-val" style="color: #dc2626;">Non-Eligible</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div style="display: flex; gap: 12px;" class="tracking-actions">
+                            <a href="<?= $portalHome ?>?track=<?= urlencode($refId) ?>" class="btn btn-primary" style="flex: 1; height: 48px; justify-content: center; text-decoration: none;">
+                                <i class="fas fa-search"></i> Track Status
+                            </a>
+                            <a href="<?= $portalHome ?>" class="btn btn-secondary" style="flex: 1; height: 48px; justify-content: center; text-decoration: none;">
+                                <i class="fas fa-user-plus"></i> New Application
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Footer Strip -->
+                    <div style="background: var(--sidebar-bg); border-top: 1px solid var(--border); padding: 14px 2rem; font-size: 0.82rem; color: var(--text-muted); display: flex; justify-content: space-between; align-items: center; border-radius: 0 0 var(--radius-xl) var(--radius-xl);">
+                        <span>Need help? Contact Admissions</span>
+                        <?php if (!empty($instPhone)): ?>
+                            <span style="font-weight: 600; color: var(--text-body);"><i class="fas fa-phone me-1" style="color: var(--primary);"></i> <?= htmlspecialchars($instPhone, ENT_QUOTES, 'UTF-8') ?></span>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+        </body>
+        </html>
+        <?php
+        exit;
+    }
 }
 
 // 3. Formatting
 $bank_name = !empty($data['bank_name']) ? $data['bank_name'] : "Any Bank";
 $acc_num = !empty($data['account_number']) ? $data['account_number'] : "-------------------";
-$logo_src = !empty($data['voucher_logo_url']) ? $data['voucher_logo_url'] : ($data['logo_path'] ?? '');
+$raw_logo = !empty($data['voucher_logo_url']) ? $data['voucher_logo_url'] : ($data['logo_path'] ?? '');
 
-if (!empty($logo_src) && !str_starts_with($logo_src, 'http')) {
-    $logo_src = '../' . ltrim($logo_src, '/');
+$logo_src = '';
+if (!empty($raw_logo)) {
+    if (str_starts_with($raw_logo, 'http') || str_starts_with($raw_logo, 'data:')) {
+        $logo_src = $raw_logo;
+    } else {
+        $localPath = realpath(__DIR__ . '/../' . ltrim($raw_logo, '/'));
+        if ($localPath && file_exists($localPath)) {
+            $ext = strtolower(pathinfo($localPath, PATHINFO_EXTENSION));
+            $mime = ($ext === 'svg') ? 'image/svg+xml' : 'image/' . ($ext === 'jpg' ? 'jpeg' : $ext);
+            $logo_src = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($localPath));
+        }
+    }
 }
 
-$currencyRes = $conn->query("SELECT INST_CURRENCY_SYMBOL, INST_CURRENCY_NAME FROM institutions LIMIT 1");
-$currencyRow = $currencyRes->fetch_assoc();
-$INST_CURRENCY_SYMBOL = !empty($currencyRow['INST_CURRENCY_SYMBOL']) ? $currencyRow['INST_CURRENCY_SYMBOL'] : 'Rs.';
-$INST_CURRENCY_NAME   = !empty($currencyRow['INST_CURRENCY_NAME'])   ? $currencyRow['INST_CURRENCY_NAME']   : 'Rupees';
+$currencyRes = $conn->query("SELECT currency_symbol, currency_name FROM institutions LIMIT 1");
+$currencyRow = ($currencyRes && $currencyRes->num_rows > 0) ? $currencyRes->fetch_assoc() : [];
+$INST_CURRENCY_SYMBOL = !empty($currencyRow['currency_symbol']) ? $currencyRow['currency_symbol'] : 'Rs.';
+$INST_CURRENCY_NAME   = !empty($currencyRow['currency_name'])   ? $currencyRow['currency_name']   : 'Rupees';
 
 $amount_in_words = numberToWords($data['amount'], $INST_CURRENCY_NAME);
 $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Customer Copy'];
@@ -336,7 +465,7 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
             #downloadBtn { display: none !important; }
         }
     </style>
-    <?php include '../includes/favicons.php'; ?>
+    <?php include __DIR__ . '/../includes/favicons.php'; ?>
 </head>
 <body>
 

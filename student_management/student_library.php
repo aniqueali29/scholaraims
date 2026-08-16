@@ -192,9 +192,9 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
         <!-- Filter bar -->
         <div class="p-3 student-library-card student-library-filter-card mb-4">
             <form id="studentLibFilter" data-ajax-self="1" class="row g-2 align-items-center">
-                <div class="col-md-6 position-relative">
-                    <input type="text" id="studLibSearch" class="form-control-saas w-100" placeholder="Search book title, author, or ISBN..." value="<?php echo htmlspecialchars($search); ?>">
-                    <i class="fa-solid fa-magnifying-glass position-absolute text-muted student-library-search-icon"></i>
+                <div class="col-md-6 position-relative d-flex align-items-center">
+                    <input type="text" id="studLibSearch" class="form-control-saas w-100 search-input-clearable" placeholder="Search book title, author, or ISBN..." value="<?php echo htmlspecialchars($search); ?>">
+                    <button type="button" class="btn-search-clear" style="<?php echo empty($search) ? 'display:none;' : 'display:inline-flex;'; ?>" aria-label="Clear search"><i class="ti ti-x fas fa-times"></i></button>
                 </div>
                 <div class="col-md-3">
                     <select id="studLibCat" class="form-select-saas w-100">

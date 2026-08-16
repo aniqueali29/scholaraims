@@ -1,0 +1,420 @@
+/**
+ * ScholarAIMS - SMS Monitoring & Delivery Diagnostics Stylesheet
+ */
+
+:root {
+    --bg: #f4f6f9;
+    --surface: #ffffff;
+    --border: #e2e8f0;
+    --text: #1e293b;
+    --muted: #64748b;
+    --green: #16a34a;
+    --red: #dc2626;
+    --amber: #d97706;
+    --blue: #2563eb;
+    --radius: 12px;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+    --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+}
+
+.page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+    gap: 20px;
+}
+
+.page-title {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.page-title span.badge {
+    font-size: 0.65rem;
+    font-weight: 600;
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+    padding: 2px 8px;
+    border-radius: 20px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.page-sub {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-top: 2px;
+}
+
+.btn-sms {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 18px;
+    border-radius: var(--radius);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    text-decoration: none;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.btn-sms:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+}
+
+.btn-sms:active {
+    transform: translateY(0);
+}
+
+.btn-primary-sms { background: var(--blue); color: #fff; border-color: var(--blue); }
+.btn-danger-sms  { background: var(--red); color: #fff; border-color: var(--red); }
+.btn-warning-sms { background: var(--amber); color: #fff; border-color: var(--amber); }
+.btn-light-sms   { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+
+.btn-icon-sms {
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 0.75rem;
+}
+
+/* ── Test Input Group Dock ───────────────────────────────────── */
+.test-input-group {
+    display: flex;
+    background: #fff;
+    border: 1.5px solid var(--border);
+    border-radius: 50px;
+    padding: 3px 4px 3px 14px;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+}
+
+.test-input-group span {
+    font-size: 0.72rem;
+    color: var(--muted);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.test-input-group input {
+    border: none;
+    outline: none;
+    padding: 6px 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    width: 140px;
+    font-family: 'Courier New', monospace;
+    background: transparent;
+}
+
+.test-input-group .btn-sms {
+    border-radius: 50px;
+    padding: 7px 16px;
+    font-size: 0.78rem;
+}
+
+/* ── Stats Row ───────────────────────────────────────────────── */
+.stat-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 24px;
+}
+
+@media (max-width: 768px) {
+    .stat-row { grid-template-columns: repeat(2, 1fr); }
+    .stat-card:last-child { grid-column: span 2; }
+}
+
+@media (max-width: 480px) {
+    .stat-row { grid-template-columns: 1fr; }
+    .stat-card:last-child { grid-column: span 1; }
+    .test-input-group { width: 100% !important; flex-direction: column !important; align-items: stretch !important; padding: 8px 12px !important; gap: 4px; border-radius: 14px; }
+    .test-input-group input { border-bottom: 1px solid var(--border) !important; padding: 6px 0 !important; width: 100% !important; border-radius: 0; }
+    .test-input-group .btn-sms { width: 100%; justify-content: center; }
+    .page-header { flex-direction: column; align-items: stretch; gap: 12px; }
+    .page-header > div:last-child { width: 100%; flex-direction: column; gap: 8px; }
+    .page-header .btn-light-sms { width: 100%; justify-content: center; }
+}
+
+.stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 20px;
+    box-shadow: var(--shadow);
+}
+
+@media (max-width: 480px) {
+    .stat-card { padding: 12px 14px; }
+    .stat-card .stat-value { font-size: 1.4rem; }
+}
+
+.stat-card .stat-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.stat-card .stat-value {
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.stat-card.green .stat-value { color: var(--green); }
+.stat-card.red .stat-value   { color: var(--red); }
+.stat-card.amber .stat-value { color: var(--amber); }
+
+/* ── Panels ──────────────────────────────────────────────────── */
+.sms-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    margin-bottom: 20px;
+    overflow: hidden;
+}
+
+.sms-panel-header {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #f8fafc;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.sms-panel-title {
+    font-size: 0.88rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text);
+}
+
+#moreActionsMenu.show { 
+    display: block !important; 
+}
+
+#moreActionsMenu a:hover { 
+    background: #f8fafc; 
+}
+
+.sms-panel-body {
+    padding: 24px;
+}
+
+@media (max-width: 768px) {
+    .sms-panel-header { flex-direction: column; align-items: stretch; }
+    .sms-panel-header > div:last-child { display: grid !important; grid-template-columns: repeat(2, 1fr); gap: 6px !important; }
+    .sms-panel-header .btn-sms { width: 100%; justify-content: center; font-size: 0.68rem; padding: 6px 12px; height: auto; text-align: center; }
+}
+
+@media (max-width: 480px) {
+    .sms-panel-header > div:last-child { grid-template-columns: 1fr; }
+}
+
+/* ── Settings Grid ───────────────────────────────────────────── */
+.settings-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+@media (max-width: 576px) {
+    .settings-grid { grid-template-columns: 1fr; }
+}
+
+.setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.setting-key {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.setting-val {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text);
+    font-family: 'Courier New', monospace;
+}
+
+/* ── Status Pills ────────────────────────────────────────────── */
+.pill {
+    display: inline-block;
+    padding: 3px 12px;
+    border-radius: 20px;
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.pill-sent    { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+.pill-failed  { background: #fee2e2; color: #b91c1c; border: 1px solid #fecdd3; }
+.pill-pending { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+
+/* ── Tables & Previews ───────────────────────────────────────── */
+.table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    display: block;
+}
+
+.sms-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.sms-table thead th {
+    text-align: left;
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    padding: 10px 8px;
+    border-bottom: 1.5px solid var(--border);
+    background: #f8fafc;
+    white-space: nowrap;
+}
+
+.sms-table tbody td {
+    padding: 10px 8px;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 0.78rem;
+    color: var(--text);
+    vertical-align: middle;
+}
+
+.sms-table tbody tr:hover {
+    background: #f8fafc;
+}
+
+.sms-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.recipient-cell {
+    max-width: 150px;
+    min-width: 110px;
+}
+
+.recipient-cell .recipient-name {
+    font-weight: 700;
+    font-size: 0.8rem;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.recipient-cell .recipient-sub {
+    font-size: 0.65rem;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.phone-cell {
+    font-family: 'Courier New', monospace;
+    font-weight: 700;
+    color: #334155;
+    font-size: 0.78rem;
+    white-space: nowrap;
+}
+
+.error-cell {
+    color: var(--red);
+    font-size: 0.75rem;
+    max-width: 150px;
+}
+
+.msg-preview {
+    color: #475569;
+    font-size: 0.78rem;
+    max-width: 160px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ── Result Boxes ────────────────────────────────────────────── */
+.result-box {
+    border-radius: 12px;
+    padding: 18px 20px;
+    font-family: 'Courier New', monospace;
+    font-size: 0.82rem;
+    line-height: 1.7;
+    border: 1px solid var(--border);
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.result-success { background: #f0fdf4; border-color: #bbf7d0; color: #14532d; }
+.result-fail    { background: #fff1f2; border-color: #fecdd3; color: #881337; }
+
+.info-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: var(--blue);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.empty-state-sms {
+    text-align: center;
+    padding: 48px 20px;
+    color: var(--muted);
+}
+
+.empty-state-sms .icon {
+    font-size: 2.5rem;
+    margin-bottom: 12px;
+}
+
+.empty-state-sms p {
+    font-size: 0.88rem;
+    font-weight: 500;
+}

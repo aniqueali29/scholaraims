@@ -266,9 +266,13 @@ if ($format === 'csv') {
             $hw_avg = $row['avg_hw_score'] !== null ? floatval($row['avg_hw_score']) : null;
             $weighted = calculateWeightedScore($exam_avg, $quiz_avg, $hw_avg);
 
+            $e_str = $exam_avg !== null ? round($exam_avg, 1) . '%' : 'N/A';
+            $q_str = $quiz_avg !== null ? round($quiz_avg, 1) . '%' : 'N/A';
+            $h_str = $hw_avg !== null ? round($hw_avg, 1) . '%' : 'N/A';
+
             fputcsv($output, sanitizeCsvRow([
                 $row['student_name'], $row['roll_no'], $row['father_name'] ?: '-', $row['gender'] ?: '-', $row['dob'] ?: '-', $row['phone'] ?: '-', $row['address'] ?: '-', 
-                $row['class_name'], $row['section'] ?: '-', round($exam_avg, 1) . '%', round($quiz_avg, 1) . '%', round($hw_avg, 1) . '%', round(floatval($row['att_percentage']), 1) . '%', 'Rs. ' . number_format($row['fee_balance'], 0), $weighted . '%'
+                $row['class_name'], $row['section'] ?: '-', $e_str, $q_str, $h_str, round(floatval($row['att_percentage']), 1) . '%', 'Rs. ' . number_format($row['fee_balance'], 0), $weighted . '%'
             ]));
         }
     }

@@ -169,51 +169,58 @@ function checkRateLimit($action, $maxAttempts = 5, $windowSeconds = 60) {
 // ============================================================================
 
 /**
- * Generate unique username with database-level locking
- * Uses SELECT FOR UPDATE to prevent race conditions
+ * Generate unique, clean username for student
+ * Uses roll number and current year (e.g. std2026101 or std2026cs05)
  * 
  * @param mysqli $conn Database connection
  * @param int $institution_id Institution ID
- * @return string|false Generated username or false on failure
+ * @param string $rollNo Student roll number
+ * @param string $studentName Optional student name for fallback
+ * @return string Generated username
  */
-function generateUniqueUsername($conn, $institution_id) {
-    $maxRetries = 10;
+function generateUniqueUsername($conn, $institution_id, $rollNo = '', $studentName = '') {
+    $maxRetries = 20;
+    $currYear = date('Y');
+    
+    // Clean roll number (e.g., "CS-101" -> "cs101", "101" -> "101")
+    $cleanRoll = preg_replace('/[^a-z0-9]/', '', strtolower(trim($rollNo)));
+    
+    if (!empty($cleanRoll)) {
+        $base = 'std' . $currYear . $cleanRoll;
+    } elseif (!empty($studentName)) {
+        // Fallback to student first name: e.g. "std_anique"
+        $parts = explode(' ', trim($studentName));
+        $cleanFirst = preg_replace('/[^a-z0-9]/', '', strtolower($parts[0]));
+        $base = !empty($cleanFirst) ? 'std_' . $cleanFirst : 'std' . $currYear;
+    } else {
+        $base = 'std' . $currYear;
+    }
     
     for ($attempt = 0; $attempt < $maxRetries; $attempt++) {
-        // Generate username with high entropy
-        $timestamp = substr(time(), -6); // Last 6 digits of timestamp
-        $random = bin2hex(random_bytes(4)); // 8 hex characters
-        $username = 'std' . $timestamp . $random;
+        if ($attempt === 0) {
+            $candidate = (!empty($cleanRoll)) ? $base : $base . random_int(100, 999);
+        } else {
+            $candidate = $base . ($attempt === 1 && !empty($cleanRoll) ? '_2' : '_' . ($attempt + 1));
+        }
         
-        // Use SELECT FOR UPDATE to lock the row during check
-        $conn->begin_transaction();
+        $stmt = $conn->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
+        if (!$stmt) {
+            return $base . random_int(1000, 9999);
+        }
         
-        try {
-            $check = $conn->prepare("SELECT username FROM users WHERE username = ? FOR UPDATE");
-            $check->bind_param("s", $username);
-            $check->execute();
-            $result = $check->get_result();
-            
-            if ($result->num_rows === 0) {
-                // Username is available
-                $check->close();
-                $conn->commit();
-                return $username;
-            }
-            
-            $check->close();
-            $conn->rollback();
-            
-            // Add exponential backoff
-            usleep(random_int(1000, 5000) * ($attempt + 1));
-            
-        } catch (Exception $e) {
-            $conn->rollback();
-            error_log("Username generation error: " . $e->getMessage());
+        $stmt->bind_param("s", $candidate);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $isTaken = ($res && $res->num_rows > 0);
+        $stmt->close();
+        
+        if (!$isTaken) {
+            return $candidate;
         }
     }
     
-    return false;
+    // Fallback if loop finishes
+    return 'std' . $currYear . substr(md5(uniqid('', true)), 0, 5);
 }
 
 // ============================================================================

@@ -1,0 +1,171 @@
+/**
+ * ScholarAIMS - Academic & LMS Quiz Engine Client Logic
+ * Handles Exam Room Countdown, Real-Time Answer Autosave,
+ * Anti-Cheat Tab-Switch Detection, and Results Management.
+ */
+
+(function () {
+    'use strict';
+
+    function getCsrfToken() {
+        return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
+               document.querySelector('input[name="csrf_token"]')?.value || '';
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // EXAM ROOM ENGINE (`take_quiz.php`)
+    // ─────────────────────────────────────────────────────────────────────────
+    window.initExamRoom = function (config) {
+        if (!config || !config.attemptId) return;
+
+        const attemptId = config.attemptId;
+        const endTime = new Date(config.endTime).getTime();
+        const durationMinutes = config.durationMinutes || 30;
+        const violationLimit = config.violationLimit || 3;
+        let currentQuestion = 1;
+        const totalQuestions = config.totalQuestions || 1;
+
+        const timerEl = document.getElementById('examCountdown');
+        const bubbles = document.querySelectorAll('.q-nav-bubble');
+        const questionCards = document.querySelectorAll('.exam-question-slide');
+
+        // Navigation
+        window.goToQuestion = function (num) {
+            if (num < 1 || num > totalQuestions) return;
+            currentQuestion = num;
+            questionCards.forEach(c => c.style.display = 'none');
+            const target = document.getElementById(`qSlide_${num}`);
+            if (target) target.style.display = 'block';
+
+            bubbles.forEach(b => b.classList.remove('active'));
+            const activeBubble = document.querySelector(`.q-nav-bubble[data-q="${num}"]`);
+            if (activeBubble) activeBubble.classList.add('active');
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        // Live Countdown Timer
+        function updateTimer() {
+            const now = Date.now();
+            const diff = endTime - now;
+
+            if (diff <= 0) {
+                if (timerEl) timerEl.innerText = "00:00";
+                autoSubmitExam(true);
+                return;
+            }
+
+            const minutes = Math.floor(diff / (1000 * 60));
+            const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+            const timeStr = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+            if (timerEl) {
+                timerEl.innerText = timeStr;
+                if (minutes < 2) {
+                    timerEl.classList.add('urgent');
+                }
+            }
+        }
+
+        const timerInterval = setInterval(updateTimer, 1000);
+        updateTimer();
+
+        // Option Click & Real-Time Save
+        document.addEventListener('click', function (e) {
+            const optCard = e.target.closest('.exam-option-card');
+            if (!optCard) return;
+
+            const qSlide = optCard.closest('.exam-question-slide');
+            if (!qSlide) return;
+
+            const questionId = qSlide.dataset.questionId;
+            const selectedOpt = optCard.dataset.opt;
+
+            qSlide.querySelectorAll('.exam-option-card').forEach(c => c.classList.remove('selected'));
+            optCard.classList.add('selected');
+
+            // Update navigator bubble
+            const qNum = qSlide.dataset.qNum;
+            const bubble = document.querySelector(`.q-nav-bubble[data-q="${qNum}"]`);
+            if (bubble) bubble.classList.add('answered');
+
+            // Save to server
+            const fd = new FormData();
+            fd.append('action', 'save_answer');
+            fd.append('csrf_token', getCsrfToken());
+            fd.append('attempt_id', attemptId);
+            fd.append('question_id', questionId);
+            fd.append('option', selectedOpt);
+
+            fetch('take_quiz.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .catch(() => {});
+        });
+
+        // Anti-Cheat Tab-Switch & Blur Detection
+        let isTabSwitching = false;
+        function handleViolation() {
+            if (isTabSwitching) return;
+            isTabSwitching = true;
+
+            const fd = new FormData();
+            fd.append('action', 'record_violation');
+            fd.append('csrf_token', getCsrfToken());
+            fd.append('attempt_id', attemptId);
+
+            fetch('take_quiz.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.disqualified) {
+                        alert("Disqualified: You exceeded the allowed tab-switching limit.");
+                        window.location.reload();
+                    } else if (typeof window.showToast === 'function') {
+                        window.showToast(`Warning: Tab switch recorded (${data.violations_count}/${data.violation_limit})`, 'warning');
+                    }
+                })
+                .finally(() => {
+                    setTimeout(() => { isTabSwitching = false; }, 2000);
+                });
+        }
+
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'hidden') {
+                handleViolation();
+            }
+        });
+
+        window.addEventListener('blur', function () {
+            handleViolation();
+        });
+
+        // Submit Action
+        window.submitExam = function () {
+            if (!confirm('Are you sure you want to finish and submit your quiz?')) return;
+            autoSubmitExam(false);
+        };
+
+        function autoSubmitExam(forced) {
+            clearInterval(timerInterval);
+            const fd = new FormData();
+            fd.append('action', 'submit_quiz');
+            fd.append('csrf_token', getCsrfToken());
+            fd.append('attempt_id', attemptId);
+            if (forced) fd.append('forced_timeout', '1');
+
+            fetch('take_quiz.php', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(res => {
+                    if (res.status === 'success') {
+                        window.location.href = `student_quizzes.php?msg=submitted&score=${res.score}`;
+                    } else {
+                        alert(res.message || 'Error submitting quiz.');
+                        window.location.reload();
+                    }
+                })
+                .catch(() => {
+                    window.location.reload();
+                });
+        }
+    };
+
+})();

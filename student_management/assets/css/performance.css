@@ -1,0 +1,231 @@
+/**
+ * ScholarAIMS - Academic Performance & Gradebook Stylesheet
+ * Extracted & Modularized Component Styles
+ */
+
+/* Clean & Functional Filter Styles */
+.filter-sidebar {
+    background: #ffffff;
+    border-radius: 16px;
+    border: 1px solid #e2e8f0;
+    padding: 1.5rem;
+}
+
+.filter-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.filter-section-title {
+    font-size: 0.7rem;
+    font-weight: 800;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-top: 1.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.filter-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #475569;
+    margin-bottom: 0.4rem;
+    display: block;
+}
+
+.filter-control {
+    border-radius: 10px !important;
+    border: 1px solid #e2e8f0 !important;
+    background-color: #f8fafc !important;
+    font-size: 0.9rem !important;
+    padding: 0.6rem 0.75rem !important;
+    height: auto !important;
+    color: #1e293b !important;
+    transition: all 0.2s ease;
+}
+
+.filter-control:focus {
+    background-color: #ffffff !important;
+    border-color: #4b49ac !important;
+    box-shadow: 0 0 0 3px rgba(75, 73, 172, 0.1) !important;
+    outline: none;
+}
+
+.apply-btn {
+    background: #4b49ac;
+    color: white;
+    border: none;
+    padding: 0.75rem;
+    border-radius: 10px;
+    font-weight: 700;
+    width: 100%;
+    margin-top: 1rem;
+    transition: all 0.2s;
+}
+
+.apply-btn:hover {
+    background: #3e3c91;
+    transform: translateY(-1px);
+}
+
+.reset-link {
+    display: block;
+    text-align: center;
+    font-size: 0.8rem;
+    color: #64748b;
+    text-decoration: none;
+    margin-top: 1rem;
+    font-weight: 500;
+}
+
+.reset-link:hover { 
+    color: #4b49ac; 
+}
+
+/* Stats Cards - Clean & Professional */
+.stat-card {
+    background: white;
+    border-radius: 24px;
+    border: 1.5px solid #f1f5f9;
+    padding: 1.5rem;
+    height: 100%;
+    transition: all 0.3s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+}
+
+.stat-card:hover { 
+    transform: translateY(-5px); 
+    box-shadow: 0 10px 25px rgba(0,0,0,0.05); 
+}
+
+.stat-card.active-card {
+    border: 2.5px solid #b6b5ff;
+}
+
+.stat-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1.25rem;
+    font-size: 1.25rem;
+}
+
+.stat-label { 
+    color: #64748b; 
+    font-size: 0.85rem; 
+    font-weight: 500; 
+    margin-bottom: 0.5rem; 
+    letter-spacing: 0.01em;
+}
+
+.stat-value { 
+    color: #0f172a; 
+    font-size: 1.75rem; 
+    font-weight: 800; 
+    line-height: 1;
+}
+
+.stat-value-sm {
+    font-size: 1.1rem;
+    line-height: 1.2;
+}
+
+.head-header {
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: #1e293b;
+}
+
+.export-menu { 
+    min-width: 220px; 
+}
+
+.stat-purple-icon { 
+    color: #6f42c1; 
+    background-color: rgba(111, 66, 193, 0.1) !important; 
+}
+
+.table-search-input { 
+    width: 220px; 
+}
+
+.perf-table-wrap {
+    max-height: 700px;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: #94a3b8 #f8fafc;
+    width: 100%;
+}
+
+.perf-table-wrap::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+.perf-table-wrap::-webkit-scrollbar-track {
+    background: #f8fafc;
+    border-radius: 4px;
+}
+
+.perf-table-wrap::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 4px;
+}
+
+.perf-table-wrap::-webkit-scrollbar-thumb:hover {
+    background-color: #94a3b8;
+}
+
+#perfTable {
+    min-width: 650px !important;
+    width: 100% !important;
+    table-layout: auto;
+}
+
+.empty-perf-icon { 
+    width: 80px; 
+    height: 80px; 
+    background-color: #f8f9fa; 
+}
+
+.empty-perf-icon i { 
+    font-size: 2.5rem; 
+    color: #cbd5e1; 
+}
+
+.perf-avatar-sm { 
+    width: 35px; 
+    height: 35px; 
+    font-size: 0.9rem; 
+}
+
+.weighted-badge { 
+    font-size: 0.9rem; 
+    min-width: 65px; 
+    border: none; 
+}
+
+.view-report-btn { 
+    width: 32px; 
+    height: 32px; 
+    padding: 0; 
+    display: inline-flex; 
+    align-items: center; 
+    justify-content: center; 
+}
+
+.is-search-hidden { 
+    display: none !important; 
+}

@@ -345,9 +345,9 @@
 
 .pro-search-box {
     position: relative;
-    width: 100%;
+    display: inline-flex;
+    align-items: center;
     max-width: 350px;
-    min-width: 250px;
 }
 
 .pro-search-icon {
@@ -402,6 +402,10 @@
     padding: 20px;
 }
 
+.search-modal-overlay.is-open {
+    display: flex !important;
+}
+
 .search-modal {
     background: #ffffff;
     width: 100%;
@@ -428,16 +432,19 @@
     margin-right: 12px;
 }
 
-.search-input {
+.search-modal .search-input {
     flex: 1;
-    border: none;
-    background: transparent;
-    font-size: 1.1rem;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-size: 1.15rem;
     color: #1e293b;
-    outline: none;
+    outline: none !important;
+    padding: 0 !important;
+    height: auto !important;
 }
 
-.search-input::placeholder {
+.search-modal .search-input::placeholder {
     color: #94a3b8;
 }
 
@@ -743,4 +750,68 @@
 
 .builder-switch input:checked + .builder-slider:before {
     transform: translateX(20px);
+}
+
+/* Universal Search Box Enhancements (Clear Button & Wrapper) */
+.search-box,
+.pro-search-box,
+.search-input-wrapper,
+.search-container,
+.table-search-box {
+    position: relative !important;
+    display: inline-flex;
+    align-items: center;
+}
+
+.search-box input,
+.pro-search-box input,
+.search-input-wrapper input,
+.search-container input,
+.table-search-box input,
+.search-input-clearable {
+    padding-right: 36px !important;
+}
+
+.btn-search-clear {
+    position: absolute !important;
+    right: 10px !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    width: 22px !important;
+    height: 22px !important;
+    padding: 0 !important;
+    border: none !important;
+    background: rgba(148, 163, 184, 0.25) !important;
+    color: #64748b !important;
+    border-radius: 50% !important;
+    display: none;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 11px !important;
+    cursor: pointer !important;
+    transition: all 0.2s ease !important;
+    z-index: 15 !important;
+    line-height: 1 !important;
+}
+
+.btn-search-clear.is-visible,
+.btn-search-clear[style*="display: inline-flex"],
+.btn-search-clear[style*="display:inline-flex"] {
+    display: inline-flex !important;
+}
+
+.btn-search-clear:hover,
+.btn-search-clear:focus {
+    background: rgba(239, 68, 68, 0.18) !important;
+    color: #dc2626 !important;
+    transform: translateY(-50%) scale(1.12) !important;
+    outline: none !important;
+}
+
+.btn-search-clear:active {
+    transform: translateY(-50%) scale(0.92) !important;
+}
+
+.btn-search-clear.d-none {
+    display: none !important;
 }

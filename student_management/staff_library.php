@@ -209,9 +209,9 @@ $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack
         <!-- Filter bar -->
         <div class="p-3 staff-library-card mb-4" style="background: rgba(255, 255, 255, 0.85);">
             <form id="staffLibFilter" data-ajax-self="1" class="row g-2 align-items-center">
-                <div class="col-md-6 position-relative">
-                    <input type="text" id="staffLibSearch" class="form-control-saas w-100" placeholder="Search book title, author, or ISBN..." value="<?php echo htmlspecialchars($search); ?>">
-                    <i class="ti ti-search position-absolute text-muted" style="right: 20px; top: 50%; transform: translateY(-50%);"></i>
+                <div class="col-md-6 position-relative d-flex align-items-center">
+                    <input type="text" id="staffLibSearch" class="form-control-saas w-100 search-input-clearable" placeholder="Search book title, author, or ISBN..." value="<?php echo htmlspecialchars($search); ?>">
+                    <button type="button" class="btn-search-clear" style="<?php echo empty($search) ? 'display:none;' : 'display:inline-flex;'; ?>" aria-label="Clear search"><i class="ti ti-x fas fa-times"></i></button>
                 </div>
                 <div class="col-md-3">
                     <select id="staffLibCat" class="form-select-saas w-100">

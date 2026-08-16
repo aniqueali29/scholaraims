@@ -1,0 +1,302 @@
+/**
+ * ScholarAIMS - Campus Announcements & Notice Board Stylesheet
+ */
+
+:root {
+    --primary: #3b82f6;
+    --primary-light: #eff6ff;
+    --urgent: #ef4444;
+    --warning: #f59e0b;
+    --info: #3b82f6;
+    --card-bg: #ffffff;
+    --border-color: #f1f5f9;
+    --text-main: #1e293b;
+    --text-muted: #64748b;
+}
+
+body { 
+    background-color: #F4F6FA !important; 
+    font-family: 'Outfit', sans-serif;
+    min-height: 100vh; 
+}
+
+.head-header {
+    font-weight: 800;
+    letter-spacing: -1px;
+    color: var(--text-main);
+}
+
+/* ── Announcement Card Styling ───────────────────────────────── */
+.announcement-card {
+    border: none !important;
+    border-radius: 20px;
+    background: #ffffff;
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    position: relative;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.02);
+    margin-bottom: 24px;
+    overflow: hidden;
+    transition: all 0.2s ease;
+}
+
+.announcement-card:hover {
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.05);
+}
+
+.priority-strip {
+    width: 6px;
+    flex-shrink: 0;
+    height: 100%;
+}
+
+.p-info { 
+    background: #3b82f6; 
+    box-shadow: 0 0 8px rgba(59, 130, 246, 0.3); 
+}
+.p-warning { 
+    background: #f59e0b; 
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.3); 
+}
+.p-urgent { 
+    background: #ef4444; 
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.3); 
+}
+
+.ann-header-icon { 
+    font-size: 1.8rem; 
+}
+.is-hidden { 
+    display: none !important; 
+}
+
+.card-inner-content {
+    padding: 24px 30px;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+@media (min-width: 992px) {
+    .card-inner-content {
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 40px;
+    }
+}
+
+.content-main {
+    flex-grow: 1;
+}
+
+.meta-side {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    min-width: 200px;
+    align-items: flex-start;
+}
+
+@media (min-width: 992px) {
+    .meta-side {
+        align-items: flex-end;
+        text-align: right;
+    }
+}
+
+.category-pill {
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 0.75rem;
+    padding: 5px 12px;
+    border-radius: 8px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.priority-pill {
+    font-size: 0.7rem;
+    font-weight: 800;
+    padding: 5px 12px;
+    border-radius: 8px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+.bg-p-urgent { background: #fee2e2; color: #ef4444; }
+.bg-p-warning { background: #fef3c7; color: #d97706; }
+.bg-p-info { background: #e0f2fe; color: #0ea5e9; }
+
+.attachment-link {
+    background: var(--primary-light);
+    color: var(--primary);
+    font-size: 0.8rem;
+    border-radius: 10px;
+    padding: 8px 16px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none !important;
+    transition: all 0.2s;
+}
+.attachment-link:hover {
+    background: var(--primary);
+    color: #fff;
+}
+
+.delete-ann-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    cursor: pointer;
+}
+.delete-ann-btn:hover { 
+    background: #fef2f2; 
+    color: #ef4444; 
+}
+
+.ann-title {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #1e293b;
+    margin-bottom: 12px;
+    letter-spacing: -0.3px;
+}
+
+.ann-body {
+    color: #64748b;
+    font-size: 0.95rem;
+    line-height: 1.7;
+    font-weight: 450;
+}
+
+/* ── Modal Customization ─────────────────────────────────────── */
+.modal-content {
+    border-radius: 24px;
+    border: none;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
+}
+.modal-header {
+    padding: 30px 40px 10px;
+    border-bottom: 1px solid #f1f5f9;
+}
+.modal-body { 
+    padding: 30px 40px; 
+}
+.form-label {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-main);
+    margin-bottom: 8px;
+    padding-left: 2px;
+}
+.form-select, .form-control {
+    border: 1.5px solid #e2e8f0;
+    padding: 12px 20px;
+    border-radius: 12px;
+    font-size: 0.95rem;
+    transition: all 0.2s;
+    background-color: #f8fafc;
+}
+.form-select:focus, .form-control:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1);
+    background-color: #fff;
+}
+
+.pro-search-box {
+    position: relative;
+    max-width: 300px;
+    width: 100%;
+}
+.pro-search-icon {
+    position: absolute;
+    left: 15px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    pointer-events: none;
+}
+.pro-search-input {
+    padding-left: 45px !important;
+    border-radius: 50px !important;
+    border: 1.5px solid #e2e8f0 !important;
+    background: #fff !important;
+    height: 48px;
+}
+
+/* ── Floating Action Button ──────────────────────────────────── */
+.floating-add-btn {
+    position: fixed;
+    bottom: 35px;
+    right: 35px;
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #ffffff;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.4rem;
+    box-shadow: 0 10px 25px -5px rgba(59, 130, 246, 0.5);
+    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    z-index: 1000;
+    cursor: pointer;
+}
+
+.floating-add-btn:hover {
+    transform: scale(1.1) rotate(90deg);
+    background: #2563eb;
+    color: #ffffff;
+    box-shadow: 0 15px 30px -5px rgba(59, 130, 246, 0.6);
+}
+
+/* ── Mobile Responsive Modal ─────────────────────────────────── */
+@media (max-width: 768px) {
+    .modal-dialog {
+        margin: 10px;
+    }
+    .modal-content {
+        border-radius: 16px;
+    }
+    .modal-header {
+        padding: 20px 20px 10px;
+    }
+    .modal-body {
+        padding: 20px;
+    }
+    .modal-footer {
+        padding: 0 20px 20px;
+        flex-direction: column-reverse;
+        gap: 10px;
+    }
+    .modal-footer .btn {
+        width: 100%;
+        margin: 0 !important;
+    }
+    .form-label {
+        font-size: 0.8rem;
+    }
+    .form-control, .form-select {
+        font-size: 0.9rem;
+        padding: 10px 15px;
+    }
+    .floating-add-btn {
+        bottom: 20px;
+        right: 20px;
+        width: 50px;
+        height: 50px;
+        font-size: 1.2rem;
+    }
+}

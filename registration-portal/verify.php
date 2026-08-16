@@ -1,8 +1,9 @@
 <?php
 require_once('../connection/db_config.php');
 
-$refId = isset($_GET['ref_id']) ? trim($_GET['ref_id']) : null;
+$refId = isset($_GET['ref_id']) ? trim($_GET['ref_id']) : (isset($_GET['ref']) ? trim($_GET['ref']) : null);
 $student = null;
+$studentName = 'Applicant';
 
 if ($refId && preg_match('/^[A-Z0-9\-]+$/i', $refId)) {
     $stmt = $conn->prepare("SELECT s.*, ses.name as session_name 
@@ -13,6 +14,15 @@ if ($refId && preg_match('/^[A-Z0-9\-]+$/i', $refId)) {
     $stmt->execute();
     $student = $stmt->get_result()->fetch_assoc();
 
+    if ($student) {
+        $nameStmt = $conn->prepare("SELECT field_value FROM reg_submission_data WHERE submission_id = ? AND (field_name LIKE '%name%') LIMIT 1");
+        $nameStmt->bind_param("i", $student['id']);
+        $nameStmt->execute();
+        $nameRes = $nameStmt->get_result()->fetch_assoc();
+        if ($nameRes && !empty($nameRes['field_value'])) {
+            $studentName = $nameRes['field_value'];
+        }
+    }
 }
 
 // Fetch institution info
@@ -157,7 +167,7 @@ $statusColors = [
             margin-bottom: 20px;
         }
     </style>
-    <?php include '../includes/favicons.php'; ?>
+    <?php include __DIR__ . '/../includes/favicons.php'; ?>
 </head>
 <body>
     <div class="verify-card">
@@ -189,32 +199,34 @@ $statusColors = [
                 <div class="info-grid">
                     <?php if ($status === 'approved'): ?>
                         <div class="info-item">
+                            <span class="label">Applicant Name</span>
+                            <span class="val"><?php echo htmlspecialchars($studentName); ?></span>
+                        </div>
+                        <div class="info-item">
                             <span class="label">Reference ID</span>
                             <span class="val" style="font-family: monospace; color: var(--primary);"><?php echo htmlspecialchars($student['reference_id']); ?></span>
                         </div>
                         <div class="info-item">
                             <span class="label">Academic Session</span>
-                            <span class="val"><?php echo htmlspecialchars($student['session_name']); ?></span>
+                            <span class="val"><?php echo htmlspecialchars($student['session_name'] ?? 'Active Session'); ?></span>
                         </div>
                     <?php else: ?>
                         <div class="info-item" style="text-align: center; border-bottom: none;">
-                            <p style="color: #64748b; font-size: 0.9rem;">Details are only visible for approved applications. Please contact the administration for more information.</p>
-                            <span class="label">Reference ID</span>
-                            <span class="val" style="font-family: monospace;"><?php echo htmlspecialchars($student['reference_id']); ?></span>
+                            <p style="color: #64748b; font-size: 0.9rem; margin: 0;">
+                                This application reference is currently <strong><?php echo htmlspecialchars(strtoupper($status)); ?></strong> and awaiting further verification.
+                            </p>
                         </div>
                     <?php endif; ?>
-                    <div class="info-item">
-                        <span class="label">Verification Link</span>
-                        <span class="val" style="font-size: 0.75rem; color: #10b981;">Authentic & Verified System Record</span>
-                    </div>
                 </div>
             </div>
         <?php else: ?>
             <div class="error-state">
-                <i class="fas fa-exclamation-triangle"></i>
-                <h2>Invalid Record</h2>
-                <p>The provided reference ID was not found in our secure system. This record may be invalid or expired.</p>
-                <a href="index.php" style="color: var(--primary); text-decoration: none; font-weight: 600;">Back to Portal</a>
+                <i class="fas fa-times-circle"></i>
+                <h3 style="margin-top: 0; color: #1e293b; font-weight: 700;">Invalid Record</h3>
+                <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 20px;">The provided reference ID could not be found or verified in our system.</p>
+                <a href="index.php" style="color: var(--primary); text-decoration: none; font-weight: 600; font-size: 0.9rem;">
+                    <i class="fas fa-arrow-left"></i> Return to Portal
+                </a>
             </div>
         <?php endif; ?>
     </div>

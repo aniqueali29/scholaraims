@@ -9,6 +9,10 @@ RewriteRule ^ - [L]
 RewriteRule ^portal$ student_portal.php [QSA,L]
 RewriteRule ^student_portal$ student_portal.php [QSA,L]
 RewriteRule ^print-timetable$ print_timetable.php [QSA,L]
+RewriteRule ^print-challan$ print_challan.php [QSA,L]
+RewriteRule ^print-id-cards$ id_card_print.php [QSA,L]
+RewriteRule ^print-id-card$ id_card_print.php [QSA,L]
+RewriteRule ^id-cards/print$ id_card_print.php [QSA,L]
 
 # Shortcut clean URLs for Admin Portal modules
 RewriteRule ^dashboard$ index.php?module=dashboard_home.php [QSA,L]

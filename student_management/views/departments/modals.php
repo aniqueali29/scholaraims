@@ -1,0 +1,169 @@
+<?php
+/**
+ * View Partial: Academic Departments & Technology Modal Dialogs
+ * 
+ * Variables expected:
+ * - $staff_users: array
+ */
+?>
+<!-- ── Add Department Modal ─────────────────────── -->
+<div class="modal fade" id="addDeptModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-card">
+            <div class="modal-header-clean">
+                <h5><i class="fas fa-plus-circle me-2" style="color:#6366f1;"></i>New Department</h5>
+                <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal"></button>
+            </div>
+            <form data-ajax-self data-action="add_department" data-modal-id="addDeptModal">
+                <div class="modal-body-clean">
+                    <input type="hidden" name="action" value="add_department">
+                    <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+                    <div class="mb-3">
+                        <label class="form-label-sm">Department Name <span class="text-danger">*</span></label>
+                        <input type="text" name="dept_name" class="form-control-clean" placeholder="e.g. Computer Science" required maxlength="100">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-sm">Head of Department (HoD)</label>
+                        <select name="hod_id" class="form-select-clean">
+                            <option value="">— Select HoD (optional) —</option>
+                            <?php foreach ($staff_users as $u): ?>
+                            <option value="<?php echo $u['id']; ?>"><?php echo htmlspecialchars($u['name']); ?> · <?php echo ucfirst($u['role']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-sm">Description</label>
+                        <textarea name="description" class="form-control-clean" rows="2" placeholder="Optional..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer-clean">
+                    <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn-modal-primary" id="addDeptSubmit">Create Department</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ── Edit Department Modal ────────────────────── -->
+<div class="modal fade" id="editDeptModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-card">
+            <div class="modal-header-clean">
+                <h5><i class="fas fa-pen me-2" style="color:#6366f1;"></i>Edit Department</h5>
+                <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal"></button>
+            </div>
+            <form data-ajax-self data-action="edit_department" data-modal-id="editDeptModal">
+                <div class="modal-body-clean">
+                    <input type="hidden" name="action" value="edit_department">
+                    <input type="hidden" name="dept_id" id="editDeptId">
+                    <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+                    <div class="mb-3">
+                        <label class="form-label-sm">Department Name <span class="text-danger">*</span></label>
+                        <input type="text" name="dept_name" id="editDeptName" class="form-control-clean" required maxlength="100">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-sm">Head of Department (HoD)</label>
+                        <select name="hod_id" id="editDeptHod" class="form-select-clean">
+                            <option value="">— Select HoD (optional) —</option>
+                            <?php foreach ($staff_users as $u): ?>
+                            <option value="<?php echo $u['id']; ?>"><?php echo htmlspecialchars($u['name']); ?> · <?php echo ucfirst($u['role']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-sm">Description</label>
+                        <textarea name="description" id="editDeptDesc" class="form-control-clean" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer-clean">
+                    <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn-modal-primary">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ── Add Technology Modal ──────────────────────── -->
+<div class="modal fade" id="addTechModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-card">
+            <div class="modal-header-clean">
+                <div>
+                    <h5><i class="fas fa-microchip me-2" style="color:#10b981;"></i>Add Technology</h5>
+                    <p style="font-size:.8rem;color:#94a3b8;margin:4px 0 0;">Adding to: <strong id="targetDeptNameDisplay" style="color:#0f172a;"></strong></p>
+                </div>
+                <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal"></button>
+            </div>
+            <form data-ajax-self id="addTechModalForm" data-action="add_technology" data-modal-id="addTechModal">
+                <div class="modal-body-clean">
+                    <input type="hidden" name="action" value="add_technology">
+                    <input type="hidden" name="dept_id" id="techDeptIdInput">
+                    <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+                    <div class="mb-3">
+                        <label class="form-label-sm">Technology / Program Name <span class="text-danger">*</span></label>
+                        <input type="text" name="tech_name" class="form-control-clean" placeholder="e.g. Diploma in Software Engineering" required maxlength="100">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-sm">Program Coordinator</label>
+                        <select name="coordinator_id" class="form-select-clean">
+                            <option value="">— Select Coordinator (optional) —</option>
+                            <?php foreach ($staff_users as $u): ?>
+                            <option value="<?php echo $u['id']; ?>"><?php echo htmlspecialchars($u['name']); ?> · <?php echo ucfirst($u['role']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-sm">Description</label>
+                        <textarea name="description" class="form-control-clean" rows="2" placeholder="Optional..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer-clean">
+                    <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn-modal-primary green">Add Technology</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ── Edit Technology Modal ─────────────────────── -->
+<div class="modal fade" id="editTechModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content modal-card">
+            <div class="modal-header-clean">
+                <h5><i class="fas fa-pen me-2" style="color:#6366f1;"></i>Edit Technology</h5>
+                <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal"></button>
+            </div>
+            <form data-ajax-self id="editTechModalForm" data-action="edit_technology" data-modal-id="editTechModal">
+                <div class="modal-body-clean">
+                    <input type="hidden" name="action" value="edit_technology">
+                    <input type="hidden" name="tech_id" id="editTechId">
+                    <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+                    <div class="mb-3">
+                        <label class="form-label-sm">Technology / Program Name <span class="text-danger">*</span></label>
+                        <input type="text" name="tech_name" id="editTechName" class="form-control-clean" required maxlength="100">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-sm">Program Coordinator</label>
+                        <select name="coordinator_id" id="editTechCoord" class="form-select-clean">
+                            <option value="">— Select Coordinator (optional) —</option>
+                            <?php foreach ($staff_users as $u): ?>
+                            <option value="<?php echo $u['id']; ?>"><?php echo htmlspecialchars($u['name']); ?> · <?php echo ucfirst($u['role']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label-sm">Description</label>
+                        <textarea name="description" id="editTechDesc" class="form-control-clean" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer-clean">
+                    <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn-modal-primary">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

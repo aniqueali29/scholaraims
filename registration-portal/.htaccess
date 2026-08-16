@@ -1,0 +1,25 @@
+RewriteEngine On
+
+# Allow direct access to physical files and directories (css, js, images, api, uploads, etc.)
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Clean Admit Card URLs:
+# e.g., /registration-portal/admit-card/SA-05177F or /registration-portal/admit-card?ref_id=SA-05177F
+RewriteRule ^admit-card/([a-zA-Z0-9\-]+)/?$ print_admit_card.php?ref_id=$1 [QSA,L]
+RewriteRule ^admit-card/?$ print_admit_card.php [QSA,L]
+RewriteRule ^print-admit-card/([a-zA-Z0-9\-]+)/?$ print_admit_card.php?ref_id=$1 [QSA,L]
+RewriteRule ^print-admit-card/?$ print_admit_card.php [QSA,L]
+
+# Clean Registration Challan URLs:
+# e.g., /registration-portal/challan/SA-05177F or /registration-portal/challan?ref_id=SA-05177F
+RewriteRule ^challan/([a-zA-Z0-9\-]+)/?$ print_challan.php?ref_id=$1 [QSA,L]
+RewriteRule ^challan/?$ print_challan.php [QSA,L]
+RewriteRule ^print-challan/([a-zA-Z0-9\-]+)/?$ print_challan.php?ref_id=$1 [QSA,L]
+RewriteRule ^print-challan/?$ print_challan.php [QSA,L]
+
+# Clean Verification URLs:
+# e.g., /registration-portal/verify/SA-05177F or /registration-portal/verify?ref=SA-05177F
+RewriteRule ^verify/([a-zA-Z0-9\-]+)/?$ verify.php?ref_id=$1 [QSA,L]
+RewriteRule ^verify/?$ verify.php [QSA,L]

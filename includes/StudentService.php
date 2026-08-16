@@ -1,0 +1,1147 @@
+<?php
+/**
+ * StudentService - Core Business Logic & Data Operations for Student Management
+ * Part of the ScholarAIMS ERP Modularization Architecture
+ */
+
+require_once(__DIR__ . '/student_security_helpers.php');
+
+class StudentService {
+    private mysqli $conn;
+    private int $institutionId;
+    private ?int $activeSessionId;
+    private DateTimeZone $instTz;
+
+    public function __construct(mysqli $conn, int $institutionId, ?int $activeSessionId = null, ?DateTimeZone $instTz = null) {
+        $this->conn = $conn;
+        $this->institutionId = $institutionId;
+        $this->activeSessionId = $activeSessionId;
+        $this->instTz = $instTz ?? new DateTimeZone('Asia/Karachi');
+    }
+
+    /**
+     * Centrally manages student account creation with uniqueness checks & retries
+     */
+    public function createStudentUserAccount(string $studentName, ?string $studentEmail, string $hashedPassword, string $rollNo, bool $hasActiveTransaction = false): array {
+        if (!empty($studentEmail)) {
+            $emailValidation = validateEmailSecure($studentEmail);
+            if (!$emailValidation['valid']) {
+                return ['error' => 'EMAIL_INVALID', 'message' => $emailValidation['error']];
+            }
+            
+            $e_chk = $this->conn->prepare("SELECT id FROM users WHERE email = ?");
+            $e_chk->bind_param("s", $studentEmail);
+            $e_chk->execute();
+            if ($e_chk->get_result()->num_rows > 0) {
+                $e_chk->close();
+                return ['error' => 'EMAIL_EXISTS', 'message' => 'Email is already registered'];
+            }
+            $e_chk->close();
+        }
+        
+        $attempt = 0;
+        $maxRetries = 10;
+        
+        do {
+            $attempt++;
+            $clean_roll = preg_replace("/[^a-z0-9]/", "", strtolower($rollNo));
+            $curr_year = date('Y');
+            $base_username = 'std' . $curr_year . $clean_roll;
+            $gen_username = ($attempt === 1) ? $base_username : $base_username . ($attempt - 1);
+            $user_email = !empty($studentEmail) ? $studentEmail : NULL;
+            
+            if (!$hasActiveTransaction) {
+                $this->conn->begin_transaction();
+            }
+            
+            try {
+                $ins_u = $this->conn->prepare("INSERT INTO users (name, email, institution_id, password, username, role, is_verified) VALUES (?, ?, ?, ?, ?, 'student', 1)");
+                $ins_u->bind_param("ssiss", $studentName, $user_email, $this->institutionId, $hashedPassword, $gen_username);
+                
+                if ($ins_u->execute()) {
+                    $ins_u->close();
+                    if (!$hasActiveTransaction) {
+                        $this->conn->commit();
+                    }
+                    return ['success' => true, 'username' => $gen_username];
+                }
+                
+                $ins_u->close();
+                if (!$hasActiveTransaction) {
+                    safeRollback($this->conn);
+                }
+            } catch (mysqli_sql_exception $e) {
+                if (!$hasActiveTransaction) safeRollback($this->conn);
+                if ($e->getCode() === 1062) { 
+                     if (stripos($e->getMessage(), 'email') !== false) {
+                        return ['error' => 'EMAIL_EXISTS', 'message' => 'Email is already registered'];
+                     }
+                } else {
+                     error_log("User account creation error: " . $e->getMessage());
+                     return ['error' => 'DB_ERROR', 'message' => 'Database error occurred'];
+                }
+            } catch (Throwable $e) {
+                if (!$hasActiveTransaction) safeRollback($this->conn);
+                error_log("User account creation unexpected error: " . $e->getMessage());
+            }
+            
+            usleep(random_int(1000, 5000) * $attempt);
+        } while ($attempt < $maxRetries);
+
+        return ['error' => 'USERNAME_GENERATION_FAILED', 'message' => 'System failed to generate unique username after multiple attempts'];
+    }
+
+    /**
+     * Synchronize user account details
+     */
+    public function syncUserAccountInfo(string $username, string $rollNo, array $data): bool {
+        if (empty($username) && empty($rollNo)) return false;
+        
+        $update_fields = [];
+        $types = "";
+        $params = [];
+        
+        if (isset($data['name'])) {
+            $update_fields[] = "name = ?";
+            $types .= "s";
+            $params[] = $data['name'];
+        }
+        if (isset($data['blocked'])) {
+            $update_fields[] = "blocked = ?";
+            $types .= "i";
+            $params[] = $data['blocked'];
+        }
+        if (isset($data['email'])) {
+            $update_fields[] = "email = ?";
+            $types .= "s";
+            $params[] = $data['email'];
+        }
+        if (isset($data['password'])) {
+            $update_fields[] = "password = ?";
+            $types .= "s";
+            $params[] = $data['password'];
+        }
+        if (isset($data['suspension_reason'])) {
+            $update_fields[] = "suspension_reason = ?";
+            $types .= "s";
+            $params[] = $data['suspension_reason'];
+        }
+        
+        if (empty($update_fields)) return true;
+        
+        $sql = "UPDATE users SET " . implode(', ', $update_fields) . " WHERE (username = ? OR (username = ? AND username != '')) AND institution_id = ?";
+        $types .= "ssi";
+        $params[] = $username;
+        $params[] = $rollNo;
+        $params[] = $this->institutionId;
+        
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return false;
+        $stmt->bind_param($types, ...$params);
+        $success = $stmt->execute();
+        $stmt->close();
+        return $success;
+    }
+
+    /**
+     * Add New Student
+     */
+    public function addStudent(array $postData, array $fileData, ?int $userTechId, bool $isRestrictedRole, string $userEmail): array {
+        $roll_no = substr(trim($postData['roll_no'] ?? ''), 0, 50);
+        $student_name = substr(trim($postData['name'] ?? ''), 0, 255);
+        $father_name = substr(trim($postData['father_name'] ?? ''), 0, 255);
+        $student_email = substr(trim($postData['email'] ?? ''), 0, 255);
+        $phone = substr(trim($postData['phone'] ?? ''), 0, 20);
+        $parent_phone = substr(trim($postData['parent_phone'] ?? ''), 0, 20);
+        $class_name = substr(trim($postData['class_name'] ?? ''), 0, 50);
+        $section = substr(trim($postData['section'] ?? ''), 0, 50);
+        $gender = $postData['gender'] ?? null;
+        $dob = !empty($postData['dob']) ? $postData['dob'] : null;
+        $address = trim($postData['address'] ?? '');
+        $cnic = substr(trim($postData['cnic'] ?? ''), 0, 20);
+        $technology_id = !empty($postData['technology_id']) ? intval($postData['technology_id']) : null;
+        
+        if ($isRestrictedRole && $userTechId > 0) {
+            $technology_id = $userTechId;
+        }
+        
+        $fee_plan_id = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
+        $enrollment_date = !empty($postData['enrollment_date']) ? $postData['enrollment_date'] : date('Y-m-d');
+        $student_image = 'student_default.png';
+
+        // Validate Roll Number
+        if (empty($roll_no) || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
+            return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only).'];
+        }
+        if (empty($student_name) || !preg_match('/^[a-zA-Z\s\.\'\-]+$/', $student_name)) {
+            return ['status' => 'error', 'message' => 'Valid Student Name required (letters, spaces, dots, hyphens only).'];
+        }
+
+        // Image Upload
+        if (!empty($fileData['student_image']['name']) && $fileData['student_image']['error'] === UPLOAD_ERR_OK) {
+            $imgValidation = validateImageUploadSecure($fileData['student_image']);
+            if (!$imgValidation['valid']) {
+                return ['status' => 'error', 'message' => $imgValidation['error']];
+            }
+            $student_image = $imgValidation['filename'];
+        }
+
+        // Check Duplicate Roll Number
+        $stmt_check = $this->conn->prepare("SELECT id FROM students WHERE roll_no = ? AND institution_id = ?");
+        $stmt_check->bind_param("si", $roll_no, $this->institutionId);
+        $stmt_check->execute();
+        if ($stmt_check->get_result()->num_rows > 0) {
+            $stmt_check->close();
+            return ['status' => 'error', 'message' => "A student with Roll No '$roll_no' already exists."];
+        }
+        $stmt_check->close();
+
+        // Create Credentials
+        $random_password = substr(bin2hex(random_bytes(8)), 0, 12);
+        $hashed_password = password_hash($random_password, PASSWORD_DEFAULT);
+        
+        $user_created = $this->createStudentUserAccount($student_name, $student_email, $hashed_password, $roll_no, true);
+        if (isset($user_created['error'])) {
+            return ['status' => 'error', 'message' => "Account creation failed: " . ($user_created['message'] ?? 'Error')];
+        }
+        $gen_username = $user_created['username'];
+
+        $this->conn->begin_transaction();
+        try {
+            $sql = "INSERT INTO students (institution_id, session_id, name, father_name, email, phone, parent_phone, class_name, section, roll_no, gender, dob, address, cnic, technology_id, fee_plan_id, enrollment_date, student_image, status, username) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->bind_param("iissssssssssssiisss", 
+                $this->institutionId, 
+                $this->activeSessionId, 
+                $student_name, 
+                $father_name, 
+                $student_email, 
+                $phone, 
+                $parent_phone, 
+                $class_name, 
+                $section, 
+                $roll_no, 
+                $gender, 
+                $dob, 
+                $address, 
+                $cnic, 
+                $technology_id, 
+                $fee_plan_id, 
+                $enrollment_date, 
+                $student_image, 
+                $gen_username
+            );
+
+            if (!$stmt->execute()) {
+                throw new Exception($stmt->error);
+            }
+            $stmt->close();
+
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_ADD", "Added student: $student_name (Roll: $roll_no, User: $gen_username)");
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => "Student registered successfully! Username: $gen_username | Temp Pass: $random_password"];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Database Error: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Update Student Details
+     */
+    public function updateStudent(array $postData, array $fileData, ?int $userTechId, bool $isRestrictedRole, string $userEmail): array {
+        $student_id = intval($postData['student_id'] ?? 0);
+        if ($student_id <= 0) return ['status' => 'error', 'message' => 'Invalid student record.'];
+
+        $roll_no = substr(trim($postData['roll_no'] ?? ''), 0, 50);
+        $student_name = substr(trim($postData['name'] ?? ''), 0, 255);
+        $father_name = substr(trim($postData['father_name'] ?? ''), 0, 255);
+        $student_email = substr(trim($postData['email'] ?? ''), 0, 255);
+        $phone = substr(trim($postData['phone'] ?? ''), 0, 20);
+        $parent_phone = substr(trim($postData['parent_phone'] ?? ''), 0, 20);
+        $class_name = substr(trim($postData['class_name'] ?? ''), 0, 50);
+        $section = substr(trim($postData['section'] ?? ''), 0, 50);
+        $gender = $postData['gender'] ?? null;
+        $dob = !empty($postData['dob']) ? $postData['dob'] : null;
+        $address = trim($postData['address'] ?? '');
+        $cnic = substr(trim($postData['cnic'] ?? ''), 0, 20);
+        $technology_id = !empty($postData['technology_id']) ? intval($postData['technology_id']) : null;
+        
+        if ($isRestrictedRole && $userTechId > 0) {
+            $technology_id = $userTechId;
+        }
+        $fee_plan_id = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
+
+        // Check duplicate roll
+        $chk = $this->conn->prepare("SELECT id, student_image, username FROM students WHERE roll_no = ? AND institution_id = ? AND id != ?");
+        $chk->bind_param("sii", $roll_no, $this->institutionId, $student_id);
+        $chk->execute();
+        if ($chk->get_result()->num_rows > 0) {
+            $chk->close();
+            return ['status' => 'error', 'message' => "Another student already has Roll No '$roll_no'."];
+        }
+        $chk->close();
+
+        // Get current image & username
+        $curr = $this->conn->prepare("SELECT student_image, username FROM students WHERE id = ? AND institution_id = ?");
+        $curr->bind_param("ii", $student_id, $this->institutionId);
+        $curr->execute();
+        $currData = $curr->get_result()->fetch_assoc();
+        $curr->close();
+        if (!$currData) return ['status' => 'error', 'message' => 'Student record not found.'];
+
+        $student_image = $currData['student_image'];
+        $username = $currData['username'];
+
+        if (!empty($fileData['student_image']['name']) && $fileData['student_image']['error'] === UPLOAD_ERR_OK) {
+            $imgValidation = validateImageUploadSecure($fileData['student_image']);
+            if ($imgValidation['valid']) {
+                $student_image = $imgValidation['filename'];
+            }
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $sql = "UPDATE students SET name=?, father_name=?, email=?, phone=?, parent_phone=?, class_name=?, section=?, roll_no=?, gender=?, dob=?, address=?, cnic=?, technology_id=?, fee_plan_id=?, student_image=? WHERE id=? AND institution_id=?";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->bind_param("ssssssssssssiisii", 
+                $student_name, $father_name, $student_email, $phone, $parent_phone, 
+                $class_name, $section, $roll_no, $gender, $dob, $address, $cnic, 
+                $technology_id, $fee_plan_id, $student_image, $student_id, $this->institutionId
+            );
+            if (!$stmt->execute()) {
+                throw new Exception($stmt->error);
+            }
+            $stmt->close();
+
+            $this->syncUserAccountInfo($username, $roll_no, ['name' => $student_name, 'email' => $student_email]);
+
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_UPDATE", "Updated student ID $student_id: $student_name ($roll_no)");
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => 'Student updated successfully!'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Update failed: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Delete Student
+     */
+    public function deleteStudent(int $studentId, string $userEmail): array {
+        if ($studentId <= 0) return ['status' => 'error', 'message' => 'Invalid student ID'];
+
+        $this->conn->begin_transaction();
+        try {
+            $get = $this->conn->prepare("SELECT name, roll_no, username FROM students WHERE id = ? AND institution_id = ?");
+            $get->bind_param("ii", $studentId, $this->institutionId);
+            $get->execute();
+            $student = $get->get_result()->fetch_assoc();
+            $get->close();
+
+            if (!$student) throw new Exception("Student not found.");
+
+            $del_s = $this->conn->prepare("DELETE FROM students WHERE id = ? AND institution_id = ?");
+            $del_s->bind_param("ii", $studentId, $this->institutionId);
+            $del_s->execute();
+            $del_s->close();
+
+            if (!empty($student['username'])) {
+                $del_u = $this->conn->prepare("DELETE FROM users WHERE username = ? AND institution_id = ?");
+                $del_u->bind_param("si", $student['username'], $this->institutionId);
+                $del_u->execute();
+                $del_u->close();
+            }
+
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_DELETE", "Deleted student: " . $student['name'] . " (ID: $studentId, Roll: " . $student['roll_no'] . ")");
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => 'Student deleted successfully'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Delete failed: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Bulk Status Update
+     */
+    public function bulkStatusUpdate(array $selectedIds, string $statusVal, string $reason, string $userEmail): array {
+        $validStatuses = ['active', 'suspended', 'graduated'];
+        if (!in_array($statusVal, $validStatuses)) return ['status' => 'error', 'message' => 'Invalid status'];
+        if (empty($selectedIds)) return ['status' => 'error', 'message' => 'No students selected'];
+
+        $cleanIds = array_filter(array_map('intval', $selectedIds), fn($id) => $id > 0);
+        if (empty($cleanIds)) return ['status' => 'error', 'message' => 'No valid IDs'];
+
+        $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
+        $types = str_repeat('i', count($cleanIds));
+
+        $this->conn->begin_transaction();
+        try {
+            $sql = "UPDATE students SET status = ? WHERE id IN ($placeholders) AND institution_id = ?";
+            $stmt = $this->conn->prepare($sql);
+            $bindParams = array_merge([$statusVal], $cleanIds, [$this->institutionId]);
+            $stmt->bind_param('s' . $types . 'i', ...$bindParams);
+            $stmt->execute();
+            $stmt->close();
+
+            // Sync user accounts blocked status
+            $isBlocked = ($statusVal === 'suspended') ? 1 : 0;
+            $u_sql = "UPDATE users u JOIN students s ON u.username = s.username 
+                      SET u.blocked = ?, u.suspension_reason = ? 
+                      WHERE s.id IN ($placeholders) AND s.institution_id = ?";
+            $u_stmt = $this->conn->prepare($u_sql);
+            $u_params = array_merge([$isBlocked, $reason], $cleanIds, [$this->institutionId]);
+            $u_stmt->bind_param('is' . $types . 'i', ...$u_params);
+            $u_stmt->execute();
+            $u_stmt->close();
+
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_STATUS", "Updated status to '$statusVal' for " . count($cleanIds) . " students");
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => "Updated status for " . count($cleanIds) . " students."];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Bulk update failed: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Bulk Delete
+     */
+    public function bulkDelete(array $selectedIds, string $userEmail): array {
+        $cleanIds = array_filter(array_map('intval', $selectedIds), fn($id) => $id > 0);
+        if (empty($cleanIds)) return ['status' => 'error', 'message' => 'No valid IDs provided'];
+
+        $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
+        $types = str_repeat('i', count($cleanIds));
+
+        $this->conn->begin_transaction();
+        try {
+            // Delete users first
+            $u_sql = "DELETE u FROM users u JOIN students s ON u.username = s.username WHERE s.id IN ($placeholders) AND s.institution_id = ?";
+            $u_stmt = $this->conn->prepare($u_sql);
+            $u_params = array_merge($cleanIds, [$this->institutionId]);
+            $u_stmt->bind_param($types . 'i', ...$u_params);
+            $u_stmt->execute();
+            $u_stmt->close();
+
+            // Delete students
+            $s_sql = "DELETE FROM students WHERE id IN ($placeholders) AND institution_id = ?";
+            $s_stmt = $this->conn->prepare($s_sql);
+            $s_stmt->bind_param($types . 'i', ...$u_params);
+            $s_stmt->execute();
+            $count = $s_stmt->affected_rows;
+            $s_stmt->close();
+
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_DELETE", "Permanently deleted $count students");
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => "Permanently deleted $count students."];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Bulk delete failed: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Bulk Reset & Export Credentials
+     */
+    public function bulkResetExport(array $selectedIds, ?string $customPassword, string $userEmail): array {
+        $cleanIds = array_filter(array_map('intval', $selectedIds), fn($id) => $id > 0);
+        if (empty($cleanIds)) return ['status' => 'error', 'message' => 'No valid IDs provided'];
+
+        $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
+        $types = str_repeat('i', count($cleanIds));
+
+        $sql = "SELECT id, name, roll_no, class_name, section, email, username FROM students WHERE id IN ($placeholders) AND institution_id = ?";
+        $stmt = $this->conn->prepare($sql);
+        $params = array_merge($cleanIds, [$this->institutionId]);
+        $stmt->bind_param($types . 'i', ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+
+        $csvRows = [];
+        $csvRows[] = ['Roll No', 'Student Name', 'Class', 'Section', 'Username', 'Temporary Password'];
+
+        $this->conn->begin_transaction();
+        try {
+            while ($row = $res->fetch_assoc()) {
+                $raw_pass = !empty($customPassword) ? $customPassword : substr(bin2hex(random_bytes(8)), 0, 10);
+                $hashed = password_hash($raw_pass, PASSWORD_DEFAULT);
+
+                $u_upd = $this->conn->prepare("UPDATE users SET password = ? WHERE username = ? AND institution_id = ?");
+                $u_upd->bind_param("ssi", $hashed, $row['username'], $this->institutionId);
+                $u_upd->execute();
+                $u_upd->close();
+
+                $csvRows[] = [
+                    $row['roll_no'],
+                    $row['name'],
+                    $row['class_name'],
+                    $row['section'],
+                    $row['username'],
+                    $raw_pass
+                ];
+            }
+            $stmt->close();
+
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_CREDENTIALS", "Reset credentials for " . count($cleanIds) . " students");
+            $this->conn->commit();
+
+            // Convert to CSV String
+            $output = fopen('php://temp', 'r+');
+            foreach ($csvRows as $csvRow) {
+                fputcsv($output, $csvRow);
+            }
+            rewind($output);
+            $csvString = stream_get_contents($output);
+            fclose($output);
+
+            return ['status' => 'success', 'csv' => $csvString, 'count' => count($cleanIds)];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Password reset failed: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Bulk Promotion
+     */
+    public function bulkPromote(array $selectedIds, string $promoteType, ?string $targetClass, ?string $targetSection, ?int $targetSessionId, string $userEmail): array {
+        $cleanIds = array_filter(array_map('intval', $selectedIds), fn($id) => $id > 0);
+        if (empty($cleanIds)) return ['status' => 'error', 'message' => 'No students selected'];
+
+        $this->conn->begin_transaction();
+        try {
+            $ins_log = $this->conn->prepare("INSERT INTO student_promotion_history (institution_id, student_id, from_class, from_section, to_class, to_section, action_type, promotion_date, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $today = date('Y-m-d');
+            $successCount = 0;
+
+            foreach ($cleanIds as $sId) {
+                $cur = $this->conn->prepare("SELECT class_name, section, status FROM students WHERE id = ? AND institution_id = ? FOR UPDATE");
+                $cur->bind_param("ii", $sId, $this->institutionId);
+                $cur->execute();
+                $sData = $cur->get_result()->fetch_assoc();
+                $cur->close();
+
+                if (!$sData) continue;
+
+                $fromClass = $sData['class_name'];
+                $fromSection = $sData['section'];
+
+                if ($promoteType === 'graduate') {
+                    $upd = $this->conn->prepare("UPDATE students SET status = 'graduated' WHERE id = ? AND institution_id = ?");
+                    $upd->bind_param("ii", $sId, $this->institutionId);
+                    $upd->execute();
+                    $upd->close();
+
+                    $act = 'graduate';
+                    $toC = 'Alumni';
+                    $toS = '';
+                    $notes = "Marked as Alumni/Graduated";
+                } elseif ($promoteType === 'readmit') {
+                    $upd = $this->conn->prepare("UPDATE students SET status = 'active', class_name = ?, section = ?, session_id = ? WHERE id = ? AND institution_id = ?");
+                    $upd->bind_param("ssiii", $targetClass, $targetSection, $targetSessionId, $sId, $this->institutionId);
+                    $upd->execute();
+                    $upd->close();
+
+                    $act = 'readmit';
+                    $toC = $targetClass;
+                    $toS = $targetSection;
+                    $notes = "Re-admitted to Class $targetClass ($targetSection)";
+                } else {
+                    $upd = $this->conn->prepare("UPDATE students SET class_name = ?, section = ?, session_id = ? WHERE id = ? AND institution_id = ?");
+                    $upd->bind_param("ssiii", $targetClass, $targetSection, $targetSessionId, $sId, $this->institutionId);
+                    $upd->execute();
+                    $upd->close();
+
+                    $act = 'promote';
+                    $toC = $targetClass;
+                    $toS = $targetSection;
+                    $notes = "Promoted from $fromClass to $targetClass";
+                }
+
+                $ins_log->bind_param("iisssssss", $this->institutionId, $sId, $fromClass, $fromSection, $toC, $toS, $act, $today, $notes);
+                $ins_log->execute();
+                $successCount++;
+            }
+            $ins_log->close();
+
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_PROMOTE", "Processed promotion/graduation for $successCount students");
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => "Successfully processed $successCount students."];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Promotion failed: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Change Password
+     */
+    public function changePassword(int $studentId, string $newPassword, string $userEmail): array {
+        if ($studentId <= 0 || strlen($newPassword) < 4) {
+            return ['status' => 'error', 'message' => 'Password must be at least 4 characters'];
+        }
+
+        $s_stmt = $this->conn->prepare("SELECT name, roll_no, username FROM students WHERE id = ? AND institution_id = ?");
+        $s_stmt->bind_param("ii", $studentId, $this->institutionId);
+        $s_stmt->execute();
+        $student = $s_stmt->get_result()->fetch_assoc();
+        $s_stmt->close();
+        if (!$student) return ['status' => 'error', 'message' => 'Student record not found'];
+
+        $hashed = password_hash($newPassword, PASSWORD_DEFAULT);
+        $this->conn->begin_transaction();
+        try {
+            $u_stmt = $this->conn->prepare("UPDATE users SET password = ? WHERE (username = ? OR (username = ? AND username != '')) AND institution_id = ?");
+            $u_stmt->bind_param("sssi", $hashed, $student['username'], $student['roll_no'], $this->institutionId);
+            $u_stmt->execute();
+            $u_stmt->close();
+
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_PASSWORD_CHANGE", "Changed password for student " . $student['name'] . " (Roll: " . $student['roll_no'] . ")");
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => "Password updated successfully for " . $student['name']];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Password update failed: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Suspend / Activate Student Account
+     */
+    public function suspendAccount(int $studentId, string $suspensionType, string $reason, string $userEmail): array {
+        if ($studentId <= 0) return ['status' => 'error', 'message' => 'Invalid student record'];
+
+        $newStatus = ($suspensionType === 'activate') ? 'active' : 'suspended';
+        $isBlocked = ($suspensionType === 'activate') ? 0 : 1;
+
+        $this->conn->begin_transaction();
+        try {
+            $s_stmt = $this->conn->prepare("UPDATE students SET status = ? WHERE id = ? AND institution_id = ?");
+            $s_stmt->bind_param("sii", $newStatus, $studentId, $this->institutionId);
+            $s_stmt->execute();
+            $s_stmt->close();
+
+            $get = $this->conn->prepare("SELECT name, roll_no, username FROM students WHERE id = ?");
+            $get->bind_param("i", $studentId);
+            $get->execute();
+            $student = $get->get_result()->fetch_assoc();
+            $get->close();
+
+            if ($student && !empty($student['username'])) {
+                $u_stmt = $this->conn->prepare("UPDATE users SET blocked = ?, suspension_reason = ? WHERE username = ? AND institution_id = ?");
+                $u_stmt->bind_param("issi", $isBlocked, $reason, $student['username'], $this->institutionId);
+                $u_stmt->execute();
+                $u_stmt->close();
+            }
+
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_SUSPENSION_TOGGLE", "Set account status to '$newStatus' for student " . ($student['name'] ?? $studentId));
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => "Account is now $newStatus."];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Status update failed: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Import Students from CSV
+     */
+    public function importCsv(array $fileInfo, ?int $userTechId, bool $isRestrictedRole, string $userEmail, array $allTechs = [], array $allDepts = []): array {
+        if (!isset($fileInfo['tmp_name']) || !file_exists($fileInfo['tmp_name'])) {
+            return ['status' => 'error', 'message' => 'No file uploaded or file not found'];
+        }
+
+        $handle = fopen($fileInfo['tmp_name'], "r");
+        if ($handle === false) {
+            return ['status' => 'error', 'message' => 'Unable to read uploaded CSV file'];
+        }
+
+        $header = fgetcsv($handle);
+        $col_map = [
+            'roll' => -1, 'name' => -1, 'father' => -1, 'phone' => -1, 'parent_phone' => -1,
+            'class' => -1, 'section' => -1, 'email' => -1, 'technology' => -1, 'department' => -1,
+            'gender' => -1, 'dob' => -1, 'address' => -1, 'cnic' => -1, 'enrollment' => -1
+        ];
+
+        $tech_map = [];
+        foreach ($allTechs as $tech) {
+            $tech_map[strtolower(trim($tech['tech_name'] ?? $tech['name'] ?? ''))] = $tech['id'];
+        }
+        $dept_map = [];
+        foreach ($allDepts as $dept) {
+            $dept_map[strtolower(trim($dept['name'] ?? ''))] = $dept['id'];
+        }
+
+        if ($header) {
+            foreach ($header as $idx => $col) {
+                $col = strtolower(trim($col));
+                if (strpos($col, 'roll') !== false && strpos($col, 'enroll') === false) $col_map['roll'] = $idx;
+                elseif (strpos($col, 'father') !== false) $col_map['father'] = $idx;
+                elseif (strpos($col, 'name') !== false && strpos($col, 'father') === false) $col_map['name'] = $idx;
+                elseif (strpos($col, 'parent') !== false) $col_map['parent_phone'] = $idx;
+                elseif (strpos($col, 'phone') !== false || strpos($col, 'mobile') !== false) {
+                    if ($col_map['phone'] === -1) $col_map['phone'] = $idx;
+                }
+                elseif (strpos($col, 'class') !== false) $col_map['class'] = $idx;
+                elseif (strpos($col, 'section') !== false) $col_map['section'] = $idx;
+                elseif (strpos($col, 'email') !== false) $col_map['email'] = $idx;
+                elseif (strpos($col, 'tech') !== false || strpos($col, 'program') !== false) $col_map['technology'] = $idx;
+                elseif (strpos($col, 'dept') !== false || strpos($col, 'department') !== false) $col_map['department'] = $idx;
+                elseif (strpos($col, 'gender') !== false) $col_map['gender'] = $idx;
+                elseif (strpos($col, 'dob') !== false || strpos($col, 'birth') !== false) $col_map['dob'] = $idx;
+                elseif (strpos($col, 'address') !== false) $col_map['address'] = $idx;
+                elseif (strpos($col, 'cnic') !== false || strpos($col, 'id card') !== false) $col_map['cnic'] = $idx;
+                elseif (strpos($col, 'enroll') !== false || strpos($col, 'joining') !== false) $col_map['enrollment'] = $idx;
+            }
+        }
+
+        if ($col_map['roll'] === -1) {
+            $col_map = ['roll'=>0, 'name'=>1, 'father'=>2, 'phone'=>3, 'class'=>4, 'section'=>5, 'email'=>6, 'technology'=>7];
+        }
+
+        $existing_rolls = [];
+        $pre_stmt = $this->conn->prepare("SELECT roll_no FROM students WHERE institution_id = ?");
+        $pre_stmt->bind_param("i", $this->institutionId);
+        $pre_stmt->execute();
+        $pre_res = $pre_stmt->get_result();
+        while ($row = $pre_res->fetch_assoc()) {
+            $existing_rolls[strtolower($row['roll_no'])] = true;
+        }
+        $pre_stmt->close();
+
+        $stmt = $this->conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, father_name, gender, dob, address, cnic, phone, parent_phone, class_name, section, email, department_id, technology_id, enrollment_date, status, username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)");
+
+        $imported = 0;
+        $errors = 0;
+        $csv_rows = [];
+        $csv_rows[] = ['Roll No', 'Student Name', 'Class', 'Section', 'Username', 'Temporary Password'];
+
+        while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
+            $roll = isset($col_map['roll']) && isset($data[$col_map['roll']]) ? substr(trim($data[$col_map['roll']]), 0, 50) : '';
+            $name = isset($col_map['name']) && isset($data[$col_map['name']]) ? substr(trim($data[$col_map['name']]), 0, 255) : '';
+            $father = ($col_map['father'] != -1 && isset($data[$col_map['father']])) ? substr(trim($data[$col_map['father']]), 0, 255) : '';
+            $raw_phone = ($col_map['phone'] != -1 && isset($data[$col_map['phone']])) ? trim($data[$col_map['phone']]) : '';
+            $raw_parent_phone = ($col_map['parent_phone'] != -1 && isset($data[$col_map['parent_phone']])) ? trim($data[$col_map['parent_phone']]) : '';
+            $cls = isset($col_map['class']) && isset($data[$col_map['class']]) ? substr(trim($data[$col_map['class']]), 0, 50) : '';
+            $sec = isset($col_map['section']) && isset($data[$col_map['section']]) ? substr(trim($data[$col_map['section']]), 0, 50) : '';
+            $email = ($col_map['email'] != -1 && isset($data[$col_map['email']])) ? substr(trim($data[$col_map['email']]), 0, 255) : '';
+
+            $tech_name = ($col_map['technology'] != -1 && isset($data[$col_map['technology']])) ? strtolower(trim($data[$col_map['technology']])) : '';
+            $tech_id = $tech_map[$tech_name] ?? null;
+
+            $dept_name = ($col_map['department'] != -1 && isset($data[$col_map['department']])) ? strtolower(trim($data[$col_map['department']])) : '';
+            $dept_id = $dept_map[$dept_name] ?? null;
+
+            if ($isRestrictedRole && $userTechId > 0) {
+                $tech_id = $userTechId;
+            }
+
+            $gen = ($col_map['gender'] != -1 && isset($data[$col_map['gender']])) ? ucfirst(strtolower(trim($data[$col_map['gender']]))) : null;
+            if ($gen === 'M') $gen = 'Male';
+            if ($gen === 'F') $gen = 'Female';
+
+            $date_of_birth = ($col_map['dob'] != -1 && isset($data[$col_map['dob']])) ? trim($data[$col_map['dob']]) : null;
+            if ($date_of_birth) $date_of_birth = date('Y-m-d', strtotime($date_of_birth));
+
+            $addr = ($col_map['address'] != -1 && isset($data[$col_map['address']])) ? trim($data[$col_map['address']]) : null;
+            $nic = ($col_map['cnic'] != -1 && isset($data[$col_map['cnic']])) ? trim($data[$col_map['cnic']]) : null;
+            $en_date = ($col_map['enrollment'] != -1 && isset($data[$col_map['enrollment']])) ? trim($data[$col_map['enrollment']]) : date('Y-m-d');
+            if ($en_date) $en_date = date('Y-m-d', strtotime($en_date));
+
+            if (empty($roll) || empty($name)) { $errors++; continue; }
+            if (isset($existing_rolls[strtolower($roll)])) { $errors++; continue; }
+
+            $phone_val = preg_replace('/[^0-9\+\-\s]/', '', $raw_phone);
+            $parent_phone_val = preg_replace('/[^0-9\+\-\s]/', '', $raw_parent_phone);
+
+            $gen_pass = substr(bin2hex(random_bytes(8)), 0, 10);
+            $hashed = password_hash($gen_pass, PASSWORD_DEFAULT);
+
+            $this->conn->begin_transaction();
+            try {
+                $userRes = $this->createStudentUserAccount($name, $email, $hashed, $roll, true);
+                if (isset($userRes['error'])) throw new Exception($userRes['message'] ?? 'Account error');
+
+                $gen_username = $userRes['username'];
+                $stmt->bind_param("iissssssssssssiiss",
+                    $this->institutionId,
+                    $this->activeSessionId,
+                    $roll,
+                    $name,
+                    $father,
+                    $gen,
+                    $date_of_birth,
+                    $addr,
+                    $nic,
+                    $phone_val,
+                    $parent_phone_val,
+                    $cls,
+                    $sec,
+                    $email,
+                    $dept_id,
+                    $tech_id,
+                    $en_date,
+                    $gen_username
+                );
+
+                if ($stmt->execute()) {
+                    $this->conn->commit();
+                    $imported++;
+                    $csv_rows[] = [$roll, $name, $cls, $sec, $gen_username, $gen_pass];
+                    $existing_rolls[strtolower($roll)] = true;
+                } else {
+                    throw new Exception("Student insert failed: " . $stmt->error);
+                }
+            } catch (Throwable $e) {
+                $this->conn->rollback();
+                $errors++;
+            }
+        }
+        fclose($handle);
+        $stmt->close();
+
+        // Generate download CSV
+        $output = fopen('php://temp', 'r+');
+        foreach ($csv_rows as $csvRow) {
+            fputcsv($output, $csvRow);
+        }
+        rewind($output);
+        $csvString = stream_get_contents($output);
+        fclose($output);
+
+        logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_CSV_IMPORT", "Imported $imported students ($errors errors/skipped)");
+
+        return [
+            'status' => 'success',
+            'imported' => $imported,
+            'errors' => $errors,
+            'csv' => ($imported > 0) ? $csvString : null,
+            'message' => "Successfully imported $imported students." . ($errors > 0 ? " ($errors skipped/errors)" : "")
+        ];
+    }
+
+    /**
+     * Save Bulk Performance Marks
+     */
+    public function saveBulkPerformance(int $subjectId, string $examDate, string $examType, array $scores, string $userEmail): array {
+        if ($subjectId <= 0 || empty($scores)) {
+            return ['status' => 'error', 'message' => 'Invalid subject or empty scores list'];
+        }
+
+        $ins_stmt = $this->conn->prepare("INSERT INTO performance (institution_id, student_id, subject_id, percentage, exam_date, exam_type, marks, max_marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        $count = 0;
+        $max_marks = 100;
+        if (empty($examType)) $examType = 'Exam';
+
+        $this->conn->begin_transaction();
+        try {
+            foreach ($scores as $sid => $score) {
+                $sid = intval($sid);
+                if ($sid <= 0 || $score === '' || !is_numeric($score)) continue;
+
+                $marks = floatval($score);
+                $ins_stmt->bind_param("iiidssdd", $this->institutionId, $sid, $subjectId, $marks, $examDate, $examType, $marks, $max_marks);
+                if ($ins_stmt->execute()) {
+                    $count++;
+                }
+            }
+            $ins_stmt->close();
+
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_PERFORMANCE", "Recorded marks for $count students in Subject ID: $subjectId");
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => "Performance recorded for $count students."];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Failed to save performance: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Get Promotion History (JSON Fetch)
+     */
+    public function getPromotionHistory(bool $isRestrictedRole, ?int $userTechId): array {
+        $sql = "SELECT h.*, s.name as student_name, s.roll_no 
+                FROM student_promotion_history h
+                JOIN students s ON h.student_id = s.id
+                WHERE h.institution_id = ?";
+        
+        if ($isRestrictedRole && $userTechId > 0) {
+            $sql .= " AND s.technology_id = ?";
+        }
+        $sql .= " ORDER BY h.promotion_date DESC LIMIT 100";
+        
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return [];
+
+        if ($isRestrictedRole && $userTechId > 0) {
+            $stmt->bind_param("ii", $this->institutionId, $userTechId);
+        } else {
+            $stmt->bind_param("i", $this->institutionId);
+        }
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $out = [];
+        while ($r = $res->fetch_assoc()) $out[] = $r;
+        $stmt->close();
+        return $out;
+    }
+
+    /**
+     * Get Students by Class (JSON Fetch)
+     */
+    public function getStudentsByClass(string $className, bool $isRestrictedRole, ?int $userTechId): array {
+        $sql = "SELECT id, name, roll_no FROM students WHERE institution_id = ? AND class_name = ? AND status = 'active'";
+        if ($isRestrictedRole && $userTechId > 0) {
+            $sql .= " AND technology_id = ?";
+        }
+        $sql .= " ORDER BY roll_no";
+        
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return [];
+
+        if ($isRestrictedRole && $userTechId > 0) {
+            $stmt->bind_param("isi", $this->institutionId, $className, $userTechId);
+        } else {
+            $stmt->bind_param("is", $this->institutionId, $className);
+        }
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $out = [];
+        while ($r = $res->fetch_assoc()) $out[] = $r;
+        $stmt->close();
+        return $out;
+    }
+
+    /**
+     * Get Paginated Students with Dynamic Filtering
+     */
+    public function getStudentsPaginated(array $filters, array $userTechIds, bool $isRestrictedRole): array {
+        $class_filter = $filters['class'] ?? '';
+        $section_filter = $filters['section'] ?? '';
+        $status_filter = $filters['status'] ?? 'active';
+        $technology_filter = !empty($filters['technology']) ? intval($filters['technology']) : '';
+        $search_roll = trim($filters['search_roll'] ?? '');
+        $page = max(1, intval($filters['page'] ?? 1));
+        $limit = intval($filters['limit'] ?? 24);
+        if (!in_array($limit, [12, 24, 48, 96], true)) $limit = 24;
+        $offset = ($page - 1) * $limit;
+
+        $use_multi_tech = false;
+        if ($isRestrictedRole && !empty($userTechIds)) {
+            if (empty($technology_filter) || !in_array($technology_filter, $userTechIds)) {
+                $technology_filter = '';
+                $use_multi_tech = true;
+            }
+        }
+
+        $where = " FROM students WHERE institution_id = ?";
+        $params = [$this->institutionId];
+        $types = 'i';
+
+        if ($this->activeSessionId !== null && $this->activeSessionId != -1) {
+            $where .= " AND session_id = ?";
+            $params[] = $this->activeSessionId;
+            $types .= 'i';
+        }
+
+        if ($status_filter !== 'all') {
+            $where .= " AND status = ?";
+            $params[] = $status_filter;
+            $types .= 's';
+        }
+
+        if (!empty($class_filter)) {
+            $where .= " AND class_name = ?";
+            $params[] = $class_filter;
+            $types .= 's';
+        }
+
+        if (!empty($section_filter)) {
+            $where .= " AND section = ?";
+            $params[] = $section_filter;
+            $types .= 's';
+        }
+
+        if ($use_multi_tech) {
+            $tech_ph = implode(',', array_fill(0, count($userTechIds), '?'));
+            $where .= " AND technology_id IN ($tech_ph)";
+            $params = array_merge($params, $userTechIds);
+            $types .= str_repeat('i', count($userTechIds));
+        } elseif (!empty($technology_filter)) {
+            $where .= " AND technology_id = ?";
+            $params[] = $technology_filter;
+            $types .= 'i';
+        }
+
+        if (!empty($search_roll)) {
+            $where .= " AND (roll_no LIKE ? OR name LIKE ? OR username LIKE ?)";
+            $search_like = '%' . $search_roll . '%';
+            array_push($params, $search_like, $search_like, $search_like);
+            $types .= 'sss';
+        }
+
+        // Count Total
+        $count_query = "SELECT COUNT(*) AS total" . $where;
+        $count_stmt = $this->conn->prepare($count_query);
+        $count_stmt->bind_param($types, ...$params);
+        $count_stmt->execute();
+        $total = intval($count_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $count_stmt->close();
+
+        $totalPages = max(1, intval(ceil($total / $limit)));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+            $offset = ($page - 1) * $limit;
+        }
+
+        // Fetch Records
+        $query = "SELECT *" . $where . " ORDER BY class_name, section, roll_no LIMIT ? OFFSET ?";
+        $page_params = array_merge($params, [$limit, $offset]);
+        $page_types = $types . 'ii';
+        $stmt = $this->conn->prepare($query);
+        $stmt->bind_param($page_types, ...$page_params);
+        $stmt->execute();
+        $result = $stmt->get_result();
+
+        $students = [];
+        while ($row = $result->fetch_assoc()) $students[] = $row;
+        $stmt->close();
+
+        return [
+            'students' => $students,
+            'total' => $total,
+            'page' => $page,
+            'totalPages' => $totalPages,
+            'limit' => $limit,
+            'offset' => $offset
+        ];
+    }
+
+    /**
+     * Get Filter Dropdown Lists (Classes, Sections, Technologies, Sessions, Subjects)
+     */
+    public function getFilterOptions(array $userTechIds, bool $isRestrictedRole): array {
+        // Classes
+        $classes = [];
+        $c_sql = "SELECT DISTINCT class_name FROM students WHERE status = 'active' AND institution_id = ? AND class_name != '' AND class_name IS NOT NULL";
+        $c_params = [$this->institutionId];
+        $c_types = "i";
+        if ($isRestrictedRole && !empty($userTechIds)) {
+            $tech_ph = implode(',', array_fill(0, count($userTechIds), '?'));
+            $c_sql .= " AND technology_id IN ($tech_ph)";
+            $c_params = array_merge($c_params, $userTechIds);
+            $c_types .= str_repeat('i', count($userTechIds));
+        }
+        if ($this->activeSessionId !== null && $this->activeSessionId != -1) {
+            $c_sql .= " AND session_id = ?";
+            $c_params[] = $this->activeSessionId;
+            $c_types .= "i";
+        }
+        $c_sql .= " ORDER BY class_name";
+        $c_stmt = $this->conn->prepare($c_sql);
+        if ($c_stmt) {
+            $c_stmt->bind_param($c_types, ...$c_params);
+            $c_stmt->execute();
+            $c_res = $c_stmt->get_result();
+            while ($r = $c_res->fetch_assoc()) $classes[] = $r['class_name'];
+            $c_stmt->close();
+        }
+
+        // Sections
+        $sections = [];
+        $s_sql = "SELECT DISTINCT section FROM students WHERE status = 'active' AND institution_id = ? AND section != '' AND section IS NOT NULL";
+        $s_params = [$this->institutionId];
+        $s_types = "i";
+        if ($isRestrictedRole && !empty($userTechIds)) {
+            $tech_ph = implode(',', array_fill(0, count($userTechIds), '?'));
+            $s_sql .= " AND technology_id IN ($tech_ph)";
+            $s_params = array_merge($s_params, $userTechIds);
+            $s_types .= str_repeat('i', count($userTechIds));
+        }
+        if ($this->activeSessionId !== null && $this->activeSessionId != -1) {
+            $s_sql .= " AND session_id = ?";
+            $s_params[] = $this->activeSessionId;
+            $s_types .= "i";
+        }
+        $s_sql .= " ORDER BY section";
+        $s_stmt = $this->conn->prepare($s_sql);
+        if ($s_stmt) {
+            $s_stmt->bind_param($s_types, ...$s_params);
+            $s_stmt->execute();
+            $s_res = $s_stmt->get_result();
+            while ($r = $s_res->fetch_assoc()) $sections[] = $r['section'];
+            $s_stmt->close();
+        }
+
+        // Technologies & Departments
+        $all_technologies = [];
+        $t_stmt = $this->conn->prepare("SELECT t.id, t.name as tech_name, d.id as dept_id, d.name as dept_name 
+                                  FROM technologies t 
+                                  JOIN departments d ON t.dept_id = d.id 
+                                  WHERE d.institution_id = ? 
+                                  ORDER BY d.name, t.name");
+        if ($t_stmt) {
+            $t_stmt->bind_param("i", $this->institutionId);
+            $t_stmt->execute();
+            $t_res = $t_stmt->get_result();
+            while ($r = $t_res->fetch_assoc()) $all_technologies[] = $r;
+            $t_stmt->close();
+        }
+
+        $all_departments = [];
+        $d_stmt = $this->conn->prepare("SELECT id, name FROM departments WHERE institution_id = ? ORDER BY name");
+        if ($d_stmt) {
+            $d_stmt->bind_param("i", $this->institutionId);
+            $d_stmt->execute();
+            $d_res = $d_stmt->get_result();
+            while ($r = $d_res->fetch_assoc()) $all_departments[] = $r;
+            $d_stmt->close();
+        }
+
+        // Fee Plans
+        $all_fee_plans = [];
+        $p_stmt = $this->conn->prepare("SELECT id, name, plan_type FROM fee_plans WHERE institution_id = ? ORDER BY name ASC");
+        if ($p_stmt) {
+            $p_stmt->bind_param("i", $this->institutionId);
+            $p_stmt->execute();
+            $p_res = $p_stmt->get_result();
+            while ($r = $p_res->fetch_assoc()) $all_fee_plans[] = $r;
+            $p_stmt->close();
+        }
+
+        // Sessions
+        $sessions = [];
+        $sess_stmt = $this->conn->prepare("SELECT * FROM academic_sessions WHERE institution_id = ? ORDER BY id DESC");
+        if ($sess_stmt) {
+            $sess_stmt->bind_param("i", $this->institutionId);
+            $sess_stmt->execute();
+            $sess_res = $sess_stmt->get_result();
+            while ($r = $sess_res->fetch_assoc()) $sessions[] = $r;
+            $sess_stmt->close();
+        }
+
+        // Subjects
+        $subjects = [];
+        $sub_stmt = $this->conn->prepare("SELECT id, subject_name FROM subjects WHERE institution_id = ? ORDER BY subject_name ASC");
+        if ($sub_stmt) {
+            $sub_stmt->bind_param("i", $this->institutionId);
+            $sub_stmt->execute();
+            $sub_res = $sub_stmt->get_result();
+            while ($r = $sub_res->fetch_assoc()) $subjects[] = $r;
+            $sub_stmt->close();
+        }
+
+        return [
+            'classes' => $classes,
+            'sections' => $sections,
+            'technologies' => $all_technologies,
+            'departments' => $all_departments,
+            'fee_plans' => $all_fee_plans,
+            'sessions' => $sessions,
+            'subjects' => $subjects
+        ];
+    }
+}

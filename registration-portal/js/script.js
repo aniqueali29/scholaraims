@@ -9,6 +9,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     let displaySteps = [];
     var emailCheckTimeout;
 
+    function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
     // 1. Fetch Configuration with Cache Buster
     try {
         const response = await fetch(`api/get_config.php?t=${Date.now()}`);
@@ -48,7 +58,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             sidebarItem.innerHTML = `
                 <span class="step-num">${stepNum}</span>
                 <div class="step-label">
-                    <span class="title">${step.title}</span>
+                    <span class="title">${escapeHtml(step.title)}</span>
                 </div>
             `;
             sidebarList.appendChild(sidebarItem);
@@ -73,9 +83,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                             termsHtml += `
                                 <div class="terms-container">
                                     <label class="checkbox-wrapper">
-                                        <input type="checkbox" id="${field.field_name}" name="${field.field_name}" ${parseInt(field.is_required) === 1 ? 'required' : ''}>
+                                        <input type="checkbox" id="${escapeHtml(field.field_name)}" name="${escapeHtml(field.field_name)}" ${parseInt(field.is_required) === 1 ? 'required' : ''}>
                                         <span class="checkmark"></span>
-                                        <span class="label-text">${field.placeholder || field.field_label}</span>
+                                        <span class="label-text">${escapeHtml(field.placeholder || field.field_label)}</span>
                                     </label>
                                 </div>
                             `;
@@ -85,7 +95,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             const isFile = field.field_type === 'file';
                             termsHtml += `
                                 <div class="input-group ${isFullWidth} ${isFile ? 'file-group' : ''}">
-                                    ${!isFile ? `<label for="${field.field_name}">${field.field_label}</label>` : ''}
+                                    ${!isFile ? `<label for="${escapeHtml(field.field_name)}">${escapeHtml(field.field_label)}</label>` : ''}
                                     ${isFile ? renderFieldInput(field) : `<div class="input-wrapper">${renderFieldInput(field)}</div>`}
                                 </div>
                             `;
@@ -112,7 +122,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             if (i === displaySteps.length - 1) return ''; // Don't show review step itself
                             return `
                                 <div class="review-section">
-                                    <h3>${s.title} <button type="button" class="edit-btn" data-goto="${i + 1}"><i class="fas fa-edit"></i> Edit</button></h3>
+                                    <h3>${escapeHtml(s.title)} <button type="button" class="edit-btn" data-goto="${i + 1}"><i class="fas fa-edit"></i> Edit</button></h3>
                                     <div id="review-step-${i + 1}"></div>
                                 </div>
                             `;
@@ -128,9 +138,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     
                     fieldsHtml += `
                         <div class="input-group ${isFullWidth} ${isFile ? 'file-group' : ''}" 
-                             data-field-name="${field.field_name}"
+                             data-field-name="${escapeHtml(field.field_name)}"
                              ${field.is_conditional ? 'style="display:none;" data-conditional="true"' : ''}>
-                            ${!isFile ? `<label for="${field.field_name}">${field.field_label}</label>` : ''}
+                            ${!isFile ? `<label for="${escapeHtml(field.field_name)}">${escapeHtml(field.field_label)}</label>` : ''}
                             ${isFile ? renderFieldInput(field) : `<div class="input-wrapper">${renderFieldInput(field)}</div>`}
                         </div>
                     `;
@@ -140,8 +150,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             stepDiv.innerHTML = `
                 <div class="step-header">
-                    <h1>${step.title}</h1>
-                    <p>${step.description || ''}</p>
+                    <h1>${escapeHtml(step.title)}</h1>
+                    <p>${escapeHtml(step.description || '')}</p>
                 </div>
                 ${fieldsHtml}
                 <div class="form-footer">
@@ -168,14 +178,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         switch (field.field_type) {
             case 'textarea':
                 return `
-                    <textarea id="${field.field_name}" name="${field.field_name}" placeholder="${field.placeholder || ''}" rows="3" ${required}></textarea>
+                    <textarea id="${escapeHtml(field.field_name)}" name="${escapeHtml(field.field_name)}" placeholder="${escapeHtml(field.placeholder || '')}" rows="3" ${required}></textarea>
                     <i class="${icon}"></i>
                 `;
             case 'dropdown':
-                let options = field.field_options.map(opt => `<option value="${opt.trim()}">${opt.trim()}</option>`).join('');
+                let options = (field.field_options || []).map(opt => `<option value="${escapeHtml(opt.trim())}">${escapeHtml(opt.trim())}</option>`).join('');
                 return `
-                    <select id="${field.field_name}" name="${field.field_name}" ${required}>
-                        <option value="" disabled selected>${field.placeholder || 'Select option'}</option>
+                    <select id="${escapeHtml(field.field_name)}" name="${escapeHtml(field.field_name)}" ${required}>
+                        <option value="" disabled selected>${escapeHtml(field.placeholder || 'Select option')}</option>
                         ${options}
                     </select>
                     <i class="${icon}"></i>
@@ -186,17 +196,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <div class="upload-box">
                         <div class="icon"><i class="${icon}"></i></div>
                         <div class="upload-info">
-                            <h3>${field.field_label}</h3>
-                            <p>${field.placeholder || 'Upload file'}</p>
+                            <h3>${escapeHtml(field.field_label)}</h3>
+                            <p>${escapeHtml(field.placeholder || 'Upload file')}</p>
                         </div>
-                        <input type="file" id="${field.field_name}" name="${field.field_name}" class="file-input" ${required}>
+                        <input type="file" id="${escapeHtml(field.field_name)}" name="${escapeHtml(field.field_name)}" class="file-input" ${required}>
                         <span class="file-name">Add File</span>
                     </div>
                 `;
             default:
                 const validationHtml = field.field_name === 'email' ? `<span id="email-validation-msg" style="position: absolute; bottom: -18px; left: 0; font-size: 0.75rem; font-weight: 600;"></span>` : '';
                 return `
-                    <input type="${field.field_type}" id="${field.field_name}" name="${field.field_name}" placeholder="${field.placeholder || ''}" ${required}>
+                    <input type="${escapeHtml(field.field_type)}" id="${escapeHtml(field.field_name)}" name="${escapeHtml(field.field_name)}" placeholder="${escapeHtml(field.placeholder || '')}" ${required}>
                     <i class="${icon}"></i>
                     ${validationHtml}
                 `;
@@ -337,10 +347,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                                     <p>Your application is submitted! Please download your challan and pay the registration fee at the bank or campus to complete your process.</p>
                                 </div>
                                 <div class="success-actions">
-                                    <a href="print_challan.php?ref_id=${result.refId}" target="_blank" class="btn-challan btn-print">
+                                    <a href="challan/${encodeURIComponent(result.refId)}" target="_blank" class="btn-challan btn-print">
                                          <i class="fas fa-file-invoice-dollar"></i> Print Challan
                                      </a>
-                                     <a href="print_admit_card.php?ref_id=${result.refId}" target="_blank" class="btn-challan btn-admit">
+                                     <a href="admit-card/${encodeURIComponent(result.refId)}" target="_blank" class="btn-challan btn-admit">
                                          <i class="fas fa-id-card"></i> Admit Card
                                      </a>
                                 </div>
@@ -349,7 +359,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     } else {
                         ctaHtml = `
                             <div style="margin-top: 20px;">
-                                 <a href="print_admit_card.php?ref_id=${result.refId}" target="_blank" class="btn-challan btn-admit btn-admit-pulse full-width">
+                                 <a href="admit-card/${encodeURIComponent(result.refId)}" target="_blank" class="btn-challan btn-admit btn-admit-pulse full-width">
                                     Download Your Admit Card
                                  </a>
                             </div>
@@ -372,7 +382,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         doneBtn.parentElement.appendChild(msg);
 
                         // Force download without opening a new tab
-                        window.location.href = `print_admit_card.php?ref_id=${encodeURIComponent(result.refId)}&dl=1`;
+                        window.location.href = `admit-card/${encodeURIComponent(result.refId)}?dl=1`;
                         
                         // Reload main page after a reasonable delay to ensure download starts
                         setTimeout(() => window.location.reload(), 3000);
@@ -551,41 +561,53 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const file = document.getElementById(field.field_name).files[0];
                     val = file ? file.name : 'No file uploaded';
                 }
-                html += `<div class="review-item"><span class="label">${field.field_label}</span> <span class="value">${val || 'N/A'}</span></div>`;
+                html += `<div class="review-item"><span class="label">${escapeHtml(field.field_label)}</span> <span class="value">${escapeHtml(val || 'N/A')}</span></div>`;
             });
             reviewDiv.innerHTML = html;
         });
     }
 
     // Global Tracking Functions
-    window.showTracking = function() {
-        form.style.display = 'none';
-        successScreen.classList.remove('active');
-        document.querySelector('.sidebar').style.display = 'none';
-        document.getElementById('trackingScreen').style.display = 'flex';
-    };
+    function showTracking() {
+        const form = document.getElementById('registrationForm');
+        const successScreen = document.getElementById('successScreen');
+        const sidebar = document.querySelector('.sidebar');
+        const trackingScreen = document.getElementById('trackingScreen');
 
-    window.hideTracking = function() {
-        document.getElementById('trackingScreen').style.display = 'none';
-        document.querySelector('.sidebar').style.display = 'flex';
-        form.style.display = 'block';
-    };
+        if (form) form.style.display = 'none';
+        if (successScreen) successScreen.classList.remove('active');
+        if (sidebar) sidebar.style.display = 'none';
+        if (trackingScreen) trackingScreen.style.display = 'flex';
+    }
 
-    window.checkStatus = async function() {
+    function hideTracking() {
+        const form = document.getElementById('registrationForm');
+        const sidebar = document.querySelector('.sidebar');
+        const trackingScreen = document.getElementById('trackingScreen');
+
+        if (trackingScreen) trackingScreen.style.display = 'none';
+        if (sidebar) sidebar.style.display = 'flex';
+        if (form) form.style.display = 'block';
+    }
+
+    async function checkStatus() {
         const input = document.getElementById('trackRefId');
+        if (!input) return;
         input.value = input.value.toUpperCase(); // Force uppercase on search
         const refId = input.value.trim();
         const resultDiv = document.getElementById('statusResult');
-        const btn = document.querySelector('#trackingScreen .btn-primary');
+        const btn = document.querySelector('#trackingScreen .btn-primary') || document.getElementById('trackSearchBtn');
         
         if (!refId) {
-            showToast('Please enter a Reference ID', 'warning');
+            if (typeof showToast === 'function') showToast('Please enter a Reference ID', 'warning');
             return;
         }
 
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Searching...';
-        resultDiv.style.display = 'none';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Searching...';
+        }
+        if (resultDiv) resultDiv.style.display = 'none';
 
         try {
             const res = await fetch(`api/check_status.php?ref_id=${encodeURIComponent(refId)}`);
@@ -631,16 +653,22 @@ document.addEventListener('DOMContentLoaded', async () => {
                         </div>
                     </div>
 
-                    <div style="display: flex; gap: 12px;" class="status-actions">
-                        <a href="print_admit_card.php?ref_id=${encodeURIComponent(d.refId)}" target="_blank" class="btn-status-action btn-admit-card">
-                            Admit Card
-                        </a>
-                        ${d.paymentStatus === 'Pending' ? `
-                            <a href="print_challan.php?ref_id=${encodeURIComponent(d.refId)}" target="_blank" class="btn-status-action btn-challan-outline">
-                                Print Challan
+                    ${(d.status || '').toLowerCase() === 'rejected' ? `
+                        <div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 14px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center; margin-top: 10px;">
+                            <i class="fas fa-ban text-danger"></i> Application Rejected — Admit Card Unavailable
+                        </div>
+                    ` : `
+                        <div style="display: flex; gap: 12px;" class="status-actions">
+                            <a href="admit-card/${encodeURIComponent(d.refId)}" target="_blank" class="btn-status-action btn-admit-card">
+                                Admit Card
                             </a>
-                        ` : ''}
-                    </div>
+                            ${d.paymentStatus === 'Pending' ? `
+                                <a href="challan/${encodeURIComponent(d.refId)}" target="_blank" class="btn-status-action btn-challan-outline">
+                                    Print Challan
+                                </a>
+                            ` : ''}
+                        </div>
+                    `}
                 `;
                 
                 // Sanitize via textContent to prevent XSS
@@ -653,25 +681,48 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 resultDiv.style.display = 'block';
             } else {
-                showToast(json.message, 'danger');
+                if (typeof showToast === 'function') showToast(json.message, 'danger');
             }
         } catch (error) {
             console.error('Tracking error:', error);
-            showToast('An error occurred. Please try again.', 'danger');
+            if (typeof showToast === 'function') showToast('An error occurred. Please try again.', 'danger');
         } finally {
-            btn.disabled = false;
-            btn.innerHTML = 'Search Status';
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = 'Search Status';
+            }
         }
-    };
+    }
+
+    window.showTracking = showTracking;
+    window.hideTracking = hideTracking;
+    window.checkStatus = checkStatus;
+
+    // Delegated click listeners
+    document.addEventListener('click', function(e) {
+        if (e.target.closest('#sidebarTrackingBtn') || e.target.closest('.btn-track')) {
+            showTracking();
+        }
+        if (e.target.closest('#trackBackBtn')) {
+            hideTracking();
+        }
+        if (e.target.closest('#trackSearchBtn')) {
+            checkStatus();
+        }
+        if (e.target.closest('#registrationDoneBtn')) {
+            window.location.reload();
+        }
+    });
 
     // Auto-open tracking if URL parameter is present
     const urlParams = new URLSearchParams(window.location.search);
     const trackId = urlParams.get('track');
     if (trackId) {
-        window.showTracking();
-        document.getElementById('trackRefId').value = trackId;
+        showTracking();
+        const refInput = document.getElementById('trackRefId');
+        if (refInput) refInput.value = trackId;
         setTimeout(() => {
-            window.checkStatus();
+            checkStatus();
         }, 500); // Small delay to ensure UI is ready
     }
 });

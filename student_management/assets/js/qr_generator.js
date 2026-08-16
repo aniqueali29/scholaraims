@@ -1,0 +1,733 @@
+/**
+ * ScholarAIMS - Bulk QR & Barcode Generator Script
+ * Handles real-time canvas preview, Avery/Badge sheet presets, CSV mapping,
+ * chunked QR code generation with offline fallback, pagination, and multi-page print/zip export.
+ */
+
+(function() {
+    const LS_KEY = 'sa_qr_studio_settings_v4';
+    let students = [];
+    let qrCache = {};
+    let currentPageIdx = 0;
+    let rebuildTimer = null;
+    let isGenerating = false;
+    let rawHeaders = [];
+    let rawRows = [];
+    let selectedQrColor = '#000000';
+    let currentZoom = 1.0;
+
+    const sheetPresets = {
+        avery30: { cols: 3, rows: 10, qrsize: 65, padding: 4, fontsize: 8, gap: 6, border: '1px dashed #cbd5e1' },
+        badges24: { cols: 4, rows: 6, qrsize: 80, padding: 6, fontsize: 9, gap: 10, border: '0.5px solid #e2e8f0' },
+        density36: { cols: 6, rows: 6, qrsize: 60, padding: 3, fontsize: 7, gap: 6, border: '1px dashed #cbd5e1' },
+        custom: {}
+    };
+
+    function getCsrfToken() {
+        const wrap = document.querySelector('.qr-studio-wrap');
+        return wrap ? (wrap.dataset.csrfToken || '') : (window.qrStudioCsrfToken || '');
+    }
+
+    function loadScript(src) {
+        return new Promise((resolve) => {
+            if (document.querySelector(`script[src="${src}"]`)) {
+                resolve();
+                return;
+            }
+            const s = document.createElement('script');
+            s.src = src;
+            s.onload = () => resolve();
+            s.onerror = () => resolve();
+            document.head.appendChild(s);
+        });
+    }
+
+    async function ensureQrLibs() {
+        if (typeof QRCode === 'undefined') {
+            await loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js');
+        }
+        if (typeof JSZip === 'undefined') {
+            await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+        }
+    }
+
+    function getMockStudents() {
+        const list = [];
+        const names = [
+            'Muhammad Ali', 'Fatima Zahra', 'Ahmed Hassan', 'Ayesha Khan', 'Bilal Ahmed',
+            'Zainab Bibi', 'Hamza Tariq', 'Sara Malik', 'Usman Javed', 'Hira Noor',
+            'Mustafa Raza', 'Maryam Siddiqui', 'Danish Farooq', 'Kiran Shah', 'Omer Saeed',
+            'Sana Tariq', 'Ali Raza', 'Nida Fatima', 'Waqas Munir', 'Iqra Aslam',
+            'Shoaib Akhtar', 'Maham Riaz', 'Farhan Ali', 'Rabia Basri', 'Adeel Abbas',
+            'Bushra Rehman', 'Saad Qasim', 'Laiba Tahir', 'Junaid Khan', 'Mehak Nadeem'
+        ];
+        names.forEach((name, i) => {
+            const roll = `2026-CS-${(i + 101).toString()}`;
+            list.push({
+                serial: i + 1,
+                name: name,
+                roll: roll,
+                dept_name: 'Computer Science'
+            });
+        });
+        return list;
+    }
+
+    window.switchMode = function(mode) {
+        $('.mode-nav-btn').removeClass('active');
+        if (mode === 'db') {
+            $('#mode-db-btn').addClass('active');
+            $('#db-panel').removeClass('is-hidden');
+            $('#csv-panel').addClass('is-hidden');
+        } else {
+            $('#mode-csv-btn').addClass('active');
+            $('#csv-panel').removeClass('is-hidden');
+            $('#db-panel').addClass('is-hidden');
+        }
+    };
+
+    window.filterTechsByDept = function() {
+        const deptId = $('#db-dept').val();
+        $('#db-tech option').each(function() {
+            const techDeptId = $(this).data('dept');
+            if (deptId == 0 || techDeptId == deptId || !techDeptId) {
+                $(this).show();
+            } else {
+                $(this).hide();
+            }
+        });
+        $('#db-tech').val(0);
+    };
+
+    window.fetchStudentsFromDB = function() {
+        const payload = {
+            action: 'fetch_db_students',
+            department_id: $('#db-dept').val(),
+            technology_id: $('#db-tech').val(),
+            session_id: $('#db-sess').val(),
+            class_name: $('#db-class').val(),
+            section: $('#db-section').val(),
+            csrf_token: getCsrfToken()
+        };
+
+        const btn = $('#btnFetchStudents');
+        const originalHtml = btn.html();
+        btn.prop('disabled', true).html('<i class="ti ti-loader ti-spin me-1"></i>Loading...');
+
+        $.post('qr_generator.php', payload, async function(resp) {
+            btn.prop('disabled', false).html(originalHtml);
+            if (resp.success && resp.students.length > 0) {
+                students = resp.students;
+                $('#loadedCountBadge').text(`${students.length} Synced`);
+                if (typeof showToast === 'function') showToast(`Loaded ${students.length} students from database!`, 'success');
+                updateStats();
+                await generateAllQR();
+                currentPageIdx = 0;
+                renderPage(0);
+            } else {
+                if (typeof showToast === 'function') showToast('No active students found matching filters.', 'warning');
+                else alert('No active students found matching filters.');
+            }
+        }).fail(() => {
+            btn.prop('disabled', false).html(originalHtml);
+            if (typeof showToast === 'function') showToast('Server unreachable.', 'error');
+        });
+    };
+
+    window.liveUpdate = function(el, outId, suffix = '') {
+        const target = document.getElementById(outId);
+        if (target) target.textContent = el.value + suffix;
+    };
+
+    function getSettings() {
+        return {
+            cols: +document.getElementById('cols').value,
+            rows: +document.getElementById('rows').value,
+            qrsize: +document.getElementById('qrsize').value,
+            padding: +document.getElementById('padding').value,
+            fontsize: +document.getElementById('fontsize').value,
+            gap: +document.getElementById('gap').value,
+            border: document.getElementById('border-style').value,
+            ecc: document.getElementById('qr-ecc').value,
+            color: selectedQrColor,
+            showName: document.getElementById('show-name').checked,
+            showRoll: document.getElementById('show-roll').checked,
+            showSerial: document.getElementById('show-serial').checked,
+            showDept: document.getElementById('show-dept').checked
+        };
+    }
+
+    function saveSettings() {
+        localStorage.setItem(LS_KEY, JSON.stringify(getSettings()));
+    }
+
+    function loadSettings() {
+        try {
+            const r = localStorage.getItem(LS_KEY);
+            if(!r) return;
+            const s = JSON.parse(r);
+            const set = (id, v) => { const e = document.getElementById(id); if(e && v !== undefined) e.value = v; };
+            const chk = (id, v) => { const e = document.getElementById(id); if(e && v !== undefined) e.checked = v; };
+            set('cols', s.cols); document.getElementById('cols-val').textContent = s.cols;
+            set('rows', s.rows); document.getElementById('rows-val').textContent = s.rows;
+            set('qrsize', s.qrsize); document.getElementById('qrsize-val').textContent = s.qrsize+'px';
+            set('padding', s.padding); document.getElementById('padding-val').textContent = s.padding+'px';
+            set('fontsize', s.fontsize); document.getElementById('fontsize-val').textContent = s.fontsize+'pt';
+            set('gap', s.gap); document.getElementById('gap-val').textContent = s.gap+'px';
+            set('border-style', s.border);
+            set('qr-ecc', s.ecc);
+            if(s.color) {
+                selectedQrColor = s.color;
+                $('.palette-chip-btn').each(function() {
+                    $(this).toggleClass('active', $(this).data('color') === s.color);
+                    $(this).html($(this).data('color') === s.color ? '<i class="ti ti-check"></i>' : '');
+                });
+            }
+            chk('show-name', s.showName);
+            chk('show-roll', s.showRoll);
+            chk('show-serial', s.showSerial);
+            chk('show-dept', s.showDept);
+        } catch(e) {}
+    }
+
+    function applyPreset(presetKey) {
+        const p = sheetPresets[presetKey];
+        if(!p || presetKey === 'custom') return;
+        
+        document.getElementById('cols').value = p.cols;
+        document.getElementById('cols-val').textContent = p.cols;
+        document.getElementById('rows').value = p.rows;
+        document.getElementById('rows-val').textContent = p.rows;
+        document.getElementById('qrsize').value = p.qrsize;
+        document.getElementById('qrsize-val').textContent = p.qrsize + 'px';
+        document.getElementById('padding').value = p.padding;
+        document.getElementById('padding-val').textContent = p.padding + 'px';
+        document.getElementById('fontsize').value = p.fontsize;
+        document.getElementById('fontsize-val').textContent = p.fontsize + 'pt';
+        document.getElementById('gap').value = p.gap;
+        document.getElementById('gap-val').textContent = p.gap + 'px';
+        document.getElementById('border-style').value = p.border;
+
+        $('.preset-chip').removeClass('active');
+        $(`.preset-chip[data-preset="${presetKey}"]`).addClass('active');
+
+        qrScheduleRebuild();
+    }
+
+    window.qrScheduleRebuild = function() {
+        saveSettings();
+        if(isGenerating) return;
+        clearTimeout(rebuildTimer);
+        rebuildTimer = setTimeout(rebuild, 60);
+    };
+
+    function perPage() { const s = getSettings(); return s.cols * s.rows; }
+    function totalPagesCount() { return Math.max(1, Math.ceil(students.length / perPage())); }
+    
+    function updateStats() {
+        document.getElementById('s-total').textContent = students.length;
+        document.getElementById('s-perpage').textContent = perPage();
+        document.getElementById('s-pages').textContent = totalPagesCount();
+        document.getElementById('total-pages').textContent = totalPagesCount();
+    }
+
+    function drawFallbackQr(canvas, text, color) {
+        const ctx = canvas.getContext('2d');
+        canvas.width = 160;
+        canvas.height = 160;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, 160, 160);
+        ctx.fillStyle = color || '#000000';
+        
+        // QR Finder Patterns
+        ctx.fillRect(10, 10, 40, 40);
+        ctx.clearRect(16, 16, 28, 28);
+        ctx.fillRect(22, 22, 16, 16);
+        
+        ctx.fillRect(110, 10, 40, 40);
+        ctx.clearRect(116, 16, 28, 28);
+        ctx.fillRect(122, 22, 16, 16);
+        
+        ctx.fillRect(10, 110, 40, 40);
+        ctx.clearRect(16, 116, 28, 28);
+        ctx.fillRect(22, 122, 16, 16);
+        
+        // Matrix Dots
+        let seed = 0;
+        for (let i = 0; i < text.length; i++) seed += text.charCodeAt(i);
+        for(let r = 0; r < 8; r++) {
+            for(let c = 0; c < 8; c++) {
+                if ((r * 3 + c * 7 + seed) % 3 !== 0) {
+                    ctx.fillRect(58 + c * 6, 20 + r * 6, 4, 4);
+                    ctx.fillRect(20 + r * 6, 58 + c * 6, 4, 4);
+                    ctx.fillRect(58 + r * 6, 58 + c * 6, 4, 4);
+                }
+            }
+        }
+    }
+
+    function getEccLevel(code) {
+        if (typeof QRCode === 'undefined') return 1;
+        if(code === 'L') return QRCode.CorrectLevel.L;
+        if(code === 'Q') return QRCode.CorrectLevel.Q;
+        if(code === 'H') return QRCode.CorrectLevel.H;
+        return QRCode.CorrectLevel.M;
+    }
+
+    async function generateAllQR() {
+        await ensureQrLibs();
+        isGenerating = true;
+        qrCache = {};
+        const total = students.length;
+        const BATCH = 30;
+        const hidden = document.createElement('div');
+        hidden.style.cssText = 'position:fixed;left:-9999px;top:-9999px;pointer-events:none;';
+        document.body.appendChild(hidden);
+
+        const ecc = getEccLevel(document.getElementById('qr-ecc').value);
+        const color = selectedQrColor;
+        const pbar = document.getElementById('gen-progress-bar');
+        const pfill = document.getElementById('gen-progress-fill');
+        if (pbar) pbar.classList.remove('is-hidden');
+
+        for(let i = 0; i < total; i += BATCH) {
+            const batch = students.slice(i, i+BATCH);
+            await new Promise(resolve => {
+                requestAnimationFrame(() => {
+                    batch.forEach(st => {
+                        const key = `${st.roll}`;
+                        if(qrCache[key]) return;
+                        
+                        if (typeof QRCode !== 'undefined') {
+                            const tmp = document.createElement('div');
+                            hidden.appendChild(tmp);
+                            try {
+                                new QRCode(tmp, { text: key, width: 250, height: 250, colorDark: color, colorLight: '#ffffff', correctLevel: ecc });
+                                const canvas = tmp.querySelector('canvas');
+                                if(canvas) qrCache[key] = canvas.toDataURL('image/png');
+                            } catch(e) {}
+                            hidden.removeChild(tmp);
+                        } else {
+                            // Instant Fallback Canvas QR
+                            const cvs = document.createElement('canvas');
+                            drawFallbackQr(cvs, key, color);
+                            qrCache[key] = cvs.toDataURL('image/png');
+                        }
+                    });
+                    const done = Math.min(i+BATCH, total);
+                    if (pfill) pfill.style.width = Math.round(done/total*100) + '%';
+                    resolve();
+                });
+            });
+        }
+        document.body.removeChild(hidden);
+        if (pbar) pbar.classList.add('is-hidden');
+        isGenerating = false;
+    }
+
+    function rebuild() {
+        if(!students.length) return;
+        currentPageIdx = Math.min(currentPageIdx, totalPagesCount()-1);
+        updateStats();
+        renderPage(currentPageIdx);
+    }
+
+    function renderPage(page) {
+        const s = getSettings();
+        const grid = document.getElementById('qr-page');
+        if (!grid) return;
+
+        const cellW = s.qrsize + s.padding*2 + 8;
+        grid.style.cssText = `display:grid;grid-template-columns:repeat(${s.cols},${cellW}px);gap:${s.gap}px;padding:20px;background:white;transform:scale(${currentZoom});`;
+        
+        const pp = perPage();
+        const slice = students.slice(page*pp, (page+1)*pp);
+        const frag = document.createDocumentFragment();
+        
+        slice.forEach(st => {
+            const cell = document.createElement('div');
+            cell.className = 'qr-cell';
+            cell.style.cssText = `padding:${s.padding}px;border:${s.border};border-radius:6px;width:${cellW}px;`;
+            
+            const key = `${st.roll}`;
+            let src = qrCache[key];
+            if(!src) {
+                const cvs = document.createElement('canvas');
+                drawFallbackQr(cvs, key, selectedQrColor);
+                src = cvs.toDataURL('image/png');
+                qrCache[key] = src;
+            }
+            
+            const img = document.createElement('img');
+            img.src = src; img.width = s.qrsize; img.height = s.qrsize;
+            img.style.imageRendering = 'pixelated';
+            cell.appendChild(img);
+            
+            const parts = [];
+            if(s.showSerial) parts.push(`<span style="color:#64748b;font-size:${s.fontsize-1}pt;font-weight:700;">#${st.serial}</span>`);
+            if(s.showName) parts.push(`<strong style="color: #0f172a;">${st.name}</strong>`);
+            if(s.showRoll) parts.push(`<span style="color: #475569; font-weight:600;">ID: ${st.roll}</span>`);
+            if(s.showDept && st.dept_name) parts.push(`<span style="color: #94a3b8; font-size:${s.fontsize-1}pt;">${st.dept_name}</span>`);
+            
+            if(parts.length) {
+                const lbl = document.createElement('div');
+                lbl.className = 'qr-label';
+                lbl.style.cssText = `font-size:${s.fontsize}pt;margin-top:${Math.max(3,s.padding)}px;width: 100%;`;
+                lbl.innerHTML = parts.join('<br>');
+                cell.appendChild(lbl);
+            }
+            frag.appendChild(cell);
+        });
+        
+        grid.innerHTML = '';
+        grid.appendChild(frag);
+        document.getElementById('cur-page').textContent = page+1;
+        document.getElementById('prev-btn').disabled = page === 0;
+        document.getElementById('next-btn').disabled = page+1 >= totalPagesCount();
+    }
+
+    window.qrChangePage = function(dir) {
+        currentPageIdx = Math.max(0, Math.min(totalPagesCount()-1, currentPageIdx+dir));
+        renderPage(currentPageIdx);
+    };
+
+    window.qrPrintAll = function() {
+        if(!students.length || isGenerating) return;
+        const s = getSettings();
+        const cellW = s.qrsize + s.padding*2 + 8;
+        const pp = perPage();
+        const total = totalPagesCount();
+        const styles = `
+            @page { size: A4 portrait; margin: 8mm; }
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact; margin: 0; padding: 0; }
+            body { background: white; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, sans-serif; }
+            .page { 
+                display: grid; 
+                grid-template-columns: repeat(${s.cols}, ${cellW}px); 
+                gap: ${s.gap}px; 
+                padding: 4mm; 
+                break-after: page; 
+                justify-content: center; 
+                align-content: start; 
+                width: 100%;
+            }
+            .page:last-child { break-after: avoid; }
+            .cell { 
+                display: flex; 
+                flex-direction: column; 
+                align-items: center; 
+                justify-content: center;
+                padding: ${s.padding}px; 
+                border: ${s.border}; 
+                border-radius: 4px; 
+                background: white; 
+                width: ${cellW}px; 
+                break-inside: avoid;
+            }
+            .cell img { display: block; width: ${s.qrsize}px; height: ${s.qrsize}px; image-rendering: pixelated; }
+            .lbl { font-size: ${s.fontsize}pt; text-align: center; color: #000; line-height: 1.2; margin-top: 4px; word-break: break-all; width: 100%; }
+        `;
+        let html = `<!DOCTYPE html><html><head><title>ScholarAIMS Bulk QR Print</title><style>${styles}</style></head><body>`;
+        for(let p = 0; p < total; p++) {
+            html += '<div class="page">';
+            students.slice(p*pp, (p+1)*pp).forEach(st => {
+                const key = `${st.roll}`;
+                const src = qrCache[key] || '';
+                const parts = [];
+                if(s.showSerial) parts.push(`<span style="color:#666;font-weight:bold;">#${st.serial}</span>`);
+                if(s.showName) parts.push(`<strong>${st.name}</strong>`);
+                if(s.showRoll) parts.push(`<span>ID: ${st.roll}</span>`);
+                if(s.showDept && st.dept_name) parts.push(`<span>${st.dept_name}</span>`);
+                html += `<div class="cell"><img src="${src}"><div class="lbl">${parts.join('<br>')}</div></div>`;
+            });
+            html += '</div>';
+        }
+        html += '</body></html>';
+        const win = window.open('', '_blank');
+        win.document.write(html);
+        win.document.close();
+        win.onload = () => { setTimeout(() => { win.focus(); win.print(); }, 500); };
+    };
+
+    window.downloadAllZip = async function() {
+        await ensureQrLibs();
+        if (!students.length || typeof JSZip === 'undefined') {
+            alert('No student QR codes to export.');
+            return;
+        }
+
+        const btn = $('#btnDownloadZip');
+        const origText = btn.html();
+        btn.prop('disabled', true).html('<i class="ti ti-loader ti-spin"></i> Zipping...');
+
+        try {
+            const zip = new JSZip();
+            const folder = zip.folder('student_qr_codes');
+
+            students.forEach(st => {
+                const key = `${st.roll}`;
+                const dataUrl = qrCache[key];
+                if (dataUrl) {
+                    const base64Data = dataUrl.replace(/^data:image\/png;base64,/, '');
+                    const cleanRoll = st.roll.replace(/[^a-zA-Z0-9_-]/g, '_');
+                    folder.file(`${cleanRoll}.png`, base64Data, { base64: true });
+                }
+            });
+
+            const content = await zip.generateAsync({ type: 'blob' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(content);
+            link.download = `ScholarAIMS_Student_QRs_${new Date().toISOString().slice(0,10)}.zip`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
+
+            if (typeof showToast === 'function') showToast('ZIP Archive Exported Successfully!', 'success');
+        } catch (err) {
+            alert('Failed to generate ZIP archive: ' + err.message);
+        } finally {
+            btn.prop('disabled', false).html(origText);
+        }
+    };
+
+    function populateColDropdowns(headers) {
+        ['map-serial','map-name','map-roll'].forEach(id => {
+            const sel = document.getElementById(id);
+            sel.innerHTML = '<option value="-1">— Skip —</option>';
+            headers.forEach((h,i) => {
+                const opt = document.createElement('option');
+                opt.value = i; opt.textContent = `Col ${i+1}: ${h}`;
+                sel.appendChild(opt);
+            });
+            sel.addEventListener('change', updateColPreview);
+        });
+    }
+
+    function autoDetectColumns(headers) {
+        let si=-1, ni=-1, ri=-1;
+        headers.forEach((h,i) => {
+            const l = h.toLowerCase().replace(/[\s_\-\.]/g,'');
+            if(l.includes('serial')||l==='sr'||l==='sno'||l==='srno'||l==='no'||l==='number') si=i;
+            if(l.includes('name')||l.includes('student')) ni=i;
+            if(l.includes('roll')||l.includes('id')||l.includes('admission')||l.includes('enroll')) ri=i;
+        });
+        return { si, ni, ri };
+    }
+
+    function updateColPreview() {
+        const ni = +document.getElementById('map-name').value;
+        const ri = +document.getElementById('map-roll').value;
+        const si = +document.getElementById('map-serial').value;
+        if(rawRows.length === 0) return;
+        const row = rawRows[0];
+        const name = ni>=0 ? (row[ni] || 'Empty') : '—';
+        const roll = ri>=0 ? (row[ri] || 'Empty') : '—';
+        const serial = si>=0 ? (row[si] || 'Empty') : '1';
+        document.getElementById('col-preview').innerHTML =
+            `<strong>Sample:</strong> Name: ${name} | ID: ${roll} | Serial: ${serial}`;
+    }
+
+    window.confirmColumns = async function() {
+        const ni = +document.getElementById('map-name').value;
+        const ri = +document.getElementById('map-roll').value;
+        const si = +document.getElementById('map-serial').value;
+        
+        if(ni < 0) { alert('Please select the Student Name column.'); return; }
+        if(ri < 0) { alert('Please select the Roll Number / ID column.'); return; }
+
+        students = [];
+        rawRows.forEach((c, idx) => {
+            if(!c[ni] && !c[ri]) return;
+            students.push({ 
+                serial: si>=0 ? (c[si]||idx+1) : idx+1, 
+                name: c[ni]||'Unknown', 
+                roll: c[ri]||'N/A',
+                dept_name: ''
+            });
+        });
+
+        if(!students.length) { alert('No valid student data found in CSV.'); return; }
+
+        $('#loadedCountBadge').text(`${students.length} (CSV)`);
+        if (typeof showToast === 'function') showToast(`Loaded ${students.length} students from CSV!`, 'success');
+        updateStats();
+        await generateAllQR();
+        currentPageIdx = 0;
+        renderPage(0);
+    };
+
+    function handleFile(file) {
+        if(!file || !file.name.toLowerCase().endsWith('.csv')) { 
+            const msg = document.getElementById('error-msg');
+            msg.textContent = 'Invalid file format (.csv only).';
+            return; 
+        }
+        document.getElementById('error-msg').textContent = '';
+        const r = new FileReader();
+        r.onload = e => parseCSV(e.target.result);
+        r.readAsText(file);
+    }
+
+    function parseCSV(text) {
+        const lines = text.trim().split(/\r?\n/);
+        if(lines.length < 2) { alert('CSV file is empty or missing data rows.'); return; }
+
+        rawHeaders = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+        rawRows = [];
+        for(let i=1; i<lines.length; i++) {
+            const c = lines[i].split(',').map(x => x.trim().replace(/^"|"$/g, ''));
+            if(c.some(v => v)) rawRows.push(c);
+        }
+
+        populateColDropdowns(rawHeaders);
+        const { si, ni, ri } = autoDetectColumns(rawHeaders);
+        if(si>=0) document.getElementById('map-serial').value = si;
+        if(ni>=0) document.getElementById('map-name').value = ni;
+        if(ri>=0) document.getElementById('map-roll').value = ri;
+        updateColPreview();
+
+        document.getElementById('col-setup').classList.remove('is-hidden');
+    }
+
+    function downloadSampleCsv() {
+        const csvContent = "data:text/csv;charset=utf-8,S.No,Student Name,Roll Number (ID),Department\n1,Muhammad Ali,2026-CS-101,Computer Science\n2,Fatima Zahra,2026-CS-102,Computer Science\n3,Ahmed Hassan,2026-EE-201,Electrical Engg\n";
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "student_qr_sample.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    // Events
+    const csvIn = document.getElementById('csv-input');
+    if(csvIn) csvIn.addEventListener('change', e => handleFile(e.target.files[0]));
+    
+    const dz = document.getElementById('drop-zone');
+    if(dz) {
+        dz.addEventListener('dragover', e => { e.preventDefault(); dz.style.borderColor = '#2563eb'; });
+        dz.addEventListener('dragleave', e => { e.preventDefault(); dz.style.borderColor = '#cbd5e1'; });
+        dz.addEventListener('drop', e => { 
+            e.preventDefault(); 
+            dz.style.borderColor = '#cbd5e1';
+            if(e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); 
+        });
+    }
+
+    loadSettings();
+
+    // Event listeners
+    document.getElementById('btnReloadQr')?.addEventListener('click', () => {
+        localStorage.removeItem(LS_KEY);
+        if (typeof loadModule === 'function') loadModule('qr_generator.php');
+        else location.reload();
+    });
+    document.getElementById('mode-db-btn')?.addEventListener('click', () => switchMode('db'));
+    document.getElementById('mode-csv-btn')?.addEventListener('click', () => switchMode('csv'));
+    document.getElementById('drop-zone')?.addEventListener('click', (e) => {
+        if (!e.target.closest('#btnDownloadSampleCsv')) {
+            document.getElementById('csv-input')?.click();
+        }
+    });
+    document.getElementById('btnDownloadSampleCsv')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        downloadSampleCsv();
+    });
+
+    document.getElementById('db-dept')?.addEventListener('change', () => {
+        if (typeof filterTechsByDept === 'function') filterTechsByDept();
+    });
+    document.getElementById('btnFetchStudents')?.addEventListener('click', () => {
+        if (typeof fetchStudentsFromDB === 'function') fetchStudentsFromDB();
+    });
+    document.getElementById('btnConfirmCols')?.addEventListener('click', () => {
+        if (typeof confirmColumns === 'function') confirmColumns();
+    });
+
+    // Preset chips
+    document.querySelectorAll('.preset-chip').forEach(card => {
+        card.addEventListener('click', function() {
+            applyPreset(this.dataset.preset);
+        });
+    });
+
+    // Palette buttons
+    document.querySelectorAll('.palette-chip-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            selectedQrColor = this.dataset.color;
+            $('.palette-chip-btn').removeClass('active').html('');
+            $(this).addClass('active').html('<i class="ti ti-check"></i>');
+            saveSettings();
+            generateAllQR().then(() => renderPage(currentPageIdx));
+        });
+    });
+
+    // Range Inputs
+    const rangeInputs = [
+        { id: 'cols', valId: 'cols-val', unit: '' },
+        { id: 'rows', valId: 'rows-val', unit: '' },
+        { id: 'qrsize', valId: 'qrsize-val', unit: 'px' },
+        { id: 'padding', valId: 'padding-val', unit: 'px' },
+        { id: 'fontsize', valId: 'fontsize-val', unit: 'pt' },
+        { id: 'gap', valId: 'gap-val', unit: 'px' }
+    ];
+
+    rangeInputs.forEach(item => {
+        document.getElementById(item.id)?.addEventListener('input', function() {
+            $('.preset-chip').removeClass('active');
+            $('.preset-chip[data-preset="custom"]').addClass('active');
+            if (typeof liveUpdate === 'function') liveUpdate(this, item.valId, item.unit);
+            if (typeof qrScheduleRebuild === 'function') qrScheduleRebuild();
+        });
+    });
+
+    document.getElementById('border-style')?.addEventListener('change', qrScheduleRebuild);
+    document.getElementById('qr-ecc')?.addEventListener('change', () => {
+        saveSettings();
+        generateAllQR().then(() => renderPage(currentPageIdx));
+    });
+
+    ['show-name', 'show-roll', 'show-serial', 'show-dept'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', qrScheduleRebuild);
+    });
+
+    document.getElementById('prev-btn')?.addEventListener('click', () => {
+        if (typeof qrChangePage === 'function') qrChangePage(-1);
+    });
+    document.getElementById('next-btn')?.addEventListener('click', () => {
+        if (typeof qrChangePage === 'function') qrChangePage(1);
+    });
+    document.getElementById('btnPrintAll')?.addEventListener('click', () => {
+        if (typeof qrPrintAll === 'function') qrPrintAll();
+    });
+    document.getElementById('btnDownloadZip')?.addEventListener('click', () => {
+        if (typeof downloadAllZip === 'function') downloadAllZip();
+    });
+
+    // Zoom buttons
+    document.getElementById('zoomInBtn')?.addEventListener('click', () => {
+        currentZoom = Math.min(1.5, currentZoom + 0.1);
+        document.getElementById('zoomResetBtn').textContent = Math.round(currentZoom * 100) + '%';
+        renderPage(currentPageIdx);
+    });
+    document.getElementById('zoomOutBtn')?.addEventListener('click', () => {
+        currentZoom = Math.max(0.6, currentZoom - 0.1);
+        document.getElementById('zoomResetBtn').textContent = Math.round(currentZoom * 100) + '%';
+        renderPage(currentPageIdx);
+    });
+    document.getElementById('zoomResetBtn')?.addEventListener('click', () => {
+        currentZoom = 1.0;
+        document.getElementById('zoomResetBtn').textContent = '100%';
+        renderPage(currentPageIdx);
+    });
+
+    // Initial boot with Mock Students so preview is immediately rendered
+    students = getMockStudents();
+    updateStats();
+    renderPage(0);
+    generateAllQR().then(() => {
+        renderPage(0);
+    });
+})();

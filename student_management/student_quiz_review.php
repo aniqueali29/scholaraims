@@ -20,39 +20,20 @@ if (!$attempt_id) {
     die('<div class="alert alert-danger">Invalid Attempt ID.</div>');
 }
 
-// 1. Ownership & Status Check
-$stmt = $conn->prepare("
-    SELECT qa.*, q.title, q.total_marks, q.passing_percentage, s.subject_name 
-    FROM quiz_attempts qa 
-    JOIN quizzes q ON qa.quiz_id = q.id 
-    LEFT JOIN subjects s ON q.subject_id = s.id
-    WHERE qa.id = ? AND qa.student_id = ? AND qa.status = 'completed'
-");
-$stmt->bind_param("ii", $attempt_id, $student_id);
-$stmt->execute();
-$attempt = $stmt->get_result()->fetch_assoc();
-$stmt->close();
+require_once('../includes/QuizService.php');
+$institution = requireInstitutionApproval($conn, '../auth/login.php');
+$institution_id = (int)$institution['id'];
+$active_session_id = (int)($institution['active_session_id'] ?? -1);
 
-if (!$attempt) {
+$quizService = new QuizService($conn, $institution_id, $active_session_id, $student_id);
+$attempt = $quizService->getStudentAttemptReview($attempt_id, $student_id);
+
+if (!$attempt || ($attempt['status'] ?? '') !== 'completed') {
     http_response_code(404);
     die('<div class="alert alert-danger">Attempt not found or not yet completed.</div>');
 }
 
-// 2. Fetch Detailed Answers
-$sql = "
-    SELECT qq.question_text, qq.option_a, qq.option_b, qq.option_c, qq.option_d, qq.correct_option, qq.marks,
-           qa.selected_option, qa.is_correct
-    FROM quiz_questions qq
-    LEFT JOIN quiz_answers qa ON qq.id = qa.question_id AND qa.attempt_id = ?
-    WHERE qq.quiz_id = ?
-    ORDER BY qq.id ASC
-";
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("ii", $attempt_id, $attempt['quiz_id']);
-$stmt->execute();
-$questions = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-$stmt->close();
-
+$questions = $attempt['questions'] ?? [];
 $percentage = ($attempt['total_marks'] > 0) ? ($attempt['score'] / $attempt['total_marks']) * 100 : 0;
 $passed = $percentage >= ($attempt['passing_percentage'] ?? 50);
 
@@ -63,6 +44,7 @@ foreach ($questions as $q) {
     }
 }
 $total_questions = count($questions);
+
 
 ?>
 <div class="student-quiz-review-page">

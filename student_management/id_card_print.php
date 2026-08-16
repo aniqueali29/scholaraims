@@ -17,17 +17,21 @@ if (!checkPermission('id_card_builder')) {
     die("Access denied.");
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    die("Invalid request method.");
-}
+$isSample = (isset($_GET['sample']) && (int)$_GET['sample'] === 1) || (isset($_POST['ids']) && $_POST['ids'] === 'sample');
 
-if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
-    http_response_code(403);
-    die("Invalid security token.");
-}
+if (!$isSample) {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        die("Invalid request method.");
+    }
 
-if (empty($_POST['ids'])) die("No student IDs provided.");
+    if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        http_response_code(403);
+        die("Invalid security token.");
+    }
+
+    if (empty($_POST['ids'])) die("No student IDs provided.");
+}
 
 $configRes = $conn->prepare("SELECT * FROM id_card_configs WHERE institution_id = ?");
 $configRes->bind_param("i", $inst_id);
@@ -35,18 +39,42 @@ $configRes->execute();
 $config = $configRes->get_result()->fetch_assoc();
 if (!$config) die("ID Card not configured.");
 
-$ids = array_values(array_map('intval', array_filter(explode(',', $_POST['ids']), 'is_numeric')));
-if (empty($ids)) die("Invalid IDs.");
+if ($isSample) {
+    // Check if we have at least one real student to use realistic demo data
+    $sampleStmt = $conn->prepare("SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name FROM students s LEFT JOIN departments d ON s.department_id = d.id LEFT JOIN technologies t ON s.technology_id = t.id LEFT JOIN academic_sessions asess ON s.session_id = asess.id WHERE s.institution_id = ? LIMIT 1");
+    $sampleStmt->bind_param("i", $inst_id);
+    $sampleStmt->execute();
+    $sampleStudent = $sampleStmt->get_result()->fetch_assoc();
+    if ($sampleStudent) {
+        $students = [$sampleStudent];
+    } else {
+        $students = [[
+            'id' => 1,
+            'name' => 'Muhammad Ali',
+            'roll_no' => '2026-CS-101',
+            'dept_name' => 'Comp. Science',
+            'tech_name' => 'BSCS',
+            'session_name' => '2025-2026',
+            'blood_group' => 'O+',
+            'phone' => '+92-300-1234567',
+            'photo' => '',
+            'created_at' => date('Y-m-d')
+        ]];
+    }
+} else {
+    $ids = array_values(array_map('intval', array_filter(explode(',', $_POST['ids']), 'is_numeric')));
+    if (empty($ids)) die("Invalid IDs.");
 
-$placeholders = implode(',', array_fill(0, count($ids), '?'));
-$sql = "SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name FROM students s LEFT JOIN departments d ON s.department_id = d.id LEFT JOIN technologies t ON s.technology_id = t.id LEFT JOIN academic_sessions asess ON s.session_id = asess.id WHERE s.id IN ($placeholders) AND s.institution_id = ?"; // nosemgrep
-$stmt = $conn->prepare($sql); // nosemgrep
-$types = str_repeat('i', count($ids)) . 'i';
-$params = array_merge($ids, [$inst_id]);
-$stmt->bind_param($types, ...$params);
-$stmt->execute();
-$students = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-if (empty($students)) die("No records found.");
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $sql = "SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name FROM students s LEFT JOIN departments d ON s.department_id = d.id LEFT JOIN technologies t ON s.technology_id = t.id LEFT JOIN academic_sessions asess ON s.session_id = asess.id WHERE s.id IN ($placeholders) AND s.institution_id = ?"; // nosemgrep
+    $stmt = $conn->prepare($sql); // nosemgrep
+    $types = str_repeat('i', count($ids)) . 'i';
+    $params = array_merge($ids, [$inst_id]);
+    $stmt->bind_param($types, ...$params);
+    $stmt->execute();
+    $students = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    if (empty($students)) die("No records found.");
+}
 
 function b64img($path) {
     if (empty($path) || !file_exists($path)) return '';
@@ -57,8 +85,15 @@ function b64img($path) {
     return 'data:' . $mime . ';base64,' . base64_encode($data);
 }
 
-function qrUrl($sid, $roll) {
-    return 'https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=' . urlencode($roll);
+require_once(__DIR__ . '/../includes/phpqrcode.php');
+
+function qrBase64($data) {
+    if (empty($data)) return '';
+    ob_start();
+    QRcode::png((string)$data, null, QR_ECLEVEL_L, 4, 1);
+    $imageData = ob_get_clean();
+    if (!$imageData) return '';
+    return 'data:image/png;base64,' . base64_encode($imageData);
 }
 
 $hdr_bg  = $config['header_bg_color']   ?? '#1a2e6e';
@@ -441,14 +476,14 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
 
             <?php if ($config['show_department']): ?>
             <div class="info-row">
-                <span class="info-lbl">Program</span>
+                <span class="info-lbl">Department</span>
                 <span class="info-val"><?= htmlspecialchars($s['dept_name'] ?? 'N/A') ?></span>
             </div>
             <?php endif; ?>
 
             <?php if ($config['show_program']): ?>
             <div class="info-row">
-                <span class="info-lbl">Department</span>
+                <span class="info-lbl">Program</span>
                 <span class="info-val"><?= htmlspecialchars($s['tech_name'] ?? 'N/A') ?></span>
             </div>
             <?php endif; ?>
@@ -460,12 +495,16 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
         </div>
 
         <!-- QR + Signature -->
-        <?php if ($config['show_qr']): ?>
+        <?php if ($config['show_qr']): 
+            $qr_b64 = qrBase64($s['roll_no'] ?: $s['id']);
+        ?>
         <div class="col-right">
             <div class="qr-wrap">
-                <img src="<?= htmlspecialchars(qrUrl($s['id'], $s['roll_no']), ENT_QUOTES, 'UTF-8') ?>"
-                     class="js-qr-img" alt="QR">
-                <i class="fas fa-qrcode qr-fallback-icon"></i>
+                <?php if (!empty($qr_b64)): ?>
+                    <img src="<?= $qr_b64 ?>" class="js-qr-img" alt="QR">
+                <?php else: ?>
+                    <i class="fas fa-qrcode"></i>
+                <?php endif; ?>
             </div>
             <div class="sig-area">
                 <div class="sig-inner">

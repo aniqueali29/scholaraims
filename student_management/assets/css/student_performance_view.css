@@ -25,17 +25,19 @@ body.student-performance-view-standalone {
     padding: 24px;
 }
 
-.student-performance-view-page .profile-card {
-    background: linear-gradient(135deg, #3d4094 0%, #2a3042 100%);
-    border-radius: 24px;
-    padding: 30px;
-    color: white;
+.student-performance-view-page .profile-card,
+.profile-card {
+    background: linear-gradient(135deg, #3d4094 0%, #2a3042 100%) !important;
+    border-radius: 24px !important;
+    padding: 30px !important;
+    color: #ffffff !important;
     position: relative;
     overflow: hidden;
-    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04) !important;
 }
 
-.student-performance-view-page .profile-card::before {
+.student-performance-view-page .profile-card::before,
+.profile-card::before {
     content: '';
     position: absolute;
     top: -50px;
@@ -47,16 +49,18 @@ body.student-performance-view-standalone {
     filter: blur(40px);
 }
 
-.student-performance-view-page .avatar-lg {
+.student-performance-view-page .avatar-lg,
+.avatar-lg {
     width: 80px;
     height: 80px;
-    background: rgba(255, 255, 255, 0.1);
-    border: 2px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.1) !important;
+    border: 2px solid rgba(255, 255, 255, 0.2) !important;
     border-radius: 20px;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 2rem;
+    color: #ffffff !important;
     backdrop-filter: blur(4px);
 }
 
@@ -64,8 +68,11 @@ body.student-performance-view-standalone {
     object-fit: cover;
 }
 
-.student-performance-view-page .profile-name {
+.student-performance-view-page .profile-name,
+.profile-name {
     font-size: 2.25rem;
+    font-weight: 800;
+    color: #ffffff !important;
 }
 
 .student-performance-view-page .info-item {

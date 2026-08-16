@@ -33,73 +33,10 @@ $student_dept_id = $student_data['department_id'] ?? 0;
 $student_tech_id = $student_data['technology_id'] ?? 0;
 $stmt->close();
 
-// Fetch Quizzes for this class
-$quizzes = [];
-$now = date('Y-m-d H:i:s');
-$sql = "SELECT q.*, q.token,
-        NOW() as current_db_time,
-        s.subject_name,
-        qa.id as attempt_id, 
-        qa.status as attempt_status, 
-        qa.score,
-        (SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = q.id) as question_count,
-        (SELECT COUNT(*) FROM quiz_answers WHERE attempt_id = qa.id AND is_correct = 1) as correct_questions_count
-        FROM quizzes q
-        LEFT JOIN subjects s ON q.subject_id = s.id
-        LEFT JOIN quiz_attempts qa ON q.id = qa.quiz_id AND qa.student_id = ?
-        WHERE q.institution_id = ? AND q.class_name = ? AND q.session_id = ?
-        AND (q.section = ? OR q.section = '0' OR q.section = '' OR q.section IS NULL)
-        AND (q.department_id = ? OR q.department_id IS NULL OR q.department_id = 0)
-        AND (q.technology_id = ? OR q.technology_id IS NULL OR q.technology_id = 0)
-        ORDER BY q.start_time DESC";
+require_once('../includes/QuizService.php');
+$quizService = new QuizService($conn, $institution_id, $session_id, $student_id);
+$quizzes = $quizService->getStudentQuizzes($student_id, $class_name, $session_id, $section, $student_dept_id, $student_tech_id);
 
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("iisisii", $student_id, $institution_id, $class_name, $session_id, $section, $student_dept_id, $student_tech_id);
-$stmt->execute();
-$res = $stmt->get_result();
-while ($row = $res->fetch_assoc()) {
-    $start = $row['start_time'];
-    $end = $row['end_time'];
-    $db_now = $row['current_db_time'];
-    
-    if ($row['attempt_status'] === 'completed') {
-        if ($row['score'] !== null && $row['total_marks'] > 0) {
-            $percentage = ($row['score'] / $row['total_marks']) * 100;
-            $passing = $row['passing_percentage'] ?? 50; 
-            
-            if ($percentage >= $passing) {
-                $row['display_status'] = 'Passed';
-                $row['display_class'] = 'success';
-            } else {
-                $row['display_status'] = 'Failed';
-                $row['display_class'] = 'danger';
-            }
-        } else {
-            $row['display_status'] = 'Completed';
-            $row['display_class'] = 'success';
-        }
-    } elseif ($row['attempt_status'] === 'ongoing') {
-        if ($db_now > $end) {
-             $row['display_status'] = 'Expired';
-             $row['display_class'] = 'danger';
-        } else {
-             $row['display_status'] = 'Resume';
-             $row['display_class'] = 'warning';
-        }
-    } elseif ($db_now < $start) {
-        $row['display_status'] = 'Upcoming';
-        $row['display_class'] = 'info';
-    } elseif ($db_now > $end) {
-        $row['display_status'] = 'Missed';
-        $row['display_class'] = 'secondary';
-    } else {
-        $row['display_status'] = 'Available';
-        $row['display_class'] = 'primary';
-    }
-    
-    $quizzes[] = $row;
-}
-$stmt->close();
 $stats = [
     'total' => count($quizzes),
     'submitted' => 0,

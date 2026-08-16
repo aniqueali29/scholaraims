@@ -1,0 +1,364 @@
+<?php
+/**
+ * View Partial: Kiosk System Configuration Modal
+ * Authentic ChatGPT-Style Split-Pane Architecture
+ */
+?>
+<div class="modal fade cg-settings-modal" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form id="kioskSettingsForm" action="global_attendance.php" method="POST" class="modal-content">
+            <input type="hidden" name="action" value="save_settings">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+
+            <!-- Left Navigation Sidebar -->
+            <div class="cg-sidebar">
+                <div class="cg-sidebar-header">
+                    <div class="cg-modal-title">Settings</div>
+                    <button type="button" class="cg-close-btn" data-bs-dismiss="modal" aria-label="Close">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+
+                <div class="cg-search-box">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="cgSettingsSearch" placeholder="Search settings..." autocomplete="off">
+                </div>
+
+                <div class="cg-nav-list nav nav-pills" id="cgSettingsTabs" role="tablist">
+                    <button class="cg-nav-item active" id="cg-tab-general-btn" data-bs-toggle="pill" data-bs-target="#cg-tab-general" type="button" role="tab" aria-selected="true">
+                        <i class="fas fa-cog"></i>
+                        <span>General</span>
+                    </button>
+
+                    <button class="cg-nav-item" id="cg-tab-schedule-btn" data-bs-toggle="pill" data-bs-target="#cg-tab-schedule" type="button" role="tab" aria-selected="false">
+                        <i class="far fa-calendar-alt"></i>
+                        <span>Class Schedule</span>
+                    </button>
+
+                    <button class="cg-nav-item" id="cg-tab-timings-btn" data-bs-toggle="pill" data-bs-target="#cg-tab-timings" type="button" role="tab" aria-selected="false">
+                        <i class="far fa-clock"></i>
+                        <span>Timing Windows</span>
+                    </button>
+
+                    <button class="cg-nav-item" id="cg-tab-automation-btn" data-bs-toggle="pill" data-bs-target="#cg-tab-automation" type="button" role="tab" aria-selected="false">
+                        <i class="fas fa-bolt"></i>
+                        <span>Automation & SMS</span>
+                    </button>
+
+                    <button class="cg-nav-item" id="cg-tab-hardware-btn" data-bs-toggle="pill" data-bs-target="#cg-tab-hardware" type="button" role="tab" aria-selected="false">
+                        <i class="fas fa-microchip"></i>
+                        <span>Hardware & API</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Content Main Pane -->
+            <div class="cg-main-pane">
+                <div class="cg-body tab-content" id="cgSettingsTabContent">
+                    
+                    <!-- TAB 1: GENERAL -->
+                    <div class="tab-pane fade show active" id="cg-tab-general" role="tabpanel">
+                        <div class="cg-pane-title">General</div>
+                        <div class="cg-pane-subtitle">Manage global scanner operation and reader behavior.</div>
+
+                        <!-- Global Scanning Master Switch -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Global Attendance Scanning</div>
+                                <div class="cg-setting-desc">Allow students to scan their cards or barcodes at the physical gate reader.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" style="cursor:pointer;" type="checkbox" role="switch" id="enableScanning" name="enable_scanning" <?php echo !empty($settings['enable_scanning']) ? 'checked' : ''; ?>>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Audio Tone Feedback -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Auditory Feedback</div>
+                                <div class="cg-setting-desc">Play tone feedback via Web Audio API on successful, late, or duplicate card scans.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <select class="cg-select" id="cgAudioTone">
+                                    <option value="enabled" selected>High Pitch Tone</option>
+                                    <option value="muted">Muted</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- System Timezone -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Institution Timezone</div>
+                                <div class="cg-setting-desc">All kiosk timestamps synchronize with institution configuration.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <span class="badge bg-light text-dark border px-2 py-1" style="font-size: 0.78rem;">
+                                    <?php echo htmlspecialchars($institution['timezone'] ?? date_default_timezone_get()); ?>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: CLASS SCHEDULE -->
+                    <div class="tab-pane fade" id="cg-tab-schedule" role="tabpanel">
+                        <div class="cg-pane-title">Class Schedule</div>
+                        <div class="cg-pane-subtitle">Specify active operational days for attendance tracking and automatic absent calculations.</div>
+
+                        <div class="cg-setting-row" style="flex-direction: column; align-items: flex-start;">
+                            <div class="cg-setting-info w-100">
+                                <div class="cg-setting-label">Weekly Working Days</div>
+                                <div class="cg-setting-desc">Selected days will register gate scans and run automated absentee rules.</div>
+                            </div>
+                            
+                            <div class="cg-day-pills">
+                                <?php 
+                                $days = [
+                                    'Mon' => 'Monday', 
+                                    'Tue' => 'Tuesday', 
+                                    'Wed' => 'Wednesday', 
+                                    'Thu' => 'Thursday', 
+                                    'Fri' => 'Friday', 
+                                    'Sat' => 'Saturday', 
+                                    'Sun' => 'Sunday'
+                                ];
+                                $current_working_days = explode(',', ($settings['working_days'] ?? 'Mon,Tue,Wed,Thu,Fri,Sat'));
+                                foreach($days as $key => $name): 
+                                    $checked = in_array($key, $current_working_days) ? 'checked' : '';
+                                ?>
+                                    <div class="cg-day-pill">
+                                        <input type="checkbox" name="working_days[]" value="<?php echo $key; ?>" id="cg_day_<?php echo $key; ?>" <?php echo $checked; ?>>
+                                        <label for="cg_day_<?php echo $key; ?>"><?php echo $name; ?></label>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 3: TIMING WINDOWS -->
+                    <div class="tab-pane fade" id="cg-tab-timings" role="tabpanel">
+                        <div class="cg-pane-title">Timing Windows</div>
+                        <div class="cg-pane-subtitle">Define valid gate entry, check-out, and late threshold boundaries.</div>
+
+                        <!-- Check-in Window -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Check-in Window</div>
+                                <div class="cg-setting-desc">Active morning entry window for arriving students.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <span class="small text-muted me-1">From</span>
+                                <input type="time" name="checkin_start" class="cg-input-time" value="<?php echo htmlspecialchars($settings['checkin_start'] ?? '07:00:00'); ?>">
+                                <span class="small text-muted mx-1">To</span>
+                                <input type="time" name="checkin_end" class="cg-input-time" value="<?php echo htmlspecialchars($settings['checkin_end'] ?? '10:00:00'); ?>">
+                            </div>
+                        </div>
+
+                        <!-- Late Threshold -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Late Threshold</div>
+                                <div class="cg-setting-desc">Check-ins after this time are automatically marked as <b>Late</b>.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <input type="time" name="late_starts_at" class="cg-input-time" value="<?php echo htmlspecialchars($settings['late_starts_at'] ?? '08:30:00'); ?>">
+                            </div>
+                        </div>
+
+                        <!-- Check-out Window -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Check-out Window</div>
+                                <div class="cg-setting-desc">Permitted gate departure and check-out window.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <span class="small text-muted me-1">From</span>
+                                <input type="time" name="checkout_start" class="cg-input-time" value="<?php echo htmlspecialchars($settings['checkout_start'] ?? '13:00:00'); ?>">
+                                <span class="small text-muted mx-1">To</span>
+                                <input type="time" name="checkout_end" class="cg-input-time" value="<?php echo htmlspecialchars($settings['checkout_end'] ?? '18:00:00'); ?>">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 4: AUTOMATION & SMS -->
+                    <div class="tab-pane fade" id="cg-tab-automation" role="tabpanel">
+                        <div class="cg-pane-title">Automation & SMS</div>
+                        <div class="cg-pane-subtitle">Configure automated cron jobs and instant parent notification dispatch.</div>
+
+                        <!-- Auto-Mark Absent -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Auto-Mark Absent</div>
+                                <div class="cg-setting-desc">Automatically mark students without check-in records as absent.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" style="cursor:pointer;" type="checkbox" role="switch" name="auto_mark_absent" <?php echo !empty($settings['auto_mark_absent']) ? 'checked' : ''; ?>>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Absent Cron Time -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Automation Run Time</div>
+                                <div class="cg-setting-desc">Daily trigger time for the automated absentee worker.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <input type="time" name="absent_process_time" class="cg-input-time" value="<?php echo htmlspecialchars($settings['absent_process_time'] ?? '18:00:00'); ?>">
+                            </div>
+                        </div>
+
+                        <!-- Instant Parent SMS -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Instant Parent SMS</div>
+                                <div class="cg-setting-desc">Send immediate SMS alerts to guardian mobile numbers on gate entry.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" style="cursor:pointer;" type="checkbox" role="switch" name="auto_send_sms" <?php echo !empty($settings['auto_send_sms']) ? 'checked' : ''; ?>>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 5: HARDWARE & API -->
+                    <div class="tab-pane fade" id="cg-tab-hardware" role="tabpanel">
+                        <div class="cg-pane-title">Hardware & API</div>
+                        <div class="cg-pane-subtitle">Configure RFID/Barcode scanner debounce, prefix stripping, auditory feedback, and camera sources.</div>
+
+                        <!-- Physical Reader Status -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">USB Laser / RFID Scanner</div>
+                                <div class="cg-setting-desc">Physical hardware input buffer is active and listening for keystrokes.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1" style="font-size: 0.78rem;">
+                                    <i class="fas fa-check-circle me-1"></i> Listening
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Scan Debounce / Cooldown Throttle -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Scan Cooldown Throttle</div>
+                                <div class="cg-setting-desc">Prevent accidental double-scans when a student holds their card on the reader.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <select name="scan_debounce_seconds" class="cg-select" id="cgDebounceSelect">
+                                    <?php $db_sec = intval($settings['scan_debounce_seconds'] ?? 3); ?>
+                                    <option value="1" <?php echo $db_sec === 1 ? 'selected' : ''; ?>>1 Second</option>
+                                    <option value="3" <?php echo $db_sec === 3 ? 'selected' : ''; ?>>3 Seconds (Default)</option>
+                                    <option value="5" <?php echo $db_sec === 5 ? 'selected' : ''; ?>>5 Seconds</option>
+                                    <option value="10" <?php echo $db_sec === 10 ? 'selected' : ''; ?>>10 Seconds</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- USB Reader Prefix/Suffix Stripping -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">USB Prefix & Zero Stripping</div>
+                                <div class="cg-setting-desc">Automatically trim leading zeros, carriage returns (Enter), and spaces from barcode readers.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" style="cursor:pointer;" type="checkbox" role="switch" name="usb_strip_leading_zeros" <?php echo !empty($settings['usb_strip_leading_zeros']) ? 'checked' : ''; ?>>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Auditory Sound Selector -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Auditory Sound Selector</div>
+                                <div class="cg-setting-desc">Confirmation feedback synthesized on successful or duplicate card scans.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <?php $tone = $settings['sound_tone'] ?? 'crystal_beep'; ?>
+                                <select name="sound_tone" class="cg-select" id="cgSoundToneSelect">
+                                    <option value="crystal_beep" <?php echo $tone === 'crystal_beep' ? 'selected' : ''; ?>>Crystal Beep</option>
+                                    <option value="pleasant_chime" <?php echo $tone === 'pleasant_chime' ? 'selected' : ''; ?>>Pleasant Chime</option>
+                                    <option value="voice_alert" <?php echo $tone === 'voice_alert' ? 'selected' : ''; ?>>Success Voice Alert</option>
+                                    <option value="muted" <?php echo $tone === 'muted' ? 'selected' : ''; ?>>Muted</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Camera Device Selector -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">Camera Device Source</div>
+                                <div class="cg-setting-desc">Default optical video camera source for QR and Barcode scanning.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <?php $cam_mode = $settings['camera_facing_mode'] ?? 'user'; ?>
+                                <select name="camera_facing_mode" class="cg-select" id="cgCameraFacingSelect">
+                                    <option value="user" <?php echo $cam_mode === 'user' ? 'selected' : ''; ?>>Front / User Webcam</option>
+                                    <option value="environment" <?php echo $cam_mode === 'environment' ? 'selected' : ''; ?>>Back / Environment Camera</option>
+                                    <option value="external" <?php echo $cam_mode === 'external' ? 'selected' : ''; ?>>External USB Camera</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- API Gateway Secrets -->
+                        <div class="cg-setting-row">
+                            <div class="cg-setting-info">
+                                <div class="cg-setting-label">SMS Gateway & Secrets</div>
+                                <div class="cg-setting-desc">SMS API keys and gateway sender IDs are managed in Institution Profile.</div>
+                            </div>
+                            <div class="cg-setting-control">
+                                <a href="#" class="btn btn-sm btn-outline-primary rounded-2 px-3 fw-bold" data-global-attendance-action="load-module" data-module="institution_profile.php" style="font-size: 0.78rem;">
+                                    Manage Keys <i class="fas fa-external-link-alt ms-1"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Footer Bar -->
+                <div class="cg-footer">
+                    <button type="button" class="cg-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="cg-btn-save">
+                        <i class="fas fa-check"></i>
+                        <span>Save Changes</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+// Filter settings by search input
+document.getElementById('cgSettingsSearch')?.addEventListener('input', function() {
+    const query = this.value.toLowerCase().trim();
+    const rows = document.querySelectorAll('.cg-setting-row');
+    if (!query) {
+        rows.forEach(r => r.style.display = 'flex');
+        return;
+    }
+    rows.forEach(r => {
+        const text = r.innerText.toLowerCase();
+        if (text.includes(query)) {
+            r.style.display = 'flex';
+            // Switch to the tab containing this row
+            const parentPane = r.closest('.tab-pane');
+            if (parentPane && !parentPane.classList.contains('active')) {
+                const tabBtn = document.querySelector(`[data-bs-target="#${parentPane.id}"]`);
+                if (tabBtn && typeof bootstrap !== 'undefined') {
+                    bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+                }
+            }
+        } else {
+            r.style.display = 'none';
+        }
+    });
+});
+</script>

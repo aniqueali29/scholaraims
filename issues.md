@@ -18,12 +18,15 @@
 
 ## 1. Architectural & Logical Issues
 
-### [HIGH] 1. Monolithic "God Files" Mixing Presentation, SQL, and Client Logic
-- **Affected Files:**
-  - [`student_management/fees.php`](file:///c:/xampp/htdocs/scholaraims/student_management/fees.php) (6,770 lines, 350 KB)
-  - [`student_management/students.php`](file:///c:/xampp/htdocs/scholaraims/student_management/students.php) (5,236 lines, 270 KB)
-  - [`student_management/timetables.php`](file:///c:/xampp/htdocs/scholaraims/student_management/timetables.php) (2,500+ lines, 130 KB)
-  - [`student_management/global_attendance.php`](file:///c:/xampp/htdocs/scholaraims/student_management/global_attendance.php) (2,400+ lines, 126 KB)
+### [PARTIALLY RESOLVED] 1. Monolithic "God Files" Mixing Presentation, SQL, and Client Logic
+- **Status:** **IN PROGRESS (fees.php, students.php & timetables.php Modularized)**
+- **Completed:**
+  - [`student_management/fees.php`](file:///c:/xampp/htdocs/scholaraims/student_management/fees.php): Modularized and decoupled from 6,842 lines into a 393-line controller delegating to [`includes/FeeService.php`](file:///c:/xampp/htdocs/scholaraims/includes/FeeService.php), [`student_management/assets/css/fees.css`](file:///c:/xampp/htdocs/scholaraims/student_management/assets/css/fees.css), [`student_management/assets/js/fees.js`](file:///c:/xampp/htdocs/scholaraims/student_management/assets/js/fees.js), and [`student_management/views/fees/`](file:///c:/xampp/htdocs/scholaraims/student_management/views/fees/).
+  - [`student_management/students.php`](file:///c:/xampp/htdocs/scholaraims/student_management/students.php): Modularized from 5,246 lines down to a 345-line controller delegating to [`includes/StudentService.php`](file:///c:/xampp/htdocs/scholaraims/includes/StudentService.php), [`student_management/assets/css/students.css`](file:///c:/xampp/htdocs/scholaraims/student_management/assets/css/students.css), [`student_management/assets/js/students.js`](file:///c:/xampp/htdocs/scholaraims/student_management/assets/js/students.js), and [`student_management/views/students/`](file:///c:/xampp/htdocs/scholaraims/student_management/views/students/).
+  - [`student_management/timetables.php`](file:///c:/xampp/htdocs/scholaraims/student_management/timetables.php): Modularized from 2,648 lines down to a 195-line controller delegating to [`includes/TimetableService.php`](file:///c:/xampp/htdocs/scholaraims/includes/TimetableService.php), [`student_management/assets/css/timetables.css`](file:///c:/xampp/htdocs/scholaraims/student_management/assets/css/timetables.css), [`student_management/assets/js/timetables.js`](file:///c:/xampp/htdocs/scholaraims/student_management/assets/js/timetables.js), and [`student_management/views/timetables/`](file:///c:/xampp/htdocs/scholaraims/student_management/views/timetables/).
+- **Remaining Affected Files:**
+  - [`student_management/attendance.php`](file:///c:/xampp/htdocs/scholaraims/student_management/attendance.php) (2,892 lines, 144 KB)
+  - [`student_management/global_attendance.php`](file:///c:/xampp/htdocs/scholaraims/student_management/global_attendance.php) (2,730 lines, 123 KB)
 - **Problem:**
   Single files handle HTTP routing, AJAX dispatching, complex SQL statements, HTML markup rendering, and hundreds of lines of embedded JavaScript.
 - **Risk:**
@@ -37,28 +40,12 @@
 
 ---
 
-### [HIGH] 2. Missing Database Transactions on Multi-Table Operations
-- **Affected Files:**
-  - [`student_management/student_admissions.php`](file:///c:/xampp/htdocs/scholaraims/student_management/student_admissions.php) (Admission -> Student record -> Parent account -> Initial Fee invoice)
-  - [`student_management/fees.php`](file:///c:/xampp/htdocs/scholaraims/student_management/fees.php) (Invoice generation -> Fee breakdown records -> Account ledger)
-- **Problem:**
-  Multi-step operations execute sequential `INSERT`/`UPDATE` queries without wrapping them in `$conn->begin_transaction()`, `$conn->commit()`, and `$conn->rollback()`.
-- **Risk:**
-  If a query fails halfway through (e.g., duplicate parent email or DB connection blip), orphaned student records or broken fee balances are permanently left in the database.
-- **Recommended Solution:**
-  Wrap all compound operations in `try-catch` with explicit database transactions:
-  ```php
-  $conn->begin_transaction();
-  try {
-      // 1. Insert Student
-      // 2. Insert Parent
-      // 3. Create Default Invoices
-      $conn->commit();
-  } catch (Throwable $e) {
-      $conn->rollback();
-      throw $e;
-  }
-  ```
+### [RESOLVED] 2. Missing Database Transactions on Multi-Table Operations
+- **Status:** **RESOLVED** (Commit / Hardened)
+- **Resolved Areas:**
+  - [`student_management/fees.php`](file:///c:/xampp/htdocs/scholaraims/student_management/fees.php): Single invoice creation (`create_invoice`), payroll recording (`record_salary`), expense management (`add_expense`, `delete_expense`), fee structures (`save_structure`, `update_structure`), and multi-table finance settings wrapped in ACID transactions with automatic rollback.
+  - [`student_management/student_admissions.php`](file:///c:/xampp/htdocs/scholaraims/student_management/student_admissions.php): Admission status updates (`update_status`) and application deletion (`delete`) with child data cascading wrapped in ACID transactions.
+  - [`student_management/students.php`](file:///c:/xampp/htdocs/scholaraims/student_management/students.php): Student password updates and credentials synchronization wrapped in atomic transactions.
 
 ---
 

@@ -1,42 +1,46 @@
 <?php
 /**
- * Customer-Facing License Status Page
- * Clean & Professional Edition
+ * ScholarAIMS - License Intelligence & Subscription Studio
+ * Part of ScholarAIMS ERP Architectural Modernization
  */
+
 require_once(__DIR__ . '/../includes/session_config.php');
 require_once(__DIR__ . '/../includes/license_helper.php');
+require_once(__DIR__ . '/../includes/app_context.php');
 
-// ACCESS CONTROL: Only authenticated license administrators can view status.
+$isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
+
+// Access Control
 if (empty($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['institution_admin', 'super_admin'], true)) {
+    if ($isAjax) {
+        http_response_code(403);
+        exit(json_encode(['success' => false, 'message' => 'Access Denied']));
+    }
     http_response_code(403);
     echo "<div class='container-fluid py-5 text-center'>
             <i class='fas fa-lock fa-3x text-danger mb-3'></i>
             <h3>Access Denied</h3>
-            <p class='text-muted'>Only Superadmins can view and manage system licenses. Admin roles are restricted from this section.</p>
+            <p class='text-muted'>Only Superadmins can view and manage system licenses.</p>
           </div>";
     exit;
 }
 
 $license = LicenseHelper::getLicenseData();
-$is_force_sync = ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'sync_license');
-
-// Normalize keys for the UI and logic
 $license_key = $license['license_key'] ?? $license['purchase_code'] ?? '';
 $email = $license['email'] ?? $license['envato_username'] ?? '';
 
-if ($is_force_sync) {
+// Handle AJAX License Synchronization
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'sync_license') {
     header('Content-Type: application/json');
 
     if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
         http_response_code(403);
-        echo json_encode(['success' => false, 'message' => 'Invalid security token']);
-        exit;
+        exit(json_encode(['success' => false, 'message' => 'Invalid or expired security token']));
     }
 
     if (!$license) {
         http_response_code(500);
-        echo json_encode(['success' => false, 'message' => 'No local license data found']);
-        exit;
+        exit(json_encode(['success' => false, 'message' => 'No local license data found']));
     }
     
     $success = LicenseHelper::remoteVerify($license_key, $email);
@@ -60,7 +64,6 @@ function time_ago_luxe($timestamp) {
     $time = is_numeric($timestamp) ? (int)$timestamp : strtotime($timestamp);
     if (!$time || $time <= 0) return "Never";
     $time_ago = time() - $time;
-    if ($time_ago < 0) return "Just now"; 
     if ($time_ago < 60) return "Just now";
     $units = [31536000 => 'year', 2592000 => 'month', 604800 => 'week', 86400 => 'day', 3600 => 'hour', 60 => 'minute'];
     foreach ($units as $seconds => $label) {
@@ -71,256 +74,149 @@ function time_ago_luxe($timestamp) {
     }
     return date('d M Y', $time);
 }
-?>
 
-<div class="container-fluid py-4">
-    <!-- Clean Header -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end align-items-lg-center mb-4 gap-3">
-        <div>
-            <h3 class="fw-bold text-dark mb-1">License Intelligence</h3>
-            <p class="text-muted small mb-0">Manage your system subscription and identity</p>
+$isActive = (($license['status'] ?? 'active') === 'active');
+?>
+<link rel="stylesheet" href="assets/css/license_status.css?v=<?php echo getAssetVersion(); ?>">
+
+<div class="license-container">
+    <!-- Header -->
+    <div class="lic-header">
+        <div class="lic-title-group">
+            <h2><i class="fas fa-shield-halved" style="color: var(--lic-primary);"></i> License & Subscription Studio</h2>
+            <p>Cryptographic identity verification, activation telemetry, and enterprise tier management</p>
         </div>
-        <div class="ms-md-auto">
-            <button id="btnSyncLicense" class="btn btn-primary d-flex align-items-center justify-content-center gap-2 px-4 shadow-sm w-100 sync-license-btn" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
-                <i class="fas fa-sync-alt" id="sync-icon"></i>
-                <span>Refresh Status</span>
-            </button>
+        <button id="btnSyncLicense" class="btn-lic-refresh">
+            <i class="fas fa-sync-alt"></i>
+            <span>Refresh Status</span>
+        </button>
+    </div>
+
+    <!-- Main Grid -->
+    <div class="lic-main-grid">
+        <!-- Main Overview Card -->
+        <div class="lic-card">
+            <!-- Identity Header -->
+            <div class="lic-identity-box">
+                <div class="lic-avatar-badge">
+                    <i class="fas fa-certificate"></i>
+                </div>
+                <div class="lic-identity-info">
+                    <div class="lic-identity-title" title="<?php echo htmlspecialchars($email ?: 'Enterprise Licensee'); ?>">
+                        <?php echo htmlspecialchars($email ?: 'Enterprise Licensee'); ?>
+                    </div>
+                    <span class="lic-badge-verified">
+                        <i class="fas fa-check-circle"></i> Verified Instance
+                    </span>
+                </div>
+            </div>
+
+            <!-- Fields Grid -->
+            <div class="lic-fields-grid">
+                <div class="lic-field-card">
+                    <span class="lic-field-label">License Key</span>
+                    <div class="lic-field-value">
+                        <span><?php echo mask_license_key($license_key); ?></span>
+                        <i class="fas fa-lock" title="Encrypted Key"></i>
+                    </div>
+                </div>
+
+                <div class="lic-field-card">
+                    <span class="lic-field-label">Authorized Domain</span>
+                    <div class="lic-field-value">
+                        <span title="<?php echo htmlspecialchars($license['domain'] ?? $_SERVER['HTTP_HOST']); ?>"><?php echo htmlspecialchars($license['domain'] ?? $_SERVER['HTTP_HOST']); ?></span>
+                        <i class="fas fa-globe" title="Verified Host"></i>
+                    </div>
+                </div>
+
+                <div class="lic-field-card">
+                    <span class="lic-field-label">Subscription Tier</span>
+                    <div class="lic-field-value" style="font-family: inherit;">
+                        <span style="color: var(--lic-primary); font-weight: 800;">Enterprise Unlimited</span>
+                        <i class="fas fa-crown" style="color: #f59e0b;"></i>
+                    </div>
+                </div>
+
+                <div class="lic-field-card">
+                    <span class="lic-field-label">Node Verification</span>
+                    <div class="lic-field-value" style="font-family: inherit;">
+                        <span style="color: var(--lic-success); font-weight: 700;">Direct Cloud Relay</span>
+                        <i class="fas fa-network-wired" style="color: var(--lic-success);"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer Notice -->
+            <div class="lic-notice-footer">
+                <i class="fas fa-circle-check"></i>
+                <span>All Enterprise features, Multi-Campus Attendance, and Pro SMS Automation are unlocked for this institutional deployment.</span>
+            </div>
+        </div>
+
+        <!-- Status Pulse Card -->
+        <div class="lic-card lic-status-card">
+            <div class="lic-pulse-ring <?php echo $isActive ? '' : 'inactive'; ?>">
+                <i class="fas <?php echo $isActive ? 'fa-check' : 'fa-ban'; ?>"></i>
+            </div>
+
+            <div class="lic-core-label">Core Status</div>
+            <div class="lic-core-value <?php echo $isActive ? '' : 'inactive'; ?>">
+                <?php echo $isActive ? 'ACTIVE' : strtoupper($license['status'] ?? 'INACTIVE'); ?>
+            </div>
+
+            <div class="lic-meta-list">
+                <div class="lic-meta-item">
+                    <span>Last Checked:</span>
+                    <span><?php echo time_ago_luxe($license['timestamp'] ?? time()); ?></span>
+                </div>
+                <div class="lic-meta-item">
+                    <span>Security Handshake:</span>
+                    <span>AES-256-CBC</span>
+                </div>
+                <div class="lic-meta-item">
+                    <span>Cluster Sync:</span>
+                    <span>Synchronized</span>
+                </div>
+            </div>
+
+            <a href="https://sharelimitless.com" target="_blank" class="btn-lic-support">
+                <i class="fas fa-headset"></i> Contact Enterprise Support
+            </a>
         </div>
     </div>
 
-    <?php if (isset($_GET['synced'])): ?>
-        <script nonce="<?php echo CSP_NONCE; ?>">
-            if (typeof showToast === 'function') {
-                <?php if ($_GET['synced'] == '1'): ?>
-                    showToast("License details synchronized successfully.", "success");
-                <?php else: ?>
-                    <?php 
-                    $errorMsg = $_SESSION['sync_error'] ?? "Synchronization failed. Please check your connection."; 
-                    unset($_SESSION['sync_error']);
-                    ?>
-                    showToast("<?php echo addslashes($errorMsg); ?>", "error");
-                <?php endif; ?>
-            }
-        </script>
-    <?php endif; ?>
-
-    <div class="row g-4">
-        <!-- Main Stats -->
-        <div class="col-lg-8 order-2 order-lg-1">
-            <div class="card border-0 shadow-sm license-card-lg">
-                <div class="card-body p-3 p-md-4">
-                    <div class="d-flex align-items-center mb-4 overflow-hidden">
-                        <div class="bg-primary-subtle p-3 rounded-3 me-3 flex-shrink-0">
-                            <i class="fas fa-id-card text-primary fs-4"></i>
-                        </div>
-                        <div class="overflow-hidden">
-                            <h5 class="fw-bold mb-0 text-truncate" title="<?php echo htmlspecialchars($email ?: 'Software License'); ?>"><?php echo htmlspecialchars($email ?: 'Software License'); ?></h5>
-                            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 rounded-pill mt-1 verified-badge">Verified Instance</span>
-                        </div>
-                    </div>
-
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <div class="p-3 border rounded-3 bg-light-subtle">
-                                <small class="text-muted text-uppercase fw-bold license-field-label">License Key</small>
-                                <div class="d-flex align-items-center mt-1">
-                                    <span class="fw-bold text-dark me-2 small"><?php echo mask_license_key($license_key); ?></span>
-                                    <i class="fas fa-lock text-muted small"></i>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="p-3 border rounded-3 bg-light-subtle">
-                                <small class="text-muted text-uppercase fw-bold license-field-label">Authorized Domain</small>
-                                <div class="d-flex align-items-center mt-1">
-                                    <span class="fw-bold text-dark me-2 text-truncate"><?php echo htmlspecialchars($license['domain'] ?? $_SERVER['HTTP_HOST']); ?></span>
-                                    <i class="fas fa-globe text-muted small"></i>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="mt-4 pt-3 border-top">
-                        <div class="d-flex align-items-center text-muted small">
-                            <i class="fas fa-info-circle me-2 flex-shrink-0"></i>
-                            <span class="small">All core features are currently unlocked for this institutional deployment.</span>
-                        </div>
-                    </div>
-                </div>
+    <!-- Features Row -->
+    <div class="lic-features-grid">
+        <div class="lic-feature-card">
+            <div class="lic-feature-icon blue">
+                <i class="fas fa-cloud-arrow-up"></i>
             </div>
-            
-            <!-- Features Information -->
-            <div class="row g-3 mt-1">
-                <div class="col-6 col-md-4">
-                    <div class="card border-0 shadow-sm h-100 license-card-sm">
-                        <div class="card-body text-center py-4 px-2">
-                            <div class="text-primary mb-3">
-                                <i class="fas fa-cloud-upload-alt fs-3"></i>
-                            </div>
-                            <h6 class="fw-bold mb-1 small">Live Updates</h6>
-                            <p class="text-muted small mb-0 d-none d-md-block">Automatic patching enabled.</p>
-                            <p class="text-muted small mb-0 d-md-none">Active</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-4">
-                    <div class="card border-0 shadow-sm h-100 license-card-sm">
-                        <div class="card-body text-center py-4 px-2">
-                            <div class="text-info mb-3">
-                                <i class="fas fa-bolt fs-3"></i>
-                            </div>
-                            <h6 class="fw-bold mb-1 small">Max Speed</h6>
-                            <p class="text-muted small mb-0 d-none d-md-block">Priority node bandwidth.</p>
-                            <p class="text-muted small mb-0 d-md-none">Enabled</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-12 col-md-4">
-                    <div class="card border-0 shadow-sm h-100 license-card-sm">
-                        <div class="card-body text-center py-4 px-2">
-                            <div class="text-success mb-3">
-                                <i class="fas fa-user-shield fs-3"></i>
-                            </div>
-                            <h6 class="fw-bold mb-1 small">AES-256 Encryption</h6>
-                            <p class="text-muted small mb-0 d-none d-md-block">Secure key handshake.</p>
-                            <p class="text-muted small mb-0 d-md-none">Secure Link</p>
-                        </div>
-                    </div>
-                </div>
+            <div class="lic-feature-body">
+                <h4>Continuous Auto-Updates</h4>
+                <p>Automatic database schema migrations and zero-downtime security patches.</p>
             </div>
         </div>
 
-        <!-- Status Sidebar -->
-        <div class="col-lg-4 order-1 order-lg-2">
-            <div class="card border-0 shadow-sm text-center overflow-hidden license-card-lg">
-                <div class="card-body p-4">
-                    <div class="status-indicator mb-4 mx-auto">
-                        <div class="status-circle <?php echo (($license['status'] ?? 'active') === 'active' ? 'success' : 'blocked'); ?> shadow-sm">
-                            <i class="fas <?php echo (($license['status'] ?? 'active') === 'active' ? 'fa-check' : 'fa-ban'); ?>"></i>
-                        </div>
-                    </div>
-                    
-                    <h5 class="text-muted text-uppercase fw-bold mb-1 core-status-label">Core Status</h5>
-                    <h2 class="fw-bold <?php echo (($license['status'] ?? 'active') === 'active' ? 'text-success' : 'text-danger'); ?> mb-3">
-                        <?php echo (($license['status'] ?? 'active') === 'active' ? 'ACTIVE' : (strtoupper($license['status'] ?? 'INACTIVE'))); ?>
-                    </h2>
-                    
-                    <div class="bg-light p-3 rounded-3 mt-4">
-                        <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted small">Last Checked</span>
-                            <span class="fw-bold small"><?php echo time_ago_luxe($license['timestamp'] ?? time()); ?></span>
-                        </div>
-                        <div class="d-flex justify-content-between">
-                            <span class="text-muted small">Server Node</span>
-                            <span class="fw-bold small">Direct Relay</span>
-                        </div>
-                    </div>
+        <div class="lic-feature-card">
+            <div class="lic-feature-icon purple">
+                <i class="fas fa-bolt"></i>
+            </div>
+            <div class="lic-feature-body">
+                <h4>High-Throughput Nodes</h4>
+                <p>Unthrottled camera scanner feeds and multi-station biometric processing.</p>
+            </div>
+        </div>
 
-                    <div class="d-grid mt-4">
-                        <a href="https://sharelimitless.com" target="_blank" class="btn btn-outline-secondary border-2 fw-bold support-btn">
-                            <i class="fas fa-headset me-2"></i>Contact Support
-                        </a>
-                    </div>
-                </div>
-                <div class="bg-dark p-3">
-                    <span class="text-white-50 fs-xs license-footer-text">Licensed via ShareLimitless Global Enrollment.</span>
-                </div>
+        <div class="lic-feature-card">
+            <div class="lic-feature-icon green">
+                <i class="fas fa-user-shield"></i>
+            </div>
+            <div class="lic-feature-body">
+                <h4>AES-256 Encryption</h4>
+                <p>HMAC-SHA256 authenticated envelope encryption for all sensitive institutional data.</p>
             </div>
         </div>
     </div>
 </div>
 
-<style nonce="<?php echo CSP_NONCE; ?>">
-    /* Theme overrides for a cleaner look */
-    .bg-primary-subtle { background-color: #f1f0ff !important; }
-    .bg-success-subtle { background-color: #e8fbed !important; }
-    .bg-light-subtle { background-color: #f8fafc !important; }
-    .text-primary { color: #4b49ac !important; }
-    .btn-primary { background-color: #4b49ac; border-color: #4b49ac; }
-    .btn-primary:hover { background-color: #3f3e91; border-color: #3f3e91; transform: translateY(-1px); }
-    .sync-license-btn { border-radius: 10px; height: 45px; font-weight: 600; min-width: 180px; }
-    .license-card-lg { border-radius: 18px; }
-    .license-card-sm { border-radius: 15px; }
-    .verified-badge { font-size: 11px; }
-    .license-field-label { font-size: 10px; letter-spacing: 0.5px; }
-    .core-status-label { font-size: 11px; letter-spacing: 2px; }
-    .support-btn { border-radius: 10px; font-size: 13px; }
-    .license-footer-text { font-size: 10px; }
-    
-    .status-indicator {
-        position: relative;
-        width: 80px;
-        height: 80px;
-    }
-    
-    .status-circle {
-        width: 80px;
-        height: 80px;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 32px;
-        background: white;
-    }
-    
-    .status-circle.success {
-        border: 5px solid #00d284;
-        color: #00d284;
-    }
-    
-    .status-circle.blocked {
-        border: 5px solid var(--danger);
-        color: var(--danger);
-    }
-    
-    .fs-xs { font-size: 0.75rem; }
-    .fw-bold { font-weight: 700 !important; }
-    
-    #sync-icon.loading {
-        animation: rotate 1s linear infinite;
-    }
-    
-    @keyframes rotate {
-        from { transform: rotate(0deg); }
-        to { transform: rotate(360deg); }
-    }
-
-    @media (max-width: 768px) {
-        .card-body { padding: 1.25rem !important; }
-        h3 { font-size: 1.5rem; }
-        .fs-4 { font-size: 1.1rem !important; }
-    }
-</style>
-
-<script nonce="<?php echo CSP_NONCE; ?>">
-(function() {
-    document.getElementById('btnSyncLicense')?.addEventListener('click', function() {
-        const button = this;
-        const body = new URLSearchParams();
-        body.set('action', 'sync_license');
-        body.set('csrf_token', button.dataset.csrfToken || '');
-
-        button.disabled = true;
-        fetch('license_status.php', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (typeof showToast === 'function') {
-                showToast(data.message || 'License sync finished.', data.success ? 'success' : 'error');
-            }
-            if (typeof loadModule === 'function') loadModule('license_status.php', button);
-        })
-        .catch(() => {
-            if (typeof showToast === 'function') showToast('License sync failed.', 'error');
-        })
-        .finally(() => {
-            button.disabled = false;
-        });
-    });
-})();
-</script>
+<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/license_status.js?v=<?php echo getAssetVersion(); ?>"></script>

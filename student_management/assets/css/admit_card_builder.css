@@ -1,0 +1,655 @@
+/**
+ * ScholarAIMS - Admit Card Designer Stylesheet
+ * Extracted & Modularized Component Styles
+ */
+
+:root {
+    --admit-primary: #2563eb;
+    --admit-primary-hover: #1d4ed8;
+    --admit-border: #e2e8f0;
+    --admit-text: #1e293b;
+    --admit-muted: #64748b;
+}
+
+.admit-builder-wrap {
+    padding: 20px;
+    max-width: 1440px;
+    margin: 0 auto;
+    padding-bottom: 80px;
+    font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* Top Page Header */
+.admit-header-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.admit-header-title {
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: var(--admit-text);
+    margin: 0 0 4px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.admit-header-sub {
+    font-size: 0.86rem;
+    color: var(--admit-muted);
+    margin: 0;
+}
+
+/* Two-Column Workspace */
+.admit-designer-grid {
+    display: grid;
+    grid-template-columns: 460px 1fr;
+    gap: 24px;
+    align-items: start;
+}
+
+@media (max-width: 1180px) {
+    .admit-designer-grid {
+        grid-template-columns: 1fr;
+    }
+    .admit-preview-sticky {
+        position: static !important;
+    }
+}
+
+/* Left Studio Panel */
+.admit-studio-card {
+    background: #ffffff;
+    border: 1px solid var(--admit-border);
+    border-radius: 16px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+    overflow: hidden;
+}
+
+/* Tabs Header */
+.admit-tabs-header {
+    display: flex;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--admit-border);
+    padding: 6px;
+    gap: 4px;
+}
+
+.admit-tab-btn {
+    flex: 1;
+    padding: 9px 10px;
+    border: none;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    background: transparent;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.admit-tab-btn:hover {
+    color: var(--admit-text);
+    background: #f1f5f9;
+}
+
+.admit-tab-btn.active {
+    background: #ffffff;
+    color: var(--admit-primary);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+}
+
+.admit-tab-content {
+    padding: 20px;
+}
+
+.admit-tab-pane {
+    display: none;
+}
+
+.admit-tab-pane.active {
+    display: block;
+}
+
+/* Form Controls */
+.form-label-admit {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #475569;
+    margin-bottom: 5px;
+    display: block;
+}
+
+.form-control-admit {
+    background-color: #ffffff;
+    border: 1.5px solid var(--admit-border);
+    border-radius: 9px;
+    padding: 8px 12px;
+    font-size: 0.86rem;
+    color: #1e293b;
+    width: 100%;
+    outline: none;
+    transition: all 0.2s;
+}
+
+.form-control-admit:focus {
+    border-color: var(--admit-primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+/* 1-Click Preset Palettes */
+.presets-wrap { 
+    margin-bottom: 24px; 
+}
+
+.presets-grid { 
+    display: grid; 
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); 
+    gap: 10px; 
+    margin-top: 8px; 
+}
+
+.preset-card { 
+    background: #f8fafc; 
+    border: 1.5px solid var(--admit-border); 
+    border-radius: 10px; 
+    padding: 10px; 
+    cursor: pointer; 
+    transition: all 0.2s ease; 
+    text-align: left; 
+    display: flex; 
+    flex-direction: column; 
+    gap: 6px; 
+}
+
+.preset-card:hover { 
+    border-color: #3b82f6; 
+    transform: translateY(-2px); 
+    box-shadow: 0 4px 10px rgba(59, 130, 246, 0.12); 
+}
+
+.preset-card.active { 
+    border-color: #2563eb; 
+    background: #eff6ff; 
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2); 
+}
+
+.preset-title { 
+    font-size: 0.78rem; 
+    font-weight: 700; 
+    color: #1e293b; 
+    display: flex; 
+    align-items: center; 
+    gap: 5px; 
+}
+
+.preset-swatches { 
+    display: flex; 
+    gap: 4px; 
+    border-radius: 6px; 
+    overflow: hidden; 
+    height: 14px; 
+}
+
+.preset-swatch { 
+    flex: 1; 
+    height: 100%; 
+}
+
+/* Color picker inputs */
+.color-input-pair {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.color-picker-square {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1.5px solid var(--admit-border);
+    border-radius: 8px;
+    cursor: pointer;
+    background: none;
+}
+
+/* Toggle items */
+.toggle-item-admit {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    background: #f8fafc;
+    border: 1px solid var(--admit-border);
+    border-radius: 9px;
+    margin-bottom: 8px;
+    transition: all 0.15s ease;
+    cursor: pointer;
+}
+
+.toggle-item-admit:hover {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+}
+
+.toggle-item-admit span {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #334155;
+}
+
+.toggle-item-admit input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--admit-primary);
+    cursor: pointer;
+}
+
+/* Sticky Save Dock */
+.admit-save-dock {
+    position: sticky;
+    bottom: 0;
+    background: #f8fafc;
+    border-top: 1px solid var(--admit-border);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 10;
+}
+
+.admit-dirty-status { 
+    display: flex; 
+    align-items: center; 
+    gap: 8px; 
+}
+
+.status-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 20px;
+    transition: all 0.2s;
+}
+
+.status-saved { 
+    background: #f0fdf4; 
+    color: #16a34a; 
+    border: 1px solid #bbf7d0; 
+}
+
+.status-dirty { 
+    background: #fffbeb; 
+    color: #d97706; 
+    border: 1px solid #fde68a; 
+    animation: pulseWarning 1.5s infinite; 
+}
+
+@keyframes pulseWarning {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.02); }
+}
+
+.admit-dock-actions { 
+    display: flex; 
+    align-items: center; 
+    gap: 10px; 
+}
+
+.btn-save-admit {
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    padding: 9px 18px;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+}
+
+.btn-save-admit:hover:not(:disabled) {
+    background: #1d4ed8;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(37, 99, 235, 0.3);
+}
+
+.btn-save-admit:disabled { 
+    opacity: 0.7; 
+    cursor: not-allowed; 
+}
+
+/* Right Preview Sticky Card */
+.admit-preview-sticky {
+    position: sticky;
+    top: 20px;
+    align-self: start;
+}
+
+.admit-preview-card {
+    background: #ffffff;
+    border: 1px solid var(--admit-border);
+    border-radius: 16px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+    overflow: hidden;
+}
+
+.preview-toolbar {
+    padding: 12px 18px;
+    border-bottom: 1px solid #f1f5f9;
+    background: #fafcff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.preview-viewport {
+    background: #e2e8f0;
+    padding: 24px 16px;
+    display: flex;
+    justify-content: center;
+    overflow-x: auto;
+    min-height: 640px;
+}
+
+/* ─── LIVE ADMIT CARD CANVAS ─── */
+.live-admit-card {
+    width: 100%;
+    max-width: 680px;
+    background: #ffffff;
+    border-radius: 4px;
+    box-shadow: 0 10px 35px rgba(0,0,0,0.12);
+    border: 1px solid #cbd5e1;
+    position: relative;
+    overflow: hidden;
+    font-family: 'Inter', sans-serif;
+    color: #1e293b;
+    transition: transform 0.2s ease;
+    transform-origin: top center;
+}
+
+/* Watermark Overlay */
+.live-watermark-overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-35deg);
+    font-size: 4.5rem;
+    font-weight: 900;
+    color: rgba(0,0,0,0.028);
+    z-index: 1;
+    pointer-events: none;
+    white-space: nowrap;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    user-select: none;
+}
+
+/* Accent Bar */
+.live-accent-bar {
+    height: 5px;
+    background: linear-gradient(90deg, #1e293b 0%, #166534 100%);
+}
+
+/* Header */
+.live-card-header {
+    background: #1e293b;
+    color: #ffffff;
+    padding: 14px 22px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 75px;
+    position: relative;
+    z-index: 2;
+}
+
+.live-header-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.live-inst-logo {
+    max-height: 44px;
+    max-width: 44px;
+    object-fit: contain;
+    background: #ffffff;
+    padding: 2px;
+    border-radius: 6px;
+}
+
+.live-inst-name {
+    font-size: 0.95rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    margin: 0;
+    line-height: 1.2;
+}
+
+.live-inst-sub {
+    font-size: 0.68rem;
+    opacity: 0.8;
+    margin: 2px 0 0;
+}
+
+.live-header-badge-box {
+    text-align: right;
+}
+
+.live-title-main {
+    font-size: 1.15rem;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    margin: 0;
+    line-height: 1.1;
+}
+
+.live-provisional-pill {
+    display: inline-block;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: rgba(255,255,255,0.18);
+    border: 1px solid rgba(255,255,255,0.3);
+    margin-top: 3px;
+}
+
+/* Card Body */
+.live-card-body {
+    padding: 18px 22px;
+    position: relative;
+    z-index: 2;
+}
+
+.live-student-grid {
+    display: grid;
+    grid-template-columns: 130px 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.live-photo-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.live-photo-box {
+    width: 110px;
+    height: 130px;
+    background: #f1f5f9;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #94a3b8;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.live-qr-box {
+    width: 90px;
+    height: 90px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #64748b;
+    font-size: 0.65rem;
+}
+
+/* Data Table */
+.live-data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+}
+
+.live-data-table td {
+    padding: 5px 8px;
+    vertical-align: top;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.live-td-label {
+    font-weight: 700;
+    color: #64748b;
+    width: 38%;
+    font-size: 0.75rem;
+}
+
+.live-td-val {
+    font-weight: 700;
+    color: #1e293b;
+}
+
+/* Instructions Box */
+.live-inst-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin-top: 12px;
+}
+
+.live-inst-heading {
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #1e293b;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.live-inst-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 0.73rem;
+    color: #475569;
+    line-height: 1.5;
+}
+
+/* Footer / Signature */
+.live-card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-top: 20px;
+    padding-top: 12px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.live-sig-box {
+    text-align: center;
+}
+
+.live-sig-line {
+    width: 140px;
+    border-top: 1.5px solid #1e293b;
+    margin-bottom: 4px;
+}
+
+.live-sig-label {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #1e293b;
+}
+
+/* Theme Action & Header Buttons (1:1 with Admissions Theme) */
+.btn-add-main {
+    background: #4f46e5;
+    color: #ffffff !important;
+    border-radius: 50px;
+    padding: 10px 24px;
+    font-weight: 600;
+    box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.3);
+    border: none;
+    transition: all 0.3s ease;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    font-size: 0.9rem;
+    text-decoration: none !important;
+}
+
+.btn-add-main:hover {
+    background: #4338ca;
+    color: #ffffff !important;
+    transform: translateY(-1px);
+    box-shadow: 0 12px 20px -3px rgba(79, 70, 229, 0.4);
+}
+
+.btn-header-nav {
+    background: #ffffff;
+    color: #475569 !important;
+    border: 1px solid #e2e8f0;
+    border-radius: 50px;
+    padding: 10px 20px;
+    font-weight: 600;
+    font-size: 0.9rem;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.04);
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    text-decoration: none !important;
+}
+
+.btn-header-nav:hover {
+    background: #f8fafc;
+    color: #1e293b !important;
+    border-color: #cbd5e1;
+    transform: translateY(-1px);
+}

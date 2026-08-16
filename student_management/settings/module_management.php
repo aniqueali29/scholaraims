@@ -133,18 +133,19 @@ foreach($all_modules as $key => $mod) {
         background: #fff;
         border: 1px solid rgba(0, 0, 0, 0.08);
         border-radius: 12px;
-        transition: none;
+        transition: border-color 0.2s ease;
         overflow: hidden;
         display: flex;
         align-items: center;
         padding: 10px 14px;
         height: 60px;
         box-shadow: none;
+        cursor: pointer;
     }
     
     .module-card:hover {
         transform: none;
-        box-shadow: none;
+        box-shadow: 0 2px 8px rgba(99, 102, 241, 0.08);
         border-color: #6366f1;
     }
     
@@ -511,19 +512,31 @@ foreach($all_modules as $key => $mod) {
         window.moduleManagementDelegatedEventsBound = true;
 
         document.addEventListener('click', function(e) {
+            // Action button clicks
             const el = e.target.closest('[data-module-action]');
-            if (!el) return;
+            if (el) {
+                const action = el.dataset.moduleAction;
+                if (action === 'save-settings') {
+                    e.preventDefault();
+                    saveModuleSettings(e);
+                } else if (action === 'remove-addon') {
+                    e.preventDefault();
+                    removeAddon(el.dataset.addon || '', el);
+                } else if (action === 'trigger-addon-upload') {
+                    e.preventDefault();
+                    document.getElementById('addonZip')?.click();
+                }
+                return;
+            }
 
-            const action = el.dataset.moduleAction;
-            if (action === 'save-settings') {
-                e.preventDefault();
-                saveModuleSettings(e);
-            } else if (action === 'remove-addon') {
-                e.preventDefault();
-                removeAddon(el.dataset.addon || '', el);
-            } else if (action === 'trigger-addon-upload') {
-                e.preventDefault();
-                document.getElementById('addonZip')?.click();
+            // Card click toggle (when not clicking directly on input, button, or link)
+            const card = e.target.closest('.module-card');
+            if (card && !e.target.closest('input, button, a, [data-module-action]')) {
+                const toggle = card.querySelector('.module-toggle');
+                if (toggle && !toggle.disabled) {
+                    toggle.checked = !toggle.checked;
+                    $(toggle).trigger('change');
+                }
             }
         });
 

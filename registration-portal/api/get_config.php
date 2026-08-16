@@ -44,17 +44,24 @@ if ($sessionId) {
     if ($configRes && $configRes->num_rows > 0) {
         $isOpen = (bool)$configRes->fetch_assoc()['is_registration_open'];
     }
+    $stmt->close();
 }
 
-// Fetch Steps and Fields
+// Fetch Steps and Fields (Scoped by Institution)
 $steps = [];
-$stepsRes = $conn->query("SELECT * FROM reg_form_steps WHERE is_active = 1 ORDER BY step_number ASC");
+$stmt_steps = $conn->prepare("SELECT * FROM reg_form_steps WHERE inst_id = ? AND is_active = 1 ORDER BY step_number ASC");
+$stmt_steps->bind_param("i", $institutionId);
+$stmt_steps->execute();
+$stepsRes = $stmt_steps->get_result();
 
 if ($stepsRes) {
     while ($step = $stepsRes->fetch_assoc()) {
         $fields = [];
-        $stepId = $step['id'];
-        $fieldsRes = $conn->query("SELECT * FROM reg_form_fields WHERE step_id = $stepId AND is_active = 1 ORDER BY sort_order ASC");
+        $stepId = (int)$step['id'];
+        $stmt_f = $conn->prepare("SELECT * FROM reg_form_fields WHERE step_id = ? AND is_active = 1 ORDER BY sort_order ASC");
+        $stmt_f->bind_param("i", $stepId);
+        $stmt_f->execute();
+        $fieldsRes = $stmt_f->get_result();
         
         if ($fieldsRes) {
             while ($field = $fieldsRes->fetch_assoc()) {
@@ -68,11 +75,13 @@ if ($stepsRes) {
                 $fields[] = $field;
             }
         }
+        $stmt_f->close();
         
         $step['fields'] = $fields;
         $steps[] = $step;
     }
 }
+$stmt_steps->close();
 
 // Fetch payment settings
 $fee = $inst['registration_fee'] ?? 0;

@@ -1,0 +1,605 @@
+/**
+ * ScholarAIMS - Timetable Print & A4 Landscape Layout Stylesheet
+ * Part of ScholarAIMS ERP Architectural Modularization
+ */
+
+/* ── Base Reset & Typography ───────────────────────── */
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #f1f5f9;
+    color: #0f172a;
+    line-height: 1.35;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+}
+
+/* ── Screen Toolbar (Hidden on Print) ──────────────── */
+.screen-toolbar {
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 10px 18px;
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    white-space: nowrap;
+}
+.screen-toolbar::-webkit-scrollbar {
+    display: none;
+}
+.toolbar-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+.toolbar-filter-form {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    margin: 0;
+}
+.toolbar-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #1e293b;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+.toolbar-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    text-decoration: none;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+.btn-print {
+    background: #2563eb;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(37,99,235,0.3);
+}
+.btn-print:hover {
+    background: #1d4ed8;
+}
+.btn-back {
+    background: #ffffff;
+    color: #475569;
+    border-color: #cbd5e1;
+}
+.btn-back:hover {
+    background: #f8fafc;
+    color: #0f172a;
+    border-color: #94a3b8;
+}
+.toolbar-select {
+    padding: 6px 10px;
+    font-size: 12.5px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: #334155;
+    background: #ffffff;
+    outline: none;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+.toolbar-select:focus {
+    border-color: #2563eb;
+}
+.toolbar-section-input { 
+    width: 90px; 
+}
+.toolbar-btn-compact { 
+    padding: 6px 12px; 
+}
+.print-hint {
+    font-size: 11.5px;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+/* ── Sheet Container (A4 Landscape Formatted) ─────── */
+.sheet-outer {
+    padding: 24px;
+    display: flex;
+    justify-content: center;
+}
+.sheet {
+    background: #ffffff;
+    width: 100%;
+    max-width: 1120px;
+    padding: 24px 28px;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+    border: 1px solid #e2e8f0;
+    position: relative;
+}
+
+/* ── Document Header ──────────────────────────────── */
+.doc-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 14px;
+    margin-bottom: 14px;
+    gap: 16px;
+}
+.header-logo-box {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+.inst-logo {
+    max-height: 56px;
+    max-width: 160px;
+    object-fit: contain;
+}
+.inst-logo.logo-small-mode {
+    max-width: 68px;
+}
+.inst-info h1 {
+    font-size: 18px;
+    font-weight: 800;
+    color: #0f172a;
+    text-transform: uppercase;
+    letter-spacing: -0.2px;
+    line-height: 1.2;
+}
+.inst-meta {
+    font-size: 11.5px;
+    color: #475569;
+    margin-top: 3px;
+}
+.inst-phone { 
+    margin-left: 8px; 
+}
+.doc-badge-box {
+    text-align: right;
+    flex-shrink: 0;
+}
+.doc-title-badge {
+    display: inline-block;
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 4px 12px;
+    border-radius: 6px;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+}
+.doc-target-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: #1e293b;
+    margin-top: 4px;
+}
+.doc-sub-meta {
+    font-size: 11px;
+    color: #64748b;
+    margin-top: 2px;
+    font-weight: 500;
+}
+
+/* ── Timetable Master Table Grid ──────────────────── */
+.timetable-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 8px;
+    table-layout: fixed;
+    font-size: 11px;
+}
+.timetable-table th,
+.timetable-table td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 8px;
+    vertical-align: top;
+}
+.timetable-table th.day-col {
+    width: 115px;
+    background: #f8fafc;
+    color: #1e293b;
+    font-weight: 700;
+    text-align: center;
+    vertical-align: middle;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+.timetable-table td.slots-container-td {
+    padding: 5px;
+    background: #ffffff;
+}
+
+/* ── Slots Flow Inside Each Day Row ───────────────── */
+.day-slots-flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: stretch;
+}
+.slot-card {
+    flex: 1 1 calc(25% - 6px);
+    min-width: 140px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-size: 11px;
+    break-inside: avoid;
+}
+.slot-card.break-slot {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    flex: 0 0 auto;
+    min-width: 110px;
+    text-align: center;
+    justify-content: center;
+    align-items: center;
+}
+.slot-time {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #475569;
+    background: #f1f5f9;
+    padding: 1px 5px;
+    border-radius: 4px;
+    display: inline-block;
+    margin-bottom: 4px;
+    align-self: flex-start;
+}
+.slot-card.break-slot .slot-time {
+    background: #fef3c7;
+    color: #92400e;
+    align-self: center;
+}
+.slot-subject {
+    font-weight: 700;
+    color: #0f172a;
+    font-size: 11.5px;
+    line-height: 1.25;
+    margin-bottom: 3px;
+}
+.slot-subject-code {
+    font-size: 9.5px;
+    color: #64748b;
+    font-weight: 500;
+}
+.slot-meta-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    color: #475569;
+    margin-top: 3px;
+    border-top: 1px dotted #e2e8f0;
+    padding-top: 3px;
+}
+.slot-teacher {
+    font-weight: 600;
+    color: #1e293b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100px;
+}
+.slot-room {
+    font-size: 9.5px;
+    font-weight: 700;
+    background: #e2e8f0;
+    color: #334155;
+    padding: 1px 4px;
+    border-radius: 3px;
+    white-space: nowrap;
+}
+.break-title {
+    font-weight: 700;
+    color: #b45309;
+    font-size: 11px;
+}
+.empty-day-note {
+    color: #94a3b8;
+    font-style: italic;
+    font-size: 11px;
+    padding: 10px;
+    text-align: center;
+    width: 100%;
+}
+
+/* ── Document Footer & Signature Area ─────────────── */
+.doc-footer {
+    margin-top: 24px;
+    padding-top: 12px;
+    border-top: 1px solid #cbd5e1;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    font-size: 10px;
+    color: #64748b;
+}
+.doc-footer-note { 
+    margin-top: 2px; 
+}
+.signatures-grid {
+    display: flex;
+    gap: 48px;
+    text-align: center;
+}
+.sig-line {
+    width: 140px;
+    border-top: 1px solid #0f172a;
+    padding-top: 4px;
+    font-weight: 600;
+    color: #1e293b;
+    font-size: 10px;
+}
+
+/* ── PRINT MEDIA RULES (Proportional 85–90% A4 Landscape Fill) ── */
+@page {
+    size: A4 landscape;
+    margin: 6mm 8mm 6mm 8mm;
+}
+@media print {
+    html, body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    .screen-toolbar {
+        display: none !important;
+    }
+    .sheet-outer {
+        padding: 0 !important;
+        margin: 0 !important;
+        display: block !important;
+        width: 100% !important;
+    }
+    .sheet {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        border-radius: 0 !important;
+        page-break-inside: avoid !important;
+        page-break-after: avoid !important;
+    }
+    
+    /* Clean Proportional Header */
+    .doc-header {
+        margin-bottom: 10px !important;
+        padding-bottom: 9px !important;
+        border-bottom: 2px solid #0f172a !important;
+    }
+    .header-logo-box {
+        gap: 14px !important;
+    }
+    .inst-logo {
+        max-height: 52px !important;
+        max-width: 165px !important;
+    }
+    .inst-logo.logo-small-mode {
+        max-width: 62px !important;
+    }
+    .inst-info h1 {
+        font-size: 17.5px !important;
+        font-weight: 800 !important;
+        margin-bottom: 2px !important;
+        line-height: 1.2 !important;
+    }
+    .inst-meta {
+        font-size: 10.5px !important;
+        margin-top: 2px !important;
+        line-height: 1.25 !important;
+        color: #334155 !important;
+    }
+    .doc-title-badge {
+        font-size: 11.5px !important;
+        font-weight: 800 !important;
+        padding: 3.5px 12px !important;
+        border-radius: 4px !important;
+        letter-spacing: 0.5px !important;
+    }
+    .doc-target-name {
+        font-size: 15px !important;
+        font-weight: 700 !important;
+        margin-top: 3px !important;
+        line-height: 1.2 !important;
+    }
+    .doc-sub-meta {
+        font-size: 10.5px !important;
+        margin-top: 2px !important;
+        line-height: 1.25 !important;
+        color: #475569 !important;
+    }
+
+    /* Balanced Timetable Grid */
+    .timetable-table {
+        width: 100% !important;
+        margin-top: 4px !important;
+        border-collapse: collapse !important;
+        table-layout: fixed !important;
+        page-break-inside: avoid !important;
+    }
+    .timetable-table th,
+    .timetable-table td {
+        border: 1px solid #64748b !important;
+        padding: 5px 6px !important;
+        vertical-align: middle !important;
+    }
+    .timetable-table th.day-col {
+        width: 92px !important;
+        font-size: 11.5px !important;
+        font-weight: 800 !important;
+        text-align: center !important;
+        vertical-align: middle !important;
+        background: #f8fafc !important;
+        letter-spacing: 0.5px !important;
+    }
+    .timetable-table td.slots-container-td {
+        padding: 5px 6px !important;
+        background: #ffffff !important;
+    }
+
+    /* Proportional Card Sizing Across All Days */
+    .day-slots-flow {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        gap: 5px !important;
+        align-items: stretch !important;
+    }
+    .slot-card {
+        flex: 1 1 0px !important;
+        min-width: 0 !important;
+        padding: 6.5px 7.5px !important;
+        border: 1px solid #94a3b8 !important;
+        border-radius: 4px !important;
+        margin: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: space-between !important;
+        background: #ffffff !important;
+        page-break-inside: avoid !important;
+    }
+    .slot-time {
+        font-size: 8.5px !important;
+        font-weight: 700 !important;
+        padding: 1.5px 5px !important;
+        margin-bottom: 3.5px !important;
+        background: #f1f5f9 !important;
+        border-radius: 3px !important;
+        line-height: 1.2 !important;
+        align-self: flex-start !important;
+        color: #334155 !important;
+    }
+    .slot-subject {
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        line-height: 1.25 !important;
+        color: #0f172a !important;
+        margin-bottom: 3.5px !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+    }
+    .slot-meta-row {
+        font-size: 8.5px !important;
+        color: #475569 !important;
+        border-top: 1px dotted #cbd5e1 !important;
+        padding-top: 3.5px !important;
+        margin-top: 3.5px !important;
+        line-height: 1.2 !important;
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+    }
+    .slot-teacher {
+        max-width: 82px !important;
+        font-size: 8.5px !important;
+        font-weight: 600 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        color: #1e293b !important;
+    }
+    .slot-room {
+        font-size: 8px !important;
+        font-weight: 700 !important;
+        padding: 1.5px 3.5px !important;
+        background: #e2e8f0 !important;
+        border-radius: 2px !important;
+        white-space: nowrap !important;
+        color: #334155 !important;
+    }
+    .slot-card.break-slot {
+        flex: 0 0 auto !important;
+        min-width: 82px !important;
+        padding: 6px 7px !important;
+        background-color: #fffbeb !important;
+        border: 1px solid #fde68a !important;
+        justify-content: center !important;
+        align-items: center !important;
+        text-align: center !important;
+    }
+    .slot-card.break-slot .slot-time {
+        font-size: 8px !important;
+        align-self: center !important;
+        background: #fef3c7 !important;
+        color: #92400e !important;
+    }
+    .break-title {
+        font-size: 10.5px !important;
+        font-weight: 700 !important;
+        color: #b45309 !important;
+        line-height: 1.25 !important;
+    }
+    .empty-day-note {
+        font-size: 10px !important;
+        padding: 10px !important;
+        color: #94a3b8 !important;
+    }
+
+    /* Proportional Footer */
+    .doc-footer {
+        margin-top: 12px !important;
+        padding-top: 7px !important;
+        border-top: 1px solid #94a3b8 !important;
+        font-size: 9.5px !important;
+        color: #64748b !important;
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: flex-end !important;
+        page-break-inside: avoid !important;
+    }
+    .signatures-grid {
+        display: flex !important;
+        gap: 40px !important;
+    }
+    .sig-line {
+        width: 130px !important;
+        font-size: 9.5px !important;
+        font-weight: 600 !important;
+        border-top: 1px solid #0f172a !important;
+        padding-top: 3.5px !important;
+        color: #1e293b !important;
+    }
+}

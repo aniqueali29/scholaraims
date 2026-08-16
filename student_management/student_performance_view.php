@@ -75,6 +75,24 @@ if (!$student || $student_id <= 0) {
     exit;
 }
 
+// Determine contextual return destination
+$from_module = 'students.php';
+$from_label  = 'Back to List';
+
+if (!empty($_GET['from'])) {
+    $raw_from = trim($_GET['from']);
+    if ($raw_from === 'performance' || $raw_from === 'performance.php') {
+        $from_module = 'performance.php';
+        $from_label  = 'Back to Performance';
+    } elseif ($raw_from === 'sms_report' || $raw_from === 'sms_report.php') {
+        $from_module = 'sms_report.php';
+        $from_label  = 'Back to SMS Report';
+    } elseif ($raw_from === 'students' || $raw_from === 'students.php') {
+        $from_module = 'students.php';
+        $from_label  = 'Back to Students';
+    }
+}
+
 // Get attendance statistics (Global Attendance)
 $attendance_query = "SELECT 
     COUNT(*) as total_days,
@@ -310,12 +328,13 @@ if (!empty($student['email'])) {
     if ($sub_row = $sub_res->fetch_assoc()) {
         $submission_id = $sub_row['id'];
         
-        // Fetch all fields that are files (attachments)
+        // Fetch all fields that are files (attachments) scoped to current institution
         $att_stmt = $conn->prepare("SELECT d.field_name, d.field_value, f.field_label 
                                    FROM reg_submission_data d 
                                    JOIN reg_form_fields f ON d.field_name = f.field_name 
-                                   WHERE d.submission_id = ? AND f.field_type = 'file' AND d.field_value != ''");
-        $att_stmt->bind_param("i", $submission_id);
+                                   JOIN reg_form_steps s ON f.step_id = s.id 
+                                   WHERE d.submission_id = ? AND s.inst_id = ? AND f.field_type = 'file' AND d.field_value != ''");
+        $att_stmt->bind_param("ii", $submission_id, $institution_id);
         $att_stmt->execute();
         $att_res = $att_stmt->get_result();
         while ($att_row = $att_res->fetch_assoc()) {
@@ -337,24 +356,25 @@ $isAjax = isset($_GET['ajax']);
     <title><?php echo htmlspecialchars($student['name']); ?> - Performance Review</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo time(); ?>">
-    <link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo file_exists(__DIR__ . '/assets/css/student_performance_view.css') ? filemtime(__DIR__ . '/assets/css/student_performance_view.css') : time(); ?>">
+    <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo getAssetVersion(); ?>">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<?php endif; ?>
-
-<?php if (!$isAjax): ?>
 </head>
 <body class="student-performance-view-standalone">
     <?php include('../includes/layout/nav.php'); ?>
 <?php endif; ?>
 
+<!-- External Module Stylesheets (Loaded for both Full Page & AJAX SPA) -->
+<link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo getAssetVersion(); ?>">
+
     <div class="container-fluid pt-4 px-4 pb-5 student-performance-view-page" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>" data-export-end-date="<?php echo date('Y-12-31'); ?>">
         
         <!-- Navigation & Actions -->
         <div class="d-flex justify-content-between align-items-center mb-4 no-print flex-wrap gap-3">
-            <a href="#" class="btn btn-modern btn-modern-white shadow-sm js-btn-load-module" data-module="students.php">
-                <i class="fas fa-chevron-left"></i> Back to List
-            </a>
+            <button type="button" class="btn btn-modern btn-modern-white shadow-sm js-btn-load-module" data-module="<?php echo htmlspecialchars($from_module, ENT_QUOTES); ?>">
+                <i class="fas fa-chevron-left me-1"></i> <?php echo htmlspecialchars($from_label); ?>
+            </button>
             <div class="d-flex gap-2">
                 <button type="button" id="btnExportPerfData" data-student-id="<?php echo (int)$student_id; ?>" class="btn btn-modern btn-primary text-white shadow-sm">
                     <i class="fas fa-file-export"></i> Export Performance Data
@@ -410,7 +430,7 @@ $isAjax = isset($_GET['ajax']);
                             <div class="col-6 col-md-2">
                                 <div class="info-item">
                                     <span class="info-label">DOB</span>
-                                    <span class="info-value"><?php echo $student['dob'] ? date('M d, Y', strtotime($student['dob'])) : 'N/A'; ?></span>
+                                    <span class="info-value"><?php echo (!empty($student['dob']) && $student['dob'] !== '0000-00-00' && strtotime($student['dob']) > 0) ? date('M d, Y', strtotime($student['dob'])) : 'N/A'; ?></span>
                                 </div>
                             </div>
                             <div class="col-6 col-md-2">
@@ -759,7 +779,7 @@ $isAjax = isset($_GET['ajax']);
     <?php if (!$isAjax): ?>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <?php endif; ?>
-    <script src="assets/js/student_performance_view.js"></script>
+    <script src="assets/js/student_performance_view.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 <?php if (!$isAjax): ?>
 </body>
 </html>

@@ -1,0 +1,558 @@
+<?php
+/**
+ * HomeworkService - Academic LMS & Homework Management Service Layer
+ * 
+ * ScholarAIMS Enterprise Architecture
+ */
+
+class HomeworkService {
+    private $conn;
+    private $institution_id;
+    private $session_id;
+    private $user_id;
+
+    public function __construct(mysqli $conn, int $institution_id, int $session_id = -1, int $user_id = 0) {
+        $this->conn = $conn;
+        $this->institution_id = $institution_id;
+        $this->session_id = $session_id;
+        $this->user_id = $user_id;
+    }
+
+    /**
+     * Get distinct classes
+     */
+    public function getClasses(): array {
+        $classes = [];
+        $sql = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active'";
+        $params = [$this->institution_id];
+        $types = "i";
+
+        if ($this->session_id != -1) {
+            $sql .= " AND session_id = ?";
+            $params[] = $this->session_id;
+            $types .= "i";
+        }
+
+        $sql .= " ORDER BY class_name";
+        $stmt = $this->conn->prepare($sql);
+        if ($stmt) {
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $classes[] = $row['class_name'];
+            }
+            $stmt->close();
+        }
+        return $classes;
+    }
+
+    /**
+     * Get class-section pairs
+     */
+    public function getClassSections(): array {
+        $class_sections = [];
+        $sql = "
+            SELECT DISTINCT class_name, section FROM students
+            WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section IS NOT NULL AND section != ''
+            UNION
+            SELECT DISTINCT class_name, section FROM timetables
+            WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section IS NOT NULL AND section != ''
+        ";
+        $stmt = $this->conn->prepare($sql);
+        if ($stmt) {
+            $stmt->bind_param("iiiiii", $this->institution_id, $this->session_id, $this->session_id, $this->institution_id, $this->session_id, $this->session_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($r = $res->fetch_assoc()) {
+                $class_sections[] = $r;
+            }
+            $stmt->close();
+        }
+        return $class_sections;
+    }
+
+    /**
+     * Get departments with child programs/technologies
+     */
+    public function getDepartmentsWithPrograms(): array {
+        $departments = [];
+        $dept_stmt = $this->conn->prepare("SELECT id, name FROM departments WHERE institution_id = ? ORDER BY name ASC");
+        if ($dept_stmt) {
+            $dept_stmt->bind_param("i", $this->institution_id);
+            $dept_stmt->execute();
+            $dept_res = $dept_stmt->get_result();
+            while ($r = $dept_res->fetch_assoc()) {
+                $r['programs'] = [];
+                $departments[$r['id']] = $r;
+            }
+            $dept_stmt->close();
+        }
+
+        $prog_stmt = $this->conn->prepare("SELECT id, dept_id, name FROM technologies WHERE dept_id IN (SELECT id FROM departments WHERE institution_id = ?) ORDER BY name ASC");
+        if ($prog_stmt) {
+            $prog_stmt->bind_param("i", $this->institution_id);
+            $prog_stmt->execute();
+            $prog_res = $prog_stmt->get_result();
+            while ($r = $prog_res->fetch_assoc()) {
+                if (isset($departments[$r['dept_id']])) {
+                    $departments[$r['dept_id']]['programs'][] = $r;
+                }
+            }
+            $prog_stmt->close();
+        }
+        return $departments;
+    }
+
+    /**
+     * Get all subjects for client-side dropdown cascade
+     */
+    public function getAllSubjects(): array {
+        $subjects = [];
+        $stmt = $this->conn->prepare("SELECT id, subject_name, class_name, technology_id FROM subjects WHERE institution_id = ?");
+        if ($stmt) {
+            $stmt->bind_param("i", $this->institution_id);
+            $stmt->execute();
+            $subjects = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+        }
+        return $subjects;
+    }
+
+    /**
+     * Get assigned students for a specific homework targeting
+     */
+    public function getAssignedStudents(string $class_name, string $section = '', ?int $tech_id = null, ?int $dept_id = null): array {
+        $query = "SELECT s.roll_no, s.name, s.section, s.department_id, s.technology_id, t.name as tech_name 
+                  FROM students s 
+                  LEFT JOIN technologies t ON s.technology_id = t.id 
+                  WHERE s.institution_id = ? AND s.class_name = ? AND s.status = 'active'";
+        $params = [$this->institution_id, $class_name];
+        $types = "is";
+
+        if ($tech_id) {
+            $query .= " AND s.technology_id = ?";
+            $params[] = $tech_id;
+            $types .= "i";
+        } elseif ($dept_id) {
+            $query .= " AND s.department_id = ?";
+            $params[] = $dept_id;
+            $types .= "i";
+        }
+
+        if ($this->session_id > 0) {
+            $query .= " AND s.session_id = ?";
+            $params[] = $this->session_id;
+            $types .= "i";
+        }
+
+        if (!empty($section)) {
+            $query .= " AND s.section = ?";
+            $params[] = $section;
+            $types .= "s";
+        } else {
+            $query .= " ORDER BY s.section, s.name";
+        }
+
+        $stmt = $this->conn->prepare($query);
+        if (!$stmt) return [];
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        if ($res->num_rows > 3000) {
+            $stmt->close();
+            return ['error' => 'Too many students. Please refine filter.'];
+        }
+        $students = $res->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $students;
+    }
+
+    /**
+     * Fetch paginated list of homework assignments
+     */
+    public function getHomeworkList(int $page = 1, int $limit = 20, string $class_filter = '', ?int $f_tech = null, ?int $f_dept = null, array $user_tech_ids = [], bool $is_restricted = false): array {
+        $offset = ($page - 1) * $limit;
+        $use_multi_tech = ($is_restricted && !empty($user_tech_ids) && (empty($f_tech) || !in_array($f_tech, $user_tech_ids)));
+
+        // Count Query
+        $count_query = "SELECT COUNT(*) as total FROM homework h WHERE h.institution_id = ?";
+        $count_params = [$this->institution_id];
+        $count_types = 'i';
+
+        if ($class_filter) {
+            $count_query .= " AND h.class_name = ?";
+            $count_params[] = $class_filter;
+            $count_types .= 's';
+        }
+
+        if ($f_tech) {
+            $count_query .= " AND h.technology_id = ?";
+            $count_params[] = $f_tech;
+            $count_types .= "i";
+        } elseif ($use_multi_tech) {
+            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+            $count_query .= " AND h.technology_id IN ($tech_ph)";
+            foreach ($user_tech_ids as $tid) {
+                $count_params[] = $tid;
+                $count_types .= "i";
+            }
+        } elseif ($f_dept) {
+            $count_query .= " AND h.department_id = ?";
+            $count_params[] = $f_dept;
+            $count_types .= "i";
+        }
+
+        if ($this->session_id > 0) {
+            $count_query .= " AND h.session_id = ?";
+            $count_params[] = $this->session_id;
+            $count_types .= 'i';
+        }
+
+        $c_stmt = $this->conn->prepare($count_query);
+        $c_stmt->bind_param($count_types, ...$count_params);
+        $c_stmt->execute();
+        $total_records = $c_stmt->get_result()->fetch_assoc()['total'] ?? 0;
+        $total_pages = ceil($total_records / $limit);
+        $c_stmt->close();
+
+        // Data Query
+        $query = "SELECT h.*, h.token, s.subject_name, u.name as teacher_name, t.name as tech_name, d.name as dept_name
+                  FROM homework h
+                  LEFT JOIN subjects s ON h.subject_id = s.id
+                  LEFT JOIN users u ON h.created_by = u.id
+                  LEFT JOIN technologies t ON h.technology_id = t.id
+                  LEFT JOIN departments d ON h.department_id = d.id
+                  WHERE h.institution_id = ?";
+        $params = [$this->institution_id];
+        $types = 'i';
+
+        if ($class_filter) {
+            $query .= " AND h.class_name = ?";
+            $params[] = $class_filter;
+            $types .= 's';
+        }
+
+        if ($f_tech) {
+            $query .= " AND h.technology_id = ?";
+            $params[] = $f_tech;
+            $types .= "i";
+        } elseif ($use_multi_tech) {
+            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+            $query .= " AND h.technology_id IN ($tech_ph)";
+            foreach ($user_tech_ids as $tid) {
+                $params[] = $tid;
+                $types .= "i";
+            }
+        } elseif ($f_dept) {
+            $query .= " AND h.department_id = ?";
+            $params[] = $f_dept;
+            $types .= "i";
+        }
+
+        if ($this->session_id > 0) {
+            $query .= " AND h.session_id = ?";
+            $params[] = $this->session_id;
+            $types .= 'i';
+        }
+
+        $query .= " ORDER BY h.id DESC LIMIT ? OFFSET ?";
+        $params[] = $limit;
+        $params[] = $offset;
+        $types .= "ii";
+
+        $stmt = $this->conn->prepare($query);
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $items = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        return [
+            'items' => $items,
+            'total_records' => $total_records,
+            'total_pages' => $total_pages,
+            'current_page' => $page,
+            'limit' => $limit,
+            'offset' => $offset
+        ];
+    }
+
+    /**
+     * Add a new homework assignment
+     */
+    public function addHomework(array $data, ?string $file_path = null): array {
+        $class_name = trim($data['class_name'] ?? '');
+        $section = trim($data['section'] ?? '');
+        $subject_id = intval($data['subject_id'] ?? 0);
+        $title = trim($data['title'] ?? '');
+        $description = trim($data['description'] ?? '');
+        $due_date = $data['due_date'] ?? null;
+        $dept_id = !empty($data['dept_id']) ? intval($data['dept_id']) : null;
+        $tech_id = !empty($data['tech_id']) ? intval($data['tech_id']) : null;
+
+        if (!$subject_id || !$title || !$class_name || !$due_date) {
+            return ['success' => false, 'message' => 'Please fill all required fields.'];
+        }
+
+        $token = bin2hex(random_bytes(16));
+        $sess_id = $this->session_id > 0 ? $this->session_id : 0;
+
+        $stmt = $this->conn->prepare("INSERT INTO homework (institution_id, class_name, department_id, technology_id, section, subject_id, title, description, due_date, file_path, created_by, session_id, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Database error: ' . $this->conn->error];
+        }
+
+        $stmt->bind_param("isiisissssiis", $this->institution_id, $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $due_date, $file_path, $this->user_id, $sess_id, $token);
+        
+        if ($stmt->execute()) {
+            $hw_id = $stmt->insert_id;
+            $stmt->close();
+            return ['success' => true, 'id' => $hw_id, 'title' => $title, 'class_name' => $class_name, 'message' => 'Homework assigned successfully!'];
+        } else {
+            $err = $stmt->error;
+            $stmt->close();
+            return ['success' => false, 'message' => 'Database error: ' . $err];
+        }
+    }
+
+    /**
+     * Update existing homework
+     */
+    public function updateHomework(int $hw_id, array $data, ?string $file_path = null, bool $update_file = false): array {
+        $class_name = trim($data['class_name'] ?? '');
+        $section = trim($data['section'] ?? '');
+        $subject_id = intval($data['subject_id'] ?? 0);
+        $title = trim($data['title'] ?? '');
+        $description = trim($data['description'] ?? '');
+        $due_date = $data['due_date'] ?? null;
+        $dept_id = !empty($data['dept_id']) ? intval($data['dept_id']) : null;
+        $tech_id = !empty($data['tech_id']) ? intval($data['tech_id']) : null;
+
+        if (!$hw_id || !$subject_id || !$title || !$class_name || !$due_date) {
+            return ['success' => false, 'message' => 'Please fill all required fields.'];
+        }
+
+        if ($update_file) {
+            $stmt = $this->conn->prepare("UPDATE homework SET class_name=?, department_id=?, technology_id=?, section=?, subject_id=?, title=?, description=?, due_date=?, file_path=? WHERE id=? AND institution_id=?");
+            $stmt->bind_param("siisissssii", $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $due_date, $file_path, $hw_id, $this->institution_id);
+        } else {
+            $stmt = $this->conn->prepare("UPDATE homework SET class_name=?, department_id=?, technology_id=?, section=?, subject_id=?, title=?, description=?, due_date=? WHERE id=? AND institution_id=?");
+            $stmt->bind_param("siisisssii", $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $due_date, $hw_id, $this->institution_id);
+        }
+
+        if ($stmt->execute()) {
+            $stmt->close();
+            return ['success' => true, 'id' => $hw_id, 'title' => $title, 'class_name' => $class_name, 'message' => 'Homework updated successfully!'];
+        } else {
+            $err = $stmt->error;
+            $stmt->close();
+            return ['success' => false, 'message' => 'Database error: ' . $err];
+        }
+    }
+
+    /**
+     * Delete a homework assignment and cleanup file
+     */
+    public function deleteHomework(int $hw_id): array {
+        if (!$hw_id) return ['success' => false, 'message' => 'Invalid homework ID.'];
+
+        $qs = $this->conn->prepare("SELECT file_path, title, class_name FROM homework WHERE id=? AND institution_id=?");
+        $qs->bind_param("ii", $hw_id, $this->institution_id);
+        $qs->execute();
+        $r = $qs->get_result()->fetch_assoc();
+        $qs->close();
+
+        if ($r && !empty($r['file_path'])) {
+            $hw_dir = realpath('../uploads/homework');
+            $targetFile = realpath($hw_dir . '/' . basename($r['file_path']));
+            if ($hw_dir && $targetFile && strpos($targetFile, $hw_dir) === 0 && file_exists($targetFile)) {
+                @unlink($targetFile);
+            }
+        }
+
+        $stmt = $this->conn->prepare("DELETE FROM homework WHERE id=? AND institution_id=?");
+        $stmt->bind_param("ii", $hw_id, $this->institution_id);
+        if ($stmt->execute()) {
+            $stmt->close();
+            return ['success' => true, 'title' => $r['title'] ?? '', 'class_name' => $r['class_name'] ?? '', 'message' => 'Homework deleted successfully.'];
+        } else {
+            $err = $stmt->error;
+            $stmt->close();
+            return ['success' => false, 'message' => 'Error deleting homework: ' . $err];
+        }
+    }
+
+    /**
+     * Fetch complete details of a specific homework assignment
+     */
+    public function getHomeworkDetails(int $hw_id): ?array {
+        $stmt = $this->conn->prepare("SELECT h.*, s.subject_name 
+                                FROM homework h 
+                                LEFT JOIN subjects s ON h.subject_id = s.id 
+                                WHERE h.id = ? AND h.institution_id = ?");
+        if (!$stmt) return null;
+
+        $stmt->bind_param("ii", $hw_id, $this->institution_id);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $res ?: null;
+    }
+
+    /**
+     * Fetch submissions for a homework assignment with student metadata and statistics
+     */
+    public function getHomeworkSubmissions(int $hw_id, string $class_name, string $section = '', ?string $due_date = null, ?int $technology_id = null, ?int $department_id = null, ?int $session_id = null): array {
+        $query = "SELECT 
+                    s.id as student_id, s.name, s.roll_no, s.class_name, s.section as student_section,
+                    hs.id as submission_id, hs.status, hs.submitted_at, hs.file_path, hs.submission_text, hs.submission_link, hs.grade, hs.feedback
+                FROM students s
+                LEFT JOIN homework_submissions hs ON s.id = hs.student_id AND hs.homework_id = ?
+                WHERE s.institution_id = ? AND s.status = 'active'";
+
+        $params = [$hw_id, $this->institution_id];
+        $types = "ii";
+
+        if (!empty($class_name) && strtolower($class_name) !== 'all') {
+            $query .= " AND s.class_name = ?";
+            $params[] = $class_name;
+            $types .= "s";
+        }
+
+        if (!empty($section)) {
+            $query .= " AND s.section = ?";
+            $params[] = $section;
+            $types .= "s";
+        }
+
+        if ($technology_id !== null && $technology_id > 0) {
+            $query .= " AND s.technology_id = ?";
+            $params[] = $technology_id;
+            $types .= "i";
+        } elseif ($department_id !== null && $department_id > 0) {
+            $query .= " AND s.department_id = ?";
+            $params[] = $department_id;
+            $types .= "i";
+        }
+
+        if ($session_id !== null && $session_id > 0) {
+            $query .= " AND s.session_id = ?";
+            $params[] = $session_id;
+            $types .= "i";
+        } elseif ($this->session_id > 0) {
+            $query .= " AND s.session_id = ?";
+            $params[] = $this->session_id;
+            $types .= "i";
+        }
+
+        $query .= " ORDER BY s.section, s.roll_no, s.name";
+        $stmt = $this->conn->prepare($query);
+        if (!$stmt) return ['submissions' => [], 'stats' => []];
+
+        $stmt->bind_param($types, ...$params);
+
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $submissions = $res->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $submittedCount = 0;
+        $lateCount = 0;
+        $totalGrades = 0;
+        $gradedCount = 0;
+
+        foreach ($submissions as &$s) {
+            $s['is_late'] = false;
+            if ($s['submission_id']) {
+                $submittedCount++;
+                if (!empty($s['submitted_at']) && !empty($due_date)) {
+                    if (strtotime($s['submitted_at']) > (strtotime($due_date) + 86399)) {
+                        $s['is_late'] = true;
+                        $lateCount++;
+                    }
+                }
+                if ($s['grade'] !== null && $s['grade'] !== '') {
+                    $totalGrades += floatval($s['grade']);
+                    $gradedCount++;
+                }
+            }
+        }
+        unset($s);
+
+        $classAvg = $gradedCount > 0 ? round($totalGrades / $gradedCount, 1) : 0;
+
+        return [
+            'submissions' => $submissions,
+            'stats' => [
+                'total_students' => count($submissions),
+                'submitted_count' => $submittedCount,
+                'late_count' => $lateCount,
+                'pending_count' => max(0, count($submissions) - $submittedCount),
+                'graded_count' => $gradedCount,
+                'class_avg' => $classAvg
+            ]
+        ];
+    }
+
+    /**
+     * Update individual submission grade, status, and feedback
+     */
+    public function updateSubmissionGrade(int $sub_id, int $hw_id, string $status, ?string $grade, string $feedback): array {
+        // Validate authorization
+        $verify = $this->conn->prepare("SELECT hs.id FROM homework_submissions hs 
+                                      JOIN homework h ON hs.homework_id = h.id 
+                                      WHERE hs.id = ? AND h.institution_id = ?");
+        $verify->bind_param("ii", $sub_id, $this->institution_id);
+        $verify->execute();
+        if (!$verify->get_result()->num_rows) {
+            $verify->close();
+            return ['success' => false, 'error' => 'Unauthorized submission'];
+        }
+        $verify->close();
+
+        $upd = $this->conn->prepare("UPDATE homework_submissions SET status = ?, grade = ?, feedback = ?, updated_at = NOW() WHERE id = ?");
+        $upd->bind_param("sssi", $status, $grade, $feedback, $sub_id);
+        if ($upd->execute()) {
+            $upd->close();
+            return ['success' => true, 'message' => 'Grade and feedback updated successfully!'];
+        } else {
+            $err = $upd->error ?: $this->conn->error;
+            $upd->close();
+            return ['success' => false, 'error' => $err];
+        }
+    }
+
+    /**
+     * Bulk update grades and status for selected students
+     */
+    public function bulkUpdateSubmissions(int $hw_id, array $student_ids, string $status, ?string $grade, string $feedback): array {
+        if (empty($student_ids)) {
+            return ['success' => false, 'error' => 'No students selected'];
+        }
+
+        $affected = 0;
+        foreach ($student_ids as $sid) {
+            $sid = intval($sid);
+            $sql = "INSERT INTO homework_submissions (homework_id, student_id, status, grade, feedback, submitted_at, updated_at) 
+                    SELECT ?, s.id, ?, ?, ?, NOW(), NOW()
+                    FROM students s
+                    WHERE s.id = ? AND s.institution_id = ?
+                    ON DUPLICATE KEY UPDATE 
+                    status = VALUES(status), 
+                    grade = VALUES(grade), 
+                    feedback = VALUES(feedback), 
+                    updated_at = NOW()";
+            
+            $stmt = $this->conn->prepare($sql);
+            $stmt->bind_param("isssii", $hw_id, $status, $grade, $feedback, $sid, $this->institution_id);
+            if ($stmt->execute() && $this->conn->affected_rows > 0) {
+                $affected++;
+            }
+            $stmt->close();
+        }
+
+        return ['success' => true, 'affected' => $affected, 'message' => "$affected students updated successfully!"];
+    }
+}
+

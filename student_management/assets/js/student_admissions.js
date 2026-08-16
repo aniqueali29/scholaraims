@@ -342,8 +342,10 @@
     };
 
     window.applyFilters = function(e) {
-        e.preventDefault();
-        const formData = new FormData(e.target);
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        const form = (e && e.target && e.target.tagName === 'FORM') ? e.target : document.getElementById('filterForm');
+        if (!form) return;
+        const formData = new FormData(form);
         const params = new URLSearchParams(formData);
         const url = 'student_admissions.php?' + params.toString();
         

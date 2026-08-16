@@ -1,0 +1,300 @@
+<?php
+/**
+ * ScholarAIMS - Department & Academic Technology Programs Service
+ * Handles Department and Technology CRUD operations, HoD/Coordinator allocations,
+ * and scoped student headcount metrics.
+ */
+
+require_once(__DIR__ . '/app_context.php');
+
+class DepartmentService {
+
+    /**
+     * Pre-fetch all departments with technologies, HoD names, coordinators, and student counts.
+     */
+    public static function getDepartmentsData(mysqli $conn, int $institution_id, array $institution): array {
+        $departments = [];
+        $dept_stmt = $conn->prepare("SELECT id, name, hod_id, description FROM departments WHERE institution_id=? ORDER BY name ASC");
+        $dept_stmt->bind_param("i", $institution_id);
+        $dept_stmt->execute();
+        $dept_result = $dept_stmt->get_result();
+        $total_techs = 0;
+        $total_students = 0;
+
+        $palettes = [
+            ['#6366f1','#a5b4fc','#eef2ff'],
+            ['#0ea5e9','#7dd3fc','#e0f2fe'],
+            ['#10b981','#6ee7b7','#ecfdf5'],
+            ['#f59e0b','#fcd34d','#fffbeb'],
+            ['#ef4444','#fca5a5','#fef2f2'],
+            ['#8b5cf6','#c4b5fd','#f5f3ff'],
+            ['#ec4899','#f9a8d4','#fdf2f8'],
+            ['#14b8a6','#5eead4','#f0fdfa'],
+        ];
+        $pi = 0;
+
+        while ($dept_row = $dept_result->fetch_assoc()) {
+            $dept_row['palette'] = $palettes[$pi % count($palettes)];
+            $dept_row['hod_name'] = null;
+            if (!empty($dept_row['hod_id'])) {
+                $h = $conn->prepare("SELECT name FROM users WHERE id=?");
+                $h->bind_param("i", $dept_row['hod_id']);
+                $h->execute();
+                $hr = $h->get_result()->fetch_assoc();
+                if ($hr) $dept_row['hod_name'] = $hr['name'];
+                $h->close();
+            }
+
+            $dept_row['technologies'] = [];
+            $active_sess_id = (int)($institution['active_session_id'] ?? -1);
+            if ($active_sess_id <= 0) $active_sess_id = -1;
+
+            $ts = $conn->prepare("SELECT t.id, t.name, t.coordinator_id, t.description, 
+                (SELECT name FROM users WHERE id=t.coordinator_id LIMIT 1) as coord_name, 
+                (SELECT COUNT(id) FROM students WHERE technology_id=t.id AND (? = -1 OR session_id = ?)) as student_count 
+                FROM technologies t WHERE t.dept_id=? ORDER BY t.name ASC");
+            $ts->bind_param("iii", $active_sess_id, $active_sess_id, $dept_row['id']); 
+            $ts->execute(); 
+            $tr = $ts->get_result();
+            while ($t = $tr->fetch_assoc()) { 
+                $dept_row['technologies'][] = $t; 
+                $total_techs++; 
+                $total_students += (int)$t['student_count'];
+            }
+            $ts->close();
+            $departments[] = $dept_row;
+            $pi++;
+        }
+        $dept_stmt->close();
+
+        $staff_users = [];
+        $ss = $conn->prepare("SELECT id, name, role FROM users WHERE institution_id=? AND role IN ('admin','teacher','hod','coordinator','institution_admin') ORDER BY name ASC");
+        $ss->bind_param("i", $institution_id); 
+        $ss->execute(); 
+        $sr = $ss->get_result();
+        while ($row = $sr->fetch_assoc()) $staff_users[] = $row;
+        $ss->close();
+
+        return [
+            'departments'    => $departments,
+            'total_techs'    => $total_techs,
+            'total_students' => $total_students,
+            'staff_users'    => $staff_users
+        ];
+    }
+
+    /**
+     * Add a new department.
+     */
+    public static function addDepartment(mysqli $conn, int $institution_id, string $name, ?int $hod_id, string $description, string $user_email): array {
+        if (empty($name)) {
+            return ['status' => 'error', 'message' => 'Department name is required.'];
+        }
+
+        $dup = $conn->prepare("SELECT id FROM departments WHERE institution_id = ? AND name = ?");
+        $dup->bind_param("is", $institution_id, $name);
+        $dup->execute();
+        $dup->store_result();
+        if ($dup->num_rows > 0) {
+            $dup->close();
+            return ['status' => 'error', 'message' => "Department \"$name\" already exists."];
+        }
+        $dup->close();
+
+        $stmt = $conn->prepare("INSERT INTO departments (institution_id, name, hod_id, description) VALUES (?, ?, ?, ?)");
+        $stmt->bind_param("isis", $institution_id, $name, $hod_id, $description);
+        if ($stmt->execute()) {
+            $hod_log = 'None';
+            if ($hod_id) {
+                $gh = $conn->prepare("SELECT name FROM users WHERE id = ?");
+                $gh->bind_param("i", $hod_id);
+                $gh->execute();
+                $hod_log = $gh->get_result()->fetch_assoc()['name'] ?? 'None';
+                $gh->close();
+            }
+            logAdminAction($conn, $institution_id, $user_email, "DEPT_ADD", "Created department: $name | HoD: $hod_log");
+            $stmt->close();
+            return ['status' => 'success', 'message' => "Department \"$name\" created!"];
+        }
+        $err = $conn->error;
+        $stmt->close();
+        return ['status' => 'error', 'message' => $err];
+    }
+
+    /**
+     * Edit an existing department.
+     */
+    public static function editDepartment(mysqli $conn, int $institution_id, int $dept_id, string $name, ?int $hod_id, string $description, string $user_email): array {
+        if (empty($name) || $dept_id <= 0) {
+            return ['status' => 'error', 'message' => 'Department name is required.'];
+        }
+
+        $dup = $conn->prepare("SELECT id FROM departments WHERE institution_id = ? AND name = ? AND id != ?");
+        $dup->bind_param("isi", $institution_id, $name, $dept_id);
+        $dup->execute();
+        $dup->store_result();
+        if ($dup->num_rows > 0) {
+            $dup->close();
+            return ['status' => 'error', 'message' => "Another department named \"$name\" already exists."];
+        }
+        $dup->close();
+
+        $stmt = $conn->prepare("UPDATE departments SET name=?, hod_id=?, description=? WHERE id=? AND institution_id=?");
+        $stmt->bind_param("sisii", $name, $hod_id, $description, $dept_id, $institution_id);
+        if ($stmt->execute()) {
+            $hod_log = 'None';
+            if ($hod_id) {
+                $gh = $conn->prepare("SELECT name FROM users WHERE id = ?");
+                $gh->bind_param("i", $hod_id);
+                $gh->execute();
+                $hod_log = $gh->get_result()->fetch_assoc()['name'] ?? 'None';
+                $gh->close();
+            }
+            logAdminAction($conn, $institution_id, $user_email, "DEPT_EDIT", "Updated department: $name (ID: $dept_id) | HoD: $hod_log");
+            $stmt->close();
+            return ['status' => 'success', 'message' => 'Department updated!'];
+        }
+        $stmt->close();
+        return ['status' => 'error', 'message' => 'Update failed.'];
+    }
+
+    /**
+     * Delete a department.
+     */
+    public static function deleteDepartment(mysqli $conn, int $institution_id, int $dept_id, string $user_email): array {
+        $chk = $conn->prepare("SELECT COUNT(*) as cnt FROM technologies WHERE dept_id=?");
+        $chk->bind_param("i", $dept_id);
+        $chk->execute();
+        $cnt = (int)$chk->get_result()->fetch_assoc()['cnt'];
+        $chk->close();
+
+        if ($cnt > 0) {
+            return ['status' => 'error', 'message' => "Cannot delete: $cnt technology(s) still assigned. Remove them first."];
+        }
+
+        $get_name = $conn->prepare("SELECT name FROM departments WHERE id = ? AND institution_id = ?");
+        $get_name->bind_param("ii", $dept_id, $institution_id);
+        $get_name->execute();
+        $d_name = $get_name->get_result()->fetch_assoc()['name'] ?? 'Unknown';
+        $get_name->close();
+
+        $stmt = $conn->prepare("DELETE FROM departments WHERE id=? AND institution_id=?");
+        $stmt->bind_param("ii", $dept_id, $institution_id);
+        if ($stmt->execute() && $stmt->affected_rows > 0) {
+            logAdminAction($conn, $institution_id, $user_email, "DEPT_DELETE", "Deleted department: $d_name (ID: $dept_id)");
+            $stmt->close();
+            return ['status' => 'success', 'message' => 'Department deleted.'];
+        }
+        $stmt->close();
+        return ['status' => 'error', 'message' => 'Delete failed.'];
+    }
+
+    /**
+     * Add a technology program under a department.
+     */
+    public static function addTechnology(mysqli $conn, int $institution_id, int $dept_id, string $name, ?int $coordinator_id, string $description, string $user_email): array {
+        if (empty($name) || $dept_id <= 0) {
+            return ['status' => 'error', 'message' => 'Technology name and department are required.'];
+        }
+
+        $chk = $conn->prepare("SELECT id FROM departments WHERE id=? AND institution_id=?");
+        $chk->bind_param("ii", $dept_id, $institution_id);
+        $chk->execute();
+        $chk->store_result();
+        if ($chk->num_rows === 0) {
+            $chk->close();
+            return ['status' => 'error', 'message' => 'Invalid department.'];
+        }
+        $chk->close();
+
+        $stmt = $conn->prepare("INSERT INTO technologies (dept_id, name, coordinator_id, description) VALUES (?, ?, ?, ?)");
+        $stmt->bind_param("isis", $dept_id, $name, $coordinator_id, $description);
+        if ($stmt->execute()) {
+            $dept_log = 'Unknown Dept';
+            $gd = $conn->prepare("SELECT name FROM departments WHERE id = ?");
+            $gd->bind_param("i", $dept_id);
+            $gd->execute();
+            $dept_log = $gd->get_result()->fetch_assoc()['name'] ?? 'Unknown Dept';
+            $gd->close();
+
+            $coord_log = 'None';
+            if ($coordinator_id) {
+                $gc = $conn->prepare("SELECT name FROM users WHERE id = ?");
+                $gc->bind_param("i", $coordinator_id);
+                $gc->execute();
+                $coord_log = $gc->get_result()->fetch_assoc()['name'] ?? 'None';
+                $gc->close();
+            }
+            logAdminAction($conn, $institution_id, $user_email, "TECH_ADD", "Added technology: $name to Dept: $dept_log | Coordinator: $coord_log");
+            $stmt->close();
+            return ['status' => 'success', 'message' => "Technology \"$name\" added!"];
+        }
+        $err = $conn->error;
+        $stmt->close();
+        return ['status' => 'error', 'message' => $err];
+    }
+
+    /**
+     * Edit a technology program.
+     */
+    public static function editTechnology(mysqli $conn, int $institution_id, int $tech_id, string $name, ?int $coordinator_id, string $description, string $user_email): array {
+        if (empty($name) || $tech_id <= 0) {
+            return ['status' => 'error', 'message' => 'Technology name is required.'];
+        }
+
+        $stmt = $conn->prepare("UPDATE technologies SET name=?, coordinator_id=?, description=? WHERE id=?");
+        $stmt->bind_param("sisi", $name, $coordinator_id, $description, $tech_id);
+        if ($stmt->execute()) {
+            $get_ctx = $conn->prepare("SELECT d.name as dept_name FROM technologies t LEFT JOIN departments d ON t.dept_id = d.id WHERE t.id = ?");
+            $get_ctx->bind_param("i", $tech_id);
+            $get_ctx->execute();
+            $dept_log = $get_ctx->get_result()->fetch_assoc()['dept_name'] ?? 'Unknown Dept';
+            $get_ctx->close();
+
+            $coord_log = 'None';
+            if ($coordinator_id) {
+                $gc = $conn->prepare("SELECT name FROM users WHERE id = ?");
+                $gc->bind_param("i", $coordinator_id);
+                $gc->execute();
+                $coord_log = $gc->get_result()->fetch_assoc()['name'] ?? 'None';
+                $gc->close();
+            }
+            logAdminAction($conn, $institution_id, $user_email, "TECH_EDIT", "Updated technology: $name (ID: $tech_id) | Dept: $dept_log | Coordinator: $coord_log");
+            $stmt->close();
+            return ['status' => 'success', 'message' => 'Technology updated!'];
+        }
+        $stmt->close();
+        return ['status' => 'error', 'message' => 'Update failed.'];
+    }
+
+    /**
+     * Delete a technology program.
+     */
+    public static function deleteTechnology(mysqli $conn, int $institution_id, int $tech_id, string $user_email): array {
+        $chk = $conn->prepare("SELECT COUNT(*) as cnt FROM students WHERE technology_id=?");
+        $chk->bind_param("i", $tech_id);
+        $chk->execute();
+        $cnt = (int)$chk->get_result()->fetch_assoc()['cnt'];
+        $chk->close();
+
+        if ($cnt > 0) {
+            return ['status' => 'error', 'message' => "$cnt student(s) are enrolled. Reassign them first."];
+        }
+
+        $get_name = $conn->prepare("SELECT name FROM technologies WHERE id = ?");
+        $get_name->bind_param("i", $tech_id);
+        $get_name->execute();
+        $t_name = $get_name->get_result()->fetch_assoc()['name'] ?? 'Unknown';
+        $get_name->close();
+
+        $stmt = $conn->prepare("DELETE FROM technologies WHERE id=?");
+        $stmt->bind_param("i", $tech_id);
+        if ($stmt->execute()) {
+            logAdminAction($conn, $institution_id, $user_email, "TECH_DELETE", "Removed technology: $t_name (ID: $tech_id)");
+            $stmt->close();
+            return ['status' => 'success', 'message' => 'Technology removed.'];
+        }
+        $stmt->close();
+        return ['status' => 'error', 'message' => 'Delete failed.'];
+    }
+}

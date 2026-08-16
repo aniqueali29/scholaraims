@@ -1,0 +1,1240 @@
+/**
+ * ScholarAIMS - Students Management Client JavaScript
+ * Handles filters, student cards, modals, bulk actions, and phone mask formatters.
+ */
+
+(function() {
+    // Utility: HTML Escaping
+    window.escapeHTML = (str) => {
+        if (!str) return "";
+        return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    };
+
+    // Edit Modal Logic
+    window.editStudent = function(btn) {
+        const data = btn.dataset;
+        document.getElementById('edit_student_id').value = data.id;
+        document.getElementById('edit_roll_no').value = data.roll;
+        document.getElementById('edit_name').value = data.name;
+        document.getElementById('edit_father_name').value = data.father;
+        document.getElementById('edit_email').value = data.email;
+        document.getElementById('edit_phone').value = data.phone;
+        document.getElementById('edit_parent_phone').value = data.parent_phone;
+        document.getElementById('edit_gender').value = data.gender;
+        document.getElementById('edit_dob').value = data.dob;
+        document.getElementById('edit_address').value = data.address;
+        document.getElementById('edit_cnic').value = data.cnic;
+        document.getElementById('edit_class_name').value = data.class;
+        document.getElementById('edit_section').value = data.section;
+        document.getElementById('edit_department_id').value = data.department;
+        window.filterTechByDept(data.department, 'editStudentForm');
+        document.getElementById('edit_technology_id').value = data.technology;
+        document.getElementById('edit_fee_plan_id').value = data.plan;
+        document.getElementById('edit_created_at').value = data.created_at || '';
+        document.getElementById('edit_updated_at').value = data.updated_at || '';
+
+        // Sync hidden inputs for restricted roles
+        const hiddenDept = document.getElementById('edit_department_id_hidden');
+        const hiddenTech = document.getElementById('edit_technology_id_hidden');
+        if (hiddenDept) hiddenDept.value = data.department;
+        if (hiddenTech) hiddenTech.value = data.technology;
+        
+        // Set Image Preview
+        const editPreview = document.getElementById('edit_img_preview');
+        const studentImg = btn.dataset.image;
+        if (studentImg && studentImg !== 'placeholder.png') {
+            editPreview.src = 'api/view_attachment.php?file=' + encodeURIComponent(studentImg);
+        } else {
+            editPreview.src = 'assets/img/user-placeholder.png';
+        }
+
+        const modalEl = document.getElementById('editStudentModal');
+        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        
+        // Initialize/Update intl-tel-input flags and values
+        if (typeof window.setEditPhone === 'function') {
+            window.setEditPhone(data.phone, data.parent_phone);
+        }
+    };
+
+    window.previewImage = function(input, previewId) {
+        const preview = document.getElementById(previewId);
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                if (preview) preview.src = e.target.result;
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+    };
+
+    window.filterTechByDept = function(deptId, formId) {
+        const form = document.getElementById(formId);
+        const techSelect = (form && form.querySelector('select[name="technology_id"]')) || 
+                           ((formId === 'addStudentForm') ? document.getElementById('add_technology_id') : document.getElementById('edit_technology_id'));
+        
+        if (!techSelect) return;
+
+        const targetDeptId = (deptId || "").toString().trim();
+        const optionsArr = Array.from(techSelect.options);
+        let visibleCount = 0;
+        
+        optionsArr.forEach(opt => {
+            const techDeptId = (opt.getAttribute('data-dept') || "").trim();
+            const isPlaceholder = opt.value === "";
+            
+            if (isPlaceholder || !targetDeptId || techDeptId == targetDeptId) {
+                opt.disabled = false;
+                opt.hidden = false;
+                if (!isPlaceholder) visibleCount++;
+            } else {
+                opt.disabled = true;
+                opt.hidden = true;
+            }
+        });
+
+        // Fallback: If NO technologies match, show ALL as safety
+        if (visibleCount === 0 && targetDeptId !== "") {
+            optionsArr.forEach(opt => {
+                opt.disabled = false;
+                opt.hidden = false;
+            });
+        }
+        
+        // If current selected option is hidden, reset
+        if (techSelect.selectedIndex >= 0) {
+            const currentOpt = techSelect.options[techSelect.selectedIndex];
+            if (currentOpt && currentOpt.hidden) {
+                techSelect.value = "";
+            }
+        }
+    };
+
+    // Live Search Logic (SPA Delegated Listeners)
+    let studentSearchTimer = null;
+    $(document).on('input', '#liveSearch', function() {
+        clearTimeout(studentSearchTimer);
+        studentSearchTimer = setTimeout(function() {
+            window.filterStudents(1);
+        }, 400);
+    });
+    $(document).on('keydown', '#liveSearch', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            clearTimeout(studentSearchTimer);
+            window.filterStudents(1);
+        }
+    });
+    $(document).on('click', '#clearSearchIcon', function() {
+        window.clearStudentSearch();
+    });
+
+    window.clearStudentSearch = function() {
+        const input = document.getElementById('liveSearch');
+        if (input) {
+            input.value = '';
+            input.focus();
+            window.filterStudents(1);
+        }
+    };
+
+    // Bulk Selection Logic
+    const selectAll = document.getElementById('selectAll');
+    const selectAllMobile = document.getElementById('selectAllMobile');
+    
+    window.updateCardSelectionState = function(item) {
+        const card = item.querySelector('.student-card');
+        const checkbox = item.querySelector('.student-checkbox');
+        if (card && checkbox) {
+            if (checkbox.checked) {
+                card.classList.add('selected');
+            } else {
+                card.classList.remove('selected');
+            }
+        }
+    };
+
+    window.updateBulkBtn = function() {
+        const studentCheckboxes = document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)');
+        const checkedCount = Array.from(studentCheckboxes).filter(cb => cb.checked).length;
+        
+        const toolbar = document.getElementById('bulkFloatingToolbar');
+        
+        if (toolbar) {
+            if (checkedCount > 0) {
+                toolbar.classList.add('active');
+                const dText = document.getElementById('floatDeleteText');
+                if (dText) dText.innerText = `Delete (${checkedCount})`;
+
+                const pText = document.getElementById('floatPromoteText');
+                if (pText) {
+                    const status = document.getElementById('statusFilter')?.value;
+                    if (status === 'graduated') {
+                        pText.innerText = `Re-Enroll (${checkedCount})`;
+                    } else {
+                        pText.innerText = `Promote (${checkedCount})`;
+                    }
+                }
+
+                const perfText = document.getElementById('floatPerfText');
+                if (perfText) perfText.innerText = `Marks Entry (${checkedCount})`;
+            } else {
+                toolbar.classList.remove('active');
+            }
+        }
+        
+        // Sync Select All Checkboxes state
+        const allCount = studentCheckboxes.length;
+        const isAll = allCount > 0 && checkedCount === allCount;
+        const isIndeterminate = checkedCount > 0 && checkedCount < allCount;
+        
+        [selectAll, selectAllMobile].forEach(el => {
+            if (el) {
+                el.checked = isAll;
+                el.indeterminate = isIndeterminate;
+            }
+        });
+    };
+
+    function toggleAll(checked) {
+        const checkboxes = document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)');
+        checkboxes.forEach(cb => {
+            cb.checked = checked;
+            const item = cb.closest('.student-item');
+            if (item) window.updateCardSelectionState(item);
+        });
+        window.updateBulkBtn();
+    }
+
+    if (selectAll) {
+        selectAll.addEventListener('change', function() {
+            toggleAll(this.checked);
+        });
+    }
+    
+    if (selectAllMobile) {
+        selectAllMobile.addEventListener('change', function() {
+            toggleAll(this.checked);
+        });
+    }
+
+    const studentChecks = document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)');
+    studentChecks.forEach(cb => {
+        cb.addEventListener('change', window.updateBulkBtn);
+    });
+
+    // Export to CSV
+    window.exportTableToCSV = function(filename) {
+        const csv = [];
+        const rows = document.querySelectorAll("#studentsGrid .student-item");
+        
+        // Header
+        csv.push(['Roll No', 'Name', 'Father Name', 'Class', 'Section', 'Email', 'Phone'].join(","));
+
+        // Data
+        rows.forEach(row => {
+            const editBtn = row.querySelector('.js-btn-edit-student') || row.querySelector('button[onclick^="editStudent"]');
+            if (editBtn) {
+                const data = editBtn.dataset;
+                csv.push([
+                    `"${data.roll}"`,
+                    `"${data.name}"`,
+                    `"${data.father || ''}"`,
+                    `"${data.class}"`,
+                    `"${data.section}"`,
+                    `"${data.email || ''}"`,
+                    `"${data.phone || ''}"`
+                ].join(","));
+            }
+        });
+        window.downloadCSV(csv.join("\n"), filename);
+    };
+
+    window.downloadCSV = function(csv, filename) {
+        const csvFile = new Blob([csv], {type: "text/csv"});
+        const downloadLink = document.createElement("a");
+        downloadLink.download = filename;
+        downloadLink.href = window.URL.createObjectURL(csvFile);
+        downloadLink.classList.add('is-hidden');
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        document.body.removeChild(downloadLink);
+    };
+
+    window.filterStudents = function(page = 1) {
+        const classVal = document.getElementById('classFilter')?.value || '';
+        const sectionVal = document.getElementById('sectionFilter')?.value || '';
+        const statusVal = document.getElementById('statusFilter')?.value || 'active';
+        const techFilterEl = document.getElementById('techFilter');
+        const techVal = techFilterEl ? techFilterEl.value : (window.USER_TECH_ID || '');
+        const searchVal = document.getElementById('liveSearch')?.value.trim() || '';
+        const limitVal = document.getElementById('studentLimitFilter')?.value || '24';
+        let url = 'students.php?';
+        
+        const params = new URLSearchParams();
+        if (classVal) params.append('class', classVal);
+        if (sectionVal) params.append('section', sectionVal);
+        if (statusVal) params.append('status', statusVal);
+        if (techVal) params.append('technology', techVal);
+        if (searchVal) params.append('search_roll', searchVal);
+        if (limitVal) params.append('limit', limitVal);
+        if (page > 1) params.append('page', page);
+        
+        url += params.toString();
+        
+        if (typeof loadModule === 'function') {
+            loadModule(url, null, true);
+        } else {
+            window.location.href = url;
+        }
+    };
+
+    window.viewStudentDetails = function(studentToken) {
+        const token = encodeURIComponent(studentToken);
+        if (typeof loadModule === 'function') {
+            loadModule('student_performance_view.php?student_token=' + token + '&from=students.php');
+        } else {
+            window.location.href = 'index.php?module=student_performance_view.php&student_token=' + token + '&from=students.php';
+        }
+    };
+
+    // Bulk Promote Logic
+    window.showPromoteModal = function() {
+        const checkboxes = document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)');
+        if (checkboxes.length === 0) {
+            if (typeof showToast === 'function') showToast("Please select at least one student first.", 'warning');
+            return;
+        }
+        const container = document.getElementById('promoteIdsContainer');
+        if (container) {
+            container.innerHTML = '';
+            checkboxes.forEach(cb => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'selected_students[]';
+                input.value = cb.value;
+                container.appendChild(input);
+            });
+        }
+        
+        document.getElementById('promoteForm')?.reset();
+        
+        const status = document.getElementById('statusFilter')?.value;
+        const typePromote = document.getElementById('typePromote');
+        const typeGraduate = document.getElementById('typeGraduate');
+        const typeReadmit = document.getElementById('typeReadmit');
+        
+        const lblPromote = document.querySelector('label[for="typePromote"]');
+        const lblGraduate = document.querySelector('label[for="typeGraduate"]');
+        const lblReadmit = document.querySelector('label[for="typeReadmit"]');
+        const actionContainer = document.getElementById('actionTypeContainer');
+
+        if (status === 'graduated') {
+            if (typePromote) { typePromote.classList.add('is-hidden'); typePromote.checked = false; }
+            if (lblPromote) lblPromote.classList.add('is-hidden');
+            if (typeGraduate) { typeGraduate.classList.add('is-hidden'); typeGraduate.checked = false; }
+            if (lblGraduate) lblGraduate.classList.add('is-hidden');
+            if (typeReadmit) { typeReadmit.classList.remove('is-hidden'); typeReadmit.checked = true; }
+            if (lblReadmit) { lblReadmit.classList.remove('is-hidden'); lblReadmit.classList.remove('flex-fill'); lblReadmit.classList.add('w-100'); }
+            if (actionContainer) actionContainer.classList.add('justify-content-center');
+        } else if (status === 'suspended' || status === 'all') {
+            if (typePromote) { typePromote.classList.remove('is-hidden'); typePromote.checked = true; }
+            if (lblPromote) { lblPromote.classList.remove('is-hidden'); lblPromote.classList.add('flex-fill'); lblPromote.classList.remove('w-100'); }
+            if (typeGraduate) typeGraduate.classList.remove('is-hidden');
+            if (lblGraduate) lblGraduate.classList.remove('is-hidden');
+            if (typeReadmit) typeReadmit.classList.remove('is-hidden');
+            if (lblReadmit) { lblReadmit.classList.remove('is-hidden'); lblReadmit.classList.add('flex-fill'); lblReadmit.classList.remove('w-100'); }
+            if (actionContainer) actionContainer.classList.remove('justify-content-center');
+        } else {
+            if (typePromote) { typePromote.classList.remove('is-hidden'); typePromote.checked = true; }
+            if (lblPromote) { lblPromote.classList.remove('is-hidden'); lblPromote.classList.add('flex-fill'); lblPromote.classList.remove('w-100'); }
+            if (typeGraduate) typeGraduate.classList.remove('is-hidden');
+            if (lblGraduate) lblGraduate.classList.remove('is-hidden');
+            if (typeReadmit) typeReadmit.classList.add('is-hidden');
+            if (lblReadmit) lblReadmit.classList.add('is-hidden');
+            if (actionContainer) actionContainer.classList.remove('justify-content-center'); 
+        }
+        
+        window.togglePromoteFields();
+        const pModalEl = document.getElementById('promoteModal');
+        if (pModalEl) bootstrap.Modal.getOrCreateInstance(pModalEl).show();
+    };
+     
+    window.togglePromoteFields = function() {
+        const isPromote = document.getElementById('typePromote')?.checked;
+        const isReadmit = document.getElementById('typeReadmit') ? document.getElementById('typeReadmit').checked : false;
+        const fields = document.getElementById('promoteFields');
+        const alertMsg = document.getElementById('graduateAlert');
+        const classInput = document.getElementById('promoteClassInput');
+        
+        if (isPromote || isReadmit) {
+            if (fields) fields.classList.remove('is-hidden');
+            if (alertMsg) alertMsg.classList.add('d-none');
+            if (classInput) classInput.setAttribute('required', 'required');
+        } else {
+            if (fields) fields.classList.add('is-hidden');
+            if (alertMsg) alertMsg.classList.remove('d-none');
+            if (classInput) classInput.removeAttribute('required');
+        }
+    };
+
+    // Bulk Performance Logic
+    window.loadStudentsForPerf = function() {
+        const className = document.getElementById('perfClass')?.value;
+        if (!className) return;
+        
+        const container = document.getElementById('perfStudentsContainer');
+        if (!container) return;
+        container.innerHTML = '<div class="text-center py-3"><div class="spinner-border text-primary spinner-border-sm"></div> Loading...</div>';
+        
+        const token = window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value;
+        const formData = new FormData();
+        formData.append('csrf_token', token);
+        formData.append('action_fetch', 'students_by_class');
+        formData.append('class', className);
+
+        fetch('students.php', {
+            method: 'POST',
+            body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (!data || data.length === 0) {
+                container.innerHTML = '<p class="text-muted text-center">No students found.</p>';
+                return;
+            }
+            let html = '<table class="table table-sm table-borderless align-middle mb-0">';
+            html += '<thead class="text-secondary small fw-bold border-bottom"><tr><th>Roll</th><th>Name</th><th class="score-col">Score (%)</th></tr></thead><tbody>';
+            
+            data.forEach(s => {
+                html += `<tr>
+                    <td class="small fw-bold">${window.escapeHTML(s.roll_no)}</td>
+                    <td class="small">${window.escapeHTML(s.name)}</td>
+                    <td>
+                        <input type="number" name="scores[${s.id}]" class="form-control form-control-sm border text-center" min="0" max="100" placeholder="-">
+                    </td>
+                </tr>`;
+            });
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        })
+        .catch(e => {
+            console.error(e);
+            container.innerHTML = '<p class="text-danger text-center">Error loading students.</p>';
+        });
+    };
+
+    window.openBulkPerformanceToolkit = function() {
+        const checkboxes = document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)');
+        if (checkboxes.length === 0) {
+            if (typeof showToast === 'function') showToast("Please select at least one student first.", 'warning');
+            return;
+        }
+        
+        const container = document.getElementById('perfStudentsContainer');
+        const filterRow = document.getElementById('perfFilterRow');
+        const classCol = document.getElementById('perfClassCol');
+        
+        if (filterRow) filterRow.classList.remove('is-hidden');
+        if (classCol) classCol.classList.add('is-hidden');
+        
+        let html = '<div class="alert alert-info small py-2 mb-2"><i class="fas fa-info-circle me-1"></i> Entering scores for <strong>' + checkboxes.length + '</strong> selected students.</div>';
+        
+        html += '<div class="d-flex align-items-center mb-3 justify-content-end bg-light p-2 rounded-3 border">';
+        html += '<span class="small fw-bold me-2 text-muted">Quick Fill All:</span>';
+        html += '<input type="number" id="globalScore" class="form-control form-control-sm me-2 border-0 shadow-sm global-score-input" placeholder="0-100">';
+        html += '<button type="button" class="btn btn-sm btn-primary rounded-pill px-3" id="btnApplyGlobalScore">Apply</button>';
+        html += '</div>';
+
+        html += '<table class="table table-sm table-borderless align-middle mb-0">';
+        html += '<thead class="text-secondary small fw-bold border-bottom"><tr><th>Roll</th><th>Name</th><th class="score-col">Score (%)</th></tr></thead><tbody>';
+        
+        checkboxes.forEach(cb => {
+            const row = cb.closest('.student-item');
+            if (!row) return;
+            
+            const id = cb.value;
+            const nameEl = row.querySelector('.student-name');
+            const rollEl = row.querySelector('.badge-pro-blue') || row.querySelector('.badge');
+            const prettyName = window.escapeHTML(nameEl ? nameEl.innerText.trim() : '');
+            const prettyRoll = window.escapeHTML(rollEl ? rollEl.innerText.trim() : '');
+
+            html += `<tr>
+                <td class="small fw-bold">${prettyRoll}</td>
+                <td class="small">${prettyName}</td>
+                <td>
+                    <input type="number" name="scores[${id}]" class="form-control form-control-sm border text-center score-input" min="0" max="100" placeholder="-">
+                </td>
+            </tr>`;
+        });
+        
+        html += '</tbody></table>';
+        if (container) container.innerHTML = html;
+        
+        const subj = document.getElementById('perfSubject');
+        if (subj) subj.value = "";
+        
+        const modalEl = document.getElementById('bulkPerformanceModal');
+        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    };
+    
+    window.applyGlobalScore = function() {
+        const val = document.getElementById('globalScore')?.value;
+        if (val === '') return;
+        document.querySelectorAll('.score-input').forEach(inp => inp.value = val);
+    };
+
+    window.submitBulkPerf = function() {
+        try {
+            const sub = document.getElementById('perfSubject')?.value;
+            if (!sub) {
+                if (typeof showToast === 'function') showToast("Please select a subject.", 'warning');
+                return;
+            }
+            
+            document.getElementById('hiddenSubjectId').value = sub;
+            document.getElementById('hiddenExamDate').value = document.getElementById('perfDate')?.value || '';
+            document.getElementById('hiddenExamType').value = document.getElementById('perfExamType')?.value || '';
+            
+            const form = document.getElementById('bulkPerfForm');
+            if (form) form.submit();
+        } catch(e) {
+            if (typeof showToast === 'function') showToast("JS Error: " + e.message, 'warning');
+        }
+    };
+
+    window.downloadTemplate = function() {
+        const csvContent = "Roll No,Student Name,Father Name,Phone,Class,Section\n" +
+                         "101,John Doe,Richard Doe,+923001234567,10th,A\n" +
+                         "102,Jane Smith,Robert Smith,+923219876543,10th,B";
+        
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(blob);
+        link.setAttribute("href", url);
+        link.setAttribute("download", "student_import_template.csv");
+        link.classList.add('is-invisible');
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        if (typeof showToast === 'function') showToast("Template downloaded successfully.", 'success');
+    };
+
+    window.confirmBulkResetExport = function() {
+        const checkboxes = document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)');
+        if (checkboxes.length === 0) {
+            if (typeof showToast === 'function') showToast("Select students first.", 'warning');
+            return;
+        }
+        
+        const modalEl = document.getElementById('bulkConfirmModal');
+        if (!modalEl) return;
+        modalEl.classList.add('student-action-modal');
+        document.getElementById('bulkModalTitle').innerHTML = '<i class="fas fa-key"></i>Export Credentials';
+        document.getElementById('bulkModalBody').innerHTML = `
+            <p class="student-modal-summary">You are about to reset passwords for <span class="text-primary fw-bold">${checkboxes.length}</span> selected students.</p>
+            <div class="student-modal-note mb-3">
+                <div class="note-row"><i class="fas fa-check"></i><span>Old passwords will immediately stop working.</span></div>
+                <div class="note-row"><i class="fas fa-check"></i><span>New random passwords will be generated unless a custom password is set.</span></div>
+                <div class="note-row"><i class="fas fa-check"></i><span>A CSV file with the new credentials will download automatically.</span></div>
+            </div>
+            
+            <div class="student-option-box">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="toggleCustomPass">
+                    <label class="form-check-label fw-bold text-dark" for="toggleCustomPass">Set custom password for all?</label>
+                </div>
+                <div id="customPassWrap" class="d-none mt-3">
+                     <input type="text" id="customPassInput" class="form-control rounded-pill border-primary" placeholder="Enter universal password...">
+                     <div class="form-text text-muted">All selected students will get this same password.</div>
+                </div>
+            </div>
+        `;
+        
+        const btn = document.getElementById('btnConfirmAction');
+        btn.className = 'btn btn-primary btn-pill-strong px-4';
+        btn.innerHTML = '<i class="fas fa-radiation me-2"></i>Yes, RESET & EXPORT';
+        
+        var cfmModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        cfmModal.show();
+        
+        btn.onclick = function() {
+            const useCustom = document.getElementById('toggleCustomPass')?.checked;
+            const customPass = document.getElementById('customPassInput')?.value.trim() || '';
+
+            if (useCustom && customPass.length < 1) {
+                if (typeof showToast === 'function') showToast("Please enter a custom password.", 'error');
+                document.getElementById('customPassInput')?.focus();
+                return;
+            }
+            
+            cfmModal.hide();
+
+            var form = document.createElement("form");
+            form.method = "POST";
+            form.action = "students.php";
+            form.classList.add('is-hidden');
+            document.body.appendChild(form);
+            
+            var hiddenAction = document.createElement("input");
+            hiddenAction.type = "hidden";
+            hiddenAction.name = "action";
+            hiddenAction.value = "bulk_reset_export";
+            form.appendChild(hiddenAction);
+            
+            if (useCustom) {
+                var cpInput = document.createElement("input");
+                cpInput.type = "hidden";
+                cpInput.name = "custom_password";
+                cpInput.value = customPass;
+                form.appendChild(cpInput);
+            }
+
+            checkboxes.forEach(function(cb) {
+                var input = document.createElement("input");
+                input.type = "hidden";
+                input.name = "selected_students[]";
+                input.value = cb.value;
+                form.appendChild(input);
+            });
+            
+            var token = document.createElement("input");
+            token.type = "hidden";
+            token.name = "csrf_token";
+            token.value = window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value;
+            form.appendChild(token);
+
+            form.submit();
+            if (typeof showToast === 'function') showToast("Processing... Download will start shortly.", 'info');
+        };
+    };
+
+    window.confirmBulkDelete = function() {
+        const checkboxes = document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)');
+        if (checkboxes.length === 0) {
+            if (typeof showToast === 'function') showToast("Select students first.", 'warning');
+            return;
+        }
+        
+        document.getElementById('bulkModalTitle').innerHTML = '<i class="fas fa-trash-alt me-2 text-danger"></i>Bulk Deletion';
+        document.getElementById('bulkModalBody').innerHTML = `
+            <p class="mb-3 lead fw-bold text-dark">You are about to DELETE <span class="text-danger">${checkboxes.length}</span> students permanently.</p>
+            <div class="alert alert-danger border-0 rounded-3 small">
+                <i class="fas fa-exclamation-triangle me-2"></i> This action CANNOT be undone. All student records, user accounts, and history will be lost.
+            </div>
+        `;
+        
+        const btn = document.getElementById('btnConfirmAction');
+        btn.className = 'btn btn-danger rounded-pill px-4';
+        btn.innerHTML = '<i class="fas fa-trash-alt me-2"></i>Yes, DELETE PERMANENTLY';
+        
+        var cfmModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkConfirmModal'));
+        cfmModal.show();
+        
+        btn.onclick = function() {
+            const deleteBtn = document.getElementById('bulkDeleteBtn');
+            if (deleteBtn) deleteBtn.click();
+        };
+    };
+
+    window.openBulkStatusModal = function() {
+        const checkboxes = document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)');
+        if (checkboxes.length === 0) {
+            if (typeof showToast === 'function') showToast("Select students first.", 'warning');
+            return;
+        }
+        
+        document.getElementById('bulkModalTitle').innerHTML = '<i class="fas fa-user-shield me-2 text-warning"></i>Bulk Status Update';
+        document.getElementById('bulkModalBody').innerHTML = `
+            <p class="mb-3 lead fw-bold text-dark">Update status for <span class="text-warning">${checkboxes.length}</span> students.</p>
+            
+            <div class="mb-3 text-start">
+                <label class="form-label-pro">Action</label>
+                <select class="form-control-pro" id="bulkStatusSelect">
+                    <option value="active">Activate Accounts</option>
+                    <option value="suspended">Suspend Accounts</option>
+                </select>
+            </div>
+
+            <div class="mb-3 text-start is-hidden" id="bulkReasonDiv">
+                <label class="form-label-pro">Reason for Suspension</label>
+                <textarea class="form-control-pro" id="bulkReasonInput" rows="3" placeholder="e.g. Disciplinary action..."></textarea>
+            </div>
+        `;
+        
+        const btn = document.getElementById('btnConfirmAction');
+        btn.className = 'btn btn-success rounded-pill px-4';
+        btn.innerHTML = '<i class="fas fa-check-circle me-2"></i>Confirm Activation';
+        
+        window.toggleBulkStatusReason = function() {
+            const type = document.getElementById('bulkStatusSelect')?.value;
+            if (type === 'active') {
+                document.getElementById('bulkReasonDiv')?.classList.add('is-hidden');
+                btn.className = 'btn btn-success rounded-pill px-4';
+                btn.innerHTML = '<i class="fas fa-check-circle me-2"></i>Confirm Activation';
+            } else {
+                document.getElementById('bulkReasonDiv')?.classList.remove('is-hidden');
+                btn.className = 'btn btn-danger rounded-pill px-4';
+                btn.innerHTML = '<i class="fas fa-ban me-2"></i>Confirm Suspension';
+            }
+        };
+        
+        var cfmModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkConfirmModal'));
+        cfmModal.show();
+        
+        btn.onclick = function() {
+            const statusVal = document.getElementById('bulkStatusSelect')?.value;
+            const reasonVal = document.getElementById('bulkReasonInput')?.value || '';
+
+            const originalBtnContent = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Processing...';
+
+            const formData = new FormData();
+            formData.append('action', 'bulk_status_update');
+            formData.append('status_value', statusVal);
+            if (statusVal === 'suspended') {
+                formData.append('reason', reasonVal);
+            }
+            checkboxes.forEach(function(cb) {
+                formData.append('selected_students[]', cb.value);
+            });
+            formData.append('csrf_token', window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value);
+
+            fetch('students.php', {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(r => r.json())
+            .then(data => {
+                btn.disabled = false;
+                btn.innerHTML = originalBtnContent;
+                cfmModal.hide();
+                
+                if (data.status === 'success') {
+                    if (typeof showToast === 'function') showToast(data.message, 'success');
+                    
+                    checkboxes.forEach(function(cb) {
+                        const card = cb.closest('.student-item');
+                        if (card) {
+                            const statusBadge = card.querySelector('.badge-pro-green, .badge-pro-red, .badge-pro-gold');
+                            if (statusBadge) {
+                                if (statusVal === 'suspended') {
+                                    statusBadge.className = 'badge-pro badge-pro-red';
+                                    statusBadge.innerHTML = 'SUSPENDED';
+                                } else if (statusVal === 'active') {
+                                    statusBadge.className = 'badge-pro badge-pro-green';
+                                    statusBadge.innerHTML = 'ACTIVE';
+                                }
+                            }
+                            cb.checked = false;
+                            if (typeof window.updateCardSelectionState === 'function') {
+                                window.updateCardSelectionState(card);
+                            }
+                        }
+                    });
+                    
+                    if (selectAll) selectAll.checked = false;
+                    if (selectAllMobile) selectAllMobile.checked = false;
+                    if (typeof window.updateBulkBtn === 'function') window.updateBulkBtn();
+                } else {
+                    if (typeof showToast === 'function') showToast(data.message || "An error occurred", 'error');
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                btn.disabled = false;
+                btn.innerHTML = originalBtnContent;
+                cfmModal.hide();
+                if (typeof showToast === 'function') showToast("A network error occurred. Please refresh.", 'error');
+            });
+        };
+    };
+
+    // Advanced CSV Import Logic
+    window.downloadStudentTemplate = function() {
+        const header = "Roll No,Name,Father Name,Gender,DOB,Address,CNIC,Phone,Parent Phone,Class,Section,Email,Technology,Department,Enrollment Date";
+        const row1 = "101,John Doe,Mark Doe,Male,2005-01-01,\"Main St, City\",42101-0000000-0,+923001234567,+923009876543,10th,A,john@example.com,Software Engineering,CS Department,2024-03-15";
+        const row2 = "102,Jane Smith,David Smith,Female,2006-05-15,\"Park Ave, City\",42101-1111111-1,+923211234567,+923219876543,10th,B,,Electrical Engineering,EE Department,2024-03-16";
+        const csvContent = header + "\n" + row1 + "\n" + row2;
+
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(blob);
+        link.setAttribute("href", url);
+        link.setAttribute("download", "student_import_template_v2.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
+
+    window.resetImport = function(e) {
+        if (e) e.stopPropagation();
+        const input = document.getElementById('csvFileInput');
+        if (input) input.value = '';
+        document.getElementById('dropZoneContent')?.classList.remove('d-none');
+        document.getElementById('fileInfo')?.classList.add('d-none');
+        document.getElementById('csvPreviewContainer')?.classList.add('d-none');
+        const btn = document.getElementById('btnImport');
+        if (btn) btn.disabled = true;
+    };
+
+    window.showPromotionHistory = function() {
+        const promModalEl = document.getElementById('promoteModal');
+        if (promModalEl) {
+            const promModal = bootstrap.Modal.getInstance(promModalEl);
+            if (promModal) promModal.hide();
+        }
+        
+        const histModalEl = document.getElementById('promotionHistoryModal');
+        if (histModalEl) bootstrap.Modal.getOrCreateInstance(histModalEl).show();
+        
+        const container = document.getElementById('promHistoryContent');
+        if (!container) return;
+        container.innerHTML = '<div class="spinner-border text-primary"></div><p class="mt-2 text-muted">Loading...</p>';
+        
+        const token = window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value;
+        const formData = new FormData();
+        formData.append('csrf_token', token);
+        formData.append('action_fetch', 'promotion_history');
+
+        fetch('students.php', {
+            method: 'POST',
+            body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.error) {
+                container.innerHTML = '<div class="alert alert-danger m-3"><i class="fas fa-exclamation-triangle me-2"></i>Error: ' + window.escapeHTML(data.error) + '</div>';
+                return;
+            }
+
+            if (!data || data.length === 0) {
+                container.innerHTML = '<div class="p-4 text-muted"><i class="fas fa-info-circle fa-2x mb-3"></i><p>No promotion history found.</p></div>';
+                return;
+            }
+            
+            let html = '<div class="table-responsive"><table class="table table-sm table-hover text-start small mb-0">';
+            html += '<thead class="bg-light text-secondary"><tr><th>Date</th><th>Student</th><th>Action</th><th>Detail</th></tr></thead><tbody>';
+            
+            data.forEach(log => {
+                const date = window.escapeHTML(log.promotion_date || log.created_at || 'N/A');
+                const name = window.escapeHTML(log.student_name || 'Unknown');
+                const roll = window.escapeHTML(log.roll_no || '-');
+                const from_class = window.escapeHTML(log.from_class || '-');
+                const from_section = window.escapeHTML(log.from_section || '-');
+                const to_class = window.escapeHTML(log.to_class || '-');
+                const to_section = window.escapeHTML(log.to_section || '-');
+
+                const type = log.action_type === 'graduate' ? '<span class="badge bg-secondary">Graduated</span>' : '<span class="badge bg-success">Promoted</span>';
+                const detail = log.action_type === 'graduate' 
+                               ? `${from_class} ${from_section} <i class="fas fa-arrow-right mx-1 text-muted"></i> Alumni` 
+                               : `${from_class} ${from_section} <i class="fas fa-arrow-right mx-1 text-muted"></i> ${to_class} ${to_section}`;
+                
+                html += `<tr>
+                    <td class="text-nowrap text-muted">${date}</td>
+                    <td><span class="fw-bold">${name}</span> <span class="text-muted">(${roll})</span></td>
+                    <td>${type}</td>
+                    <td>${detail}</td>
+                </tr>`;
+            });
+            html += '</tbody></table></div>';
+            container.innerHTML = html;
+        })
+        .catch(e => {
+            console.error(e);
+            container.innerHTML = '<p class="text-danger">Error loading history.</p>';
+        });
+    };
+
+    window.handleStudentCSV = function(input) {
+        const file = input.files[0];
+        if (!file) return;
+        
+        const thead = document.querySelector('#previewTable thead');
+        const tbody = document.querySelector('#previewTable tbody');
+        if (thead) thead.innerHTML = '';
+        if (tbody) tbody.innerHTML = '';
+        const pCount = document.getElementById('previewCount');
+        if (pCount) pCount.innerText = '';
+        
+        const fName = document.getElementById('fileName');
+        if (fName) fName.innerText = file.name;
+        document.getElementById('dropZoneContent')?.classList.add('d-none');
+        document.getElementById('fileInfo')?.classList.remove('d-none');
+        const fStatus = document.getElementById('fileStatus');
+        if (fStatus) fStatus.innerText = "Parsing...";
+        
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const text = e.target.result;
+            const rows = parseStudentCSV(text);
+            
+            if (rows.length < 2) {
+                renderValidationStatus(false, "File is empty or missing data.");
+                return;
+            }
+            
+            const headers = rows[0].map(h => h.trim().toLowerCase());
+            const headerResult = validateStudentHeaders(headers);
+            
+            if (headerResult.valid) {
+                const rowResult = validateRows(rows);
+                if (rowResult.valid) {
+                    if (fStatus) fStatus.innerText = "File parsed successfully!";
+                    renderStudentPreview(rows);
+                    renderValidationStatus(true, "Data matches expected format.");
+                } else {
+                    if (fStatus) fStatus.innerText = "Data Error";
+                    renderStudentPreview(rows);
+                    renderValidationStatus(false, rowResult.msg);
+                }
+            } else {
+                if (fStatus) fStatus.innerText = "Format Error";
+                renderStudentPreview(rows); 
+                renderValidationStatus(false, headerResult.msg);
+            }
+        };
+        reader.onerror = function() {
+            renderValidationStatus(false, "Error reading file.");
+        };
+        reader.readAsText(file);
+    };
+
+    function parseStudentCSV(text) {
+        const result = [];
+        let row = [];
+        let cell = "";
+        let inQuotes = false;
+        
+        text = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+
+        for (let i = 0; i < text.length; i++) {
+            const char = text[i];
+            
+            if (inQuotes) {
+                if (char === '"' && text[i+1] === '"') {
+                    cell += '"'; i++;
+                } else if (char === '"') {
+                    inQuotes = false;
+                } else {
+                    cell += char;
+                }
+            } else {
+                if (char === '"') {
+                    inQuotes = true;
+                } else if (char === ',') {
+                    row.push(cell.trim()); cell = "";
+                } else if (char === '\n') {
+                    row.push(cell.trim());
+                    if (row.length > 0 && (row.length > 1 || row[0] !== "")) result.push(row);
+                    row = []; cell = "";
+                } else {
+                    cell += char;
+                }
+            }
+        }
+        if (cell || row.length > 0) { 
+            row.push(cell.trim()); 
+            if (row.length > 0 && (row.length > 1 || row[0] !== "")) result.push(row);
+        }
+        return result;
+    }
+
+    function validateStudentHeaders(headers) {
+        if (headers.length < 5) return { valid: false, msg: "Missing columns (Required: at least 5)." };
+        
+        const h0 = headers[0] || '';
+        const h1 = headers[1] || '';
+        const valid0 = h0.includes('roll');
+        const valid1 = h1.includes('name');
+        
+        if (!valid0) return { valid: false, msg: "First column must be Roll No." };
+        if (!valid1) return { valid: false, msg: "Second column must be Student Name." };
+        
+        return { valid: true };
+    }
+
+    function validateRows(rows) {
+        if (rows.length < 2) return { valid: false, msg: "No data rows found." };
+        for (let i = 1; i < Math.min(rows.length, 10); i++) {
+            const r = rows[i];
+            if (!r[0]) return { valid: false, msg: `Row ${i}: Roll number is empty.` };
+            if (!r[1]) return { valid: false, msg: `Row ${i}: Name is empty.` };
+        }
+        return { valid: true };
+    }
+
+    function renderValidationStatus(isValid, msg) {
+        const statusDiv = document.getElementById('validationStatus');
+        const btn = document.getElementById('btnImport');
+        
+        if (isValid) {
+            if (statusDiv) statusDiv.innerHTML = `<span class="text-success small fw-bold"><i class="fas fa-check-circle me-1"></i> Valid Format</span>`;
+            if (btn) btn.disabled = false;
+        } else {
+            if (statusDiv) statusDiv.innerHTML = `<span class="text-danger small fw-bold"><i class="fas fa-times-circle me-1"></i> ${msg}</span>`;
+            if (btn) btn.disabled = true;
+        }
+        document.getElementById('csvPreviewContainer')?.classList.remove('d-none');
+    }
+
+    function renderStudentPreview(rows) {
+        const tableHead = document.querySelector('#previewTable thead');
+        const tableBody = document.querySelector('#previewTable tbody');
+        
+        if (!rows || rows.length === 0) return;
+
+        const headers = rows[0];
+        let headHtml = '<tr>';
+        headers.forEach(h => headHtml += `<th>${window.escapeHTML(h)}</th>`);
+        headHtml += '</tr>';
+        if (tableHead) tableHead.innerHTML = headHtml;
+        
+        let bodyHtml = '';
+        for (let i = 1; i < Math.min(rows.length, 6); i++) {
+            bodyHtml += '<tr>';
+            rows[i].forEach(c => bodyHtml += `<td>${window.escapeHTML(c)}</td>`);
+            bodyHtml += '</tr>';
+        }
+        if (tableBody) tableBody.innerHTML = bodyHtml;
+        const pCount = document.getElementById('previewCount');
+        if (pCount) pCount.innerText = (rows.length - 1) + " rows";
+    }
+
+    window.openChangePasswordModal = function(id, name) {
+        document.getElementById('cp_student_id').value = id;
+        document.getElementById('cp_student_name').innerText = name;
+        const modalEl = document.getElementById('changePasswordModal');
+        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    };
+
+    window.openSuspendModal = function(id, currentStatus, reason) {
+        document.getElementById('sa_student_id').value = id;
+        document.getElementById('sa_reason').value = reason || '';
+        
+        const typeSelect = document.getElementById('sa_type');
+        const titleEl = document.getElementById('sa_title');
+        const submitEl = document.getElementById('sa_submit');
+        const reasonDiv = document.getElementById('sa_reason_div');
+
+        if (currentStatus === 'suspended') {
+            if (typeSelect) typeSelect.value = 'activate';
+            if (titleEl) {
+                titleEl.innerHTML = '<i class="fas fa-check-circle me-2 text-success"></i>Activate Account';
+                titleEl.className = 'modal-title text-success';
+            }
+            if (submitEl) {
+                submitEl.className = 'btn-modal-success';
+                submitEl.innerText = 'Confirm Activation';
+            }
+            if (reasonDiv) reasonDiv.classList.add('is-hidden');
+        } else {
+            if (typeSelect) typeSelect.value = 'suspend';
+            if (titleEl) {
+                titleEl.innerHTML = '<i class="fas fa-ban me-2 text-danger"></i>Suspend Account';
+                titleEl.className = 'modal-title text-danger';
+            }
+            if (submitEl) {
+                submitEl.className = 'btn-modal-danger';
+                submitEl.innerText = 'Confirm Suspension';
+            }
+            if (reasonDiv) reasonDiv.classList.remove('is-hidden');
+        }
+        const modalEl = document.getElementById('suspendAccountModal');
+        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    };
+
+    window.toggleSuspendReason = function() {
+        const type = document.getElementById('sa_type')?.value;
+        const titleEl = document.getElementById('sa_title');
+        const submitEl = document.getElementById('sa_submit');
+        const reasonDiv = document.getElementById('sa_reason_div');
+
+        if (type === 'activate') {
+            if (reasonDiv) reasonDiv.classList.add('is-hidden');
+            if (titleEl) {
+                titleEl.className = 'modal-title text-success';
+                titleEl.innerHTML = '<i class="fas fa-check-circle me-2 text-success"></i>Activate Account';
+            }
+            if (submitEl) {
+                submitEl.className = 'btn-modal-success';
+                submitEl.innerText = 'Confirm Activation';
+            }
+        } else {
+            if (reasonDiv) reasonDiv.classList.remove('is-hidden');
+            if (titleEl) {
+                titleEl.className = 'modal-title text-danger';
+                titleEl.innerHTML = '<i class="fas fa-ban me-2 text-danger"></i>Suspend Account';
+            }
+            if (submitEl) {
+                submitEl.className = 'btn-modal-danger';
+                submitEl.innerText = 'Confirm Suspension';
+            }
+        }
+    };
+
+    // Phone Input Init
+    const phoneConfig = {
+        separateDialCode: true,
+        initialCountry: "pk",
+        preferredCountries: ["pk", "us", "ae", "gb"],
+        utilsScript: "https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/utils.js",
+    };
+
+    function initPhoneField(id) {
+        const el = document.getElementById(id);
+        if (!el || typeof window.intlTelInput !== 'function') return null;
+        
+        try {
+            if (window.intlTelInputGlobals) {
+                const existing = window.intlTelInputGlobals.getInstance(el);
+                if (existing) existing.destroy();
+            }
+            const iti = window.intlTelInput(el, phoneConfig);
+            el.classList.add('iti-input-active');
+            
+            const validate = () => {
+                const val = el.value.trim();
+                if (val.length > 0) {
+                    if (iti.isValidNumber()) {
+                        el.classList.add('is-valid');
+                        el.classList.remove('is-invalid');
+                    } else {
+                        el.classList.add('is-invalid');
+                        el.classList.remove('is-valid');
+                    }
+                } else {
+                    el.classList.remove('is-valid', 'is-invalid');
+                }
+            };
+
+            el.addEventListener('keyup', validate);
+            el.addEventListener('change', validate);
+            el.addEventListener('countrychange', validate);
+            el.addEventListener('blur', function() {
+                if (iti.isValidNumber()) el.value = iti.getNumber();
+            });
+            return iti;
+        } catch(e) {
+            console.warn("IntlTelInput init failed:", e);
+            return null;
+        }
+    }
+
+    const addPhoneIti = initPhoneField('add_phone');
+    const addParentPhoneIti = initPhoneField('add_parent_phone');
+    const editPhoneIti = initPhoneField('edit_phone');
+    const editParentPhoneIti = initPhoneField('edit_parent_phone');
+
+    window.setEditPhone = function(studentPhone, parentPhone) {
+        if (editPhoneIti) editPhoneIti.setNumber(studentPhone || "");
+        if (editParentPhoneIti) editParentPhoneIti.setNumber(parentPhone || "");
+    };
+
+    // Global Click Delegation
+    document.addEventListener('click', function(e) {
+        const editBtn = e.target.closest('.js-btn-edit-student');
+        if (editBtn) {
+            window.editStudent(editBtn);
+            return;
+        }
+
+        const pageBtn = e.target.closest('.js-student-page');
+        if (pageBtn) {
+            e.preventDefault();
+            if (pageBtn.closest('.page-item')?.classList.contains('disabled')) return;
+            window.filterStudents(parseInt(pageBtn.dataset.page || '1', 10));
+            return;
+        }
+
+        const viewBtn = e.target.closest('.js-btn-view-details');
+        if (viewBtn) {
+            window.viewStudentDetails(viewBtn.dataset.username || viewBtn.dataset.studentToken);
+            return;
+        }
+
+        const passBtn = e.target.closest('.js-btn-change-pass');
+        if (passBtn) {
+            window.openChangePasswordModal(passBtn.dataset.studentId, passBtn.dataset.studentName);
+            return;
+        }
+
+        const suspendBtn = e.target.closest('.js-btn-suspend');
+        if (suspendBtn) {
+            window.openSuspendModal(suspendBtn.dataset.studentId, suspendBtn.dataset.studentStatus, suspendBtn.dataset.reason);
+            return;
+        }
+
+        if (e.target && e.target.id === 'btnApplyGlobalScore') {
+            window.applyGlobalScore();
+        }
+        if (e.target && e.target.id === 'exportBtn') {
+            window.exportTableToCSV('students.csv');
+        }
+        if (e.target && e.target.id === 'downloadTemplateBtn') {
+            window.downloadStudentTemplate();
+        }
+        if (e.target && e.target.id === 'btnPromotionHistory') {
+            window.showPromotionHistory();
+        }
+        if (e.target && e.target.id === 'btnSubmitBulkPerf') {
+            window.submitBulkPerf();
+        }
+        if (e.target && e.target.id === 'clearSearchIcon') {
+            window.clearStudentSearch();
+        }
+        if (e.target && e.target.id === 'floatBtnStatus') {
+            window.openBulkStatusModal();
+        }
+        if (e.target && e.target.id === 'floatBtnResetExport') {
+            window.confirmBulkResetExport();
+        }
+        if (e.target && e.target.id === 'floatBtnPerf') {
+            window.openBulkPerformanceToolkit();
+        }
+        if (e.target && (e.target.id === 'floatBtnReenroll' || e.target.id === 'floatBtnPromote')) {
+            window.showPromoteModal();
+        }
+        if (e.target && e.target.id === 'floatBtnDelete') {
+            window.confirmBulkDelete();
+        }
+    });
+
+    document.addEventListener('change', function(e) {
+        if (e.target && e.target.id === 'toggleCustomPass') {
+            const wrap = document.getElementById('customPassWrap');
+            if (wrap) wrap.classList.toggle('d-none', !e.target.checked);
+        }
+        if (e.target && e.target.id === 'bulkStatusSelect') {
+            if (typeof window.toggleBulkStatusReason === 'function') window.toggleBulkStatusReason();
+        }
+        if (e.target && e.target.id === 'add_department_id') {
+            window.filterTechByDept(e.target.value, 'addStudentForm');
+        }
+        if (e.target && e.target.id === 'edit_department_id') {
+            window.filterTechByDept(e.target.value, 'editStudentForm');
+        }
+        if (e.target && e.target.id === 'perfClass') {
+            window.loadStudentsForPerf();
+        }
+        if (e.target && e.target.id === 'sa_type') {
+            window.toggleSuspendReason();
+        }
+        if (e.target && ['classFilter', 'sectionFilter', 'statusFilter', 'techFilter', 'studentLimitFilter'].includes(e.target.id)) {
+            window.filterStudents(1);
+        }
+        if (e.target && e.target.name === 'promote_type') {
+            window.togglePromoteFields();
+        }
+    });
+
+    // Initial Department Filter Sync
+    const addDeptSelect = document.querySelector('#addStudentForm select[name="department_id"]');
+    if (addDeptSelect && addDeptSelect.value !== "") {
+        window.filterTechByDept(addDeptSelect.value, 'addStudentForm');
+    }
+})();

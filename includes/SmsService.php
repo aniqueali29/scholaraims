@@ -1,0 +1,421 @@
+<?php
+/**
+ * ScholarAIMS - SMS & Multi-Channel Messaging Service
+ * Handles SMS diagnostics, gateway health tests, queue manipulation, 
+ * carrier failure analysis, and 360° communication timeline logs.
+ */
+
+require_once(__DIR__ . '/app_context.php');
+require_once(__DIR__ . '/SecurityHelper.php');
+require_once(__DIR__ . '/sms_helper.php');
+
+class SmsService {
+
+    /**
+     * Pre-fetch SMS Monitoring settings, queue counts, and paginated queue items.
+     */
+    public static function getSmsDebugData(mysqli $conn, int $institution_id, array $institution, int $page = 1, int $per_page = 100): array {
+        // Fetch Settings
+        $stmt = $conn->prepare("SELECT 
+            messaging_service, messaging_mode, aisms_mode, aisms_device, aisms_secret, aisms_whatsapp_account, 
+            telerivet_api_key, telerivet_project_id, telerivet_phone_id, 
+            smsgate_password, smsgate_cloud_url, smsgate_local_ip, smsgate_local_port, smsgate_username, smsgate_device_id,
+            twilio_sid, twilio_token, twilio_phone,
+            sms_batch_size, sms_batch_delay, auto_send_sms, enable_sms
+        FROM global_attendance_settings WHERE institution_id = ?");
+        $stmt->bind_param("i", $institution_id);
+        $stmt->execute();
+        $settings = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+
+        // Pro SMS Addon Fallback
+        if ($settings && in_array($settings['messaging_service'] ?? '', ['aisms', 'telerivet', 'smsgate_cloud', 'smsgate_local']) && empty($institution['has_pro_sms_addon'])) {
+            $settings['messaging_service'] = 'twilio';
+        }
+
+        // Count statuses
+        $counts = ['pending' => 0, 'sent' => 0, 'failed' => 0];
+        $cnt_stmt = $conn->prepare("SELECT status, COUNT(*) as c FROM sms_queue WHERE institution_id=? GROUP BY status");
+        $cnt_stmt->bind_param("i", $institution_id);
+        $cnt_stmt->execute();
+        $cnt_res = $cnt_stmt->get_result();
+        while ($cr = $cnt_res->fetch_assoc()) {
+            if (isset($counts[$cr['status']])) {
+                $counts[$cr['status']] = (int)$cr['c'];
+            }
+        }
+        $cnt_stmt->close();
+
+        // Pagination
+        $page = max(1, $page);
+        $offset = ($page - 1) * $per_page;
+
+        $tot_stmt = $conn->prepare("SELECT COUNT(*) as total FROM sms_queue WHERE institution_id=?");
+        $tot_stmt->bind_param("i", $institution_id);
+        $tot_stmt->execute();
+        $total_count = (int)($tot_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $tot_stmt->close();
+
+        $total_pages = max(1, (int)ceil($total_count / $per_page));
+
+        // Load paginated queue items
+        $q_stmt = $conn->prepare("SELECT q.id, q.source, q.phone_number, q.message, q.messaging_mode, q.status, q.error_message, q.created_at, q.processed_at, s.name as student_name, s.email as student_email 
+            FROM sms_queue q 
+            LEFT JOIN students s ON q.student_id = s.id 
+            WHERE q.institution_id=? ORDER BY q.id DESC LIMIT ? OFFSET ?");
+        $q_stmt->bind_param("iii", $institution_id, $per_page, $offset);
+        $q_stmt->execute();
+        $qres = $q_stmt->get_result();
+        $queue = [];
+        while ($row = $qres->fetch_assoc()) {
+            $queue[] = $row;
+        }
+        $q_stmt->close();
+
+        return [
+            'settings'    => $settings,
+            'counts'      => $counts,
+            'total_count' => $total_count,
+            'total_pages' => $total_pages,
+            'page'        => $page,
+            'per_page'    => $per_page,
+            'queue'       => $queue
+        ];
+    }
+
+    /**
+     * Handle state-modifying actions in the debug console.
+     */
+    public static function executeDebugAction(mysqli $conn, int $institution_id, string $action, array $params, array $institution, string $user_email): array {
+        switch ($action) {
+            case 'toggle_auto_send':
+                $get_curr = $conn->prepare("SELECT auto_send_sms FROM global_attendance_settings WHERE institution_id=?");
+                $get_curr->bind_param("i", $institution_id);
+                $get_curr->execute();
+                $current = (int)($get_curr->get_result()->fetch_assoc()['auto_send_sms'] ?? 0);
+                $get_curr->close();
+
+                $new = $current ? 0 : 1;
+                $stmt = $conn->prepare("UPDATE global_attendance_settings SET auto_send_sms = ? WHERE institution_id = ?");
+                $stmt->bind_param("ii", $new, $institution_id);
+                $res = $stmt->execute();
+                $stmt->close();
+                logAdminAction($conn, $institution_id, $user_email, "SMS_AUTO_TOGGLE", "Toggled SMS auto-send to " . ($new ? 'ON' : 'OFF'));
+                return ['success' => $res, 'message' => 'Auto-send is now ' . ($new ? 'ON' : 'OFF')];
+
+            case 'requeue':
+                $rid = (int)($params['id'] ?? 0);
+                $stmt = $conn->prepare("UPDATE sms_queue SET status='pending', error_message=NULL WHERE id=? AND institution_id=?");
+                $stmt->bind_param("ii", $rid, $institution_id);
+                $stmt->execute();
+                $stmt->close();
+                logAdminAction($conn, $institution_id, $user_email, "SMS_REQUEUE", "Requeued SMS item ID: $rid");
+                return ['success' => true, 'message' => 'Message requeued.'];
+
+            case 'requeue_all_failed':
+                $stmt = $conn->prepare("UPDATE sms_queue SET status='pending', error_message=NULL WHERE status='failed' AND institution_id=?");
+                $stmt->bind_param("i", $institution_id);
+                $stmt->execute();
+                $stmt->close();
+                logAdminAction($conn, $institution_id, $user_email, "SMS_REQUEUE_ALL", "Requeued all failed SMS messages");
+                return ['success' => true, 'message' => 'All failed messages requeued.'];
+
+            case 'clear_history':
+                $stmt = $conn->prepare("DELETE FROM sms_queue WHERE (status='sent' OR status='failed') AND institution_id=?");
+                $stmt->bind_param("i", $institution_id);
+                $stmt->execute();
+                $stmt->close();
+                logAdminAction($conn, $institution_id, $user_email, "SMS_CLEAR_HISTORY", "Cleared sent/failed SMS history");
+                return ['success' => true, 'message' => 'History cleared.'];
+
+            case 'remove_all_pending':
+                $stmt = $conn->prepare("DELETE FROM sms_queue WHERE status='pending' AND institution_id=?");
+                $stmt->bind_param("i", $institution_id);
+                $stmt->execute();
+                $stmt->close();
+                logAdminAction($conn, $institution_id, $user_email, "SMS_CLEAR_PENDING", "Removed all pending queue items");
+                return ['success' => true, 'message' => 'Pending queue cleared.'];
+
+            case 'remove_selected':
+                $ids = $params['ids'] ?? [];
+                if (!empty($ids) && is_array($ids)) {
+                    if (count($ids) > 500) {
+                        return ['success' => false, 'message' => 'Security Error: Max 500 IDs permitted per operation.'];
+                    }
+                    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+                    $types = str_repeat('i', count($ids)) . 'i';
+                    $bind_params = array_values(array_map('intval', (array)$ids));
+                    $bind_params[] = $institution_id;
+                    $stmt = $conn->prepare("DELETE FROM sms_queue WHERE id IN ($placeholders) AND institution_id=?");
+                    $stmt->bind_param($types, ...$bind_params);
+                    $stmt->execute();
+                    $stmt->close();
+                    return ['success' => true, 'message' => count($ids) . ' message(s) removed.'];
+                }
+                return ['success' => false, 'message' => 'No items selected.'];
+
+            default:
+                return ['success' => false, 'message' => 'Unknown action.'];
+        }
+    }
+
+    /**
+     * Run a live API test against the configured gateway.
+     */
+    public static function runLiveTest(mysqli $conn, int $institution_id, array $settings, string $test_phone, array $institution): array {
+        $test_phone = trim($test_phone);
+
+        // Fetch sample message or use simulated test
+        $stmt = $conn->prepare("SELECT id, phone_number, message, messaging_mode, status FROM sms_queue WHERE institution_id=? AND (status='pending' OR status='failed') ORDER BY id DESC LIMIT 1");
+        $stmt->bind_param("i", $institution_id);
+        $stmt->execute();
+        $test = $stmt->get_result();
+        $test_msg = $test->fetch_assoc();
+        $stmt->close();
+
+        // If no test phone provided, fallback to the latest message's phone or student phone
+        if (empty($test_phone)) {
+            if ($test_msg && !empty($test_msg['phone_number'])) {
+                $test_phone = $test_msg['phone_number'];
+            } else {
+                // Try to find any phone in queue or institution
+                $fallback_stmt = $conn->prepare("SELECT phone_number FROM sms_queue WHERE institution_id=? AND phone_number IS NOT NULL AND phone_number != '' ORDER BY id DESC LIMIT 1");
+                $fallback_stmt->bind_param("i", $institution_id);
+                $fallback_stmt->execute();
+                $fb_row = $fallback_stmt->get_result()->fetch_assoc();
+                $fallback_stmt->close();
+
+                if ($fb_row && !empty($fb_row['phone_number'])) {
+                    $test_phone = $fb_row['phone_number'];
+                } else {
+                    return ['success' => false, 'error' => 'Please enter a test phone number (e.g. 03xxxxxxxxx or +923xxxxxxxxx).'];
+                }
+            }
+        }
+
+        $clean_digits = preg_replace('/\D/', '', $test_phone);
+        if (strlen($clean_digits) < 7 || strlen($clean_digits) > 15) {
+            return ['success' => false, 'error' => 'Invalid phone number. Please enter a valid 7 to 15 digit phone number.'];
+        }
+
+        $test_phone = preg_replace('/[\s\-]/', '', $test_phone);
+
+        if (!$test_msg) {
+            $test_msg = [
+                'id'             => null,
+                'phone_number'   => $test_phone,
+                'message'        => 'Simulated Test: High-Performance SMS Gateway Verification — ScholarAims. ' . date('h:i A'),
+                'messaging_mode' => 'sms',
+                'status'         => 'test'
+            ];
+        }
+
+        $m_service = $settings['messaging_service'] ?? 'twilio';
+        $api_result = null;
+
+        if ($m_service === 'aisms') {
+            $aisms_secret_raw = !empty($settings['aisms_secret']) ? SecurityHelper::decrypt($settings['aisms_secret']) : '';
+            $config = [
+                'mode'    => $settings['aisms_mode'] ?? 'devices',
+                'device'  => $settings['aisms_device'] ?? '',
+                'sim'     => 1,
+                'account' => $settings['aisms_whatsapp_account'] ?? ''
+            ];
+            $api_result = sendAiSMS($aisms_secret_raw, $test_phone, $test_msg['message'], $test_msg['messaging_mode'], $config);
+        } elseif ($m_service === 'telerivet') {
+            $telerivet_key_raw = !empty($settings['telerivet_api_key']) ? SecurityHelper::decrypt($settings['telerivet_api_key']) : '';
+            $api_result = sendTelerivetSMS(
+                $telerivet_key_raw, 
+                $settings['telerivet_project_id'] ?? '', 
+                $test_phone, 
+                $test_msg['message'], 
+                $settings['telerivet_phone_id'] ?? ''
+            );
+        } elseif ($m_service === 'smsgate_cloud' || $m_service === 'smsgate_local') {
+            $smsgate_password_raw = !empty($settings['smsgate_password']) ? SecurityHelper::decrypt($settings['smsgate_password']) : '';
+            $url = ($m_service === 'smsgate_cloud') ? 
+                ($settings['smsgate_cloud_url'] ?? 'api.sms-gate.app:443') : 
+                (($settings['smsgate_local_ip'] ?? '') . ':' . ($settings['smsgate_local_port'] ?? '8080'));
+            
+            $api_result = sendSmsGateApp(
+                $url,
+                $settings['smsgate_username'] ?? '',
+                $smsgate_password_raw,
+                $test_phone,
+                $test_msg['message'],
+                $settings['smsgate_device_id'] ?? ''
+            );
+        } else {
+            $api_result = sendTwilioSMS(
+                $settings['twilio_sid'] ?? '', 
+                $settings['twilio_token'] ?? '', 
+                $settings['twilio_phone'] ?? '', 
+                $test_phone, 
+                $test_msg['message']
+            );
+        }
+
+        $res_status = ($api_result['status'] ?? 'failed') === 'sent' ? 'sent' : 'failed';
+        $res_error  = $api_result['error'] ?? null;
+
+        // DB Updates for non-virtual messages
+        if ($test_msg && !empty($test_msg['id'])) {
+            if ($res_status === 'sent') {
+                $u_stmt = $conn->prepare("UPDATE sms_queue SET status='sent', error_message=NULL, processed_at=NOW() WHERE id=?");
+                $u_stmt->bind_param("i", $test_msg['id']);
+                $u_stmt->execute();
+                $u_stmt->close();
+            } else {
+                $err = $res_error ?: 'API Failure during live test';
+                $u_stmt = $conn->prepare("UPDATE sms_queue SET status='failed', error_message=? WHERE id=?");
+                $u_stmt->bind_param("si", $err, $test_msg['id']);
+                $u_stmt->execute();
+                $u_stmt->close();
+            }
+        }
+
+        return [
+            'success'    => true,
+            'status'     => $res_status,
+            'error'      => $res_error,
+            'api_result' => $api_result,
+            'test_msg'   => $test_msg,
+            'test_phone' => $test_phone
+        ];
+    }
+
+    /**
+     * Get individual recipient / phone-level 360° communication timeline logs.
+     */
+    public static function getSmsReportData(
+        mysqli $conn, 
+        int $institution_id, 
+        ?int $student_id, 
+        ?string $phone, 
+        string $searchQuery, 
+        int $page = 1, 
+        int $per_page = 50
+    ): array {
+        $person_name = "Unknown Recipient";
+        $person_meta = "";
+        $person_icon = "ti ti-message";
+        $person_email = null;
+        $person_avatar = null;
+
+        if ($student_id) {
+            $stmt = $conn->prepare("SELECT name, roll_no, class_name, section, parent_phone, email, student_image FROM students WHERE id = ? AND institution_id = ?");
+            $stmt->bind_param("ii", $student_id, $institution_id);
+            $stmt->execute();
+            $student = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if ($student) {
+                $person_name = $student['name'];
+                $person_meta = "Student | Roll: " . ($student['roll_no'] ?? 'N/A') . " | " . ($student['class_name'] ?? '') . (!empty($student['section']) ? ' (' . $student['section'] . ')' : '');
+                $person_icon = "ti ti-school";
+                if (!$phone && !empty($student['parent_phone'])) {
+                    $phone = preg_replace('/[^\d+]/', '', $student['parent_phone']);
+                }
+                if (!empty($student['email'])) $person_email = $student['email'];
+                $imgFile = basename($student['student_image'] ?? '');
+                if (!empty($imgFile) && !in_array($imgFile, ['placeholder.png', 'student_default.png'])) {
+                    if (file_exists(__DIR__ . '/../registration-portal/uploads/' . $imgFile)) {
+                        $person_avatar = 'api/view_attachment.php?file=' . urlencode($imgFile);
+                    }
+                }
+            }
+        } elseif ($phone) {
+            $stmt = $conn->prepare("SELECT name, role, username, email FROM users WHERE phone = ? AND institution_id = ? LIMIT 1");
+            $stmt->bind_param("si", $phone, $institution_id);
+            $stmt->execute();
+            $staff = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if ($staff) {
+                $person_name = $staff['name'];
+                $person_meta = ucfirst($staff['role']) . " | @" . $staff['username'];
+                $person_icon = "ti ti-user-star";
+                if (!empty($staff['email'])) $person_email = $staff['email'];
+            } else {
+                $stmt = $conn->prepare("SELECT name, roll_no, class_name, email FROM students WHERE parent_phone = ? AND institution_id = ? LIMIT 1");
+                $stmt->bind_param("si", $phone, $institution_id);
+                $stmt->execute();
+                $student = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if ($student) {
+                    $person_name = $student['name'] . " (Parent)";
+                    $person_meta = "Student: " . $student['name'] . " | Roll: " . ($student['roll_no'] ?? '');
+                    $person_icon = "ti ti-users";
+                }
+            }
+        }
+
+        // Fetch logs
+        $where_clauses = ["institution_id = ?"];
+        $params = [$institution_id];
+        $types = "i";
+
+        if ($phone) {
+            $where_clauses[] = "phone_number = ?";
+            $params[] = $phone;
+            $types .= "s";
+        } elseif ($student_id) {
+            $where_clauses[] = "student_id = ?";
+            $params[] = $student_id;
+            $types .= "i";
+        }
+
+        if (!empty($searchQuery)) {
+            $where_clauses[] = "(message LIKE ? OR phone_number LIKE ?)";
+            $searchWild = '%' . $searchQuery . '%';
+            $params[] = $searchWild;
+            $params[] = $searchWild;
+            $types .= "ss";
+        }
+
+        $where_sql = implode(" AND ", $where_clauses);
+
+        // Count total
+        $c_stmt = $conn->prepare("SELECT COUNT(*) as total FROM sms_queue WHERE $where_sql");
+        $c_stmt->bind_param($types, ...$params);
+        $c_stmt->execute();
+        $total_rows = (int)($c_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $c_stmt->close();
+
+        $total_pages = max(1, (int)ceil($total_rows / $per_page));
+        $offset = ($page - 1) * $per_page;
+
+        // Fetch logs
+        $log_sql = "SELECT id, phone_number, message, messaging_mode, status, error_message, created_at, processed_at 
+                    FROM sms_queue WHERE $where_sql ORDER BY id DESC LIMIT ? OFFSET ?";
+        $params[] = $per_page;
+        $params[] = $offset;
+        $types .= "ii";
+
+        $l_stmt = $conn->prepare($log_sql);
+        $l_stmt->bind_param($types, ...$params);
+        $l_stmt->execute();
+        $l_res = $l_stmt->get_result();
+        $logs = [];
+        while ($r = $l_res->fetch_assoc()) {
+            $logs[] = $r;
+        }
+        $l_stmt->close();
+
+        return [
+            'person_name'   => $person_name,
+            'person_meta'   => $person_meta,
+            'person_icon'   => $person_icon,
+            'person_email'  => $person_email,
+            'person_avatar' => $person_avatar,
+            'phone'         => $phone,
+            'student_id'    => $student_id,
+            'search_query'  => $searchQuery,
+            'total_rows'    => $total_rows,
+            'total_pages'   => $total_pages,
+            'page'          => $page,
+            'per_page'      => $per_page,
+            'logs'          => $logs
+        ];
+    }
+}

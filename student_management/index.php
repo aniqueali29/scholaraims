@@ -228,9 +228,37 @@ define('APP_SHELL_LOADED', true);
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   <!-- QR/Barcode Scanner Library -->
   <script src="https://cdn.jsdelivr.net/npm/html5-qrcode/html5-qrcode.min.js"></script>
-  <!-- Portal Custom CSS (Global) -->
-
   <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/students.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/student_admissions.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/institution_profile.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/staff_management.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/fees.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/fee_invoices.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/timetables.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/classes.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/attendance.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/kiosk.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/homework.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/online_classes.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/quiz.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/library.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/system_backups.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/registration_builder.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/id_card_builder.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/admit_card_builder.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/qr_generator.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/performance.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/departments.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/announcements.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/sms_debug.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/license_status.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/audit_logs.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/staff_profile.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/dashboard_home.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo getAssetVersion(); ?>">
   <style nonce="<?php echo CSP_NONCE; ?>">
     /* Reset any default spacing */
     html,
@@ -241,6 +269,60 @@ define('APP_SHELL_LOADED', true);
 
     .app-header {
       z-index: 999 !important;
+    }
+
+    /* Universal Search Clear Button & Wrapper */
+    .pro-search-box,
+    .search-box,
+    .search-input-wrapper,
+    .table-search-box {
+      position: relative !important;
+      display: inline-flex !important;
+      align-items: center !important;
+    }
+    .pro-search-box input,
+    .search-box input,
+    .search-input-clearable {
+      padding-right: 34px !important;
+    }
+    .btn-search-clear {
+      position: absolute !important;
+      right: 10px !important;
+      top: 50% !important;
+      transform: translateY(-50%) !important;
+      width: 20px !important;
+      height: 20px !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      border: none !important;
+      outline: none !important;
+      background: #e2e8f0 !important;
+      color: #64748b !important;
+      border-radius: 50% !important;
+      display: none;
+      align-items: center !important;
+      justify-content: center !important;
+      cursor: pointer !important;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+      z-index: 20 !important;
+      line-height: 1 !important;
+      box-shadow: none !important;
+      -webkit-appearance: none !important;
+      appearance: none !important;
+    }
+    .btn-search-clear.is-visible,
+    .btn-search-clear[style*="display: inline-flex"],
+    .btn-search-clear[style*="display:inline-flex"] {
+      display: inline-flex !important;
+    }
+    .btn-search-clear:hover,
+    .btn-search-clear:focus {
+      background: #fee2e2 !important;
+      color: #ef4444 !important;
+      transform: translateY(-50%) scale(1.15) !important;
+    }
+    .btn-search-clear:active {
+      transform: translateY(-50%) scale(0.9) !important;
     }
 
     /* Surgical Font Unification: Apply to text elements, skip icons */
@@ -1093,6 +1175,12 @@ define('APP_SHELL_LOADED', true);
       color: #94a3b8;
     }
 
+    #globalSearchClearBtn:hover {
+      background: #fee2e2 !important;
+      color: #ef4444 !important;
+      transform: translateY(-50%) scale(1.15) !important;
+    }
+
     .search-results {
       max-height: 450px;
       overflow-y: auto;
@@ -1201,6 +1289,20 @@ define('APP_SHELL_LOADED', true);
 
     .hover-bg-light:hover {
       background: #f8fafc;
+    }
+
+    /* Mobile Sidebar Transition Guarantee */
+    @media (max-width: 1199px) {
+      .left-sidebar {
+        left: -270px;
+        transition: left 0.25s ease-in-out, box-shadow 0.25s ease-in-out !important;
+      }
+      #main-wrapper.show-sidebar .left-sidebar {
+        left: 0 !important;
+        display: block !important;
+        z-index: 1060 !important;
+        box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.25) !important;
+      }
     }
   </style>
 
@@ -1725,7 +1827,7 @@ define('APP_SHELL_LOADED', true);
         <nav class="navbar navbar-expand-lg navbar-light">
           <ul class="navbar-nav">
             <li class="nav-item d-block d-xl-none">
-              <a class="nav-link sidebartoggler nav-icon-hover" id="headerCollapse" href="#">
+              <a class="nav-link sidebartoggler nav-icon-hover" id="headerCollapse" href="javascript:void(0);" role="button" aria-label="Toggle Navigation">
                 <i class="ti ti-menu-2"></i>
               </a>
             </li>
@@ -1869,6 +1971,7 @@ define('APP_SHELL_LOADED', true);
       'fee_reports': 'fee-reports',
       'manage_classes': 'classes',
       'registration_builder': 'reg-builder',
+      'student_performance_view': 'student-performance-view',
       'online_classes': 'online-classes',
       'institution_profile': 'institution-profile',
       'staff_profile': 'staff-profile',
@@ -2126,7 +2229,12 @@ define('APP_SHELL_LOADED', true);
             return;
           }
 
+          $('.modal-backdrop').remove();
+          $('body').removeClass('modal-open').css({'overflow': '', 'padding-right': ''});
           $('#module-content').html(normalizeModuleCspNonces(response));
+          if (typeof window.enhanceSearchBoxes === 'function') {
+            window.enhanceSearchBoxes($('#module-content')[0]);
+          }
           $('#top-loader').removeClass('loading').addClass('finished');
           $('#module-content').removeClass('is-loading');
 
@@ -2224,7 +2332,7 @@ define('APP_SHELL_LOADED', true);
         url = currentModule;
       }
 
-      var method = form.attr('method') || 'POST';
+      var method = (form.attr('method') || form.prop('method') || 'GET').toUpperCase();
 
       // For GET forms (like filters), use serialization
       if (method.toUpperCase() === 'GET') {
@@ -2298,10 +2406,31 @@ define('APP_SHELL_LOADED', true);
     }
 
     document.addEventListener('click', function (e) {
-      const moduleLink = e.target.closest('[data-module]');
-      if (moduleLink && moduleLink.matches('a.sidebar-link, a.profile-menu-item-clean, .js-search-result')) {
+      const sidebarBtn = e.target.closest('.sidebartoggler, #headerCollapse, #sidebarCollapse');
+      if (sidebarBtn) {
         e.preventDefault();
-        loadModule(moduleLink.dataset.module, moduleLink);
+        e.stopPropagation();
+        $('#main-wrapper').toggleClass('show-sidebar');
+        if (window.innerWidth >= 1200) {
+          $('#main-wrapper').toggleClass('mini-sidebar');
+        }
+        return;
+      }
+
+      // Close sidebar when clicking outside on mobile devices
+      if (window.innerWidth < 1200 && $('#main-wrapper').hasClass('show-sidebar')) {
+        if (!e.target.closest('.left-sidebar')) {
+          $('#main-wrapper').removeClass('show-sidebar');
+        }
+      }
+
+      const moduleLink = e.target.closest('a.sidebar-link[data-module], a.profile-menu-item-clean[data-module], .js-search-result[data-module], .js-btn-load-module[data-module], .js-load-module[data-module], [data-fees-action="load-module"][data-module], [data-attendance-action="load-module"][data-module], [data-global-attendance-action="load-module"][data-module], [data-action="load-module"][data-module], [data-nav-module]');
+      if (moduleLink) {
+        e.preventDefault();
+        const targetModule = moduleLink.dataset.module || moduleLink.dataset.navModule;
+        if (targetModule) {
+          loadModule(targetModule, moduleLink);
+        }
         return;
       }
 
@@ -2485,10 +2614,15 @@ define('APP_SHELL_LOADED', true);
     <div class="search-modal">
       <div class="search-header">
         <i class="ti ti-search search-input-icon"></i>
-        <input type="text" id="globalSearchInput" class="search-input"
-          placeholder="Search students, modules, or invoices..." autocomplete="off">
+        <div class="position-relative flex-grow-1 d-flex align-items-center me-2">
+          <input type="text" id="globalSearchInput" class="search-input"
+            placeholder="Search students, modules, or invoices..." autocomplete="off" style="padding-right: 28px !important;">
+          <button type="button" id="globalSearchClearBtn" class="btn-search-clear" style="display: none; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; border-radius: 50%; background: #e2e8f0; color: #64748b; border: none; align-items: center; justify-content: center; cursor: pointer; padding: 0; transition: all 0.2s; z-index: 10;" aria-label="Clear search">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
         <div class="d-flex gap-1 align-items-center">
-          <span class="kbd-hint js-toggle-search-modal">ESC</span>
+          <span class="kbd-hint js-toggle-search-modal" style="cursor: pointer;">ESC</span>
         </div>
       </div>
       <div class="search-results" id="searchResults">
@@ -2520,23 +2654,26 @@ define('APP_SHELL_LOADED', true);
       return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }
 
+    function renderDefaultQuickNav() {
+      const quickNav = `
+        <div class="px-3 py-2 text-muted small fw-bold text-uppercase border-bottom">Quick Navigation</div>
+        <div class="search-item js-search-result" data-url="dashboard_home.php"><div class="search-item-icon"><i class="ti ti-layout-dashboard"></i></div><div class="search-item-content"><span class="search-item-title">Dashboard</span><span class="search-item-meta">Main Overview</span></div></div>
+        <div class="search-item js-search-result" data-url="students.php"><div class="search-item-icon"><i class="ti ti-users"></i></div><div class="search-item-content"><span class="search-item-title">Students</span><span class="search-item-meta">Manage Records</span></div></div>
+        <div class="search-item js-search-result" data-url="fees.php"><div class="search-item-icon"><i class="ti ti-cash"></i></div><div class="search-item-content"><span class="search-item-title">Finance & Fees</span><span class="search-item-meta">Challans & Billing</span></div></div>
+        <div class="search-item js-search-result" data-url="settings/module_management.php"><div class="search-item-icon"><i class="ti ti-settings-automation"></i></div><div class="search-item-content"><span class="search-item-title">Settings</span><span class="search-item-meta">Customize Portal</span></div></div>
+      `;
+      $('#searchResults').html(quickNav);
+      selectedIdx = -1;
+    }
+
     function toggleSearchModal() {
       const overlay = $('#searchOverlay');
 
       if (!overlay.is(':visible')) {
         overlay.addClass('is-open');
         $('#globalSearchInput').val('').focus();
-
-        // Show QUICK NAVIGATION if empty
-        const quickNav = `
-                <div class="px-3 py-2 text-muted small fw-bold text-uppercase border-bottom">Quick Navigation</div>
-                <div class="search-item js-search-result" data-url="dashboard_home.php"><div class="search-item-icon"><i class="ti ti-layout-dashboard"></i></div><div class="search-item-content"><span class="search-item-title">Dashboard</span><span class="search-item-meta">Main Overview</span></div></div>
-                <div class="search-item js-search-result" data-url="students.php"><div class="search-item-icon"><i class="ti ti-users"></i></div><div class="search-item-content"><span class="search-item-title">Students</span><span class="search-item-meta">Manage Records</span></div></div>
-                <div class="search-item js-search-result" data-url="fees.php"><div class="search-item-icon"><i class="ti ti-cash"></i></div><div class="search-item-content"><span class="search-item-title">Finance & Fees</span><span class="search-item-meta">Challans & Billing</span></div></div>
-                <div class="search-item js-search-result" data-url="settings/module_management.php"><div class="search-item-icon"><i class="ti ti-settings-automation"></i></div><div class="search-item-content"><span class="search-item-title">Settings</span><span class="search-item-meta">Customize Portal</span></div></div>
-            `;
-        $('#searchResults').html(quickNav);
-        selectedIdx = -1;
+        $('#globalSearchClearBtn').hide();
+        renderDefaultQuickNav();
       } else {
         overlay.removeClass('is-open');
       }
@@ -2553,9 +2690,28 @@ define('APP_SHELL_LOADED', true);
       }
     });
 
+    $(document).on('click', '#globalSearchClearBtn', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      $('#globalSearchInput').val('').focus();
+      $(this).hide();
+      renderDefaultQuickNav();
+    });
+
     $('#globalSearchInput').on('input', function () {
       const q = $(this).val().trim();
       clearTimeout(searchTimeout);
+
+      if (q.length > 0) {
+        $('#globalSearchClearBtn').css('display', 'inline-flex');
+      } else {
+        $('#globalSearchClearBtn').hide();
+      }
+
+      if (q.length === 0) {
+        renderDefaultQuickNav();
+        return;
+      }
 
       if (q.length < 2) {
         $('#searchResults').html('<div class="p-4 text-center text-muted"><p class="mb-0">Keep typing...</p></div>');
@@ -2948,6 +3104,10 @@ define('APP_SHELL_LOADED', true);
 
   <!-- International Phone Support -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/intlTelInput.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/utils.js"></script>
+  <!-- Staff Management Controller -->
+  <script src="assets/js/staff_management.js?v=<?php echo getAssetVersion(); ?>"></script>
+
+  <!-- Universal Search Box Enhancer (Enter Trigger + Inline Clear Button + Reset) -->
+  <script src="assets/js/search-box-enhancer.js?v=<?php echo getAssetVersion(); ?>"></script>
 </body>
 </html>

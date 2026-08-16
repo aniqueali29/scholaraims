@@ -1,0 +1,500 @@
+/**
+ * ScholarAIMS - Attendance Subsystem Stylesheet
+ * Single-Row Responsive Toolbar, Glassmorphism Cards & Scanner Panels
+ */
+
+/* ── Layout & Surfaces ───────────────────────────────────────── */
+body, .body-wrapper, #main-wrapper {
+    background-color: #F4F6FA !important;
+    min-height: 100vh;
+}
+
+.glass-panel {
+    background: rgba(255, 255, 255, 0.9) !important;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 8px 32px rgba(107, 155, 209, 0.15) !important;
+    border-radius: 20px;
+    padding: 25px;
+    margin-bottom: 25px;
+}
+
+.head-header {
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: #1e293b;
+}
+
+/* ── Single-Row Responsive Filter & Header Toolbar ───────────── */
+.attendance-filter-bar {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 12px 18px;
+    margin-bottom: 18px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    white-space: nowrap;
+}
+
+.attendance-filter-bar::-webkit-scrollbar {
+    display: none;
+}
+
+.attendance-filter-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+.attendance-filter-select {
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid #cbd5e1;
+    border-radius: 50px;
+    color: #334155;
+    background: #f8fafc;
+    outline: none;
+    flex-shrink: 0;
+    white-space: nowrap;
+    min-width: 140px;
+    transition: all 0.15s ease;
+}
+
+.attendance-filter-select:focus {
+    border-color: #4f46e5;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+}
+
+/* ── Individual Mode Search Input ────────────────────────────── */
+#studentSearch:focus {
+    border-color: #4f46e5 !important;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12) !important;
+    outline: none !important;
+}
+
+/* ── Attendance List & Student Cards ─────────────────────────── */
+.student-row {
+    transition: all 0.2s ease;
+    cursor: pointer;
+    border-bottom: 1px solid rgba(0,0,0,0.06);
+    border-radius: 14px;
+    background: #ffffff;
+    margin-bottom: 10px;
+    border: 1px solid rgba(0,0,0,0.05);
+}
+
+.student-row:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.06);
+    border-color: #4f46e5;
+}
+
+.avatar-small {
+    width: 44px;
+    height: 44px;
+    background: linear-gradient(135deg, #e0f2fe, #bae6fd);
+    color: #0284c7;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin-right: 14px;
+    flex-shrink: 0;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+}
+
+/* ── Custom Status Radio Buttons ─────────────────────────────── */
+.attendance-options {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    background: rgba(0,0,0,0.02);
+    padding: 5px;
+    border-radius: 50px;
+    flex-shrink: 0;
+}
+
+.attendance-option {
+    position: relative;
+}
+
+.attendance-option input {
+    position: absolute;
+    opacity: 0;
+    cursor: pointer;
+    height: 0;
+    width: 0;
+}
+
+.attendance-option label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: white;
+    color: #64748b;
+    cursor: pointer;
+    transition: border-color 0.2s, background-color 0.2s, color 0.2s, transform 0.15s;
+    border: 1px solid rgba(0,0,0,0.1);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+
+.attendance-option input:checked + label {
+    transform: scale(1.1);
+    color: white !important;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+    border-color: transparent;
+}
+
+/* Color Status Tokens */
+.opt-present input:checked + label { background: #10b981 !important; }
+.opt-absent input:checked + label { background: #ef4444 !important; }
+.opt-late input:checked + label { background: #f59e0b !important; }
+.opt-excused input:checked + label { background: #06b6d4 !important; }
+
+.opt-present label:hover { color: #10b981; background: #ecfdf5; }
+.opt-absent label:hover { color: #ef4444; background: #fef2f2; }
+.opt-late label:hover { color: #f59e0b; background: #fffbeb; }
+.opt-excused label:hover { color: #06b6d4; background: #ecfeff; }
+
+/* ── Remark Inputs ───────────────────────────────────────────── */
+.remark-input {
+    border: none;
+    background: transparent;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 0.85rem;
+    width: 100%;
+    padding: 5px 0;
+    transition: all 0.3s;
+    color: #475569;
+}
+
+.remark-input:focus {
+    outline: none;
+    border-bottom-color: #4f46e5;
+    background: rgba(255,255,255,0.5);
+    padding-left: 5px;
+}
+
+/* ── Date Stepper Widget ─────────────────────────────────────── */
+.attendance-date-stepper {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 50px;
+    padding: 3px 6px;
+    height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    gap: 6px;
+    min-width: 220px;
+}
+
+.date-nav-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+    background: transparent;
+    border: none;
+    color: #64748b;
+    font-size: 0.8rem;
+    cursor: pointer;
+    flex-shrink: 0;
+    text-decoration: none;
+}
+
+.date-nav-btn:hover {
+    background-color: #f1f5f9;
+    color: #4f46e5;
+    transform: none;
+}
+
+.attendance-date-input {
+    border: none !important;
+    background: transparent !important;
+    font-weight: 700 !important;
+    color: #1e293b !important;
+    font-size: 0.88rem !important;
+    padding: 0 4px !important;
+    cursor: pointer !important;
+    outline: none !important;
+    box-shadow: none !important;
+    text-align: center !important;
+    flex-grow: 1;
+    min-width: 125px;
+}
+
+.attendance-date-input::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.6;
+    transition: opacity 0.15s;
+    font-size: 0.85rem;
+}
+
+.attendance-date-input::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+}
+
+/* ── Stat Boxes & Live Pulse Counters ────────────────────────── */
+.pulse-stat { animation: pulseStat 0.3s ease-out; }
+@keyframes pulseStat {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.15); }
+    100% { transform: scale(1); }
+}
+
+.summary-sidebar {
+    position: sticky;
+    top: 20px;
+}
+
+.stat-ring-container {
+    width: 140px;
+    height: 140px;
+    margin: 0 auto 20px;
+    background: #fff;
+    box-shadow: inset 0 0 20px rgba(0,0,0,0.05);
+}
+
+.stat-box {
+    background: white;
+    border-radius: 12px;
+    padding: 15px;
+    text-align: center;
+    transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+    border: 1px solid rgba(0,0,0,0.05);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+}
+
+.stat-box:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 16px rgba(107, 155, 209, 0.1);
+    border-color: #4f46e5;
+}
+
+.stat-box .stat-number { 
+    color: #4f46e5;
+    font-size: 1.8rem;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 5px;
+}
+
+.stat-label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-weight: 700;
+    color: #64748b;
+}
+
+/* ── Action Buttons ──────────────────────────────────────────── */
+.btn-white:hover, .btn-white:focus, .btn-white:active {
+    background-color: #f8f9fa !important;
+    color: inherit !important;
+}
+.btn-white.text-success:hover { color: #10b981 !important; }
+.btn-white.text-danger:hover { color: #ef4444 !important; }
+
+.btn-absent-action {
+    background: #fff5f5 !important;
+    color: #c53030 !important;
+    border: 1px solid #feb2b2 !important;
+    font-weight: 700;
+    transition: all 0.2s ease-in-out;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.btn-absent-action:hover {
+    background: #c53030 !important;
+    color: white !important;
+    border-color: #c53030 !important;
+    box-shadow: 0 4px 12px rgba(197, 48, 48, 0.2);
+    transform: translateY(-1px);
+}
+
+/* ── Auto-Subject Suggest Toggle ─────────────────────────────── */
+.suggest-toggle-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: linear-gradient(135deg, #f0f4ff, #e8f5e9);
+    border: 1px solid rgba(99,102,241,0.18);
+    border-radius: 50px;
+    cursor: pointer;
+    transition: box-shadow 0.2s, transform 0.2s;
+    user-select: none;
+}
+
+.suggest-toggle-wrap:hover {
+    box-shadow: 0 4px 14px rgba(99,102,241,0.15);
+    transform: translateY(-1px);
+}
+
+.suggest-toggle-switch {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    flex-shrink: 0;
+}
+
+.suggest-toggle-switch input { display: none; }
+
+.suggest-toggle-slider {
+    position: absolute;
+    inset: 0;
+    background: #cbd5e0;
+    border-radius: 22px;
+    transition: background 0.25s;
+}
+
+.suggest-toggle-slider::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 16px;
+    height: 16px;
+    background: white;
+    border-radius: 50%;
+    transition: transform 0.25s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+
+.suggest-toggle-switch input:checked + .suggest-toggle-slider { background: #6366f1; }
+.suggest-toggle-switch input:checked + .suggest-toggle-slider::before { transform: translateX(18px); }
+
+/* ── Smart QR Session & Projective View ──────────────────────── */
+.qr-container {
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+.qr-container:hover {
+    transform: scale(1.02);
+    box-shadow: 0 15px 30px rgba(0,0,0,0.1) !important;
+}
+
+.qr-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(79, 70, 229, 0.4);
+    opacity: 0;
+    transition: opacity 0.3s;
+    border-radius: 20px;
+}
+
+.qr-container:hover .qr-overlay {
+    opacity: 1;
+}
+
+#fullscreenQRModal .modal-dialog {
+    margin: 1.75rem auto;
+}
+
+#fullscreenQRModal .modal-content {
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(0,0,0,0.05);
+    border-radius: 30px;
+    box-shadow: 0 25px 50px rgba(0,0,0,0.25);
+}
+
+.full-qr-wrapper {
+    background: white;
+    padding: 20px;
+    border-radius: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    border: 1px solid #f1f5f9;
+    max-width: 100%;
+    max-height: 65vh;
+    aspect-ratio: 1/1;
+    overflow: hidden;
+}
+
+#qrcode img, #qrcode canvas, #modalQRCanvas img, #modalQRCanvas canvas {
+    display: block;
+    margin: 0 auto;
+    image-rendering: pixelated;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto !important;
+    height: auto !important;
+    object-fit: contain;
+}
+
+/* ── Mobile Responsive Adaptation ───────────────────────────── */
+.mobile-sticky-stats { display: none; }
+
+@media (max-width: 991px) {
+    .mobile-sticky-stats {
+        display: flex;
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 1050;
+        background: rgba(255, 255, 255, 0.92);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border-top: 1px solid rgba(255,255,255,0.5);
+        padding: 14px 20px;
+        gap: 16px;
+        align-items: center;
+        box-shadow: 0 -10px 40px rgba(0,0,0,0.1);
+        border-radius: 20px 20px 0 0;
+        margin: 0;
+    }
+    
+    .container {
+        padding-bottom: 90px !important;
+    }
+    
+    .summary-sidebar {
+        display: none;
+    }
+    
+    .attendance-option label {
+        width: 44px;
+        height: 44px;
+    }
+}

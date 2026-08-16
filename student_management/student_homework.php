@@ -274,10 +274,14 @@ foreach ($assignments as $a) {
                             <tr><td colspan="4" class="text-center py-5 text-muted">No assignments found</td></tr>
                         <?php else: ?>
                             <?php foreach ($assignments as $hw): 
-                                $due = strtotime($hw['due_date']);
-                                $isOverdue = time() > $due;
+                                $due_time = strtotime($hw['due_date']);
+                                $due_end = strtotime($hw['due_date'] . ' 23:59:59');
+                                $now = time();
+                                $isOverdue = ($now > $due_end);
+                                $isDueToday = (date('Y-m-d', $due_time) === date('Y-m-d'));
+                                
                                 $statusClass = 'status-not-submitted';
-                                $statusLabel = 'Pending';
+                                $statusLabel = $isDueToday ? 'Due Today' : 'Pending';
                                 
                                 if ($hw['sub_status'] == 'submitted') {
                                     $statusClass = 'status-submitted';
@@ -291,6 +295,9 @@ foreach ($assignments as $a) {
                                 } elseif ($isOverdue && !$hw['sub_status']) {
                                     $statusClass = 'status-overdue';
                                     $statusLabel = 'Overdue';
+                                } elseif ($isDueToday && !$hw['sub_status']) {
+                                    $statusClass = 'status-warning';
+                                    $statusLabel = 'Due Today';
                                 }
 
                                 $safeData = htmlspecialchars(json_encode($hw), ENT_QUOTES, 'UTF-8');

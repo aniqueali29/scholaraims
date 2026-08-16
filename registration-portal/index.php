@@ -259,10 +259,16 @@ if (!$isRegActive) {
     <!-- Custom JS -->
     <script src="js/script.js?v=<?php echo file_exists('js/script.js') ? filemtime('js/script.js') : time(); ?>"></script>
     <script>
-        document.getElementById('sidebarTrackingBtn')?.addEventListener('click', showTracking);
+        document.getElementById('sidebarTrackingBtn')?.addEventListener('click', () => {
+            if (typeof window.showTracking === 'function') window.showTracking();
+        });
         document.getElementById('registrationDoneBtn')?.addEventListener('click', () => window.location.reload());
-        document.getElementById('trackSearchBtn')?.addEventListener('click', checkStatus);
-        document.getElementById('trackBackBtn')?.addEventListener('click', hideTracking);
+        document.getElementById('trackSearchBtn')?.addEventListener('click', () => {
+            if (typeof window.checkStatus === 'function') window.checkStatus();
+        });
+        document.getElementById('trackBackBtn')?.addEventListener('click', () => {
+            if (typeof window.hideTracking === 'function') window.hideTracking();
+        });
     </script>
 
     <?php include('../includes/toast_notifications.php'); ?>
