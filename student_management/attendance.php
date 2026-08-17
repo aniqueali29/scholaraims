@@ -132,7 +132,7 @@ $stats = $attendanceService->getAttendanceStats($selected_date, $subject_filter,
 
 <div class="container pt-4 mb-5">
     <!-- Header & Date Navigation Partial -->
-    <?php include('views/attendance/header_nav.php'); ?>
+    <?php require __DIR__ . '/views/attendance/subject/header_nav.php'; ?>
 
     <div class="row g-4">
         <!-- Main Content Area -->
@@ -159,26 +159,26 @@ $stats = $attendanceService->getAttendanceStats($selected_date, $subject_filter,
 
                 <div class="tab-content">
                     <!-- Manual Mode Register Partial -->
-                    <?php include('views/attendance/manual_mode.php'); ?>
+                    <?php require __DIR__ . '/views/attendance/subject/manual_mode.php'; ?>
 
                     <!-- Individual Search Mode Partial -->
-                    <?php include('views/attendance/individual_mode.php'); ?>
+                    <?php require __DIR__ . '/views/attendance/subject/individual_mode.php'; ?>
 
                     <!-- Smart QR Mode Session Partial -->
-                    <?php include('views/attendance/qr_mode.php'); ?>
+                    <?php require __DIR__ . '/views/attendance/subject/qr_mode.php'; ?>
                 </div>
             </div>
         </div>
 
         <!-- Sidebar: Live KPI Summary Partial -->
         <div class="col-lg-4">
-            <?php include('views/attendance/summary_sidebar.php'); ?>
+            <?php require __DIR__ . '/views/attendance/subject/summary_sidebar.php'; ?>
         </div>
     </div>
 </div>
 
 <!-- Modals Partial -->
-<?php include('views/attendance/modals.php'); ?>
+<?php require __DIR__ . '/views/attendance/subject/modals.php'; ?>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="assets/js/attendance.js?v=<?php echo file_exists('assets/js/attendance.js') ? filemtime('assets/js/attendance.js') : time(); ?>"></script>

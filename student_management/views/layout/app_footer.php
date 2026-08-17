@@ -1,0 +1,98 @@
+  <script src="flexy/libs/jquery/dist/jquery.min.js"></script>
+  <script src="flexy/libs/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="flexy/js/sidebarmenu.js"></script>
+  <script src="flexy/js/app.min.js"></script>
+  <script src="flexy/libs/simplebar/dist/simplebar.js"></script>
+  
+  <!-- Global UI Vendors (SPA Optimized) -->
+  <link rel="stylesheet" href="assets/vendors/select2/select2.min.css" nonce="<?php echo CSP_NONCE; ?>" />
+  <script src="assets/vendors/select2/select2.min.js" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <script src="assets/js/app_navigation.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+
+  <script nonce="<?php echo CSP_NONCE; ?>">
+    window.appRouterConfig = {
+      initialModule: '<?php echo isset($_GET['module']) ? htmlspecialchars($_GET['module']) : 'dashboard_home.php'; ?>',
+      loginUrl: '<?php echo getLoginUrl(); ?>'
+    };
+    window.currentCsrfToken = '<?php echo $_SESSION['csrf_token']; ?>';
+  </script>
+  <script src="assets/js/app_router.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+
+  <script nonce="<?php echo CSP_NONCE; ?>">
+    window.smsWorkerConfig = {
+      autoSend: <?php echo (int) $auto_send_sms; ?>,
+      batchSize: <?php echo intval($gas_settings['sms_batch_size'] ?? 10); ?>,
+      batchDelay: <?php echo intval($gas_settings['sms_batch_delay'] ?? 1500); ?>
+    };
+  </script>
+  <script src="assets/js/app_sms_worker.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+
+  <script nonce="<?php echo CSP_NONCE; ?>">
+    // Handle Welcome Token
+    <?php
+    if (isset($_GET['welcome_token']) && isset($_SESSION['demo_welcome_token'])) {
+      if (hash_equals($_SESSION['demo_welcome_token'], $_GET['welcome_token'])) {
+        // Valid token, unset it immediately to prevent reuse
+        unset($_SESSION['demo_welcome_token']);
+        ?>
+        document.addEventListener('DOMContentLoaded', function () {
+          Swal.fire({
+            icon: 'success',
+            title: 'Welcome to your Demo!',
+            html: `
+                        <div class="text-start">
+                            <p>Your private, isolated demo environment is ready.</p>
+                            <ul class="mb-3">
+                                <li>✨ <strong>Pro Plan</strong> features enabled</li>
+                                <li>🗑️ Data resets automatically in <strong>60 minutes</strong></li>
+                                <li>👨‍🏫 Logged in as <strong>Admin</strong></li>
+                            </ul>
+                            <p class="mb-0 text-muted small">Feel free to add students, create fees, or take attendance!</p>
+                        </div>
+                    `,
+            confirmButtonText: 'Let\'s Get Started!',
+            confirmButtonColor: '#4b49ac',
+            backdrop: `
+                        rgba(0,0,123,0.4)
+                        url("../assets/img/confetti.gif")
+                        left top
+                        no-repeat
+                    `
+          }).then(() => {
+            // Clean URL
+            const url = new URL(window.location);
+            url.searchParams.delete('welcome_token');
+            window.history.replaceState({}, document.title, url);
+          });
+        });
+        <?php
+      }
+    }
+    ?>
+  </script>
+
+  <!-- Global Command Palette Modal -->
+  <?php include __DIR__ . '/modals/command_palette.php'; ?>
+
+  <script src="assets/js/app_command_palette.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+
+  <!-- Global Compose SMS Modal -->
+  <?php include __DIR__ . '/modals/compose_messenger.php'; ?>
+
+  <script src="assets/js/app_messenger.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+
+  <!-- Global Session Manager Modal (Shared Component) -->
+  <?php include __DIR__ . '/../../../includes/layout/session_manager.php'; ?>
+
+  <!-- Global Toast Notifications -->
+  <?php include __DIR__ . '/../../../includes/toast_notifications.php'; ?>
+
+  <!-- International Phone Support -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/intlTelInput.min.js"></script>
+  <!-- Staff Management Controller -->
+  <script src="assets/js/staff_management.js?v=<?php echo getAssetVersion(); ?>"></script>
+
+  <!-- Universal Search Box Enhancer (Enter Trigger + Inline Clear Button + Reset) -->
+  <script src="assets/js/search-box-enhancer.js?v=<?php echo getAssetVersion(); ?>"></script>
+</body>
+</html>

@@ -636,12 +636,12 @@ class LibraryService {
         }
 
         if (!empty($email) && class_exists('EmailService')) {
-            $subject = "📚 Book Checked Out - " . $book_title;
+            $subject = "Book Checked Out - " . $book_title;
             $body = "Dear **$name**,\n\nYou have successfully borrowed the following book from **$inst_name**:\n\n"
-                . "📖 **Title:** $book_title\n"
-                . "📅 **Date Borrowed:** " . date('F j, Y', strtotime($issue_date)) . "\n"
-                . "⏳ **Return Deadline:** " . date('F j, Y', strtotime($due_date)) . "\n\n"
-                . "Please return the book on or before the due date to avoid any late return penalties.\n\nThank you!";
+                . "**Title:** $book_title\n"
+                . "**Date Borrowed:** " . date('F j, Y', strtotime($issue_date)) . "\n"
+                . "**Return Deadline:** " . date('F j, Y', strtotime($due_date)) . "\n\n"
+                . "Return the book on or before the due date to avoid any late return penalties.\n\nThank you!";
             EmailService::sendCustomEmail($email, $subject, $body, $inst_name);
         }
     }
@@ -658,13 +658,144 @@ class LibraryService {
         }
 
         if (!empty($email) && class_exists('EmailService')) {
-            $subject = "✅ Book Return Confirmation - " . $book_title;
+            $subject = "Book Return Confirmation - " . $book_title;
             $body = "Dear **$name**,\n\nYour borrowed book has been returned to **$inst_name**:\n\n"
-                . "📖 **Title:** $book_title\n"
-                . "📅 **Date Returned:** " . date('F j, Y', strtotime($return_date)) . "\n"
-                . ($fine > 0 ? "⚠️ **Late Fine Incurred:** Rs. " . number_format($fine, 2) . "\n\n" : "\n")
+                . "**Title:** $book_title\n"
+                . "**Date Returned:** " . date('F j, Y', strtotime($return_date)) . "\n"
+                . ($fine > 0 ? "**Late Fine Incurred:** Rs. " . number_format($fine, 2) . "\n\n" : "\n")
                 . "Thank you for using the library!";
             EmailService::sendCustomEmail($email, $subject, $body, $inst_name);
+        }
+    }
+
+    // ==========================================
+    // 5. STUDENT PORTAL LIBRARY METHODS
+    // ==========================================
+
+    /**
+     * Get Student Library KPIs, filtered catalog, categories, and borrow history
+     */
+    public static function getStudentLibraryOverview(mysqli $conn, int $student_id, int $inst_id, array $filters = []): array {
+        // --- 1. KPIs ---
+        $total_borrowed = 0;
+        $currently_held = 0;
+        $total_fines = 0.00;
+
+        $q = $conn->query("SELECT COUNT(*) as count FROM library_transactions WHERE student_id = $student_id AND institution_id = $inst_id");
+        if ($q && $row = $q->fetch_assoc()) {
+            $total_borrowed = (int)$row['count'];
+        }
+
+        $q = $conn->query("SELECT COUNT(*) as count FROM library_transactions WHERE student_id = $student_id AND institution_id = $inst_id AND status = 'issued'");
+        if ($q && $row = $q->fetch_assoc()) {
+            $currently_held = (int)$row['count'];
+        }
+
+        $q = $conn->query("SELECT SUM(fine_amount) as fines, SUM(lost_penalty_fee) as penalties FROM library_transactions WHERE student_id = $student_id AND institution_id = $inst_id");
+        if ($q && $row = $q->fetch_assoc()) {
+            $total_fines = (float)($row['fines'] ?? 0.00) + (float)($row['penalties'] ?? 0.00);
+        }
+
+        // --- 2. Filtered Catalog ---
+        $search = trim($filters['search'] ?? '');
+        $category_filter = trim($filters['category'] ?? '');
+
+        $where_clauses = ["institution_id = $inst_id"];
+        if (!empty($search)) {
+            $esc_search = $conn->real_escape_string($search);
+            $where_clauses[] = "(title LIKE '%$esc_search%' OR author LIKE '%$esc_search%' OR isbn LIKE '%$esc_search%')";
+        }
+        if (!empty($category_filter)) {
+            $esc_cat = $conn->real_escape_string($category_filter);
+            $where_clauses[] = "category = '$esc_cat'";
+        }
+
+        $where_sql = implode(' AND ', $where_clauses);
+        $books_res = $conn->query("SELECT id, title, author, isbn, category, location_rack, total_qty, available_qty, price FROM library_books WHERE $where_sql ORDER BY title ASC");
+        $books = [];
+        if ($books_res) {
+            while ($b = $books_res->fetch_assoc()) {
+                $books[] = $b;
+            }
+        }
+
+        // --- 3. Active Reservations ---
+        $active_reservations = [];
+        $rq = $conn->query("SELECT book_id FROM library_reservations WHERE student_id = $student_id AND institution_id = $inst_id AND status IN ('waiting', 'notified')");
+        if ($rq) {
+            while ($rrow = $rq->fetch_assoc()) {
+                $active_reservations[] = (int)$rrow['book_id'];
+            }
+        }
+
+        // --- 4. Categories ---
+        $categories_res = $conn->query("SELECT DISTINCT category FROM library_books WHERE institution_id = $inst_id AND category IS NOT NULL AND category != ''");
+        $categories = [];
+        if ($categories_res) {
+            while ($cat_row = $categories_res->fetch_assoc()) {
+                $categories[] = $cat_row['category'];
+            }
+        }
+
+        // --- 5. Transaction History ---
+        $history_res = $conn->query("SELECT t.*, b.title, b.isbn, b.location_rack 
+                                      FROM library_transactions t 
+                                      JOIN library_books b ON t.book_id = b.id 
+                                      WHERE t.student_id = $student_id AND t.institution_id = $inst_id 
+                                      ORDER BY t.created_at DESC");
+        $history = [];
+        if ($history_res) {
+            while ($tx = $history_res->fetch_assoc()) {
+                $history[] = $tx;
+            }
+        }
+
+        return [
+            'total_borrowed'      => $total_borrowed,
+            'currently_held'      => $currently_held,
+            'total_fines'         => $total_fines,
+            'books'               => $books,
+            'active_reservations' => $active_reservations,
+            'categories'          => $categories,
+            'history'             => $history,
+            'search'              => $search,
+            'category_filter'     => $category_filter
+        ];
+    }
+
+    /**
+     * Reserve a book for a student
+     */
+    public static function reserveBookForStudent(mysqli $conn, int $student_id, int $inst_id, int $book_id): array {
+        if ($book_id <= 0) {
+            return ['success' => false, 'message' => 'Invalid book selected.'];
+        }
+
+        $chk_stmt = $conn->prepare("SELECT id FROM library_reservations WHERE student_id = ? AND book_id = ? AND status IN ('waiting', 'notified')");
+        if ($chk_stmt) {
+            $chk_stmt->bind_param("ii", $student_id, $book_id);
+            $chk_stmt->execute();
+            $chk_res = $chk_stmt->get_result();
+            if ($chk_res && $chk_res->num_rows > 0) {
+                $chk_stmt->close();
+                return ['success' => false, 'message' => 'You are already on the waitlist for this book.'];
+            }
+            $chk_stmt->close();
+        }
+
+        $stmt = $conn->prepare("INSERT INTO library_reservations (institution_id, book_id, borrower_type, student_id) VALUES (?, ?, 'student', ?)");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Database error.'];
+        }
+
+        $stmt->bind_param("iii", $inst_id, $book_id, $student_id);
+        if ($stmt->execute()) {
+            $stmt->close();
+            return ['success' => true, 'message' => 'Successfully reserved! You will be notified when it is available.'];
+        } else {
+            $err = $stmt->error;
+            $stmt->close();
+            return ['success' => false, 'message' => 'Database error: ' . $err];
         }
     }
 }

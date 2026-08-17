@@ -1,0 +1,249 @@
+/**
+ * ScholarAIMS - Student ID Card High-Precision Print & Screen Stylesheet
+ * Part of ScholarAIMS ERP Architectural Modularization
+ * Standard: CR-80 Badge Geometry (85.6mm x 53.98mm) scaled for A4 batch output.
+ */
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* ── Toolbar ── */
+.toolbar {
+    position: sticky; top: 0; z-index: 1000;
+    background: #fff; border-bottom: 1px solid #d6dce8; height: 54px;
+    padding: 0 28px; display: flex; align-items: center; justify-content: space-between;
+}
+.tbar-l { display: flex; align-items: center; gap: 10px; font-weight: 700; color: #1e293b; font-size: .92rem; }
+.tbar-l i { color: var(--hdr-bg, #1a2e6e); font-size: 1.2rem; }
+.tbar-l small { font-weight: 400; color: #94a3b8; }
+.default-institution-icon { font-size: 2rem; color: var(--hdr-bg, #1a2e6e); }
+.qr-fallback-icon, .is-hidden { display: none !important; }
+.sig-inner { height: var(--sig-h, 30px); display: flex; align-items: flex-end; justify-content: center; }
+.sig-img { height: 100%; object-fit: contain; }
+.back-address-row { margin-top: 5px; }
+.fee-status-row { margin-top: 5px; display: flex; align-items: center; gap: 5px; }
+.fee-status-label { font-size: 0.72rem; }
+.fee-payable-note { font-size: 0.65rem; color: #64748b; font-style: italic; }
+.back-contact-wrap { text-align: right; width: 100%; }
+.btn-print {
+    background: var(--hdr-bg, #1a2e6e); color: #fff; border: none; cursor: pointer;
+    padding: 9px 22px; border-radius: 8px; font-weight: 700; font-size: .82rem;
+    display: flex; align-items: center; gap: 7px;
+}
+.btn-print:hover { opacity: .85; }
+
+.canvas { padding: 36px 20px 80px; display: flex; justify-content: center; }
+.id-grid { display: grid; grid-template-columns: repeat(auto-fill, 480px); gap: 32px; justify-content: center; }
+
+/* ── CARD SHELL ──
+   Reference card ratio ≈ 1.55:1 → 480 × 320px on screen
+   At print: 85.6mm × 54mm (CR-80)
+*/
+.id-card {
+    width: 480px; height: 320px;
+    background: var(--card-bg, #f0f4f8);
+    border-radius: 18px;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,.14);
+    position: relative;
+}
+
+/* ── 1. HEADER ── dark band, logo left + text, NO QR */
+.card-head {
+    height: 82px; flex-shrink: 0;
+    background: var(--hdr-bg, #1a2e6e);
+    padding: 0 20px;
+    display: flex; align-items: center; gap: 16px;
+}
+.head-logo {
+    width: 60px; height: 60px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; overflow: hidden;
+}
+.head-logo img { width: 100%; height: 100%; object-fit: contain; }
+.head-inst { font-family: 'Playfair Display', serif; font-size: 1.35rem; font-weight: 700; color: var(--hdr-txt, #ffffff); line-height: 1.1; letter-spacing: .01em; }
+.head-sub { font-family: 'Nunito Sans', sans-serif; font-size: .7rem; font-weight: 600; color: var(--hdr-txt, #ffffff); opacity: 0.8; letter-spacing: .06em; text-transform: uppercase; margin-top: 5px; }
+
+/* ── 2. BODY ── white/light area */
+.card-body {
+    flex: 1;
+    padding: 20px 20px 0 20px;
+    display: flex; gap: 16px;
+    position: relative; overflow: hidden;
+}
+
+.watermark {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 160px; height: 160px; opacity: .2; pointer-events: none;
+}
+.watermark img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Col A: Photo */
+.col-photo {
+    flex-shrink: 0;
+    display: flex; flex-direction: column; align-items: center; gap: 7px;
+    z-index: 1; width: 100px;
+}
+.photo-frame {
+    width: 96px; height: 116px;
+    border-radius: 10px; overflow: hidden;
+    border: 3px solid var(--hdr-bg, #1a2e6e);
+    background: #dce4f0;
+    display: flex; align-items: center; justify-content: center;
+}
+.photo-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-frame i { font-size: 2.5rem; color: #94a3b8; }
+.active-chip {
+    background: var(--hdr-bg, #1a2e6e); color: #fff;
+    font-size: .46rem; font-weight: 800; letter-spacing: .08em;
+    text-transform: uppercase; padding: 4px 14px; border-radius: 20px;
+}
+
+/* Col B: Info */
+.col-info {
+    flex: 1; z-index: 1; padding-top: 0;
+}
+.info-name {
+    font-family: 'Raleway', sans-serif;
+    font-size: .9rem; font-weight: 700; color: #0f172a;
+    letter-spacing: .04em; text-transform: uppercase;
+    margin-bottom: 12px; line-height: 1;
+}
+.info-row {
+    display: flex; align-items: baseline; margin-bottom: 7px; font-size: .75rem;
+}
+.info-lbl { font-family: 'Nunito Sans', sans-serif; color: var(--acc-color, #1a2e6e); font-weight: 400; width: 100px; flex-shrink: 0; }
+.info-val { font-family: 'Nunito Sans', sans-serif; color: #0f172a; font-weight: 700; font-size: .82rem; }
+
+/* Col C: QR + Signature */
+.col-right {
+    flex-shrink: 0; width: 100px; z-index: 1;
+    display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between;
+    padding-bottom: 10px;
+}
+.qr-wrap {
+    width: 100px; height: 100px;
+    background: #fff; border-radius: 12px; padding: 5px;
+    border: 1.5px solid #dde3ef;
+    box-shadow: 0 4px 12px rgba(0,0,0,.08);
+    overflow: hidden; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+}
+.qr-wrap img { width: 100% !important; height: 100% !important; object-fit: contain; display: block; }
+.qr-wrap i { font-size: 2rem; color: #cbd5e1; }
+.sig-area { text-align: center; width: 100px; display: flex; flex-direction: column; align-items: center; padding-bottom: 2px; }
+.sig-auth-label {
+    font-size: .57rem;
+    font-weight: 800;
+    color: #334155;
+    text-transform: uppercase;
+    letter-spacing: .1rem;
+    margin-top: 4px;
+    line-height: 1.1;
+}
+.sig-text { font-family: 'Dancing Script', cursive; font-size: 1.1rem; color: #334155; line-height: 1; }
+.sig-line { width: 80px; height: 1.5px; background: #94a3b8; margin: 2px auto; }
+
+/* ── 3. FOOTER ── dark band with address centered */
+.card-foot {
+    height: 25px; flex-shrink: 0;
+    background: var(--ftr-bg, #1a2e6e);
+    padding: 0 20px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.foot-address {
+    font-size: .52rem; font-weight: 600; color: var(--ftr-txt, #ffffff);
+    text-align: center; letter-spacing: .02em; line-height: 1.3;
+}
+.foot-address small {
+    display: block; font-size: .44rem; font-weight: 400; color: rgba(255,255,255,.6); margin-top: 1px;
+}
+
+/* ── 4. BACK SIDE ── */
+.id-card-back {
+    width: 480px; height: 320px;
+    background: #ffffff;
+    border-radius: 18px;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,.14);
+    position: relative;
+    padding: 24px;
+}
+.back-hdr { font-size: 1rem; font-weight: 800; color: var(--hdr-bg, #1a2e6e); border-bottom: 2px solid var(--hdr-bg, #1a2e6e); padding-bottom: 6px; margin-bottom: 8px; text-transform: uppercase; font-family: 'Raleway', sans-serif; }
+.back-terms { font-size: 0.8rem; color: #475569; line-height: 1.6; white-space: pre-line; flex-grow: 1; font-family: 'Nunito Sans', sans-serif; }
+.back-info-box { margin: 5px 0; display: flex; flex-direction: column; gap: 3px; }
+.back-info-row { font-size: 0.72rem; color: #334155; }
+.back-info-lbl { font-weight: 700; color: var(--acc-color, #1a2e6e); }
+.back-flex { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0; }
+.back-blood-lbl { font-size: 0.65rem; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.05em; }
+.back-blood-val { font-size: 1.1rem; font-weight: 800; color: #dc2626; }
+.back-phone-val { font-size: 1.1rem; font-weight: 700; color: var(--hdr-bg, #1a2e6e); }
+.back-foot { 
+    height: 30px; background: var(--b-ftr-bg, #1a2e6e); 
+    margin: auto -24px -24px -24px; padding: 0 24px;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0; 
+    border-bottom-left-radius: 14px; border-bottom-right-radius: 14px;
+}
+.back-foot-text { font-size: 0.65rem; color: var(--b-ftr-tx, #ffffff); letter-spacing: 0.15em; font-weight: 700; text-transform: uppercase; }
+.back-watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 140px; opacity: 0.05; pointer-events: none; }
+
+/* Fee Status Badges */
+.f-badge { display: inline-block; font-size: 0.65rem; font-weight: 800; padding: 2px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.05em; margin-left: 5px; }
+.f-paid { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+.f-partial { background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; }
+.f-unpaid { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 5mm;
+    }
+
+    body { background: #fff; }
+    .toolbar { display: none !important; }
+
+    .canvas {
+        padding: 0;
+        display: block;
+    }
+
+    .id-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 2mm;
+        align-items: center;
+        width: 100%;
+    }
+
+    /* ── THE TRICK ──
+       scale(0.68) → card renders at ~326×217px ≈ 86mm × 57mm
+       → fits TWO cards side-by-side on A4 portrait comfortably.
+    */
+    .id-card, .id-card-back {
+        width: 480px !important;
+        height: 320px !important;
+        transform: scale(0.68);
+        transform-origin: top left;
+        /* visual width = 326.4px, height = 217.6px */
+        margin-right:  calc(480px * 0.68 - 480px); /* -153.6px */
+        margin-bottom: calc(320px * 0.68 - 320px); /* -102.4px */
+        border-radius: 14px !important;
+        box-shadow: none !important;
+        border: .1px #1e293b solid !important;
+        page-break-inside: avoid;
+        break-inside: avoid;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    .card-bundle {
+        display: flex;
+        gap: 1mm;
+        page-break-inside: avoid;
+        break-inside: avoid;
+        margin-bottom: 2mm;
+        justify-content: center;
+    }
+}

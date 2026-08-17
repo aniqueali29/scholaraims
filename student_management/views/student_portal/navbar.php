@@ -1,0 +1,42 @@
+<nav class="navbar col-lg-12 col-12 p-0 fixed-top d-flex flex-row">
+    <div class="text-center navbar-brand-wrapper d-flex align-items-center justify-content-center">
+        <a class="navbar-brand brand-logo p-0" href="student_portal.php"><img src="<?php echo htmlspecialchars($logoPath); ?>" alt="logo" /></a>
+        <a class="navbar-brand brand-logo-mini p-0" href="student_portal.php"><img src="<?php echo htmlspecialchars($miniLogoPath); ?>" alt="logo" /></a>
+    </div>
+    <div class="navbar-menu-wrapper d-flex align-items-center justify-content-end">
+        <button class="navbar-toggler navbar-toggler align-self-center" type="button" data-toggle="minimize">
+            <span class="icon-menu"></span>
+        </button>
+
+        <ul class="navbar-nav navbar-nav-right align-items-center">
+            <li class="nav-item">
+                <button id="theme-toggle" class="nav-link border-0 bg-transparent text-center px-3 portal-theme-toggle" title="Toggle Light/Dark Mode">
+                    <i class="fas fa-sun" id="theme-icon"></i>
+                </button>
+            </li>
+            <li class="nav-item nav-profile dropdown">
+                <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" data-bs-toggle="dropdown" id="profileDropdown">
+                    <div class="me-3 d-none d-lg-block text-end">
+                        <p class="mb-0 fw-bold line-height-1 text-dark"><?php echo htmlspecialchars($studentName); ?></p>
+                        <small class="text-muted">
+                            <?php echo htmlspecialchars($className); ?><?php echo !empty($sectionName) ? ' (' . htmlspecialchars($sectionName) . ')' : ''; ?>
+                            <?php echo !empty($techName) ? ' • ' . htmlspecialchars($techName) : ''; ?>
+                        </small>
+                    </div>
+                    <img src="<?php echo htmlspecialchars($profilePic); ?>" class="rounded-circle shadow-sm portal-profile-image" alt="profile" />
+                </a>
+                <div class="dropdown-menu dropdown-menu-right navbar-dropdown" aria-labelledby="profileDropdown">
+                    <a class="dropdown-item" href="#student_profile.php">
+                        <i class="ti-settings text-primary"></i> My Profile
+                    </a>
+                    <a class="dropdown-item" id="btnHeaderLogout" href="#">
+                        <i class="ti-power-off text-primary"></i> Logout
+                    </a>
+                </div>
+            </li>
+        </ul>
+        <button class="navbar-toggler navbar-toggler-right d-lg-none align-self-center" type="button" data-toggle="offcanvas">
+            <span class="icon-menu"></span>
+        </button>
+    </div>
+</nav>

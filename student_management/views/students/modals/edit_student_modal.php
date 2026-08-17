@@ -1,0 +1,141 @@
+<?php
+/**
+ * Edit Student Profile Modal View Partial
+ * Part of the ScholarAIMS ERP Modularization Architecture
+ */
+?>
+<!-- Edit Student Modal -->
+<div class="modal fade" id="editStudentModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-pro">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-user-edit me-2 text-primary"></i>Edit Student</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" id="editStudentForm" enctype="multipart/form-data">
+                <div class="modal-body">
+                    <input type="hidden" name="action" value="update_student">
+                    <input type="hidden" name="student_id" id="edit_student_id">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                    
+                    <div class="row g-3">
+                        <div class="col-12 d-flex align-items-center mb-2">
+                            <div class="position-relative me-3">
+                                <img id="edit_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm student-photo-preview">
+                                <label for="edit_image_input" class="btn btn-xs btn-primary position-absolute bottom-0 end-0 rounded-circle p-1 student-photo-btn">
+                                    <i class="fas fa-camera"></i>
+                                </label>
+                            </div>
+                            <div class="flex-grow-1">
+                                <label class="form-label-pro">Update Photograph</label>
+                                <input type="file" name="student_image" id="edit_image_input" class="form-control-pro form-control-sm" accept="image/*">
+                                <div class="form-text x-small">JPG/PNG/WEBP • Max 2MB</div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Roll Number</label>
+                            <input type="text" class="form-control-pro" name="roll_no" id="edit_roll_no" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Student Name</label>
+                            <input type="text" class="form-control-pro" name="name" id="edit_name" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Father Name</label>
+                            <input type="text" class="form-control-pro" name="father_name" id="edit_father_name">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Class</label>
+                            <input type="text" class="form-control-pro" name="class_name" id="edit_class_name">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Section</label>
+                            <input type="text" class="form-control-pro" name="section" id="edit_section" placeholder="e.g. A">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Gender</label>
+                            <select class="form-select rounded-3" name="gender" id="edit_gender">
+                                <option value="">Select...</option>
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Date of Birth</label>
+                            <input type="date" class="form-control-pro" name="dob" id="edit_dob">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">CNIC / ID Card</label>
+                            <input type="text" class="form-control-pro" name="cnic" id="edit_cnic">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Email Address</label>
+                            <input type="email" class="form-control-pro" name="email" id="edit_email">
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Student Phone</label>
+                            <input type="tel" class="form-control-pro phone-input" name="phone" id="edit_phone">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Parent Phone</label>
+                            <input type="tel" class="form-control-pro phone-input" name="parent_phone" id="edit_parent_phone">
+                        </div>
+                        <div class="col-md-4<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
+                            <label class="form-label-pro">Department</label>
+                            <select class="form-select rounded-3" name="department_id" id="edit_department_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
+                                <option value="">-- Select Dept --</option>
+                                <?php foreach ($all_departments as $dept): ?>
+                                    <option value="<?php echo $dept['id']; ?>"><?php echo htmlspecialchars($dept['name']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
+                            <label class="form-label-pro">Technology / Program</label>
+                            <select class="form-select rounded-3" name="technology_id" id="edit_technology_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
+                                <option value="">-- Select Technology --</option>
+                                <?php foreach ($all_technologies as $tech): ?>
+                                    <option value="<?php echo $tech['id']; ?>" data-dept="<?php echo $tech['dept_id']; ?>"><?php echo htmlspecialchars($tech['tech_name']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <?php if ($is_restricted_role): ?>
+                            <input type="hidden" name="department_id" id="edit_department_id_hidden">
+                            <input type="hidden" name="technology_id" id="edit_technology_id_hidden">
+                        <?php endif; ?>
+                        <div class="col-md-6">
+                            <label class="form-label-pro text-primary fw-bold">Assigned Fee Plan</label>
+                            <select class="form-select rounded-3 border-primary" name="fee_plan_id" id="edit_fee_plan_id">
+                                <option value="">-- No Plan Assigned --</option>
+                                <?php foreach ($all_fee_plans as $plan): ?>
+                                    <option value="<?php echo $plan['id']; ?>"><?php echo htmlspecialchars($plan['name']); ?> (<?php echo ucfirst($plan['plan_type']); ?>)</option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-pro">Residential Address</label>
+                            <input type="text" class="form-control-pro" name="address" id="edit_address">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-pro">Created At</label>
+                            <input type="text" class="form-control-pro" id="edit_created_at" readonly disabled>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-pro">Last Updated</label>
+                            <input type="text" class="form-control-pro" id="edit_updated_at" readonly disabled>
+                        </div>
+
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn-modal-save">Update Student</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

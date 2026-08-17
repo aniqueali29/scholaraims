@@ -2,274 +2,86 @@
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
-
 require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
+require_once('../includes/QuizService.php');
 
 $institution = requireInstitutionApproval($conn, '../auth/login.php');
-$institution_id = $institution['id'];
+$institution_id = (int)$institution['id'];
 
 if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'student' && (empty($_SESSION['is_demo']) || $_SESSION['is_demo'] !== true))) {
     http_response_code(403);
     die('<div class="alert alert-danger">Access Denied: Students only.</div>');
 }
 
-// Identify Student robustly
 $student_id = getStudentIdForSession($conn);
-
 if (!$student_id) {
     die('<div class="alert alert-danger">Access Denied: Student Profile Not Found.</div>');
 }
 
-// Get Student Class
-$stmt = $conn->prepare("SELECT class_name, section, session_id, department_id, technology_id FROM students WHERE id = ?");
-$stmt->bind_param("i", $student_id);
-$stmt->execute();
-$student_data = $stmt->get_result()->fetch_assoc();
-$class_name = $student_data['class_name'] ?? '';
-$section = $student_data['section'] ?? '';
-$session_id = $student_data['session_id'] ?? 0;
-$student_dept_id = $student_data['department_id'] ?? 0;
-$student_tech_id = $student_data['technology_id'] ?? 0;
-$stmt->close();
-
-require_once('../includes/QuizService.php');
-$quizService = new QuizService($conn, $institution_id, $session_id, $student_id);
-$quizzes = $quizService->getStudentQuizzes($student_id, $class_name, $session_id, $section, $student_dept_id, $student_tech_id);
-
-$stats = [
-    'total' => count($quizzes),
-    'submitted' => 0,
-    'passed' => 0,
-    'failed' => 0
-];
-
-foreach ($quizzes as $q) {
-    if ($q['attempt_status'] === 'completed') {
-        $stats['submitted']++;
-        if ($q['display_status'] === 'Passed') {
-             $stats['passed']++; 
-        } elseif ($q['display_status'] === 'Failed') {
-             $stats['failed']++;
-        }
-    }
-}
-?>
-<?php if (!isset($_GET['ajax'])) {
-    // Redirect to portal if accessed directly
+// Redirect to portal if accessed directly (non-AJAX)
+if (!isset($_GET['ajax'])) {
     header("Location: student_portal.php#student_quizzes.php");
     exit;
 }
+
+// Fetch Student Metadata
+$stmt = $conn->prepare("SELECT class_name, section, session_id, department_id, technology_id FROM students WHERE id = ?");
+$stmt->bind_param("i", $student_id);
+$stmt->execute();
+$student_data = $stmt->get_result()->fetch_assoc() ?: [];
+$stmt->close();
+
+$class_name      = $student_data['class_name'] ?? '';
+$section         = $student_data['section'] ?? '';
+$session_id      = (int)($student_data['session_id'] ?? 0);
+$student_dept_id = (int)($student_data['department_id'] ?? 0);
+$student_tech_id = (int)($student_data['technology_id'] ?? 0);
+
+$quizService = new QuizService($conn, $institution_id, $session_id, $student_id);
+$quizzes = $quizService->getStudentQuizzes($student_id, $class_name, $session_id, $section, $student_dept_id, $student_tech_id);
+
+$available_quizzes = [];
+$completed_quizzes = [];
+
+foreach ($quizzes as $q) {
+    if ($q['attempt_status'] === 'completed') {
+        $completed_quizzes[] = $q;
+    } else {
+        $available_quizzes[] = $q;
+    }
+}
 ?>
-<!-- AJAX CONTENT WRAPPER -->
+
 <div class="student-quizzes-page">
-<div class="row">
-    <div class="col-12">
-
-    <!-- Breadcrumb -->
-    <div class="row mb-4">
+    <div class="row">
         <div class="col-12">
-            <div class="d-flex align-items-center text-muted small mb-2">
-                <i class="fas fa-home me-2"></i> Home 
-                <i class="fas fa-chevron-right mx-2 quiz-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
-                <i class="fas fa-chevron-right mx-2 quiz-breadcrumb-icon"></i> Quizzes
+            <!-- Breadcrumb -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="d-flex align-items-center text-muted small mb-2">
+                        <i class="fas fa-home me-2"></i> Home 
+                        <i class="fas fa-chevron-right mx-2 text-muted quiz-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
+                        <i class="fas fa-chevron-right mx-2 text-muted quiz-breadcrumb-icon"></i> Quizzes
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab Headers -->
+            <?php include __DIR__ . '/views/student_quizzes/tabs.php'; ?>
+
+            <!-- Tab Panes -->
+            <div class="tab-content" id="quizTabsContent">
+                <!-- Available Quizzes Pane -->
+                <div class="tab-pane fade show active" id="available-pane" role="tabpanel">
+                    <?php include __DIR__ . '/views/student_quizzes/available_table.php'; ?>
+                </div>
+
+                <!-- Completed Quizzes History Pane -->
+                <div class="tab-pane fade" id="history-pane" role="tabpanel">
+                    <?php include __DIR__ . '/views/student_quizzes/history_table.php'; ?>
+                </div>
             </div>
         </div>
     </div>
-
-    <!-- Tabs -->
-    <ul class="nav nav-tabs border-0 mb-4" id="quizTabs" role="tablist">
-        <li class="nav-item" role="presentation">
-            <button class="nav-link active fw-bold border-0 rounded-pill px-4 me-2 bg-light text-dark" id="available-tab" data-bs-toggle="tab" data-bs-target="#available" type="button" role="tab">Available Quizzes</button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link fw-bold border-0 rounded-pill px-4 bg-light text-dark" id="history-tab" data-bs-toggle="tab" data-bs-target="#history" type="button" role="tab">My History</button>
-        </li>
-    </ul>
-
-    <div class="tab-content" id="quizTabContent">
-        <!-- Available Quizzes Tab -->
-        <div class="tab-pane fade show active" id="available" role="tabpanel">
-
-
-        <!-- Info Box -->
-    <div class="info-box">
-         <h6 class="fw-bold mb-3"><i class="fas fa-exclamation-triangle me-2 text-secondary"></i>Important Information</h6>
-         <ul class="text-muted small mb-0 ps-3">
-             <li class="mb-1">Once started, quizzes must be completed in one session</li>
-             <li class="mb-1">Switching tabs or leaving the window will be recorded</li>
-             <li class="mb-1">Ensure you have a stable internet connection</li>
-             <li>The quiz will open in fullscreen mode</li>
-         </ul>
-    </div>
-
-
-    <!-- Quizzes Table -->
-    <div class="glass-panel p-0">
-        <div class="table-responsive">
-            <table class="table table-custom mb-0">
-                <thead>
-                    <tr>
-                        <th>Module</th>
-                        <th>Title</th>
-                        <th class="text-center">Questions</th>
-                        <th class="text-center">Attempts</th>
-                        <th class="text-center">Score</th>
-                        <th class="text-center">Percentage</th>
-                        <th class="text-center">Status</th>
-                        <th class="text-center">Info</th>
-                        <th class="text-center">Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php 
-                    $available_quizzes = array_filter($quizzes, function($q) {
-                        return $q['attempt_status'] !== 'completed';
-                    });
-                    
-                    if (empty($available_quizzes)): ?>
-                        <tr>
-                            <td colspan="9" class="text-center py-5">
-                                <h5 class="text-muted mb-2">No active quizzes available</h5>
-                                <p class="text-muted small">Check back later for upcoming assessments</p>
-                            </td>
-                        </tr>
-                    <?php else: ?>
-                        <?php foreach ($available_quizzes as $quiz): ?>
-                            <tr>
-                                <td>
-                                    <span class="badge bg-light text-dark border rounded-pill">
-                                        <?php echo htmlspecialchars((!empty($quiz['subject_name'])) ? $quiz['subject_name'] : 'General'); ?>
-                                    </span>
-                                </td>
-                                <td>
-                                    <span class="fw-bold text-dark"><?php echo htmlspecialchars($quiz['title'] ?? ''); ?></span>
-                                </td>
-                                <td class="text-center"><?php echo $quiz['question_count']; ?></td>
-                                <td class="text-center">
-                                    <?php echo $quiz['attempt_status'] ? '1/1' : '0/1'; ?>
-                                </td>
-                                <td class="text-center">
-                                    <?php if ($quiz['score'] !== null): ?>
-                                        <div class="fw-bold"><?php echo intval($quiz['score']); ?> / <?php echo $quiz['total_marks']; ?> <span class="text-muted small fw-normal">Marks</span></div>
-                                        <small class="text-muted"><?php echo $quiz['correct_questions_count'] ?? 0; ?> / <?php echo $quiz['question_count']; ?> Qs</small>
-                                    <?php else: ?>
-                                        -
-                                    <?php endif; ?>
-                                </td>
-                                <td class="text-center">
-                                    <?php 
-                                    if ($quiz['score'] !== null && $quiz['total_marks'] > 0) {
-                                        echo round(($quiz['score'] / $quiz['total_marks']) * 100, 1) . '%';
-                                    } else {
-                                        echo '-';
-                                    }
-                                    ?>
-                                </td>
-                                <td class="text-center">
-                                    <span class="badge bg-<?php echo $quiz['display_class']; ?> bg-opacity-10 text-<?php echo $quiz['display_class']; ?> px-3 py-2 rounded-pill">
-                                        <?php echo $quiz['display_status']; ?>
-                                    </span>
-                                </td>
-                                <td class="text-center">
-                                    <div class="small text-muted text-start">
-                                        <div class="mb-1"><i class="far fa-clock me-1"></i> <?php echo $quiz['duration_minutes']; ?>m</div>
-                                        <div class="mb-1 text-nowrap"><i class="fas fa-play-circle me-1 text-success"></i> <?php echo date('M d, h:i A', strtotime($quiz['start_time'])); ?></div>
-                                        <div class="text-nowrap"><i class="fas fa-stop-circle me-1 text-danger"></i> <?php echo date('M d, h:i A', strtotime($quiz['end_time'])); ?></div>
-                                    </div>
-                                </td>
-                                <td class="text-center">
-                                    <?php if ($quiz['display_status'] === 'Available' || $quiz['display_status'] === 'Resume'): ?>
-                                        <a href="take_quiz.php?token=<?php echo $quiz['token']; ?>" class="btn btn-primary btn-sm rounded-pill px-4">
-                                            <?php echo $quiz['display_status'] === 'Resume' ? 'Resume' : 'Start'; ?>
-                                        </a>
-                                    <?php else: ?>
-                                             <button class="btn btn-light btn-sm rounded-pill border px-3 text-muted" disabled>Locked</button>
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
-    </div>
-
-    <!-- History Tab -->
-    <div class="tab-pane fade" id="history" role="tabpanel">
-        <div class="glass-panel p-0">
-            <div class="table-responsive">
-                <table class="table table-custom mb-0">
-                    <thead>
-                        <tr>
-                            <th>Module</th>
-                            <th>Title</th>
-                            <th class="text-center">Score</th>
-                            <th class="text-center">Percentage</th>
-                            <th class="text-center">Status</th>
-                            <th class="text-center">Date Taken</th>
-                            <th class="text-center">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php 
-                        $history_quizzes = array_filter($quizzes, function($q) {
-                            return $q['attempt_status'] === 'completed';
-                        });
-                        
-                        if (empty($history_quizzes)): ?>
-                            <tr>
-                                <td colspan="7" class="text-center py-5">
-                                    <h5 class="text-muted mb-2">No past attempts found</h5>
-                                    <p class="text-muted small">Your quiz performance history will appear here</p>
-                                </td>
-                            </tr>
-                        <?php else: ?>
-                            <?php foreach ($history_quizzes as $quiz): ?>
-                                <tr>
-                                    <td>
-                                        <span class="badge bg-light text-dark border rounded-pill">
-                                            <?php echo htmlspecialchars((!empty($quiz['subject_name'])) ? $quiz['subject_name'] : 'General'); ?>
-                                        </span>
-                                    </td>
-                                    <td>
-                                        <span class="fw-bold text-dark"><?php echo htmlspecialchars($quiz['title'] ?? ''); ?></span>
-                                    </td>
-                                    <td class="text-center">
-                                        <div class="fw-bold text-dark"><?php echo intval($quiz['score']); ?> / <?php echo $quiz['total_marks']; ?> <span class="text-muted small fw-normal">Marks</span></div>
-                                        <small class="text-muted"><?php echo $quiz['correct_questions_count'] ?? 0; ?> / <?php echo $quiz['question_count']; ?> Questions</small>
-                                    </td>
-                                    <td class="text-center fw-bold">
-                                        <?php echo ($quiz['total_marks'] > 0) ? round(($quiz['score'] / $quiz['total_marks']) * 100, 1) . '%' : '0%'; ?>
-                                    </td>
-                                    <td class="text-center">
-                                        <span class="badge bg-<?php echo $quiz['display_class']; ?> bg-opacity-10 text-<?php echo $quiz['display_class']; ?> px-3 py-2 rounded-pill">
-                                            <?php echo $quiz['display_status']; ?>
-                                        </span>
-                                    </td>
-                                    <td class="text-center text-muted small">
-                                        <?php echo date('M d, Y h:i A', strtotime($quiz['end_time'])); ?>
-                                    </td>
-                                    <td class="text-center">
-                                        <a href="#" class="btn btn-outline-primary btn-sm rounded-pill px-3 js-btn-load-module" data-module="student_quiz_review.php?attempt_id=<?php echo intval($quiz['attempt_id']); ?>">
-                                            <i class="fas fa-eye me-1"></i> Review
-                                        </a>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-    </div>
-    
-    <div class="text-center mt-4 mb-5">
-        <p class="text-muted small">Contact your instructor if you have any issues accessing your quizzes.</p>
-    </div>
-
-    </div>
-</div>
 </div>

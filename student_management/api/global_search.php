@@ -2,9 +2,9 @@
 // Use ob_start to capture any stray output and discard it to ensure JSON validity
 ob_start();
 
-include('../../connection/db_config.php');
-require_once('../../includes/session_config.php');
-require_once('../../includes/app_context.php');
+include(__DIR__ . '/../../connection/db_config.php');
+require_once(__DIR__ . '/../../includes/session_config.php');
+require_once(__DIR__ . '/../../includes/app_context.php');
 
 // If search results are requested, we'll return JSON
 if (!isset($_SESSION['user_id'])) {

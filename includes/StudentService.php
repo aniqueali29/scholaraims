@@ -1144,4 +1144,163 @@ class StudentService {
             'subjects' => $subjects
         ];
     }
+
+    /**
+     * Retrieve Comprehensive 360-Degree Profile for a Student
+     * Encapsulates student details, attendance stats/history, exam performance, homework, and announcements.
+     */
+    public function getStudent360Profile(int $studentId): array {
+        if ($studentId <= 0) {
+            return ['found' => false, 'error' => 'Invalid Student ID.'];
+        }
+
+        // 1. Fetch Student Profile with Institution Scoping
+        $stmt = $this->conn->prepare("SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name 
+                                       FROM students s 
+                                       LEFT JOIN departments d ON s.department_id = d.id 
+                                       LEFT JOIN technologies t ON s.technology_id = t.id 
+                                       LEFT JOIN academic_sessions asess ON s.session_id = asess.id 
+                                       WHERE s.id = ? AND s.institution_id = ?");
+        if (!$stmt) {
+            throw new Exception("Failed to prepare student query: " . $this->conn->error);
+        }
+        $stmt->bind_param("ii", $studentId, $this->institutionId);
+        $stmt->execute();
+        $student = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$student) {
+            return ['found' => false, 'error' => 'Student not found.'];
+        }
+
+        // 2. Attendance Statistics
+        $attStmt = $this->conn->prepare("SELECT 
+            COUNT(*) as total_days,
+            SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
+            SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
+            SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
+            SUM(CASE WHEN status = 'excused' THEN 1 ELSE 0 END) as excused
+            FROM attendance 
+            WHERE student_id = ?");
+        $attStmt->bind_param("i", $studentId);
+        $attStmt->execute();
+        $attendance_stats = $attStmt->get_result()->fetch_assoc() ?: [
+            'total_days' => 0, 'present' => 0, 'absent' => 0, 'late' => 0, 'excused' => 0
+        ];
+        $attStmt->close();
+
+        $totalDays = (int)($attendance_stats['total_days'] ?? 0);
+        $presentDays = (int)($attendance_stats['present'] ?? 0);
+        $attendance_percentage = $totalDays > 0 ? round(($presentDays / $totalDays) * 100, 2) : 0.0;
+
+        // 3. Recent Attendance Records (Last 30 Days)
+        $recent_attendance = [];
+        $recAttStmt = $this->conn->prepare("SELECT * FROM attendance WHERE student_id = ? ORDER BY date DESC LIMIT 30");
+        $recAttStmt->bind_param("i", $studentId);
+        $recAttStmt->execute();
+        $recAttRes = $recAttStmt->get_result();
+        while ($row = $recAttRes->fetch_assoc()) {
+            $recent_attendance[] = $row;
+        }
+        $recAttStmt->close();
+
+        // 4. Performance Statistics
+        $perfStmt = $this->conn->prepare("SELECT 
+            COUNT(*) as total_exams,
+            AVG(percentage) as avg_percentage,
+            MAX(percentage) as max_percentage,
+            MIN(percentage) as min_percentage
+            FROM performance 
+            WHERE student_id = ?");
+        $perfStmt->bind_param("i", $studentId);
+        $perfStmt->execute();
+        $perf_stats = $perfStmt->get_result()->fetch_assoc() ?: [
+            'total_exams' => 0, 'avg_percentage' => 0, 'max_percentage' => 0, 'min_percentage' => 0
+        ];
+        $perfStmt->close();
+
+        // 5. Subject-Wise Performance
+        $subject_perf = [];
+        $subjStmt = $this->conn->prepare("SELECT 
+            s.subject_name,
+            AVG(p.percentage) as avg_percentage,
+            COUNT(*) as exam_count,
+            MAX(p.percentage) as max_percentage,
+            MIN(p.percentage) as min_percentage
+            FROM performance p
+            JOIN subjects s ON p.subject_id = s.id
+            WHERE p.student_id = ?
+            GROUP BY s.id, s.subject_name
+            ORDER BY avg_percentage DESC");
+        $subjStmt->bind_param("i", $studentId);
+        $subjStmt->execute();
+        $subjRes = $subjStmt->get_result();
+        while ($row = $subjRes->fetch_assoc()) {
+            $subject_perf[] = $row;
+        }
+        $subjStmt->close();
+
+        // 6. Recent Performance Records (Last 10 Exams)
+        $recent_performance = [];
+        $recPerfStmt = $this->conn->prepare("SELECT p.*, s.subject_name 
+                                             FROM performance p
+                                             JOIN subjects s ON p.subject_id = s.id
+                                             WHERE p.student_id = ?
+                                             ORDER BY p.exam_date DESC, p.created_at DESC
+                                             LIMIT 10");
+        $recPerfStmt->bind_param("i", $studentId);
+        $recPerfStmt->execute();
+        $recPerfRes = $recPerfStmt->get_result();
+        while ($row = $recPerfRes->fetch_assoc()) {
+            $recent_performance[] = $row;
+        }
+        $recPerfStmt->close();
+
+        // 7. Recent / Due Homework
+        $homework_list = [];
+        $cls = $student['class_name'] ?? '';
+        if (!empty($cls)) {
+            $hwStmt = $this->conn->prepare("SELECT h.*, s.subject_name FROM homework h 
+                                            LEFT JOIN subjects s ON h.subject_id = s.id
+                                            WHERE h.institution_id = ? AND h.class_name = ? 
+                                            ORDER BY h.due_date DESC LIMIT 5");
+            if ($hwStmt) {
+                $hwStmt->bind_param("is", $this->institutionId, $cls);
+                $hwStmt->execute();
+                $hRes = $hwStmt->get_result();
+                while ($row = $hRes->fetch_assoc()) {
+                    $homework_list[] = $row;
+                }
+                $hwStmt->close();
+            }
+        }
+
+        // 8. Announcements
+        $announcements = [];
+        $annStmt = $this->conn->prepare("SELECT * FROM announcements 
+                                         WHERE institution_id = ? AND (audience = 'all' OR audience = 'students') 
+                                         ORDER BY created_at DESC LIMIT 3");
+        if ($annStmt) {
+            $annStmt->bind_param("i", $this->institutionId);
+            $annStmt->execute();
+            $aRes = $annStmt->get_result();
+            while ($row = $aRes->fetch_assoc()) {
+                $announcements[] = $row;
+            }
+            $annStmt->close();
+        }
+
+        return [
+            'found' => true,
+            'student' => $student,
+            'attendance_stats' => $attendance_stats,
+            'attendance_percentage' => $attendance_percentage,
+            'recent_attendance' => $recent_attendance,
+            'perf_stats' => $perf_stats,
+            'subject_perf' => $subject_perf,
+            'recent_performance' => $recent_performance,
+            'homework_list' => $homework_list,
+            'announcements' => $announcements
+        ];
+    }
 }

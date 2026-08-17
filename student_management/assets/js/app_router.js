@@ -1,0 +1,457 @@
+/**
+ * ScholarAIMS Single Page Application (SPA) Router Engine
+ * Handles dynamic module fetching, history push/pop state, CSRF synchronization, and form submission interception.
+ */
+(function () {
+  const config = window.appRouterConfig || {};
+  const loginUrl = config.loginUrl || '../auth/login.php';
+
+  var currentModule = config.initialModule || 'dashboard_home.php';
+  window.currentModule = currentModule;
+
+  if (typeof window.currentCsrfToken === 'undefined') {
+    const metaCsrf = document.querySelector('meta[name="csrf-token"]');
+    window.currentCsrfToken = metaCsrf ? metaCsrf.getAttribute('content') : '';
+  }
+
+  const MODULE_SHORT_NAMES = {
+    'dashboard_home': 'dashboard',
+    'attendance_records': 'attendance-records',
+    'global_attendance': 'global-attendance',
+    'global_attendance_records': 'global-records',
+    'student_admissions': 'admissions',
+    'admit_card_builder': 'admit-cards',
+    'id_card_builder': 'id-cards',
+    'qr_generator': 'qr-generator',
+    'library_analytics': 'library-analytics',
+    'library_books': 'library-books',
+    'library_transactions': 'library-transactions',
+    'staff_library': 'staff-library',
+    'fees': 'finance',
+    'fee_invoices': 'invoices',
+    'fee_reports': 'fee-reports',
+    'manage_classes': 'classes',
+    'registration_builder': 'reg-builder',
+    'student_performance_view': 'student-performance-view',
+    'online_classes': 'online-classes',
+    'institution_profile': 'institution-profile',
+    'staff_profile': 'staff-profile',
+    'sms_report': 'sms-report',
+    'sms_debug': 'sms-debug',
+    'audit_logs': 'audit-logs',
+    'system_backups': 'system-backups',
+    'settings/module_management': 'module-management',
+    'settings/staff_management': 'staff-management',
+    'settings/role_management': 'role-management'
+  };
+
+  const REVERSE_SHORT_NAMES = {};
+  for (let key in MODULE_SHORT_NAMES) {
+    REVERSE_SHORT_NAMES[MODULE_SHORT_NAMES[key]] = key + '.php';
+  }
+
+  const TRANSIENT_QUERY_KEYS = new Set(['activated', 'sync_license', 'sync']);
+
+  function isTransientQueryKey(key) {
+    return TRANSIENT_QUERY_KEYS.has(key);
+  }
+
+  // Helper: Normalize module name for fetching (ensure .php before query params)
+  function getModuleFile(u) {
+    if (!u || u === 'dashboard') return 'dashboard_home.php';
+    let parts = u.split('?');
+    let file = parts[0].replace(/\.php$/, '');
+    let query = parts.length > 1 ? '?' + parts.slice(1).join('?') : '';
+
+    if (REVERSE_SHORT_NAMES[file]) {
+      return REVERSE_SHORT_NAMES[file] + query;
+    }
+    if (u.includes('.php')) {
+      return u;
+    }
+    file = file.replace(/-/g, '_');
+    return file + '.php' + query;
+  }
+
+  // Helper: Format clean URL path for address bar display (hides student_management)
+  // Helper: Dynamic App Base Path
+  function getAppBasePath() {
+    let pathname = window.location.pathname;
+    let appBase = '/scholaraims';
+    let smIdx = pathname.indexOf('/student_management');
+    if (smIdx !== -1) {
+      appBase = pathname.substring(0, smIdx);
+    } else {
+      let pParts = pathname.split('/').filter(Boolean);
+      if (pParts.length > 0) appBase = '/' + pParts[0];
+    }
+    if (appBase === '/' || !appBase) appBase = '';
+    return appBase;
+  }
+
+  // Helper: Dynamic AJAX target URL
+  function getAjaxTargetUrl(fileUrl) {
+    let base = getAppBasePath();
+    let cleanFile = (fileUrl || '').replace(/^\/+/, '');
+    if (cleanFile.startsWith('student_management/')) {
+      return (base ? base + '/' : '/') + cleanFile;
+    }
+    return (base ? base + '/student_management/' : '/student_management/') + cleanFile;
+  }
+
+  // Helper: Format clean URL path for address bar display (hides student_management)
+  function getCleanDisplayUrl(u) {
+    if (!u) u = 'dashboard';
+    let parts = u.split('?');
+    let file = parts[0].replace(/\.php$/, '');
+    file = MODULE_SHORT_NAMES[file] || MODULE_SHORT_NAMES[file.split('/').pop()] || file.split('/').pop().replace(/_/g, '-');
+    let query = parts.length > 1 ? '?' + parts.slice(1).join('?') : '';
+
+    let pathname = window.location.pathname;
+    let appBase = '/scholaraims';
+    let smIdx = pathname.indexOf('/student_management');
+    if (smIdx !== -1) {
+      appBase = pathname.substring(0, smIdx);
+    } else {
+      let pParts = pathname.split('/').filter(Boolean);
+      if (pParts.length > 0) appBase = '/' + pParts[0];
+    }
+    if (appBase === '/' || !appBase) appBase = '';
+
+    return appBase + '/' + file + query;
+  }
+
+  // --- Global CSRF Synchronization ---
+  window.updateCsrfState = function (newToken) {
+    if (!newToken) return;
+    window.currentCsrfToken = newToken;
+    if (typeof jQuery !== 'undefined') {
+      jQuery('meta[name="csrf-token"]').attr('content', newToken);
+      jQuery('#module-content input[name="csrf_token"]').val(newToken);
+      jQuery('.modal input[name="csrf_token"]').val(newToken);
+    } else {
+      const meta = document.querySelector('meta[name="csrf-token"]');
+      if (meta) meta.setAttribute('content', newToken);
+      document.querySelectorAll('#module-content input[name="csrf_token"], .modal input[name="csrf_token"]').forEach(el => el.value = newToken);
+    }
+    console.log("CSRF Handshake Synchronized.");
+  };
+
+  function normalizeModuleCspNonces(response) {
+    if (typeof response !== 'string') return response;
+    const nonceEl = document.querySelector('script[nonce], style[nonce]');
+    const activeNonce = nonceEl ? (nonceEl.nonce || nonceEl.getAttribute('nonce')) : '';
+    if (!activeNonce) return response;
+
+    let html = response.replace(/<(script|style)\b([^>]*?)\snonce=(["']).*?\3/gi, '<$1$2 nonce="' + activeNonce + '"');
+    html = html.replace(/<(script|style)\b(?![^>]*\bnonce=)/gi, '<$1 nonce="' + activeNonce + '"');
+    return html;
+  }
+
+  function renderModuleUnavailable(message) {
+    const $ = jQuery;
+    const safeMessage = $('<div>').text(message || 'This module is disabled or you do not have access.').html();
+    try { localStorage.removeItem('sa_active_module'); } catch (e) { }
+    $('#top-loader').removeClass('loading').addClass('finished');
+    $('#module-content').html(
+      '<div class="alert alert-warning d-flex align-items-center gap-2">' +
+      '<i class="ti ti-lock"></i><span>' + safeMessage + '</span>' +
+      '</div>'
+    );
+    $('#module-content').removeClass('is-loading');
+    setTimeout(() => { $('#top-loader').removeClass('finished'); }, 700);
+  }
+
+  // Function to load modules
+  function loadModule(url, element, pushState = true) {
+    const $ = jQuery;
+
+    // Purge stale Bootstrap modal state left by the previous module.
+    $('body > .modal').not('#smartConfirmModal, #smartPromptModal').each(function () {
+      try { const inst = bootstrap.Modal.getInstance(this); if (inst) inst.dispose(); } catch (e) { }
+      $(this).remove();
+    });
+    $('.modal-backdrop').remove();
+    $('body').removeClass('modal-open sa-scroll-locked');
+
+    const fileUrl = getModuleFile(url);
+    currentModule = fileUrl;
+    window.currentModule = fileUrl;
+    try {
+      localStorage.setItem('sa_active_module', fileUrl);
+    } catch (e) { }
+
+    // Capture current sidebar scroll position & active element
+    const sidebarScrollContainer = document.querySelector('.scroll-sidebar .simplebar-content-wrapper') || document.querySelector('.scroll-sidebar') || document.querySelector('.left-sidebar');
+    const savedSidebarScroll = sidebarScrollContainer ? sidebarScrollContainer.scrollTop : 0;
+    let activeItem = null;
+
+    // Update active state in sidebar
+    if (typeof window.setActiveSidebarItem === 'function') {
+      activeItem = window.setActiveSidebarItem(url, element);
+    }
+
+    // Keep active sidebar item visible in view without jumping to top
+    if (activeItem && activeItem.length && activeItem[0]) {
+      const el = activeItem[0];
+      const container = sidebarScrollContainer || document.querySelector('.scroll-sidebar');
+      if (container) {
+        const elRect = el.getBoundingClientRect();
+        const containerRect = container.getBoundingClientRect();
+        if (elRect.top < containerRect.top || elRect.bottom > containerRect.bottom) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else if (sidebarScrollContainer) {
+          sidebarScrollContainer.scrollTop = savedSidebarScroll;
+        }
+      }
+    }
+
+    // Auto-close sidebar on mobile after selection
+    if (window.innerWidth < 1200) {
+      $("body").removeClass("show-sidebar");
+      $("#main-wrapper").removeClass("show-sidebar");
+    }
+
+    // Show loader
+    $('#top-loader').removeClass('finished').addClass('loading');
+    $('#module-content').addClass('is-loading');
+
+    // PUSH STATE TO BROWSER HISTORY (Clean URL without student_management, index.php or .php)
+    if (pushState) {
+      const displayUrl = getCleanDisplayUrl(url);
+      window.history.pushState({ module: fileUrl }, '', displayUrl);
+    }
+
+    // Fetch content with cache-busting timestamp - target physical student_management/ path
+    let ajaxTarget = getAjaxTargetUrl(fileUrl);
+    const requestUrl = ajaxTarget + (ajaxTarget.includes('?') ? '&' : '?') + 't=' + new Date().getTime();
+    $.ajax({
+      url: requestUrl,
+      type: 'GET',
+      data: { ajax: 1 },
+      cache: false,
+      success: function (response) {
+        // Handle JSON License Errors
+        if (typeof response === 'object' && response.status === 'license_error') {
+          window.location.href = response.redirect;
+          return;
+        }
+
+        if (typeof response === 'object' && (response.status === 'error' || response.success === false)) {
+          renderModuleUnavailable(response.message || 'This module is disabled or you do not have access.');
+          return;
+        }
+
+        // Check if the response is actually the login page (happens on session timeout)
+        if (typeof response === 'string' && response.includes('id="togglePassword"') && response.includes('name="email"') && response.includes('name="password"')) {
+          console.warn("Session expired or unauthorized access detected. Redirecting to login...");
+          window.location.reload(); // Force full page reload to trigger PHP redirect to login.
+          return;
+        }
+
+        if (typeof response === 'string' && response.trim() === 'Access Denied.') {
+          renderModuleUnavailable();
+          return;
+        }
+
+        $('.modal-backdrop').remove();
+        $('body').removeClass('modal-open').css({ 'overflow': '', 'padding-right': '' });
+        $('#module-content').html(normalizeModuleCspNonces(response));
+        if (typeof window.enhanceSearchBoxes === 'function') {
+          window.enhanceSearchBoxes($('#module-content')[0]);
+        }
+        $('#top-loader').removeClass('loading').addClass('finished');
+        $('#module-content').removeClass('is-loading');
+
+        // Restore sidebar scroll position
+        if (sidebarScrollContainer) {
+          sidebarScrollContainer.scrollTop = savedSidebarScroll;
+        }
+
+        // Reset loader state after it fades out
+        setTimeout(() => {
+          $('#top-loader').removeClass('finished');
+        }, 700);
+      },
+      error: function (xhr, status, error) {
+        if (xhr.status === 401) {
+          window.location.href = loginUrl;
+          return;
+        }
+        if (xhr.status === 403 || xhr.status === 404) {
+          renderModuleUnavailable(xhr.status === 404 ? 'This module page was not found.' : 'This module is disabled or you do not have access.');
+          return;
+        }
+        console.error("Error loading module:", error);
+        $('#top-loader').removeClass('loading').addClass('finished');
+        $('#module-content').html('<div class="alert alert-danger">Error loading content. Please refresh the page and try again.</div>');
+        $('#module-content').removeClass('is-loading');
+      }
+    });
+  }
+
+  // Expose loadModule globally
+  window.loadModule = loadModule;
+
+  // Handle Back/Forward Browser Buttons
+  window.onpopstate = function (event) {
+    if (event.state && event.state.module) {
+      loadModule(event.state.module, null, false);
+    } else {
+      const urlParams = new URLSearchParams(window.location.search);
+      let rawModule = urlParams.get('module');
+      if (!rawModule) {
+        let pathname = window.location.pathname;
+        let pParts = pathname.split('/').filter(Boolean);
+        let lastPart = pParts.pop() || '';
+        if (lastPart && lastPart !== 'scholaraims' && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
+          rawModule = lastPart;
+        }
+      }
+      if (!rawModule) rawModule = 'dashboard';
+      let fileToLoad = getModuleFile(rawModule);
+
+      let params = [];
+      for (const [key, value] of urlParams) {
+        if (key !== 'module' && !isTransientQueryKey(key)) {
+          params.push(key + '=' + encodeURIComponent(value));
+        }
+      }
+      if (params.length > 0) {
+        fileToLoad += (fileToLoad.includes('?') ? '&' : '?') + params.join('&');
+      }
+
+      loadModule(fileToLoad, null, false);
+    }
+  };
+
+  // Handle form submissions inside the dynamic content area
+  $(document).on('submit', '#module-content form', function (e) {
+    // EXEMPT setup wizard from global handler - it has its own logic
+    if (this.id === 'setupWizardForm') return;
+    // EXEMPT forms that handle their own AJAX submission
+    if ($(this).data('ajax-self') || $(this).attr('data-ajax-self') !== undefined) return;
+
+    e.preventDefault();
+    var form = $(this);
+    var action = form.attr('action');
+    var url = action;
+
+    // If action is empty or #, use current module (preserve parameters)
+    if (!url || url === '#' || url === '') {
+      url = currentModule;
+    }
+
+    var method = (form.attr('method') || form.prop('method') || 'GET').toUpperCase();
+
+    // For GET forms (like filters), use serialization
+    if (method.toUpperCase() === 'GET') {
+      var data = form.serialize();
+      var fullUrl = url + (url.includes('?') ? '&' : '?') + data;
+      loadModule(fullUrl);
+      return;
+    }
+
+    // For POST forms
+    var formData = new FormData(this);
+    var submitter = e.originalEvent && e.originalEvent.submitter;
+    if (submitter && submitter.name) {
+      formData.append(submitter.name, submitter.value || '1');
+    }
+
+    // Append ajax=1 to URL for the backend to know
+    var postUrl = getAjaxTargetUrl(url);
+    if (postUrl.indexOf('?') !== -1) {
+      postUrl += '&ajax=1';
+    } else {
+      postUrl += '?ajax=1';
+    }
+
+    $('#top-loader').removeClass('finished').addClass('loading');
+    $('#module-content').addClass('is-loading');
+
+    $.ajax({
+      url: postUrl,
+      type: 'POST',
+      data: formData,
+      processData: false,
+      contentType: false,
+      cache: false,
+      success: function (response) {
+        // Handle JSON License Errors
+        if (typeof response === 'object' && response.status === 'license_error') {
+          window.location.href = response.redirect;
+          return;
+        }
+
+        $('#module-content').html(normalizeModuleCspNonces(response));
+        $('#top-loader').removeClass('loading').addClass('finished');
+        $('#module-content').removeClass('is-loading');
+
+        // Reset loader state after it fades out
+        setTimeout(() => {
+          $('#top-loader').removeClass('finished');
+        }, 700);
+        $('.modal-backdrop').remove();
+        $('body').removeClass('modal-open');
+        $('body').removeClass('sa-scroll-locked');
+      },
+      error: function (xhr, status, error) {
+        if (xhr.status === 401) {
+          window.location.href = loginUrl;
+          return;
+        }
+        console.error("Error submitting form:", error);
+        $('#top-loader').removeClass('loading').addClass('finished');
+        $('#module-content').html('<div class="alert alert-danger">Error processing form submission. Please try again.</div>');
+        $('#module-content').removeClass('is-loading');
+      }
+    });
+  });
+
+  // Load default module on page load
+  $(document).ready(function () {
+    const urlParams = new URLSearchParams(window.location.search);
+    let rawModule = urlParams.get('module');
+
+    if (!rawModule) {
+      let pathname = window.location.pathname;
+      let pParts = pathname.split('/').filter(Boolean);
+      let lastPart = pParts.pop() || '';
+      if (lastPart && lastPart !== 'scholaraims' && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
+        rawModule = lastPart;
+      }
+    }
+
+    // Check localStorage if no specific module in URL
+    if (!rawModule) {
+      try {
+        const savedMod = localStorage.getItem('sa_active_module');
+        if (savedMod) {
+          rawModule = savedMod;
+        }
+      } catch (e) { }
+    }
+
+    if (!rawModule) rawModule = 'dashboard';
+
+    let fileToLoad = getModuleFile(rawModule);
+    let cleanDisplayUrl = getCleanDisplayUrl(rawModule);
+
+    let extraParams = [];
+    for (const [key, value] of urlParams) {
+      if (key !== 'module' && key !== 'welcome_token' && key !== 'demo_welcome' && !isTransientQueryKey(key)) {
+        extraParams.push(key + '=' + encodeURIComponent(value));
+      }
+    }
+
+    if (extraParams.length > 0) {
+      cleanDisplayUrl += (cleanDisplayUrl.includes('?') ? '&' : '?') + extraParams.join('&');
+      fileToLoad += (fileToLoad.includes('?') ? '&' : '?') + extraParams.join('&');
+    }
+
+    window.history.replaceState({ module: fileToLoad }, '', cleanDisplayUrl);
+
+    loadModule(fileToLoad, null, false);
+  });
+})();

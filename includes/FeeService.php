@@ -1055,6 +1055,109 @@ class FeeService {
     }
 
     /**
+     * Get Fee Payment Report Data for a given date range.
+     *
+     * Encapsulates the four report queries from fee_reports.php:
+     *  1. SUM of collected payments from fee_payments
+     *  2. SUM of discounts from fee_invoices
+     *  3. SUM of pending amounts from unpaid/partial invoices
+     *  4. Detailed payment list joined with students and academic_sessions
+     *
+     * @param  int    $institutionId   Institution (tenant) scope
+     * @param  string $startDate       Date range start (Y-m-d)
+     * @param  string $endDate         Date range end   (Y-m-d)
+     * @return array{
+     *   total_collected: float,
+     *   total_discount:  float,
+     *   total_pending:   float,
+     *   payments:        array<int, array<string, mixed>>
+     * }
+     */
+    public function getPaymentReport(int $institutionId, string $startDate, string $endDate): array
+    {
+        $result = [
+            'total_collected' => 0.0,
+            'total_discount'  => 0.0,
+            'total_pending'   => 0.0,
+            'payments'        => [],
+        ];
+
+        if (!$startDate || !$endDate) {
+            return $result;
+        }
+
+        // 1. Total collected payments
+        $stmt = $this->conn->prepare("
+            SELECT SUM(amount) AS total_amount
+            FROM fee_payments
+            WHERE institution_id = ?
+              AND DATE(created_at) BETWEEN ? AND ?
+        ");
+        $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $result['total_collected'] = (float)($row['total_amount'] ?? 0);
+        $stmt->close();
+
+        // 2. Total discounts granted
+        $stmt = $this->conn->prepare("
+            SELECT SUM(discount_amount) AS total_disc
+            FROM fee_invoices
+            WHERE institution_id = ?
+              AND DATE(created_at) BETWEEN ? AND ?
+        ");
+        $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $result['total_discount'] = (float)($row['total_disc'] ?? 0);
+        $stmt->close();
+
+        // 3. Total pending (unpaid + partial invoices)
+        $stmt = $this->conn->prepare("
+            SELECT SUM(GREATEST(0, total_amount - paid_amount - COALESCE(discount_amount, 0))) AS total_pending
+            FROM fee_invoices
+            WHERE institution_id = ?
+              AND status IN ('unpaid', 'partial')
+              AND DATE(created_at) BETWEEN ? AND ?
+        ");
+        $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $result['total_pending'] = (float)($row['total_pending'] ?? 0);
+        $stmt->close();
+
+        // 4. Detailed payment list
+        $stmt = $this->conn->prepare("
+            SELECT
+                p.id            AS receipt_id,
+                p.amount,
+                p.created_at    AS payment_date,
+                p.payment_method,
+                i.title         AS invoice_title,
+                s.name          AS student_name,
+                s.roll_no,
+                s.class_name,
+                sess.name       AS session_name
+            FROM fee_payments p
+            JOIN  fee_invoices     i    ON p.invoice_id  = i.id
+            JOIN  students         s    ON i.student_id  = s.id
+            LEFT JOIN academic_sessions sess ON p.session_id = sess.id
+            WHERE p.institution_id = ?
+              AND DATE(p.created_at) BETWEEN ? AND ?
+            ORDER BY p.created_at DESC
+        ");
+        $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $result['payments'][] = $row;
+        }
+        $stmt->close();
+
+        return $result;
+    }
+
+    /**
      * Assemble Bank Challan Print Data with Just-in-Time Late Fee Calculation
      */
     public function getPrintChallanData(string $token, ?int $studentId, bool $isStudentRole, array $institution = []): ?array {

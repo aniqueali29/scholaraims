@@ -307,4 +307,73 @@ class OnlineClassService {
             return ['success' => false, 'message' => 'Database error: ' . $err];
         }
     }
+
+    /**
+     * Fetch all online classes and computed real-time statuses for a student
+     */
+    public function getStudentOnlineClasses(int $student_id, string $class_name, string $section = '', int $session_id = 0, int $dept_id = 0, int $tech_id = 0): array {
+        $inst_id = $this->institution_id;
+        $sql = "SELECT oc.*, s.subject_name, u.name as teacher_name
+                FROM online_classes oc
+                LEFT JOIN subjects s ON oc.subject_id = s.id
+                LEFT JOIN users u ON oc.created_by = u.id
+                WHERE oc.institution_id = ?
+                AND (oc.class_name = ? OR oc.class_name = 'All')
+                AND (oc.section = ? OR oc.section IS NULL OR oc.section = '')
+                AND (oc.department_id = ? OR oc.department_id IS NULL OR oc.department_id = 0)
+                AND (oc.technology_id = ? OR oc.technology_id IS NULL OR oc.technology_id = 0)
+                AND (oc.session_id = ? OR oc.session_id IS NULL OR oc.session_id = 0)
+                ORDER BY oc.class_date ASC, oc.start_time ASC";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return ['classes' => [], 'stats' => ['total' => 0, 'live' => 0, 'upcoming' => 0, 'completed' => 0]];
+
+        $stmt->bind_param("issiii", $inst_id, $class_name, $section, $dept_id, $tech_id, $session_id);
+        $stmt->execute();
+        $classes = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $stats = [
+            'total'     => count($classes),
+            'live'      => 0,
+            'upcoming'  => 0,
+            'completed' => 0
+        ];
+
+        $now = time();
+        foreach ($classes as &$oc) {
+            $start_ts = strtotime($oc['class_date'] . ' ' . $oc['start_time']);
+            $end_ts = $start_ts + (((int)$oc['duration_minutes']) * 60);
+            
+            $is_live = ($now >= ($start_ts - 600) && $now <= $end_ts);
+            $is_past = ($now > $end_ts);
+            $is_upcoming = ($now < ($start_ts - 600));
+
+            $oc['start_ts'] = $start_ts;
+            $oc['end_ts'] = $end_ts;
+            $oc['is_live'] = $is_live;
+            $oc['is_past'] = $is_past;
+            $oc['is_upcoming'] = $is_upcoming;
+
+            if ($is_live) {
+                $stats['live']++;
+                $oc['status_class'] = 'status-live';
+                $oc['status_label'] = 'Live Now';
+            } elseif ($is_upcoming) {
+                $stats['upcoming']++;
+                $oc['status_class'] = 'status-upcoming';
+                $oc['status_label'] = 'Upcoming';
+            } else {
+                $stats['completed']++;
+                $oc['status_class'] = 'status-ended';
+                $oc['status_label'] = 'Ended';
+            }
+        }
+        unset($oc);
+
+        return [
+            'classes' => $classes,
+            'stats'   => $stats
+        ];
+    }
 }

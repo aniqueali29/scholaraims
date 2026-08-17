@@ -117,51 +117,6 @@ if (empty($token) || !preg_match('/^[a-f0-9]{32,64}$/', $token)) {
 if (isset($error) && !isset($success)) {
     http_response_code(400);
 }
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mark Attendance | Check-In</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <style nonce="<?= CSP_NONCE ?>">
-        body { font-family: 'Signika', sans-serif; background: #f4f6f9; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
-        .card { width: 100%; max-width: 400px; border: none; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); overflow: hidden; }
-        .success-header { background: #1cc88a; padding: 30px; color: white; text-align: center; }
-        .error-header { background: #e74a3b; padding: 30px; color: white; text-align: center; }
-        .icon-box { font-size: 3rem; margin-bottom: 15px; }
-    </style>
-</head>
-<body>
 
-    <div class="card">
-        <?php if (isset($success)): ?>
-            <div class="success-header">
-                <div class="icon-box"><i class="fas fa-check-circle"></i></div>
-                <h4 class="mb-0 fw-bold">Success!</h4>
-            </div>
-            <div class="card-body p-4 text-center">
-                <p class="fs-5 text-muted mb-4"><?php echo htmlspecialchars($success); ?></p>
-                <a href="student_portal.php" class="btn btn-success rounded-pill w-100 py-2 fw-bold">Go to Dashboard</a>
-            </div>
-            <script nonce="<?= CSP_NONCE ?>">
-                // Auto-redirect after 3 seconds
-                setTimeout(function() { window.location.href = 'student_portal.php'; }, 3000);
-            </script>
-        <?php else: ?>
-            <div class="error-header">
-                <div class="icon-box"><i class="fas fa-times-circle"></i></div>
-                <h4 class="mb-0 fw-bold">Failed</h4>
-            </div>
-            <div class="card-body p-4 text-center">
-                <p class="fs-5 text-muted mb-4"><?php echo htmlspecialchars($error); ?></p>
-                <a href="student_portal.php" class="btn btn-outline-danger rounded-pill w-100 py-2 fw-bold">Return to Dashboard</a>
-            </div>
-        <?php endif; ?>
-    </div>
-
-</body>
-</html>
+require __DIR__ . '/views/attendance/qr/qr_head.php';
+require __DIR__ . '/views/attendance/qr/status_card.php';

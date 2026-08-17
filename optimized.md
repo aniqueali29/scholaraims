@@ -9,7 +9,7 @@
 | Domain | Files Targeted | Monolithic Lines | Current Status | Completed Modules |
 | :--- | :---: | :---: | :---: | :--- |
 | **Finance & Billing** | 3 | 9,484 lines | **100% Complete** | `fees.php` (6,842 ➔ 393 lines)<br>`print_challan.php` (582 ➔ 73 lines)<br>`fee_invoices.php` (2,095 ➔ 116 lines) |
-| **Student Directory** | 2 | 6,087 lines | **100% Complete** | `students.php` (5,246 ➔ 345 lines)<br>`student_admissions.php` (841 ➔ 112 lines) |
+| **Student Directory & Admissions** | 8 | 13,437 lines | **100% Complete** | `students.php` (5,246 ➔ 345 lines)<br>`student_admissions.php` (841 ➔ 164 lines)<br>`admin_view_student_modal.php` (562 ➔ 206 lines)<br>`id_card_print.php` (646 ➔ 198 lines)<br>`registration_builder.php` (1,652 ➔ 181 lines)<br>`id_card_builder.php` (1,570 ➔ 127 lines)<br>`admit_card_builder.php` (1,330 ➔ 117 lines)<br>`qr_generator.php` (1,590 ➔ 93 lines) |
 | **Timetable & Scheduling** | 5 | 6,366 lines | **100% Complete** | `timetables.php` (2,648 ➔ 208 lines)<br>`subjects.php` (984 ➔ 134 lines)<br>`manage_classes.php` (694 ➔ 110 lines)<br>`print_timetable.php` (1,078 ➔ 74 lines)<br>`departments.php` (962 ➔ 88 lines) |
 | **Attendance & Scanners** | 5 | 8,791 lines | **100% Complete** | **Attendance & Scanners (`attendance.php`, `attendance_records.php`, `global_attendance.php`, `global_attendance_records.php`)**: **100% Complete** (Optimized SQL indexing, modularized partials, classic 2-column glassmorphism layout restored 1:1, slide-out mobile offcanvas filter drawers, slice pagination) |
 | **Academic & LMS** | 8 | 9,226 lines | **100% Complete** | `homework.php` (1,495 ➔ 195 lines)<br>`homework_review.php` (1,223 ➔ 264 lines)<br>`online_classes.php` (944 ➔ 198 lines)<br>`quizzes.php` (704 ➔ 140 lines)<br>`create_quiz.php` (964 ➔ 160 lines)<br>`take_quiz.php` (1,376 ➔ 160 lines)<br>`quiz_results.php` (963 ➔ 170 lines)<br>`performance.php` (1,038 ➔ 92 lines) |
@@ -17,6 +17,7 @@
 | **Library Management** | 3 | 2,187 lines | **100% Complete** | `library_books.php` (823 ➔ 88 lines)<br>`library_transactions.php` (837 ➔ 96 lines)<br>`library_analytics.php` (530 ➔ 48 lines) |
 | **Communication & SMS** | 2 | 2,094 lines | **100% Complete** | `sms_debug.php` (1,388 ➔ 110 lines)<br>`sms_report.php` (706 ➔ 95 lines) |
 | **Security & Auditing** | 2 | 925 lines | **100% Complete** | `audit_logs.php` (598 ➔ 78 lines)<br>`license_status.php` (327 ➔ 120 lines) |
+| **Student Portal Subsystem** | 8 | 3,239 lines | **100% Complete** | `student_portal.php` (381 ➔ 150 lines)<br>`student_performance_view.php` (787 ➔ 152 lines)<br>`student_homework.php` (459 ➔ 95 lines)<br>`student_library.php` (361 ➔ 82 lines)<br>`student_overview.php` (342 ➔ 49 lines)<br>`student_attendance.php` (328 ➔ 48 lines)<br>`student_online_classes.php` (308 ➔ 76 lines)<br>`student_quizzes.php` (276 ➔ 87 lines) |
 
 ---
 
@@ -159,7 +160,7 @@ Handles online assignments, submissions, document reviews, interactive quizzes, 
 ## 9. Standardization Rules for All Deconstructions
 
 1. **Service Class Separation**:
-   - Every domain receives a dedicated class in `includes/` (e.g. `TimetableService.php`, `AttendanceService.php`, `HomeworkService.php`).
+   - Every domain receives a dedicated class in `includes/` (e.g. `TimetableService.php`, `AttendanceService.php`, `HomeworkService.php`, `StudentPortalService.php`).
    - Controllers must never write raw SQL queries directly; they query the service layer.
 2. **ACID Transaction Hardening**:
    - All multi-row inserts/updates (e.g., bulk scheduling, marks entry, fee structures) must be wrapped in `mysqli` transactions with automatic rollback on exception.
@@ -171,3 +172,97 @@ Handles online assignments, submissions, document reviews, interactive quizzes, 
    - View templates stored under `student_management/views/<module>/` divided into focused components (`filters.php`, `table.php`, `modals.php`).
 5. **Route & Role Protection**:
    - Every file maintains `checkRolePermission()`, strict CSRF token validation, and CSP nonce binding.
+
+---
+
+## 10. Student Portal Subsystem (Priority 8) - **100% Complete**
+
+The Student Portal Subsystem provides a student SPA environment alongside the administrative 360° academic performance dossier. All 8 primary files have been refactored into domain-driven services, clean view partials, and slim controllers.
+
+```
+┌─────────────────────────────────────────────────────────────────────────────────────────┐
+│                          Student Portal Subsystem Architecture                          │
+├────────────────────────────────┬────────────────────────────────────────────────────────┤
+│ Controllers                    │ student_portal.php, student_overview.php,              │
+│                                │ student_homework.php, student_library.php,             │
+│                                │ student_attendance.php, student_online_classes.php,    │
+│                                │ student_quizzes.php, student_performance_view.php      │
+│ Domain Services                │ includes/StudentPortalService.php                      │
+│                                │ includes/HomeworkService.php                           │
+│                                │ includes/LibraryService.php                            │
+│                                │ includes/AttendanceService.php                         │
+│                                │ includes/OnlineClassService.php                        │
+│                                │ includes/PerformanceService.php                        │
+│                                │ includes/QuizService.php                               │
+│ View Partials                  │ views/student_portal/, views/student_overview/,        │
+│                                │ views/student_homework/, views/student_library/,       │
+│                                │ views/student_attendance/,                             │
+│                                │ views/student_online_classes/, views/student_quizzes/,  │
+│                                │ views/student_performance_view/                        │
+└────────────────────────────────┴────────────────────────────────────────────────────────┘
+```
+
+| File | Size / Lines | Key Responsibilities | Completed Architecture |
+| :--- | :---: | :--- | :--- |
+| [`student_management/student_portal.php`](file:///c:/xampp/htdocs/scholaraims/student_management/student_portal.php) | **150 lines** *(was 381 lines)* | Student SPA shell, multi-tier avatar resolver, branding logos, theme toggle, dynamic permission-checked sidebar navigation. | **Completed:** `includes/StudentPortalService.php`<br>`views/student_portal/`<br>`assets/js/student_portal_shell.js` |
+| [`student_management/student_overview.php`](file:///c:/xampp/htdocs/scholaraims/student_management/student_overview.php) | **49 lines** *(was 342 lines)* | Student dashboard home tab, personalized welcome, attendance %, fee balance, today's periods, live classes & pending assignments. | **Completed:** `includes/StudentPortalService.php`<br>`views/student_overview/`<br>`assets/css/student_overview.css` |
+| [`student_management/student_homework.php`](file:///c:/xampp/htdocs/scholaraims/student_management/student_homework.php) | **95 lines** *(was 459 lines)* | Assignment submission engine, magic-byte MIME validation, storage quota check, atomic upsert, view & submit modals. | **Completed:** `includes/HomeworkService.php`<br>`views/student_homework/`<br>`assets/css/student_homework.css`<br>`assets/js/student_homework.js` |
+| [`student_management/student_library.php`](file:///c:/xampp/htdocs/scholaraims/student_management/student_library.php) | **82 lines** *(was 361 lines)* | Digital book catalog discovery, live availability, waitlist reservation engine, borrowing ledger & fine tracking. | **Completed:** `includes/LibraryService.php`<br>`views/student_library/`<br>`assets/css/student_library.css`<br>`assets/js/student_library.js` |
+| [`student_management/student_attendance.php`](file:///c:/xampp/htdocs/scholaraims/student_management/student_attendance.php) | **48 lines** *(was 328 lines)* | Dual-mode student attendance tracker (physical RFID/gate daily scans vs subject-wise period records), pagination, progress bar. | **Completed:** `includes/AttendanceService.php`<br>`views/student_attendance/`<br>`assets/css/student_attendance.css`<br>`assets/js/student_attendance.js` |
+| [`student_management/student_online_classes.php`](file:///c:/xampp/htdocs/scholaraims/student_management/student_online_classes.php) | **76 lines** *(was 308 lines)* | Live virtual class roster, real-time status calculation (Live Now / Upcoming / Ended), 1-click meeting launcher, details modal. | **Completed:** `includes/OnlineClassService.php`<br>`views/student_online_classes/`<br>`assets/css/student_online_classes.css`<br>`assets/js/student_online_classes.js` |
+| [`student_management/student_quizzes.php`](file:///c:/xampp/htdocs/scholaraims/student_management/student_quizzes.php) | **87 lines** *(was 276 lines)* | Assessment schedule, anti-cheat exam rules, attempt tracking, review launcher, passed/failed history ledger. | **Completed:** `includes/QuizService.php`<br>`views/student_quizzes/`<br>`assets/css/student_quizzes.css` |
+| [`student_management/student_performance_view.php`](file:///c:/xampp/htdocs/scholaraims/student_management/student_performance_view.php) | **152 lines** *(was 787 lines)* | Comprehensive student 360° academic dossier, class rank calculation, subject mastery charts, timeline trend, dynamic form attachments ZIP export. | **Completed:** `includes/PerformanceService.php`<br>`views/student_performance_view/`<br>`assets/css/student_performance_view.css`<br>`assets/js/student_performance_view.js` |
+
+---
+
+## 11. Admissions, Student Directory & Identity Studio Subsystem (Priority 9) - **100% Complete**
+
+The Admissions & Student Management Subsystem handles applicant conversion pipelines, complete student lifecycles, interactive 360° profile modals, public registration schema builders, live ID card studios, and high-precision print engines. All 8 primary files have been refactored into domain-driven services, clean view partials, and slim controllers.
+
+```
+┌─────────────────────────────────────────────────────────────────────────────────────────┐
+│                      Admissions & Student Management Architecture                       │
+├────────────────────────────────┬────────────────────────────────────────────────────────┤
+│ Controllers                    │ student_admissions.php, students.php,                  │
+│                                │ admin_view_student_modal.php,                          │
+│                                │ registration_builder.php, id_card_builder.php,         │
+│                                │ id_card_print.php, admit_card_builder.php,             │
+│                                │ qr_generator.php                                       │
+│ Domain Services                │ includes/AdmissionsService.php                         │
+│                                │ includes/StudentService.php                            │
+│                                │ includes/RegistrationService.php                       │
+│                                │ includes/IdCardService.php                             │
+│                                │ includes/AdmitCardService.php                          │
+│                                │ includes/QrService.php                                 │
+│                                │ includes/student_security_helpers.php                  │
+│ Extracted Stylesheets          │ assets/css/id_card_print.css                           │
+│                                │ assets/css/registration_builder.css                    │
+│                                │ assets/css/id_card_builder.css                         │
+│                                │ assets/css/admit_card_builder.css                      │
+│                                │ assets/css/qr_generator.css                            │
+│ Extracted JS Controllers       │ assets/js/student_admissions.js                        │
+│                                │ assets/js/students.js                                  │
+│                                │ assets/js/registration_builder.js                      │
+│                                │ assets/js/id_card_builder.js                           │
+│ View Partials (42 total)       │ views/admissions/ (6 partials)                         │
+│                                │ views/students/ (3 partials + 9 modals + 6 360-tabs)   │
+│                                │ views/students/id_card/ (4 partials)                   │
+│                                │ views/registration/ (4 partials)                       │
+│                                │ views/id_cards/ (4 partials)                           │
+│                                │ views/admit_cards/ (3 partials)                        │
+│                                │ views/tools/qr_generator/ (3 partials)                 │
+└────────────────────────────────┴────────────────────────────────────────────────────────┘
+```
+
+| File | Size / Lines | Key Responsibilities | Completed Architecture |
+| :--- | :---: | :--- | :--- |
+| [`student_management/student_admissions.php`](file:///c:/xampp/htdocs/scholaraims/student_management/student_admissions.php) | **164 lines** *(was 841 lines)* | Online applicant pipeline, document verification, multi-filter query engine, 1-click enroll modal, rejection workflows. | **Completed:** `includes/AdmissionsService.php`<br>`views/admissions/`<br>`assets/js/student_admissions.js` |
+| [`student_management/students.php`](file:///c:/xampp/htdocs/scholaraims/student_management/students.php) | **345 lines** *(was 5,246 lines)* | Active student directory, advanced filter toolbar, table/card toggle views, intl-tel-input, bulk export/status actions. | **Completed:** `includes/StudentService.php`<br>`views/students/`<br>`assets/js/students.js` |
+| [`student_management/admin_view_student_modal.php`](file:///c:/xampp/htdocs/scholaraims/student_management/admin_view_student_modal.php) | **206 lines** *(was 562 lines)* | Administrative 360° modal dossier (Overview, Attendance, Performance, Homework, Fees) with 0 raw SQL queries. | **Completed:** `StudentService::getStudent360Profile()`<br>`views/students/profile_modal/` |
+| [`student_management/views/students/modals.php`](file:///c:/xampp/htdocs/scholaraims/student_management/views/students/modals.php) | **32 lines** *(was 504 lines)* | Lightweight orchestrator for 9 decoupled student directory dialogs (CSV import, promotion, marks matrix, edit, suspend). | **Completed:** `views/students/modals/` (9 modular partials) |
+| [`student_management/id_card_print.php`](file:///c:/xampp/htdocs/scholaraims/student_management/id_card_print.php) | **198 lines** *(was 646 lines)* | High-precision CR-80 PVC ID card batch print engine with A4 portrait scaling and dynamic fee voucher status. | **Completed:** `views/students/id_card/`<br>`assets/css/id_card_print.css` |
+| [`student_management/registration_builder.php`](file:///c:/xampp/htdocs/scholaraims/student_management/registration_builder.php) | **181 lines** *(was 1,652 lines)* | Drag-and-drop public admission form schema builder, custom step designer, session availability rules. | **Completed:** `includes/RegistrationService.php`<br>`views/registration/`<br>`assets/js/registration_builder.js` |
+| [`student_management/id_card_builder.php`](file:///c:/xampp/htdocs/scholaraims/student_management/id_card_builder.php) | **127 lines** *(was 1,570 lines)* | Live 3D ID card studio, presets, palette sync, signature upload, QR & watermark embedding. | **Completed:** `includes/IdCardService.php`<br>`views/id_cards/`<br>`assets/js/id_card_builder.js` |
+| [`student_management/admit_card_builder.php`](file:///c:/xampp/htdocs/scholaraims/student_management/admit_card_builder.php) | **117 lines** *(was 1,330 lines)* | Examination & Admission Admit Card studio, live stage preview, custom instructions, theme presets. | **Completed:** `includes/AdmitCardService.php`<br>`views/admit_cards/`<br>`assets/js/admit_card_builder.js` |
+| [`student_management/qr_generator.php`](file:///c:/xampp/htdocs/scholaraims/student_management/qr_generator.php) | **93 lines** *(was 1,590 lines)* | Bulk QR & Barcode generator, A4 sheet presets, CSV mapper, offline canvas QR engine, instant print & ZIP export. | **Completed:** `includes/QrService.php`<br>`views/tools/qr_generator/`<br>`assets/js/qr_generator.js` |
+

@@ -1082,4 +1082,98 @@ class AttendanceService {
 
         return $students;
     }
+
+    /**
+     * Fetch complete student attendance stats and paginated history (Daily scan or Subject-wise)
+     */
+    public function getStudentAttendanceSummary(int $student_id, string $type = 'daily', int $page = 1, int $limit = 50): array {
+        $is_daily = ($type === 'daily');
+        $offset = max(0, ($page - 1) * $limit);
+        $inst_id = $this->institution_id;
+
+        // 1. Stats Query
+        if ($is_daily) {
+            $attendance_query = "SELECT 
+                COUNT(*) as total_days,
+                SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
+                SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
+                SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
+                0 as excused
+                FROM global_attendance 
+                WHERE student_id = ? AND institution_id = ?";
+        } else {
+            $attendance_query = "SELECT 
+                COUNT(*) as total_days,
+                SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
+                SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
+                SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
+                SUM(CASE WHEN status = 'excused' THEN 1 ELSE 0 END) as excused
+                FROM attendance 
+                WHERE student_id = ? AND institution_id = ?";
+        }
+
+        $stats = ['total_days' => 0, 'present' => 0, 'absent' => 0, 'late' => 0, 'excused' => 0];
+        if ($stmt = $this->conn->prepare($attendance_query)) {
+            $stmt->bind_param("ii", $student_id, $inst_id);
+            $stmt->execute();
+            $res = $stmt->get_result()->fetch_assoc();
+            if ($res) $stats = $res;
+            $stmt->close();
+        }
+
+        $total_days = (int)($stats['total_days'] ?? 0);
+        $present_count = (int)($stats['present'] ?? 0);
+        $percentage = $total_days > 0 ? round(($present_count / $total_days) * 100, 1) : 0.0;
+
+        // 2. History Query
+        $history = [];
+        if ($is_daily) {
+            $hist_q = "SELECT a.att_date as date, a.status, a.checkin_time, a.checkout_time, 'Daily Record' as subject_name
+                       FROM global_attendance a 
+                       WHERE a.student_id = ? AND a.institution_id = ?
+                       ORDER BY a.att_date DESC LIMIT ? OFFSET ?";
+        } else {
+            $hist_q = "SELECT a.date, a.status, s.subject_name 
+                       FROM attendance a 
+                       LEFT JOIN subjects s ON a.subject_id = s.id 
+                       WHERE a.student_id = ? AND a.institution_id = ?
+                       ORDER BY a.date DESC LIMIT ? OFFSET ?";
+        }
+
+        if ($stmt = $this->conn->prepare($hist_q)) {
+            $stmt->bind_param("iiii", $student_id, $inst_id, $limit, $offset);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $history[] = $row;
+            }
+            $stmt->close();
+        }
+
+        // 3. Count for Pagination
+        $total_rows = 0;
+        if ($is_daily) {
+            $count_q = $this->conn->prepare("SELECT COUNT(*) as total FROM global_attendance WHERE student_id = ? AND institution_id = ?");
+        } else {
+            $count_q = $this->conn->prepare("SELECT COUNT(*) as total FROM attendance WHERE student_id = ? AND institution_id = ?");
+        }
+        if ($count_q) {
+            $count_q->bind_param("ii", $student_id, $inst_id);
+            $count_q->execute();
+            $total_rows = (int)($count_q->get_result()->fetch_assoc()['total'] ?? 0);
+            $count_q->close();
+        }
+        $total_pages = max(1, (int)ceil($total_rows / $limit));
+
+        return [
+            'is_daily'    => $is_daily,
+            'stats'       => $stats,
+            'percentage'  => $percentage,
+            'history'     => $history,
+            'page'        => $page,
+            'total_rows'  => $total_rows,
+            'total_pages' => $total_pages,
+            'type'        => $type
+        ];
+    }
 }

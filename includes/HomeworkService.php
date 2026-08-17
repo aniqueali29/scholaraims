@@ -554,5 +554,111 @@ class HomeworkService {
 
         return ['success' => true, 'affected' => $affected, 'message' => "$affected students updated successfully!"];
     }
+
+    /**
+     * Fetch all assignments and submission statuses for a student
+     */
+    public function getStudentAssignments(int $student_id, int $institution_id, string $class_name, string $section, int $session_id, int $dept_id = 0, int $tech_id = 0): array {
+        $sql = "SELECT h.*, h.token, s.subject_name, sub.status as sub_status, sub.id as sub_id, sub.grade, sub.feedback 
+                FROM homework h 
+                LEFT JOIN subjects s ON h.subject_id = s.id 
+                LEFT JOIN homework_submissions sub ON h.id = sub.homework_id AND sub.student_id = ?
+                WHERE h.institution_id = ? 
+                AND h.class_name = ? 
+                AND (h.section = ? OR h.section = '0' OR h.section = '' OR h.section IS NULL) 
+                AND h.session_id = ?
+                AND (h.department_id = ? OR h.department_id IS NULL OR h.department_id = 0)
+                AND (h.technology_id = ? OR h.technology_id IS NULL OR h.technology_id = 0)
+                ORDER BY h.due_date DESC";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return [];
+        
+        $stmt->bind_param("iissiii", $student_id, $institution_id, $class_name, $section, $session_id, $dept_id, $tech_id);
+        $stmt->execute();
+        $assignments = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        return $assignments;
+    }
+
+    /**
+     * Submit an assignment on behalf of a student with file validation and storage checks
+     */
+    public function submitStudentAssignment(int $student_id, int $institution_id, int $hw_id, ?string $link, ?string $text, ?array $file): array {
+        require_once(__DIR__ . '/storage_helper.php');
+        require_once(__DIR__ . '/security.php');
+
+        $file_path = null;
+        
+        // 1. File Upload Processing
+        if ($file && isset($file['error']) && $file['error'] === UPLOAD_ERR_OK) {
+            $validation = validateUploadedFile($file, ['document', 'image', 'archive'], 10 * 1024 * 1024);
+            
+            if (!$validation['valid']) {
+                return ['success' => false, 'message' => $validation['error']];
+            }
+            
+            $ext = $validation['ext'];
+            $quotaCheck = checkStorageQuota($this->conn, $institution_id, $file['size']);
+            
+            if (!$quotaCheck['allowed']) {
+                return ['success' => false, 'message' => $quotaCheck['message']];
+            }
+            
+            $upload_dir = __DIR__ . '/../uploads/submissions/';
+            if (!file_exists($upload_dir)) {
+                mkdir($upload_dir, 0755, true);
+            }
+            
+            $new_name = 'sub_' . $student_id . '_' . $hw_id . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
+            $target_path = $upload_dir . $new_name;
+            
+            if (move_uploaded_file($file['tmp_name'], $target_path)) {
+                $file_path = 'uploads/submissions/' . $new_name;
+            } else {
+                return ['success' => false, 'message' => 'Failed to store uploaded file.'];
+            }
+        }
+
+        // 2. Preserve existing file path if not uploading new one
+        if (!$file_path) {
+            $chk = $this->conn->prepare("SELECT file_path FROM homework_submissions WHERE homework_id = ? AND student_id = ?");
+            if ($chk) {
+                $chk->bind_param("ii", $hw_id, $student_id);
+                $chk->execute();
+                $existing = $chk->get_result()->fetch_assoc();
+                $chk->close();
+                $file_path = $existing['file_path'] ?? null;
+            }
+        }
+
+        // 3. Upsert submission
+        $sql = "INSERT INTO homework_submissions (homework_id, student_id, submission_link, submission_text, file_path, status, submitted_at) 
+                VALUES (?, ?, ?, ?, ?, 'submitted', NOW()) 
+                ON DUPLICATE KEY UPDATE 
+                submission_link = VALUES(submission_link), 
+                submission_text = VALUES(submission_text), 
+                file_path = VALUES(file_path), 
+                status = VALUES(status), 
+                submitted_at = VALUES(submitted_at)";
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Database prepare failed: ' . $this->conn->error];
+        }
+
+        $link_clean = trim($link ?? '');
+        $text_clean = trim($text ?? '');
+        $stmt->bind_param("iisss", $hw_id, $student_id, $link_clean, $text_clean, $file_path);
+        
+        if ($stmt->execute()) {
+            $stmt->close();
+            return ['success' => true, 'message' => 'Assignment submitted successfully!'];
+        } else {
+            $err = $stmt->error ?: $this->conn->error;
+            $stmt->close();
+            return ['success' => false, 'message' => 'Database Error: ' . $err];
+        }
+    }
 }
 

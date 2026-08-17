@@ -112,16 +112,16 @@ if ($stmt = $conn->prepare($st_sql)) {
 
 <div class="container-fluid px-4 py-4">
     <!-- Header Partial -->
-    <?php include('views/attendance/records/header_filters.php'); ?>
+    <?php require __DIR__ . '/views/attendance/records/header_filters.php'; ?>
 
     <!-- Summary KPIs Metric Cards Partial -->
-    <?php include('views/attendance/records/summary_kpis.php'); ?>
+    <?php require __DIR__ . '/views/attendance/records/summary_kpis.php'; ?>
 
     <!-- 2-Column Sidebar & Records Table Partial -->
-    <?php include('views/attendance/records/records_table.php'); ?>
+    <?php require __DIR__ . '/views/attendance/records/records_table.php'; ?>
 </div>
 
 <!-- Session Details Modal Partial -->
-<?php include('views/attendance/records/session_modal.php'); ?>
+<?php require __DIR__ . '/views/attendance/records/session_modal.php'; ?>
 
 <script src="assets/js/attendance_records.js?v=<?php echo file_exists('assets/js/attendance_records.js') ? filemtime('assets/js/attendance_records.js') : time(); ?>"></script>

@@ -60,16 +60,16 @@ $technologies = $attendanceService->getTechnologies();
 
 <div class="container-fluid px-4 py-4">
     <!-- Header & Filter Toolbar Partial -->
-    <?php include('views/attendance/global_records/header_filters.php'); ?>
+    <?php require __DIR__ . '/views/attendance/global_records/header_filters.php'; ?>
 
     <!-- Summary KPIs Metric Cards Partial -->
-    <?php include('views/attendance/global_records/summary_kpis.php'); ?>
+    <?php require __DIR__ . '/views/attendance/global_records/summary_kpis.php'; ?>
 
     <!-- Scanner History Table & Pagination Partial -->
-    <?php include('views/attendance/global_records/logs_table.php'); ?>
+    <?php require __DIR__ . '/views/attendance/global_records/logs_table.php'; ?>
 </div>
 
 <!-- Session Details Modal Partial -->
-<?php include('views/attendance/global_records/details_modal.php'); ?>
+<?php require __DIR__ . '/views/attendance/global_records/details_modal.php'; ?>
 
 <script src="assets/js/global_attendance_records.js?v=<?php echo file_exists('assets/js/global_attendance_records.js') ? filemtime('assets/js/global_attendance_records.js') : time(); ?>"></script>
