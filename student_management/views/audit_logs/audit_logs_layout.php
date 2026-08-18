@@ -1,0 +1,43 @@
+<?php
+/**
+ * ScholarAIMS - Audit Logs & Security Trails Presentation Layout Shell
+ * Extracted View Partial (Step 98)
+ */
+if (!defined('SCHOLARAIMS_EXEC')) {
+    define('SCHOLARAIMS_EXEC', true);
+}
+
+if (!$isAjax): ?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Audit Logs & Security Trails - ScholarAims</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/audit_logs.css?v=<?php echo getAssetVersion(); ?>">
+</head>
+<body>
+<?php endif; ?>
+
+<link rel="stylesheet" href="assets/css/audit_logs.css?v=<?php echo getAssetVersion(); ?>">
+
+<div class="audit-container">
+    <!-- Header Partial -->
+    <?php include(__DIR__ . '/header.php'); ?>
+
+    <!-- KPI Metric Cards Partial -->
+    <?php include(__DIR__ . '/kpi_cards.php'); ?>
+
+    <!-- Unified Main Table Panel (Tabs + Filter + Table + Pagination) -->
+    <?php include(__DIR__ . '/table_panel.php'); ?>
+</div>
+
+<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/audit_logs.js?v=<?php echo getAssetVersion(); ?>"></script>
+
+<?php if (!$isAjax): ?>
+</body>
+</html>
+<?php endif; ?>

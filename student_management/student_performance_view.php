@@ -1,4 +1,9 @@
 <?php
+/**
+ * ScholarAIMS - Student Performance View Orchestrator Controller
+ * Refactored Controller (Step 58)
+ */
+
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
@@ -30,31 +35,10 @@ if (!checkPermission('performance')) {
     exit();
 }
 
-// 3. Resolve Target Student ID
-$student_id = 0;
-if (isset($_GET['student_token'])) {
-    $token = $_GET['student_token'];
-    $stmt = $conn->prepare("SELECT id FROM students WHERE username = ? AND institution_id = ?");
-    if ($stmt) {
-        $stmt->bind_param("si", $token, $institution_id);
-        $stmt->execute();
-        $res = $stmt->get_result()->fetch_assoc();
-        if ($res) $student_id = (int)$res['id'];
-        $stmt->close();
-    }
-}
-
-if ($student_id === 0 && isset($_GET['student_id'])) {
-    $sid = (int)$_GET['student_id'];
-    $stmt = $conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ?");
-    if ($stmt) {
-        $stmt->bind_param("ii", $sid, $institution_id);
-        $stmt->execute();
-        $res = $stmt->get_result()->fetch_assoc();
-        if ($res) $student_id = (int)$res['id'];
-        $stmt->close();
-    }
-}
+// 3. Resolve Target Student ID via Service Layer
+$token = $_GET['student_token'] ?? null;
+$sid = isset($_GET['student_id']) ? (int)$_GET['student_id'] : 0;
+$student_id = PerformanceService::resolveStudentId($conn, $institution_id, $token, $sid);
 
 if ($student_id <= 0) {
     if ($isAjax) {
@@ -102,51 +86,6 @@ if (!empty($dossier['student']['student_image']) && $dossier['student']['student
         $avatar = 'api/view_attachment.php?file=' . urlencode($dossier['student']['student_image']);
     }
 }
-?>
 
-<?php if (!$isAjax): ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo htmlspecialchars($dossier['student']['name']); ?> - Student Dossier</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo getAssetVersion(); ?>">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-</head>
-<body class="bg-light">
-    <?php include('../includes/layout/nav.php'); ?>
-<?php endif; ?>
-
-<div class="container-fluid py-4 student-performance-view-page" id="performanceViewContainer" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>" data-export-end-date="<?php echo date('Y-m-d'); ?>">
-    <!-- Header Demographic Dossier Card -->
-    <?php include __DIR__ . '/views/student_performance_view/header_card.php'; ?>
-
-    <!-- 4 Overview KPI Cards -->
-    <?php include __DIR__ . '/views/student_performance_view/kpis.php'; ?>
-
-    <!-- Interactive Charts (Subject Mastery Bar & Attendance Doughnut) -->
-    <?php include __DIR__ . '/views/student_performance_view/charts.php'; ?>
-
-    <!-- Academic Subject Breakdown & Timeline Trend -->
-    <?php include __DIR__ . '/views/student_performance_view/academic_summary.php'; ?>
-
-    <!-- Contextual Widgets: Fee Account, Homework, Quizzes -->
-    <?php include __DIR__ . '/views/student_performance_view/widgets.php'; ?>
-
-    <!-- Document Attachments Grid -->
-    <?php include __DIR__ . '/views/student_performance_view/attachments.php'; ?>
-</div>
-
-<?php if (!$isAjax): ?>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<?php endif; ?>
-<script src="assets/js/student_performance_view.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
-
-<?php if (!$isAjax): ?>
-</body>
-</html>
-<?php endif; ?>
+// 7. Render Presentation Layout Shell
+require_once(__DIR__ . '/views/student_performance_view/student_performance_layout.php');

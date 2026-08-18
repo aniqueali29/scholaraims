@@ -125,60 +125,6 @@ $sections = $attendanceService->getSections();
 $subjects = $attendanceService->getSubjectsForClass($class_filter, $section_filter, $technology_filter);
 $students = $attendanceService->getStudentsForAttendance($selected_date, $subject_filter, $class_filter, $section_filter, $technology_filter);
 $stats = $attendanceService->getAttendanceStats($selected_date, $subject_filter, $class_filter, $section_filter, $technology_filter);
-?>
 
-<link rel="stylesheet" href="assets/css/attendance.css?v=<?php echo file_exists('assets/css/attendance.css') ? filemtime('assets/css/attendance.css') : time(); ?>">
-<meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
-
-<div class="container pt-4 mb-5">
-    <!-- Header & Date Navigation Partial -->
-    <?php require __DIR__ . '/views/attendance/subject/header_nav.php'; ?>
-
-    <div class="row g-4">
-        <!-- Main Content Area -->
-        <div class="col-lg-8">
-            <div class="glass-panel mb-4">
-                <!-- Tabs Bar -->
-                <ul class="nav nav-pills nav-fill mb-4 p-1 bg-light rounded-pill border" id="attendanceTabs" role="tablist">
-                    <li class="nav-item">
-                        <button class="nav-link rounded-pill fw-bold <?php echo $active_tab === 'manual-mode' ? 'active' : ''; ?>" id="manual-tab" data-bs-toggle="pill" data-bs-target="#manual-mode" type="button" title="Manual Mode">
-                            <i class="fas fa-clipboard-list"></i> <span class="d-none d-md-inline ms-2">Manual Mode</span>
-                        </button>
-                    </li>
-                    <li class="nav-item">
-                        <button class="nav-link rounded-pill fw-bold <?php echo $active_tab === 'individual-mode' ? 'active' : ''; ?>" id="individual-tab" data-bs-toggle="pill" data-bs-target="#individual-mode" type="button" title="Individual Mode">
-                            <i class="fas fa-user"></i> <span class="d-none d-md-inline ms-2">Individual Mode</span>
-                        </button>
-                    </li>
-                    <li class="nav-item">
-                        <button class="nav-link rounded-pill fw-bold" id="qr-tab" data-bs-toggle="pill" data-bs-target="#qr-mode" type="button" title="Smart QR Mode">
-                            <i class="fas fa-qrcode"></i> <span class="d-none d-md-inline ms-2">Smart QR Mode</span>
-                        </button>
-                    </li>
-                </ul>
-
-                <div class="tab-content">
-                    <!-- Manual Mode Register Partial -->
-                    <?php require __DIR__ . '/views/attendance/subject/manual_mode.php'; ?>
-
-                    <!-- Individual Search Mode Partial -->
-                    <?php require __DIR__ . '/views/attendance/subject/individual_mode.php'; ?>
-
-                    <!-- Smart QR Mode Session Partial -->
-                    <?php require __DIR__ . '/views/attendance/subject/qr_mode.php'; ?>
-                </div>
-            </div>
-        </div>
-
-        <!-- Sidebar: Live KPI Summary Partial -->
-        <div class="col-lg-4">
-            <?php require __DIR__ . '/views/attendance/subject/summary_sidebar.php'; ?>
-        </div>
-    </div>
-</div>
-
-<!-- Modals Partial -->
-<?php require __DIR__ . '/views/attendance/subject/modals.php'; ?>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="assets/js/attendance.js?v=<?php echo file_exists('assets/js/attendance.js') ? filemtime('assets/js/attendance.js') : time(); ?>"></script>
+// 10. Render View Layout Partial Shell
+require __DIR__ . '/views/attendance/attendance_layout.php';

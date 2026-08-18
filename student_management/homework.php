@@ -203,39 +203,13 @@ $class_sections = $homeworkService->getClassSections();
 $departments = $homeworkService->getDepartmentsWithPrograms();
 $all_subjects = $homeworkService->getAllSubjects();
 
+
 $homework_data = $homeworkService->getHomeworkList($page, $limit, $class_filter, $f_tech, $f_dept, $user_tech_ids, $is_restricted_role);
 $homework_list = $homework_data['items'];
 $total_records = $homework_data['total_records'];
 $total_pages = $homework_data['total_pages'];
 $offset = $homework_data['offset'];
-?>
 
-<link rel="stylesheet" href="assets/css/homework.css?v=<?php echo file_exists('assets/css/homework.css') ? filemtime('assets/css/homework.css') : time(); ?>">
-<meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
+// Render Extracted Presentation Layout Shell
+require_once(__DIR__ . '/views/homework/homework_layout.php');
 
-<script>
-    window.scholarHomeworkSections = <?php echo json_encode($class_sections); ?>;
-    window.scholarHomeworkSubjects = <?php echo json_encode($all_subjects); ?>;
-</script>
-
-<div class="container-fluid pt-4 mb-5 px-4">
-    <?php include('views/homework/header.php'); ?>
-
-    <?php if ($message): ?>
-        <script>
-            (function() {
-                const msg = <?php echo json_encode($message); ?>;
-                const type = <?php echo json_encode($messageType === 'success' ? 'success' : 'error'); ?>;
-                if (typeof window.showToast === 'function') {
-                    window.showToast(msg, type);
-                }
-            })();
-        </script>
-    <?php endif; ?>
-
-    <?php include('views/homework/table.php'); ?>
-</div>
-
-<?php include('views/homework/modals.php'); ?>
-
-<script src="assets/js/homework.js?v=<?php echo file_exists('assets/js/homework.js') ? filemtime('assets/js/homework.js') : time(); ?>"></script>

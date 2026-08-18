@@ -5,7 +5,7 @@
 if (!defined('CSP_NONCE')) exit;
 ?>
 <!-- Search & Filter Bar (Single Unified Row) -->
-<div class="invoice-filter-toolbar mb-4">
+<div class="invoice-filter-toolbar mb-4 w-100">
     <div class="position-relative flex-grow-1 d-flex align-items-center" style="min-width: 170px; max-width: 280px;">
         <span class="position-absolute start-0 top-50 translate-middle-y ms-3 text-muted"><i class="fas fa-search"></i></span>
         <input type="text" id="invoiceSearch" class="form-control rounded-pill ps-5 py-2 border-0 shadow-sm search-input-clearable" placeholder="ID, Consumer #, or Student..." value="<?php echo htmlspecialchars($q_inv); ?>">

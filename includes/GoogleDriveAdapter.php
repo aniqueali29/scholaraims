@@ -413,16 +413,18 @@ class GoogleDriveAdapter {
         if ($httpCode === 200 && $res) {
             $data = json_decode($res, true);
             $files = $data['files'] ?? [];
+            $stmt = $conn->prepare("UPDATE backup_jobs SET drive_file_id = ? WHERE (file_path = ? OR file_path LIKE ?) AND (drive_file_id IS NULL OR drive_file_id = '')");
             foreach ($files as $file) {
                 $name = basename($file['name']);
                 $id = $file['id'];
-                if (!empty($name) && !empty($id)) {
+                if (!empty($name) && !empty($id) && $stmt) {
                     $likePattern = "%" . addcslashes($name, '%_\\');
-                    $stmt = $conn->prepare("UPDATE backup_jobs SET drive_file_id = ? WHERE (file_path = ? OR file_path LIKE ?) AND (drive_file_id IS NULL OR drive_file_id = '')");
                     $stmt->bind_param("sss", $id, $name, $likePattern);
                     $stmt->execute();
-                    $stmt->close();
                 }
+            }
+            if ($stmt) {
+                $stmt->close();
             }
             return true;
         }

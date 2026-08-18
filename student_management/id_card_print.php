@@ -1,14 +1,14 @@
 <?php
 /**
  * ScholarAIMS - Student ID Card Print Engine & Document Generator
- * Part of ScholarAIMS ERP Architectural Modularization
- * Deconstructed from monolithic template into clean Controller + Modular Views.
+ * Refactored Orchestrator Controller (Step 56)
  */
 
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
 require_once('../includes/security_headers.php');
 require_once('../includes/app_context.php');
+require_once('../includes/IdCardService.php');
 
 $institution = requireInstitutionApproval($conn);
 $inst_id = (int)$institution['id'];
@@ -39,49 +39,21 @@ if (!$isSample) {
     if (empty($_POST['ids'])) die("No student IDs provided.");
 }
 
-$configRes = $conn->prepare("SELECT * FROM id_card_configs WHERE institution_id = ?");
-$configRes->bind_param("i", $inst_id);
-$configRes->execute();
-$config = $configRes->get_result()->fetch_assoc();
+// 1. Fetch Configuration via Service Layer
+$config = IdCardService::getIdCardConfig($conn, $inst_id);
 if (!$config) die("ID Card not configured.");
 
-if ($isSample) {
-    // Check if we have at least one real student to use realistic demo data
-    $sampleStmt = $conn->prepare("SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name FROM students s LEFT JOIN departments d ON s.department_id = d.id LEFT JOIN technologies t ON s.technology_id = t.id LEFT JOIN academic_sessions asess ON s.session_id = asess.id WHERE s.institution_id = ? LIMIT 1");
-    $sampleStmt->bind_param("i", $inst_id);
-    $sampleStmt->execute();
-    $sampleStudent = $sampleStmt->get_result()->fetch_assoc();
-    if ($sampleStudent) {
-        $students = [$sampleStudent];
-    } else {
-        $students = [[
-            'id' => 1,
-            'name' => 'Muhammad Ali',
-            'roll_no' => '2026-CS-101',
-            'dept_name' => 'Comp. Science',
-            'tech_name' => 'BSCS',
-            'session_name' => '2025-2026',
-            'blood_group' => 'O+',
-            'phone' => '+92-300-1234567',
-            'photo' => '',
-            'created_at' => date('Y-m-d')
-        ]];
-    }
-} else {
+// 2. Fetch Student Roster via Service Layer
+$ids = [];
+if (!$isSample) {
     $ids = array_values(array_map('intval', array_filter(explode(',', $_POST['ids']), 'is_numeric')));
     if (empty($ids)) die("Invalid IDs.");
-
-    $placeholders = implode(',', array_fill(0, count($ids), '?'));
-    $sql = "SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name FROM students s LEFT JOIN departments d ON s.department_id = d.id LEFT JOIN technologies t ON s.technology_id = t.id LEFT JOIN academic_sessions asess ON s.session_id = asess.id WHERE s.id IN ($placeholders) AND s.institution_id = ?"; // nosemgrep
-    $stmt = $conn->prepare($sql); // nosemgrep
-    $types = str_repeat('i', count($ids)) . 'i';
-    $params = array_merge($ids, [$inst_id]);
-    $stmt->bind_param($types, ...$params);
-    $stmt->execute();
-    $students = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    if (empty($students)) die("No records found.");
 }
 
+$students = IdCardService::getStudentsForIdCardPrint($conn, $inst_id, $ids, $isSample);
+if (empty($students)) die("No records found.");
+
+// 3. Helper Functions for Image & QR Base64 Encoding
 function b64img($path) {
     if (empty($path) || !file_exists($path)) return '';
     $ext  = strtolower(pathinfo($path, PATHINFO_EXTENSION));
@@ -102,7 +74,7 @@ function qrBase64($data) {
     return 'data:image/png;base64,' . base64_encode($imageData);
 }
 
-// Extract Template Design Variables
+// 4. Extract Template Design Variables
 $hdr_bg  = $config['header_bg_color']   ?? '#1a2e6e';
 $hdr_txt = $config['header_text_color'] ?? '#ffffff';
 $acc     = $config['accent_color']      ?? '#1a2e6e';
@@ -134,65 +106,6 @@ $logo_to_use  = ($l_style === 'small') ? $small_logo_p : $main_logo_p;
 
 $logo_b64 = b64img($logo_to_use);
 $sig_b64  = b64img(!empty($config['signature_path']) ? '../' . $config['signature_path'] : '');
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ID Cards | ScholarAims</title>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=Raleway:wght@400;600;700;800;900&family=Nunito+Sans:wght@300;400;600;700;800&family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/css/id_card_print.css">
-<style nonce="<?= CSP_NONCE ?>">
-:root {
-    --hdr-bg: <?= $hdr_bg ?>;
-    --hdr-txt: <?= $hdr_txt ?>;
-    --acc-color: <?= $acc ?>;
-    --card-bg: <?= $card_bg ?>;
-    --ftr-bg: <?= $ftr_bg ?>;
-    --ftr-txt: <?= $ftr_txt ?>;
-    --sig-h: <?= (int)$sig_h ?>px;
-    --b-ftr-bg: <?= $b_ftr_bg ?>;
-    --b-ftr-tx: <?= $b_ftr_tx ?>;
-    --l-bg: <?= $l_bg ?>;
-}
-.head-logo {
-    <?php if ($l_bg_s): ?>
-    background: var(--l-bg, #ffffff); padding: 5px;
-    box-shadow: 0 4px 12px rgba(0,0,0,.2);
-    <?php else: ?>
-    background: transparent; padding: 0; box-shadow: none;
-    <?php endif; ?>
-}
-<?php if ($b_show): ?>
-.id-card, .id-card-back {
-    border: .1px <?= $b_color ?> solid !important;
-}
-<?php endif; ?>
-</style>
-</head>
-<body>
 
-<!-- 1. Print Toolbar Partial -->
-<?php require __DIR__ . '/views/students/id_card/print_toolbar.php'; ?>
-
-<!-- 2. Printable ID Card Canvas -->
-<div class="canvas">
-<div class="id-grid">
-<?php foreach ($students as $s): ?>
-<div class="card-bundle">
-    <!-- Front Side Partial -->
-    <?php require __DIR__ . '/views/students/id_card/card_front.php'; ?>
-
-    <!-- Back Side Partial -->
-    <?php require __DIR__ . '/views/students/id_card/card_back.php'; ?>
-</div><!-- End bundle -->
-<?php endforeach; ?>
-</div>
-</div>
-
-<!-- 3. Print Scripts Partial -->
-<?php require __DIR__ . '/views/students/id_card/print_scripts.php'; ?>
-</body>
-</html>
+// 5. Render Layout Shell
+require_once(__DIR__ . '/views/students/id_card/id_card_print_layout.php');

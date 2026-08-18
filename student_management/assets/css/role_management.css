@@ -16,9 +16,39 @@
     font-size: 1.4rem;
 }
 
-.role-page-title {
-    font-size: 1.8rem;
-    letter-spacing: 0;
+.role-page-title,
+.head-header {
+    font-size: 1.75rem !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.025em !important;
+    color: #0f172a !important;
+}
+
+.role-perm-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 8px;
+    display: block;
+}
+
+.role-perm-badge {
+    white-space: normal !important;
+    text-align: left;
+    line-height: 1.35;
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+    padding: 4px 8px !important;
+    border-radius: 6px !important;
+    background-color: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    color: #334155 !important;
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    word-break: break-word;
 }
 
 .role-actions-menu {

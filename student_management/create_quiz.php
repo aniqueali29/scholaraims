@@ -1,7 +1,7 @@
 <?php
 /**
  * Controller: Quiz Question Builder & Creator (Previous UI Restored)
- * ScholarAIMS Service-Layer Architecture
+ * Refactored Orchestrator Controller (Step 55)
  */
 
 require_once('../includes/security_headers.php');
@@ -71,27 +71,13 @@ if (function_exists('generateCSRFToken')) {
     $csrf_token = $_SESSION['csrf_token'];
 }
 
-// 7. Role & Technology Restrictions
+// 7. Initialize Service Layer & Role Restrictions
+$quizService = new QuizService($conn, $institution_id, $active_session_id, $user_id);
 $user_role = strtolower($_SESSION['role'] ?? '');
 $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
-$user_tech_ids = [];
-if (!empty($_SESSION['user_id'])) {
-    $tech_stmt = $conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
-    if ($tech_stmt) {
-        $tech_stmt->bind_param("i", $_SESSION['user_id']);
-        $tech_stmt->execute();
-        $t_res = $tech_stmt->get_result();
-        while ($t_row = $t_res->fetch_assoc()) {
-            $user_tech_ids[] = intval($t_row['technology_id']);
-        }
-        $tech_stmt->close();
-    }
-}
+$user_tech_ids = $quizService->getUserAssignedTechnologyIds($user_id);
 
-// 8. Initialize Service Layer
-$quizService = new QuizService($conn, $institution_id, $active_session_id, $user_id);
-
-// 9. Edit Mode Loading
+// 8. Edit Mode Loading
 $edit_quiz_id = isset($_GET['edit_id']) ? intval($_GET['edit_id']) : 0;
 $quiz_data = null;
 $existing_questions = [];
@@ -106,7 +92,7 @@ if ($edit_quiz_id > 0) {
     $existing_questions = $quizService->getQuizQuestions($edit_quiz_id);
 }
 
-// 10. Handle Form Submission
+// 9. Handle Form Submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
         if ($isAjax) die(json_encode(['error' => 'Invalid CSRF token.']));
@@ -158,41 +144,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Dropdown Helper Data
-$classes = [];
-$c_res = $conn->query("SELECT DISTINCT class_name FROM students WHERE institution_id = $institution_id AND status = 'active'");
-if ($c_res) while ($r = $c_res->fetch_assoc()) $classes[] = $r['class_name'];
+// 10. Fetch Dropdown Helper Data via Service Layer
+$classes = $quizService->getClasses();
+$departments = $quizService->getDepartmentsWithPrograms();
+$subjects = $quizService->getSubjects();
 
-// Departments & Programs
-$departments = [];
-$dept_stmt = $conn->prepare("SELECT id, name FROM departments WHERE institution_id = ? ORDER BY name ASC");
-$dept_stmt->bind_param("i", $institution_id);
-$dept_stmt->execute();
-$dept_res = $dept_stmt->get_result();
-while ($r = $dept_res->fetch_assoc()) {
-    $r['programs'] = [];
-    $departments[$r['id']] = $r;
-}
-$dept_stmt->close();
-
-$prog_stmt = $conn->prepare("SELECT id, dept_id, name FROM technologies WHERE dept_id IN (SELECT id FROM departments WHERE institution_id = ?) ORDER BY name ASC");
-$prog_stmt->bind_param("i", $institution_id);
-$prog_stmt->execute();
-$prog_res = $prog_stmt->get_result();
-while ($r = $prog_res->fetch_assoc()) {
-    if (isset($departments[$r['dept_id']])) {
-        $departments[$r['dept_id']]['programs'][] = $r;
-    }
-}
-$prog_stmt->close();
-
-$subjects = [];
-$s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE institution_id = $institution_id ORDER BY subject_name ASC");
-if ($s_res) while ($r = $s_res->fetch_assoc()) $subjects[] = $r;
-?>
-
-<link rel="stylesheet" href="assets/css/quiz.css?v=<?php echo file_exists('assets/css/quiz.css') ? filemtime('assets/css/quiz.css') : time(); ?>">
-<meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
-
-<!-- Question Builder Partial (Previous UI Restored) -->
-<?php include('views/quizzes/question_builder.php'); ?>
+// 11. Render Presentation Layout Shell
+require_once(__DIR__ . '/views/quizzes/create_quiz_layout.php');

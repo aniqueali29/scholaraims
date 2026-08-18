@@ -256,4 +256,113 @@ class StudentPortalService {
             'announcements'         => $announcements
         ];
     }
+
+    /**
+     * Resolve user email address by user ID
+     */
+    public function getUserEmailById(int $userId): ?string {
+        if ($userId <= 0) return null;
+        $stmt = $this->conn->prepare("SELECT email FROM users WHERE id = ?");
+        if (!$stmt) return null;
+        $stmt->bind_param("i", $userId);
+        $stmt->execute();
+        $email = null;
+        $stmt->bind_result($email);
+        $fetched = $stmt->fetch();
+        $stmt->close();
+        return $fetched ? $email : null;
+    }
+
+    /**
+     * Retrieve student portal announcements with student class resolution
+     */
+    public static function getStudentPortalAnnouncements(mysqli $conn, int $student_id, int $institution_id): array {
+        $className = 'Class';
+        $stmt = $conn->prepare("SELECT class_name FROM students WHERE id = ?");
+        if ($stmt) {
+            $stmt->bind_param("i", $student_id);
+            $stmt->execute();
+            $className = $stmt->get_result()->fetch_assoc()['class_name'] ?? 'Class';
+            $stmt->close();
+        }
+
+        $sql = "SELECT * FROM announcements 
+                WHERE institution_id = ? 
+                AND (audience = 'all' OR audience = 'students')
+                AND (target_class = 'all' OR target_class = ?)
+                ORDER BY created_at DESC";
+
+        $announcements = [];
+        $stmt = $conn->prepare($sql);
+        if ($stmt) {
+            $stmt->bind_param("is", $institution_id, $className);
+            $stmt->execute();
+            $announcements = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+        }
+
+        return [
+            'class_name'    => $className,
+            'announcements' => $announcements
+        ];
+    }
+
+    /**
+     * Retrieve student assigned subjects by class and section
+     */
+    public static function getStudentPortalSubjects(mysqli $conn, int $student_id, int $institution_id): ?array {
+        $stmt = $conn->prepare("SELECT class_name, section FROM students WHERE id = ? AND institution_id = ?");
+        if (!$stmt) return null;
+        $stmt->bind_param("ii", $student_id, $institution_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        if ($res->num_rows === 0) {
+            $stmt->close();
+            return null;
+        }
+
+        $student_data = $res->fetch_assoc();
+        $class_name = $student_data['class_name'] ?? '';
+        $section = $student_data['section'] ?? '';
+        $stmt->close();
+
+        if (!empty($class_name) && !preg_match('/^[A-Za-z0-9\s\-]+$/', $class_name)) {
+            return ['error' => 'Invalid class name format detected.'];
+        }
+
+        $subjects = [];
+        if ($class_name) {
+            $sub_q = "SELECT id, subject_name, class_name, section FROM subjects 
+                      WHERE institution_id = ? AND class_name = ? 
+                      AND (section = ? OR section = '' OR section IS NULL)
+                      ORDER BY subject_name";
+            $stmt = $conn->prepare($sub_q);
+            if ($stmt) {
+                $stmt->bind_param("iss", $institution_id, $class_name, $section);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                while ($row = $res->fetch_assoc()) $subjects[] = $row;
+                $stmt->close();
+            }
+        }
+
+        return [
+            'class_name' => $class_name,
+            'section'    => $section,
+            'subjects'   => $subjects
+        ];
+    }
+
+    /**
+     * Verify student membership and retrieve class details for QR scanning
+     */
+    public static function verifyStudentMembership(mysqli $conn, int $student_id, int $institution_id): ?array {
+        $stmt = $conn->prepare("SELECT id, name, class_name, section FROM students WHERE id = ? AND institution_id = ?");
+        if (!$stmt) return null;
+        $stmt->bind_param("ii", $student_id, $institution_id);
+        $stmt->execute();
+        $student = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $student ?: null;
+    }
 }

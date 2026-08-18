@@ -1227,6 +1227,35 @@ class PerformanceService {
             'weighted_index' => floatval($weighted_index)
         ];
     }
+
+    /**
+     * Resolve target student ID by username token or integer student ID
+     */
+    public static function resolveStudentId(mysqli $conn, int $institution_id, ?string $token = null, int $sid = 0): int {
+        if (!empty($token)) {
+            $stmt = $conn->prepare("SELECT id FROM students WHERE username = ? AND institution_id = ?");
+            if ($stmt) {
+                $stmt->bind_param("si", $token, $institution_id);
+                $stmt->execute();
+                $res = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if ($res) return (int)$res['id'];
+            }
+        }
+
+        if ($sid > 0) {
+            $stmt = $conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ?");
+            if ($stmt) {
+                $stmt->bind_param("ii", $sid, $institution_id);
+                $stmt->execute();
+                $res = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if ($res) return (int)$res['id'];
+            }
+        }
+
+        return 0;
+    }
 }
 
 if (!function_exists('getGradeDetails')) {

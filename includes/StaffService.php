@@ -259,6 +259,7 @@ class StaffService {
             $sanitizedPerms = $this->sanitizePermissions($permissions, array_keys(self::FULL_MODULES_LIST), $_SESSION['role'] ?? '');
         }
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("INSERT INTO users (institution_id, name, email, password, role, phone, department_id, designation, employment_type, base_salary, joining_date, cnic, dob, gender, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, permissions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
         $stmt->bind_param("isssssissdsssssssssss", 
             $institutionId, $name, $email, $hashedPassword, $role, $phone,
@@ -277,13 +278,17 @@ class StaffService {
                 $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)");
                 foreach ($techIds as $tId) {
                     $tId = (int)$tId;
-                    if ($tId > 0) {
+                    if ($tId > 0 && $techStmt) {
                         $techStmt->bind_param("ii", $newUserId, $tId);
                         $techStmt->execute();
                     }
                 }
-                $techStmt->close();
+                if ($techStmt) {
+                    $techStmt->close();
+                }
             }
+
+            $this->conn->commit();
 
             // Send Welcome Email
             $emailSent = false;
@@ -308,6 +313,7 @@ class StaffService {
         } else {
             $err = $stmt->error;
             $stmt->close();
+            $this->conn->rollback();
             return ['success' => false, 'message' => 'Failed to create staff member: ' . $err];
         }
     }
@@ -381,6 +387,7 @@ class StaffService {
             $photoUpdated = true;
         }
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("UPDATE users SET name=?, email=?, role=?, phone=?, department_id=?, designation=?, employment_type=?, base_salary=?, joining_date=?, cnic=?, dob=?, gender=?, bank_account=?, emergency_contact=?, address=?, qualifications=?, subjects=?, profile_photo=? WHERE id=? AND institution_id=?");
         $stmt->bind_param("ssssissdssssssssssii",
             $name, $email, $role, $phone, $deptId, $designation, $employmentType,
@@ -403,13 +410,17 @@ class StaffService {
                 $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)");
                 foreach ($techIds as $tId) {
                     $tId = (int)$tId;
-                    if ($tId > 0) {
+                    if ($tId > 0 && $insTech) {
                         $insTech->bind_param("ii", $staffId, $tId);
                         $insTech->execute();
                     }
                 }
-                $insTech->close();
+                if ($insTech) {
+                    $insTech->close();
+                }
             }
+
+            $this->conn->commit();
 
             logAdminAction($this->conn, $institutionId, $userEmail, "STAFF_UPDATED", "Updated profile for $name ($email)");
 
@@ -423,6 +434,7 @@ class StaffService {
         } else {
             $err = $stmt->error;
             $stmt->close();
+            $this->conn->rollback();
             return ['success' => false, 'message' => 'Failed to update staff record: ' . $err];
         }
     }
@@ -577,6 +589,7 @@ class StaffService {
             return ['success' => false, 'message' => 'Staff member not found or cannot be deleted.'];
         }
 
+        $this->conn->begin_transaction();
         // Delete relations
         $d1 = $this->conn->prepare("DELETE FROM user_technologies WHERE user_id = ?");
         $d1->bind_param("i", $staffId);
@@ -585,12 +598,17 @@ class StaffService {
 
         $delUser = $this->conn->prepare("DELETE FROM users WHERE id = ? AND institution_id = ?");
         $delUser->bind_param("ii", $staffId, $institutionId);
-        $delUser->execute();
+        $res = $delUser->execute();
         $delUser->close();
 
-        logAdminAction($this->conn, $institutionId, $userEmail, "STAFF_DELETED", "Removed staff account {$staff['name']} ({$staff['email']})");
-
-        return ['success' => true, 'message' => 'Staff member deleted successfully.'];
+        if ($res) {
+            $this->conn->commit();
+            logAdminAction($this->conn, $institutionId, $userEmail, "STAFF_DELETED", "Removed staff account {$staff['name']} ({$staff['email']})");
+            return ['success' => true, 'message' => 'Staff member deleted successfully.'];
+        } else {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => 'Failed to delete staff member.'];
+        }
     }
 
     /**
@@ -743,5 +761,162 @@ class StaffService {
         }
 
         return ['valid' => false, 'error' => 'Failed to save avatar image file.'];
+    }
+
+    /**
+     * Fetch salary slip receipt data
+     */
+    public static function getSalarySlipData(mysqli $conn, int $id, int $institution_id): ?array {
+        $stmt = $conn->prepare("SELECT p.*, u.name as staff_name, u.role as staff_role, u.email as staff_email, i.institution_name, i.logo_path, i.address, i.phone as inst_phone
+                                FROM staff_payroll p 
+                                JOIN users u ON p.user_id = u.id 
+                                JOIN institutions i ON p.institution_id = i.id
+                                WHERE p.id = ? AND p.institution_id = ?");
+        if (!$stmt) return null;
+        $stmt->bind_param("ii", $id, $institution_id);
+        $stmt->execute();
+        $pay = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $pay ?: null;
+    }
+
+    /**
+     * Fetch all institution payroll records for export
+     */
+    public static function getPayrollExportData(mysqli $conn, int $institution_id): array {
+        $stmt = $conn->prepare("SELECT p.*, u.name as staff_name, u.role as staff_role, u.email as staff_email 
+                                FROM staff_payroll p 
+                                JOIN users u ON p.user_id = u.id 
+                                WHERE p.institution_id = ? 
+                                ORDER BY p.payment_date DESC");
+        if (!$stmt) return [];
+        $stmt->bind_param("i", $institution_id);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $res ?: [];
+    }
+
+    /**
+     * Export staff payroll to Excel or HTML Print Document
+     */
+    public static function exportPayroll(array $data, string $format): void {
+        $cell = function($val) {
+            $value = str_replace(["\r", "\n", "\t"], ' ', (string)$val);
+            return preg_match('/^[=+\-@]/', $value) ? "'" . $value : $value;
+        };
+
+        if ($format === 'excel') {
+            header('Content-Type: application/vnd.ms-excel');
+            header('Content-Disposition: attachment; filename="Staff_Payroll_Export_' . date('Y-m-d') . '.xls"');
+
+            echo "ID\tStaff Name\tPeriod\tNet Salary\tDate\tStatus\tRemarks\n";
+            foreach ($data as $row) {
+                echo implode("\t", [
+                    $cell($row['id']),
+                    $cell($row['staff_name']),
+                    $cell(date('F Y', strtotime($row['payment_date'] ?? $row['created_at']))),
+                    $cell(number_format($row['net_salary'], 2)),
+                    $cell($row['payment_date'] ?? $row['created_at']),
+                    $cell(strtoupper($row['status'])),
+                    $cell($row['remarks'] ?? '')
+                ]) . "\n";
+            }
+            exit;
+        }
+
+        // PDF Print Format
+        header('Content-Type: text/html; charset=utf-8');
+        echo '<!DOCTYPE html><html><head><title>Payroll Report</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"></head><body class="p-4"><h3 class="mb-4">Staff Payroll Report</h3><table class="table table-bordered"><thead><tr><th>ID</th><th>Staff Name</th><th>Role</th><th>Net Salary</th><th>Date</th><th>Status</th></tr></thead><tbody>';
+        foreach ($data as $row) {
+            echo '<tr><td>' . htmlspecialchars($row['id']) . '</td><td>' . htmlspecialchars($row['staff_name']) . '</td><td>' . htmlspecialchars($row['staff_role']) . '</td><td>PKR ' . number_format($row['net_salary'], 2) . '</td><td>' . htmlspecialchars($row['payment_date'] ?? $row['created_at']) . '</td><td>' . htmlspecialchars(strtoupper($row['status'])) . '</td></tr>';
+        }
+        echo '</tbody></table><script>window.print();</script></body></html>';
+        exit;
+    }
+
+    /**
+     * Securely stream user profile avatar with RBAC and path traversal guards
+     */
+    public static function serveUserAvatar(mysqli $conn, int $institutionId, int $targetUserId, int $sessionUserId, string $role): void {
+        if ($targetUserId <= 0 || $institutionId <= 0) {
+            http_response_code(400);
+            exit('Invalid avatar request');
+        }
+
+        if ($targetUserId !== $sessionUserId && !in_array($role, ['admin', 'owner', 'super_admin', 'institution_admin'], true)) {
+            http_response_code(403);
+            exit('Access denied');
+        }
+
+        $stmt = $conn->prepare('SELECT email FROM users WHERE id = ? AND institution_id = ? LIMIT 1');
+        if (!$stmt) {
+            http_response_code(500);
+            exit('Database error');
+        }
+        $stmt->bind_param('ii', $targetUserId, $institutionId);
+        $stmt->execute();
+        $user = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$user || empty($user['email'])) {
+            http_response_code(404);
+            exit('Avatar not found');
+        }
+
+        $avatarDir = realpath(__DIR__ . '/../uploads/avatars');
+        if (!$avatarDir) {
+            http_response_code(404);
+            exit('Avatar not found');
+        }
+
+        $hash = md5($user['email']);
+        $target = null;
+        foreach (['jpg', 'jpeg', 'png', 'gif', 'webp'] as $ext) {
+            $candidate = realpath($avatarDir . DIRECTORY_SEPARATOR . $hash . '.' . $ext);
+            if ($candidate && strpos($candidate, $avatarDir . DIRECTORY_SEPARATOR) === 0 && is_file($candidate)) {
+                $target = $candidate;
+                break;
+            }
+        }
+
+        if (!$target) {
+            http_response_code(404);
+            exit('Avatar not found');
+        }
+
+        $mime = 'application/octet-stream';
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $detected = finfo_file($finfo, $target);
+            finfo_close($finfo);
+            if ($detected) $mime = $detected;
+        }
+
+        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true)) {
+            http_response_code(415);
+            exit('Unsupported avatar type');
+        }
+
+        header('Content-Type: ' . $mime);
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: inline; filename="avatar.' . pathinfo($target, PATHINFO_EXTENSION) . '"');
+        header('Content-Length: ' . filesize($target));
+        header('Cache-Control: private, max-age=3600');
+        readfile($target);
+        exit;
+    }
+
+    /**
+     * Look up single user record by ID (used for development testing & profile context resolution)
+     */
+    public static function getUserById(mysqli $conn, int $userId): ?array {
+        $stmt = $conn->prepare("SELECT * FROM users WHERE id = ? LIMIT 1");
+        if (!$stmt) return null;
+        $stmt->bind_param("i", $userId);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $res ?: null;
     }
 }

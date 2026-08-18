@@ -1,0 +1,492 @@
+<?php
+/**
+ * RegistrationPortalService - Online Admissions & Registration Portal Service Layer
+ * ScholarAIMS ERP Architectural Modularization
+ */
+
+if (!defined('SCHOLARAIMS_ROOT')) {
+    define('SCHOLARAIMS_ROOT', dirname(__DIR__));
+}
+
+require_once(__DIR__ . '/registration_context.php');
+
+class RegistrationPortalService {
+    private mysqli $conn;
+
+    public function __construct(mysqli $conn) {
+        $this->conn = $conn;
+    }
+
+    /**
+     * Resolve registration portal configuration and context data
+     */
+    public function getPortalContext(): array {
+        $instData = resolveRegistrationInstitution($this->conn) ?? [];
+        if (!empty($instData['id'])) {
+            $_SESSION['institution_id'] = (int)$instData['id'];
+        }
+
+        $supportLink = '#';
+        if (!empty($instData['support_link'])) {
+            $rawLink = $instData['support_link'];
+            if (preg_match('/^https?:\/\//i', $rawLink)) {
+                $supportLink = $rawLink;
+            }
+        }
+
+        $isRegActive = isset($instData['is_registration_active']) ? (int)$instData['is_registration_active'] : 1;
+        $institutionName = !empty($instData['institution_name']) ? $instData['institution_name'] : 'ScholarAims';
+
+        $logoPath = null;
+        if (!empty($instData['logo_path'])) {
+            $cleanLogoPath = ltrim(str_replace(['..', '\\'], ['', '/'], $instData['logo_path']), './');
+            $logoPath = '../' . $cleanLogoPath;
+        }
+
+        return [
+            'instData'        => $instData,
+            'supportLink'     => $supportLink,
+            'isRegActive'     => $isRegActive,
+            'institutionName' => $institutionName,
+            'logoPath'        => $logoPath
+        ];
+    }
+
+    /**
+     * Fetch admit card submission data, applicant fields, and institution profile
+     */
+    public function getAdmitCardData(string $refId): ?array {
+        if (empty($refId)) return null;
+
+        if ($refId === 'PREVIEW') {
+            $data = [
+                'id'               => 0,
+                'reference_id'     => 'SA-PREVIEW',
+                'institution_name' => 'Sample Institution',
+                'address'          => '123 Academic St, Education City',
+                'phone'            => '+123 456 7890',
+                'logo_path'        => '',
+                'session_name'     => '2024-25',
+                'created_at'       => date('Y-m-d H:i:s'),
+                'status'           => 'approved'
+            ];
+            $fieldData = [
+                'full_name'     => 'John Doe (Preview)',
+                'father_name'   => 'Father Name Sample',
+                'course'        => 'Computer Science',
+                'phone'         => '+92301000000',
+                'profile_photo' => 'N/A',
+            ];
+            $instRes = $this->conn->query("SELECT institution_name, address, phone, logo_path FROM institutions LIMIT 1");
+            if ($instRes && $instRes->num_rows > 0) {
+                $inst = $instRes->fetch_assoc();
+                $data['institution_name'] = $inst['institution_name'];
+                $data['address']   = $inst['address'];
+                $data['phone']     = $inst['phone'];
+                $data['logo_path'] = $inst['logo_path'];
+            }
+            return [
+                'data'      => $data,
+                'fieldData' => $fieldData
+            ];
+        }
+
+        $stmt = $this->conn->prepare("SELECT s.*, inst.institution_name, inst.address, inst.phone, inst.logo_path, ses.name as session_name
+                              FROM reg_submissions s
+                              CROSS JOIN institutions inst
+                              LEFT JOIN academic_sessions ses ON s.session_id = ses.id
+                              WHERE s.reference_id = ?");
+        if (!$stmt) return null;
+        $stmt->bind_param("s", $refId);
+        $stmt->execute();
+        $data = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$data) return null;
+
+        $fieldData = [];
+        $subId = (int)$data['id'];
+        $fieldsRes = $this->conn->query("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = " . $subId);
+        if ($fieldsRes) {
+            while ($f = $fieldsRes->fetch_assoc()) {
+                $fieldData[$f['field_name']] = $f['field_value'];
+            }
+        }
+
+        return [
+            'data'      => $data,
+            'fieldData' => $fieldData
+        ];
+    }
+
+    /**
+     * Submit online student registration application form
+     */
+    public static function submitRegistrationForm(mysqli $conn, array $post, array $files): array {
+        $inst = resolveRegistrationInstitution($conn);
+        if (!$inst) {
+            return ['status_code' => 404, 'response' => ['success' => false, 'message' => 'Registration portal not found']];
+        }
+        $resolvedInstId = (int)$inst['id'];
+        $_SESSION['institution_id'] = $resolvedInstId;
+
+        $sessionId = getRegistrationActiveSessionId($conn, $resolvedInstId);
+        if ($sessionId <= 0) {
+            return ['status_code' => 200, 'response' => ['success' => false, 'message' => 'No active registration session found']];
+        }
+
+        $isPayEnabled = (int)($inst['enable_registration_payment'] ?? 1);
+        $fee = ($isPayEnabled) ? ($inst['registration_fee'] ?? 0) : 0;
+
+        if (isset($post['email'])) {
+            $email = trim($post['email']);
+            if ($email !== '') {
+                $checkStmt = $conn->prepare("SELECT d.submission_id FROM reg_submission_data d 
+                                            JOIN reg_submissions s ON d.submission_id = s.id 
+                                            WHERE d.field_name = 'email' AND d.field_value = ? 
+                                              AND s.session_id = ? 
+                                              AND s.status != 'rejected'
+                                            LIMIT 1");
+                if ($checkStmt) {
+                    $checkStmt->bind_param("si", $email, $sessionId);
+                    $checkStmt->execute();
+                    $dupCheck = $checkStmt->get_result();
+                    if ($dupCheck->num_rows > 0) {
+                        $checkStmt->close();
+                        return ['status_code' => 200, 'response' => ['success' => false, 'message' => 'An application with this email address has already been submitted for the current active session.']];
+                    }
+                    $checkStmt->close();
+                }
+
+                $stuStmt = $conn->prepare("SELECT id FROM students WHERE email = ? AND session_id = ? LIMIT 1");
+                if ($stuStmt) {
+                    $stuStmt->bind_param("si", $email, $sessionId);
+                    $stuStmt->execute();
+                    if ($stuStmt->get_result()->num_rows > 0) {
+                        $stuStmt->close();
+                        return ['status_code' => 200, 'response' => ['success' => false, 'message' => 'A student with this email address is already enrolled in the current active session.']];
+                    }
+                    $stuStmt->close();
+                }
+            }
+        }
+
+        $refId = 'REG-' . strtoupper(bin2hex(random_bytes(4)));
+        $paymentProofPath = null;
+        $allowedExtensions = ['jpg', 'jpeg', 'png', 'pdf'];
+        $uploadDir = __DIR__ . '/../storage/registration_uploads/';
+        if (!file_exists($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+
+        if (isset($files['payment_proof']) && $files['payment_proof']['error'] === UPLOAD_ERR_OK) {
+            $fileTmp = $files['payment_proof']['tmp_name'];
+            $fileName = $files['payment_proof']['name'];
+            $fileExt = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+
+            if (in_array($fileExt, $allowedExtensions, true)) {
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                $mime = finfo_file($finfo, $fileTmp);
+                finfo_close($finfo);
+
+                $allowedMimes = ['image/jpeg', 'image/png', 'application/pdf'];
+                if (in_array($mime, $allowedMimes, true)) {
+                    $newFileName = 'proof_' . $refId . '_' . time() . '.' . $fileExt;
+                    $destPath = $uploadDir . $newFileName;
+                    if (move_uploaded_file($fileTmp, $destPath)) {
+                        $paymentProofPath = 'storage/registration_uploads/' . $newFileName;
+                    }
+                }
+            }
+        }
+
+        $conn->begin_transaction();
+        try {
+            $initialStatus = 'pending';
+            $stmt = $conn->prepare("INSERT INTO reg_submissions (session_id, reference_id, status, fee_amount, payment_proof) VALUES (?, ?, ?, ?, ?)");
+            if (!$stmt) throw new Exception("Database error creating submission.");
+            $stmt->bind_param("issds", $sessionId, $refId, $initialStatus, $fee, $paymentProofPath);
+            $stmt->execute();
+            $submissionId = $stmt->insert_id;
+            $stmt->close();
+
+            $dataStmt = $conn->prepare("INSERT INTO reg_submission_data (submission_id, field_name, field_value) VALUES (?, ?, ?)");
+            if (!$dataStmt) throw new Exception("Database error preparing field data.");
+
+            foreach ($post as $key => $value) {
+                if ($key === 'csrf_token' || $key === 'payment_proof') continue;
+                if (is_array($value)) {
+                    $value = implode(', ', array_map('trim', $value));
+                } else {
+                    $value = trim($value);
+                }
+                $dataStmt->bind_param("iss", $submissionId, $key, $value);
+                $dataStmt->execute();
+            }
+
+            foreach ($files as $key => $file) {
+                if ($key === 'payment_proof' || $file['error'] !== UPLOAD_ERR_OK) continue;
+                $fileName = $file['name'];
+                $fileExt = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+
+                if (in_array($fileExt, $allowedExtensions, true)) {
+                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                    $mime = finfo_file($finfo, $file['tmp_name']);
+                    finfo_close($finfo);
+
+                    $allowedMimes = ['image/jpeg', 'image/png', 'application/pdf'];
+                    if (in_array($mime, $allowedMimes, true)) {
+                        $newFileName = 'doc_' . $key . '_' . $refId . '_' . time() . '.' . $fileExt;
+                        $destPath = $uploadDir . $newFileName;
+                        if (move_uploaded_file($file['tmp_name'], $destPath)) {
+                            $savedVal = $newFileName;
+                            $dataStmt->bind_param("iss", $submissionId, $key, $savedVal);
+                            $dataStmt->execute();
+                        }
+                    }
+                }
+            }
+            $dataStmt->close();
+
+            $conn->commit();
+
+            if (isset($post['email']) && filter_var($post['email'], FILTER_VALIDATE_EMAIL)) {
+                $email = trim($post['email']);
+                $name = $post['full_name'] ?? $post['fullName'] ?? $post['name'] ?? 'Applicant';
+                EmailService::sendRegistrationConfirmation($email, $name, $refId, $fee);
+            }
+
+            return [
+                'status_code' => 200,
+                'response' => [
+                    'success' => true,
+                    'message' => 'Registration submitted successfully!',
+                    'reference_id' => $refId,
+                    'redirect' => 'print_admit_card.php?ref_id=' . urlencode($refId)
+                ]
+            ];
+        } catch (Exception $e) {
+            $conn->rollback();
+            return ['status_code' => 500, 'response' => ['success' => false, 'message' => 'Failed to save submission: ' . $e->getMessage()]];
+        }
+    }
+
+    /**
+     * Fetch registration portal form steps, fields, payment config, and session state
+     */
+    public static function getPortalConfig(mysqli $conn, array $inst, ?int $requestedSessionId): array {
+        $institutionId = (int)$inst['id'];
+
+        if (!$requestedSessionId) {
+            $sessionId = getRegistrationActiveSessionId($conn, $institutionId);
+        } else {
+            $sessionId = (int)$requestedSessionId;
+            $stmt = $conn->prepare("SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
+            if ($stmt) {
+                $stmt->bind_param("ii", $sessionId, $institutionId);
+                $stmt->execute();
+                if ($stmt->get_result()->num_rows === 0) {
+                    $sessionId = 0;
+                }
+                $stmt->close();
+            }
+        }
+
+        $isOpen = false;
+        if ($sessionId) {
+            $stmt = $conn->prepare("SELECT is_registration_open FROM reg_session_configs WHERE session_id = ?");
+            if ($stmt) {
+                $sess_id = (int)$sessionId;
+                $stmt->bind_param("i", $sess_id);
+                $stmt->execute();
+                $configRes = $stmt->get_result();
+                if ($configRes && $configRes->num_rows > 0) {
+                    $isOpen = (bool)$configRes->fetch_assoc()['is_registration_open'];
+                }
+                $stmt->close();
+            }
+        }
+
+        $steps = [];
+        $stmt_steps = $conn->prepare("SELECT * FROM reg_form_steps WHERE inst_id = ? AND is_active = 1 ORDER BY step_number ASC");
+        if ($stmt_steps) {
+            $stmt_steps->bind_param("i", $institutionId);
+            $stmt_steps->execute();
+            $stepsRes = $stmt_steps->get_result();
+
+            if ($stepsRes) {
+                while ($step = $stepsRes->fetch_assoc()) {
+                    $fields = [];
+                    $stepId = (int)$step['id'];
+                    $stmt_f = $conn->prepare("SELECT * FROM reg_form_fields WHERE step_id = ? AND is_active = 1 ORDER BY sort_order ASC");
+                    if ($stmt_f) {
+                        $stmt_f->bind_param("i", $stepId);
+                        $stmt_f->execute();
+                        $fieldsRes = $stmt_f->get_result();
+
+                        if ($fieldsRes) {
+                            while ($field = $fieldsRes->fetch_assoc()) {
+                                $field['is_required'] = (int)$field['is_required'];
+                                $field['id'] = (int)$field['id'];
+                                if ($field['field_options']) {
+                                    $field['field_options'] = explode(',', $field['field_options']);
+                                }
+                                $field['is_conditional'] = (int)$field['is_conditional'];
+                                $field['logic_rules'] = $field['logic_rules'] ? json_decode($field['logic_rules'], true) : null;
+                                $fields[] = $field;
+                            }
+                        }
+                        $stmt_f->close();
+                    }
+
+                    $step['fields'] = $fields;
+                    $steps[] = $step;
+                }
+            }
+            $stmt_steps->close();
+        }
+
+        $fee = $inst['registration_fee'] ?? 0;
+        $bank = $inst['bank_details'] ?? '';
+        $isPayEnabled = (int)($inst['enable_registration_payment'] ?? 1);
+
+        return [
+            'success' => true,
+            'session_id' => $sessionId,
+            'is_open' => $isOpen,
+            'steps' => $steps,
+            'payment' => [
+                'enabled' => $isPayEnabled,
+                'fee' => (float)$fee,
+                'bank_details' => $bank
+            ]
+        ];
+    }
+
+    /**
+     * Check applicant admission status by Reference ID
+     */
+    public static function checkApplicantStatus(mysqli $conn, string $refId): array {
+        if (empty($refId)) {
+            return ['success' => false, 'message' => 'Reference ID is required'];
+        }
+
+        $stmt = $conn->prepare("SELECT s.id, s.status, s.payment_status, s.reference_id, s.session_id, ash.name as session_name 
+                              FROM reg_submissions s 
+                              LEFT JOIN academic_sessions ash ON s.session_id = ash.id
+                              WHERE s.reference_id = ?");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Database error'];
+        }
+        $stmt->bind_param("s", $refId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+
+        if ($res->num_rows === 0) {
+            $stmt->close();
+            return ['success' => false, 'message' => 'Invalid Reference ID'];
+        }
+
+        $data = $res->fetch_assoc();
+        $submissionId = (int)$data['id'];
+        $stmt->close();
+
+        $nameStmt = $conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ? AND field_name IN ('full_name', 'name', 'student_name', 'email')");
+        $studentName = 'Applicant';
+        $studentEmail = '';
+        if ($nameStmt) {
+            $nameStmt->bind_param("i", $submissionId);
+            $nameStmt->execute();
+            $nameRes = $nameStmt->get_result();
+            while ($row = $nameRes->fetch_assoc()) {
+                if (in_array($row['field_name'], ['full_name', 'name', 'student_name']) && !empty($row['field_value'])) {
+                    $studentName = $row['field_value'];
+                }
+                if ($row['field_name'] === 'email') {
+                    $studentEmail = $row['field_value'];
+                }
+            }
+            $nameStmt->close();
+        }
+
+        $statusColors = [
+            'pending' => '#f59e0b',
+            'Pending' => '#f59e0b',
+            'approved' => '#10b981',
+            'Approved' => '#10b981',
+            'rejected' => '#ef4444',
+            'Rejected' => '#ef4444',
+            'interviewing' => '#3b82f6',
+            'Interviewing' => '#3b82f6'
+        ];
+
+        return [
+            'success' => true,
+            'data' => [
+                'refId' => $data['reference_id'],
+                'studentName' => $studentName,
+                'studentEmail' => $studentEmail,
+                'status' => ucfirst($data['status'] ?: 'Pending'),
+                'paymentStatus' => $data['payment_status'] ?: 'Unpaid',
+                'session' => $data['session_name'],
+                'statusColor' => $statusColors[$data['status']] ?? '#64748b'
+            ]
+        ];
+    }
+
+    /**
+     * Check if applicant email is available for registration
+     */
+    public static function checkEmailAvailability(mysqli $conn, string $email, int $resolvedInstId, int $sessionId): bool {
+        if ($email === '') {
+            return true;
+        }
+
+        if ($sessionId > 0) {
+            $stmt = $conn->prepare("SELECT d.submission_id 
+                                    FROM reg_submission_data d 
+                                    JOIN reg_submissions s ON d.submission_id = s.id 
+                                    WHERE d.field_name = 'email' AND d.field_value = ? 
+                                      AND s.session_id = ? 
+                                      AND s.status != 'rejected'
+                                    LIMIT 1");
+            if ($stmt) {
+                $stmt->bind_param("si", $email, $sessionId);
+            }
+        } else {
+            $stmt = $conn->prepare("SELECT d.submission_id 
+                                    FROM reg_submission_data d 
+                                    JOIN reg_submissions s ON d.submission_id = s.id 
+                                    JOIN academic_sessions ses ON s.session_id = ses.id
+                                    WHERE d.field_name = 'email' AND d.field_value = ? 
+                                      AND s.status != 'rejected' " . ($resolvedInstId > 0 ? "AND ses.institution_id = ?" : "") . "
+                                    LIMIT 1");
+            if ($stmt) {
+                if ($resolvedInstId > 0) {
+                    $stmt->bind_param("si", $email, $resolvedInstId);
+                } else {
+                    $stmt->bind_param("s", $email);
+                }
+            }
+        }
+
+        if (!$stmt) return false;
+        $stmt->execute();
+        $subResult = $stmt->get_result();
+        $hasActiveSub = ($subResult && $subResult->num_rows > 0);
+        $stmt->close();
+
+        $isStudent = false;
+        if ($resolvedInstId > 0) {
+            $stuStmt = $conn->prepare("SELECT id FROM students WHERE email = ? AND institution_id = ? AND status != 'inactive' LIMIT 1");
+            if ($stuStmt) {
+                $stuStmt->bind_param("si", $email, $resolvedInstId);
+                $stuStmt->execute();
+                $isStudent = $stuStmt->get_result()->num_rows > 0;
+                $stuStmt->close();
+            }
+        }
+
+        return !($hasActiveSub || $isStudent);
+    }
+}

@@ -531,26 +531,38 @@ class HomeworkService {
             return ['success' => false, 'error' => 'No students selected'];
         }
 
-        $affected = 0;
-        foreach ($student_ids as $sid) {
-            $sid = intval($sid);
-            $sql = "INSERT INTO homework_submissions (homework_id, student_id, status, grade, feedback, submitted_at, updated_at) 
-                    SELECT ?, s.id, ?, ?, ?, NOW(), NOW()
-                    FROM students s
-                    WHERE s.id = ? AND s.institution_id = ?
-                    ON DUPLICATE KEY UPDATE 
-                    status = VALUES(status), 
-                    grade = VALUES(grade), 
-                    feedback = VALUES(feedback), 
-                    updated_at = NOW()";
-            
-            $stmt = $this->conn->prepare($sql);
-            $stmt->bind_param("isssii", $hw_id, $status, $grade, $feedback, $sid, $this->institution_id);
-            if ($stmt->execute() && $this->conn->affected_rows > 0) {
-                $affected++;
-            }
-            $stmt->close();
+        $sql = "INSERT INTO homework_submissions (homework_id, student_id, status, grade, feedback, submitted_at, updated_at) 
+                SELECT ?, s.id, ?, ?, ?, NOW(), NOW()
+                FROM students s
+                WHERE s.id = ? AND s.institution_id = ?
+                ON DUPLICATE KEY UPDATE 
+                status = VALUES(status), 
+                grade = VALUES(grade), 
+                feedback = VALUES(feedback), 
+                updated_at = NOW()";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return ['success' => false, 'error' => 'Database prepare failed: ' . $this->conn->error];
         }
+
+        $this->conn->begin_transaction();
+        $affected = 0;
+        try {
+            foreach ($student_ids as $sid) {
+                $sid = intval($sid);
+                $stmt->bind_param("isssii", $hw_id, $status, $grade, $feedback, $sid, $this->institution_id);
+                if ($stmt->execute() && $this->conn->affected_rows > 0) {
+                    $affected++;
+                }
+            }
+            $this->conn->commit();
+        } catch (Exception $e) {
+            $this->conn->rollback();
+            $stmt->close();
+            return ['success' => false, 'error' => 'Bulk update transaction failed: ' . $e->getMessage()];
+        }
+        $stmt->close();
 
         return ['success' => true, 'affected' => $affected, 'message' => "$affected students updated successfully!"];
     }
@@ -753,6 +765,179 @@ class HomeworkService {
             $student_ids = $post['student_ids'] ?? [];
             return $this->bulkUpdateSubmissions($hw_id, $student_ids, $status, $grade, $feedback);
         }
+    }
+
+    /**
+     * Retrieve student demographic context, assignments, and summary statistics
+     */
+    public function getStudentPortalAssignmentsData(int $student_id, int $institution_id): array {
+        $stmt = $this->conn->prepare("SELECT class_name, section, session_id, department_id, technology_id FROM students WHERE id = ?");
+        $student = [];
+        if ($stmt) {
+            $stmt->bind_param("i", $student_id);
+            $stmt->execute();
+            $student = $stmt->get_result()->fetch_assoc() ?: [];
+            $stmt->close();
+        }
+
+        $class_name = $student['class_name'] ?? '';
+        $section    = $student['section'] ?? '';
+        $sess_id    = (int)($student['session_id'] ?? 0);
+        $dept_id    = (int)($student['department_id'] ?? 0);
+        $tech_id    = (int)($student['technology_id'] ?? 0);
+
+        $assignments = $this->getStudentAssignments($student_id, $institution_id, $class_name, $section, $sess_id, $dept_id, $tech_id);
+
+        $stats = [
+            'total'     => count($assignments),
+            'submitted' => 0,
+            'approved'  => 0,
+            'rejected'  => 0
+        ];
+
+        foreach ($assignments as $hw) {
+            $st = $hw['sub_status'] ?? '';
+            if ($st === 'submitted') $stats['submitted']++;
+            elseif ($st === 'approved') $stats['approved']++;
+            elseif ($st === 'rejected') $stats['rejected']++;
+        }
+
+        return [
+            'class_name'  => $class_name,
+            'section'     => $section,
+            'assignments' => $assignments,
+            'stats'       => $stats
+        ];
+    }
+
+    /**
+     * Authenticate, authorize, and securely stream homework assignment or submission file
+     */
+    public static function serveHomeworkFile(mysqli $conn, int $institutionId, string $kind, int $id, string $role, int $userId, int $studentId): void {
+        if (!in_array($kind, ['assignment', 'submission'], true) || $id <= 0) {
+            http_response_code(400);
+            exit('Invalid file request');
+        }
+
+        $filePath = '';
+
+        if ($kind === 'assignment') {
+            if ($role === 'student') {
+                $stmt = $conn->prepare("
+                    SELECT h.file_path, h.created_by, h.technology_id
+                    FROM homework h
+                    JOIN students s ON s.id = ? AND s.institution_id = h.institution_id
+                    WHERE h.id = ?
+                      AND h.institution_id = ?
+                      AND h.class_name = s.class_name
+                      AND (h.section = s.section OR h.section = '0' OR h.section = '' OR h.section IS NULL)
+                      AND h.session_id = s.session_id
+                      AND (h.department_id = s.department_id OR h.department_id IS NULL OR h.department_id = 0)
+                      AND (h.technology_id = s.technology_id OR h.technology_id IS NULL OR h.technology_id = 0)
+                ");
+                if (!$stmt) {
+                    http_response_code(500);
+                    exit('Database error');
+                }
+                $stmt->bind_param('iii', $studentId, $id, $institutionId);
+            } else {
+                if (!checkPermission('homework')) {
+                    http_response_code(403);
+                    exit('Access denied');
+                }
+                $stmt = $conn->prepare("SELECT file_path, created_by, technology_id FROM homework WHERE id = ? AND institution_id = ?");
+                if (!$stmt) {
+                    http_response_code(500);
+                    exit('Database error');
+                }
+                $stmt->bind_param('ii', $id, $institutionId);
+            }
+        } else {
+            if ($role === 'student') {
+                $stmt = $conn->prepare("
+                    SELECT hs.file_path, h.created_by, h.technology_id
+                    FROM homework_submissions hs
+                    JOIN homework h ON h.id = hs.homework_id
+                    WHERE hs.id = ? AND hs.student_id = ? AND h.institution_id = ?
+                ");
+                if (!$stmt) {
+                    http_response_code(500);
+                    exit('Database error');
+                }
+                $stmt->bind_param('iii', $id, $studentId, $institutionId);
+            } else {
+                if (!checkPermission('homework')) {
+                    http_response_code(403);
+                    exit('Access denied');
+                }
+                $stmt = $conn->prepare("
+                    SELECT hs.file_path, h.created_by, h.technology_id
+                    FROM homework_submissions hs
+                    JOIN homework h ON h.id = hs.homework_id
+                    WHERE hs.id = ? AND h.institution_id = ?
+                ");
+                if (!$stmt) {
+                    http_response_code(500);
+                    exit('Database error');
+                }
+                $stmt->bind_param('ii', $id, $institutionId);
+            }
+        }
+
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        $filePath = $row['file_path'] ?? '';
+        if (!$filePath) {
+            http_response_code(404);
+            exit('File not found');
+        }
+
+        if ($role !== 'student') {
+            $adminRoles = ['admin', 'owner', 'super_admin'];
+            $restrictedRoles = ['teacher', 'staff', 'hod', 'coordinator'];
+            $createdBy = (int)($row['created_by'] ?? 0);
+            $fileTechId = (int)($row['technology_id'] ?? 0);
+            $userTechId = (int)($_SESSION['technology_id'] ?? 0);
+
+            if (!in_array($role, $adminRoles, true) && $createdBy !== $userId) {
+                http_response_code(403);
+                exit('Access denied');
+            }
+
+            if (in_array($role, $restrictedRoles, true) && $userTechId > 0 && $fileTechId !== $userTechId) {
+                http_response_code(403);
+                exit('Access denied');
+            }
+        }
+
+        $baseDir = realpath(__DIR__ . '/../uploads');
+        $target = realpath(__DIR__ . '/../' . ltrim($filePath, '/\\'));
+        if (!$baseDir || !$target || strpos($target, $baseDir . DIRECTORY_SEPARATOR) !== 0 || !is_file($target)) {
+            http_response_code(404);
+            exit('File not found');
+        }
+
+        $mime = 'application/octet-stream';
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $detected = finfo_file($finfo, $target);
+            finfo_close($finfo);
+            if ($detected) $mime = $detected;
+        }
+
+        $inlineTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'];
+        $disposition = in_array($mime, $inlineTypes, true) ? 'inline' : 'attachment';
+        $safeName = preg_replace('/[^\w.\-]/', '_', basename($target));
+
+        header('Content-Type: ' . $mime);
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: ' . $disposition . '; filename="' . $safeName . '"');
+        header('Content-Length: ' . filesize($target));
+        header('Cache-Control: private, max-age=3600');
+        readfile($target);
+        exit;
     }
 }
 

@@ -570,4 +570,140 @@ class AdmissionsService {
         logAdminAction($this->conn, $this->institutionId, $userEmail, "ADMISSION_EXPORT", "Exported admissions records to CSV: $filename");
         exit;
     }
+
+    /**
+     * Export all uploaded attachments for a registration submission as a ZIP package
+     */
+    public function exportAttachments(int $submissionId): array {
+        if (!class_exists('ZipArchive')) {
+            return ['success' => false, 'code' => 500, 'message' => 'ZipArchive extension is not enabled on this server.'];
+        }
+
+        // Fetch submission details and verify institution ownership
+        $refStmt = $this->conn->prepare("
+            SELECT s.id, s.reference_id, s.payment_proof, sess.institution_id 
+            FROM reg_submissions s 
+            JOIN academic_sessions sess ON s.session_id = sess.id 
+            WHERE s.id = ? AND sess.institution_id = ?
+        ");
+        if (!$refStmt) {
+            return ['success' => false, 'code' => 500, 'message' => 'Database query preparation failed.'];
+        }
+
+        $refStmt->bind_param("ii", $submissionId, $this->institutionId);
+        $refStmt->execute();
+        $refResult = $refStmt->get_result();
+
+        if ($refResult->num_rows === 0) {
+            $refStmt->close();
+            return ['success' => false, 'code' => 404, 'message' => 'Application record not found or access denied.'];
+        }
+        $subData = $refResult->fetch_assoc();
+        $refId = $subData['reference_id'] ?: ('SUB_' . $submissionId);
+        $refStmt->close();
+
+        $filename = "Attachments_" . preg_replace('/[^\w.-]/', '_', $refId) . "_" . date('Y-m-d') . ".zip";
+        $filepath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . uniqid('sa_zip_') . ".zip";
+
+        $zip = new ZipArchive();
+        if ($zip->open($filepath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== TRUE) {
+            return ['success' => false, 'code' => 500, 'message' => 'Failed to create temporary ZIP storage on server.'];
+        }
+
+        $uploadDirs = [
+            dirname(__DIR__) . "/registration-portal/uploads/",
+            dirname(__DIR__) . "/storage/registration_uploads/",
+            dirname(__DIR__) . "/uploads/",
+            dirname(__DIR__) . "/uploads/submissions/",
+            dirname(__DIR__) . "/uploads/students/",
+        ];
+
+        $filesAdded = 0;
+        $addedFileNames = [];
+
+        // 1. Fetch submission data fields
+        $stmt = $this->conn->prepare("
+            SELECT d.field_name, d.field_value 
+            FROM reg_submission_data d 
+            WHERE d.submission_id = ?
+        ");
+        if ($stmt) {
+            $stmt->bind_param("i", $submissionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+
+            while ($row = $res->fetch_assoc()) {
+                $fieldValue = $row['field_value'];
+                if (empty($fieldValue)) continue;
+
+                $sourcePath = $this->resolveRegistrationAttachmentPath($fieldValue, $uploadDirs);
+                if ($sourcePath) {
+                    $entryName = basename($sourcePath);
+                    if (!isset($addedFileNames[$entryName])) {
+                        $zip->addFile($sourcePath, $refId . "/" . $entryName);
+                        $addedFileNames[$entryName] = true;
+                        $filesAdded++;
+                    }
+                }
+            }
+            $stmt->close();
+        }
+
+        // 2. Include payment proof if present
+        if (!empty($subData['payment_proof'])) {
+            $sourcePath = $this->resolveRegistrationAttachmentPath($subData['payment_proof'], $uploadDirs);
+            if ($sourcePath) {
+                $entryName = basename($sourcePath);
+                if (!isset($addedFileNames[$entryName])) {
+                    $zip->addFile($sourcePath, $refId . "/payment_proof_" . $entryName);
+                    $addedFileNames[$entryName] = true;
+                    $filesAdded++;
+                }
+            }
+        }
+
+        $zip->close();
+        $tempDir = sys_get_temp_dir();
+
+        if ($filesAdded === 0) {
+            if (file_exists($filepath) && strpos(realpath($filepath) ?: '', realpath($tempDir)) === 0) {
+                @unlink($filepath);
+            }
+            return ['success' => false, 'code' => 404, 'message' => "No uploaded attachments found for application {$refId}."];
+        }
+
+        if (!file_exists($filepath)) {
+            return ['success' => false, 'code' => 500, 'message' => 'Failed to locate generated ZIP file.'];
+        }
+
+        return [
+            'success'  => true,
+            'filepath' => $filepath,
+            'filename' => $filename,
+            'files_added' => $filesAdded
+        ];
+    }
+
+    /**
+     * Resolve safe attachment path ensuring non-traversal within upload roots
+     */
+    public function resolveRegistrationAttachmentPath($filename, array $uploadDirs): ?string {
+        if (empty($filename) || !is_string($filename)) return null;
+        $safeName = basename(trim($filename));
+        if (empty($safeName) || in_array($safeName, ['.', '..', 'placeholder.png', 'student_default.png', 'default_staff.png'])) {
+            return null;
+        }
+        foreach ($uploadDirs as $dir) {
+            $fullPath = rtrim($dir, '/\\') . DIRECTORY_SEPARATOR . $safeName;
+            if (is_file($fullPath)) {
+                $realBase = realpath($dir);
+                $realPath = realpath($fullPath);
+                if ($realBase && $realPath && strpos($realPath, $realBase) === 0) {
+                    return $realPath;
+                }
+            }
+        }
+        return null;
+    }
 }
+

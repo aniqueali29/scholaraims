@@ -1073,61 +1073,127 @@ class FeeService {
      *   payments:        array<int, array<string, mixed>>
      * }
      */
-    public function getPaymentReport(int $institutionId, string $startDate, string $endDate): array
+    /**
+     * Generate financial payment report overview with flexible signature (static & instance support)
+     *
+     * @param mysqli|int $connOrInst
+     * @param int|string $instOrStart
+     * @param int|string|null $sessionOrEnd
+     * @param string $filter_preset
+     * @param string $custom_start
+     * @param string $custom_end
+     * @param DateTimeZone|null $inst_tz
+     * @return array
+     */
+    public static function getPaymentReport($connOrInst, $instOrStart = '', $sessionOrEnd = '', string $filter_preset = 'this_month', string $custom_start = '', string $custom_end = '', ?DateTimeZone $inst_tz = null): array
     {
+        if ($connOrInst instanceof mysqli) {
+            $conn = $connOrInst;
+            $institutionId = (int)$instOrStart;
+            $active_session_id = $sessionOrEnd !== null ? (int)$sessionOrEnd : null;
+        } else {
+            global $conn;
+            $institutionId = (int)$connOrInst;
+            $custom_start = (string)$instOrStart;
+            $custom_end = (string)$sessionOrEnd;
+            $filter_preset = 'custom';
+            $active_session_id = null;
+        }
+
+        // Calculate start_date and end_date from preset if not already resolved
+        $today = date('Y-m-d');
+        if ($filter_preset === 'today') {
+            $startDate = $today;
+            $endDate = $today;
+        } elseif ($filter_preset === 'this_week') {
+            $startDate = date('Y-m-d', strtotime('monday this week'));
+            $endDate = date('Y-m-d', strtotime('sunday this week'));
+        } elseif ($filter_preset === 'this_year') {
+            $startDate = date('Y-01-01');
+            $endDate = date('Y-12-31');
+        } elseif ($filter_preset === 'custom' && !empty($custom_start) && !empty($custom_end)) {
+            $startDate = $custom_start;
+            $endDate = $custom_end;
+        } else {
+            $startDate = date('Y-m-01');
+            $endDate = date('Y-m-t');
+        }
+
         $result = [
+            'summary' => [
+                'total_collected' => 0.0,
+                'total_discount'  => 0.0,
+                'total_pending'   => 0.0,
+            ],
             'total_collected' => 0.0,
             'total_discount'  => 0.0,
             'total_pending'   => 0.0,
             'payments'        => [],
+            'active_preset'   => $filter_preset,
+            'filter'          => $filter_preset,
+            'start_date'      => $startDate,
+            'end_date'        => $endDate,
+            'display_range'   => date('M d, Y', strtotime($startDate)) . ' – ' . date('M d, Y', strtotime($endDate)),
         ];
 
-        if (!$startDate || !$endDate) {
+        if (!$startDate || !$endDate || !$conn) {
             return $result;
         }
 
         // 1. Total collected payments
-        $stmt = $this->conn->prepare("
+        $stmt = $conn->prepare("
             SELECT SUM(amount) AS total_amount
             FROM fee_payments
             WHERE institution_id = ?
               AND DATE(created_at) BETWEEN ? AND ?
         ");
-        $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
-        $stmt->execute();
-        $row = $stmt->get_result()->fetch_assoc();
-        $result['total_collected'] = (float)($row['total_amount'] ?? 0);
-        $stmt->close();
+        if ($stmt) {
+            $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $collected = (float)($row['total_amount'] ?? 0);
+            $result['total_collected'] = $collected;
+            $result['summary']['total_collected'] = $collected;
+            $stmt->close();
+        }
 
         // 2. Total discounts granted
-        $stmt = $this->conn->prepare("
+        $stmt = $conn->prepare("
             SELECT SUM(discount_amount) AS total_disc
             FROM fee_invoices
             WHERE institution_id = ?
               AND DATE(created_at) BETWEEN ? AND ?
         ");
-        $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
-        $stmt->execute();
-        $row = $stmt->get_result()->fetch_assoc();
-        $result['total_discount'] = (float)($row['total_disc'] ?? 0);
-        $stmt->close();
+        if ($stmt) {
+            $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $discount = (float)($row['total_disc'] ?? 0);
+            $result['total_discount'] = $discount;
+            $result['summary']['total_discount'] = $discount;
+            $stmt->close();
+        }
 
         // 3. Total pending (unpaid + partial invoices)
-        $stmt = $this->conn->prepare("
+        $stmt = $conn->prepare("
             SELECT SUM(GREATEST(0, total_amount - paid_amount - COALESCE(discount_amount, 0))) AS total_pending
             FROM fee_invoices
             WHERE institution_id = ?
               AND status IN ('unpaid', 'partial')
               AND DATE(created_at) BETWEEN ? AND ?
         ");
-        $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
-        $stmt->execute();
-        $row = $stmt->get_result()->fetch_assoc();
-        $result['total_pending'] = (float)($row['total_pending'] ?? 0);
-        $stmt->close();
+        if ($stmt) {
+            $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $pending = (float)($row['total_pending'] ?? 0);
+            $result['total_pending'] = $pending;
+            $result['summary']['total_pending'] = $pending;
+            $stmt->close();
+        }
 
         // 4. Detailed payment list
-        $stmt = $this->conn->prepare("
+        $stmt = $conn->prepare("
             SELECT
                 p.id            AS receipt_id,
                 p.amount,
@@ -1146,13 +1212,15 @@ class FeeService {
               AND DATE(p.created_at) BETWEEN ? AND ?
             ORDER BY p.created_at DESC
         ");
-        $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        while ($row = $res->fetch_assoc()) {
-            $result['payments'][] = $row;
+        if ($stmt) {
+            $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $result['payments'][] = $row;
+            }
+            $stmt->close();
         }
-        $stmt->close();
 
         return $result;
     }
@@ -2400,6 +2468,42 @@ class FeeService {
         unset($data);
 
         return $invoices;
+    }
+
+    /**
+     * Retrieve student portal fee invoices with class name and deduplication
+     */
+    public static function getStudentPortalInvoices(mysqli $conn, int $student_id, int $institution_id): array {
+        $className = 'Class';
+        $bread_stmt = $conn->prepare("SELECT class_name FROM students WHERE id = ?");
+        if ($bread_stmt) {
+            $bread_stmt->bind_param("i", $student_id);
+            $bread_stmt->execute();
+            $student_data = $bread_stmt->get_result()->fetch_assoc();
+            $className = $student_data['class_name'] ?? 'Class';
+            $bread_stmt->close();
+        }
+
+        $invoices = [];
+        $stmt = $conn->prepare("SELECT * FROM fee_invoices WHERE student_id = ? AND institution_id = ? ORDER BY created_at DESC");
+        if ($stmt) {
+            $stmt->bind_param("ii", $student_id, $institution_id);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            $seen_vouchers = [];
+            while ($row = $result->fetch_assoc()) {
+                $key = 'INV_' . $row['id'];
+                if (in_array($key, $seen_vouchers)) continue;
+                $seen_vouchers[] = $key;
+                $invoices[] = $row;
+            }
+            $stmt->close();
+        }
+
+        return [
+            'class_name' => $className,
+            'invoices'   => $invoices
+        ];
     }
 }
 

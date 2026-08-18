@@ -753,4 +753,131 @@ class QuizService {
         $stmt->close();
         return $res;
     }
+
+    /**
+     * Retrieve active class names for institution
+     */
+    public function getClasses(): array {
+        $classes = [];
+        $stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active'");
+        if ($stmt) {
+            $stmt->bind_param("i", $this->institution_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($r = $res->fetch_assoc()) {
+                $classes[] = $r['class_name'];
+            }
+            $stmt->close();
+        }
+        return $classes;
+    }
+
+    /**
+     * Retrieve departments with technology programs
+     */
+    public function getDepartmentsWithPrograms(): array {
+        $departments = [];
+        $dept_stmt = $this->conn->prepare("SELECT id, name FROM departments WHERE institution_id = ? ORDER BY name ASC");
+        if ($dept_stmt) {
+            $dept_stmt->bind_param("i", $this->institution_id);
+            $dept_stmt->execute();
+            $dept_res = $dept_stmt->get_result();
+            while ($r = $dept_res->fetch_assoc()) {
+                $r['programs'] = [];
+                $departments[$r['id']] = $r;
+            }
+            $dept_stmt->close();
+        }
+
+        $prog_stmt = $this->conn->prepare("SELECT id, dept_id, name FROM technologies WHERE dept_id IN (SELECT id FROM departments WHERE institution_id = ?) ORDER BY name ASC");
+        if ($prog_stmt) {
+            $prog_stmt->bind_param("i", $this->institution_id);
+            $prog_stmt->execute();
+            $prog_res = $prog_stmt->get_result();
+            while ($r = $prog_res->fetch_assoc()) {
+                if (isset($departments[$r['dept_id']])) {
+                    $departments[$r['dept_id']]['programs'][] = $r;
+                }
+            }
+            $prog_stmt->close();
+        }
+        return $departments;
+    }
+
+    /**
+     * Retrieve subjects list
+     */
+    public function getSubjects(): array {
+        $subjects = [];
+        $stmt = $this->conn->prepare("SELECT id, subject_name FROM subjects WHERE institution_id = ? ORDER BY subject_name ASC");
+        if ($stmt) {
+            $stmt->bind_param("i", $this->institution_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($r = $res->fetch_assoc()) {
+                $subjects[] = $r;
+            }
+            $stmt->close();
+        }
+        return $subjects;
+    }
+
+    /**
+     * Retrieve user assigned technology IDs
+     */
+    public function getUserAssignedTechnologyIds(int $userId): array {
+        if ($userId <= 0) return [];
+        $tech_ids = [];
+        $stmt = $this->conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
+        if ($stmt) {
+            $stmt->bind_param("i", $userId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($r = $res->fetch_assoc()) {
+                $tech_ids[] = (int)$r['technology_id'];
+            }
+            $stmt->close();
+        }
+        return $tech_ids;
+    }
+
+    /**
+     * Retrieve student demographic metadata, available quizzes, and completed history
+     */
+    public function getStudentPortalQuizzesData(int $student_id): array {
+        $stmt = $this->conn->prepare("SELECT class_name, section, session_id, department_id, technology_id FROM students WHERE id = ?");
+        $student_data = [];
+        if ($stmt) {
+            $stmt->bind_param("i", $student_id);
+            $stmt->execute();
+            $student_data = $stmt->get_result()->fetch_assoc() ?: [];
+            $stmt->close();
+        }
+
+        $class_name      = $student_data['class_name'] ?? '';
+        $section         = $student_data['section'] ?? '';
+        $session_id      = (int)($student_data['session_id'] ?? 0);
+        $student_dept_id = (int)($student_data['department_id'] ?? 0);
+        $student_tech_id = (int)($student_data['technology_id'] ?? 0);
+
+        $quizzes = $this->getStudentQuizzes($student_id, $class_name, $session_id, $section, $student_dept_id, $student_tech_id);
+
+        $available_quizzes = [];
+        $completed_quizzes = [];
+
+        foreach ($quizzes as $q) {
+            if ($q['attempt_status'] === 'completed') {
+                $completed_quizzes[] = $q;
+            } else {
+                $available_quizzes[] = $q;
+            }
+        }
+
+        return [
+            'class_name'        => $class_name,
+            'section'           => $section,
+            'available_quizzes' => $available_quizzes,
+            'completed_quizzes' => $completed_quizzes
+        ];
+    }
 }

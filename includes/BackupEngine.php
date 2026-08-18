@@ -375,6 +375,7 @@ class BackupEngine {
         $dir = self::getBackupDir();
         $res = $conn->query("SELECT id, file_path, drive_file_id FROM backup_jobs WHERE status = 'completed' AND file_path IS NOT NULL ORDER BY created_at DESC");
         $count = 0;
+        $deleteIds = [];
         while ($row = $res->fetch_assoc()) {
             $count++;
             if ($count > $keepCount) {
@@ -383,8 +384,13 @@ class BackupEngine {
                 if (!empty($row['drive_file_id'])) {
                     GoogleDriveAdapter::deleteFile($row['drive_file_id'], $conn);
                 }
-                $conn->query("DELETE FROM backup_jobs WHERE id = {$row['id']}");
+                $deleteIds[] = (int)$row['id'];
             }
+        }
+
+        if (!empty($deleteIds)) {
+            $idList = implode(',', $deleteIds);
+            $conn->query("DELETE FROM backup_jobs WHERE id IN ({$idList})");
         }
     }
 
@@ -407,14 +413,21 @@ class BackupEngine {
 
         // Remove intermediate .zip files if an encrypted .slbackup exists with the same base name
         $files = scandir($dir);
+        $delStmt = $conn->prepare("DELETE FROM backup_jobs WHERE file_path = ?");
         foreach ($files as $f) {
             if (substr($f, -4) === '.zip') {
                 $slbackupFile = substr($f, 0, -4) . '.slbackup';
                 if (file_exists($dir . '/' . $slbackupFile)) {
                     @unlink($dir . '/' . $f);
-                    $conn->query("DELETE FROM backup_jobs WHERE file_path = '" . $conn->real_escape_string($f) . "'");
+                    if ($delStmt) {
+                        $delStmt->bind_param("s", $f);
+                        $delStmt->execute();
+                    }
                 }
             }
+        }
+        if ($delStmt) {
+            $delStmt->close();
         }
 
         // Auto-discover and log any new .slbackup files
@@ -448,10 +461,17 @@ class BackupEngine {
         if ($syncCloud && class_exists('GoogleDriveAdapter') && GoogleDriveAdapter::isConnected($conn)) {
             $mirroredRes = $conn->query("SELECT id, drive_file_id FROM backup_jobs WHERE drive_file_id IS NOT NULL AND drive_file_id != ''");
             if ($mirroredRes) {
+                $nullDriveStmt = $conn->prepare("UPDATE backup_jobs SET drive_file_id = NULL WHERE id = ?");
                 while ($row = $mirroredRes->fetch_assoc()) {
                     if (!GoogleDriveAdapter::checkFileExists($row['drive_file_id'], $conn)) {
-                        $conn->query("UPDATE backup_jobs SET drive_file_id = NULL WHERE id = {$row['id']}");
+                        if ($nullDriveStmt) {
+                            $nullDriveStmt->bind_param("i", $row['id']);
+                            $nullDriveStmt->execute();
+                        }
                     }
+                }
+                if ($nullDriveStmt) {
+                    $nullDriveStmt->close();
                 }
             }
         }

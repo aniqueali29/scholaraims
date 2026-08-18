@@ -81,40 +81,48 @@ class RoleService {
         $systemRolesMap = self::getSystemRolesMap();
         $needsRefresh = false;
 
-        foreach ($systemRolesMap as $slug => $data) {
-            $exists = false;
-            foreach ($roles as $r) {
-                if ($r['role_slug'] === $slug) {
-                    $exists = true;
-                    break;
-                }
-            }
+        $insStmt = $conn->prepare("INSERT INTO roles (institution_id, role_name, role_slug, permissions, is_system) VALUES (?, ?, ?, ?, 1)");
+        $updStmt = $conn->prepare("UPDATE roles SET role_name = ?, permissions = ? WHERE id = ?");
 
-            if (!$exists) {
-                $stmt = $conn->prepare("INSERT INTO roles (institution_id, role_name, role_slug, permissions, is_system) VALUES (?, ?, ?, ?, 1)");
-                if ($stmt) {
-                    $stmt->bind_param("isss", $institutionId, $data['name'], $slug, $data['perms']);
-                    $stmt->execute();
-                    $stmt->close();
-                    $needsRefresh = true;
-                }
-            } else {
+        $conn->begin_transaction();
+        try {
+            foreach ($systemRolesMap as $slug => $data) {
+                $exists = false;
                 foreach ($roles as $r) {
-                    if ($r['role_slug'] === $slug && (int)$r['is_system'] === 1) {
-                        if ($r['permissions'] !== $data['perms'] || $r['role_name'] !== $data['name']) {
-                            $stmt = $conn->prepare("UPDATE roles SET role_name = ?, permissions = ? WHERE id = ?");
-                            if ($stmt) {
-                                $stmt->bind_param("ssi", $data['name'], $data['perms'], $r['id']);
-                                $stmt->execute();
-                                $stmt->close();
-                                $needsRefresh = true;
-                            }
-                        }
+                    if ($r['role_slug'] === $slug) {
+                        $exists = true;
                         break;
                     }
                 }
+
+                if (!$exists) {
+                    if ($insStmt) {
+                        $insStmt->bind_param("isss", $institutionId, $data['name'], $slug, $data['perms']);
+                        $insStmt->execute();
+                        $needsRefresh = true;
+                    }
+                } else {
+                    foreach ($roles as $r) {
+                        if ($r['role_slug'] === $slug && (int)$r['is_system'] === 1) {
+                            if ($r['permissions'] !== $data['perms'] || $r['role_name'] !== $data['name']) {
+                                if ($updStmt) {
+                                    $updStmt->bind_param("ssi", $data['name'], $data['perms'], $r['id']);
+                                    $updStmt->execute();
+                                    $needsRefresh = true;
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
             }
+            $conn->commit();
+        } catch (Exception $e) {
+            $conn->rollback();
         }
+
+        if ($insStmt) $insStmt->close();
+        if ($updStmt) $updStmt->close();
 
         if ($needsRefresh) {
             $rolesStmt = $conn->prepare("SELECT * FROM roles WHERE institution_id = ? ORDER BY is_system DESC, role_name ASC");

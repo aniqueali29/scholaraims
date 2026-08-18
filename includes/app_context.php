@@ -543,3 +543,72 @@ function logAdminAction($conn, $institution_id, $email, $action, $details) {
         error_log("logAdminAction failed: " . $e->getMessage());
     }
 }
+
+/**
+ * Standardized JSON API Dispatcher
+ */
+if (!function_exists('jsonResponse')) {
+    function jsonResponse(array $data, int $statusCode = 200): void {
+        if (!headers_sent()) {
+            http_response_code($statusCode);
+            header('Content-Type: application/json; charset=utf-8');
+        }
+        echo json_encode($data, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}
+
+/**
+ * Standardized JSON Error Dispatcher
+ */
+if (!function_exists('jsonError')) {
+    function jsonError(string $message, int $statusCode = 400, array $extra = []): void {
+        jsonResponse(array_merge(['success' => false, 'error' => $message, 'message' => $message], $extra), $statusCode);
+    }
+}
+
+/**
+ * Verify CSRF Token with constant-time equality check
+ */
+if (!function_exists('verifyCsrfToken')) {
+    function verifyCsrfToken(?string $token = null): bool {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        $sessionToken = $_SESSION['csrf_token'] ?? '';
+        if (empty($sessionToken)) {
+            return false;
+        }
+        $checkToken = $token ?? $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_GET['csrf_token'] ?? '';
+        return hash_equals($sessionToken, (string)$checkToken);
+    }
+}
+
+/**
+ * Enforce CSRF Token validation or terminate with 403 Forbidden
+ */
+if (!function_exists('requireCsrfToken')) {
+    function requireCsrfToken(): void {
+        if (!verifyCsrfToken()) {
+            if (!empty($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'application/json') !== false) {
+                jsonError('Invalid or expired CSRF token.', 403);
+            }
+            http_response_code(403);
+            die('Access Denied: Invalid or expired CSRF token.');
+        }
+    }
+}
+
+/**
+ * Format bytes into human-readable string (B, KB, MB, GB, TB)
+ */
+if (!function_exists('formatBytes')) {
+    function formatBytes($bytes, int $precision = 2): string {
+        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        $bytes = max((float)$bytes, 0);
+        $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
+        $pow = min((int)$pow, count($units) - 1);
+        $bytes /= pow(1024, $pow);
+        return round($bytes, $precision) . ' ' . $units[$pow];
+    }
+}

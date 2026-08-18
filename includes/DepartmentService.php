@@ -12,7 +12,7 @@ class DepartmentService {
     /**
      * Pre-fetch all departments with technologies, HoD names, coordinators, and student counts.
      */
-    public static function getDepartmentsData(mysqli $conn, int $institution_id, array $institution): array {
+    public static function getDepartmentsData(mysqli $conn, int $institution_id, array $institution = []): array {
         $departments = [];
         $dept_stmt = $conn->prepare("SELECT id, name, hod_id, description FROM departments WHERE institution_id=? ORDER BY name ASC");
         $dept_stmt->bind_param("i", $institution_id);
@@ -46,7 +46,11 @@ class DepartmentService {
             }
 
             $dept_row['technologies'] = [];
-            $active_sess_id = (int)($institution['active_session_id'] ?? -1);
+            if (empty($institution)) {
+                $active_sess_id = function_exists('getEffectiveSessionId') ? getEffectiveSessionId($conn, $institution_id) : -1;
+            } else {
+                $active_sess_id = (int)($institution['active_session_id'] ?? -1);
+            }
             if ($active_sess_id <= 0) $active_sess_id = -1;
 
             $ts = $conn->prepare("SELECT t.id, t.name, t.coordinator_id, t.description, 

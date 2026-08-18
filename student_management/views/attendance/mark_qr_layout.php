@@ -1,0 +1,60 @@
+<?php
+/**
+ * ScholarAIMS - Student QR Attendance Scan Result Presentation Layout Shell
+ * Extracted View Partial (Step 78)
+ */
+if (!defined('SCHOLARAIMS_EXEC')) {
+    define('SCHOLARAIMS_EXEC', true);
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mark Attendance - QR Scan</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <style>
+        body { background: #f8fafc; font-family: 'Inter', system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; }
+        .result-card { background: white; border-radius: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.06); max-width: 480px; width: 100%; overflow: hidden; border: 1px solid #f1f5f9; text-align: center; padding: 40px 30px; }
+        .status-icon { width: 80px; height: 80px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 2.2rem; margin-bottom: 20px; }
+        .status-icon.success { background: #dcfce7; color: #16a34a; }
+        .status-icon.info { background: #e0f2fe; color: #0284c7; }
+        .status-icon.error { background: #fee2e2; color: #dc2626; }
+        .btn-home { background: #4b49ac; color: white; border-radius: 12px; padding: 12px 24px; font-weight: 600; text-decoration: none; display: inline-block; transition: background 0.2s; }
+        .btn-home:hover { background: #3f3da1; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="result-card">
+    <?php if ($res && !empty($res['success'])): ?>
+        <?php if (!empty($res['already'])): ?>
+            <div class="status-icon info">
+                <i class="fa-solid fa-circle-info"></i>
+            </div>
+            <h3 class="fw-bold text-dark mb-2">Already Marked</h3>
+            <p class="text-muted mb-4">Hello <strong><?php echo htmlspecialchars($res['student_name']); ?></strong>, your attendance for <strong><?php echo htmlspecialchars($res['class_info']); ?></strong> is already recorded for today.</p>
+        <?php else: ?>
+            <div class="status-icon success">
+                <i class="fa-solid fa-circle-check"></i>
+            </div>
+            <h3 class="fw-bold text-dark mb-2">Attendance Marked!</h3>
+            <p class="text-muted mb-4">Hello <strong><?php echo htmlspecialchars($res['student_name']); ?></strong>, your attendance for <strong><?php echo htmlspecialchars($res['class_info']); ?></strong> has been successfully marked <strong>PRESENT</strong>.</p>
+        <?php endif; ?>
+    <?php else: ?>
+        <div class="status-icon error">
+            <i class="fa-solid fa-circle-xmark"></i>
+        </div>
+        <h3 class="fw-bold text-dark mb-2">Scan Failed</h3>
+        <p class="text-muted mb-4"><?php echo htmlspecialchars($error ?: ($res['error'] ?? 'Unable to mark attendance.')); ?></p>
+    <?php endif; ?>
+
+    <a href="../student_management/index.php" class="btn-home">
+        <i class="fa-solid fa-house me-2"></i> Go to Dashboard
+    </a>
+</div>
+
+</body>
+</html>

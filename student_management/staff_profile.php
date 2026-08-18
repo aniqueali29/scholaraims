@@ -1,8 +1,8 @@
 <?php
 /**
- * ScholarAIMS - Staff & Faculty 360° Profile Studio Controller
- * Part of ScholarAIMS ERP Architectural Modularization (optimized.md)
- * Unified controller handling both Personal Profile Studio and Staff HR Dossier.
+ * ScholarAIMS - Staff & Faculty 360° Profile Studio Controller (Step 51 Refactored)
+ * Unified thin controller handling both Personal Profile Studio and Staff HR Dossier.
+ * Delegates presentation layout shell to views/staff/profile_layout.php.
  */
 
 require_once('../includes/security_headers.php');
@@ -158,84 +158,5 @@ if (!empty($joining_date_val)) {
     }
 }
 
-if (!$isAjax): ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($user['name']) ?> - <?= $isSelf ? 'My Profile' : 'HR Dossier' ?> - ScholarAims</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?= getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/staff_profile.css?v=<?= getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/audit_logs.css?v=<?= getAssetVersion(); ?>">
-</head>
-<body>
-<?php endif; ?>
-
-<link rel="stylesheet" href="assets/css/staff_profile.css?v=<?= getAssetVersion(); ?>">
-<link rel="stylesheet" href="assets/css/audit_logs.css?v=<?= getAssetVersion(); ?>">
-
-<div class="sp-container">
-    <?php if ($isSelf): ?>
-        <!-- ================= PERSONAL PROFILE MODE ================= -->
-        <?php if ($feedback): ?>
-            <script nonce="<?= CSP_NONCE; ?>">
-                if (typeof showToast === 'function') {
-                    showToast("<?= addslashes($feedback['message']); ?>", "<?= $feedback['type']; ?>");
-                }
-            </script>
-            <div class="alert alert-<?= $feedback['type'] === 'success' ? 'success' : 'danger'; ?> alert-dismissible fade show mb-4" role="alert">
-                <?= htmlspecialchars($feedback['message']); ?>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
-        <?php endif; ?>
-
-        <!-- Hero Banner Partial -->
-        <?php include(__DIR__ . '/views/staff/profile/hero_banner.php'); ?>
-
-        <!-- 3-Column Studio Grid -->
-        <div class="sp-studio-grid">
-            <div class="sp-col">
-                <?php include(__DIR__ . '/views/staff/profile/overview_card.php'); ?>
-            </div>
-            <div class="sp-col">
-                <?php include(__DIR__ . '/views/staff/profile/edit_profile_form.php'); ?>
-            </div>
-            <div class="sp-col">
-                <?php include(__DIR__ . '/views/staff/profile/security_card.php'); ?>
-                <?php include(__DIR__ . '/views/staff/profile/permissions_card.php'); ?>
-            </div>
-        </div>
-
-    <?php else: ?>
-        <!-- ================= HR DOSSIER MODE ================= -->
-        <!-- Top Back & Export Actions Partial -->
-        <?php include(__DIR__ . '/views/staff/dossier/header_actions.php'); ?>
-
-        <!-- Hero Dossier Banner Partial -->
-        <?php include(__DIR__ . '/views/staff/dossier/hero_dossier.php'); ?>
-
-        <!-- KPI Summary Cards Partial -->
-        <?php include(__DIR__ . '/views/staff/dossier/kpi_dossier.php'); ?>
-
-        <!-- Details Grid Partial -->
-        <?php include(__DIR__ . '/views/staff/dossier/details_grid.php'); ?>
-
-        <script nonce="<?= CSP_NONCE; ?>">
-        document.getElementById('btnBackToStaffList')?.addEventListener('click', (e) => {
-            e.preventDefault();
-            if (typeof loadModule === 'function') loadModule('settings/staff_management.php', null);
-            else window.location.href = 'staff-management';
-        });
-        </script>
-    <?php endif; ?>
-</div>
-
-<script nonce="<?= CSP_NONCE; ?>" src="assets/js/staff_profile.js?v=<?= getAssetVersion(); ?>"></script>
-
-<?php if (!$isAjax): ?>
-</body>
-</html>
-<?php endif; ?>
+// ── Render Presentation Layout Shell ──────────────────────────
+require __DIR__ . '/views/staff/profile_layout.php';

@@ -1,9 +1,15 @@
 <?php
+/**
+ * ScholarAIMS - Student Quiz Attempt Review Controller
+ * Refactored Orchestrator Controller (Step 74)
+ */
+
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
+require_once('../includes/QuizService.php');
 
 // Identify Student
 $student_id = getStudentIdForSession($conn);
@@ -20,7 +26,6 @@ if (!$attempt_id) {
     die('<div class="alert alert-danger">Invalid Attempt ID.</div>');
 }
 
-require_once('../includes/QuizService.php');
 $institution = requireInstitutionApproval($conn, '../auth/login.php');
 $institution_id = (int)$institution['id'];
 $active_session_id = (int)($institution['active_session_id'] ?? -1);
@@ -45,108 +50,5 @@ foreach ($questions as $q) {
 }
 $total_questions = count($questions);
 
-
-?>
-<div class="student-quiz-review-page">
-<div class="row">
-    <div class="col-12">
-        <!-- Breadcrumb & Back -->
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <div class="text-muted small">
-                <i class="fas fa-home me-2"></i> Home 
-                <i class="fas fa-chevron-right mx-2 quiz-review-breadcrumb-icon"></i> Quizzes
-                <i class="fas fa-chevron-right mx-2 quiz-review-breadcrumb-icon"></i> Review
-            </div>
-            <button class="btn btn-light btn-sm rounded-pill border px-4 js-btn-load-module" data-module="student_quizzes.php">
-                <i class="fas fa-arrow-left me-2"></i> Back to List
-            </button>
-        </div>
-
-        <!-- Summary Header -->
-        <div class="review-header">
-            <div class="row align-items-center">
-                <div class="col-md-7">
-                    <h2 class="fw-bold text-dark mb-1"><?php echo htmlspecialchars($attempt['title']); ?></h2>
-                    <p class="text-muted mb-0"><?php echo htmlspecialchars($attempt['subject_name'] ?? 'General Assessment'); ?> • Completed on <?php echo date('M d, Y', strtotime($attempt['end_time'])); ?></p>
-                </div>
-                <div class="col-md-5 text-md-end mt-3 mt-md-0">
-                    <div class="d-inline-block text-center me-4">
-                        <div class="h2 fw-bold mb-0"><?php echo intval($attempt['score']); ?> / <?php echo intval($attempt['total_marks']); ?> <span class="text-muted small fw-normal">Marks</span></div>
-                        <div class="text-muted small fw-bold text-uppercase"><?php echo $correct_questions; ?> / <?php echo $total_questions; ?> Questions Correct</div>
-                    </div>
-                    <div class="d-inline-block text-center">
-                        <span class="status-badge-lg bg-<?php echo $passed ? 'success' : 'danger'; ?> bg-opacity-10 text-<?php echo $passed ? 'success' : 'danger'; ?>">
-                            <?php echo $passed ? 'PASSED' : 'FAILED'; ?>
-                        </span>
-                    </div>
-                </div>
-            </div>
-            <div class="progress mt-4 quiz-review-progress">
-                <div class="progress-bar bg-<?php echo $passed ? 'success' : 'danger'; ?> js-progress-width" role="progressbar" data-progress="<?php echo htmlspecialchars((string)$percentage, ENT_QUOTES); ?>"></div>
-            </div>
-        </div>
-
-        <!-- Questions Review -->
-        <div id="questions-container">
-            <?php foreach ($questions as $idx => $q): 
-                $isCorrect = $q['is_correct'] == 1;
-                $isUnanswered = empty($q['selected_option']);
-            ?>
-                <div class="question-card">
-                    <div class="d-flex justify-content-between align-items-start mb-3">
-                        <div class="d-flex align-items-center gap-3">
-                            <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-3 py-2 fw-bold">Question <?php echo $idx + 1; ?></span>
-                            <span class="marks-pill"><?php echo $q['marks']; ?> Marks</span>
-                        </div>
-                        <div>
-                            <?php if ($isUnanswered): ?>
-                                <span class="text-muted small fw-bold"><i class="fas fa-minus-circle me-1"></i> Not Attempted</span>
-                            <?php elseif ($isCorrect): ?>
-                                <span class="text-success small fw-bold"><i class="fas fa-check-circle me-1"></i> Correct</span>
-                            <?php else: ?>
-                                <span class="text-danger small fw-bold"><i class="fas fa-times-circle me-1"></i> Incorrect</span>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-
-                    <h5 class="fw-bold text-dark lh-base mb-4"><?php echo nl2br(htmlspecialchars($q['question_text'])); ?></h5>
-
-                    <div class="options-container">
-                        <?php foreach (['A', 'B', 'C', 'D'] as $opt): 
-                            $optText = $q['option_' . strtolower($opt)];
-                            if (empty($optText)) continue;
-
-                            $isCorrectOpt = $q['correct_option'] === $opt;
-                            $isSelectedOpt = $q['selected_option'] === $opt;
-
-                            $cls = '';
-                            if ($isCorrectOpt) $cls .= ' option-correct';
-                            if ($isSelectedOpt && !$isCorrectOpt) $cls .= ' option-incorrect';
-                            if ($isSelectedOpt) $cls .= ' option-selected';
-                        ?>
-                            <div class="option-row <?php echo $cls; ?>">
-                                <div class="fw-bold quiz-review-option-letter"><?php echo $opt; ?>.</div>
-                                <div class="flex-grow-1"><?php echo htmlspecialchars($optText); ?></div>
-                                <?php if ($isSelectedOpt): ?>
-                                    <span class="ms-auto badge rounded-pill bg-light text-dark border small fw-bold">Your Choice</span>
-                                <?php endif; ?>
-                                <?php if ($isCorrectOpt): ?>
-                                    <span class="ms-2 text-success"><i class="fas fa-check-circle"></i></span>
-                                <?php endif; ?>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
-
-        <div class="text-center py-5 mt-4">
-            <button class="btn btn-primary btn-lg rounded-pill px-5 shadow-sm js-btn-load-module" data-module="student_quizzes.php">
-                Done Reviewing
-            </button>
-        </div>
-    </div>
-</div>
-
-<script src="assets/js/student_quiz_review.js"></script>
-</div>
+// Render Presentation Layout Shell
+require_once(__DIR__ . '/views/quizzes/quiz_review_layout.php');

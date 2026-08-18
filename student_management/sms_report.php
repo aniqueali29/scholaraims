@@ -1,12 +1,9 @@
 <?php
 /**
  * ScholarAIMS - SMS & Communication Timeline Report Controller
- * Part of ScholarAIMS ERP Architectural Modularization (optimized.md)
- * Deconstructed from monolithic script into Service-Layer Architecture.
+ * Refactored Orchestrator Controller (Step 89)
  */
-
 ob_start();
-
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 require_once('../connection/db_config.php');
@@ -50,46 +47,14 @@ if (!empty($phoneInput)) {
     }
 }
 
-// If no recipient is chosen, render the search landing page
-if (!$phone && !$student_id) {
-    if (!$isAjax): ?>
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <title>Communication History - ScholarAims</title>
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/1.35.0/iconfont/tabler-icons.min.css">
-        <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
-        <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
-    </head>
-    <body>
-        <?php include('../includes/layout/nav.php'); ?>
-    <?php else: ?>
-        <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
-    <?php endif; ?>
-
-    <?php include(__DIR__ . '/views/sms/report/search_landing.php'); ?>
-
-    <script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/sms_report.js?v=<?php echo getAssetVersion(); ?>"></script>
-    <?php if (!$isAjax): ?>
-        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-        <?php require_once('../includes/layout/footer.php'); ?>
-    </body>
-    </html>
-    <?php endif;
-    ob_end_flush();
-    exit;
-}
-
 // Pre-fetch Data via Service Layer for Selected Recipient
-$report_data   = SmsService::getSmsReportData($conn, $institution_id, $student_id, $phone, $searchQuery, 1, 200);
-$person_name   = $report_data['person_name'];
-$person_meta   = $report_data['person_meta'];
-$person_email  = $report_data['person_email'];
-$person_avatar = $report_data['person_avatar'];
-$phone         = $report_data['phone'];
-$logs          = $report_data['logs'];
+$report_data   = ($phone || $student_id) ? SmsService::getSmsReportData($conn, $institution_id, $student_id, $phone, $searchQuery, 1, 200) : [];
+$person_name   = $report_data['person_name'] ?? 'Recipient';
+$person_meta   = $report_data['person_meta'] ?? '';
+$person_email  = $report_data['person_email'] ?? '';
+$person_avatar = $report_data['person_avatar'] ?? '';
+$phone         = $report_data['phone'] ?? $phone;
+$logs          = $report_data['logs'] ?? [];
 
 // Compute stat breakdown
 $stats = ['sent' => 0, 'failed' => 0, 'pending' => 0, 'email' => 0];
@@ -98,44 +63,11 @@ foreach ($logs as $log) {
     if (($log['messaging_mode'] ?? '') === 'email') {
         $stats['email']++;
     } else {
-        if (in_array($log['status'], $allowed_statuses)) {
+        if (in_array($log['status'] ?? '', $allowed_statuses, true)) {
             $stats[$log['status']]++;
         }
     }
 }
 
-if (!$isAjax): ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Communication Report - <?php echo htmlspecialchars($person_name); ?></title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/1.35.0/iconfont/tabler-icons.min.css">
-    <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
-</head>
-<body>
-    <?php include('../includes/layout/nav.php'); ?>
-<?php else: ?>
-    <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
-<?php endif; ?>
-
-<div class="container-fluid px-4 pt-4 pb-5 sms-report-container">
-    <!-- Recipient Profile Header Partial -->
-    <?php include(__DIR__ . '/views/sms/report/recipient_card.php'); ?>
-
-    <!-- Timeline Stream Partial -->
-    <?php include(__DIR__ . '/views/sms/report/timeline.php'); ?>
-</div>
-
-<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/sms_report.js?v=<?php echo getAssetVersion(); ?>"></script>
-
-<?php if (!$isAjax): ?>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <?php require_once('../includes/layout/footer.php'); ?>
-</body>
-</html>
-<?php endif; 
-ob_end_flush();
-?>
+// Render Presentation Layout Shell
+require_once(__DIR__ . '/views/sms/report/sms_report_layout.php');

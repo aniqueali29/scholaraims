@@ -9,7 +9,7 @@
             <i class="fas fa-shield-alt text-warning"></i>
         </div>
         <div>
-            <h1 class="head-header mb-1 role-page-title">Role & Permission Manager</h1>
+            <h1 class="head-header mb-1 role-page-title text-dark">Role & Permission Manager</h1>
             <p class="mb-0 text-muted small fw-500">Define dynamic administrative roles and granular module access</p>
         </div>
     </div>

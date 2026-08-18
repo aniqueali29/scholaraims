@@ -69,7 +69,7 @@ $recent_tx = $analytics['recent_transactions'];
         <h5 class="fw-bold text-dark mb-0 fs-6 d-flex align-items-center gap-2">
             <i class="ti ti-history text-primary"></i> Recent Lending Activity
         </h5>
-        <span class="badge bg-light text-dark border"><?= $recent_tx['total_records'] ?> Total Logs</span>
+        <span class="badge bg-light text-dark border"><?= (int)($recent_tx['total_records'] ?? 0) ?> Total Logs</span>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -123,21 +123,24 @@ $recent_tx = $analytics['recent_transactions'];
     </div>
 
     <!-- Pagination Footer -->
-    <?php if ($recent_tx['total_pages'] > 1): ?>
+    <?php 
+    $total_pgs = (int)($recent_tx['total_pages'] ?? 1);
+    $curr_pg = (int)($recent_tx['current_page'] ?? 1);
+    if ($total_pgs > 1): ?>
         <div class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
             <span class="small text-muted">
-                Page <strong><?= $recent_tx['current_page'] ?></strong> of <strong><?= $recent_tx['total_pages'] ?></strong>
+                Page <strong><?= $curr_pg ?></strong> of <strong><?= $total_pgs ?></strong>
             </span>
             <ul class="pagination pagination-sm mb-0">
-                <li class="page-item <?= ($recent_tx['current_page'] <= 1) ? 'disabled' : '' ?>">
-                    <a class="page-link js-analytics-page-btn" href="#" data-page="<?= $recent_tx['current_page'] - 1 ?>"><i class="ti ti-chevron-left"></i></a>
+                <li class="page-item <?= ($curr_pg <= 1) ? 'disabled' : '' ?>">
+                    <a class="page-link js-analytics-page-btn" href="#" data-page="<?= $curr_pg - 1 ?>"><i class="ti ti-chevron-left"></i></a>
                 </li>
-                <?php for ($p = max(1, $recent_tx['current_page'] - 2); $p <= min($recent_tx['total_pages'], $recent_tx['current_page'] + 2); $p++): ?>
-                    <li class="page-item <?= ($p === $recent_tx['current_page']) ? 'active' : '' ?>">
+                <?php for ($p = max(1, $curr_pg - 2); $p <= min($total_pgs, $curr_pg + 2); $p++): ?>
+                    <li class="page-item <?= ($p === $curr_pg) ? 'active' : '' ?>">
                         <a class="page-link js-analytics-page-btn" href="#" data-page="<?= $p ?>"><?= $p ?></a>
                     </li>
                 <?php endfor; ?>
-                <li class="page-item <?= ($recent_tx['current_page'] >= $recent_tx['total_pages']) ? 'disabled' : '' ?>">
+                <li class="page-item <?= ($curr_pg >= $total_pgs) ? 'disabled' : '' ?>">
                     <a class="page-link js-analytics-page-btn" href="#" data-page="<?= $recent_tx['current_page'] + 1 ?>"><i class="ti ti-chevron-right"></i></a>
                 </li>
             </ul>

@@ -10,6 +10,12 @@
  */
 
 define('SUPPRESS_ERROR_HANDLER', true);
+
+if (php_sapi_name() !== 'cli') {
+    http_response_code(403);
+    exit('Forbidden');
+}
+
 require_once __DIR__ . '/../connection/db_config.php';
 
 echo "========================================\n";

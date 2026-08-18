@@ -1,7 +1,7 @@
 <?php
 /**
  * ScholarAIMS - Library Transactions & Lending Controller
- * Modernized & Modularized (optimized.md Architecture)
+ * Refactored Orchestrator Controller (Step 94)
  */
 
 require_once('../connection/db_config.php');
@@ -14,7 +14,7 @@ require_once('../includes/version.php');
 require_once('../includes/LibraryService.php');
 
 $institution = requireInstitutionApproval($conn);
-$inst_id = $institution['id'];
+$inst_id = (int)$institution['id'];
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
 function libraryTransactionsJson($payload, $code = 200) {
@@ -44,9 +44,7 @@ if (!checkPermission('library')) {
 $admin_email = $_SESSION['email'] ?? 'Unknown Staff';
 $inst_name = $institution['institution_name'] ?? 'ScholarAims Library';
 
-// ==========================================
-// 1. AJAX POST ACTION HANDLERS
-// ==========================================
+// 1. AJAX POST Action Handlers via Service Layer
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
         libraryTransactionsJson(['success' => false, 'message' => 'Security token expired or invalid.'], 403);
@@ -72,9 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     libraryTransactionsJson(['success' => false, 'message' => 'Unknown action.'], 400);
 }
 
-// ==========================================
-// 2. QUERY TRANSACTIONS VIA SERVICE LAYER
-// ==========================================
+// 2. Query Transactions via Service Layer
 $active_status = trim($_GET['status'] ?? '');
 $active_search = trim($_GET['search'] ?? '');
 $current_page = max(1, (int)($_GET['page'] ?? 1));
@@ -95,15 +91,6 @@ $total_pages = $txData['total_pages'];
 // Data for Modals
 $available_books = LibraryService::getAvailableBooksDropdown($conn, $inst_id);
 $borrowers = LibraryService::getBorrowersDropdown($conn, $inst_id);
-?>
 
-<link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
-
-<div class="container-fluid py-3 px-4">
-    <?php include('views/library/transactions/transactions_header.php'); ?>
-    <?php include('views/library/transactions/transactions_toolbar.php'); ?>
-    <?php include('views/library/transactions/transactions_table.php'); ?>
-    <?php include('views/library/transactions/transactions_modals.php'); ?>
-</div>
-
-<script src="assets/js/library_transactions.js?v=<?= getAssetVersion() ?>" nonce="<?= CSP_NONCE ?>"></script>
+// Render Presentation Layout Shell
+require_once(__DIR__ . '/views/library/transactions/transactions_layout.php');

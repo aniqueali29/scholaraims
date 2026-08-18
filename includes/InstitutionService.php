@@ -436,4 +436,87 @@ class InstitutionService {
 
         return ['success' => false, 'message' => '.env configuration file not found.'];
     }
+
+    /**
+     * Handle initial institution setup wizard actions
+     */
+    public static function handleSetupWizardAction(mysqli $conn, int $institution_id, string $action, array $post): array {
+        if ($action === 'create_initial_session') {
+            $session_name = trim($post['session_name'] ?? '');
+
+            if (empty($session_name) || strlen($session_name) > 100 || !preg_match('/^[a-zA-Z0-9\s\-_()\.\/]+$/', $session_name)) {
+                return ['success' => false, 'message' => 'Invalid session name. Only letters, numbers, spaces, and basic symbols ( ) - _ ./ are allowed (max 100 chars).'];
+            }
+
+            $start_date = null;
+            $end_date = null;
+
+            if (isset($post['start_date']) && !empty($post['start_date']) && !isset($post['auto_dates'])) {
+                $start_date = $post['start_date'];
+            }
+
+            if (isset($post['end_date']) && !empty($post['end_date']) && !isset($post['auto_dates'])) {
+                $end_date = $post['end_date'];
+            }
+
+            $conn->begin_transaction();
+            try {
+                $check_stmt = $conn->prepare("SELECT id FROM academic_sessions WHERE institution_id = ? AND name = ?");
+                if (!$check_stmt) throw new Exception("Database error preparing query.");
+                $check_stmt->bind_param("is", $institution_id, $session_name);
+                $check_stmt->execute();
+                $check_stmt->store_result();
+
+                if ($check_stmt->num_rows > 0) {
+                    $check_stmt->close();
+                    throw new Exception("An academic session with this name already exists.");
+                }
+                $check_stmt->close();
+
+                $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, start_date, end_date, is_active) VALUES (?, ?, ?, ?, 1)");
+                if (!$stmt) throw new Exception("Database error creating session.");
+
+                $stmt->bind_param("isss", $institution_id, $session_name, $start_date, $end_date);
+                if (!$stmt->execute()) {
+                    $stmt->close();
+                    throw new Exception("Failed to insert session record: " . $conn->error);
+                }
+
+                $new_session_id = $stmt->insert_id;
+                $stmt->close();
+
+                $reset_stmt = $conn->prepare("UPDATE academic_sessions SET is_active = 0 WHERE institution_id = ? AND id != ?");
+                if ($reset_stmt) {
+                    $reset_stmt->bind_param("ii", $institution_id, $new_session_id);
+                    $reset_stmt->execute();
+                    $reset_stmt->close();
+                }
+
+                $inst_stmt = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
+                if (!$inst_stmt) throw new Exception("Database error updating active session.");
+
+                $inst_stmt->bind_param("ii", $new_session_id, $institution_id);
+                if (!$inst_stmt->execute()) {
+                    $inst_stmt->close();
+                    throw new Exception("Failed to update active session.");
+                }
+                $inst_stmt->close();
+
+                $conn->commit();
+                $_SESSION['active_session_id'] = $new_session_id;
+
+                return [
+                    'success' => true,
+                    'message' => 'Academic session created successfully!',
+                    'session_id' => $new_session_id,
+                    'session_name' => $session_name
+                ];
+            } catch (Exception $e) {
+                $conn->rollback();
+                return ['success' => false, 'message' => $e->getMessage()];
+            }
+        }
+
+        return ['success' => false, 'message' => 'Invalid action specified.'];
+    }
 }

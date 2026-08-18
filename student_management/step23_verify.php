@@ -147,18 +147,21 @@ assertTest("F06: flexy base theme loads before app_shell.css", strpos($head, 'fl
 assertTest("F06: Font Awesome loads before app_shell.css", strpos($head, 'font-awesome') < strpos($head, 'app_shell.css'), 'Font Awesome before typography overrides');
 
 // ─────────────────────────────────────────────────────────────
-// F07 — DOM Contracts in index.php
+// F07 — DOM Contracts in index.php / views/layout/app_shell_layout.php
 // ─────────────────────────────────────────────────────────────
 echo "--- F07: DOM Contracts ---\n";
-assertTest("F07: #module-content div in index.php", strpos($idx, 'id="module-content"') !== false, 'Primary content mount');
-assertTest("F07: .top-loader div in index.php", strpos($idx, 'class="top-loader"') !== false, 'Progress bar element');
-assertTest("F07: .page-wrapper in index.php", strpos($idx, 'class="page-wrapper"') !== false, 'Page wrapper');
-assertTest("F07: #main-wrapper in index.php", strpos($idx, 'id="main-wrapper"') !== false, 'Main wrapper');
-assertTest("F07: .body-wrapper in index.php", strpos($idx, 'class="body-wrapper"') !== false, 'Body wrapper');
-assertTest("F07: sidebar partial included", strpos($idx, "views/layout/sidebar.php") !== false, 'Sidebar partial include');
-assertTest("F07: navbar partial included", strpos($idx, "views/layout/navbar.php") !== false, 'Navbar partial include');
-assertTest("F07: app_head partial included", strpos($idx, "views/layout/app_head.php") !== false, 'Head partial include');
-assertTest("F07: app_footer partial included", strpos($idx, "views/layout/app_footer.php") !== false, 'Footer partial include');
+$layoutContent = file_exists("$BASE/views/layout/app_shell_layout.php") ? file_get_contents("$BASE/views/layout/app_shell_layout.php") : '';
+$combinedIdx = $idx . "\n" . $layoutContent;
+
+assertTest("F07: #module-content div in index.php / layout", strpos($combinedIdx, 'id="module-content"') !== false, 'Primary content mount');
+assertTest("F07: .top-loader div in index.php / layout", strpos($combinedIdx, 'class="top-loader"') !== false, 'Progress bar element');
+assertTest("F07: .page-wrapper in index.php / layout", strpos($combinedIdx, 'class="page-wrapper"') !== false, 'Page wrapper');
+assertTest("F07: #main-wrapper in index.php / layout", strpos($combinedIdx, 'id="main-wrapper"') !== false, 'Main wrapper');
+assertTest("F07: .body-wrapper in index.php / layout", strpos($combinedIdx, 'class="body-wrapper"') !== false, 'Body wrapper');
+assertTest("F07: sidebar partial included", strpos($combinedIdx, "sidebar.php") !== false, 'Sidebar partial include');
+assertTest("F07: navbar partial included", strpos($combinedIdx, "navbar.php") !== false, 'Navbar partial include');
+assertTest("F07: app_head partial included", strpos($combinedIdx, "app_head.php") !== false, 'Head partial include');
+assertTest("F07: app_footer partial included", strpos($combinedIdx, "app_footer.php") !== false, 'Footer partial include');
 
 // ─────────────────────────────────────────────────────────────
 // F08 — JavaScript Contracts

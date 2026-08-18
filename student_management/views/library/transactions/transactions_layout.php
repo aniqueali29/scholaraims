@@ -1,0 +1,19 @@
+<?php
+/**
+ * ScholarAIMS - Library Transactions Presentation Layout Shell
+ * Extracted View Partial (Step 94)
+ */
+if (!defined('SCHOLARAIMS_EXEC')) {
+    define('SCHOLARAIMS_EXEC', true);
+}
+?>
+<link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
+
+<div class="container-fluid py-3 px-4">
+    <?php include(__DIR__ . '/transactions_header.php'); ?>
+    <?php include(__DIR__ . '/transactions_toolbar.php'); ?>
+    <?php include(__DIR__ . '/transactions_table.php'); ?>
+    <?php include(__DIR__ . '/transactions_modals.php'); ?>
+</div>
+
+<script src="assets/js/library_transactions.js?v=<?= getAssetVersion() ?>" nonce="<?= CSP_NONCE ?>"></script>

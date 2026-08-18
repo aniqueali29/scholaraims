@@ -191,13 +191,20 @@
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    padding-bottom: 4px;
+    width: 100% !important;
+    flex: 1 1 100%;
+    padding-bottom: 8px;
     -webkit-overflow-scrolling: touch;
 }
 .invoice-filter-toolbar .form-control,
 .invoice-filter-toolbar .form-select,
 .invoice-filter-toolbar .btn {
     flex-shrink: 0;
+}
+
+.table-responsive-invoices {
+    width: 100% !important;
+    flex: 1 1 100%;
 }
 
 .invoice-action-bar {

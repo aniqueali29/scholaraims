@@ -594,5 +594,102 @@ class SmsService {
             ]
         ];
     }
-}
 
+    /**
+     * Dispatch custom SMS, WhatsApp, or Email message
+     */
+    public static function sendCustomMessage(mysqli $conn, int $institution_id, array $post): array {
+        $phone = trim($post['phone'] ?? '');
+        $message = trim($post['message'] ?? '');
+        $student_id = !empty($post['student_id']) ? intval($post['student_id']) : null;
+        $messaging_mode = trim($post['mode'] ?? 'sms');
+
+        if (empty($message)) {
+            return ['status' => 'error', 'message' => 'Message content is required'];
+        }
+
+        $phone = preg_replace('/[^+\d]/', '', $phone);
+
+        $tags = [
+            '[Time]' => date('h:i A'),
+            '[Date]' => date('d M, Y')
+        ];
+
+        if ($student_id) {
+            $stmt = $conn->prepare("SELECT name, roll_no, class_name, section FROM students WHERE id = ? AND institution_id = ?");
+            if ($stmt) {
+                $stmt->bind_param("ii", $student_id, $institution_id);
+                $stmt->execute();
+                $student = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+
+                if ($student) {
+                    $tags['[Student Name]'] = $student['name'];
+                    $tags['[Student Class/Year]'] = trim($student['class_name'] . ' ' . ($student['section'] ?? ''));
+                    $tags['[Roll No]'] = $student['roll_no'];
+                }
+            }
+        }
+
+        foreach ($tags as $tag => $value) {
+            $message = str_replace($tag, $value, $message);
+        }
+
+        require_once(__DIR__ . '/email_service.php');
+
+        if ($messaging_mode === 'email') {
+            $email = trim($post['email'] ?? '');
+            $subject = trim($post['subject'] ?? 'New Notification from ScholarAims');
+
+            if (empty($email)) {
+                return ['status' => 'error', 'message' => 'Email address is required'];
+            }
+
+            $title = "Institution Notification";
+            if ($institution_id) {
+                $inst_stmt = $conn->prepare("SELECT institution_name FROM institutions WHERE id = ?");
+                if ($inst_stmt) {
+                    $inst_stmt->bind_param("i", $institution_id);
+                    $inst_stmt->execute();
+                    $inst_stmt->bind_result($title);
+                    $inst_stmt->fetch();
+                    $inst_stmt->close();
+                }
+            }
+
+            $success = EmailService::sendCustomEmail($email, $subject, $message, $title);
+
+            $emailStatus = $success ? 'sent' : 'failed';
+            $logStmt = $conn->prepare(
+                "INSERT INTO sms_queue (institution_id, student_id, phone_number, message, messaging_mode, email_to, email_subject, status, processed_at)
+                 VALUES (?, ?, 'N/A', ?, 'email', ?, ?, ?, NOW())"
+            );
+            if ($logStmt) {
+                $logStmt->bind_param("iissss", $institution_id, $student_id, $message, $email, $subject, $emailStatus);
+                $logStmt->execute();
+                $logStmt->close();
+            }
+        } else {
+            if (empty($phone)) {
+                return ['status' => 'error', 'message' => 'Recipient phone number is required'];
+            }
+            $success = enqueueSMS($conn, $institution_id, $student_id, $phone, $message, $messaging_mode);
+        }
+
+        if ($success) {
+            $clean_recipient = ($messaging_mode === 'email') 
+                ? filter_var($email ?? '', FILTER_SANITIZE_EMAIL) 
+                : preg_replace('/[^\d+]/', '', $phone);
+            return [
+                'status' => 'success', 
+                'message' => 'Message successfully ' . ($messaging_mode === 'email' ? 'sent' : 'queued') . ' for delivery.',
+                'recipient' => $clean_recipient
+            ];
+        }
+
+        return [
+            'status' => 'error', 
+            'message' => 'Failed to ' . ($messaging_mode === 'email' ? 'send email' : 'queue message') . '. System error.'
+        ];
+    }
+}

@@ -26,17 +26,17 @@
                     </div>
 
                     <div class="mb-4">
-                        <label class="small fw-bold text-slate-500 mb-2 d-block">Module Permissions</label>
-                        <div class="d-flex flex-wrap gap-1">
+                        <label class="role-perm-label">Module Permissions</label>
+                        <div class="role-perm-container">
                             <?php 
                                 $perms = explode(',', (string)$role['permissions']);
                                 if (in_array('all', $perms, true)) {
-                                    echo '<span class="badge bg-success-subtle text-success py-1 px-2 rounded small">Full Access (All Modules)</span>';
+                                    echo '<span class="badge bg-success-subtle text-success py-1 px-2 rounded small fw-bold">Full Access (All Modules)</span>';
                                 } else {
                                     foreach($perms as $p) {
                                         if ($p === '') continue;
                                         $label = $full_modules_list[$p] ?? $p;
-                                        echo '<span class="badge bg-light text-dark border py-1 px-2 rounded small">' . htmlspecialchars((string)$label) . '</span>';
+                                        echo '<span class="badge role-perm-badge">' . htmlspecialchars((string)$label) . '</span>';
                                     }
                                     if (empty($perms) || (count($perms) === 1 && $perms[0] === '')) {
                                         echo '<span class="text-muted small italic">No modules assigned</span>';

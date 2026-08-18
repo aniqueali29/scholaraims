@@ -1,8 +1,9 @@
 <?php
 /**
- * Global Attendance Controller - ScholarAIMS Architecture
+ * Global Attendance Controller - ScholarAIMS Architecture (Step 48 Refactored)
  * 
  * High-speed physical RFID, Barcode & Camera Scanner Kiosk Subsystem
+ * Thin Orchestration Controller delegating presentation shell to views/attendance/kiosk/kiosk_layout.php
  */
 
 require_once('../includes/security_headers.php');
@@ -383,30 +384,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
         exit;
     }
 }
-?>
 
-<link rel="stylesheet" href="assets/css/kiosk.css?v=<?php echo file_exists('assets/css/kiosk.css') ? filemtime('assets/css/kiosk.css') : time(); ?>">
-<meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
-
-<script>
-    window.kioskSettings = <?php echo json_encode($settings); ?>;
-</script>
-
-<div class="container-fluid pt-4 px-4 mb-5">
-    <!-- Kiosk Header & KPI Stats Chips Partial -->
-    <?php require __DIR__ . '/views/attendance/kiosk/stats_header.php'; ?>
-
-    <div class="row g-4">
-        <!-- Live Scanner & Active Windows Panel -->
-        <?php require __DIR__ . '/views/attendance/kiosk/scanner_panel.php'; ?>
-
-        <!-- Live Gate Entry Logs Table -->
-        <?php require __DIR__ . '/views/attendance/kiosk/live_logs_table.php'; ?>
-    </div>
-</div>
-
-<!-- Configuration & Viewfinder Modals -->
-<?php require __DIR__ . '/views/attendance/kiosk/settings_modal.php'; ?>
-<?php require __DIR__ . '/views/attendance/kiosk/scanner_modals.php'; ?>
-
-<script src="assets/js/kiosk.js?v=<?php echo file_exists('assets/js/kiosk.js') ? filemtime('assets/js/kiosk.js') : time(); ?>"></script>
+// ── 8. Render Kiosk Presentation Layout ──────────────────────────────────
+require __DIR__ . '/views/attendance/kiosk/kiosk_layout.php';

@@ -262,9 +262,65 @@ class IdCardService {
                         </button>
                       </div>';
         }
-        $html .= '</div>';
+        return ['success' => true, 'html' => $html];
+    }
+
+    /**
+     * Retrieve ID Card Configuration by institution ID
+     */
+    public static function getIdCardConfig(mysqli $conn, int $inst_id): ?array {
+        $configRes = $conn->prepare("SELECT * FROM id_card_configs WHERE institution_id = ?");
+        if (!$configRes) return null;
+        $configRes->bind_param("i", $inst_id);
+        $configRes->execute();
+        $config = $configRes->get_result()->fetch_assoc();
+        $configRes->close();
+        return $config ?: null;
+    }
+
+    /**
+     * Retrieve student records with joined department, technology, and session details for ID card print
+     */
+    public static function getStudentsForIdCardPrint(mysqli $conn, int $inst_id, array $ids, bool $isSample): array {
+        if ($isSample) {
+            $sampleStmt = $conn->prepare("SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name FROM students s LEFT JOIN departments d ON s.department_id = d.id LEFT JOIN technologies t ON s.technology_id = t.id LEFT JOIN academic_sessions asess ON s.session_id = asess.id WHERE s.institution_id = ? LIMIT 1");
+            if ($sampleStmt) {
+                $sampleStmt->bind_param("i", $inst_id);
+                $sampleStmt->execute();
+                $sampleStudent = $sampleStmt->get_result()->fetch_assoc();
+                $sampleStmt->close();
+                if ($sampleStudent) {
+                    return [$sampleStudent];
+                }
+            }
+            return [[
+                'id' => 1,
+                'name' => 'Muhammad Ali',
+                'roll_no' => '2026-CS-101',
+                'dept_name' => 'Comp. Science',
+                'tech_name' => 'BSCS',
+                'session_name' => '2025-2026',
+                'blood_group' => 'O+',
+                'phone' => '+92-300-1234567',
+                'photo' => '',
+                'created_at' => date('Y-m-d')
+            ]];
+        }
+
+        if (empty($ids)) return [];
+
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $sql = "SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name FROM students s LEFT JOIN departments d ON s.department_id = d.id LEFT JOIN technologies t ON s.technology_id = t.id LEFT JOIN academic_sessions asess ON s.session_id = asess.id WHERE s.id IN ($placeholders) AND s.institution_id = ?";
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) return [];
+
+        $types = str_repeat('i', count($ids)) . 'i';
+        $params = array_merge($ids, [$inst_id]);
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $students = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
 
-        return ['success' => true, 'html' => $html];
+        return $students ?: [];
     }
 }

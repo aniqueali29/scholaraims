@@ -1,4 +1,9 @@
 <?php
+/**
+ * ScholarAIMS - Student Library Catalog & Portal Controller
+ * Refactored Orchestrator Controller (Step 100)
+ */
+
 require_once('../connection/db_config.php');
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
@@ -24,7 +29,7 @@ if (!$check['approved']) {
 }
 $inst_id = (int)$check['institution']['id'];
 
-// 2. Handle AJAX Book Reservation
+// 2. Handle AJAX Book Reservation via Service Layer
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'reserve_book') {
     if (empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
         header('Content-Type: application/json');
@@ -40,43 +45,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
-// 3. Fetch Library Data
+// 3. Fetch Library Data via Service Layer
 $filters = [
     'search'   => trim($_GET['search'] ?? ''),
     'category' => trim($_GET['category'] ?? '')
 ];
 $libraryData = LibraryService::getStudentLibraryOverview($conn, $student_id, $inst_id, $filters);
-?>
 
-<div class="student-library-page">
-    <!-- Breadcrumb -->
-    <div class="row mb-4">
-        <div class="col-12">
-            <div class="d-flex align-items-center text-muted small mb-2">
-                <i class="fas fa-home me-2"></i> Home 
-                <i class="fas fa-chevron-right mx-2 text-muted library-breadcrumb-icon"></i> Library
-            </div>
-        </div>
-    </div>
-
-    <!-- Stat KPIs -->
-    <?php include __DIR__ . '/views/student_library/kpis.php'; ?>
-
-    <!-- Tab Bar -->
-    <?php include __DIR__ . '/views/student_library/tabs.php'; ?>
-
-    <!-- Tab Panes -->
-    <div class="tab-content" id="libraryTabsContent">
-        <!-- Catalog Pane -->
-        <div class="tab-pane fade show active" id="catalog-pane" role="tabpanel">
-            <?php include __DIR__ . '/views/student_library/catalog_table.php'; ?>
-        </div>
-
-        <!-- History Pane -->
-        <div class="tab-pane fade" id="history-pane" role="tabpanel">
-            <?php include __DIR__ . '/views/student_library/history_table.php'; ?>
-        </div>
-    </div>
-</div>
-
-<script src="assets/js/student_library.js"></script>
+// Render Presentation Layout Shell
+require_once(__DIR__ . '/views/student_library/student_library_layout.php');

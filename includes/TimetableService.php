@@ -1883,6 +1883,69 @@ class TimetableService {
             'today_day'           => $today_day
         ];
     }
+
+    /**
+     * Retrieve weekly timetable data for student portal view
+     */
+    public static function getStudentPortalTimetable(mysqli $conn, int $student_id, int $institution_id, int $active_session_id): ?array {
+        $stmt = $conn->prepare("SELECT id, class_name, section, department_id, technology_id FROM students WHERE id = ? AND institution_id = ?");
+        if (!$stmt) return null;
+        $stmt->bind_param("ii", $student_id, $institution_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        if ($res->num_rows === 0) {
+            $stmt->close();
+            return null;
+        }
+        $student_data = $res->fetch_assoc();
+        $stmt->close();
+
+        $my_class   = $student_data['class_name'];
+        $my_section = $student_data['section'] ?? '';
+        $my_dept    = $student_data['department_id'] ?? 0;
+        $my_tech    = $student_data['technology_id'] ?? 0;
+
+        $days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        $timetable = [];
+        foreach ($days as $d) $timetable[$d] = [];
+
+        $sql = "SELECT t.*, s.subject_name, u.name as teacher_name 
+                FROM timetables t
+                LEFT JOIN subjects s ON t.subject_id = s.id 
+                LEFT JOIN users u ON t.staff_id = u.id 
+                WHERE t.institution_id = ? AND (t.session_id = ? OR t.session_id = 0) AND t.class_name = ? 
+                AND (t.section = ? OR t.section = '0' OR t.section = '' OR t.section IS NULL)
+                AND (t.department_id = ? OR t.department_id IS NULL OR t.department_id = 0)
+                AND (t.technology_id = ? OR t.technology_id IS NULL OR t.technology_id = 0)
+                ORDER BY t.start_time ASC";
+
+        $stmt = $conn->prepare($sql);
+        if ($stmt) {
+            $stmt->bind_param("iissii", $institution_id, $active_session_id, $my_class, $my_section, $my_dept, $my_tech);
+            $stmt->execute();
+            $result = $stmt->get_result();
+
+            while ($row = $result->fetch_assoc()) {
+                $day = ucfirst(strtolower($row['day_of_week']));
+                if (in_array($day, $days)) {
+                    $timetable[$day][] = $row;
+                }
+            }
+            $stmt->close();
+        }
+
+        $current_day = date('l');
+        $total_today = count($timetable[$current_day] ?? []);
+
+        return [
+            'my_class'    => $my_class,
+            'my_section'  => $my_section,
+            'days'        => $days,
+            'timetable'   => $timetable,
+            'current_day' => $current_day,
+            'total_today' => $total_today
+        ];
+    }
 }
 
 

@@ -1,7 +1,7 @@
 <?php
 /**
  * ScholarAIMS - Library Books Inventory Controller
- * Modernized & Modularized (optimized.md Architecture)
+ * Refactored Orchestrator Controller (Step 97)
  */
 
 require_once('../connection/db_config.php');
@@ -13,7 +13,7 @@ require_once('../includes/version.php');
 require_once('../includes/LibraryService.php');
 
 $institution = requireInstitutionApproval($conn);
-$inst_id = $institution['id'];
+$inst_id = (int)$institution['id'];
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
 function libraryBooksJson($payload, $code = 200) {
@@ -42,9 +42,7 @@ if (!checkPermission('library')) {
 
 $admin_email = $_SESSION['email'] ?? 'Unknown Staff';
 
-// ==========================================
-// 1. AJAX POST ACTION HANDLERS
-// ==========================================
+// 1. AJAX POST Action Handlers via Service Layer
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
         libraryBooksJson(['success' => false, 'message' => 'Security token expired or invalid.'], 403);
@@ -71,9 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     libraryBooksJson(['success' => false, 'message' => 'Unknown action.'], 400);
 }
 
-// ==========================================
-// 2. QUERY CATALOG DATA VIA SERVICE LAYER
-// ==========================================
+// 2. Query Catalog Data via Service Layer
 $active_search = trim($_GET['search'] ?? '');
 $active_category = trim($_GET['category'] ?? '');
 $current_page = max(1, (int)($_GET['page'] ?? 1));
@@ -91,15 +87,6 @@ $books = $catalogData['books'];
 $total_records = $catalogData['total_records'];
 $total_pages = $catalogData['total_pages'];
 $categories = LibraryService::getCategories($conn, $inst_id);
-?>
 
-<link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
-
-<div class="container-fluid py-3 px-4">
-    <?php include('views/library/books/books_header.php'); ?>
-    <?php include('views/library/books/books_toolbar.php'); ?>
-    <?php include('views/library/books/books_table.php'); ?>
-    <?php include('views/library/books/books_modals.php'); ?>
-</div>
-
-<script src="assets/js/library_books.js?v=<?= getAssetVersion() ?>" nonce="<?= CSP_NONCE ?>"></script>
+// Render Presentation Layout Shell
+require_once(__DIR__ . '/views/library/books/books_layout.php');

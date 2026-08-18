@@ -376,4 +376,55 @@ class OnlineClassService {
             'stats'   => $stats
         ];
     }
+
+    /**
+     * Retrieve assigned technology IDs for a given user
+     */
+    public function getUserAssignedTechnologyIds(int $userId): array {
+        if ($userId <= 0) return [];
+        $tech_ids = [];
+        $stmt = $this->conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
+        if ($stmt) {
+            $stmt->bind_param("i", $userId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $tech_ids[] = (int)$row['technology_id'];
+            }
+            $stmt->close();
+        }
+        return $tech_ids;
+    }
+
+    /**
+     * Retrieve online classes for a student portal session
+     */
+    public function getStudentPortalClasses(int $student_id): array {
+        if ($student_id <= 0) {
+            return ['class_name' => '', 'classes' => [], 'stats' => ['live' => 0, 'upcoming' => 0, 'completed' => 0]];
+        }
+
+        $stmt = $this->conn->prepare("SELECT class_name, section, session_id, department_id, technology_id FROM students WHERE id = ?");
+        if (!$stmt) {
+            return ['class_name' => '', 'classes' => [], 'stats' => ['live' => 0, 'upcoming' => 0, 'completed' => 0]];
+        }
+        $stmt->bind_param("i", $student_id);
+        $stmt->execute();
+        $student = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+
+        $class_name = $student['class_name'] ?? '';
+        $section    = $student['section'] ?? '';
+        $sess_id    = (int)($student['session_id'] ?? 0);
+        $dept_id    = (int)($student['department_id'] ?? 0);
+        $tech_id    = (int)($student['technology_id'] ?? 0);
+
+        $classData = $this->getStudentOnlineClasses($student_id, $class_name, $section, $sess_id, $dept_id, $tech_id);
+
+        return [
+            'class_name' => $class_name,
+            'classes'    => $classData['classes'] ?? [],
+            'stats'      => $classData['stats'] ?? ['live' => 0, 'upcoming' => 0, 'completed' => 0]
+        ];
+    }
 }

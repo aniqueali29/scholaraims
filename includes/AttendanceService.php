@@ -2154,6 +2154,204 @@ class AttendanceService {
         fclose($output);
         exit;
     }
+
+    /**
+     * Mark student attendance via QR scan session token
+     */
+    public static function markQRAttendance(mysqli $conn, string $token, int $student_id, int $user_id, int $institution_id, int $active_session_id): array {
+        if (empty($token) || !preg_match('/^[a-f0-9]{32,64}$/', $token)) {
+            return ['success' => false, 'error' => "Invalid or missing QR token."];
+        }
+
+        require_once(__DIR__ . '/database_rate_limiter.php');
+        $rateLimiter = new DatabaseRateLimiter($conn);
+        $ip_hash = md5($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
+        $limit_check = $rateLimiter->check($ip_hash, 'mark_att_qr', 5, 60);
+
+        if (!$limit_check['allowed']) {
+            return ['success' => false, 'error' => "Too many scan attempts. Please wait " . $limit_check['reset_in'] . " seconds."];
+        }
+
+        $check = checkInstitutionApproval($conn);
+        if (!$check['approved']) {
+            return ['success' => false, 'error' => $check['message']];
+        }
+
+        $conn->begin_transaction();
+        try {
+            $stmt = $conn->prepare("SELECT session_id, class_name, section, subject_id, 
+                                    (expires_at > NOW()) as is_valid 
+                                    FROM attendance_sessions 
+                                    WHERE token = ? AND institution_id = ? AND session_id = ?");
+            if (!$stmt) {
+                throw new Exception("Unable to validate QR session.");
+            }
+            $stmt->bind_param("sii", $token, $institution_id, $active_session_id);
+            $stmt->execute();
+            $session_data = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$session_data) {
+                throw new Exception("QR Attendance session not found or invalid.");
+            }
+            if (!$session_data['is_valid']) {
+                throw new Exception("This QR code has EXPIRED. Please scan the live QR code on the screen.");
+            }
+
+            $class_name = $session_data['class_name'];
+            $section = $session_data['section'];
+            $subject_id = $session_data['subject_id'];
+            $today = date('Y-m-d');
+            $now = date('H:i:s');
+
+            $stmt = $conn->prepare("SELECT id, name, roll_no FROM students 
+                                    WHERE id = ? AND institution_id = ? AND session_id = ? 
+                                    AND class_name = ? AND section = ?");
+            if (!$stmt) {
+                throw new Exception("Database error checking student profile.");
+            }
+            $stmt->bind_param("iiiss", $student_id, $institution_id, $active_session_id, $class_name, $section);
+            $stmt->execute();
+            $student = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$student) {
+                throw new Exception("You are not registered in Class: $class_name ($section). Attendance cannot be marked.");
+            }
+
+            $stmt = $conn->prepare("SELECT id FROM attendance 
+                                    WHERE student_id = ? AND subject_id = ? AND date = ? AND institution_id = ? AND session_id = ?");
+            if (!$stmt) {
+                throw new Exception("Database error checking existing attendance.");
+            }
+            $stmt->bind_param("iissi", $student_id, $subject_id, $today, $institution_id, $active_session_id);
+            $stmt->execute();
+            $stmt->store_result();
+            $already_marked = ($stmt->num_rows > 0);
+            $stmt->close();
+
+            if ($already_marked) {
+                $conn->commit();
+                return ['success' => true, 'already' => true, 'student_name' => $student['name'], 'class_info' => "$class_name - $section"];
+            }
+
+            $stmt = $conn->prepare("INSERT INTO attendance 
+                                    (institution_id, session_id, student_id, subject_id, date, status, check_in_time, marked_by) 
+                                    VALUES (?, ?, ?, ?, ?, 'present', ?, ?)");
+            if (!$stmt) {
+                throw new Exception("Database error saving attendance.");
+            }
+            $stmt->bind_param("iiiissi", $institution_id, $active_session_id, $student_id, $subject_id, $today, $now, $user_id);
+            $stmt->execute();
+            $stmt->close();
+
+            $conn->commit();
+            return ['success' => true, 'already' => false, 'student_name' => $student['name'], 'class_info' => "$class_name - $section"];
+        } catch (Exception $e) {
+            $conn->rollback();
+            return ['success' => false, 'error' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Mark smart QR attendance via student portal AJAX endpoint
+     */
+    public static function markSmartQRAttendance(mysqli $conn, int $student_id, int $user_id, int $institution_id, int $active_session_id, string $qr_token): array {
+        if (strpos($qr_token, 'token=') !== false) {
+            if (preg_match('/token=([a-f0-9]+)/', $qr_token, $matches)) {
+                $qr_token = $matches[1];
+            }
+        }
+
+        if (empty($qr_token)) {
+            throw new Exception('Invalid QR Code.');
+        }
+
+        $stmt = $conn->prepare("SELECT id, session_id, class_name, section, subject_id, expires_at 
+                                FROM attendance_sessions 
+                                WHERE token = ? AND institution_id = ? AND session_id = ? AND expires_at > NOW()");
+        if (!$stmt) throw new Exception('Unable to validate QR Code.');
+        $stmt->bind_param("sii", $qr_token, $institution_id, $active_session_id);
+        $stmt->execute();
+        $session = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$session) {
+            throw new Exception('Invalid or expired QR Code.');
+        }
+
+        $stu_stmt = $conn->prepare("SELECT class_name, section FROM students WHERE id = ?");
+        if (!$stu_stmt) throw new Exception('Student profile check failed.');
+        $stu_stmt->bind_param("i", $student_id);
+        $stu_stmt->execute();
+        $studentVal = $stu_stmt->get_result()->fetch_assoc();
+        $stu_stmt->close();
+
+        if ($studentVal['class_name'] !== $session['class_name']) {
+            throw new Exception('Class mismatch. You are in ' . $studentVal['class_name']);
+        }
+
+        if (!empty($session['section']) && !empty($studentVal['section']) && $studentVal['section'] !== $session['section']) {
+            throw new Exception('Section mismatch. This code is for Section ' . $session['section']);
+        }
+
+        $date = date('Y-m-d');
+        $time = date('H:i:s');
+        $status = 'present';
+        $remarks = 'Smart QR Mode';
+
+        $chk_att = $conn->prepare("SELECT id, status FROM attendance WHERE student_id = ? AND date = ? AND subject_id = ?");
+        if (!$chk_att) throw new Exception('Attendance query error.');
+        $chk_att->bind_param("iss", $student_id, $date, $session['subject_id']);
+        $chk_att->execute();
+        $resING = $chk_att->get_result();
+
+        if ($resING->num_rows > 0) {
+            $existing = $resING->fetch_assoc();
+            $chk_att->close();
+            if ($existing['status'] === 'present' || $existing['status'] === 'late' || $existing['status'] === 'excused') {
+                throw new Exception('Attendance already marked as ' . strtoupper($existing['status']));
+            }
+            if ($existing['status'] === 'absent') {
+                $upd_stmt = $conn->prepare("UPDATE attendance SET status = 'present', check_in_time = ?, remarks = ?, marked_by = ? WHERE id = ?");
+                $upd_stmt->bind_param("ssii", $time, $remarks, $user_id, $existing['id']);
+                if (!$upd_stmt->execute()) {
+                    $upd_stmt->close();
+                    throw new Exception("Update failed.");
+                }
+                $upd_stmt->close();
+            }
+        } else {
+            $chk_att->close();
+            $ins_stmt = $conn->prepare("INSERT INTO attendance (institution_id, session_id, class_name, section, student_id, date, subject_id, status, check_in_time, marked_by, remarks) 
+                                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            if (!$ins_stmt) throw new Exception('Failed to insert attendance.');
+            $ins_stmt->bind_param("iissisissis", 
+                $institution_id, 
+                $active_session_id,
+                $studentVal['class_name'], 
+                $studentVal['section'], 
+                $student_id, 
+                $date, 
+                $session['subject_id'],
+                $status, 
+                $time, 
+                $user_id, 
+                $remarks
+            );
+            if (!$ins_stmt->execute()) {
+                $ins_stmt->close();
+                throw new Exception("Database Error: " . $conn->error);
+            }
+            $ins_stmt->close();
+        }
+
+        return [
+            'success' => true, 
+            'message' => 'Attendance marked successfully!',
+            'subject_id' => $session['subject_id']
+        ];
+    }
 }
 
 if (!function_exists('attendance_export_cell')) {
