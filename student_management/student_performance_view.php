@@ -83,7 +83,7 @@ if ($raw_from === 'performance' || $raw_from === 'performance.php') {
 $avatar = 'assets/img/student_default.png';
 if (!empty($dossier['student']['student_image']) && $dossier['student']['student_image'] !== 'placeholder.png') {
     if (file_exists('../registration-portal/uploads/' . $dossier['student']['student_image'])) {
-        $avatar = 'api/view_attachment.php?file=' . urlencode($dossier['student']['student_image']);
+        $avatar = '../api/view_attachment.php?file=' . urlencode($dossier['student']['student_image']);
     }
 }
 

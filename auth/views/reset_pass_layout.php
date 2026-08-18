@@ -14,7 +14,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reset Password - Students Portal</title>
   <?php include __DIR__ . '/../../includes/favicons.php'; ?>
-  <link rel="stylesheet" href="../student_management/flexy/css/styles.min.css" />
+  <link rel="stylesheet" href="../student_management/assets/vendors/bootstrap/css/bootstrap.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
 </head>
 
@@ -58,7 +58,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       </div>
     </div>
   </div>
-  <script src="../student_management/flexy/libs/jquery/dist/jquery.min.js"></script>
-  <script src="../student_management/flexy/libs/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../student_management/assets/vendors/jquery/jquery.min.js"></script>
+  <script src="../student_management/assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

@@ -30,7 +30,7 @@
                         <div class="student-avatar-wrap flex-shrink-0 me-3 position-relative">
                             <?php 
                                 $img_p = (!empty($student['student_image']) && $student['student_image'] !== 'placeholder.png' && file_exists('../registration-portal/uploads/' . $student['student_image'])) 
-                                    ? "api/view_attachment.php?file=" . urlencode($student['student_image']) 
+                                    ? "../api/view_attachment.php?file=" . urlencode($student['student_image']) 
                                     : "assets/img/student_default.png";
                             ?>
                             <img src="<?php echo $img_p; ?>" class="student-avatar-img shadow-sm" alt="Student">

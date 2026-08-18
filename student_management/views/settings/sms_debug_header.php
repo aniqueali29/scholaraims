@@ -11,10 +11,10 @@ $pending_count    = (int)($counts['pending'] ?? 0);
 $failed_count     = (int)($counts['failed'] ?? 0);
 $inst_name        = htmlspecialchars((string)($institution['institution_name'] ?? 'Institution'), ENT_QUOTES, 'UTF-8');
 ?>
-<div class="sms-debug-header d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
-        <h2 class="fw-bold mb-1 text-dark">
-            <i class="fas fa-satellite-dish me-2 text-primary"></i>
+        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+            <i class="fas fa-satellite-dish text-primary page-title-icon"></i>
             SMS Delivery Diagnostics
         </h2>
         <p class="text-muted mb-0 small">

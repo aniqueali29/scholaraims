@@ -6,8 +6,32 @@
 
 (function() {
     function getCsrfToken() {
-        const wrap = document.querySelector('[data-csrf-token]');
-        return wrap ? (wrap.dataset.csrfToken || '') : (window.performanceCsrfToken || '');
+        return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
+               document.querySelector('[data-csrf-token]')?.getAttribute('data-csrf-token') ||
+               window.currentCsrfToken ||
+               window.performanceCsrfToken ||
+               window.csrfToken ||
+               '';
+    }
+
+    function resolveAjaxUrl(endpoint) {
+        if (typeof window.getAjaxTargetUrl === 'function') {
+            return window.getAjaxTargetUrl(endpoint);
+        }
+        if (typeof getAjaxTargetUrl === 'function') {
+            return getAjaxTargetUrl(endpoint);
+        }
+        let pathname = window.location.pathname;
+        let base = '/scholaraims';
+        let smIdx = pathname.indexOf('/student_management');
+        if (smIdx !== -1) {
+            base = pathname.substring(0, smIdx);
+        } else {
+            let pParts = pathname.split('/').filter(Boolean);
+            if (pParts.length > 0) base = '/' + pParts[0];
+        }
+        if (base === '/' || !base) base = '';
+        return base + '/student_management/' + (endpoint || '').replace(/^\/+/, '');
     }
 
     var radarChart = null;
@@ -28,6 +52,7 @@
         const stu_el = document.getElementById('filter-student');
         const student_id = stu_el ? stu_el.value : 0;
 
+        const token = getCsrfToken();
         const fd = new FormData();
         fd.append('action', 'get_session_filters');
         fd.append('session_id', session_id);
@@ -36,11 +61,16 @@
         fd.append('section', section);
         fd.append('csrf_token', getCsrfToken());
 
-        const ajaxUrl = typeof getAjaxTargetUrl === 'function'
-            ? getAjaxTargetUrl('performance_ajax.php')
-            : 'performance_ajax.php';
+        const ajaxUrl = resolveAjaxUrl('performance_ajax.php');
 
-        fetch(ajaxUrl, { method: 'POST', body: fd })
+        fetch(ajaxUrl, { 
+            method: 'POST', 
+            body: fd,
+            headers: {
+                'X-CSRF-Token': token,
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
         .then(r => r.json())
         .then(res => {
             if (res.success) {
@@ -87,6 +117,7 @@
         if (!body) return;
         body.innerHTML = '<tr><td colspan="7" class="text-center py-5"><div class="spinner-border text-primary" role="status"></div></td></tr>';
 
+        const token = getCsrfToken();
         const fd = new FormData();
         fd.append('action', 'get_performance_history');
         fd.append('csrf_token', getCsrfToken());
@@ -109,11 +140,16 @@
         if (techEl && techEl.value > 0) fd.append('technology_id', techEl.value);
         if (stuEl && stuEl.value) fd.append('student_id', stuEl.value);
         
-        const ajaxUrl = typeof getAjaxTargetUrl === 'function'
-            ? getAjaxTargetUrl('performance_ajax.php')
-            : 'performance_ajax.php';
+        const ajaxUrl = resolveAjaxUrl('performance_ajax.php');
 
-        fetch(ajaxUrl, { method: 'POST', body: fd })
+        fetch(ajaxUrl, { 
+            method: 'POST', 
+            body: fd,
+            headers: {
+                'X-CSRF-Token': token,
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
         .then(r => r.json())
         .then(res => {
             if (res.success) {
@@ -362,7 +398,7 @@
     window.exportPerformance = function(format) {
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('performance_export.php') : 'performance_export.php';
+        form.action = resolveAjaxUrl('performance_export.php');
         form.target = '_blank';
 
         const addInput = (name, value) => {

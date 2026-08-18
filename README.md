@@ -74,7 +74,7 @@
 | :--- | :--- |
 | **Backend** | PHP 8.1+ (Object-Oriented Architecture) |
 | **Database** | MySQL / MariaDB (Prepared Statements & Indexed Schemas) |
-| **Frontend** | HTML5, CSS3, SCSS, JavaScript, jQuery, Flexy Admin / Bootstrap UI |
+| **Frontend** | HTML5, CSS3, JavaScript, jQuery, Bootstrap 5 UI Architecture |
 | **Hardware Integration** | QR Code, Barcode & RFID Scanner Support |
 | **Notifications** | Native SMTP Mailer & HTTP REST SMS Gateway Integration |
 | **Security** | Password Hashing (BCrypt), RBAC, CSRF Protection, Input Sanitization, Audit Logs |

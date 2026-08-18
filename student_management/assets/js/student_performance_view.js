@@ -164,7 +164,7 @@
     function exportAttachmentsZip(submissionId) {
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'api/export_attachments.php';
+        form.action = '../api/export_attachments.php';
         form.target = '_blank';
 
         const fields = {

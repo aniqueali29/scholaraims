@@ -3,14 +3,15 @@
  * View Partial: Library Analytics Header
  */
 ?>
-<div class="row mb-4 align-items-center">
-    <div class="col-md-6">
-        <h3 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
-            <i class="ti ti-chart-bar text-primary"></i> Library Analytics &amp; Lending Trends
-        </h3>
-        <p class="text-muted small mb-0">Real-time statistics on book circulation, active borrowers, overdue loans, and fine revenues.</p>
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+    <div>
+        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+            <i class="ti ti-chart-bar text-primary page-title-icon"></i>
+            Library Analytics &amp; Lending Trends
+        </h2>
+        <p class="text-secondary mb-0">Real-time statistics on book circulation, active borrowers, overdue loans, and fine revenues.</p>
     </div>
-    <div class="col-md-6 text-md-end mt-3 mt-md-0 d-flex gap-3 justify-content-md-end flex-wrap align-items-center">
+    <div class="d-flex gap-3 justify-content-md-end flex-wrap align-items-center">
         <a href="library-books" class="btn-header-nav">
             <i class="ti ti-book"></i> Book Catalog
         </a>

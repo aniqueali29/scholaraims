@@ -25,10 +25,13 @@
 <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
 <link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>">
 
-<div class="container pt-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+<div class="subjects-page-wrap">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
-            <h2 class="head-header mb-0"><i class="fas fa-book me-2 text-primary"></i>Academic Subjects</h2>
+            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+                <i class="fas fa-book text-primary page-title-icon"></i>
+                Academic Subjects
+            </h2>
             <p class="text-secondary mb-0"><i class="fas fa-globe me-1"></i> Global Configuration: Applies to all academic sessions</p>
         </div>
     </div>

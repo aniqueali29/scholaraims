@@ -10,9 +10,13 @@ require_once(__DIR__ . '/app_context.php');
 class AnnouncementService {
 
     /**
-     * Fetch all announcements, classes for targeting, and messaging settings.
+     * Fetch paginated announcements, classes for targeting, and messaging settings.
      */
-    public static function getAnnouncementsData(mysqli $conn, int $institution_id): array {
+    public static function getAnnouncementsData(mysqli $conn, int $institution_id, int $page = 1, int $perPage = 25): array {
+        $page = max(1, $page);
+        $perPage = max(5, min(100, $perPage));
+        $offset = ($page - 1) * $perPage;
+
         // Fetch Messaging Settings
         $stmt = $conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
         $stmt->bind_param("i", $institution_id);
@@ -23,31 +27,53 @@ class AnnouncementService {
         // Fetch Classes for targeting
         $classes = [];
         $c_stmt = $conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active' ORDER BY class_name");
-        $c_stmt->bind_param("i", $institution_id);
-        $c_stmt->execute();
-        $c_res = $c_stmt->get_result();
-        while ($row = $c_res->fetch_assoc()) {
-            if (!empty($row['class_name'])) {
-                $classes[] = $row['class_name'];
+        if ($c_stmt) {
+            $c_stmt->bind_param("i", $institution_id);
+            $c_stmt->execute();
+            $c_res = $c_stmt->get_result();
+            while ($row = $c_res->fetch_assoc()) {
+                if (!empty($row['class_name'])) {
+                    $classes[] = $row['class_name'];
+                }
             }
+            $c_stmt->close();
         }
-        $c_stmt->close();
 
-        // Fetch Announcements
-        $announcements = [];
-        $ann_stmt = $conn->prepare("SELECT * FROM announcements WHERE institution_id = ? ORDER BY created_at DESC");
-        $ann_stmt->bind_param("i", $institution_id);
-        $ann_stmt->execute();
-        $res = $ann_stmt->get_result();
-        while ($row = $res->fetch_assoc()) {
-            $announcements[] = $row;
+        // Count Total Announcements
+        $total = 0;
+        $count_stmt = $conn->prepare("SELECT COUNT(*) as total FROM announcements WHERE institution_id = ?");
+        if ($count_stmt) {
+            $count_stmt->bind_param("i", $institution_id);
+            $count_stmt->execute();
+            $total = (int)($count_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+            $count_stmt->close();
         }
-        $ann_stmt->close();
+
+        // Fetch Paginated Announcements
+        $announcements = [];
+        $ann_stmt = $conn->prepare("SELECT * FROM announcements WHERE institution_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?");
+        if ($ann_stmt) {
+            $ann_stmt->bind_param("iii", $institution_id, $perPage, $offset);
+            $ann_stmt->execute();
+            $res = $ann_stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $announcements[] = $row;
+            }
+            $ann_stmt->close();
+        }
+
+        $totalPages = $perPage > 0 ? (int)ceil($total / $perPage) : 1;
 
         return [
             'sms_settings'  => $sms_settings,
             'classes'       => $classes,
-            'announcements' => $announcements
+            'announcements' => $announcements,
+            'pagination'    => [
+                'total'        => $total,
+                'page'         => $page,
+                'per_page'     => $perPage,
+                'total_pages'  => $totalPages
+            ]
         ];
     }
 

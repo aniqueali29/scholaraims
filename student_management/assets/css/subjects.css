@@ -3,10 +3,6 @@
  * Part of ScholarAIMS ERP Architectural Modularization
  */
 
-body, .body-wrapper, #main-wrapper { 
-    background-color: #F4F6FA !important; 
-    min-height: 100vh; 
-}
 
 .glass-panel {
     background: rgba(255, 255, 255, 0.95) !important;
@@ -97,11 +93,6 @@ body, .body-wrapper, #main-wrapper {
     color: #ef4444;
 }
 
-.head-header {
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    color: #1e293b;
-}
 
 /* Actionable Dependency Toast */
 #actionable-toast {

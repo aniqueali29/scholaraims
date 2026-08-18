@@ -2352,6 +2352,285 @@ class AttendanceService {
             'subject_id' => $session['subject_id']
         ];
     }
+
+    /**
+     * Get all active subjects for an institution
+     */
+    public function getAllSubjects(): array {
+        $subjects = [];
+        $stmt = $this->conn->prepare("SELECT id, subject_name, code FROM subjects WHERE institution_id = ? ORDER BY subject_name ASC");
+        if ($stmt) {
+            $stmt->bind_param("i", $this->institution_id);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            while ($row = $result->fetch_assoc()) {
+                $subjects[] = $row;
+            }
+            $stmt->close();
+        }
+        return $subjects;
+    }
+
+    /**
+     * Get all active students for records filter
+     */
+    public function getAllActiveStudents(): array {
+        $students = [];
+        $sql = "SELECT id, name, roll_no, class_name, section FROM students WHERE institution_id = ? AND status='active'";
+        $params = [$this->institution_id];
+        $types = "i";
+        if ($this->session_id != -1) {
+            $sql .= " AND session_id = ?";
+            $params[] = $this->session_id;
+            $types .= "i";
+        }
+        $sql .= " ORDER BY name ASC";
+        $stmt = $this->conn->prepare($sql);
+        if ($stmt) {
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            while ($row = $result->fetch_assoc()) {
+                $students[] = $row;
+            }
+            $stmt->close();
+        }
+        return $students;
+    }
+
+    /**
+     * Synchronize MySQL session time zone with institution timezone
+     */
+    public function syncTimezone(?string $timezone): void {
+        if (!empty($timezone)) {
+            @date_default_timezone_set($timezone);
+            $now = new DateTime();
+            $mins = $now->getOffset() / 60;
+            $sgn = ($mins < 0 ? -1 : 1);
+            $mins = abs($mins);
+            $hrs = floor($mins / 60);
+            $mins -= $hrs * 60;
+            $offset = sprintf('%+d:%02d', $hrs * $sgn, $mins);
+            $stmt = $this->conn->prepare("SET time_zone = ?");
+            if ($stmt) {
+                $stmt->bind_param("s", $offset);
+                $stmt->execute();
+                $stmt->close();
+            }
+        }
+    }
+
+    /**
+     * Save global attendance settings
+     */
+    public function saveGlobalAttendanceSettings(array $p, string $userEmail): array {
+        $en = isset($p['enable_scanning']) ? 1 : 0;
+        $cs = !empty($p['checkin_start']) ? $p['checkin_start'] : null;
+        $ce = !empty($p['checkin_end']) ? $p['checkin_end'] : null;
+        $ls = !empty($p['late_starts_at']) ? $p['late_starts_at'] : null;
+        $os = !empty($p['checkout_start']) ? $p['checkout_start'] : null;
+        $oe = !empty($p['checkout_end']) ? $p['checkout_end'] : null;
+        $auto = isset($p['auto_send_sms']) ? 1 : 0;
+        $am_absent = isset($p['auto_mark_absent']) ? 1 : 0;
+        $ap_time = !empty($p['absent_process_time']) ? $p['absent_process_time'] : '18:00:00';
+        $wd = isset($p['working_days']) && is_array($p['working_days']) ? implode(',', $p['working_days']) : (is_string($p['working_days'] ?? '') ? $p['working_days'] : '');
+        $debounce = max(1, min(30, intval($p['scan_debounce_seconds'] ?? 3)));
+        $strip_zeros = isset($p['usb_strip_leading_zeros']) ? 1 : 0;
+        $sound_tone = in_array($p['sound_tone'] ?? '', ['crystal_beep', 'pleasant_chime', 'voice_alert', 'muted']) ? $p['sound_tone'] : 'crystal_beep';
+        $camera_mode = in_array($p['camera_facing_mode'] ?? '', ['user', 'environment', 'external']) ? $p['camera_facing_mode'] : 'user';
+
+        $stmt = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_scanning, checkin_start, checkin_end, late_starts_at, checkout_start, checkout_end, auto_send_sms, auto_mark_absent, absent_process_time, working_days, scan_debounce_seconds, usb_strip_leading_zeros, sound_tone, camera_facing_mode) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE 
+            enable_scanning=VALUES(enable_scanning), checkin_start=VALUES(checkin_start), checkin_end=VALUES(checkin_end), late_starts_at=VALUES(late_starts_at), checkout_start=VALUES(checkout_start), checkout_end=VALUES(checkout_end), auto_send_sms=VALUES(auto_send_sms), auto_mark_absent=VALUES(auto_mark_absent), absent_process_time=VALUES(absent_process_time), working_days=VALUES(working_days), scan_debounce_seconds=VALUES(scan_debounce_seconds), usb_strip_leading_zeros=VALUES(usb_strip_leading_zeros), sound_tone=VALUES(sound_tone), camera_facing_mode=VALUES(camera_facing_mode)");
+        
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Database error preparing settings.'];
+        }
+
+        $stmt->bind_param("iisssssiississs", $this->institution_id, $en, $cs, $ce, $ls, $os, $oe, $auto, $am_absent, $ap_time, $wd, $debounce, $strip_zeros, $sound_tone, $camera_mode);
+        $stmt->execute();
+        $stmt->close();
+
+        if (function_exists('logAdminAction')) {
+            logAdminAction($this->conn, $this->institution_id, $userEmail, "ATTENDANCE_SETTINGS_UPDATE", "Updated global attendance settings (Scanning: " . ($en ? 'ON' : 'OFF') . ", Auto-Absent: " . ($am_absent ? 'ON' : 'OFF') . ")");
+        }
+
+        $stmtReset = $this->conn->prepare("UPDATE global_attendance_settings SET last_absence_alert_date = NULL WHERE institution_id = ?");
+        if ($stmtReset) {
+            $stmtReset->bind_param("i", $this->institution_id);
+            $stmtReset->execute();
+            $stmtReset->close();
+        }
+
+        return ['success' => true, 'message' => 'Settings saved successfully!'];
+    }
+
+    /**
+     * Delete an attendance log entry and pending SMS notification
+     */
+    public function deleteAttendanceLog(int $logId, string $userEmail): array {
+        if ($logId <= 0) return ['success' => false, 'message' => 'Invalid log ID.'];
+
+        $stmt_get = $this->conn->prepare("SELECT ga.student_id, ga.att_date, s.name, s.roll_no 
+                                    FROM global_attendance ga 
+                                    JOIN students s ON ga.student_id = s.id 
+                                    WHERE ga.id = ? AND ga.institution_id = ?");
+        if (!$stmt_get) return ['success' => false, 'message' => 'Database query error.'];
+        $stmt_get->bind_param("ii", $logId, $this->institution_id);
+        $stmt_get->execute();
+        $log_info = $stmt_get->get_result()->fetch_assoc();
+        $stmt_get->close();
+
+        if ($log_info) {
+            $sid = (int)$log_info['student_id'];
+            $adate = $log_info['att_date'];
+            $stmt_sms = $this->conn->prepare("DELETE FROM sms_queue WHERE institution_id = ? AND student_id = ? AND status = 'pending' AND DATE(created_at) = ?");
+            if ($stmt_sms) {
+                $stmt_sms->bind_param("iis", $this->institution_id, $sid, $adate);
+                $stmt_sms->execute();
+                $stmt_sms->close();
+            }
+        }
+
+        $stmt = $this->conn->prepare("DELETE FROM global_attendance WHERE id = ? AND institution_id = ?");
+        if (!$stmt) return ['success' => false, 'message' => 'Database delete error.'];
+        $stmt->bind_param("ii", $logId, $this->institution_id);
+        $stmt->execute();
+        $rows = $stmt->affected_rows;
+        $stmt->close();
+
+        if ($rows > 0) {
+            $sname = $log_info['name'] ?? 'Unknown Student';
+            $sroll = $log_info['roll_no'] ?? 'N/A';
+            if (function_exists('logAdminAction')) {
+                logAdminAction($this->conn, $this->institution_id, $userEmail, "ATTENDANCE_LOG_DELETE", "Deleted attendance log for $sname (Roll: $sroll) on " . ($log_info['att_date'] ?? ''));
+            }
+            return ['success' => true];
+        }
+
+        return ['success' => false, 'message' => 'Log not found or unauthorized.'];
+    }
+
+    /**
+     * Search students for manual gate entry
+     */
+    public function searchStudentsForKiosk(string $query): array {
+        $q = "%" . trim($query) . "%";
+        $sql = "SELECT id, name, roll_no, class_name, section, status FROM students WHERE institution_id = ? AND (name LIKE ? OR roll_no LIKE ?)";
+        if ($this->session_id != -1) {
+            $sql .= " AND session_id = ? LIMIT 5";
+            $stmt = $this->conn->prepare($sql);
+            if (!$stmt) return [];
+            $stmt->bind_param("issi", $this->institution_id, $q, $q, $this->session_id);
+        } else {
+            $sql .= " LIMIT 5";
+            $stmt = $this->conn->prepare($sql);
+            if (!$stmt) return [];
+            $stmt->bind_param("iss", $this->institution_id, $q, $q);
+        }
+        $stmt->execute();
+        $students = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $students ?: [];
+    }
+
+    /**
+     * Bulk mark absent students for a specific date
+     */
+    public function bulkMarkAbsentsForDate(string $targetDate, string $userEmail, array $settings = []): array {
+        $is_today_marking = ($targetDate === date('Y-m-d'));
+        $day_of_week = date('D', strtotime($targetDate));
+        $working_days = array_map('trim', explode(',', $settings['working_days'] ?? 'Mon,Tue,Wed,Thu,Fri,Sat'));
+
+        if (!in_array($day_of_week, $working_days)) {
+            return ['success' => false, 'message' => "Cannot mark absents: $targetDate is not a working day ($day_of_week)."];
+        }
+
+        $mark_query = "INSERT INTO global_attendance (institution_id, session_id, student_id, department_id, technology_id, att_date, status)
+                       SELECT s.institution_id, s.session_id, s.id, s.department_id, s.technology_id, ?, 'absent'
+                       FROM students s
+                       LEFT JOIN global_attendance ga ON s.id = ga.student_id AND ga.att_date = ?
+                       WHERE s.institution_id = ? AND s.status = 'active' AND ga.id IS NULL";
+        if ($this->session_id != -1) {
+            $mark_query .= " AND s.session_id = ?";
+            $stmt_mark = $this->conn->prepare($mark_query);
+            if (!$stmt_mark) return ['success' => false, 'message' => 'Database error preparing bulk absent.'];
+            $stmt_mark->bind_param("ssii", $targetDate, $targetDate, $this->institution_id, $this->session_id);
+        } else {
+            $stmt_mark = $this->conn->prepare($mark_query);
+            if (!$stmt_mark) return ['success' => false, 'message' => 'Database error preparing bulk absent.'];
+            $stmt_mark->bind_param("ssi", $targetDate, $targetDate, $this->institution_id);
+        }
+        $stmt_mark->execute();
+        $marked_count = $stmt_mark->affected_rows;
+        $stmt_mark->close();
+
+        if ($is_today_marking) {
+            $upd = $this->conn->prepare("UPDATE global_attendance_settings SET last_absence_alert_date = ? WHERE institution_id = ?");
+            if ($upd) {
+                $upd->bind_param("si", $targetDate, $this->institution_id);
+                $upd->execute();
+                $upd->close();
+            }
+        }
+
+        if (function_exists('logAdminAction')) {
+            logAdminAction($this->conn, $this->institution_id, $userEmail, "ATTENDANCE_BULK_ABSENT", "Bulk marked $marked_count students as absent for date: $targetDate");
+        }
+
+        return ['success' => true, 'count' => $marked_count, 'message' => "Successfully marked $marked_count students as Absent."];
+    }
+
+    /**
+     * Fetch live kiosk statistics chips and pending SMS counts
+     */
+    public function getKioskDashboardStats(string $targetDate, array $settings): array {
+        $this->triggerAutomatedAbsents($settings, $targetDate);
+
+        $stmt = $this->conn->prepare("
+            SELECT 
+                (SELECT COUNT(*) FROM students WHERE institution_id = ? AND status = 'active' AND (session_id = ? OR ? = -1)) as total,
+                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.status IN ('present', 'late', 'leave') AND (ga.session_id = ? OR ? = -1)) as present,
+                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.checkin_time IS NOT NULL AND ga.checkout_time IS NULL AND ga.status IN ('present', 'late') AND (ga.session_id = ? OR ? = -1)) as in_prem,
+                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.status = 'absent' AND (ga.session_id = ? OR ? = -1)) as absent
+        ");
+        
+        $total = 0; $present = 0; $in_prem = 0; $absent = 0;
+        if ($stmt) {
+            $stmt->bind_param("iiiisiiisiiisii", 
+                $this->institution_id, $this->session_id, $this->session_id, 
+                $this->institution_id, $targetDate, $this->session_id, $this->session_id, 
+                $this->institution_id, $targetDate, $this->session_id, $this->session_id, 
+                $this->institution_id, $targetDate, $this->session_id, $this->session_id
+            );
+            $stmt->execute();
+            $res = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            $total = (int)($res['total'] ?? 0);
+            $present = (int)($res['present'] ?? 0);
+            $in_prem = (int)($res['in_prem'] ?? 0);
+            $absent = (int)($res['absent'] ?? 0);
+        }
+
+        $pending_sms = 0;
+        $stmt_p = $this->conn->prepare("SELECT COUNT(*) as pending FROM sms_queue WHERE institution_id = ? AND status = 'pending' AND source = 'attendance'");
+        if ($stmt_p) {
+            $stmt_p->bind_param("i", $this->institution_id);
+            $stmt_p->execute();
+            $pending_sms = (int)($stmt_p->get_result()->fetch_assoc()['pending'] ?? 0);
+            $stmt_p->close();
+        }
+
+        return [
+            'total' => $total,
+            'present' => $present,
+            'in_prem' => $in_prem,
+            'absent' => $absent,
+            'pending_sms' => $pending_sms,
+            'auto_send_sms' => ($settings['auto_send_sms'] ?? 0)
+        ];
+    }
 }
 
 if (!function_exists('attendance_export_cell')) {

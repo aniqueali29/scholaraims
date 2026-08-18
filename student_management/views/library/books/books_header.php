@@ -3,14 +3,15 @@
  * View Partial: Library Books Header
  */
 ?>
-<div class="row mb-4 align-items-center">
-    <div class="col-md-6">
-        <h3 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
-            <i class="ti ti-book text-primary"></i> Library Book Inventory
-        </h3>
-        <p class="text-muted small mb-0">Manage library catalog, rack locations, stock availability, and acquisition sources.</p>
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+    <div>
+        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+            <i class="ti ti-book text-primary page-title-icon"></i>
+            Library Book Inventory
+        </h2>
+        <p class="text-secondary mb-0">Manage library catalog, rack locations, stock availability, and acquisition sources.</p>
     </div>
-    <div class="col-md-6 text-md-end mt-3 mt-md-0 d-flex gap-3 justify-content-md-end flex-wrap align-items-center">
+    <div class="d-flex gap-3 justify-content-md-end flex-wrap align-items-center">
         <a href="library-transactions" class="btn-header-nav">
             <i class="ti ti-arrows-exchange"></i> Lending Log
         </a>

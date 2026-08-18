@@ -10,18 +10,15 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 <!-- Header -->
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
-        <h2 class="head-header d-flex align-items-center gap-3 mb-0">
-            <i class="fas fa-layer-group text-primary" style="font-size: 1.8rem;"></i>
-            Grade & Class Management
+        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+            <i class="fas fa-layer-group text-primary page-title-icon"></i>
+            Grade &amp; Class Management
         </h2>
-        <div class="d-flex align-items-center gap-2 mt-1" style="color: #0ea5e9; font-weight: 500; font-size: 0.95rem;">
-            <i class="fas fa-globe"></i>
-            <span>Global: Applies to all sessions</span>
-        </div>
+        <p class="text-secondary mb-0"><i class="fas fa-globe me-1"></i> Global: Applies to all academic sessions</p>
     </div>
-    <div>
-        <button class="btn btn-add-main" data-bs-toggle="modal" data-bs-target="#addClassModal">
-            <i class="fas fa-plus-circle me-2"></i>New Class
+    <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
+        <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-bs-toggle="modal" data-bs-target="#addClassModal" style="min-width: 120px;">
+            <i class="fas fa-plus me-2"></i>New Class
         </button>
     </div>
 </div>

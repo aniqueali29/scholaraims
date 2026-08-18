@@ -14,7 +14,7 @@
     window.kioskSettings = <?php echo json_encode($settings); ?>;
 </script>
 
-<div class="container-fluid pt-4 px-4 mb-5">
+<div class="kiosk-page-wrap">
     <!-- Kiosk Header & KPI Stats Chips Partial -->
     <?php require __DIR__ . '/stats_header.php'; ?>
 

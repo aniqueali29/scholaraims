@@ -9,7 +9,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 ?>
 <link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
 
-<div class="container-fluid py-3 px-4">
+<div class="library-books-page-wrap">
     <?php include(__DIR__ . '/books_header.php'); ?>
     <?php include(__DIR__ . '/books_toolbar.php'); ?>
     <?php include(__DIR__ . '/books_table.php'); ?>

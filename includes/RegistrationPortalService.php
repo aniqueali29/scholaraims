@@ -93,8 +93,8 @@ class RegistrationPortalService {
 
         $stmt = $this->conn->prepare("SELECT s.*, inst.institution_name, inst.address, inst.phone, inst.logo_path, ses.name as session_name
                               FROM reg_submissions s
-                              CROSS JOIN institutions inst
                               LEFT JOIN academic_sessions ses ON s.session_id = ses.id
+                              LEFT JOIN institutions inst ON ses.institution_id = inst.id
                               WHERE s.reference_id = ?");
         if (!$stmt) return null;
         $stmt->bind_param("s", $refId);
@@ -106,11 +106,17 @@ class RegistrationPortalService {
 
         $fieldData = [];
         $subId = (int)$data['id'];
-        $fieldsRes = $this->conn->query("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = " . $subId);
-        if ($fieldsRes) {
-            while ($f = $fieldsRes->fetch_assoc()) {
-                $fieldData[$f['field_name']] = $f['field_value'];
+        $stmtFields = $this->conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ?");
+        if ($stmtFields) {
+            $stmtFields->bind_param("i", $subId);
+            $stmtFields->execute();
+            $fieldsRes = $stmtFields->get_result();
+            if ($fieldsRes) {
+                while ($f = $fieldsRes->fetch_assoc()) {
+                    $fieldData[$f['field_name']] = $f['field_value'];
+                }
             }
+            $stmtFields->close();
         }
 
         return [
@@ -307,7 +313,7 @@ class RegistrationPortalService {
             }
         }
 
-        $steps = [];
+        $stepsMap = [];
         $stmt_steps = $conn->prepare("SELECT * FROM reg_form_steps WHERE inst_id = ? AND is_active = 1 ORDER BY step_number ASC");
         if ($stmt_steps) {
             $stmt_steps->bind_param("i", $institutionId);
@@ -316,35 +322,38 @@ class RegistrationPortalService {
 
             if ($stepsRes) {
                 while ($step = $stepsRes->fetch_assoc()) {
-                    $fields = [];
-                    $stepId = (int)$step['id'];
-                    $stmt_f = $conn->prepare("SELECT * FROM reg_form_fields WHERE step_id = ? AND is_active = 1 ORDER BY sort_order ASC");
-                    if ($stmt_f) {
-                        $stmt_f->bind_param("i", $stepId);
-                        $stmt_f->execute();
-                        $fieldsRes = $stmt_f->get_result();
-
-                        if ($fieldsRes) {
-                            while ($field = $fieldsRes->fetch_assoc()) {
-                                $field['is_required'] = (int)$field['is_required'];
-                                $field['id'] = (int)$field['id'];
-                                if ($field['field_options']) {
-                                    $field['field_options'] = explode(',', $field['field_options']);
-                                }
-                                $field['is_conditional'] = (int)$field['is_conditional'];
-                                $field['logic_rules'] = $field['logic_rules'] ? json_decode($field['logic_rules'], true) : null;
-                                $fields[] = $field;
-                            }
-                        }
-                        $stmt_f->close();
-                    }
-
-                    $step['fields'] = $fields;
-                    $steps[] = $step;
+                    $step['fields'] = [];
+                    $stepsMap[(int)$step['id']] = $step;
                 }
             }
             $stmt_steps->close();
         }
+
+        if (!empty($stepsMap)) {
+            $stmt_f = $conn->prepare("SELECT f.* FROM reg_form_fields f JOIN reg_form_steps s ON f.step_id = s.id WHERE s.inst_id = ? AND s.is_active = 1 AND f.is_active = 1 ORDER BY s.step_number ASC, f.sort_order ASC");
+            if ($stmt_f) {
+                $stmt_f->bind_param("i", $institutionId);
+                $stmt_f->execute();
+                $fieldsRes = $stmt_f->get_result();
+                if ($fieldsRes) {
+                    while ($field = $fieldsRes->fetch_assoc()) {
+                        $field['is_required'] = (int)$field['is_required'];
+                        $field['id'] = (int)$field['id'];
+                        if ($field['field_options']) {
+                            $field['field_options'] = explode(',', $field['field_options']);
+                        }
+                        $field['is_conditional'] = (int)$field['is_conditional'];
+                        $field['logic_rules'] = $field['logic_rules'] ? json_decode($field['logic_rules'], true) : null;
+                        $stepId = (int)$field['step_id'];
+                        if (isset($stepsMap[$stepId])) {
+                            $stepsMap[$stepId]['fields'][] = $field;
+                        }
+                    }
+                }
+                $stmt_f->close();
+            }
+        }
+        $steps = array_values($stepsMap);
 
         $fee = $inst['registration_fee'] ?? 0;
         $bank = $inst['bank_details'] ?? '';

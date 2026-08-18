@@ -113,7 +113,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                             <p class="mb-0 text-white-50">Online Admission & Student Registration Portal</p>
                         </div>
                         <div class="card-body p-4 p-md-5">
-                            <form id="regForm" method="POST" action="api/register.php" enctype="multipart/form-data">
+                            <form id="regForm" method="POST" action="../api/register.php" enctype="multipart/form-data">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
                                 <div id="formFieldsContainer">
                                     <!-- Dynamic Registration Builder Fields Loaded via JS -->

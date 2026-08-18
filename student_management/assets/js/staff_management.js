@@ -201,7 +201,7 @@
                     preview.innerHTML = '';
                     if (staff.profile_photo) {
                         const img = document.createElement('img');
-                        img.src = `api/view_attachment.php?file=${encodeURIComponent(staff.profile_photo)}`;
+                        img.src = `../api/view_attachment.php?file=${encodeURIComponent(staff.profile_photo)}`;
                         img.className = 'staff-photo-preview-img';
                         preview.appendChild(img);
                     } else {

@@ -51,11 +51,15 @@ $user_email = $_SESSION['email'] ?? 'System';
 $message = '';
 $messageType = '';
 
+$page = max(1, intval($_GET['page'] ?? 1));
+$perPage = max(5, min(100, intval($_GET['per_page'] ?? 25)));
+
 // Pre-fetch Data via Service Layer
-$ann_data      = AnnouncementService::getAnnouncementsData($conn, $institution_id);
+$ann_data      = AnnouncementService::getAnnouncementsData($conn, $institution_id, $page, $perPage);
 $sms_settings  = $ann_data['sms_settings'];
 $classes       = $ann_data['classes'];
 $announcements = $ann_data['announcements'];
+$pagination    = $ann_data['pagination'] ?? ['total' => count($announcements), 'page' => $page, 'per_page' => $perPage, 'total_pages' => 1];
 
 // Handle POST actions via Service Layer
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
@@ -69,16 +73,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $message = $resp['message'];
             $messageType = $resp['status'];
             // Refresh list
-            $ann_data = AnnouncementService::getAnnouncementsData($conn, $institution_id);
+            $ann_data = AnnouncementService::getAnnouncementsData($conn, $institution_id, $page, $perPage);
             $announcements = $ann_data['announcements'];
+            $pagination = $ann_data['pagination'] ?? $pagination;
         } elseif ($action === 'delete_announcement') {
             $id = (int)($_POST['id'] ?? 0);
             $resp = AnnouncementService::deleteAnnouncement($conn, $institution_id, $id, $user_email);
             $message = $resp['message'];
             $messageType = $resp['status'];
             // Refresh list
-            $ann_data = AnnouncementService::getAnnouncementsData($conn, $institution_id);
+            $ann_data = AnnouncementService::getAnnouncementsData($conn, $institution_id, $page, $perPage);
             $announcements = $ann_data['announcements'];
+            $pagination = $ann_data['pagination'] ?? $pagination;
         }
     }
 }

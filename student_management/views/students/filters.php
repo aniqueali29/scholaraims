@@ -10,22 +10,25 @@
     <i class="fas fa-plus"></i>
 </button>
 
-<div class="container mb-5">
+<div class="students-page-wrap">
     
     <!-- Header & Stats -->
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center mb-4 gap-3">
         <div>
-            <h2 class="head-header"><i class="fas fa-users text-primary"></i> Students</h2>
+            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+                <i class="fas fa-users text-primary page-title-icon"></i>
+                Students
+            </h2>
             <p class="text-secondary mb-0">
                 Manage your institution's student records 
             </p>
         </div>
-        <div class="d-flex gap-2">
-            <button type="button" id="exportBtn" class="btn-header-outline flex-grow-1 flex-md-grow-0 justify-content-center">
-                <i class="fas fa-file-export"></i> Export
+        <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
+            <button type="button" id="exportBtn" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" style="min-width: 120px;">
+                <i class="fas fa-file-export me-2"></i>Export
             </button>
-            <button type="button" class="btn-header-primary flex-grow-1 flex-md-grow-0 justify-content-center" data-bs-toggle="modal" data-bs-target="#importModal">
-                <i class="fas fa-file-import"></i> Import
+            <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-bs-toggle="modal" data-bs-target="#importModal" style="min-width: 120px;">
+                <i class="fas fa-file-import me-2"></i>Import
             </button>
         </div>
     </div>

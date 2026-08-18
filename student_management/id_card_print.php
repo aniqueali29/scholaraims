@@ -102,10 +102,15 @@ $b_ftr_tx     = $config['back_footer_text_color'] ?? $hdr_txt;
 $l_style      = $config['logo_style'] ?? 'normal';
 $main_logo_p  = !empty($institution['logo_path']) ? '../' . $institution['logo_path'] : '';
 $small_logo_p = !empty($institution['logo_small_path']) ? '../' . $institution['logo_small_path'] : $main_logo_p;
-$logo_to_use  = ($l_style === 'small') ? $small_logo_p : $main_logo_p;
-
 $logo_b64 = b64img($logo_to_use);
 $sig_b64  = b64img(!empty($config['signature_path']) ? '../' . $config['signature_path'] : '');
+
+if ($show_b_fees) {
+    foreach ($students as &$stItem) {
+        $stItem['fee_status'] = IdCardService::getStudentFeeStatus($conn, (int)$stItem['id'], $inst_id, $fee_filter);
+    }
+    unset($stItem);
+}
 
 // 5. Render Layout Shell
 require_once(__DIR__ . '/views/students/id_card/id_card_print_layout.php');

@@ -75,7 +75,7 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                                 $photoSrc = "";
 
                                                 if (!empty($staff['profile_photo']) && $staff['profile_photo'] !== 'Staff') {
-                                                    $photoSrc = "api/view_attachment.php?file=" . htmlspecialchars(urlencode($staff['profile_photo']));
+                                                    $photoSrc = "../api/view_attachment.php?file=" . htmlspecialchars(urlencode($staff['profile_photo']));
                                                     $foundPhoto = true;
                                                 } 
                                                 
@@ -87,7 +87,7 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                                         $local_file = $avatar_dir_abs . $email_hash . '.' . $ext;
                                                         if (file_exists($local_file)) {
                                                             $v = filemtime($local_file);
-                                                            $photoSrc = "api/view_avatar.php?user_id=" . (int)$staff['id'] . "&v=" . rawurlencode((string)$v);
+                                                            $photoSrc = "../api/view_avatar.php?user_id=" . (int)$staff['id'] . "&v=" . rawurlencode((string)$v);
                                                             $foundPhoto = true;
                                                             break;
                                                         }

@@ -6,14 +6,12 @@ if (!defined('CSP_NONCE')) exit;
 ?>
 <!-- Refined Header -->
 <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center mb-4 gap-3">
-    <div class="d-flex align-items-center gap-3">
-        <div class="icon-indicator flex-shrink-0">
-            <i class="fas fa-users-cog text-primary staff-header-icon"></i>
-        </div>
-        <div>
-            <h1 class="head-header mb-1 staff-page-title">Staff Management</h1>
-            <p class="mb-0 staff-page-subtitle">Control administrative access and manage team profiles</p>
-        </div>
+    <div>
+        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+            <i class="fas fa-users-cog text-primary page-title-icon"></i>
+            Staff Management
+        </h2>
+        <p class="text-secondary mb-0">Control administrative access and manage team profiles</p>
     </div>
     <div class="header-right-side">
         <select id="roleFilter" class="pro-filter-select shadow-none staff-role-filter">

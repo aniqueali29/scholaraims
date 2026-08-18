@@ -4,20 +4,6 @@
  */
 
 /* ── 1. Page Header & Layout ─────────────────────────────── */
-.head-header {
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    color: #0f172a;
-}
-
-.page-title-icon {
-    font-size: 1.8rem;
-}
-
-.page-subtitle {
-    font-size: 0.92rem;
-    opacity: 0.85;
-}
 
 /* ── 2. Single-Row Controls Toolbar ───────────────────────── */
 .quiz-controls-row {
@@ -235,6 +221,7 @@
     align-items: center;
     justify-content: center;
     gap: 14px;
+    background-color: #FFFFFF;
     padding: 56px 24px;
     text-align: center;
 }
@@ -251,19 +238,24 @@
 
 .empty-state-icon i {
     font-size: 2rem;
-    color: #94a3b8;
+    color: #94a3b8 !important;
+    line-height: 1;
+    display: inline-flex;
+    opacity: 1 !important;
+    visibility: visible !important;
 }
 
 .empty-state-title {
     font-weight: 700;
-    font-size: 1.05rem;
-    color: #0f172a;
-    margin-bottom: 4px;
+    font-size: 1rem;
+    color: #111827;
+    margin-bottom: 6px;
 }
 
 .empty-state-text {
     font-size: 0.875rem;
-    color: #64748b;
+    color: #6b7280;
+    margin-bottom: 0;
 }
 
 /* ── 6. Header Buttons & Controls ─────────────────────────── */

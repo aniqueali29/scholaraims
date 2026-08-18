@@ -10,6 +10,7 @@ include('../connection/db_config.php');
 require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/QuizService.php');
+require_once('../includes/DepartmentService.php');
 require_once('../includes/SecurityHelper.php');
 
 // 1. Require Authentication
@@ -61,19 +62,7 @@ if (function_exists('generateCSRFToken')) {
 // 6. Access Restriction Handling
 $user_role = strtolower($_SESSION['role'] ?? '');
 $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
-$user_tech_ids = [];
-if (!empty($_SESSION['user_id'])) {
-    $tech_stmt = $conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
-    if ($tech_stmt) {
-        $tech_stmt->bind_param("i", $_SESSION['user_id']);
-        $tech_stmt->execute();
-        $t_res = $tech_stmt->get_result();
-        while ($t_row = $t_res->fetch_assoc()) {
-            $user_tech_ids[] = intval($t_row['technology_id']);
-        }
-        $tech_stmt->close();
-    }
-}
+$user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 
 // 7. Initialize Service Layer
 $quizService = new QuizService($conn, $institution_id, $active_session_id, $user_id);
@@ -125,32 +114,8 @@ $current_page = $data['page'];
 $total_pages = $data['total_pages'];
 
 // Dropdown Helper Data
-$classes = [];
-$c_res = $conn->query("SELECT DISTINCT class_name FROM students WHERE institution_id = $institution_id AND status = 'active'");
-if ($c_res) while ($r = $c_res->fetch_assoc()) $classes[] = $r['class_name'];
-
-// Departments & Programs
-$departments = [];
-$dept_stmt = $conn->prepare("SELECT id, name FROM departments WHERE institution_id = ? ORDER BY name ASC");
-$dept_stmt->bind_param("i", $institution_id);
-$dept_stmt->execute();
-$dept_res = $dept_stmt->get_result();
-while ($r = $dept_res->fetch_assoc()) {
-    $r['programs'] = [];
-    $departments[$r['id']] = $r;
-}
-$dept_stmt->close();
-
-$prog_stmt = $conn->prepare("SELECT id, dept_id, name FROM technologies WHERE dept_id IN (SELECT id FROM departments WHERE institution_id = ?) ORDER BY name ASC");
-$prog_stmt->bind_param("i", $institution_id);
-$prog_stmt->execute();
-$prog_res = $prog_stmt->get_result();
-while ($r = $prog_res->fetch_assoc()) {
-    if (isset($departments[$r['dept_id']])) {
-        $departments[$r['dept_id']]['programs'][] = $r;
-    }
-}
-$prog_stmt->close();
+$classes = $quizService->getActiveClassNames();
+$departments = DepartmentService::getDepartmentProgramsTree($conn, $institution_id);
 
 $msg = $_GET['msg'] ?? '';
 $flash_text = '';

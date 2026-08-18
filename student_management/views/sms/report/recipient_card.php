@@ -11,7 +11,7 @@
  * - $student_id: ?int
  * - $stats: array ['sent' => int, 'failed' => int, 'pending' => int, 'email' => int]
  */
-$avatarSrc = $person_avatar ?: 'api/view_attachment.php?file=student_default.png';
+$avatarSrc = $person_avatar ?: '../api/view_attachment.php?file=student_default.png';
 ?>
 <div class="glass-card-premium p-4 mb-4" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
     <div class="d-flex flex-column flex-xl-row align-items-center justify-content-between gap-3">

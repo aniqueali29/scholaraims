@@ -26,7 +26,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/performance.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="container mt-4 mb-5" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+<div class="performance-page-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
     <!-- Top Header Partial with Export Dropdown -->
     <?php include(__DIR__ . '/header.php'); ?>
 

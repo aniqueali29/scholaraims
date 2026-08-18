@@ -138,7 +138,7 @@
             formData.set('id', id);
             attachAdmissionsCsrf(formData);
 
-            const response = await fetch('api/export_attachments.php', {
+            const response = await fetch('../api/export_attachments.php', {
                 method: 'POST',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
                 body: formData
@@ -235,7 +235,7 @@
                             <div class="detail-item">
                                 <span class="detail-label">${safeName}</span>
                                 ${isFile ? `
-                                    <a href="api/view_attachment.php?file=${encodeURIComponent(rawVal)}" target="_blank" class="detail-value file-link">
+                                    <a href="../api/view_attachment.php?file=${encodeURIComponent(rawVal)}" target="_blank" class="detail-value file-link">
                                         <i class="fas fa-file-invoice"></i> ${fileName}
                                     </a>
                                 ` : `<span class="detail-value">${safeVal || '<span class="admissions-not-provided">Not Provided</span>'}</span>`}

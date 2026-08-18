@@ -111,7 +111,7 @@
     searchTimeout = setTimeout(() => {
       $('#searchResults').html('<div class="p-4 text-center"><span class="spinner-border spinner-border-sm text-primary"></span></div>');
 
-      fetch(`api/global_search.php?q=${encodeURIComponent(q)}`)
+      fetch(`../api/global_search.php?q=${encodeURIComponent(q)}`)
         .then(r => r.json())
         .then(data => {
           if (!data || data.length === 0) {

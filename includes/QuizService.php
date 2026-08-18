@@ -880,4 +880,59 @@ class QuizService {
             'completed_quizzes' => $completed_quizzes
         ];
     }
+
+    /**
+     * Resolve quiz ID from unique share token.
+     */
+    public function getQuizIdByToken(string $token): int {
+        if (empty($token)) return 0;
+        $stmt = $this->conn->prepare("SELECT id FROM quizzes WHERE token = ? AND institution_id = ?");
+        if ($stmt) {
+            $stmt->bind_param("si", $token, $this->institution_id);
+            $stmt->execute();
+            $res = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            return $res ? (int)$res['id'] : 0;
+        }
+        return 0;
+    }
+
+    /**
+     * Fetch saved student answers for a specific quiz attempt.
+     */
+    public function getSavedAttemptAnswers(int $attemptId): array {
+        $answers = [];
+        if ($attemptId <= 0) return $answers;
+        $stmt = $this->conn->prepare("SELECT question_id, selected_option FROM quiz_answers WHERE attempt_id = ?");
+        if ($stmt) {
+            $stmt->bind_param("i", $attemptId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($r = $res->fetch_assoc()) {
+                $answers[$r['question_id']] = $r['selected_option'];
+            }
+            $stmt->close();
+        }
+        return $answers;
+    }
+
+    /**
+     * Get distinct active class names for filter dropdowns.
+     */
+    public function getActiveClassNames(): array {
+        $classes = [];
+        $stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active' ORDER BY class_name ASC");
+        if ($stmt) {
+            $stmt->bind_param("i", $this->institution_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                if (!empty($row['class_name'])) {
+                    $classes[] = $row['class_name'];
+                }
+            }
+            $stmt->close();
+        }
+        return $classes;
+    }
 }

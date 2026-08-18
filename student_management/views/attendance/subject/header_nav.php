@@ -22,12 +22,15 @@
 </div>
 
 <!-- Header -->
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
-        <h2 class="head-header mb-0"><i class="fas fa-calendar-check me-2 text-primary"></i>Attendance</h2>
+        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+            <i class="fas fa-calendar-check text-primary page-title-icon"></i>
+            Attendance
+        </h2>
         <p class="text-secondary mb-0">Manage daily student attendance and physical scanner check-ins</p>
     </div>
-    <div class="d-md-block"> 
+    <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto"> 
         <!-- Sleek Unified Date Stepper Widget -->
         <div class="attendance-date-stepper">
             <a href="#" data-attendance-action="load-module" data-module="attendance.php?date=<?php echo htmlspecialchars(date('Y-m-d', strtotime($selected_date . ' -1 day')), ENT_QUOTES, 'UTF-8'); ?>&class=<?php echo htmlspecialchars(urlencode($class_filter), ENT_QUOTES, 'UTF-8'); ?>&section=<?php echo htmlspecialchars(urlencode($section_filter), ENT_QUOTES, 'UTF-8'); ?>&subject=<?php echo (int)$subject_filter; ?>" class="date-nav-btn" title="Previous Day">
@@ -38,5 +41,9 @@
                 <i class="fas fa-chevron-right"></i>
             </a>
         </div>
+
+        <a href="#" data-attendance-action="load-module" data-module="attendance_records.php" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" style="min-width: 120px;">
+            <i class="fas fa-history me-2"></i>Records
+        </a>
     </div>
 </div>

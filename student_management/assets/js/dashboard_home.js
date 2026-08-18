@@ -117,7 +117,7 @@
             return;
         }
         
-        $.get('api/dashboard_live_updates.php', function(res) {
+        $.get('../api/dashboard_live_updates.php', function(res) {
             if (!res || !res.success) return;
             
             // Messaging Health

@@ -126,7 +126,7 @@
                                         $absAvatarDir = __DIR__ . '/../../uploads/avatars/';
                                         foreach (['jpg', 'jpeg', 'png', 'webp', 'gif'] as $ext) {
                                             if (file_exists($absAvatarDir . $email_hash . '.' . $ext)) {
-                                                $avatarPath = 'api/view_avatar.php?user_id=' . (int)$pay['staff_user_id'] . '&v=' . rawurlencode((string)filemtime($absAvatarDir . $email_hash . '.' . $ext));
+                                                $avatarPath = '../api/view_avatar.php?user_id=' . (int)$pay['staff_user_id'] . '&v=' . rawurlencode((string)filemtime($absAvatarDir . $email_hash . '.' . $ext));
                                                 break;
                                             }
                                         }

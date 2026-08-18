@@ -91,9 +91,13 @@ class AdmissionsService {
 
         // Available Academic Sessions
         $available_sessions = [];
-        $sess_res = $this->conn->query("SELECT id, name FROM academic_sessions WHERE institution_id = {$this->institutionId} ORDER BY id DESC");
-        if ($sess_res) {
+        $sess_stmt = $this->conn->prepare("SELECT id, name FROM academic_sessions WHERE institution_id = ? ORDER BY id DESC");
+        if ($sess_stmt) {
+            $sess_stmt->bind_param("i", $this->institutionId);
+            $sess_stmt->execute();
+            $sess_res = $sess_stmt->get_result();
             while ($sr = $sess_res->fetch_assoc()) $available_sessions[] = $sr;
+            $sess_stmt->close();
         }
 
         return [
@@ -326,29 +330,59 @@ class AdmissionsService {
         }
 
         if ($dept_id == 0) {
-            $dept_count_res = $this->conn->query("SELECT id FROM departments WHERE institution_id = {$this->institutionId} LIMIT 2");
-            $dept_rows = $dept_count_res ? $dept_count_res->fetch_all(MYSQLI_ASSOC) : [];
-            if (count($dept_rows) === 1) {
-                $dept_id = (int)$dept_rows[0]['id'];
+            $dept_count_stmt = $this->conn->prepare("SELECT id FROM departments WHERE institution_id = ? LIMIT 2");
+            if ($dept_count_stmt) {
+                $dept_count_stmt->bind_param("i", $this->institutionId);
+                $dept_count_stmt->execute();
+                $dept_count_res = $dept_count_stmt->get_result();
+                $dept_rows = $dept_count_res ? $dept_count_res->fetch_all(MYSQLI_ASSOC) : [];
+                if (count($dept_rows) === 1) {
+                    $dept_id = (int)$dept_rows[0]['id'];
+                }
+                $dept_count_stmt->close();
             }
         }
 
         // Dropdown options
         $sessions = [];
-        $res = $this->conn->query("SELECT id, name FROM academic_sessions WHERE institution_id = {$this->institutionId} ORDER BY id DESC");
-        if ($res) while ($r = $res->fetch_assoc()) $sessions[] = $r;
+        $s_stmt = $this->conn->prepare("SELECT id, name FROM academic_sessions WHERE institution_id = ? ORDER BY id DESC");
+        if ($s_stmt) {
+            $s_stmt->bind_param("i", $this->institutionId);
+            $s_stmt->execute();
+            $res = $s_stmt->get_result();
+            while ($r = $res->fetch_assoc()) $sessions[] = $r;
+            $s_stmt->close();
+        }
 
         $depts = [];
-        $res = $this->conn->query("SELECT id, name FROM departments WHERE institution_id = {$this->institutionId} ORDER BY name");
-        if ($res) while ($r = $res->fetch_assoc()) $depts[] = $r;
+        $d_stmt = $this->conn->prepare("SELECT id, name FROM departments WHERE institution_id = ? ORDER BY name");
+        if ($d_stmt) {
+            $d_stmt->bind_param("i", $this->institutionId);
+            $d_stmt->execute();
+            $res = $d_stmt->get_result();
+            while ($r = $res->fetch_assoc()) $depts[] = $r;
+            $d_stmt->close();
+        }
 
         $techs = [];
-        $res = $this->conn->query("SELECT t.id, t.name, t.dept_id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = {$this->institutionId} ORDER BY t.name");
-        if ($res) while ($r = $res->fetch_assoc()) $techs[] = $r;
+        $t_stmt = $this->conn->prepare("SELECT t.id, t.name, t.dept_id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = ? ORDER BY t.name");
+        if ($t_stmt) {
+            $t_stmt->bind_param("i", $this->institutionId);
+            $t_stmt->execute();
+            $res = $t_stmt->get_result();
+            while ($r = $res->fetch_assoc()) $techs[] = $r;
+            $t_stmt->close();
+        }
 
         $classes = [];
-        $class_res = $this->conn->query("SELECT DISTINCT class_name FROM students WHERE institution_id = {$this->institutionId} AND class_name != '' UNION SELECT DISTINCT class_name FROM subjects WHERE institution_id = {$this->institutionId} AND class_name != '' ORDER BY class_name");
-        if ($class_res) while ($r = $class_res->fetch_assoc()) $classes[] = $r['class_name'];
+        $c_stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' UNION SELECT DISTINCT class_name FROM subjects WHERE institution_id = ? AND class_name != '' ORDER BY class_name");
+        if ($c_stmt) {
+            $c_stmt->bind_param("ii", $this->institutionId, $this->institutionId);
+            $c_stmt->execute();
+            $class_res = $c_stmt->get_result();
+            while ($r = $class_res->fetch_assoc()) $classes[] = $r['class_name'];
+            $c_stmt->close();
+        }
 
         // Suggested Roll No: Year + Count
         $year = date('Y');

@@ -145,7 +145,7 @@
     const csrfToken = window.currentCsrfToken || (document.querySelector('meta[name="csrf-token"]') ? document.querySelector('meta[name="csrf-token"]').getAttribute('content') : '');
 
     $.ajax({
-      url: 'api/send_custom_sms.php',
+      url: '../api/send_custom_sms.php',
       type: 'POST',
       data: {
         phone: phone,
@@ -199,7 +199,7 @@
     const val = $(this).val();
     if (val.length < 2) { $('#smsSearchSuggestions').hide(); return; }
 
-    $.get('api/global_search.php', { q: val }, function (res) {
+    $.get('../api/global_search.php', { q: val }, function (res) {
       let html = '';
       if (!Array.isArray(res)) { $('#smsSearchSuggestions').hide(); return; }
       const students = res.filter(i => i.type === 'student');

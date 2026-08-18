@@ -60,8 +60,20 @@
       ) {
         $(this).addClass('active');
         $(this).closest('.sidebar-item').addClass('selected active');
+        $(this).closest('ul.collapse').addClass('in show');
         matched = $(this);
         return false;
+      }
+    });
+
+    // Expand parent submenus for active items
+    document.querySelectorAll("ul#sidebarnav ul li a.active").forEach(function (link) {
+      var parentUl = link.closest("ul");
+      if (parentUl) {
+        parentUl.classList.add("in");
+        if (parentUl.parentElement) {
+          parentUl.parentElement.classList.add("selected");
+        }
       }
     });
 
@@ -132,6 +144,29 @@
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
       }
       return;
+    }
+
+    // Sidebar Submenu Accordion Toggle
+    const hasArrowBtn = e.target.closest('#sidebarnav a.has-arrow, #sidebarnav .sidebar-item > a');
+    if (hasArrowBtn && hasArrowBtn.nextElementSibling && hasArrowBtn.nextElementSibling.tagName === 'UL') {
+      const submenu = hasArrowBtn.nextElementSibling;
+      const isOpen = submenu.classList.contains('in');
+      const parentUl = hasArrowBtn.closest('ul');
+
+      if (!isOpen) {
+        if (parentUl) {
+          parentUl.querySelectorAll('ul.in').forEach(function (sub) {
+            sub.classList.remove('in');
+          });
+        }
+        submenu.classList.add('in');
+        hasArrowBtn.classList.add('active');
+        if (hasArrowBtn.parentElement) hasArrowBtn.parentElement.classList.add('selected');
+      } else {
+        submenu.classList.remove('in');
+        hasArrowBtn.classList.remove('active');
+        if (hasArrowBtn.parentElement) hasArrowBtn.parentElement.classList.remove('selected');
+      }
     }
 
     // SPA Module link navigation delegation

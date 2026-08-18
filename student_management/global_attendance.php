@@ -96,41 +96,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             exit;
         }
 
-        $en = isset($_POST['enable_scanning']) ? 1 : 0;
-        $cs = $_POST['checkin_start'] ?: null;
-        $ce = $_POST['checkin_end'] ?: null;
-        $ls = $_POST['late_starts_at'] ?: null;
-        $os = $_POST['checkout_start'] ?: null;
-        $oe = $_POST['checkout_end'] ?: null;
-        $auto = isset($_POST['auto_send_sms']) ? 1 : 0;
-        $am_absent = isset($_POST['auto_mark_absent']) ? 1 : 0;
-        $ap_time = $_POST['absent_process_time'] ?: '18:00:00';
-        $wd = isset($_POST['working_days']) ? implode(',', $_POST['working_days']) : '';
-        $debounce = max(1, min(30, intval($_POST['scan_debounce_seconds'] ?? 3)));
-        $strip_zeros = isset($_POST['usb_strip_leading_zeros']) ? 1 : 0;
-        $sound_tone = in_array($_POST['sound_tone'] ?? '', ['crystal_beep', 'pleasant_chime', 'voice_alert', 'muted']) ? $_POST['sound_tone'] : 'crystal_beep';
-        $camera_mode = in_array($_POST['camera_facing_mode'] ?? '', ['user', 'environment', 'external']) ? $_POST['camera_facing_mode'] : 'user';
-
-        $stmt = $conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_scanning, checkin_start, checkin_end, late_starts_at, checkout_start, checkout_end, auto_send_sms, auto_mark_absent, absent_process_time, working_days, scan_debounce_seconds, usb_strip_leading_zeros, sound_tone, camera_facing_mode) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE 
-            enable_scanning=VALUES(enable_scanning), checkin_start=VALUES(checkin_start), checkin_end=VALUES(checkin_end), late_starts_at=VALUES(late_starts_at), checkout_start=VALUES(checkout_start), checkout_end=VALUES(checkout_end), auto_send_sms=VALUES(auto_send_sms), auto_mark_absent=VALUES(auto_mark_absent), absent_process_time=VALUES(absent_process_time), working_days=VALUES(working_days), scan_debounce_seconds=VALUES(scan_debounce_seconds), usb_strip_leading_zeros=VALUES(usb_strip_leading_zeros), sound_tone=VALUES(sound_tone), camera_facing_mode=VALUES(camera_facing_mode)");
-        
-        $stmt->bind_param("iisssssiississs", $institution_id, $en, $cs, $ce, $ls, $os, $oe, $auto, $am_absent, $ap_time, $wd, $debounce, $strip_zeros, $sound_tone, $camera_mode);
-        $stmt->execute();
-        $stmt->close();
-
-        logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', "ATTENDANCE_SETTINGS_UPDATE", "Updated global attendance settings (Scanning: " . ($en ? 'ON' : 'OFF') . ", Auto-Absent: " . ($am_absent ? 'ON' : 'OFF') . ")");
-
-        $stmtReset = $conn->prepare("UPDATE global_attendance_settings SET last_absence_alert_date = NULL WHERE institution_id = ?");
-        $stmtReset->bind_param("i", $institution_id);
-        $stmtReset->execute();
-        $stmtReset->close();
-
+        $res = $attendanceService->saveGlobalAttendanceSettings($_POST, $_SESSION['email'] ?? '');
         if ($isAjax) {
-            echo json_encode(['success' => true, 'message' => 'Settings saved successfully!']);
+            echo json_encode($res);
         } else {
-            $_SESSION['flash_success'] = 'Settings saved successfully!';
+            if ($res['success']) $_SESSION['flash_success'] = $res['message'];
             header('Location: global_attendance.php?date=' . urlencode($selected_date));
         }
         exit;
@@ -145,38 +115,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
 
         $log_id = intval($_POST['log_id'] ?? 0);
-        $stmt_get = $conn->prepare("SELECT ga.student_id, ga.att_date, s.name, s.roll_no 
-                                    FROM global_attendance ga 
-                                    JOIN students s ON ga.student_id = s.id 
-                                    WHERE ga.id = ? AND ga.institution_id = ?");
-        $stmt_get->bind_param("ii", $log_id, $institution_id);
-        $stmt_get->execute();
-        $log_info = $stmt_get->get_result()->fetch_assoc();
-        $stmt_get->close();
-
-        if ($log_info) {
-            $sid = $log_info['student_id'];
-            $adate = $log_info['att_date'];
-            $stmt_sms = $conn->prepare("DELETE FROM sms_queue WHERE institution_id = ? AND student_id = ? AND status = 'pending' AND DATE(created_at) = ?");
-            $stmt_sms->bind_param("iis", $institution_id, $sid, $adate);
-            $stmt_sms->execute();
-            $stmt_sms->close();
-        }
-
-        $stmt = $conn->prepare("DELETE FROM global_attendance WHERE id = ? AND institution_id = ?");
-        $stmt->bind_param("ii", $log_id, $institution_id);
-        $stmt->execute();
-        $rows = $stmt->affected_rows;
-        $stmt->close();
-
-        if ($rows > 0) {
-            $sname = $log_info['name'] ?? 'Unknown Student';
-            $sroll = $log_info['roll_no'] ?? 'N/A';
-            logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', "ATTENDANCE_LOG_DELETE", "Deleted attendance log for $sname (Roll: $sroll) on {$log_info['att_date']}");
-            echo json_encode(['success' => true]);
-        } else {
-            echo json_encode(['success' => false, 'message' => 'Log not found or unauthorized.']);
-        }
+        $res = $attendanceService->deleteAttendanceLog($log_id, $_SESSION['email'] ?? '');
+        echo json_encode($res);
         exit;
     }
 
@@ -190,20 +130,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             exit;
         }
 
-        $q = "%" . ($_POST['query'] ?? '') . "%";
-        $query = "SELECT id, name, roll_no, class_name, section, status FROM students WHERE institution_id = ? AND (name LIKE ? OR roll_no LIKE ?)";
-        if ($active_session_id != -1) {
-            $query .= " AND session_id = ? LIMIT 5";
-            $stmt = $conn->prepare($query);
-            $stmt->bind_param("issi", $institution_id, $q, $q, $active_session_id);
-        } else {
-            $query .= " LIMIT 5";
-            $stmt = $conn->prepare($query);
-            $stmt->bind_param("iss", $institution_id, $q, $q);
-        }
-        $stmt->execute();
-        $students = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
+        $query = $_POST['query'] ?? '';
+        $students = $attendanceService->searchStudentsForKiosk($query);
 
         if (empty($students)) {
             echo "<li class='list-group-item text-muted small py-3'>No students found.</li>";
@@ -237,41 +165,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
 
         $target_date = $_POST['date'] ?? date('Y-m-d');
-        $is_today_marking = ($target_date === date('Y-m-d'));
-        $day_of_week = date('D', strtotime($target_date));
-        $working_days = array_map('trim', explode(',', $settings['working_days'] ?? 'Mon,Tue,Wed,Thu,Fri,Sat'));
-
-        if (!in_array($day_of_week, $working_days)) {
-            echo json_encode(['success' => false, 'message' => "Cannot mark absents: $target_date is not a working day ($day_of_week)."]);
-            exit;
-        }
-
-        $mark_query = "INSERT INTO global_attendance (institution_id, session_id, student_id, department_id, technology_id, att_date, status)
-                       SELECT s.institution_id, s.session_id, s.id, s.department_id, s.technology_id, ?, 'absent'
-                       FROM students s
-                       LEFT JOIN global_attendance ga ON s.id = ga.student_id AND ga.att_date = ?
-                       WHERE s.institution_id = ? AND s.status = 'active' AND ga.id IS NULL";
-        if ($active_session_id != -1) {
-            $mark_query .= " AND s.session_id = ?";
-            $stmt_mark = $conn->prepare($mark_query);
-            $stmt_mark->bind_param("ssii", $target_date, $target_date, $institution_id, $active_session_id);
-        } else {
-            $stmt_mark = $conn->prepare($mark_query);
-            $stmt_mark->bind_param("ssi", $target_date, $target_date, $institution_id);
-        }
-        $stmt_mark->execute();
-        $marked_count = $stmt_mark->affected_rows;
-        $stmt_mark->close();
-
-        if ($is_today_marking) {
-            $upd = $conn->prepare("UPDATE global_attendance_settings SET last_absence_alert_date = ? WHERE institution_id = ?");
-            $upd->bind_param("si", $target_date, $institution_id);
-            $upd->execute();
-            $upd->close();
-        }
-
-        logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', "ATTENDANCE_BULK_ABSENT", "Bulk marked $marked_count students as absent for date: $target_date");
-        echo json_encode(['success' => true, 'count' => $marked_count, 'message' => "Successfully marked $marked_count students as Absent."]);
+        $res = $attendanceService->bulkMarkAbsentsForDate($target_date, $_SESSION['email'] ?? '', $settings);
+        echo json_encode($res);
         exit;
     }
 
@@ -348,39 +243,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
         }
 
         $target_date = $_GET['date'] ?? date('Y-m-d');
-        $attendanceService->triggerAutomatedAbsents($settings, $target_date);
-
-        $stmt = $conn->prepare("
-            SELECT 
-                (SELECT COUNT(*) FROM students WHERE institution_id = ? AND status = 'active' AND (session_id = ? OR ? = -1)) as total,
-                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.status IN ('present', 'late', 'leave') AND (ga.session_id = ? OR ? = -1)) as present,
-                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.checkin_time IS NOT NULL AND ga.checkout_time IS NULL AND ga.status IN ('present', 'late') AND (ga.session_id = ? OR ? = -1)) as in_prem,
-                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.status = 'absent' AND (ga.session_id = ? OR ? = -1)) as absent
-        ");
-        $stmt->bind_param("iiiisiiisiiisii", 
-            $institution_id, $active_session_id, $active_session_id, 
-            $institution_id, $target_date, $active_session_id, $active_session_id, 
-            $institution_id, $target_date, $active_session_id, $active_session_id, 
-            $institution_id, $target_date, $active_session_id, $active_session_id
-        );
-        $stmt->execute();
-        $res = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
-
-        $stmt_p = $conn->prepare("SELECT COUNT(*) as pending FROM sms_queue WHERE institution_id = ? AND status = 'pending' AND source = 'attendance'");
-        $stmt_p->bind_param("i", $institution_id);
-        $stmt_p->execute();
-        $pending_sms = $stmt_p->get_result()->fetch_assoc()['pending'] ?? 0;
-        $stmt_p->close();
-
-        echo json_encode([
-            'total' => $res['total'] ?? 0,
-            'present' => $res['present'] ?? 0,
-            'in_prem' => $res['in_prem'] ?? 0,
-            'absent' => $res['absent'] ?? 0,
-            'pending_sms' => $pending_sms,
-            'auto_send_sms' => ($settings['auto_send_sms'] ?? 0)
-        ]);
+        $stats = $attendanceService->getKioskDashboardStats($target_date, $settings);
+        echo json_encode($stats);
         exit;
     }
 }

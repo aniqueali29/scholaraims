@@ -71,7 +71,7 @@
                                 </div>
 
                                 <?php if (!empty($ann['attachment_path'])): ?>
-                                    <a href="api/view_announcement_attachment.php?id=<?php echo (int)$ann['id']; ?>" class="attachment-link" download>
+                                    <a href="../api/view_announcement_attachment.php?id=<?php echo (int)$ann['id']; ?>" class="attachment-link" download>
                                         <i class="fas fa-paperclip"></i>
                                         Document
                                     </a>
@@ -82,5 +82,36 @@
                 </div>
             </div>
         <?php endforeach; ?>
+
+        <?php if (!empty($pagination) && ($pagination['total_pages'] ?? 1) > 1): ?>
+            <div class="col-12 mt-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="text-muted small">
+                    Showing <strong><?php echo (($pagination['page'] - 1) * $pagination['per_page']) + 1; ?></strong> to <strong><?php echo min($pagination['total'], $pagination['page'] * $pagination['per_page']); ?></strong> of <strong><?php echo $pagination['total']; ?></strong> announcements
+                </div>
+                <nav aria-label="Announcements pagination">
+                    <ul class="pagination pagination-sm m-0">
+                        <li class="page-item <?php echo $pagination['page'] <= 1 ? 'disabled' : ''; ?>">
+                            <a class="page-link" href="?page=<?php echo max(1, $pagination['page'] - 1); ?>" aria-label="Previous">
+                                <i class="fas fa-chevron-left"></i>
+                            </a>
+                        </li>
+                        <?php for ($p = 1; $p <= $pagination['total_pages']; $p++): ?>
+                            <?php if ($p == 1 || $p == $pagination['total_pages'] || ($p >= $pagination['page'] - 2 && $p <= $pagination['page'] + 2)): ?>
+                                <li class="page-item <?php echo $p == $pagination['page'] ? 'active' : ''; ?>">
+                                    <a class="page-link" href="?page=<?php echo $p; ?>"><?php echo $p; ?></a>
+                                </li>
+                            <?php elseif ($p == $pagination['page'] - 3 || $p == $pagination['page'] + 3): ?>
+                                <li class="page-item disabled"><span class="page-link">...</span></li>
+                            <?php endif; ?>
+                        <?php endfor; ?>
+                        <li class="page-item <?php echo $pagination['page'] >= $pagination['total_pages'] ? 'disabled' : ''; ?>">
+                            <a class="page-link" href="?page=<?php echo min($pagination['total_pages'], $pagination['page'] + 1); ?>" aria-label="Next">
+                                <i class="fas fa-chevron-right"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        <?php endif; ?>
     <?php endif; ?>
 </div>

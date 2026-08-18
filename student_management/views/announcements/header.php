@@ -3,13 +3,13 @@
  * View Partial: Campus Announcements Header & Search Bar
  */
 ?>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-5 gap-4">
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
-        <h2 class="head-header d-flex align-items-center gap-3 mb-1">
-            <i class="fas fa-bullhorn text-primary ann-header-icon"></i>
+        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+            <i class="fas fa-bullhorn text-primary page-title-icon"></i>
             Announcements
         </h2>
-        <p class="text-secondary fw-medium mb-0 ms-1 opacity-75">Broadcast important updates to students and staff</p>
+        <p class="text-secondary mb-0">Broadcast important updates to students and staff</p>
     </div>
     <div class="pro-search-box">
         <i class="fas fa-search pro-search-icon"></i>

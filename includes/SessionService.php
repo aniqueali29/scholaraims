@@ -384,4 +384,23 @@ class SessionService {
             return ['success' => false, 'message' => 'Error deleting session: Data dependency issue.', 'code' => 500];
         }
     }
+
+    /**
+     * Resolve institution ID for a user.
+     */
+    public static function getUserInstitutionId(mysqli $conn, int $userId): int {
+        if ($userId <= 0) return 0;
+        $stmt = $conn->prepare("SELECT institution_id FROM users WHERE id = ?");
+        if ($stmt) {
+            $stmt->bind_param("i", $userId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            if ($row = $res->fetch_assoc()) {
+                $stmt->close();
+                return (int)$row['institution_id'];
+            }
+            $stmt->close();
+        }
+        return 0;
+    }
 }

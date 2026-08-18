@@ -2,7 +2,8 @@
  * ScholarAIMS - Fees & Finance Dashboard Stylesheet
  */
 
-.stat-card {
+.fees-view-wrapper .stat-card,
+.fees-stat-card {
     background: #ffffff !important; 
     border-radius: 16px; 
     padding: 24px;
@@ -12,7 +13,8 @@
     position: relative;
 }
 
-.stat-label {
+.fees-view-wrapper .stat-label,
+.fees-stat-label {
     font-size: 0.75rem;
     text-transform: uppercase;
     letter-spacing: 1px;
@@ -21,7 +23,8 @@
     margin-bottom: 8px;
 }
 
-.stat-value {
+.fees-view-wrapper .stat-value,
+.fees-stat-value {
     font-size: 1.4rem;
     font-weight: 600;
     letter-spacing: -0.5px;
@@ -221,7 +224,8 @@
     opacity: 1;
     pointer-events: all;
 }
-.action-btn {
+.action-bar .action-btn,
+.fees-action-bar .action-btn {
     border: none;
     background: transparent;
     color: #64748b;
@@ -234,11 +238,13 @@
     border-radius: 20px;
     transition: all 0.2s;
 }
-.action-btn:hover {
+.action-bar .action-btn:hover,
+.fees-action-bar .action-btn:hover {
     background-color: #f1f5f9;
     color: #1e293b;
 }
-.action-btn.delete:hover {
+.action-bar .action-btn.delete:hover,
+.fees-action-bar .action-btn.delete:hover {
     background-color: #fee2e2;
     color: #ef4444;
 }

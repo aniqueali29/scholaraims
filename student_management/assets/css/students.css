@@ -14,11 +14,6 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 [class^="ti-"], [class*=" ti-"], .ti { font-family: 'tabler-icons' !important; }
 [class^="fa-"], [class*=" fa-"], .fas, .far, .fab, .fa { font-family: 'Font Awesome 6 Free' !important; font-weight: 900 !important; }
 
-.head-header {
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    color: #1e293b;
-}
 
 .glass-panel {
     background: rgba(255, 255, 255, 0.8) !important;

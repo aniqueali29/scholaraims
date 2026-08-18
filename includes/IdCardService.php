@@ -26,7 +26,12 @@ class IdCardService {
         $configQuery->close();
 
         if (!$config) {
-            $conn->query("INSERT INTO id_card_configs (institution_id) VALUES ($inst_id)");
+            $insStmt = $conn->prepare("INSERT INTO id_card_configs (institution_id) VALUES (?)");
+            if ($insStmt) {
+                $insStmt->bind_param("i", $inst_id);
+                $insStmt->execute();
+                $insStmt->close();
+            }
             $stmtInit = $conn->prepare("SELECT * FROM id_card_configs WHERE institution_id = ?");
             $stmtInit->bind_param("i", $inst_id);
             $stmtInit->execute();
@@ -322,5 +327,51 @@ class IdCardService {
         $stmt->close();
 
         return $students ?: [];
+    }
+
+    /**
+     * Calculate student fee status for ID card back side.
+     */
+    public static function getStudentFeeStatus(mysqli $conn, int $studentId, int $institutionId, string $feeFilter = ''): array {
+        $fSql = "SELECT SUM(total_amount - IFNULL(discount_amount, 0)) as total_payable, SUM(paid_amount) as total_paid
+                 FROM fee_invoices WHERE student_id = ? AND institution_id = ?";
+        if (!empty($feeFilter)) {
+            $fSql .= " AND title = ?";
+        }
+        $stmt = $conn->prepare($fSql);
+        if (!$stmt) {
+            return ['payable' => 0, 'paid' => 0, 'label' => 'N/A', 'class' => 'f-paid'];
+        }
+        if (!empty($feeFilter)) {
+            $stmt->bind_param("iis", $studentId, $institutionId, $feeFilter);
+        } else {
+            $stmt->bind_param("ii", $studentId, $institutionId);
+        }
+        $stmt->execute();
+        $fees = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        $payable = (float)($fees['total_payable'] ?? 0);
+        $paid = (float)($fees['total_paid'] ?? 0);
+
+        $fLabel = "Unpaid"; 
+        $fClass = "f-unpaid";
+        if ($payable <= 0) {
+            $fLabel = "N/A"; 
+            $fClass = "f-paid";
+        } elseif ($paid >= $payable) {
+            $fLabel = "Full Paid"; 
+            $fClass = "f-paid";
+        } elseif ($paid > 0) {
+            $fLabel = "Partial"; 
+            $fClass = "f-partial";
+        }
+
+        return [
+            'payable' => $payable,
+            'paid' => $paid,
+            'label' => $fLabel,
+            'class' => $fClass
+        ];
     }
 }

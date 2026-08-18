@@ -1,0 +1,36 @@
+<?php
+/**
+ * ScholarAIMS - Dashboard Live Real-Time Updates Endpoint Controller
+ * Centralized Global API Endpoint
+ */
+
+require_once(__DIR__ . '/../includes/session_config.php');
+include(__DIR__ . '/../connection/db_config.php');
+require_once(__DIR__ . '/../includes/app_context.php');
+require_once(__DIR__ . '/../includes/DashboardService.php');
+
+header('Content-Type: application/json');
+
+// 1. Consistent Auth Check
+if (!isset($_SESSION['user_id'])) {
+    die(json_encode(['success' => false, 'message' => 'Unauthorized']));
+}
+
+// 2. Institution Approval & ID Sourcing
+$check_inst = checkInstitutionApproval($conn);
+if (!$check_inst['approved']) {
+    die(json_encode(['success' => false, 'message' => $check_inst['message']]));
+}
+$institution    = $check_inst['institution'];
+$institution_id = intval($institution['id']);
+$active_sess    = intval($institution['active_session_id'] ?? -1);
+if ($active_sess <= 0) $active_sess = -1;
+$role           = $_SESSION['role'] ?? 'staff';
+
+// 3. RBAC
+$is_admin = in_array($role, ['owner', 'admin', 'institution_admin'], true);
+
+// 4. Delegate Live Data Fetching to Service Layer
+$response = DashboardService::getLiveDashboardUpdates($conn, $institution_id, $active_sess, $is_admin);
+
+echo json_encode($response);

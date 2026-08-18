@@ -10,6 +10,7 @@ require_once('../../includes/security.php');
 require_once('../../connection/db_config.php');
 require_once('../../includes/app_context.php');
 require_once('../../includes/StaffProfileService.php');
+require_once('../../includes/StaffService.php');
 
 $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest';
 
@@ -30,12 +31,8 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-// Fetch Staff Data via DB & Service
-$stmt = $conn->prepare("SELECT id, name, email, phone, role, permissions, cnic, joining_date, gender, dob, designation, employment_type, base_salary, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, created_at FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'student')");
-$stmt->bind_param("ii", $staff_id, $institution_id);
-$stmt->execute();
-$staff = $stmt->get_result()->fetch_assoc();
-$stmt->close();
+// Fetch Staff Data via Service Layer
+$staff = StaffService::getStaffProfile($conn, $staff_id, $institution_id);
 
 if (!$staff) {
     echo '<div class="container py-5 text-center"><div class="alert alert-danger shadow-sm">Staff member not found or access restricted.</div></div>';
@@ -53,11 +50,11 @@ if (!empty($staff['profile_photo'])) {
     $isPlaceholderPhoto = in_array(strtolower($staffPhoto), ['staff', 'default', 'avatar', 'user', 'none', 'default_staff.png', 'placeholder.png'], true);
     $staffPhotoPath = __DIR__ . '/../../uploads/' . $staffPhoto;
     if (!$isPlaceholderPhoto && is_file($staffPhotoPath)) {
-        $avatarSrc = 'api/view_attachment.php?file=' . rawurlencode($staffPhoto) . '&v=' . filemtime($staffPhotoPath);
+        $avatarSrc = '../api/view_attachment.php?file=' . rawurlencode($staffPhoto) . '&v=' . filemtime($staffPhotoPath);
     }
 }
 if (empty($avatarSrc) && !empty($avatarFiles)) {
-    $avatarSrc = 'api/view_avatar.php?user_id=' . $staff_id . '&v=' . time();
+    $avatarSrc = '../api/view_avatar.php?user_id=' . $staff_id . '&v=' . time();
 }
 $staff['avatar_url'] = $avatarSrc;
 

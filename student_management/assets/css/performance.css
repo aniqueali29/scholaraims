@@ -88,7 +88,8 @@
 }
 
 /* Stats Cards - Clean & Professional */
-.stat-card {
+#perf-stats-container .stat-card,
+.performance-stat-card {
     background: white;
     border-radius: 24px;
     border: 1.5px solid #f1f5f9;
@@ -100,16 +101,19 @@
     justify-content: flex-start;
 }
 
-.stat-card:hover { 
+#perf-stats-container .stat-card:hover,
+.performance-stat-card:hover { 
     transform: translateY(-5px); 
     box-shadow: 0 10px 25px rgba(0,0,0,0.05); 
 }
 
-.stat-card.active-card {
+#perf-stats-container .stat-card.active-card,
+.performance-stat-card.active-card {
     border: 2.5px solid #b6b5ff;
 }
 
-.stat-icon {
+#perf-stats-container .stat-icon,
+.performance-stat-icon {
     width: 48px;
     height: 48px;
     border-radius: 14px;
@@ -120,7 +124,8 @@
     font-size: 1.25rem;
 }
 
-.stat-label { 
+#perf-stats-container .stat-label,
+.performance-stat-label { 
     color: #64748b; 
     font-size: 0.85rem; 
     font-weight: 500; 
@@ -128,19 +133,20 @@
     letter-spacing: 0.01em;
 }
 
-.stat-value { 
+#perf-stats-container .stat-value,
+.performance-stat-value { 
     color: #0f172a; 
     font-size: 1.75rem; 
     font-weight: 800; 
     line-height: 1;
 }
 
-.stat-value-sm {
+#perf-stats-container .stat-value-sm {
     font-size: 1.1rem;
     line-height: 1.2;
 }
 
-.head-header {
+.performance-head-header {
     font-weight: 800;
     letter-spacing: -0.5px;
     color: #1e293b;

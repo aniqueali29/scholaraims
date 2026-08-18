@@ -5,7 +5,7 @@
  */
 ?>
 
-<div class="container-fluid px-4 pt-4">
+<div class="timetables-page-wrap">
     <?php if ($active_session_id === 0): ?>
         <div class="alert alert-warning border-0 shadow-sm rounded-4 p-3 mb-4 d-flex align-items-center gap-3">
             <i class="fas fa-exclamation-triangle text-warning" style="font-size: 1.5rem;"></i>
@@ -18,8 +18,8 @@
 
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
-            <h2 class="head-header d-flex align-items-center gap-3 mb-0">
-                <i class="fas fa-calendar-alt text-primary" style="font-size: 1.8rem;"></i>
+            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+                <i class="fas fa-calendar-alt text-primary page-title-icon"></i>
                 Timetable
                 <span class="d-none d-print-inline print-header-text">
                     - <?php echo $view_mode === 'class' ? 'Class ' . htmlspecialchars($selected_class) : htmlspecialchars($staff[array_search($selected_teacher, array_column($staff, 'id'))]['name'] ?? 'Teacher'); ?>

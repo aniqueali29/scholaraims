@@ -41,19 +41,7 @@ $quizService = new QuizService($conn, $institution_id, $active_session_id, $stud
 
 // 5. Resolve Quiz by Token or ID
 $token = $_REQUEST['token'] ?? '';
-$quiz_id = 0;
-if ($token) {
-    $stmt = $conn->prepare("SELECT id FROM quizzes WHERE token = ? AND institution_id = ?");
-    if ($stmt) {
-        $stmt->bind_param("si", $token, $institution_id);
-        $stmt->execute();
-        $res = $stmt->get_result()->fetch_assoc();
-        if ($res) $quiz_id = intval($res['id']);
-        $stmt->close();
-    }
-} else {
-    $quiz_id = intval($_REQUEST['quiz_id'] ?? $_REQUEST['id'] ?? 0);
-}
+$quiz_id = $token ? $quizService->getQuizIdByToken($token) : intval($_REQUEST['quiz_id'] ?? $_REQUEST['id'] ?? 0);
 
 if (!$quiz_id) {
     header("Location: student_portal.php#student_quizzes.php");
@@ -116,20 +104,8 @@ if ($attemptResult['status'] === 'completed') {
 $attempt = $attemptResult['attempt'];
 $quiz = $attemptResult['quiz'];
 
-// Fetch Questions and saved student answers
 $raw_questions = $quizService->getQuizQuestions($quiz_id);
-$saved_answers = [];
-
-$ans_stmt = $conn->prepare("SELECT question_id, selected_option FROM quiz_answers WHERE attempt_id = ?");
-if ($ans_stmt) {
-    $ans_stmt->bind_param("i", $attempt['id']);
-    $ans_stmt->execute();
-    $ans_res = $ans_stmt->get_result();
-    while ($r = $ans_res->fetch_assoc()) {
-        $saved_answers[$r['question_id']] = $r['selected_option'];
-    }
-    $ans_stmt->close();
-}
+$saved_answers = $quizService->getSavedAttemptAnswers((int)$attempt['id']);
 
 $questions = $raw_questions;
 ?>

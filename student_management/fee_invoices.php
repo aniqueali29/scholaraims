@@ -38,19 +38,16 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-// Fetch Global Settings for SMS/Late Fee info displayed in modals
-$set_stmt = $conn->prepare("SELECT enable_sms, enable_sms_fees, late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?");
-$set_stmt->bind_param("i", $institution_id);
-$set_stmt->execute();
-$sms_settings = $set_stmt->get_result()->fetch_assoc() ?? [];
-$set_stmt->close();
-
 $inst_tz_name = $institution['timezone'] ?? 'Asia/Karachi';
 try {
     $inst_tz = new DateTimeZone($inst_tz_name);
 } catch (Exception $e) {
     $inst_tz = new DateTimeZone('Asia/Karachi');
 }
+
+// Delegate Data Assembly to FeeService
+$feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
+$sms_settings = $feeService->getFinanceSettings();
 
 $is_email_enabled = !((isset($_ENV['SMTP_ENABLED']) && $_ENV['SMTP_ENABLED'] === 'false') || (isset($_ENV['SMTP_FINANCE']) && $_ENV['SMTP_FINANCE'] === 'false'));
 $is_sms_enabled = !empty($sms_settings['enable_sms']) && ($sms_settings['enable_sms_fees'] ?? 1);
@@ -60,8 +57,6 @@ $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
 $limit = isset($_GET['limit']) ? max(5, min(200, intval($_GET['limit']))) : 25;
 
-// Delegate Data Assembly to FeeService
-$feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
 $overview = $feeService->getInvoicesOverview($_GET, $page, $limit);
 
 $invoices          = $overview['invoices'];

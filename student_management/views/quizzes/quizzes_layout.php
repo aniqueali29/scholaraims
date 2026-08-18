@@ -8,10 +8,11 @@
  * and inline JavaScript hooks (loadQuizzes, search filtering, delete quiz action).
  */
 ?>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 <link rel="stylesheet" href="assets/css/quiz.css?v=<?php echo file_exists('assets/css/quiz.css') ? filemtime('assets/css/quiz.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<div class="container-fluid pt-4 mb-5 px-4">
+<div class="quizzes-page-wrap">
     <?php if (!empty($flash_text)): ?>
     <script>
     if (typeof window.showToast === 'function') {
@@ -20,14 +21,14 @@
     </script>
     <?php endif; ?>
 
-    <!-- Page Header (Previous UI Design) -->
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <!-- Page Header -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
-            <h2 class="head-header d-flex align-items-center gap-3 mb-1">
+            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
                 <i class="fas fa-clipboard-check text-primary page-title-icon"></i>
                 My Quizzes
             </h2>
-            <p class="text-info fw-medium mb-0 page-subtitle">Create and manage your online assessments</p>
+            <p class="text-secondary mb-0">Create and manage your online assessments</p>
         </div>
         <div class="quiz-controls-row">
             <select id="filterClass" class="pro-filter-select shadow-none filter-class-select">
@@ -163,26 +164,57 @@ document.addEventListener('click', function(e) {
         const quizId = delBtn.dataset.id;
         const title = delBtn.dataset.title || 'Quiz';
 
-        if (confirm(`Are you sure you want to delete "${title}"? All student attempts will be deleted.`)) {
+        const doDelete = () => {
             const fd = new FormData();
             fd.append('action', 'delete_quiz');
             fd.append('quiz_id', quizId);
-            fd.append('csrf_token', document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '');
+            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
+                          document.querySelector('[data-csrf-token]')?.getAttribute('data-csrf-token') ||
+                          window.currentCsrfToken ||
+                          '';
+            fd.append('csrf_token', token);
 
-            fetch('quizzes.php', { method: 'POST', body: fd })
+            const ajaxUrl = typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('quizzes.php') : 'quizzes.php';
+
+            fetch(ajaxUrl, { 
+                method: 'POST', 
+                body: fd,
+                headers: {
+                    'X-CSRF-Token': token,
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
                 .then(r => r.json())
                 .then(res => {
                     if (res.success) {
-                        if (typeof window.showToast === 'function') window.showToast(res.message, 'success');
+                        if (typeof window.showToast === 'function') {
+                            window.showToast(res.message || 'Quiz deleted successfully.', 'success');
+                        }
                         if (typeof window.loadModule === 'function') {
                             window.loadModule('quizzes.php');
                         } else {
                             window.location.reload();
                         }
                     } else {
-                        alert(res.message || 'Error deleting quiz.');
+                        if (typeof window.showToast === 'function') {
+                            window.showToast(res.message || 'Error deleting quiz.', 'error');
+                        } else {
+                            alert(res.message || 'Error deleting quiz.');
+                        }
+                    }
+                })
+                .catch(err => {
+                    if (typeof window.showToast === 'function') {
+                        window.showToast('Failed to delete quiz. Please try again.', 'error');
                     }
                 });
+        };
+
+        const confirmMsg = `Are you sure you want to delete "${title}"? All student attempts will be deleted.`;
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Delete Quiz', confirmMsg, doDelete);
+        } else if (confirm(confirmMsg)) {
+            doDelete();
         }
         return;
     }

@@ -51,59 +51,9 @@ $csrf_token = $_SESSION['csrf_token'];
 $attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id);
 $classes = $attendanceService->getClasses();
 $sections = $attendanceService->getSections();
-
-// Fetch Technologies with department name for dropdown
-$technologies = [];
-$tech_query = "SELECT t.id, t.name as tech_name, d.name as dept_name 
-               FROM technologies t 
-               JOIN departments d ON t.dept_id = d.id 
-               WHERE d.institution_id = ? 
-               ORDER BY d.name, t.name";
-if ($stmt = $conn->prepare($tech_query)) {
-    $stmt->bind_param("i", $institution_id);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    while ($result && $row = $result->fetch_assoc()) {
-        $technologies[] = $row;
-    }
-    $stmt->close();
-}
-
-// Fetch Subjects
-$subjects = [];
-$sub_query = "SELECT id, subject_name, code FROM subjects WHERE institution_id = ? ORDER BY subject_name ASC";
-if ($stmt = $conn->prepare($sub_query)) {
-    $stmt->bind_param("i", $institution_id);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    while ($result && $row = $result->fetch_assoc()) {
-        $subjects[] = $row;
-    }
-    $stmt->close();
-}
-
-// Fetch Students for Filter
-$all_students = [];
-$st_sql = "SELECT id, name, roll_no, class_name, section FROM students WHERE institution_id = ? AND status='active'";
-$st_params = [$institution_id];
-$st_types = "i";
-
-if ($active_session_id != -1) {
-    $st_sql .= " AND session_id = ?";
-    $st_params[] = $active_session_id;
-    $st_types .= "i";
-}
-$st_sql .= " ORDER BY name ASC";
-
-if ($stmt = $conn->prepare($st_sql)) {
-    $stmt->bind_param($st_types, ...$st_params);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    while ($result && $row = $result->fetch_assoc()) {
-        $all_students[] = $row;
-    }
-    $stmt->close();
-}
+$technologies = $attendanceService->getTechnologies();
+$subjects = $attendanceService->getAllSubjects();
+$all_students = $attendanceService->getAllActiveStudents();
 ?>
 
 <link rel="stylesheet" href="assets/css/attendance_records.css?v=<?php echo file_exists('assets/css/attendance_records.css') ? filemtime('assets/css/attendance_records.css') : time(); ?>">

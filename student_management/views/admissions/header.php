@@ -7,21 +7,18 @@ if (!defined('CSP_NONCE')) exit;
 <!-- Header Area -->
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
-        <h2 class="head-header d-flex align-items-center gap-3 mb-0">
-            <i class="fas fa-user-plus text-primary admissions-header-icon"></i>
-            <span>Student Admissions</span>
+        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+            <i class="fas fa-user-plus text-primary page-title-icon"></i>
+            Student Admissions
         </h2>
-        <div class="d-flex align-items-center gap-2 mt-1 admissions-header-subtitle">
-            <i class="fas fa-info-circle"></i>
-            <span>Reviewing applications from the online registration portal</span>
-        </div>
+        <p class="text-secondary mb-0"><i class="fas fa-info-circle me-1"></i> Reviewing applications from the online registration portal</p>
     </div>
-    <div class="d-flex gap-3">
-        <button class="btn-add-main btn-export-csv" data-admissions-action="export-csv">
-            <i class="fas fa-file-csv"></i>Export CSV
+    <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
+        <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-admissions-action="export-csv" style="min-width: 120px;">
+            <i class="fas fa-file-csv me-2"></i>Export CSV
         </button>
-        <button class="btn-add-main" data-admissions-action="refresh">
-            <i class="fas fa-sync-alt"></i>Refresh List
+        <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-admissions-action="refresh" style="min-width: 120px;">
+            <i class="fas fa-sync-alt me-2"></i>Refresh
         </button>
     </div>
 </div>

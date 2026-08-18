@@ -22,8 +22,7 @@ document.querySelectorAll('.student-homework-toast[data-message]').forEach(funct
     }
 
     function homeworkFileUrl(kind, id) {
-        const prefix = window.location.pathname.includes('/student_management/') ? 'api/' : 'student_management/api/';
-        return `${prefix}view_homework_file.php?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`;
+        return `../api/view_homework_file.php?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`;
     }
 
     function viewAssignment(data) {

@@ -41,20 +41,8 @@ if ($user_role === 'student') {
     sendJsonResponse(['success' => false, 'message' => 'Forbidden: Access denied'], 403);
 }
 
-$institution_id = 0;
-if (isset($conn) && !$conn->connect_error) {
-    $u_id = (int) $_SESSION['user_id'];
-    $u_chk = $conn->prepare("SELECT institution_id FROM users WHERE id = ?");
-    if ($u_chk) {
-        $u_chk->bind_param("i", $u_id);
-        $u_chk->execute();
-        $u_res = $u_chk->get_result();
-        if ($row = $u_res->fetch_assoc()) {
-            $institution_id = (int)$row['institution_id'];
-        }
-        $u_chk->close();
-    }
-}
+$u_id = (int)($_SESSION['user_id'] ?? 0);
+$institution_id = SessionService::getUserInstitutionId($conn, $u_id);
 
 if ($institution_id === 0) {
     sendJsonResponse(['success' => false, 'message' => 'Institution not found'], 404);

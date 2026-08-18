@@ -431,22 +431,35 @@ class DashboardService {
             $abs_stmt->close();
         }
 
-        // 8. 7-Day Attendance Trend
+        // 8. 7-Day Attendance Trend (Optimized single aggregation query)
         $chart_labels = [];
         $chart_values = [];
+        $start_date = date('Y-m-d', strtotime("-6 days"));
+        $end_date   = date('Y-m-d');
+        $counts_by_date = [];
+
+        $t_stmt = $conn->prepare("
+            SELECT att_date, COUNT(*) as present_count 
+            FROM global_attendance 
+            WHERE institution_id = ? 
+              AND att_date >= ? AND att_date <= ? 
+              AND LOWER(status) = 'present'
+            GROUP BY att_date
+        ");
+        if ($t_stmt) {
+            $t_stmt->bind_param("iss", $institution_id, $start_date, $end_date);
+            $t_stmt->execute();
+            $t_res = $t_stmt->get_result();
+            while ($row = $t_res->fetch_assoc()) {
+                $counts_by_date[$row['att_date']] = (int)$row['present_count'];
+            }
+            $t_stmt->close();
+        }
+
         for ($i = 6; $i >= 0; $i--) {
             $day_date = date('Y-m-d', strtotime("-$i days"));
             $chart_labels[] = date('D', strtotime($day_date));
-            $t_stmt = $conn->prepare("SELECT COUNT(*) as present_count FROM global_attendance WHERE institution_id = ? AND att_date = ? AND LOWER(status) = 'present'");
-            if ($t_stmt) {
-                $t_stmt->bind_param("is", $institution_id, $day_date);
-                $t_stmt->execute();
-                $t_res = $t_stmt->get_result()->fetch_assoc();
-                $chart_values[] = (int)($t_res['present_count'] ?? 0);
-                $t_stmt->close();
-            } else {
-                $chart_values[] = 0;
-            }
+            $chart_values[] = $counts_by_date[$day_date] ?? 0;
         }
 
         // 9. Notices / Announcements

@@ -25,7 +25,7 @@ if (!$isAjax): ?>
 <!-- External Module Stylesheet -->
 <link rel="stylesheet" href="assets/css/classes.css?v=<?php echo getAssetVersion(); ?>">
 
-<div class="container-fluid px-4 py-4">
+<div class="classes-page-wrap">
     <?php include(__DIR__ . '/overview.php'); ?>
 
     <?php if (!empty($message)): ?>

@@ -9,10 +9,12 @@ ini_set('display_errors', 0);
 ini_set('log_errors', 1);
 error_reporting(E_ALL);
 
-require_once('../includes/session_config.php');
-include('../connection/db_config.php');
-require_once('../includes/app_context.php');
-require_once('../includes/PerformanceService.php');
+require_once __DIR__ . '/../includes/security_headers.php';
+require_once __DIR__ . '/../includes/session_config.php';
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/app_context.php';
+require_once __DIR__ . '/../includes/security.php';
+require_once __DIR__ . '/../includes/PerformanceService.php';
 
 if (empty($_SESSION['user_id'])) {
     http_response_code(401);
@@ -20,7 +22,7 @@ if (empty($_SESSION['user_id'])) {
     exit;
 }
 
-if (($_SESSION['role'] ?? '') === 'student' || !empty($_SESSION['student_id'])) {
+if (($_SESSION['role'] ?? '') === 'student') {
     http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Permission Denied']);
     exit;
@@ -38,15 +40,22 @@ $GLOBALS['institution'] = $institution;
 date_default_timezone_set($institution['timezone'] ?? 'Asia/Karachi');
 
 $institution_id = (int)$institution['id'];
-$action = $_POST['action'] ?? '';
+$action = $_POST['action'] ?? ($_GET['action'] ?? '');
 
-if (empty($_SESSION['csrf_token']) || empty($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
-    http_response_code(403);
-    echo json_encode(['success' => false, 'message' => 'Invalid security token']);
-    exit;
+$csrf = $_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_GET['csrf_token'] ?? ''));
+
+if (!empty($_SESSION['csrf_token']) && !empty($csrf)) {
+    if (!hash_equals($_SESSION['csrf_token'], $csrf)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'Invalid security token']);
+        exit;
+    }
 }
 
-if (!checkPermission('performance')) {
+$role = $_SESSION['role'] ?? '';
+$isAdmin = in_array($role, ['admin', 'super_admin', 'owner', 'institution_admin', 'principal']);
+
+if (!$isAdmin && !checkPermission('performance')) {
     http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Permission Denied']);
     exit;

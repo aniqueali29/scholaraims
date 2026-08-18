@@ -3,15 +3,15 @@
  * View Partial: Kiosk Header & Single-Row Action Controls
  */
 ?>
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
-        <h2 class="head-header d-flex align-items-center gap-2 mb-1">
-            <i class="fas fa-id-card text-primary" style="font-size: 1.8rem;"></i>
+        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+            <i class="fas fa-id-card text-primary page-title-icon"></i>
             Global Attendance Scanning
         </h2>
-        <p class="text-muted mb-0">Automated gate check-in and check-out via RFID cards, barcodes, and camera scanner.</p>
+        <p class="text-secondary mb-0">Automated gate check-in and check-out via RFID cards, barcodes, and camera scanner.</p>
     </div>
-    <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
         <!-- Date Changer -->
         <div class="attendance-date-stepper">
             <a href="#" class="date-nav-btn" data-global-attendance-action="nav-date" data-days="-1" title="Previous Day"><i class="fas fa-chevron-left"></i></a>
@@ -19,16 +19,16 @@
             <a href="#" class="date-nav-btn" data-global-attendance-action="nav-date" data-days="1" title="Next Day"><i class="fas fa-chevron-right"></i></a>
         </div>
 
-        <button type="button" class="action-btn-header btn-mark-absences" id="btnMarkAbsences" data-global-attendance-action="send-absence-alerts" title="Mark Absences">
-            <i class="fas fa-user-slash"></i>
+        <button type="button" class="btn btn-outline-danger rounded-pill px-3 px-md-4 text-nowrap shadow-sm" id="btnMarkAbsences" data-global-attendance-action="send-absence-alerts" style="min-width: 120px;">
+            <i class="fas fa-user-slash me-2"></i>Absences
         </button>
 
-        <button type="button" class="action-btn-header btn-history" data-global-attendance-action="load-module" data-module="global_attendance_records.php" title="History Records">
-            <i class="fas fa-history"></i>
-        </button>
+        <a href="#" data-global-attendance-action="load-module" data-module="global_attendance_records.php" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" style="min-width: 120px;">
+            <i class="fas fa-history me-2"></i>Records
+        </a>
 
-        <button type="button" class="action-btn-header btn-config" data-bs-toggle="modal" data-bs-target="#settingsModal" title="System Settings">
-            <i class="fas fa-cog"></i>
+        <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-bs-toggle="modal" data-bs-target="#settingsModal" style="min-width: 120px;">
+            <i class="fas fa-cog me-2"></i>Settings
         </button>
     </div>
 </div>

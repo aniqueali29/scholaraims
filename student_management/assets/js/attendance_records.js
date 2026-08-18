@@ -149,7 +149,8 @@
                 <tr class="row-hover">
                     <td class="ps-3 ps-md-4 history-date-col">
                         <div class="fw-bold text-dark">${escapeHtml(formatDate(row.date))}</div>
-                        <div class="small text-muted">${escapeHtml(row.time || '--')} &bull; Created by ${escapeHtml(row.creator || 'System')}</div>
+                        <div class="small text-muted">Created by ${escapeHtml(row.creator || 'System')}</div>
+                        <div class="small text-muted">${escapeHtml(row.time || '--')}</div>
                     </td>
                     <td>
                         <div class="fw-bold text-dark">Class ${escapeHtml(row.class_name)} ${escapeHtml(row.section || '')}</div>

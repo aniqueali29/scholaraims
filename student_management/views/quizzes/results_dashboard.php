@@ -505,27 +505,57 @@ foreach ($attempts as $a) {
             const selected = Array.from(document.querySelectorAll('.js-attempt-checkbox:checked')).map(cb => parseInt(cb.value, 10));
             if (!selected.length) return;
 
-            if (confirm(`Are you sure you want to reset and delete ${selected.length} attempt(s)? Students will be allowed to retake.`)) {
+            const doReset = () => {
                 const fd = new FormData();
                 fd.append('action', 'delete_attempts');
                 selected.forEach(id => fd.append('ids[]', id));
-                fd.append('csrf_token', document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '');
+                const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
+                              document.querySelector('[data-csrf-token]')?.getAttribute('data-csrf-token') ||
+                              window.currentCsrfToken ||
+                              '';
+                fd.append('csrf_token', token);
 
-                fetch(`quiz_results.php?quiz_id=<?php echo $quiz_id ?? 0; ?>`, { method: 'POST', body: fd })
+                const quizId = <?php echo (int)($quiz_id ?? 0); ?>;
+                const endpoint = `quiz_results.php?quiz_id=${quizId}`;
+                const ajaxUrl = typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl(endpoint) : endpoint;
+
+                fetch(ajaxUrl, { 
+                    method: 'POST', 
+                    body: fd,
+                    headers: {
+                        'X-CSRF-Token': token,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                })
                     .then(r => r.json())
                     .then(res => {
                         if (res.success) {
-                            if (typeof window.showToast === 'function') window.showToast(res.message, 'success');
+                            if (typeof window.showToast === 'function') window.showToast(res.message || 'Attempts reset successfully.', 'success');
                             if (typeof window.loadModule === 'function') {
-                                window.loadModule(`quiz_results.php?quiz_id=<?php echo $quiz_id ?? 0; ?>`);
+                                window.loadModule(endpoint);
                             } else {
                                 window.location.reload();
                             }
                         } else {
-                            alert(res.error || 'Failed to reset attempts.');
+                            if (typeof window.showToast === 'function') {
+                                window.showToast(res.error || 'Failed to reset attempts.', 'error');
+                            } else {
+                                alert(res.error || 'Failed to reset attempts.');
+                            }
                         }
                     })
-                    .catch(() => alert('Network error resetting attempts.'));
+                    .catch(() => {
+                        if (typeof window.showToast === 'function') {
+                            window.showToast('Network error resetting attempts.', 'error');
+                        }
+                    });
+            };
+
+            const confirmMsg = `Are you sure you want to reset and delete ${selected.length} attempt(s)? Students will be allowed to retake.`;
+            if (typeof window.smartConfirm === 'function') {
+                window.smartConfirm('Reset Attempts', confirmMsg, doReset);
+            } else if (confirm(confirmMsg)) {
+                doReset();
             }
         });
     }

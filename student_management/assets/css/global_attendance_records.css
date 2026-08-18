@@ -3,11 +3,6 @@
  * 1:1 Pixel-Perfect Replica of Production with Adaptive Proportions
  */
 
-.head-header {
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    color: #1e293b;
-}
 
 .glass-panel {
     background: rgba(255, 255, 255, 0.7);
@@ -176,13 +171,18 @@
 }
 
 .page-size-select {
-    padding-left: 14px !important;
-    padding-right: 34px !important;
+    padding: 4px 34px 4px 14px !important;
     min-width: 135px !important;
-    height: 32px !important;
-    font-size: 0.8rem !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    line-height: 1.4 !important;
+    font-size: 0.82rem !important;
+    font-weight: 500 !important;
     cursor: pointer !important;
     background-position: right 12px center !important;
+    display: inline-block !important;
+    vertical-align: middle !important;
+    box-sizing: border-box !important;
 }
 
 .page-link-active-blue {

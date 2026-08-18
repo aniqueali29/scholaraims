@@ -4,17 +4,17 @@
  * Part of the ScholarAIMS ERP Modularization Architecture
  */
 ?>
-<div class="d-md-flex align-items-center justify-content-between gap-3 mb-4">
-    <div class="mb-3 mb-md-0">
-        <h2 class="head-header d-flex align-items-center gap-3 mb-1">
-            <i class="fas fa-coins text-primary fees-page-icon"></i>
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+    <div>
+        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+            <i class="fas fa-coins text-primary page-title-icon"></i>
             Finance Dashboard
         </h2>
-        <p class="text-secondary mb-0 small"><i class="fas fa-globe me-1"></i> Fee Structures, Expenses, Payroll &amp; Settings</p>
+        <p class="text-secondary mb-0"><i class="fas fa-globe me-1"></i> Fee Structures, Expenses, Payroll &amp; Settings</p>
     </div>
-    <div class="d-flex gap-2">
-        <button type="button" class="btn btn-primary rounded-pill shadow-sm px-4" data-fees-action="load-module" data-module="fee_invoices.php">
-            <i class="fas fa-file-invoice-dollar me-2"></i>Go to Invoices
+    <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
+        <button type="button" class="btn btn-primary rounded-pill shadow-sm px-3 px-md-4 text-nowrap" data-fees-action="load-module" data-module="fee_invoices.php" style="min-width: 120px;">
+            <i class="fas fa-file-invoice-dollar me-2"></i>Invoices
         </button>
     </div>
 </div>

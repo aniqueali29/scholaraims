@@ -6,7 +6,7 @@
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
         <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-            <i class="fas fa-calendar-check text-primary" style="font-size: 1.8rem;"></i>
+            <i class="fas fa-calendar-check text-primary page-title-icon"></i>
             Daily Attendance Records
         </h2>
         <p class="text-secondary mb-0">View and analyze historical daily scan logs</p>

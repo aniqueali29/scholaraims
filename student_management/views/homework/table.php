@@ -138,7 +138,7 @@
                                 <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 mt-2" style="border-radius: 12px; min-width: 200px;">
                                     <?php if ($hw['file_path']): ?>
                                     <li>
-                                        <a class="dropdown-item rounded-2 py-2 mb-1" href="api/view_homework_file.php?kind=assignment&id=<?php echo (int)$hw['id']; ?>" download>
+                                        <a class="dropdown-item rounded-2 py-2 mb-1" href="../api/view_homework_file.php?kind=assignment&id=<?php echo (int)$hw['id']; ?>" download>
                                             <i class="fas fa-download me-2 text-primary"></i>Download File
                                         </a>
                                     </li>

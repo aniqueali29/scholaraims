@@ -32,6 +32,7 @@
     'fee_reports': 'fee-reports',
     'manage_classes': 'classes',
     'registration_builder': 'reg-builder',
+    'performance': 'performance',
     'student_performance_view': 'student-performance-view',
     'online_classes': 'online-classes',
     'institution_profile': 'institution-profile',
@@ -98,6 +99,8 @@
     }
     return (base ? base + '/student_management/' : '/student_management/') + cleanFile;
   }
+  window.getAjaxTargetUrl = getAjaxTargetUrl;
+  window.getAppBasePath = getAppBasePath;
 
   // Helper: Format clean URL path for address bar display (hides student_management)
   function getCleanDisplayUrl(u) {

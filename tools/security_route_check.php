@@ -71,12 +71,12 @@ $cases = [
     ['GET',  '/student_management/student_quiz_review.php?attempt_id=1'],
     ['GET',  '/student_management/mark_attendance_qr.php?token=0123456789abcdef0123456789abcdef'],
 
-    // Protected File/Attachment Viewers
-    ['GET',  '/student_management/api/view_attachment.php?file=security-route-probe.png'],
-    ['GET',  '/student_management/api/view_avatar.php?user_id=1'],
-    ['GET',  '/student_management/api/view_homework_file.php?kind=assignment&id=1'],
-    ['GET',  '/student_management/api/view_announcement_attachment.php?id=1'],
-    ['GET',  '/student_management/api/export_attachments.php'],
+    // Protected File/Attachment Viewers (Root API Routes)
+    ['GET',  '/api/view_attachment.php?file=security-route-probe.png'],
+    ['GET',  '/api/view_avatar.php?user_id=1'],
+    ['GET',  '/api/view_homework_file.php?kind=assignment&id=1'],
+    ['GET',  '/api/view_announcement_attachment.php?id=1'],
+    ['GET',  '/api/export_attachments.php'],
     ['GET',  '/student_management/settings/save_role_ajax.php?id=1'],
     ['GET',  '/student_management/settings/install_addon.php'],
 
@@ -95,7 +95,7 @@ $cases = [
     ['POST', '/student_management/print_bulk_challans.php', ['tokens' => '0123456789abcdef0123456789abcdef']],
     ['POST', '/student_management/print_timetable.php', ['view' => 'class']],
     ['POST', '/student_management/id_card_print.php', ['ids' => '1,2']],
-    ['POST', '/student_management/api/export_attachments.php', ['id' => 1]],
+    ['POST', '/api/export_attachments.php', ['id' => 1]],
     ['POST', '/student_management/student_attendance_ajax.php', ['action' => 'mark_qr_attendance', 'qr_token' => 'abc']],
     ['POST', '/student_management/sms_worker.php', ['action' => 'process_sms_queue']],
     ['POST', '/student_management/session_manager_ajax.php', ['action' => 'create_session', 'name' => 'Test']],

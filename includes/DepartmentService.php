@@ -301,4 +301,112 @@ class DepartmentService {
         $stmt->close();
         return ['status' => 'error', 'message' => 'Delete failed.'];
     }
+
+    /**
+     * Get assigned technology IDs for a given user.
+     */
+    public static function getUserTechnologyIds(mysqli $conn, int $userId): array {
+        $tech_ids = [];
+        if ($userId <= 0) return $tech_ids;
+        $stmt = $conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
+        if ($stmt) {
+            $stmt->bind_param("i", $userId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $tech_ids[] = (int)$row['technology_id'];
+            }
+            $stmt->close();
+        }
+        return $tech_ids;
+    }
+
+    private static array $deptCache = [];
+    private static array $techCache = [];
+    private static array $treeCache = [];
+
+    /**
+     * Get list of departments for an institution.
+     */
+    public static function getDepartments(mysqli $conn, int $institution_id): array {
+        if (isset(self::$deptCache[$institution_id])) {
+            return self::$deptCache[$institution_id];
+        }
+        $departments = [];
+        $stmt = $conn->prepare("SELECT id, name FROM departments WHERE institution_id = ? ORDER BY name ASC");
+        if ($stmt) {
+            $stmt->bind_param("i", $institution_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $departments[] = $row;
+            }
+            $stmt->close();
+        }
+        self::$deptCache[$institution_id] = $departments;
+        return $departments;
+    }
+
+    /**
+     * Get technologies grouped or by department for an institution.
+     */
+    public static function getTechnologies(mysqli $conn, int $institution_id): array {
+        if (isset(self::$techCache[$institution_id])) {
+            return self::$techCache[$institution_id];
+        }
+        $technologies = [];
+        $stmt = $conn->prepare("SELECT t.id, t.dept_id, t.name 
+                                FROM technologies t 
+                                JOIN departments d ON t.dept_id = d.id 
+                                WHERE d.institution_id = ? 
+                                ORDER BY t.name ASC");
+        if ($stmt) {
+            $stmt->bind_param("i", $institution_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $technologies[] = $row;
+            }
+            $stmt->close();
+        }
+        self::$techCache[$institution_id] = $technologies;
+        return $technologies;
+    }
+
+    /**
+     * Get departments with nested programs/technologies array.
+     */
+    public static function getDepartmentProgramsTree(mysqli $conn, int $institution_id): array {
+        if (isset(self::$treeCache[$institution_id])) {
+            return self::$treeCache[$institution_id];
+        }
+        $departments = [];
+        $dept_stmt = $conn->prepare("SELECT id, name FROM departments WHERE institution_id = ? ORDER BY name ASC");
+        if ($dept_stmt) {
+            $dept_stmt->bind_param("i", $institution_id);
+            $dept_stmt->execute();
+            $dept_res = $dept_stmt->get_result();
+            while ($r = $dept_res->fetch_assoc()) {
+                $r['programs'] = [];
+                $departments[$r['id']] = $r;
+            }
+            $dept_stmt->close();
+        }
+
+        $prog_stmt = $conn->prepare("SELECT id, dept_id, name FROM technologies WHERE dept_id IN (SELECT id FROM departments WHERE institution_id = ?) ORDER BY name ASC");
+        if ($prog_stmt) {
+            $prog_stmt->bind_param("i", $institution_id);
+            $prog_stmt->execute();
+            $prog_res = $prog_stmt->get_result();
+            while ($r = $prog_res->fetch_assoc()) {
+                if (isset($departments[$r['dept_id']])) {
+                    $departments[$r['dept_id']]['programs'][] = $r;
+                }
+            }
+            $prog_stmt->close();
+        }
+
+        self::$treeCache[$institution_id] = $departments;
+        return $departments;
+    }
 }

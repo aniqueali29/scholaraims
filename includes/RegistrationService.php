@@ -25,26 +25,36 @@ class RegistrationService {
         $stmtInst->close();
 
         // Fetch form steps scoped to institution
-        $steps = [];
+        $stepsMap = [];
         $stmtSteps = $conn->prepare("SELECT * FROM reg_form_steps WHERE inst_id = ? ORDER BY step_number ASC");
-        $stmtSteps->bind_param("i", $inst_id);
-        $stmtSteps->execute();
-        $resSteps = $stmtSteps->get_result();
-
-        while ($step = $resSteps->fetch_assoc()) {
-            $step['fields'] = [];
-            $stepId = (int)$step['id'];
-            $stmtF = $conn->prepare("SELECT * FROM reg_form_fields WHERE step_id = ? ORDER BY sort_order ASC");
-            $stmtF->bind_param("i", $stepId);
-            $stmtF->execute();
-            $resF = $stmtF->get_result();
-            while ($f = $resF->fetch_assoc()) {
-                $step['fields'][] = $f;
+        if ($stmtSteps) {
+            $stmtSteps->bind_param("i", $inst_id);
+            $stmtSteps->execute();
+            $resSteps = $stmtSteps->get_result();
+            while ($step = $resSteps->fetch_assoc()) {
+                $step['fields'] = [];
+                $stepsMap[(int)$step['id']] = $step;
             }
-            $stmtF->close();
-            $steps[] = $step;
+            $stmtSteps->close();
         }
-        $stmtSteps->close();
+
+        // Fetch all fields for institution steps in a single bulk query
+        if (!empty($stepsMap)) {
+            $stmtF = $conn->prepare("SELECT f.* FROM reg_form_fields f JOIN reg_form_steps s ON f.step_id = s.id WHERE s.inst_id = ? ORDER BY s.step_number ASC, f.sort_order ASC");
+            if ($stmtF) {
+                $stmtF->bind_param("i", $inst_id);
+                $stmtF->execute();
+                $resF = $stmtF->get_result();
+                while ($f = $resF->fetch_assoc()) {
+                    $stepId = (int)$f['step_id'];
+                    if (isset($stepsMap[$stepId])) {
+                        $stepsMap[$stepId]['fields'][] = $f;
+                    }
+                }
+                $stmtF->close();
+            }
+        }
+        $steps = array_values($stepsMap);
 
         // Fetch academic sessions with registration status
         $sessions = [];

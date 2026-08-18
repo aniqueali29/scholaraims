@@ -48,7 +48,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['verify'])) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Verify OTP - Students Portal</title>
   <?php include '../includes/favicons.php'; ?>
-  <link rel="stylesheet" href="../student_management/flexy/css/styles.min.css" />
+  <link rel="stylesheet" href="../student_management/assets/vendors/bootstrap/css/bootstrap.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
 </head>
 
@@ -108,8 +108,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['verify'])) {
       </div>
     </div>
   </div>
-  <script src="../student_management/flexy/libs/jquery/dist/jquery.min.js"></script>
-  <script src="../student_management/flexy/libs/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../student_management/assets/vendors/jquery/jquery.min.js"></script>
+  <script src="../student_management/assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
 <?php 

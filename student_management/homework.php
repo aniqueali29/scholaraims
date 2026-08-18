@@ -11,6 +11,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/storage_helper.php');
 require_once('../includes/security.php');
 require_once('../includes/database_rate_limiter.php');
+require_once('../includes/DepartmentService.php');
 require_once('../includes/HomeworkService.php');
 
 // Require Authentication
@@ -47,13 +48,7 @@ $csrf_token = $_SESSION['csrf_token'];
 // User Roles & Assigned Technologies
 $user_role = strtolower($_SESSION['role'] ?? '');
 $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
-$user_tech_ids = [];
-if (!empty($_SESSION['user_id'])) {
-    $tech_res = $conn->query("SELECT technology_id FROM user_technologies WHERE user_id = " . intval($_SESSION['user_id']));
-    while ($t_row = $tech_res->fetch_assoc()) {
-        $user_tech_ids[] = intval($t_row['technology_id']);
-    }
-}
+$user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 
 $homeworkService = new HomeworkService($conn, $institution_id, $active_session_id, $user_id);
 $rateLimiter = new DatabaseRateLimiter($conn);

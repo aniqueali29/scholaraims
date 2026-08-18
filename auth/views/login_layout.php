@@ -19,7 +19,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?php echo $appBase; ?>student_management/flexy/css/styles.min.css" />
+  <link rel="stylesheet" href="<?php echo $appBase; ?>student_management/assets/vendors/bootstrap/css/bootstrap.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
   <style>
       *, html, body {
@@ -110,8 +110,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       </div>
     </div>
   </div>
-  <script src="<?php echo $appBase; ?>student_management/flexy/libs/jquery/dist/jquery.min.js"></script>
-  <script src="<?php echo $appBase; ?>student_management/flexy/libs/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="<?php echo $appBase; ?>student_management/assets/vendors/jquery/jquery.min.js"></script>
+  <script src="<?php echo $appBase; ?>student_management/assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
   <script>
       const togglePassword = document.querySelector('#togglePassword');
       const password = document.querySelector('#exampleInputPassword1');

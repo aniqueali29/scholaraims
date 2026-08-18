@@ -1,8 +1,8 @@
-  <script src="flexy/libs/jquery/dist/jquery.min.js"></script>
-  <script src="flexy/libs/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="flexy/js/sidebarmenu.js"></script>
-  <script src="flexy/js/app.min.js"></script>
-  <script src="flexy/libs/simplebar/dist/simplebar.js"></script>
+  <!-- Core Vendor Frameworks -->
+  <script src="assets/vendors/jquery/jquery.min.js"></script>
+  <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/vendors/simplebar/simplebar.min.js"></script>
+  <script src="assets/js/app_shell.js?v=<?php echo getAssetVersion(); ?>"></script>
   
   <!-- Global UI Vendors (SPA Optimized) -->
   <link rel="stylesheet" href="assets/vendors/select2/select2.min.css" nonce="<?php echo CSP_NONCE; ?>" />

@@ -13,6 +13,7 @@ class FeeService {
     private int $institutionId;
     private ?int $activeSessionId;
     private DateTimeZone $instTz;
+    private static array $financeSettingsCache = [];
 
     public function __construct(mysqli $conn, int $institutionId, ?int $activeSessionId = null, ?DateTimeZone $instTz = null) {
         $this->conn = $conn;
@@ -2163,33 +2164,30 @@ class FeeService {
                 return ['status' => 'error', 'message' => 'Late fee penalty rate is set to 0 in Finance Settings.'];
             }
 
-            $q = "SELECT id, total_amount, paid_amount 
-                  FROM fee_invoices 
-                  WHERE institution_id = ? 
-                  AND (session_id = ? OR ? IS NULL)
-                  AND status != 'paid' 
-                  AND late_fee_applied = 0 
-                  AND DATE_ADD(due_date, INTERVAL ? DAY) < ? FOR UPDATE";
-            $stmt = $this->conn->prepare($q);
-            $stmt->bind_param("iiis", $this->institutionId, $this->activeSessionId, $this->activeSessionId, $grace_days, $curr_date);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            $overdue_invoices = [];
-            while ($r = $res->fetch_assoc()) $overdue_invoices[] = $r;
-            $stmt->close();
-
-            $applied_count = 0;
-            $upd = $this->conn->prepare("UPDATE fee_invoices SET total_amount = total_amount + ?, late_fee_applied = 1 WHERE id = ? AND institution_id = ?");
-
-            foreach ($overdue_invoices as $inv) {
-                $penalty = ($fee_type === 'percentage') ? round(floatval($inv['total_amount']) * ($fee_val / 100), 2) : $fee_val;
-                if ($penalty > 0) {
-                    $upd->bind_param("dii", $penalty, $inv['id'], $this->institutionId);
-                    $upd->execute();
-                    $applied_count++;
-                }
+            if ($fee_type === 'percentage') {
+                $upd_sql = "UPDATE fee_invoices 
+                            SET total_amount = total_amount + ROUND(total_amount * (? / 100), 2), late_fee_applied = 1 
+                            WHERE institution_id = ? 
+                              AND (session_id = ? OR ? IS NULL)
+                              AND status != 'paid' 
+                              AND late_fee_applied = 0 
+                              AND DATE_ADD(due_date, INTERVAL ? DAY) < ?";
+                $upd_stmt = $this->conn->prepare($upd_sql);
+                $upd_stmt->bind_param("diiis", $fee_val, $this->institutionId, $this->activeSessionId, $this->activeSessionId, $grace_days, $curr_date);
+            } else {
+                $upd_sql = "UPDATE fee_invoices 
+                            SET total_amount = total_amount + ?, late_fee_applied = 1 
+                            WHERE institution_id = ? 
+                              AND (session_id = ? OR ? IS NULL)
+                              AND status != 'paid' 
+                              AND late_fee_applied = 0 
+                              AND DATE_ADD(due_date, INTERVAL ? DAY) < ?";
+                $upd_stmt = $this->conn->prepare($upd_sql);
+                $upd_stmt->bind_param("diiis", $fee_val, $this->institutionId, $this->activeSessionId, $this->activeSessionId, $grace_days, $curr_date);
             }
-            $upd->close();
+            $upd_stmt->execute();
+            $applied_count = $upd_stmt->affected_rows;
+            $upd_stmt->close();
 
             $this->conn->commit();
             logAdminAction($this->conn, $this->institutionId, $userEmail, "LATE_FEES_PROCESSED", "Processed automatic late fees on $applied_count overdue invoices.");
@@ -2326,11 +2324,15 @@ class FeeService {
      * Get global finance / attendance settings for the institution
      */
     public function getFinanceSettings(): array {
+        if (isset(self::$financeSettingsCache[$this->institutionId])) {
+            return self::$financeSettingsCache[$this->institutionId];
+        }
         $stmt = $this->conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
         $stmt->bind_param("i", $this->institutionId);
         $stmt->execute();
         $res = $stmt->get_result()->fetch_assoc() ?? [];
         $stmt->close();
+        self::$financeSettingsCache[$this->institutionId] = $res;
         return $res;
     }
 
@@ -2350,6 +2352,7 @@ class FeeService {
 
         $this->conn->begin_transaction();
         try {
+            unset(self::$financeSettingsCache[$this->institutionId]);
             $chk = $this->conn->prepare("SELECT id FROM global_attendance_settings WHERE institution_id = ?");
             $chk->bind_param("i", $this->institutionId);
             $chk->execute();
@@ -2428,9 +2431,14 @@ class FeeService {
         $timezone = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
         $today = new DateTime('now', $timezone);
 
+        $upd_stmt = null;
+        if ($policy && floatval($policy['late_fee_value'] ?? 0) > 0) {
+            $upd_stmt = $conn->prepare("UPDATE fee_invoices SET total_amount = total_amount + ?, late_fee_applied = 1, late_fee_amount = ?, title = CONCAT(title, ' + Late Fee') WHERE id = ? AND institution_id = ? AND late_fee_applied = 0");
+        }
+
         foreach ($invoices as &$data) {
             // Just-in-Time Late Fee Application
-            if (($data['late_fee_applied'] ?? 0) == 0 && $policy && floatval($policy['late_fee_value'] ?? 0) > 0) {
+            if (($data['late_fee_applied'] ?? 0) == 0 && $upd_stmt) {
                 $grace = intval($policy['late_fee_grace_days'] ?? 0);
                 $due_dt = new DateTime($data['due_date']);
                 $threshold = clone $due_dt;
@@ -2441,14 +2449,11 @@ class FeeService {
                     $fee_amt = ($policy['late_fee_type'] === 'fixed') ? $fee_rate : ($data['total_amount'] * ($fee_rate / 100));
                     $fee_amt = round($fee_amt, 2);
 
-                    $upd = $conn->prepare("UPDATE fee_invoices SET total_amount = total_amount + ?, late_fee_applied = 1, late_fee_amount = ?, title = CONCAT(title, ' + Late Fee') WHERE id = ? AND late_fee_applied = 0");
-                    if ($upd) {
-                        $upd->bind_param("ddi", $fee_amt, $fee_amt, $data['invoice_id']);
-                        if ($upd->execute() && $upd->affected_rows > 0) {
-                            $data['total_amount'] += $fee_amt;
-                            $data['title'] .= ' + Late Fee';
-                        }
-                        $upd->close();
+                    $inv_id = (int)$data['invoice_id'];
+                    $upd_stmt->bind_param("ddii", $fee_amt, $fee_amt, $inv_id, $instId);
+                    if ($upd_stmt->execute() && $upd_stmt->affected_rows > 0) {
+                        $data['total_amount'] += $fee_amt;
+                        $data['title'] .= ' + Late Fee';
                     }
                 }
             }
@@ -2466,6 +2471,10 @@ class FeeService {
             $data['resolved_logo_src'] = $logo_src;
         }
         unset($data);
+
+        if ($upd_stmt) {
+            $upd_stmt->close();
+        }
 
         return $invoices;
     }

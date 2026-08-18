@@ -4,11 +4,6 @@
  */
 
 /* ── Layout & Surfaces ───────────────────────────────────────── */
-body, .body-wrapper, #main-wrapper {
-    background-color: #F4F6FA !important;
-    min-height: 100vh;
-}
-
 .glass-panel {
     background: rgba(255, 255, 255, 0.9) !important;
     backdrop-filter: blur(16px);
@@ -18,12 +13,6 @@ body, .body-wrapper, #main-wrapper {
     border-radius: 20px;
     padding: 25px;
     margin-bottom: 25px;
-}
-
-.head-header {
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    color: #1e293b;
 }
 
 /* ── Single-Row Responsive Filter & Header Toolbar ───────────── */

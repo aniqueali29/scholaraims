@@ -50,18 +50,31 @@ class AttachmentService {
     /**
      * Resolve secure physical file path
      */
-    public static function resolveFilePath(string $filename, string $basePrefix = '../../'): ?string {
-        $uploadDirPrivateReg = $basePrefix . "storage/registration_uploads/";
-        $uploadDirStaff      = $basePrefix . "uploads/";
-        $uploadDirReg        = $basePrefix . "registration-portal/uploads/";
+    public static function resolveFilePath(string $filename, string $basePrefix = ''): ?string {
+        $root = defined('SCHOLARAIMS_ROOT') ? rtrim(SCHOLARAIMS_ROOT, '/\\') . '/' : realpath(__DIR__ . '/../') . '/';
+        
+        $candidates = [
+            $root . "storage/registration_uploads/" . $filename,
+            $root . "uploads/" . $filename,
+            $root . "registration-portal/uploads/" . $filename
+        ];
 
-        if (file_exists($uploadDirPrivateReg . $filename)) {
-            return $uploadDirPrivateReg . $filename;
-        } elseif (file_exists($uploadDirStaff . $filename)) {
-            return $uploadDirStaff . $filename;
-        } elseif (file_exists($uploadDirReg . $filename)) {
-            return $uploadDirReg . $filename;
+        foreach ($candidates as $cand) {
+            if (file_exists($cand) && is_file($cand)) {
+                return $cand;
+            }
         }
+        
+        // Fallback for custom relative base prefixes if provided
+        if (!empty($basePrefix) && $basePrefix !== '../../') {
+            $prefix = rtrim($basePrefix, '/\\') . '/';
+            foreach (['storage/registration_uploads/', 'uploads/', 'registration-portal/uploads/'] as $dir) {
+                if (file_exists($prefix . $dir . $filename)) {
+                    return $prefix . $dir . $filename;
+                }
+            }
+        }
+
         return null;
     }
 

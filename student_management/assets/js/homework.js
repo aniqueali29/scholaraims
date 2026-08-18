@@ -83,7 +83,7 @@
         const attachmentLink = document.getElementById('currentAttachmentLink');
         if (hw.file_path && attachmentInfo && attachmentLink) {
             attachmentInfo.style.display = 'block';
-            attachmentLink.href = 'api/view_homework_file.php?kind=assignment&id=' + encodeURIComponent(hw.id);
+            attachmentLink.href = '../api/view_homework_file.php?kind=assignment&id=' + encodeURIComponent(hw.id);
             attachmentLink.textContent = 'View Current File';
         } else if (attachmentInfo) {
             attachmentInfo.style.display = 'none';

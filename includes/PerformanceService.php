@@ -610,7 +610,7 @@ class PerformanceService {
                       SELECT hs.student_id, AVG(CAST(NULLIF(hs.grade, '') AS DECIMAL(10,2))) as avg_hw_score 
                       FROM homework_submissions hs 
                       JOIN homework h ON hs.homework_id = h.id
-                      WHERE (hs.status = 'approved' OR (hs.grade IS NOT NULL AND hs.grade != '')) AND hs.submitted_at BETWEEN ? AND ?
+                      WHERE h.institution_id = ? AND (hs.status = 'approved' OR (hs.grade IS NOT NULL AND hs.grade != '')) AND hs.submitted_at BETWEEN ? AND ?
                       GROUP BY hs.student_id
                   ) hw_stats ON s.id = hw_stats.student_id
                   
@@ -618,7 +618,7 @@ class PerformanceService {
                       SELECT qa.student_id, AVG((qa.score / NULLIF(qz.total_marks, 0)) * 100) as avg_quiz_score 
                       FROM quiz_attempts qa 
                       JOIN quizzes qz ON qa.quiz_id = qz.id 
-                      WHERE qa.status = 'completed' AND qz.total_marks > 0
+                      WHERE qz.institution_id = ? AND qa.status = 'completed' AND qz.total_marks > 0
                       AND qa.submit_time BETWEEN ? AND ?
                       GROUP BY qa.student_id
                   ) quiz_stats ON s.id = quiz_stats.student_id
@@ -633,12 +633,13 @@ class PerformanceService {
             return ['success' => false, 'message' => 'Prepare failed: ' . $conn->error];
         }
 
-        $sub_hw_params = [$start_date, $end_date];
-        $sub_quiz_params = [$start_date, $end_date];
-        $sub_types = "ssss";
+        $sub_hw_params = [$institutionId, $start_date, $end_date];
+        $sub_hw_types = "iss";
+        $sub_quiz_params = [$institutionId, $start_date, $end_date];
+        $sub_quiz_types = "iss";
         
         $all_params = array_merge($perf_params, $sub_hw_params, $sub_quiz_params, $params);
-        $all_types = $perf_types . $sub_types . $types;
+        $all_types = $perf_types . $sub_hw_types . $sub_quiz_types . $types;
         
         $stmt->bind_param($all_types, ...$all_params);
         $stmt->execute();

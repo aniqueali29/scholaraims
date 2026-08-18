@@ -26,7 +26,7 @@ if ($isAjax) {
 </head>
 <body class="bg-light">
 
-<div class="container-fluid py-4">
+<div class="fee-reports-page-wrap">
     <?php
     include __DIR__ . '/../fee_reports/header.php';
     include __DIR__ . '/../fee_reports/filter_form.php';

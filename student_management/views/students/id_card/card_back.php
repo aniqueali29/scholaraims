@@ -25,34 +25,10 @@
 
     <?php 
     if ($show_b_fees): 
-        // Real logic for fee status (can be filtered by specific fee title)
-        $fSql = "SELECT SUM(total_amount - IFNULL(discount_amount, 0)) as total_payable, SUM(paid_amount) as total_paid
-                 FROM fee_invoices WHERE student_id = ? AND institution_id = ?";
-        
-        if (!empty($fee_filter)) {
-            $fSql .= " AND title = ?";
-        }
-
-        $fStmt = $conn->prepare($fSql);
-        if (!empty($fee_filter)) {
-            $fStmt->bind_param("iis", $s['id'], $inst_id, $fee_filter);
-        } else {
-            $fStmt->bind_param("ii", $s['id'], $inst_id);
-        }
-        $fStmt->execute();
-        $fees = $fStmt->get_result()->fetch_assoc();
-        
-        $payable = (float)($fees['total_payable'] ?? 0);
-        $paid    = (float)($fees['total_paid'] ?? 0);
-        
-        $fLabel = "Unpaid"; $fClass = "f-unpaid";
-        if ($payable <= 0) {
-            $fLabel = "N/A"; $fClass = "f-paid";
-        } elseif ($paid >= $payable) {
-            $fLabel = "Full Paid"; $fClass = "f-paid";
-        } elseif ($paid > 0) {
-            $fLabel = "Partial"; $fClass = "f-partial";
-        }
+        $feeStat = $s['fee_status'] ?? ['payable' => 0, 'paid' => 0, 'label' => 'N/A', 'class' => 'f-paid'];
+        $payable = (float)($feeStat['payable'] ?? 0);
+        $fLabel  = $feeStat['label'] ?? 'N/A';
+        $fClass  = $feeStat['class'] ?? 'f-paid';
     ?>
     <div class="fee-status-row">
         <span class="back-info-lbl fee-status-label">Fee Status:</span>

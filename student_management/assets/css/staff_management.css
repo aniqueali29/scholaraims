@@ -104,9 +104,9 @@
     z-index: 1060 !important;
 }
 
-.action-btn,
-button.action-btn,
-.staff-row .action-btn { 
+.staff-table-wrapper .action-btn,
+.staff-row .action-btn,
+button.staff-action-btn { 
     width: 24px !important; 
     min-width: 24px !important;
     max-width: 24px !important;
@@ -125,16 +125,19 @@ button.action-btn,
     transition: all 0.2s ease;
 }
 
-.action-btn i,
-button.action-btn i,
-.staff-row .action-btn i {
+.staff-table-wrapper .action-btn i,
+.staff-row .action-btn i,
+button.staff-action-btn i {
     font-size: 11px !important;
     line-height: 1 !important;
 }
 
-.action-btn:hover, 
-.action-btn:focus, 
-.action-btn[aria-expanded="true"] { 
+.staff-table-wrapper .action-btn:hover, 
+.staff-table-wrapper .action-btn:focus, 
+.staff-table-wrapper .action-btn[aria-expanded="true"],
+.staff-row .action-btn:hover, 
+.staff-row .action-btn:focus, 
+.staff-row .action-btn[aria-expanded="true"] { 
     background: #eef2ff !important; 
     color: #4f46e5 !important; 
     border-color: #c7d2fe !important;

@@ -51,18 +51,7 @@ try {
     $attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id);
     $action = $_POST['action'] ?? '';
 
-    if (!empty($institution['timezone'])) {
-        date_default_timezone_set($institution['timezone']);
-        $now = new DateTime();
-        $mins = $now->getOffset() / 60;
-        $sgn = ($mins < 0 ? -1 : 1);
-        $mins = abs($mins);
-        $hrs = floor($mins / 60);
-        $mins -= $hrs * 60;
-        $offset = sprintf('%+d:%02d', $hrs*$sgn, $mins);
-        $safe_offset = $conn->real_escape_string($offset);
-        $conn->query("SET time_zone='$safe_offset'");
-    }
+    $attendanceService->syncTimezone($institution['timezone'] ?? null);
 
     $validateDate = function($date) {
         if (empty($date)) return date('Y-m-d');

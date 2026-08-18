@@ -43,7 +43,7 @@
         const editPreview = document.getElementById('edit_img_preview');
         const studentImg = btn.dataset.image;
         if (studentImg && studentImg !== 'placeholder.png') {
-            editPreview.src = 'api/view_attachment.php?file=' + encodeURIComponent(studentImg);
+            editPreview.src = '../api/view_attachment.php?file=' + encodeURIComponent(studentImg);
         } else {
             editPreview.src = 'assets/img/user-placeholder.png';
         }

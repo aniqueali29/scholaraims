@@ -231,7 +231,8 @@
     to { transform: translateX(-50%) translateY(0); opacity: 1; }
 }
 
-.action-btn {
+.action-bar .action-btn,
+.fee-invoice-action-btn {
     border: none;
     background: transparent;
     color: #64748b;
@@ -245,10 +246,14 @@
     transition: all 0.2s;
     cursor: pointer;
 }
-.action-btn:hover { background-color: #f1f5f9; color: #1e293b; }
-.action-btn.delete:hover { background-color: #fee2e2; color: #ef4444; }
-.action-btn.print:hover { background-color: #e0f2fe; color: #0284c7; }
-.action-btn.paid:hover { background-color: #dcfce7; color: #16a34a; }
+.action-bar .action-btn:hover,
+.fee-invoice-action-btn:hover { background-color: #f1f5f9; color: #1e293b; }
+.action-bar .action-btn.delete:hover,
+.fee-invoice-action-btn.delete:hover { background-color: #fee2e2; color: #ef4444; }
+.action-bar .action-btn.print:hover,
+.fee-invoice-action-btn.print:hover { background-color: #e0f2fe; color: #0284c7; }
+.action-bar .action-btn.paid:hover,
+.fee-invoice-action-btn.paid:hover { background-color: #dcfce7; color: #16a34a; }
 
 .vr-divider {
     width: 1px;

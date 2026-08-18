@@ -7,10 +7,11 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
 ?>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 <link rel="stylesheet" href="assets/css/online_classes.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/online_classes.css') ? filemtime(__DIR__ . '/../../assets/css/online_classes.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<div class="container-fluid pt-4 mb-5 px-4">
+<div class="online-classes-page-wrap">
     <?php if (!empty($flash_text)): ?>
     <script>
     if (typeof window.showToast === 'function') {
@@ -20,16 +21,16 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <?php endif; ?>
 
     <!-- Page Header & Single-Row Controls Toolbar -->
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
-            <h2 class="head-header d-flex align-items-center gap-3 mb-1">
-                <i class="fas fa-video text-primary"></i>
+            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+                <i class="fas fa-video text-primary page-title-icon"></i>
                 Online Classes
             </h2>
-            <p class="text-info fw-medium mb-0 page-subtitle">Live virtual classes and interactive learning sessions</p>
+            <p class="text-secondary mb-0">Schedule and manage virtual learning sessions</p>
         </div>
         <div class="online-classes-controls-row">
-            <select id="filterClass" class="pro-filter-select shadow-none">
+            <select id="filterClass" class="pro-filter-select shadow-none" style="min-width: 140px;">
                 <option value="">All Classes</option>
                 <?php foreach ($classes as $c): ?>
                     <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
@@ -39,8 +40,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             </select>
 
             <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-                <select id="filterDeptTech" class="pro-filter-select shadow-none">
-                    <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Departs/Progs'; ?></option>
+                <select id="filterDeptTech" class="pro-filter-select shadow-none" style="min-width: 180px;">
+                    <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Programs'; ?></option>
                     <?php foreach ($departments as $dept): 
                         if ($is_restricted_role) {
                             $has_prog = false;
@@ -69,7 +70,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             <div class="pro-search-box">
                 <i class="fas fa-search pro-search-icon"></i>
                 <input type="text" id="searchInput" class="form-control pro-search-input shadow-none" placeholder="Search classes...">
-                <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><i class="ti ti-x fas fa-times"></i></button>
+                <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
             </div>
         </div>
     </div>

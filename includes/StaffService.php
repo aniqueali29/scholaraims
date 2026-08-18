@@ -919,4 +919,17 @@ class StaffService {
         $stmt->close();
         return $res ?: null;
     }
+
+    /**
+     * Fetch complete staff profile details for a specific institution.
+     */
+    public static function getStaffProfile(mysqli $conn, int $staffId, int $institutionId): ?array {
+        $stmt = $conn->prepare("SELECT id, name, email, phone, role, permissions, cnic, joining_date, gender, dob, designation, employment_type, base_salary, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, created_at FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'student')");
+        if (!$stmt) return null;
+        $stmt->bind_param("ii", $staffId, $institutionId);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $res ?: null;
+    }
 }

@@ -329,7 +329,7 @@
                 const ext = data.file_path.split('.').pop().toLowerCase();
                 const isImg = ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext);
                 const isPdf = ext === 'pdf';
-                const fileUrl = `api/view_homework_file.php?kind=submission&id=${encodeURIComponent(data.submission_id)}`;
+                const fileUrl = `../api/view_homework_file.php?kind=submission&id=${encodeURIComponent(data.submission_id)}`;
 
                 content += `
                 <div class="mb-3">

@@ -3,13 +3,13 @@
  * View Partial: Homework Header & Single-Row Filter Controls
  */
 ?>
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
-        <h2 class="head-header d-flex align-items-center gap-2 mb-1">
-            <i class="fas fa-book-reader text-primary" style="font-size: 1.8rem;"></i>
+        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+            <i class="fas fa-book-reader text-primary page-title-icon"></i>
             Homework
         </h2>
-        <p class="mb-0" style="color: #4482F6;">Assign and track student assignments across classes</p>
+        <p class="text-secondary mb-0">Assign and track student assignments across classes</p>
     </div>
     
     <div class="homework-controls-row">

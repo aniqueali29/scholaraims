@@ -13,6 +13,7 @@ require_once('../includes/database_rate_limiter.php');
 require_once('../includes/student_security_helpers.php'); 
 require_once('../includes/security.php');
 require_once('../includes/StudentService.php');
+require_once('../includes/DepartmentService.php');
 
 $rateLimiter = new DatabaseRateLimiter($conn);
 
@@ -79,19 +80,7 @@ $user_role = strtolower($_SESSION['role'] ?? '');
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
 
-$user_tech_ids = [];
-if ($user_id > 0) {
-    $ut_stmt = $conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
-    if ($ut_stmt) {
-        $ut_stmt->bind_param("i", $user_id);
-        $ut_stmt->execute();
-        $ut_res = $ut_stmt->get_result();
-        while ($ut_row = $ut_res->fetch_assoc()) {
-            $user_tech_ids[] = (int)$ut_row['technology_id'];
-        }
-        $ut_stmt->close();
-    }
-}
+$user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 $user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : 0;
 
 // CSRF Token

@@ -5,13 +5,13 @@
 ?>
 <div class="custom-table-card">
     <?php if (empty($online_classes)): ?>
-        <div class="empty-state">
-            <div class="empty-state-icon">
-                <i class="fas fa-video"></i>
+        <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:56px 24px;text-align:center;">
+            <div style="width:72px;height:72px;background:#f1f5f9;border-radius:20px;display:flex;align-items:center;justify-content:center;">
+                <i class="fas fa-video" style="font-size:2rem;color:#94a3b8;"></i>
             </div>
             <div>
-                <div class="empty-state-title">No online classes found</div>
-                <div class="empty-state-text">Scheduled classes for selected filters will appear here.</div>
+                <div style="font-weight:700;font-size:1rem;color:#111827;margin-bottom:6px;">No online classes found</div>
+                <div style="font-size:0.875rem;color:#6b7280;">Scheduled classes for selected filters will appear here.</div>
             </div>
         </div>
     <?php else: ?>

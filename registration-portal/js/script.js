@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 1. Fetch Configuration with Cache Buster
     try {
-        const response = await fetch(`api/get_config.php?t=${Date.now()}`);
+        const response = await fetch(`../api/get_config.php?t=${Date.now()}`);
         const text = await response.text();
         let data;
         try {
@@ -327,7 +327,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (window.CSRF_TOKEN && !formData.has('csrf_token')) {
                     formData.append('csrf_token', window.CSRF_TOKEN);
                 }
-                const response = await fetch('api/register.php', {
+                const response = await fetch('../api/register.php', {
                     method: 'POST',
                     body: formData
                 });
@@ -446,7 +446,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         clearTimeout(emailCheckTimeout);
         emailCheckTimeout = setTimeout(async () => {
             try {
-                const res = await fetch(`api/check_email.php?email=${encodeURIComponent(email)}`);
+                const res = await fetch(`../api/check_email.php?email=${encodeURIComponent(email)}`);
                 const text = await res.text();
                 let data;
                 try {
@@ -610,7 +610,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (resultDiv) resultDiv.style.display = 'none';
 
         try {
-            const res = await fetch(`api/check_status.php?ref_id=${encodeURIComponent(refId)}`);
+            const res = await fetch(`../api/check_status.php?ref_id=${encodeURIComponent(refId)}`);
             const json = await res.json();
             
             if (json.success) {
