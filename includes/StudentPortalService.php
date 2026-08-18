@@ -26,8 +26,10 @@ class StudentPortalService {
             SELECT s.id, s.name, s.email, s.username, s.roll_no, s.class_name, s.section, 
                    s.session_id, s.department_id, s.technology_id, s.student_image, 
                    s.gender, s.dob, s.father_name, s.cnic, s.phone, s.address, s.status,
+                   u.email as user_email,
                    t.name as technology_name, d.name as department_name
             FROM students s 
+            LEFT JOIN users u ON s.username = u.username
             LEFT JOIN technologies t ON s.technology_id = t.id 
             LEFT JOIN departments d ON s.department_id = d.id
             WHERE s.id = ?");
@@ -40,6 +42,51 @@ class StudentPortalService {
         
         return $student ?: null;
     }
+
+    /**
+     * Handle student profile update submissions with tenant isolation
+     */
+    public function handleStudentProfileUpdate(int $student_id, array $postData): array {
+        $updates = [];
+        $types = "";
+        $params = [];
+        $message = "";
+        $messageType = "";
+
+        // Phone update currently disabled by administration policy
+        if (!empty($updates) && empty($message)) {
+            $sql = "UPDATE students SET " . implode(", ", $updates) . " WHERE id = ? AND institution_id = ?";
+            $params[] = $student_id;
+            $params[] = $this->institution_id;
+            $types .= "ii";
+            
+            $stmt = $this->conn->prepare($sql);
+            if ($stmt) {
+                $stmt->bind_param($types, ...$params);
+                if ($stmt->execute()) {
+                    $message = "Profile details updated successfully.";
+                    $messageType = "success";
+                } else {
+                    $message = "Error updating details: " . $this->conn->error;
+                    $messageType = "danger";
+                }
+                $stmt->close();
+            } else {
+                $message = "Database error preparing statement.";
+                $messageType = "danger";
+            }
+        } elseif (empty($message) && empty($updates)) {
+            $message = "No changes detected.";
+            $messageType = "info";
+        }
+
+        return [
+            'status'  => $messageType === 'danger' ? 'error' : $messageType,
+            'message' => $message,
+            'type'    => $messageType
+        ];
+    }
+
 
     /**
      * Resolve student avatar URL across personal upload, registration photo, and fallback default

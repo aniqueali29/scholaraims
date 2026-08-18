@@ -2,7 +2,7 @@
 /**
  * Institutional Timetable Controller
  * Part of ScholarAIMS ERP Architectural Modularization
- * Deconstructed from 2,648-line monolith into clean MVC/Service Architecture.
+ * Deconstructed into MVC & Service Architecture delegating to TimetableService.
  */
 
 ob_start();
@@ -50,9 +50,7 @@ if (!function_exists('jsonResponse')) {
 
 $action = $_POST['action'] ?? $_GET['action'] ?? '';
 
-// -------------------------------------------------------------
 // 1. AJAX ENDPOINT DISPATCHER
-// -------------------------------------------------------------
 if ($action === 'get_sections') {
     $class_name = $_GET['class_name'] ?? $_POST['class_name'] ?? '';
     $sections = $timetableService->getSectionsForClass($class_name);
@@ -103,105 +101,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $can_edit) {
     }
 }
 
-// -------------------------------------------------------------
-// 2. VIEW DATA PREPARATION
-// -------------------------------------------------------------
-$filterOptions = $timetableService->getFilterOptions($_SESSION['user_id'] ?? null, $_SESSION['role'] ?? '');
-$classes            = $filterOptions['classes'];
-$technologies       = $filterOptions['technologies'];
-$subjects           = $filterOptions['subjects'];
-$staff              = $filterOptions['staff'];
-$is_restricted_role = $filterOptions['is_restricted_role'];
-$user_tech_ids      = $filterOptions['user_tech_ids'];
+// 2. VIEW DATA PREPARATION & DISPATCH
+$dashboardData = $timetableService->getTimetableDashboardData($_GET, $_SESSION['user_id'] ?? null, $_SESSION['role'] ?? '');
+extract($dashboardData);
 
-$view_mode = $_GET['view'] ?? 'class'; // 'class', 'teacher', 'availability'
-$selected_class = $_GET['class'] ?? ($classes[0] ?? '');
-$selected_section = $_GET['section'] ?? '';
-$selected_teacher = (int)($_GET['teacher'] ?? 0);
-if ($view_mode === 'teacher' && empty($selected_teacher) && !empty($staff)) {
-    $selected_teacher = (int)$staff[0]['id'];
-}
-$selected_technology = (int)($_GET['technology'] ?? 0);
-if ($selected_technology === 0 && !empty($technologies)) {
-    $selected_technology = (int)$technologies[0]['id'];
-}
-$availability_day = $_GET['day'] ?? date('l'); 
-
-$sections = [];
-if ($view_mode === 'class' && !empty($selected_class)) {
-    $sections = $timetableService->getSectionsForClass($selected_class);
-    if (empty($selected_section) && !empty($sections)) {
-        $selected_section = $sections[0];
-    }
-}
-
-$entries = [];
-$avail_entries = [];
-$days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-$today_day = date('l'); 
-
-if ($view_mode === 'availability') {
-    $avail_entries = $timetableService->getAvailabilityHeatmap($availability_day, $staff);
-} elseif ($view_mode === 'class' && !empty($selected_class)) {
-    $entries = $timetableService->getClassTimetable($selected_class, $selected_section, $selected_technology, $is_restricted_role, $user_tech_ids);
-} elseif ($view_mode === 'teacher' && !empty($selected_teacher)) {
-    $entries = $timetableService->getTeacherTimetable($selected_teacher, $selected_technology, $is_restricted_role, $user_tech_ids);
-}
-
-// -------------------------------------------------------------
-// 3. VIEW RENDERING
-// -------------------------------------------------------------
-?>
-<?php if (!$isAjax): ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Institutional Timetable - ScholarAIMS</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.14.0/Sortable.min.js" integrity="sha512-zYXldzJsDrNKV+odAwFYiDXV2Cy37cwizT+NkuiPGsa9X1dOz04eHvUWVuxaJ299GvcJT31ug2zO4itXBjFx4w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/timetables.css?v=<?php echo getAssetVersion(); ?>">
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-</head>
-<body>
-    <?php include('../includes/layout/nav.php'); ?>
-<?php endif; ?>
-
-<!-- External Module Stylesheets (Loaded for both Full Page & AJAX) -->
-<link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
-<link rel="stylesheet" href="assets/css/timetables.css?v=<?php echo getAssetVersion(); ?>">
-
-<?php
-// Include View Partials
-include(__DIR__ . '/views/timetables/filters.php');
-if ($view_mode === 'availability') {
-    include(__DIR__ . '/views/timetables/availability_view.php');
-} else {
-    include(__DIR__ . '/views/timetables/grid_view.php');
-}
-include(__DIR__ . '/views/timetables/modals.php');
-?>
-
-<!-- Module JavaScript & Config -->
-<script nonce="<?php echo CSP_NONCE; ?>">
-    window.TIMETABLE_CONFIG = {
-        csrfToken: "<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>",
-        viewMode: "<?php echo htmlspecialchars($view_mode, ENT_QUOTES, 'UTF-8'); ?>",
-        selectedClass: <?php echo json_encode($selected_class); ?>,
-        selectedSection: <?php echo json_encode($selected_section); ?>,
-        selectedTechnology: <?php echo (int)$selected_technology; ?>,
-        selectedTeacher: <?php echo (int)$selected_teacher; ?>,
-        availabilityDay: <?php echo json_encode($availability_day); ?>,
-        canEdit: <?php echo $can_edit ? 'true' : 'false'; ?>,
-        institutionId: <?php echo $institution_id; ?>
-    };
-</script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.14.0/Sortable.min.js" integrity="sha512-zYXldzJsDrNKV+odAwFYiDXV2Cy37cwizT+NkuiPGsa9X1dOz04eHvUWVuxaJ299GvcJT31ug2zO4itXBjFx4w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="assets/js/timetables.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
-
-<?php if (!$isAjax): ?>
-</body>
-</html>
-<?php endif; ?>
+// 3. RENDER LAYOUT
+include(__DIR__ . '/views/timetables/timetable_layout.php');

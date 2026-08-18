@@ -1,0 +1,412 @@
+<?php
+/**
+ * ScholarAIMS - System Backups & Disaster Recovery Domain Service
+ * 
+ * Encapsulates:
+ * - Backup action routing and dispatching
+ * - Restore OTP generation, verification, and rate limiting
+ * - Google Drive OAuth credential encryption and synchronization
+ * - Local archive and cloud backup deletion cascades
+ * - Storage quota math, SeekPaginator cursor pagination, and protection health indicators
+ */
+
+require_once(__DIR__ . '/session_config.php');
+require_once(__DIR__ . '/create_backup_schema.php');
+require_once(__DIR__ . '/BackupEngine.php');
+require_once(__DIR__ . '/BackupHelper.php');
+require_once(__DIR__ . '/GoogleDriveAdapter.php');
+require_once(__DIR__ . '/SecurityHelper.php');
+require_once(__DIR__ . '/email_service.php');
+require_once(__DIR__ . '/SeekPaginator.php');
+require_once(__DIR__ . '/version.php');
+
+class BackupService {
+
+    /**
+     * Terminate request with clean JSON response.
+     */
+    public static function backupJson(array $payload, int $code = 200): void {
+        if (ob_get_level()) ob_clean();
+        http_response_code($code);
+        header('Content-Type: application/json');
+        echo json_encode($payload);
+        exit;
+    }
+
+    /**
+     * Compute CSS percentage class for quota progress bar.
+     */
+    public static function backupPctClass($value): string {
+        $pct = max(0, min(100, (int)round((float)$value)));
+        return 'backup-pct-' . $pct;
+    }
+
+    /**
+     * Log backup security event to audit system.
+     */
+    public static function logBackupSecurityEvent(mysqli $conn, string $action, string $details, int $institutionId = 0, string $email = ''): void {
+        try {
+            if (function_exists('logAdminAction')) {
+                logAdminAction($conn, $institutionId, $email ?: 'Unknown Admin', $action, $details);
+            }
+        } catch (Throwable $e) {
+            error_log("Backup audit logging failed: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Verify restore OTP challenge with constant-time and bcrypt validation.
+     */
+    public static function requireValidRestoreOtp(mysqli $conn, string $filename, string $otp, int $institutionId, string $email): void {
+        $state = $_SESSION['backup_restore_otp'] ?? null;
+        if (!is_array($state) || empty($state['hash']) || empty($state['file']) || empty($state['expires'])) {
+            self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_BLOCKED', "Restore blocked for {$filename}: missing OTP challenge.", $institutionId, $email);
+            self::backupJson(['success' => false, 'message' => 'Restore OTP required. Please request a fresh restore code.'], 403);
+        }
+
+        if (!hash_equals($state['file'], $filename)) {
+            self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_BLOCKED', "Restore blocked for {$filename}: OTP was issued for another file.", $institutionId, $email);
+            self::backupJson(['success' => false, 'message' => 'Restore OTP does not match this backup file.'], 403);
+        }
+
+        if (time() > (int)$state['expires']) {
+            unset($_SESSION['backup_restore_otp']);
+            self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_BLOCKED', "Restore blocked for {$filename}: OTP expired.", $institutionId, $email);
+            self::backupJson(['success' => false, 'message' => 'Restore OTP expired. Please request a new code.'], 403);
+        }
+
+        if ((int)($state['attempts'] ?? 0) >= 3) {
+            unset($_SESSION['backup_restore_otp']);
+            self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_BLOCKED', "Restore blocked for {$filename}: too many OTP attempts.", $institutionId, $email);
+            self::backupJson(['success' => false, 'message' => 'Too many invalid OTP attempts. Please request a new code.'], 403);
+        }
+
+        $otp = trim((string)$otp);
+        if (!preg_match('/^\d{6}$/', $otp) || !password_verify($otp, $state['hash'])) {
+            $_SESSION['backup_restore_otp']['attempts'] = (int)($state['attempts'] ?? 0) + 1;
+            self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_BLOCKED', "Restore blocked for {$filename}: invalid OTP attempt.", $institutionId, $email);
+            self::backupJson(['success' => false, 'message' => 'Invalid restore OTP.'], 403);
+        }
+
+        unset($_SESSION['backup_restore_otp']);
+    }
+
+    /**
+     * Generate and dispatch 6-digit restore OTP via email.
+     */
+    public static function sendRestoreOtp(mysqli $conn, string $filename, string $userEmail, int $institutionId): void {
+        $filename = basename($filename);
+        if ($filename === '' || !preg_match('/^[\w.\-]+$/', $filename)) {
+            self::backupJson(['success' => false, 'message' => 'Invalid backup file.'], 400);
+        }
+
+        $lastSent = (int)($_SESSION['backup_restore_otp_last_sent'] ?? 0);
+        if (time() - $lastSent < 60) {
+            self::backupJson(['success' => false, 'message' => 'Please wait before requesting another restore code.'], 429);
+        }
+
+        $otp = (string)random_int(100000, 999999);
+        $_SESSION['backup_restore_otp'] = [
+            'file' => $filename,
+            'hash' => password_hash($otp, PASSWORD_DEFAULT),
+            'expires' => time() + 300,
+            'attempts' => 0,
+        ];
+        $_SESSION['backup_restore_otp_last_sent'] = time();
+
+        $appEnv = strtolower($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: 'production');
+        $smtpDisabled = strtolower($_ENV['SMTP_ENABLED'] ?? getenv('SMTP_ENABLED') ?: '') === 'false';
+        $sent = false;
+        if (!$smtpDisabled && filter_var($userEmail, FILTER_VALIDATE_EMAIL)) {
+            $message = "A system restore was requested for backup file:\n\n{$filename}\n\nYour restore OTP is: {$otp}\n\nThis code expires in 5 minutes. If you did not request this, change your password immediately.";
+            $sent = EmailService::sendCustomEmail($userEmail, 'Security OTP: Backup Restore', $message, 'ScholarAIMS');
+        }
+
+        self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_OTP_SENT', "Restore OTP requested for {$filename}.", $institutionId, $userEmail);
+
+        $response = ['success' => $sent, 'message' => $sent ? 'Restore OTP sent to your account email.' : 'Unable to send restore OTP. Check SMTP settings.'];
+        if ($appEnv !== 'production' && $smtpDisabled) {
+            $response['debug_otp'] = $otp;
+            $response['success'] = true;
+        }
+        self::backupJson($response, $response['success'] ? 200 : 500);
+    }
+
+    /**
+     * Save and encrypt Google Drive client credentials.
+     */
+    public static function saveGdriveCredentials(mysqli $conn, string $clientId, string $clientSecret): void {
+        $clientId = trim($clientId);
+        $clientSecret = trim($clientSecret);
+
+        if (!empty($clientSecret)) {
+            $encryptedSecret = SecurityHelper::encrypt($clientSecret);
+            $stmt = $conn->prepare("UPDATE backup_settings SET gdrive_client_id = ?, gdrive_client_secret = ? WHERE id = 1");
+            $stmt->bind_param("ss", $clientId, $encryptedSecret);
+        } else {
+            $stmt = $conn->prepare("UPDATE backup_settings SET gdrive_client_id = ? WHERE id = 1");
+            $stmt->bind_param("s", $clientId);
+        }
+        $stmt->execute();
+        $stmt->close();
+    }
+
+    /**
+     * Delete local backup archive, remove Google Drive cloud mirror, and purge DB record.
+     */
+    public static function deleteBackupArchive(mysqli $conn, string $filename): array {
+        $filename = basename($filename);
+        $escapedName = addcslashes($filename, '%_\\');
+        $likePattern = "%" . $escapedName;
+
+        // Check if mirrored on Google Drive and delete from Cloud if connected
+        $stmt = $conn->prepare("SELECT drive_file_id FROM backup_jobs WHERE file_path = ? OR file_path LIKE ?");
+        $stmt->bind_param("ss", $filename, $likePattern);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $row = $res ? $res->fetch_assoc() : null;
+        $stmt->close();
+
+        if (!empty($row['drive_file_id'])) {
+            try {
+                GoogleDriveAdapter::deleteFile($row['drive_file_id'], $conn);
+            } catch (Exception $e) {
+                error_log("Google Drive Delete Exception: " . $e->getMessage());
+            }
+        }
+
+        $deleted = BackupHelper::deleteBackup($filename);
+        if ($deleted) {
+            $stmt = $conn->prepare("DELETE FROM backup_jobs WHERE file_path = ? OR file_path LIKE ?");
+            $stmt->bind_param("ss", $filename, $likePattern);
+            $stmt->execute();
+            $stmt->close();
+        }
+
+        return [
+            'success' => $deleted,
+            'message' => $deleted ? 'Backup record and archive removed successfully.' : 'Failed to delete backup file.'
+        ];
+    }
+
+    /**
+     * Save automated backup schedule and retention settings with whitelist validation.
+     */
+    public static function saveBackupSettings(mysqli $conn, array $postData): void {
+        $validTimes = ['00:00', '02:00', '04:00', '06:00', '12:00', '18:00'];
+        $validRetentions = [7, 14, 30, 60, 90];
+
+        $preferredTime = in_array($postData['preferred_time'] ?? '', $validTimes, true) ? $postData['preferred_time'] : '02:00';
+        $retentionDaily = in_array(intval($postData['retention_daily'] ?? 7), $validRetentions, true) ? intval($postData['retention_daily']) : 7;
+        $enabled = isset($postData['enabled']) ? 1 : 0;
+
+        $stmt = $conn->prepare("UPDATE backup_settings SET preferred_time = ?, retention_daily = ?, enabled = ? WHERE id = 1");
+        $stmt->bind_param("sii", $preferredTime, $retentionDaily, $enabled);
+        $stmt->execute();
+        $stmt->close();
+    }
+
+    /**
+     * Dispatch all backup action routes.
+     */
+    public static function handleAction(mysqli $conn, string $action, array $params, array $userContext): void {
+        $csrfToken = $userContext['csrf_token'] ?? '';
+        $institutionId = (int)($userContext['institution_id'] ?? 0);
+        $email = (string)($userContext['email'] ?? '');
+
+        // CSRF Protection for state-changing actions
+        $stateChangingActions = ['save_gdrive_credentials', 'disconnect_gdrive', 'run_backup', 'delete_backup', 'send_restore_otp', 'restore_backup', 'save_settings'];
+        if (in_array($action, $stateChangingActions, true)) {
+            $submittedCsrf = $params['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+            if (!hash_equals($csrfToken, $submittedCsrf)) {
+                if ($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['ajax'])) {
+                    header('Content-Type: application/json', true, 403);
+                    echo json_encode(['success' => false, 'message' => 'Security Alert: CSRF token validation failed.']);
+                    exit;
+                }
+                $_SESSION['backup_err'] = "Security Alert: CSRF token validation failed.";
+                header("Location: system-backups");
+                exit;
+            }
+        }
+
+        // 1. Download Backup File
+        if ($action === 'download') {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                exit("Method not allowed.");
+            }
+            $submittedCsrf = $params['csrf_token'] ?? '';
+            if (!hash_equals($csrfToken, $submittedCsrf)) {
+                http_response_code(403);
+                exit("Invalid security token.");
+            }
+            $filename = basename($params['file'] ?? '');
+            $token = $params['token'] ?? '';
+            if ($filename === '' || $token === '') {
+                http_response_code(400);
+                exit("Invalid download request.");
+            }
+            BackupHelper::downloadBackup($filename, $token);
+            exit;
+        }
+
+        // 2. Google Drive Connect Redirect
+        if ($action === 'connect_gdrive') {
+            $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
+            $redirectUri = $protocol . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?') . '?action=gdrive_callback';
+            try {
+                header("Location: " . GoogleDriveAdapter::getAuthUrl($redirectUri, $conn));
+                exit;
+            } catch (Exception $e) {
+                $_SESSION['backup_err'] = $e->getMessage();
+                header("Location: system-backups");
+                exit;
+            }
+        }
+
+        // 3. Save Google Drive API Credentials
+        if ($action === 'save_gdrive_credentials' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+            self::saveGdriveCredentials($conn, $params['gdrive_client_id'] ?? '', $params['gdrive_client_secret'] ?? '');
+            $_SESSION['backup_msg'] = "Google Drive API credentials saved successfully.";
+            if (!isset($_GET['ajax'])) {
+                header("Location: system-backups");
+                exit;
+            }
+        }
+
+        // 4. Google Drive Callback
+        if ($action === 'gdrive_callback' && isset($_GET['code'])) {
+            $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
+            $redirectUri = $protocol . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?') . '?action=gdrive_callback';
+            $state = $_GET['state'] ?? null;
+            try {
+                GoogleDriveAdapter::handleCallback($_GET['code'], $redirectUri, $conn, $state);
+                $_SESSION['backup_msg'] = "Google Drive successfully connected!";
+            } catch (Exception $e) {
+                $_SESSION['backup_err'] = "Google Drive Connection Failed: " . $e->getMessage();
+            }
+            header("Location: system-backups");
+            exit;
+        }
+
+        // 5. Disconnect Google Drive
+        if ($action === 'disconnect_gdrive' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+            GoogleDriveAdapter::disconnect($conn);
+            $_SESSION['backup_msg'] = "Google Drive disconnected.";
+            if (!isset($_GET['ajax'])) {
+                header("Location: system-backups");
+                exit;
+            }
+        }
+
+        // 6. Run Backup Instant
+        if ($action === 'run_backup' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+            header('Content-Type: application/json');
+            $jobToken = bin2hex(random_bytes(16));
+            $res = BackupEngine::executeJob($jobToken, $conn, true);
+            echo json_encode($res);
+            exit;
+        }
+
+        // 7. Delete Backup File
+        if ($action === 'delete_backup' && isset($params['file'])) {
+            header('Content-Type: application/json');
+            $res = self::deleteBackupArchive($conn, $params['file']);
+            echo json_encode($res);
+            exit;
+        }
+
+        // 8. Send Restore OTP
+        if ($action === 'send_restore_otp' && isset($params['file'])) {
+            self::sendRestoreOtp($conn, $params['file'], $email, $institutionId);
+        }
+
+        // 9. Restore System Snapshot
+        if ($action === 'restore_backup' && isset($params['file'])) {
+            header('Content-Type: application/json');
+            try {
+                $filename = basename($params['file'] ?? '');
+                self::requireValidRestoreOtp($conn, $filename, $params['restore_otp'] ?? '', $institutionId, $email);
+                self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_STARTED', "Restore started for {$filename}.", $institutionId, $email);
+                BackupEngine::restoreBackup($filename, $conn);
+                self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_SUCCESS', "Restore completed for {$filename}.", $institutionId, $email);
+                echo json_encode(['success' => true, 'message' => 'System & database restored successfully!']);
+            } catch (Exception $e) {
+                self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_FAILED', "Restore failed for " . basename($params['file'] ?? '') . ": " . $e->getMessage(), $institutionId, $email);
+                echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+            }
+            exit;
+        }
+
+        // 10. Save Settings
+        if ($action === 'save_settings' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+            self::saveBackupSettings($conn, $params);
+            $_SESSION['backup_msg'] = "Backup configuration updated successfully.";
+            if (!isset($_GET['ajax'])) {
+                header("Location: system-backups");
+                exit;
+            }
+        }
+    }
+
+    /**
+     * Retrieve settings, cursor pagination jobs, storage quota math, and health indicators for view rendering.
+     */
+    public static function getBackupOverviewData(mysqli $conn, array $queryParams): array {
+        $settings = BackupEngine::getSettings($conn);
+        BackupEngine::syncLocalBackups($conn);
+
+        $activeTab = $queryParams['tab'] ?? 'archives';
+        $perPage = isset($queryParams['per_page']) ? max(10, min(100, intval($queryParams['per_page']))) : 50;
+
+        // 1. Fetch Archives Tab
+        $archiveLastId = isset($queryParams['archive_last_id']) ? intval($queryParams['archive_last_id']) : 0;
+        $whereArchive = "(file_path LIKE '%.slbackup' OR (drive_file_id IS NOT NULL AND drive_file_id != ''))";
+        $archiveJobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $archiveLastId, $perPage, $whereArchive, '', [], 'DESC');
+        $archiveLastJobId = !empty($archiveJobs) ? end($archiveJobs)['id'] : 0;
+        $archiveHasNext = (count($archiveJobs) === $perPage);
+
+        // 2. Fetch Audit Logs Tab
+        $auditLastId = isset($queryParams['audit_last_id']) ? intval($queryParams['audit_last_id']) : 0;
+        $auditJobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $auditLastId, $perPage, '1=1', '', [], 'DESC');
+        $auditLastJobId = !empty($auditJobs) ? end($auditJobs)['id'] : 0;
+        $auditHasNext = (count($auditJobs) === $perPage);
+
+        // Storage Quota Calculation
+        $quotaUsed = $settings['gdrive_quota_used'] ?? 0;
+        $quotaTotal = $settings['gdrive_quota_total'] ?: (15 * 1024 * 1024 * 1024);
+        $quotaPercent = ($quotaTotal > 0) ? min(100, round(($quotaUsed / $quotaTotal) * 100, 1)) : 0;
+
+        $usedFormatted = BackupHelper::formatBytes($quotaUsed);
+        $totalFormatted = BackupHelper::formatBytes($quotaTotal);
+        $availableFormatted = BackupHelper::formatBytes(max(0, $quotaTotal - $quotaUsed));
+
+        $lastBackupTime = !empty($settings['last_backup_at']) ? date('d M Y, h:i A', strtotime($settings['last_backup_at'])) : 'Never';
+        $lastBackupTimestamp = !empty($settings['last_backup_at']) ? strtotime($settings['last_backup_at']) : 0;
+        $isRecentSuccess = ($lastBackupTimestamp > 0 && (time() - $lastBackupTimestamp) < (14 * 86400));
+        $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status'] === 'success') && $isRecentSuccess);
+
+        return [
+            'settings' => $settings,
+            'activeTab' => $activeTab,
+            'perPage' => $perPage,
+            'archiveJobs' => $archiveJobs,
+            'archiveLastJobId' => $archiveLastJobId,
+            'archiveHasNext' => $archiveHasNext,
+            'auditJobs' => $auditJobs,
+            'auditLastJobId' => $auditLastJobId,
+            'auditHasNext' => $auditHasNext,
+            'quotaUsed' => $quotaUsed,
+            'quotaTotal' => $quotaTotal,
+            'quotaPercent' => $quotaPercent,
+            'usedFormatted' => $usedFormatted,
+            'totalFormatted' => $totalFormatted,
+            'availableFormatted' => $availableFormatted,
+            'lastBackupTime' => $lastBackupTime,
+            'lastBackupTimestamp' => $lastBackupTimestamp,
+            'isRecentSuccess' => $isRecentSuccess,
+            'isProtected' => $isProtected
+        ];
+    }
+}

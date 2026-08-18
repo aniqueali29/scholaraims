@@ -39,11 +39,7 @@ try {
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
 
 // Global Attendance / Finance Settings
-$set_stmt = $conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
-$set_stmt->bind_param("i", $institution_id);
-$set_stmt->execute();
-$sms_settings = $set_stmt->get_result()->fetch_assoc() ?? [];
-$set_stmt->close();
+$sms_settings = $feeService->getFinanceSettings();
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 $active_tab = trim($_GET['tab'] ?? 'structures');
@@ -300,13 +296,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         // --- Payroll ---
         case 'get_staff_base_salary':
-            $user_id = intval($_POST['user_id'] ?? 0);
-            $stmt = $conn->prepare("SELECT base_salary FROM users WHERE id = ? AND institution_id = ?");
-            $stmt->bind_param("ii", $user_id, $institution_id);
-            $stmt->execute();
-            $res = $stmt->get_result()->fetch_assoc();
-            $stmt->close();
-            $response = ['status' => 'success', 'salary' => $res['base_salary'] ?? 0];
+            $response = $feeService->getStaffBaseSalary(intval($_POST['user_id'] ?? 0));
             break;
 
         case 'record_salary':
@@ -327,41 +317,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         // --- Finance Settings ---
         case 'save_settings':
-            $enable_sms = isset($_POST['enable_sms']) ? 1 : 0;
-            $msg_mode = $_POST['messaging_mode'] ?? 'sms';
-            $sms_fees = isset($_POST['enable_sms_fees']) ? 1 : 0;
-            $template_fees = trim($_POST['sms_template_fees'] ?? '');
-            $late_fee_type = in_array($_POST['late_fee_type'] ?? '', ['fixed', 'percentage']) ? $_POST['late_fee_type'] : 'fixed';
-            $late_fee_value = max(0, floatval($_POST['late_fee_value'] ?? 0));
-            $grace_days = max(0, intval($_POST['late_fee_grace_days'] ?? 0));
-            $bank_acc = trim($_POST['bank_account_info'] ?? '');
-            $voucher_notes = trim($_POST['voucher_notes'] ?? '');
-
-            $conn->begin_transaction();
-            try {
-                $chk = $conn->prepare("SELECT id FROM global_attendance_settings WHERE institution_id = ?");
-                $chk->bind_param("i", $institution_id);
-                $chk->execute();
-                $exists = $chk->get_result()->num_rows > 0;
-                $chk->close();
-
-                if ($exists) {
-                    $upd = $conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=?, bank_account_info=?, voucher_notes=? WHERE institution_id=?");
-                    $upd->bind_param("isisdsissi", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $bank_acc, $voucher_notes, $institution_id);
-                    $upd->execute();
-                    $upd->close();
-                } else {
-                    $ins = $conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, bank_account_info, voucher_notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                    $ins->bind_param("iisisdsiss", $institution_id, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $bank_acc, $voucher_notes);
-                    $ins->execute();
-                    $ins->close();
-                }
-                $conn->commit();
-                $response = ['status' => 'success', 'message' => 'Settings saved successfully.'];
-            } catch (Throwable $e) {
-                $conn->rollback();
-                $response = ['status' => 'error', 'message' => 'Failed to save settings: ' . $e->getMessage()];
-            }
+            $response = $feeService->saveFinanceSettings($_POST);
             break;
     }
 
@@ -417,8 +373,6 @@ if (!$isAjax): ?>
 <?php endif; ?>
 
 <?php if (!$isAjax) include('../includes/layout/nav.php'); ?>
-
-<link rel="stylesheet" href="assets/css/fees.css?v=<?= getAssetVersion() ?>">
 
 <div class="finance-container">
 <div class="container-fluid px-2 px-md-4 pt-4">

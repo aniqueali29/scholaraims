@@ -1,0 +1,30 @@
+/**
+ * ScholarAIMS - Role & Permission Manager Stylesheet
+ */
+
+.role-hero-icon {
+    background: #fff7ed;
+    width: 48px;
+    height: 48px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+}
+
+.role-hero-icon i {
+    font-size: 1.4rem;
+}
+
+.role-page-title {
+    font-size: 1.8rem;
+    letter-spacing: 0;
+}
+
+.role-actions-menu {
+    border-radius: 12px;
+}
+
+.cursor-pointer {
+    cursor: pointer;
+}

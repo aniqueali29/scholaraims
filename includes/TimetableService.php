@@ -1815,5 +1815,74 @@ class TimetableService {
             'logo_src'            => $logo_src
         ];
     }
+
+    /**
+     * Prepare complete timetable dashboard data for view rendering.
+     */
+    public function getTimetableDashboardData(array $params, ?int $user_id = null, string $user_role = ''): array {
+        $filterOptions = $this->getFilterOptions($user_id, $user_role);
+        $classes            = $filterOptions['classes'];
+        $technologies       = $filterOptions['technologies'];
+        $subjects           = $filterOptions['subjects'];
+        $staff              = $filterOptions['staff'];
+        $is_restricted_role = $filterOptions['is_restricted_role'];
+        $user_tech_ids      = $filterOptions['user_tech_ids'];
+
+        $view_mode = $params['view'] ?? 'class'; // 'class', 'teacher', 'availability'
+        $selected_class = $params['class'] ?? ($classes[0] ?? '');
+        $selected_section = $params['section'] ?? '';
+        $selected_teacher = (int)($params['teacher'] ?? 0);
+        if ($view_mode === 'teacher' && empty($selected_teacher) && !empty($staff)) {
+            $selected_teacher = (int)$staff[0]['id'];
+        }
+        $selected_technology = (int)($params['technology'] ?? 0);
+        if ($selected_technology === 0 && !empty($technologies)) {
+            $selected_technology = (int)$technologies[0]['id'];
+        }
+        $availability_day = $params['day'] ?? date('l'); 
+
+        $sections = [];
+        if ($view_mode === 'class' && !empty($selected_class)) {
+            $sections = $this->getSectionsForClass($selected_class);
+            if (empty($selected_section) && !empty($sections)) {
+                $selected_section = $sections[0];
+            }
+        }
+
+        $entries = [];
+        $avail_entries = [];
+        $days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        $today_day = date('l'); 
+
+        if ($view_mode === 'availability') {
+            $avail_entries = $this->getAvailabilityHeatmap($availability_day, $staff);
+        } elseif ($view_mode === 'class' && !empty($selected_class)) {
+            $entries = $this->getClassTimetable($selected_class, $selected_section, $selected_technology, $is_restricted_role, $user_tech_ids);
+        } elseif ($view_mode === 'teacher' && !empty($selected_teacher)) {
+            $entries = $this->getTeacherTimetable($selected_teacher, $selected_technology, $is_restricted_role, $user_tech_ids);
+        }
+
+        return [
+            'filterOptions'       => $filterOptions,
+            'classes'             => $classes,
+            'technologies'        => $technologies,
+            'subjects'            => $subjects,
+            'staff'               => $staff,
+            'is_restricted_role'  => $is_restricted_role,
+            'user_tech_ids'       => $user_tech_ids,
+            'view_mode'           => $view_mode,
+            'selected_class'      => $selected_class,
+            'selected_section'    => $selected_section,
+            'selected_teacher'    => $selected_teacher,
+            'selected_technology' => $selected_technology,
+            'availability_day'    => $availability_day,
+            'sections'            => $sections,
+            'entries'             => $entries,
+            'avail_entries'       => $avail_entries,
+            'days'                => $days,
+            'today_day'           => $today_day
+        ];
+    }
 }
+
 

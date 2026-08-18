@@ -1176,4 +1176,990 @@ class AttendanceService {
             'type'        => $type
         ];
     }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    //  STEP 27: ATTENDANCE AJAX DOMAIN METHODS
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Create QR Attendance Session
+     */
+    public function createQrSession(string $className, string $section, int $subjectId, int $technologyId, string $host, string $phpSelfDir): array {
+        if (empty($className)) {
+            throw new Exception('Class name is required.');
+        }
+
+        $token = bin2hex(random_bytes(16));
+        $time_query = $this->conn->query("SELECT DATE_ADD(NOW(), INTERVAL 30 MINUTE) as exp");
+        $time_row = $time_query ? $time_query->fetch_assoc() : ['exp' => date('Y-m-d H:i:s', time() + 1800)];
+        $expires_at = $time_row['exp'];
+
+        $stmt = $this->conn->prepare("INSERT INTO attendance_sessions (institution_id, session_id, class_name, section, subject_id, technology_id, token, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        if (!$stmt) {
+            throw new Exception("Prepare failed: " . $this->conn->error);
+        }
+
+        $stmt->bind_param("iisssissi", $this->institution_id, $this->session_id, $className, $section, $subjectId, $technologyId, $token, $expires_at, $this->user_id);
+        if ($stmt->execute()) {
+            $stmt->close();
+            $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
+            $qr_url = "$protocol://" . $host . $phpSelfDir . "/mark_attendance_qr.php?token=" . $token;
+
+            return [
+                'success'    => true,
+                'token'      => $token,
+                'qr_url'     => $qr_url,
+                'expires_at' => $expires_at
+            ];
+        }
+
+        $err = $stmt->error;
+        $stmt->close();
+        throw new Exception("Execute failed: " . $err);
+    }
+
+    /**
+     * Get Active QR Attendance Session
+     */
+    public function getActiveQrSession(string $host, string $phpSelfDir): ?array {
+        $stmt = $this->conn->prepare("SELECT token, expires_at, class_name, section, subject_id, technology_id 
+                                      FROM attendance_sessions 
+                                      WHERE institution_id = ? AND created_by = ? AND expires_at > NOW() 
+                                      ORDER BY created_at DESC LIMIT 1");
+        if (!$stmt) return null;
+
+        $stmt->bind_param("ii", $this->institution_id, $this->user_id);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if ($res) {
+            $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
+            $qr_url = "$protocol://" . $host . $phpSelfDir . "/mark_attendance_qr.php?token=" . $res['token'];
+
+            return [
+                'success'       => true,
+                'token'         => $res['token'],
+                'qr_url'        => $qr_url,
+                'expires_at'    => $res['expires_at'],
+                'class_name'    => $res['class_name'],
+                'section'       => $res['section'],
+                'subject_id'    => (int)$res['subject_id'],
+                'technology_id' => (int)$res['technology_id']
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Stop Active QR Attendance Session
+     */
+    public function stopQrSession(): bool {
+        $stmt = $this->conn->prepare("UPDATE attendance_sessions SET expires_at = DATE_SUB(NOW(), INTERVAL 5 SECOND) WHERE created_by = ? AND institution_id = ? AND expires_at > NOW()");
+        if (!$stmt) throw new Exception("Prepare failed: " . $this->conn->error);
+
+        $stmt->bind_param("ii", $this->user_id, $this->institution_id);
+        $ok = $stmt->execute();
+        $stmt->close();
+        return $ok;
+    }
+
+    /**
+     * Search Students with Attendance Status for a Date & Subject
+     */
+    public function searchStudents(string $queryStr, string $className, string $filterSection, int $techId, string $searchDate, int $subjectId): array {
+        if ($filterSection === 'All Sections') $filterSection = '';
+
+        if (empty($queryStr) && empty($className)) {
+            return ['success' => false, 'message' => 'Please select a class or enter a search term.', 'students' => []];
+        }
+
+        $searchTerm = "%$queryStr%";
+        $sql = "SELECT s.id, s.name, s.roll_no, s.class_name, s.section, a.status as current_status
+                FROM students s 
+                LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ? AND a.subject_id = ?
+                WHERE s.institution_id = ? AND s.status = 'active'";
+
+        $params = [$searchDate, $subjectId, $this->institution_id];
+        $types = "sii";
+
+        if ($this->session_id != -1) {
+            $sql .= " AND s.session_id = ?";
+            $params[] = $this->session_id;
+            $types .= "i";
+        }
+
+        if (!empty($queryStr)) {
+            $strippedQuery = ltrim($queryStr, '0');
+            if ($strippedQuery === '') $strippedQuery = '0';
+
+            $sql .= " AND (s.name LIKE ? OR s.roll_no LIKE ? OR s.roll_no = ?)";
+            $params[] = $searchTerm;
+            $params[] = $searchTerm;
+            $params[] = $strippedQuery;
+            $types .= "sss";
+        }
+
+        if (!empty($className)) {
+            $sql .= " AND s.class_name = ?";
+            $params[] = $className;
+            $types .= "s";
+        }
+
+        if (!empty($filterSection)) {
+            $sql .= " AND s.section = ?";
+            $params[] = $filterSection;
+            $types .= "s";
+        }
+
+        if ($techId > 0) {
+            $sql .= " AND s.technology_id = ?";
+            $params[] = $techId;
+            $types .= "i";
+        }
+
+        $sql .= " ORDER BY s.class_name, s.roll_no, s.name ASC LIMIT 1000";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Prepare failed: ' . $this->conn->error, 'students' => []];
+        }
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+
+        $results = [];
+        while ($row = $res->fetch_assoc()) {
+            $results[] = $row;
+        }
+        $stmt->close();
+
+        return ['success' => true, 'students' => $results];
+    }
+
+    /**
+     * Mark Individual Student Attendance
+     */
+    public function markIndividual(int $studentId, string $status, string $remarks, string $date, int $subjectId): array {
+        $allowed_statuses = ['present', 'absent', 'late', 'excused'];
+        if (!in_array($status, $allowed_statuses, true)) $status = 'present';
+
+        if (!$studentId) {
+            return ['success' => false, 'message' => 'Invalid ID'];
+        }
+
+        $check_stmt = $this->conn->prepare("SELECT class_name, section FROM students WHERE id = ? AND institution_id = ? AND (session_id = ? OR ? = -1)");
+        if (!$check_stmt) {
+            return ['success' => false, 'message' => $this->conn->error];
+        }
+        $check_stmt->bind_param("iiii", $studentId, $this->institution_id, $this->session_id, $this->session_id);
+        $check_stmt->execute();
+        $sdata = $check_stmt->get_result()->fetch_assoc();
+        $check_stmt->close();
+
+        if (!$sdata) {
+            return ['success' => false, 'message' => 'Student not found'];
+        }
+
+        $check_in_time = ($status === 'present' || $status === 'late') ? date('H:i:s') : null;
+
+        $stmt = $this->conn->prepare("INSERT INTO attendance (institution_id, session_id, class_name, section, student_id, date, subject_id, status, check_in_time, marked_by, remarks) 
+                                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                       ON DUPLICATE KEY UPDATE 
+                                       status = VALUES(status), 
+                                       check_in_time = VALUES(check_in_time),
+                                       marked_by = VALUES(marked_by),
+                                       remarks = VALUES(remarks)");
+        if (!$stmt) {
+            return ['success' => false, 'message' => $this->conn->error];
+        }
+
+        $stmt->bind_param("iissisissis", 
+            $this->institution_id, 
+            $this->session_id,
+            $sdata['class_name'], 
+            $sdata['section'], 
+            $studentId, 
+            $date, 
+            $subjectId,
+            $status, 
+            $check_in_time, 
+            $this->user_id, 
+            $remarks
+        );
+
+        if ($stmt->execute()) {
+            $stmt->close();
+            return ['success' => true, 'new_status' => $status];
+        }
+
+        $err = $this->conn->error;
+        $stmt->close();
+        return ['success' => false, 'message' => $err];
+    }
+
+    /**
+     * Get Timetable Filtered or Class Subjects
+     */
+    public function getTimetableSubjects(string $className, string $section, string $dayOfWeek, int $techId): array {
+        if ($section === 'All Sections') $section = '';
+
+        if (empty($className)) {
+            return [];
+        }
+
+        if (!empty($dayOfWeek)) {
+            $sql = "SELECT DISTINCT s.id, s.subject_name 
+                    FROM subjects s
+                    JOIN timetables t ON s.id = t.subject_id
+                    WHERE s.institution_id = ? 
+                      AND s.class_name = ? 
+                      AND (t.day_of_week = ? OR t.day_of_week = 'All')
+                      AND t.is_break = 0";
+
+            $params = [$this->institution_id, $className, $dayOfWeek];
+            $types  = "iss";
+
+            if (!empty($section)) {
+                $sql .= " AND (t.section = ? OR t.section IS NULL OR t.section = '' OR t.section = 'All')";
+                $params[] = $section;
+                $types .= "s";
+            }
+            if ($techId > 0) {
+                $sql .= " AND (t.technology_id = ? OR s.technology_id = ? OR t.technology_id = 0 OR t.technology_id IS NULL OR s.technology_id = 0 OR s.technology_id IS NULL)";
+                $params[] = $techId;
+                $params[] = $techId;
+                $types .= "ii";
+            }
+
+            $sql .= " ORDER BY s.subject_name";
+            $stmt = $this->conn->prepare($sql);
+            if ($stmt) {
+                $stmt->bind_param($types, ...$params);
+            }
+        } else {
+            $sql = "SELECT id, subject_name FROM subjects WHERE institution_id = ? AND class_name = ?";
+            $params = [$this->institution_id, $className];
+            $types = "is";
+
+            if (!empty($section)) {
+                $sql .= " AND (section = ? OR section IS NULL OR section = '' OR section = 'All')";
+                $params[] = $section;
+                $types .= "s";
+            }
+            if ($techId > 0) {
+                $sql .= " AND (technology_id = ? OR technology_id = 0 OR technology_id IS NULL)";
+                $params[] = $techId;
+                $types .= "i";
+            }
+
+            $sql .= " ORDER BY subject_name";
+            $stmt = $this->conn->prepare($sql);
+            if ($stmt) {
+                $stmt->bind_param($types, ...$params);
+            }
+        }
+
+        $subjects = [];
+        if ($stmt && $stmt->execute()) {
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $subjects[] = $row;
+            }
+            $stmt->close();
+        }
+
+        return $subjects;
+    }
+
+    /**
+     * Get Live QR Session Check-in Log & Statistics
+     */
+    public function getQrSessionStats(string $token): array {
+        $stmt = $this->conn->prepare("SELECT class_name, section, subject_id FROM attendance_sessions WHERE token = ? AND institution_id = ?");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Prepare failed: ' . $this->conn->error];
+        }
+        $stmt->bind_param("si", $token, $this->institution_id);
+        $stmt->execute();
+        $sess = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$sess) {
+            return ['success' => false, 'message' => 'Invalid or Expired Session'];
+        }
+
+        $date = date('Y-m-d');
+        $subject_id = (int)$sess['subject_id'];
+        $class_name = $sess['class_name'];
+        $section_filter = $sess['section'];
+
+        if (!empty($section_filter) && $section_filter !== 'All Sections') {
+            $q = "SELECT s.name, s.roll_no, TIME_FORMAT(a.check_in_time, '%h:%i %p') as check_in_time 
+                  FROM attendance a 
+                  JOIN students s ON a.student_id = s.id 
+                  WHERE a.date = ? 
+                  AND a.subject_id = ? 
+                  AND a.class_name = ? 
+                  AND s.section = ? 
+                  AND a.status = 'present' 
+                  AND a.institution_id = ? 
+                  ORDER BY a.check_in_time DESC LIMIT 50";
+            $stmt2 = $this->conn->prepare($q);
+            if ($stmt2) $stmt2->bind_param("sissi", $date, $subject_id, $class_name, $section_filter, $this->institution_id);
+        } else {
+            $q = "SELECT s.name, s.roll_no, TIME_FORMAT(a.check_in_time, '%h:%i %p') as check_in_time 
+                  FROM attendance a 
+                  JOIN students s ON a.student_id = s.id 
+                  WHERE a.date = ? 
+                  AND a.subject_id = ? 
+                  AND a.class_name = ? 
+                  AND a.status = 'present' 
+                  AND a.institution_id = ? 
+                  ORDER BY a.check_in_time DESC LIMIT 50";
+            $stmt2 = $this->conn->prepare($q);
+            if ($stmt2) $stmt2->bind_param("sisi", $date, $subject_id, $class_name, $this->institution_id);
+        }
+
+        if (!$stmt2) {
+            return ['success' => false, 'message' => 'Query Prep Failed: ' . $this->conn->error];
+        }
+
+        $stmt2->execute();
+        $res = $stmt2->get_result();
+
+        $students = [];
+        while ($row = $res->fetch_assoc()) {
+            $students[] = $row;
+        }
+        $stmt2->close();
+
+        $stats_q = "SELECT 
+            COUNT(*) as total,
+            SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
+            SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
+            SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
+            SUM(CASE WHEN status = 'excused' THEN 1 ELSE 0 END) as excused
+            FROM attendance 
+            WHERE date = ? AND subject_id = ? AND institution_id = ? AND class_name = ? AND (session_id = ? OR ? = -1)";
+        $st_stmt = $this->conn->prepare($stats_q);
+        $st_stmt->bind_param("sisiii", $date, $subject_id, $this->institution_id, $class_name, $this->session_id, $this->session_id);
+        $st_stmt->execute();
+        $overall_stats = $st_stmt->get_result()->fetch_assoc() ?: ['total' => 0, 'present' => 0, 'absent' => 0, 'late' => 0, 'excused' => 0];
+        $st_stmt->close();
+
+        $total_q = "SELECT COUNT(*) as total FROM students WHERE institution_id = ? AND class_name = ? AND status='active'";
+        $t_params = [$this->institution_id, $class_name];
+        $t_types = "is";
+        if (!empty($section_filter)) {
+            $total_q .= " AND section = ?";
+            $t_params[] = $section_filter;
+            $t_types .= "s";
+        }
+        if ($this->session_id != -1) {
+            $total_q .= " AND session_id = ?";
+            $t_params[] = $this->session_id;
+            $t_types .= "i";
+        }
+        $t_stmt = $this->conn->prepare($total_q);
+        $t_stmt->bind_param($t_types, ...$t_params);
+        $t_stmt->execute();
+        $class_total = (int)($t_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $t_stmt->close();
+
+        $overall_stats['total'] = $class_total ?: ($overall_stats['total'] ?? 0);
+        $overall_stats['remaining'] = max(0, $overall_stats['total'] - ($overall_stats['present'] + $overall_stats['absent'] + $overall_stats['late'] + $overall_stats['excused']));
+
+        return [
+            'success'  => true,
+            'count'    => count($students),
+            'students' => $students,
+            'stats'    => $overall_stats
+        ];
+    }
+
+    /**
+     * Get Attendance Details for a Specific Date, Class, Section
+     */
+    public function getAttendanceDetails(string $date, string $className, string $section, int $techId): array {
+        $query = "SELECT s.name, s.roll_no, a.status, TIME_FORMAT(a.check_in_time, '%h:%i %p') as check_in_time,
+                         COALESCE(sub.subject_name, 'General Attendance') as subject_name
+                  FROM attendance a
+                  JOIN students s ON a.student_id = s.id
+                  LEFT JOIN subjects sub ON a.subject_id = sub.id
+                  WHERE a.date = ? 
+                    AND a.class_name = ? 
+                    AND a.institution_id = ?";
+
+        $params = [$date, $className, $this->institution_id];
+        $types = 'ssi';
+
+        if (!empty($section)) {
+            $query .= " AND a.section = ?";
+            $params[] = $section;
+            $types .= 's';
+        } else {
+            $query .= " AND (a.section IS NULL OR a.section = '')";
+        }
+
+        if ($techId > 0) {
+            $query .= " AND s.technology_id = ?";
+            $params[] = $techId;
+            $types .= 'i';
+        }
+
+        if ($this->session_id > 0) {
+            $query .= " AND a.session_id = ?";
+            $params[] = $this->session_id;
+            $types .= 'i';
+        }
+
+        $query .= " ORDER BY s.name ASC, a.check_in_time ASC";
+
+        $stmt = $this->conn->prepare($query);
+        if (!$stmt) return [];
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+
+        $students = [];
+        while ($row = $res->fetch_assoc()) {
+            $students[] = $row;
+        }
+        $stmt->close();
+
+        return $students;
+    }
+
+    /**
+     * Mark Remaining Unmarked Students as Absent
+     */
+    public function markRemainingAbsent(string $date, int $subjectId, string $className, string $section, int $techId, string $mode = 'Manual Mode'): int {
+        if (empty($className)) {
+            throw new Exception('Class name is required to mark remaining students.');
+        }
+
+        $check_in_time = null;
+        $status = 'absent';
+
+        $insert_query = "INSERT INTO attendance (institution_id, session_id, class_name, section, student_id, date, subject_id, status, check_in_time, marked_by, remarks)
+                         SELECT ?, ?, ?, s.section, s.id, ?, ?, ?, ?, ?, ?
+                         FROM students s
+                         WHERE s.institution_id = ? 
+                           AND s.class_name = ? 
+                           " . (!empty($section) ? " AND s.section = ?" : "") . "
+                           AND s.status = 'active'
+                           " . ($techId > 0 ? " AND s.technology_id = ?" : "") . "
+                           " . ($this->session_id != -1 ? " AND s.session_id = ?" : "") . "
+                           AND s.id NOT IN (
+                               SELECT student_id FROM attendance 
+                               WHERE date = ? AND subject_id = ? AND institution_id = ? AND (session_id = ? OR ? = -1)
+                           )";
+
+        $stmt = $this->conn->prepare($insert_query);
+        if (!$stmt) {
+            throw new Exception("Prepare failed: " . $this->conn->error);
+        }
+
+        $params = [$this->institution_id, $this->session_id, $className, $date, $subjectId, $status, $check_in_time, $this->user_id, $mode, $this->institution_id, $className];
+        $types = "iississisis";
+
+        if (!empty($section)) {
+            $params[] = $section;
+            $types .= "s";
+        }
+        if ($techId > 0) {
+            $params[] = $techId;
+            $types .= "i";
+        }
+        if ($this->session_id != -1) {
+            $params[] = $this->session_id;
+            $types .= "i";
+        }
+
+        $params[] = $date;
+        $params[] = $subjectId;
+        $params[] = $this->institution_id;
+        $params[] = $this->session_id;
+        $params[] = $this->session_id;
+        $types .= "siiii";
+
+        $stmt->bind_param($types, ...$params);
+
+        if ($stmt->execute()) {
+            $affected = $stmt->affected_rows;
+            $stmt->close();
+            return $affected;
+        }
+
+        $err = $stmt->error;
+        $stmt->close();
+        throw new Exception("Bulk marking failed: " . $err);
+    }
+
+    /**
+     * Get Unmarked Student Count
+     */
+    public function getUnmarkedCount(string $date, int $subjectId, string $className, string $section, int $techId): int {
+        if (empty($className)) {
+            return 0;
+        }
+
+        $query = "SELECT COUNT(*) as unmarked_count
+                  FROM students s
+                  WHERE s.institution_id = ? 
+                    AND s.class_name = ? 
+                    " . (!empty($section) ? " AND s.section = ?" : "") . "
+                    AND s.status = 'active'
+                    " . ($techId > 0 ? " AND s.technology_id = ?" : "") . "
+                    " . ($this->session_id != -1 ? " AND s.session_id = ?" : "") . "
+                    AND s.id NOT IN (
+                        SELECT student_id FROM attendance 
+                        WHERE date = ? AND subject_id = ? AND institution_id = ?
+                    )";
+
+        $stmt = $this->conn->prepare($query);
+        if (!$stmt) return 0;
+
+        $params = [$this->institution_id, $className];
+        $types = "is";
+
+        if (!empty($section)) {
+            $params[] = $section;
+            $types .= "s";
+        }
+        if ($techId > 0) {
+            $params[] = $techId;
+            $types .= "i";
+        }
+        if ($this->session_id != -1) {
+            $params[] = $this->session_id;
+            $types .= "i";
+        }
+
+        $params[] = $date;
+        $params[] = $subjectId;
+        $params[] = $this->institution_id;
+        $types .= "sii";
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        return (int)($res['unmarked_count'] ?? 0);
+    }
+
+    /**
+     * Validate Multi-Roll Numbers
+     */
+    public function validateMultiRolls(array $rolls, string $className, string $section): array {
+        if (empty($rolls)) return [];
+
+        $results = [];
+        foreach ($rolls as $roll) {
+            $strippedRoll = ltrim($roll, '0');
+            if ($strippedRoll === '') $strippedRoll = '0';
+
+            $q = "SELECT id, name, roll_no, section, class_name FROM students 
+                  WHERE institution_id = ? AND (roll_no = ? OR roll_no = ?) AND status = 'active'";
+            $params = [$this->institution_id, $roll, $strippedRoll];
+            $types = "iss";
+
+            if (!empty($className)) {
+                $q .= " AND class_name = ?";
+                $params[] = $className;
+                $types .= "s";
+            }
+            if (!empty($section)) {
+                $q .= " AND section = ?";
+                $params[] = $section;
+                $types .= "s";
+            }
+            if ($this->session_id != -1) {
+                $q .= " AND session_id = ?";
+                $params[] = $this->session_id;
+                $types .= "i";
+            }
+
+            $stmt = $this->conn->prepare($q);
+            if ($stmt) {
+                $stmt->bind_param($types, ...$params);
+                $stmt->execute();
+                $sres = $stmt->get_result();
+
+                if ($sres->num_rows > 0) {
+                    while ($sdata = $sres->fetch_assoc()) {
+                        $results[] = array_merge($sdata, ['found' => true]);
+                    }
+                } else {
+                    $results[] = [
+                        'found'   => false,
+                        'roll_no' => $roll
+                    ];
+                }
+                $stmt->close();
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Mark Multi-Roll Attendance within Database Transaction
+     */
+    public function markMultiRoll(array $rolls, array $studentIds, string $date, int $subjectId, string $className, string $section, string $status): array {
+        $allowed = ['present', 'absent', 'late', 'excused'];
+        if (!in_array($status, $allowed, true)) $status = 'present';
+
+        $this->conn->begin_transaction();
+        try {
+            $marked_count = 0;
+            $failed_entries = [];
+
+            if (!empty($studentIds)) {
+                if (count($studentIds) > 50) {
+                    throw new Exception('Maximum 50 students allowed per batch.');
+                }
+                foreach ($studentIds as $s_id) {
+                    $s_id = (int)$s_id;
+                    $q = "SELECT id, class_name, section FROM students WHERE id = ? AND institution_id = ? AND status = 'active'";
+                    $st = $this->conn->prepare($q);
+                    $st->bind_param("ii", $s_id, $this->institution_id);
+                    $st->execute();
+                    $sdata = $st->get_result()->fetch_assoc();
+                    $st->close();
+
+                    if ($sdata) {
+                        $check_in_time = ($status === 'present' || $status === 'late') ? date('H:i:s') : null;
+                        $mark_stmt = $this->conn->prepare("INSERT INTO attendance (institution_id, session_id, class_name, section, student_id, date, subject_id, status, check_in_time, marked_by, remarks) 
+                                                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Multi-Roll Mark')
+                                                           ON DUPLICATE KEY UPDATE status = VALUES(status), check_in_time = VALUES(check_in_time), marked_by = VALUES(marked_by)");
+                        $mark_stmt->bind_param("iissisissi", $this->institution_id, $this->session_id, $sdata['class_name'], $sdata['section'], $sdata['id'], $date, $subjectId, $status, $check_in_time, $this->user_id);
+                        $mark_stmt->execute();
+                        $mark_stmt->close();
+                        $marked_count++;
+                    }
+                }
+            } else {
+                if (count($rolls) > 50) {
+                    throw new Exception('Maximum 50 roll numbers allowed per batch.');
+                }
+                foreach ($rolls as $roll) {
+                    $strippedRoll = ltrim($roll, '0');
+                    if ($strippedRoll === '') $strippedRoll = '0';
+
+                    $q = "SELECT id, class_name, section FROM students 
+                          WHERE institution_id = ? AND (roll_no = ? OR roll_no = ?) AND status = 'active'";
+                    $params = [$this->institution_id, $roll, $strippedRoll];
+                    $types = "iss";
+                    if (!empty($className)) { $q .= " AND class_name = ?"; $params[] = $className; $types .= "s"; }
+
+                    $st = $this->conn->prepare($q);
+                    $st->bind_param($types, ...$params);
+                    $st->execute();
+                    $sres = $st->get_result();
+
+                    if ($sres->num_rows === 1) {
+                        $sdata = $sres->fetch_assoc();
+                        $check_in_time = ($status === 'present' || $status === 'late') ? date('H:i:s') : null;
+                        $mark_stmt = $this->conn->prepare("INSERT INTO attendance (institution_id, session_id, class_name, section, student_id, date, subject_id, status, check_in_time, marked_by, remarks) 
+                                                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Multi-Roll Mark')
+                                                           ON DUPLICATE KEY UPDATE status = VALUES(status), check_in_time = VALUES(check_in_time), marked_by = VALUES(marked_by)");
+                        $mark_stmt->bind_param("iissisissi", $this->institution_id, $this->session_id, $sdata['class_name'], $sdata['section'], $sdata['id'], $date, $subjectId, $status, $check_in_time, $this->user_id);
+                        $mark_stmt->execute();
+                        $mark_stmt->close();
+                        $marked_count++;
+                    } else {
+                        $failed_entries[] = $roll;
+                    }
+                    $st->close();
+                }
+            }
+
+            $this->conn->commit();
+            $msg = "Successfully marked $marked_count students.";
+            if (!empty($failed_entries)) {
+                $msg .= " " . count($failed_entries) . " roll(s) skipped (not found or multiple matches).";
+            }
+
+            return ['success' => true, 'message' => $msg, 'count' => $marked_count];
+        } catch (Exception $e) {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => 'Error: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Get Timetable Subject Suggestion (Running Now / Next / Previous)
+     */
+    public function getTimetableSuggestion(string $className, string $section, string $currentDay, string $currentTime): array {
+        $valid_days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+        if (empty($className) || !in_array($currentDay, $valid_days, true) || empty($currentTime)) {
+            return ['success' => false, 'message' => 'Invalid parameters.'];
+        }
+
+        // 1. Running Now
+        $sql1 = "SELECT t.subject_id, COALESCE(s.subject_name, t.break_label, 'Unknown Subject') as subject_name,
+                        t.start_time, t.end_time
+                 FROM timetables t
+                 LEFT JOIN subjects s ON t.subject_id = s.id
+                 WHERE t.institution_id = ?
+                   AND t.class_name     = ?
+                   AND t.day_of_week    = ?
+                   AND t.is_break       = 0
+                   AND TIME_FORMAT(t.start_time, '%H:%i') <= TIME_FORMAT(?, '%H:%i')
+                   AND TIME_FORMAT(t.end_time, '%H:%i')   >  TIME_FORMAT(?, '%H:%i')";
+
+        $params1 = [$this->institution_id, $className, $currentDay, $currentTime, $currentTime];
+        $types1  = "issss";
+
+        if (!empty($section)) {
+            $sql1 .= " AND (t.section = ? OR t.section IS NULL OR t.section = '')";
+            $params1[] = $section;
+            $types1 .= "s";
+        }
+
+        $sql1 .= " ORDER BY t.start_time ASC LIMIT 1";
+        $stmt = $this->conn->prepare($sql1);
+        $stmt->bind_param($types1, ...$params1);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if ($row) {
+            return [
+                'success'      => true,
+                'found'        => true,
+                'state'        => 'now',
+                'subject_id'   => (int)$row['subject_id'],
+                'subject_name' => $row['subject_name'],
+                'start_time'   => $row['start_time'],
+                'end_time'     => $row['end_time'],
+            ];
+        }
+
+        // 2. Next Upcoming Today
+        $sql2 = "SELECT t.subject_id, COALESCE(s.subject_name, t.break_label, 'Unknown Subject') as subject_name, t.start_time, t.end_time
+                 FROM timetables t
+                 LEFT JOIN subjects s ON t.subject_id = s.id
+                 WHERE t.institution_id = ?
+                   AND t.class_name     = ?
+                   AND t.day_of_week    = ?
+                   AND t.is_break       = 0
+                   AND TIME_FORMAT(t.start_time, '%H:%i') > TIME_FORMAT(?, '%H:%i')";
+
+        $params2 = [$this->institution_id, $className, $currentDay, $currentTime];
+        $types2  = "isss";
+
+        if (!empty($section)) {
+            $sql2 .= " AND (t.section = ? OR t.section IS NULL OR t.section = '')";
+            $params2[] = $section;
+            $types2 .= "s";
+        }
+
+        $sql2 .= " ORDER BY t.start_time ASC LIMIT 1";
+        $stmt2 = $this->conn->prepare($sql2);
+        $stmt2->bind_param($types2, ...$params2);
+        $stmt2->execute();
+        $row = $stmt2->get_result()->fetch_assoc();
+        $stmt2->close();
+
+        if ($row) {
+            return [
+                'success'      => true,
+                'found'        => true,
+                'upcoming'     => true,
+                'state'        => 'next',
+                'subject_id'   => (int)$row['subject_id'],
+                'subject_name' => $row['subject_name'],
+                'start_time'   => $row['start_time'],
+                'end_time'     => $row['end_time'],
+            ];
+        }
+
+        // 3. Recently Finished Today
+        $sql3 = "SELECT t.subject_id, COALESCE(s.subject_name, t.break_label, 'Unknown Subject') as subject_name, t.start_time, t.end_time
+                 FROM timetables t
+                 LEFT JOIN subjects s ON t.subject_id = s.id
+                 WHERE t.institution_id = ?
+                   AND t.class_name     = ?
+                   AND t.day_of_week    = ?
+                   AND t.is_break       = 0
+                   AND TIME_FORMAT(t.end_time, '%H:%i') <= TIME_FORMAT(?, '%H:%i')";
+
+        $params3 = [$this->institution_id, $className, $currentDay, $currentTime];
+        $types3  = "isss";
+
+        if (!empty($section)) {
+            $sql3 .= " AND (t.section = ? OR t.section IS NULL OR t.section = '')";
+            $params3[] = $section;
+            $types3 .= "s";
+        }
+
+        $sql3 .= " ORDER BY t.end_time DESC LIMIT 1";
+        $stmt3 = $this->conn->prepare($sql3);
+        $stmt3->bind_param($types3, ...$params3);
+        $stmt3->execute();
+        $row = $stmt3->get_result()->fetch_assoc();
+        $stmt3->close();
+
+        if ($row) {
+            return [
+                'success'      => true,
+                'found'        => true,
+                'state'        => 'prev',
+                'subject_id'   => (int)$row['subject_id'],
+                'subject_name' => $row['subject_name'],
+                'start_time'   => $row['start_time'],
+                'end_time'     => $row['end_time'],
+            ];
+        }
+
+        return ['success' => true, 'found' => false];
+    }
+
+    /**
+     * Fetch filtered attendance export data including optional student header info
+     */
+    public function getAttendanceExportData(array $filters): array {
+        $startDate = !empty($filters['start_date']) ? $filters['start_date'] : '2000-01-01';
+        $endDate   = !empty($filters['end_date']) ? $filters['end_date'] : '2050-12-31';
+        $subjectId = intval($filters['subject_id'] ?? 0);
+        $className = trim($filters['class_name'] ?? '');
+        $section   = trim($filters['section'] ?? '');
+        $studentId = intval($filters['student_id'] ?? 0);
+        $sessionId = intval($filters['session_id'] ?? ($this->session_id != -1 ? $this->session_id : 0));
+
+        $where = "a.institution_id = ? AND a.date BETWEEN ? AND ?";
+        $params = [$this->institution_id, $startDate, $endDate];
+        $types = "iss";
+
+        if ($sessionId > 0) {
+            $where .= " AND a.session_id = ?";
+            $params[] = $sessionId;
+            $types .= "i";
+        }
+        if ($subjectId > 0) {
+            $where .= " AND a.subject_id = ?";
+            $params[] = $subjectId;
+            $types .= "i";
+        }
+        if (!empty($className)) {
+            $where .= " AND a.class_name = ?";
+            $params[] = $className;
+            $types .= "s";
+        }
+        if (!empty($section)) {
+            $where .= " AND a.section = ?";
+            $params[] = $section;
+            $types .= "s";
+        }
+        if ($studentId > 0) {
+            $where .= " AND a.student_id = ?";
+            $params[] = $studentId;
+            $types .= "i";
+        }
+
+        $query = "SELECT 
+                    a.date,
+                    a.class_name,
+                    a.section,
+                    s.name as student_name,
+                    s.roll_no,
+                    sub.subject_name,
+                    a.status,
+                    a.check_in_time,
+                    u.name as marked_by_name,
+                    a.remarks
+                  FROM attendance a
+                  JOIN students s ON a.student_id = s.id
+                  LEFT JOIN subjects sub ON a.subject_id = sub.id
+                  LEFT JOIN users u ON a.marked_by = u.id
+                  WHERE $where
+                  ORDER BY a.date DESC, a.class_name ASC, s.roll_no ASC";
+
+        $rows = [];
+        if ($stmt = $this->conn->prepare($query)) {
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            while ($row = $result->fetch_assoc()) {
+                $rows[] = $row;
+            }
+            $stmt->close();
+        }
+
+        $studentInfo = null;
+        if ($studentId > 0) {
+            if ($stStmt = $this->conn->prepare("SELECT name, roll_no FROM students WHERE id = ?")) {
+                $stStmt->bind_param("i", $studentId);
+                $stStmt->execute();
+                $studentInfo = $stStmt->get_result()->fetch_assoc();
+                $stStmt->close();
+            }
+        }
+
+        return [
+            'rows'         => $rows,
+            'student_info' => $studentInfo,
+            'start_date'   => $startDate,
+            'end_date'     => $endDate,
+            'student_id'   => $studentId
+        ];
+    }
+
+    /**
+     * Sanitize cell content for CSV formula injection protection
+     */
+    public static function sanitizeExportCell($value): string {
+        $value = str_replace(["\r", "\n", "\t"], ' ', (string)$value);
+        if (preg_match('/^[=+\-@]/', $value)) {
+            return "'" . $value;
+        }
+        return $value;
+    }
+
+    /**
+     * Stream CSV download of raw attendance records with formula injection protection
+     */
+    public function exportAttendanceCsv(array $rows, string $filename = ''): void {
+        if (empty($filename)) {
+            $filename = "attendance_raw_" . date('Y-m-d_H-i') . ".csv";
+        }
+
+        header('Content-Type: text/csv');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+
+        $output = fopen('php://output', 'w');
+        fputcsv($output, ['Date', 'Class', 'Section', 'Roll No', 'Student Name', 'Subject', 'Status', 'Check-in', 'Marked By', 'Remarks']);
+
+        foreach ($rows as $row) {
+            fputcsv($output, [
+                self::sanitizeExportCell($row['date']),
+                self::sanitizeExportCell($row['class_name']),
+                self::sanitizeExportCell($row['section']),
+                self::sanitizeExportCell($row['roll_no']),
+                self::sanitizeExportCell($row['student_name']),
+                self::sanitizeExportCell($row['subject_name'] ?? 'Manual/General'),
+                self::sanitizeExportCell(ucfirst($row['status'])),
+                self::sanitizeExportCell($row['check_in_time'] ?: '--'),
+                self::sanitizeExportCell($row['marked_by_name'] ?: 'System'),
+                self::sanitizeExportCell($row['remarks'])
+            ]);
+        }
+        fclose($output);
+        exit;
+    }
 }
+
+if (!function_exists('attendance_export_cell')) {
+    function attendance_export_cell($value) {
+        return AttendanceService::sanitizeExportCell($value);
+    }
+}
+
+

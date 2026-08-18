@@ -660,5 +660,101 @@ class HomeworkService {
             return ['success' => false, 'message' => 'Database Error: ' . $err];
         }
     }
+
+    /**
+     * Export homework submissions as downloadable CSV with formula injection protection
+     */
+    public function exportSubmissionsCsv(array $submissions, array $hw): void {
+        $cleanTitle = preg_replace('/[^a-zA-Z0-9]/', '_', $hw['title'] ?? 'Homework');
+        $filename = "Homework_Submissions_" . $cleanTitle . "_" . date('Y-m-d') . ".csv";
+        
+        header('Content-Type: text/csv');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        
+        $output = fopen('php://output', 'w');
+        fputcsv($output, ['Student Name', 'Roll No', 'Section', 'Status', 'Submitted At', 'Grade', 'Feedback']);
+        
+        foreach ($submissions as $s) {
+            $status = !empty($s['submission_id']) ? ucfirst($s['status'] ?? 'submitted') : 'Waiting';
+            $fields = [
+                'name' => $s['name'],
+                'roll' => $s['roll_no'],
+                'section' => $s['student_section'] ?? '',
+                'status' => $status,
+                'grade' => ($s['grade'] !== null && $s['grade'] !== '') ? $s['grade'] . '/100' : '-',
+                'feedback' => $s['feedback'] ?: '-'
+            ];
+            foreach ($fields as $k => $v) {
+                if (preg_match('/^[=\+\-@]/', (string)$v)) {
+                    $fields[$k] = "'" . $v;
+                }
+            }
+            
+            fputcsv($output, [
+                $fields['name'],
+                $fields['roll'],
+                $fields['section'],
+                $fields['status'],
+                !empty($s['submitted_at']) ? date('Y-m-d h:i A', strtotime($s['submitted_at'])) : '-',
+                $fields['grade'],
+                $fields['feedback']
+            ]);
+        }
+        fclose($output);
+        exit;
+    }
+
+    /**
+     * Format submission records into payload structure for client jsPDF table generation
+     */
+    public function formatSubmissionsPdfData(array $submissions): array {
+        $pdfData = [];
+        foreach ($submissions as $s) {
+            $pdfData[] = [
+                'name' => $s['name'] . ' (Roll: ' . $s['roll_no'] . ')',
+                'status' => !empty($s['submission_id']) ? ucfirst($s['status'] ?? 'submitted') : 'Waiting',
+                'at' => !empty($s['submitted_at']) ? date('d M, h:i A', strtotime($s['submitted_at'])) : '-',
+                'grade' => ($s['grade'] !== null && $s['grade'] !== '') ? $s['grade'] . ' / 100' : '-'
+            ];
+        }
+        return $pdfData;
+    }
+
+    /**
+     * Handle single or bulk grading AJAX actions with rate limiting and input validation
+     */
+    public function handleGradingAction(string $action, array $post, int $hw_id, string $ip): array {
+
+        require_once(__DIR__ . '/database_rate_limiter.php');
+        $rateLimiter = new DatabaseRateLimiter($this->conn);
+        $ip_hash = md5($ip);
+        $rateKey = ($action === 'update_homework_submission') ? 'grade_homework' : 'bulk_grade_homework';
+        $rateMax = ($action === 'update_homework_submission') ? 30 : 15;
+        $limit_check = $rateLimiter->check($ip_hash, $rateKey, $rateMax, 60);
+        if (!$limit_check['allowed']) {
+            return ['error' => 'Too many requests. Wait ' . $limit_check['reset_in'] . 's'];
+        }
+
+        $status = $post['status'] ?? 'submitted';
+        $grade = isset($post['grade']) && $post['grade'] !== '' ? $post['grade'] : null;
+        $feedback = trim($post['feedback'] ?? '');
+
+        if ($grade !== null && (!is_numeric($grade) || $grade < 0 || $grade > 100)) {
+            return ['error' => ($action === 'update_homework_submission') ? 'Grade must be between 0 and 100' : 'Invalid grade value'];
+        }
+        if (strlen($feedback) > 2000) {
+            return ['error' => ($action === 'update_homework_submission') ? 'Feedback too long (max 2000 chars)' : 'Feedback too long'];
+        }
+
+        if ($action === 'update_homework_submission') {
+            $sub_id = intval($post['submission_id'] ?? 0);
+            return $this->updateSubmissionGrade($sub_id, $hw_id, $status, $grade, $feedback);
+        } else {
+            $student_ids = $post['student_ids'] ?? [];
+            return $this->bulkUpdateSubmissions($hw_id, $student_ids, $status, $grade, $feedback);
+        }
+    }
 }
+
+
 

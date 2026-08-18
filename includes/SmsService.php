@@ -418,4 +418,181 @@ class SmsService {
             'logs'          => $logs
         ];
     }
+
+    /**
+     * Fetch global attendance & SMS settings for institution
+     */
+    public static function getInstitutionSettings(mysqli $conn, int $institution_id): ?array {
+        $stmt_s = $conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
+        if (!$stmt_s) return null;
+        $stmt_s->bind_param("i", $institution_id);
+        $stmt_s->execute();
+        $settings = $stmt_s->get_result()->fetch_assoc();
+        $stmt_s->close();
+        return $settings ?: null;
+    }
+
+    /**
+     * Process pending SMS queue batch and dispatch via configured gateway
+     */
+    public static function processSmsQueue(mysqli $conn, int $institution_id, array $settings, int $limit = 15, string $source_filter = ''): array {
+        $limit = max(1, min(100, $limit));
+
+        // Fetch pending messages (Central Queue) with optional source filtering
+        $sql = "SELECT * FROM sms_queue WHERE institution_id = ? AND status = 'pending'";
+        if (!empty($source_filter)) {
+            $sql .= " AND source = ?";
+            $stmt = $conn->prepare($sql . " ORDER BY created_at ASC LIMIT ?");
+            $stmt->bind_param("isi", $institution_id, $source_filter, $limit);
+        } else {
+            $stmt = $conn->prepare($sql . " ORDER BY created_at ASC LIMIT ?");
+            $stmt->bind_param("ii", $institution_id, $limit);
+        }
+        
+        if (!$stmt) {
+            return [
+                'success' => false,
+                'message' => 'Failed to prepare queue select statement'
+            ];
+        }
+
+        $stmt->execute();
+        $messages = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        if (empty($messages)) {
+            return [
+                'success'    => true, 
+                'processed'  => 0, 
+                'failed'     => 0,
+                'batch_size' => 0,
+                'remaining'  => 0,
+                'counts'     => [
+                    'sent'    => 0,
+                    'pending' => 0,
+                    'failed'  => 0
+                ]
+            ];
+        }
+
+        // Prepare Update Statements
+        $stmt_update_sent   = $conn->prepare("UPDATE sms_queue SET status = 'sent', processed_at = NOW(), attempts = attempts + 1 WHERE id = ?");
+        $stmt_update_failed = $conn->prepare("UPDATE sms_queue SET status = 'failed', error_message = ?, attempts = attempts + 1 WHERE id = ?");
+        $stmt_log           = $conn->prepare("INSERT INTO global_attendance_sms_logs (institution_id, student_id, check_type, sent_at, phone_number, status) VALUES (?, ?, ?, NOW(), ?, 'sent')");
+
+        $processed = 0;
+        $failed = 0;
+
+        foreach ($messages as $msg) {
+            $result = ['status' => 'failed', 'error' => 'Unknown error'];
+            $m_service = $settings['messaging_service'] ?? 'twilio';
+            $isWhatsApp = ($msg['messaging_mode'] === 'whatsapp');
+
+            // Execute API Call based on configured service
+            try {
+                if ($m_service === 'twilio') {
+                    $token = $settings['twilio_token'] ?? '';
+                    $result = sendTwilioSMS($settings['twilio_sid'], $token, $settings['twilio_phone'], $msg['phone_number'], $msg['message'], $isWhatsApp);
+                } else if ($m_service === 'aisms') {
+                    $decrypted_secret = !empty($settings['aisms_secret']) ? SecurityHelper::decrypt($settings['aisms_secret']) : '';
+                    $config = [
+                        'mode' => $settings['aisms_mode'] ?? 'devices', 
+                        'device' => $settings['aisms_device'] ?? '', 
+                        'sim' => 1, 
+                        'account' => $settings['aisms_whatsapp_account'] ?? ''
+                    ];
+                    $result = sendAiSMS($decrypted_secret, $msg['phone_number'], $msg['message'], $msg['messaging_mode'], $config);
+                } else if ($m_service === 'telerivet') {
+                    $decrypted_key = !empty($settings['telerivet_api_key']) ? SecurityHelper::decrypt($settings['telerivet_api_key']) : '';
+                    $result = sendTelerivetSMS($decrypted_key, $settings['telerivet_project_id'], $msg['phone_number'], $msg['message'], $settings['telerivet_phone_id']);
+                } else if ($m_service === 'smsgate_cloud' || $m_service === 'smsgate_local') {
+                    $decrypted_pass = !empty($settings['smsgate_password']) ? SecurityHelper::decrypt($settings['smsgate_password']) : '';
+                    $url = ($m_service === 'smsgate_cloud') ? ($settings['smsgate_cloud_url'] ?? 'api.sms-gate.app:443') : (($settings['smsgate_local_ip'] ?? '') . ':' . ($settings['smsgate_local_port'] ?? '8080'));
+                    $result = sendSmsGateApp($url, $settings['smsgate_username'] ?? '', $decrypted_pass, $msg['phone_number'], $msg['message'], $settings['smsgate_device_id'] ?? '');
+                }
+            } catch (Exception $e) {
+                $result = ['status' => 'failed', 'error' => $e->getMessage()];
+            }
+
+            if ($result['status'] === 'sent') {
+                $processed++;
+                if ($stmt_update_sent) {
+                    $stmt_update_sent->bind_param("i", $msg['id']);
+                    $stmt_update_sent->execute();
+                }
+                
+                // Log for reporting
+                $check_type = strpos($msg['message'], 'Attendance') !== false ? 'attendance' : 'notification';
+                $sid = !empty($msg['student_id']) ? intval($msg['student_id']) : 0;
+                if ($stmt_log) {
+                    $stmt_log->bind_param("iiss", $institution_id, $sid, $check_type, $msg['phone_number']);
+                    $stmt_log->execute();
+                }
+            } else {
+                $failed++;
+                $err_msg = substr($result['error'] ?? 'API Error', 0, 250);
+                if ($stmt_update_failed) {
+                    $stmt_update_failed->bind_param("si", $err_msg, $msg['id']);
+                    $stmt_update_failed->execute();
+                }
+            }
+        }
+
+        if ($stmt_update_sent) $stmt_update_sent->close();
+        if ($stmt_update_failed) $stmt_update_failed->close();
+        if ($stmt_log) $stmt_log->close();
+
+        // Get remaining count
+        $remaining = 0;
+        if ($stmt_rem = $conn->prepare("SELECT COUNT(*) FROM sms_queue WHERE institution_id = ? AND status = 'pending'")) {
+            $stmt_rem->bind_param("i", $institution_id);
+            $stmt_rem->execute();
+            $remaining = (int)($stmt_rem->get_result()->fetch_row()[0] ?? 0);
+            $stmt_rem->close();
+        }
+
+        return [
+            'success'    => true, 
+            'processed'  => $processed, 
+            'failed'     => $failed, 
+            'batch_size' => count($messages),
+            'remaining'  => $remaining,
+            'counts'     => [
+                'sent'    => $processed, 
+                'pending' => $remaining,
+                'failed'  => $failed
+            ]
+        ];
+    }
+
+    /**
+     * Aggregate SMS queue statistics
+     */
+    public static function getQueueStats(mysqli $conn, int $institution_id): array {
+        $stmt = $conn->prepare("SELECT 
+            SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) as sent,
+            SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending,
+            SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed
+            FROM sms_queue WHERE institution_id = ?");
+        if (!$stmt) {
+            return [
+                'success' => false,
+                'counts'  => ['sent' => 0, 'pending' => 0, 'failed' => 0]
+            ];
+        }
+        $stmt->bind_param("i", $institution_id);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        
+        return [
+            'success' => true,
+            'counts'  => [
+                'sent'    => (int)($row['sent'] ?? 0),
+                'pending' => (int)($row['pending'] ?? 0),
+                'failed'  => (int)($row['failed'] ?? 0)
+            ]
+        ];
+    }
 }
+

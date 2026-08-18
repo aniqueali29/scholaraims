@@ -1278,7 +1278,7 @@ class FeeService {
     /**
      * Convert numeric amount to words (e.g. PKR Three Thousand Five Hundred Only)
      */
-    public function numberToWords(float $number, string $currencyName = 'PKR'): string {
+    public static function numberToWords(float $number, string $currencyName = 'PKR'): string {
         if ($number == 0) {
             return $currencyName . " Zero Only";
         }
@@ -1294,11 +1294,11 @@ class FeeService {
             1000000 => 'Million', 1000000000 => 'Billion', 1000000000000 => 'Trillion'
         ];
 
-        $words = $this->convertSubNumberToWords((int)$number, $dictionary);
+        $words = self::convertSubNumberToWords((int)$number, $dictionary);
         return $currencyName . " " . $words . " Only";
     }
 
-    private function convertSubNumberToWords(int $number, array $dictionary): string {
+    private static function convertSubNumberToWords(int $number, array $dictionary): string {
         $hyphen = '-';
         $conjunction = ' and ';
         $separator = ', ';
@@ -1317,7 +1317,7 @@ class FeeService {
             $hundreds = (int)($number / 100);
             $remainder = $number % 100;
             $str = $dictionary[$hundreds] . ' ' . $dictionary[100];
-            if ($remainder) $str .= $conjunction . $this->convertSubNumberToWords($remainder, $dictionary);
+            if ($remainder) $str .= $conjunction . self::convertSubNumberToWords($remainder, $dictionary);
             return $str;
         }
 
@@ -1325,12 +1325,13 @@ class FeeService {
         $numBaseUnits = (int)($number / $baseUnit);
         $remainder = $number % $baseUnit;
         $unitName = $dictionary[$baseUnit] ?? '';
-        $str = $this->convertSubNumberToWords($numBaseUnits, $dictionary) . ' ' . $unitName;
+        $str = self::convertSubNumberToWords($numBaseUnits, $dictionary) . ' ' . $unitName;
         if ($remainder) {
-            $str .= ($remainder < 100 ? $conjunction : $separator) . $this->convertSubNumberToWords($remainder, $dictionary);
+            $str .= ($remainder < 100 ? $conjunction : $separator) . self::convertSubNumberToWords($remainder, $dictionary);
         }
         return $str;
     }
+
 
     /**
      * Get complete dataset for Invoices management view (fee_invoices.php)
@@ -2240,5 +2241,166 @@ class FeeService {
         fclose($output);
         exit;
     }
+
+    /**
+     * Get staff base salary
+     */
+    public function getStaffBaseSalary(int $userId): array {
+        $stmt = $this->conn->prepare("SELECT base_salary FROM users WHERE id = ? AND institution_id = ?");
+        $stmt->bind_param("ii", $userId, $this->institutionId);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return ['status' => 'success', 'salary' => $res['base_salary'] ?? 0];
+    }
+
+    /**
+     * Get global finance / attendance settings for the institution
+     */
+    public function getFinanceSettings(): array {
+        $stmt = $this->conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
+        $stmt->bind_param("i", $this->institutionId);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc() ?? [];
+        $stmt->close();
+        return $res;
+    }
+
+    /**
+     * Save/Update global finance settings for the institution
+     */
+    public function saveFinanceSettings(array $params): array {
+        $enable_sms = isset($params['enable_sms']) ? 1 : 0;
+        $msg_mode = $params['messaging_mode'] ?? 'sms';
+        $sms_fees = isset($params['enable_sms_fees']) ? 1 : 0;
+        $template_fees = trim($params['sms_template_fees'] ?? '');
+        $late_fee_type = in_array($params['late_fee_type'] ?? '', ['fixed', 'percentage']) ? $params['late_fee_type'] : 'fixed';
+        $late_fee_value = max(0, floatval($params['late_fee_value'] ?? 0));
+        $grace_days = max(0, intval($params['late_fee_grace_days'] ?? 0));
+        $bank_acc = trim($params['bank_account_info'] ?? '');
+        $voucher_notes = trim($params['voucher_notes'] ?? '');
+
+        $this->conn->begin_transaction();
+        try {
+            $chk = $this->conn->prepare("SELECT id FROM global_attendance_settings WHERE institution_id = ?");
+            $chk->bind_param("i", $this->institutionId);
+            $chk->execute();
+            $exists = $chk->get_result()->num_rows > 0;
+            $chk->close();
+
+            if ($exists) {
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=?, bank_account_info=?, voucher_notes=? WHERE institution_id=?");
+                $upd->bind_param("isisdsissi", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $bank_acc, $voucher_notes, $this->institutionId);
+                $upd->execute();
+                $upd->close();
+            } else {
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, bank_account_info, voucher_notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins->bind_param("iisisdsiss", $this->institutionId, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $bank_acc, $voucher_notes);
+                $ins->execute();
+                $ins->close();
+            }
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => 'Settings saved successfully.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Failed to save settings: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Fetch and process bulk voucher invoices data with just-in-time late fee calculation
+     */
+    public static function getBulkVoucherData(mysqli $conn, int $instId, array $tokens, array $institution): array {
+
+        if (empty($tokens)) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($tokens), '?'));
+        $sql = "SELECT i.id as invoice_id, i.student_id, i.title, i.total_amount, i.due_date, i.created_at as issue_date, 
+                       i.consumer_number, i.late_fee_applied, s.name as student_name, s.father_name, s.roll_no, s.class_name, 
+                       inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url, inst.bank_name, 
+                       inst.account_title, inst.account_number, inst.challan_instructions 
+                FROM fee_invoices i 
+                LEFT JOIN students s ON i.student_id = s.id 
+                LEFT JOIN institutions inst ON i.institution_id = inst.id 
+                WHERE i.token IN ($placeholders) AND i.institution_id = ?";
+
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            return [];
+        }
+
+        $types = str_repeat('s', count($tokens)) . 'i';
+        $params = array_merge($tokens, [$instId]);
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $results = $stmt->get_result();
+
+        $invoices = [];
+        while ($row = $results->fetch_assoc()) {
+            $invoices[] = $row;
+        }
+        $stmt->close();
+
+        if (empty($invoices)) {
+            return [];
+        }
+
+        // Fetch late fee policy
+        $policy = null;
+        $policy_stmt = $conn->prepare("SELECT late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?");
+        if ($policy_stmt) {
+            $policy_stmt->bind_param("i", $instId);
+            $policy_stmt->execute();
+            $policy = $policy_stmt->get_result()->fetch_assoc();
+            $policy_stmt->close();
+        }
+
+        $timezone = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
+        $today = new DateTime('now', $timezone);
+
+        foreach ($invoices as &$data) {
+            // Just-in-Time Late Fee Application
+            if (($data['late_fee_applied'] ?? 0) == 0 && $policy && floatval($policy['late_fee_value'] ?? 0) > 0) {
+                $grace = intval($policy['late_fee_grace_days'] ?? 0);
+                $due_dt = new DateTime($data['due_date']);
+                $threshold = clone $due_dt;
+                if ($grace > 0) $threshold->modify("+$grace days");
+
+                if ($today->format('Y-m-d') > $threshold->format('Y-m-d')) {
+                    $fee_rate = floatval($policy['late_fee_value']);
+                    $fee_amt = ($policy['late_fee_type'] === 'fixed') ? $fee_rate : ($data['total_amount'] * ($fee_rate / 100));
+                    $fee_amt = round($fee_amt, 2);
+
+                    $upd = $conn->prepare("UPDATE fee_invoices SET total_amount = total_amount + ?, late_fee_applied = 1, late_fee_amount = ?, title = CONCAT(title, ' + Late Fee') WHERE id = ? AND late_fee_applied = 0");
+                    if ($upd) {
+                        $upd->bind_param("ddi", $fee_amt, $fee_amt, $data['invoice_id']);
+                        if ($upd->execute() && $upd->affected_rows > 0) {
+                            $data['total_amount'] += $fee_amt;
+                            $data['title'] .= ' + Late Fee';
+                        }
+                        $upd->close();
+                    }
+                }
+            }
+
+            $data['amount_in_words'] = self::numberToWords($data['total_amount']);
+            $data['acc_num'] = !empty($data['account_number']) ? $data['account_number'] : "-------------------";
+            $data['bank_name'] = !empty($data['bank_name']) ? $data['bank_name'] : "Any Scheduled Bank";
+            
+            $logo_src = !empty($data['voucher_logo_url']) ? $data['voucher_logo_url'] : ($data['logo_path'] ?? '');
+            if (!empty($logo_src) && strpos($logo_src, 'http') === false) {
+                $script_path = $_SERVER['SCRIPT_NAME'] ?? '';
+                $app_root_url = str_replace('/student_management/print_bulk_challans.php', '', $script_path);
+                $logo_src = $app_root_url . '/' . ltrim($logo_src, '/');
+            }
+            $data['resolved_logo_src'] = $logo_src;
+        }
+        unset($data);
+
+        return $invoices;
+    }
 }
+
 

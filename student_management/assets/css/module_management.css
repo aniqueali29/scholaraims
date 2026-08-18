@@ -1,0 +1,156 @@
+/**
+ * ScholarAIMS - Module Management Stylesheet
+ * Extracted stylesheet for admin module toggles, dependency states, and premium addons.
+ */
+
+.module-card {
+    background: #fff;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 12px;
+    transition: border-color 0.2s ease;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    padding: 10px 14px;
+    height: 60px;
+    box-shadow: none;
+    cursor: pointer;
+}
+
+.module-card:hover {
+    transform: none;
+    box-shadow: 0 2px 8px rgba(99, 102, 241, 0.08);
+    border-color: #6366f1;
+}
+
+.module-icon-box {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    margin-bottom: 0;
+    margin-right: 12px;
+    flex-shrink: 0;
+}
+
+.module-icon-box i {
+    display: block;
+    line-height: 1;
+}
+
+.module-content {
+    flex-grow: 1;
+    min-width: 0;
+    line-height: 1.2;
+}
+
+.module-title {
+    font-size: 0.85rem;
+    font-weight: 700;
+    margin-bottom: 2px;
+    color: #1e293b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.module-desc {
+    font-size: 0.7rem;
+    color: #64748b;
+    margin-bottom: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+}
+
+.border-dashed {
+    border-style: dashed !important;
+    border-width: 2px !important;
+    transition: all 0.2s ease !important;
+}
+
+.border-dashed:hover {
+    background: #eff6ff !important;
+    border-color: #3b82f6 !important;
+}
+
+.status-badge {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 50px;
+}
+
+.btn-save-settings {
+    font-weight: 600 !important;
+}
+
+.premium-addon-card {
+    background: rgba(245, 158, 11, 0.03);
+}
+
+.premium-addon-icon {
+    background: rgba(245, 158, 11, 0.1);
+}
+
+.remove-addon-btn {
+    color: #ef4444 !important;
+    border: none;
+    background: none;
+}
+
+.addon-upload-card {
+    border: 2px dashed #cbd5e1;
+    background: #f8fafc;
+    cursor: pointer;
+}
+
+.addon-upload-icon {
+    background: rgba(79, 70, 229, 0.1);
+}
+
+.addon-upload-input {
+    display: none;
+}
+
+.module-dependency-disabled {
+    opacity: 0.6;
+}
+
+.dep-warn {
+    font-size: 0.6rem;
+    margin: 0;
+    font-weight: 700;
+}
+
+@media (max-width: 576px) {
+    .module-card {
+        padding: 6px 10px;
+        height: 58px;
+    }
+    .module-icon-box {
+        width: 34px;
+        height: 34px;
+        margin-right: 10px;
+        font-size: 1.1rem;
+    }
+    .module-title {
+        font-size: 0.73rem;
+    }
+    .module-desc {
+        display: none !important;
+    }
+    .form-check-input {
+        transform: scale(0.85);
+        margin-left: auto;
+    }
+    .container-fluid {
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+    }
+}

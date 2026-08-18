@@ -798,4 +798,268 @@ class LibraryService {
             return ['success' => false, 'message' => 'Database error: ' . $err];
         }
     }
+
+    // ==========================================
+    // 6. STAFF PORTAL LIBRARY METHODS
+    // ==========================================
+
+    /**
+     * Get Staff Library KPIs, filtered catalog, categories, and borrow history
+     */
+    public static function getStaffLibraryOverview(mysqli $conn, int $staff_id, int $inst_id, array $filters = []): array {
+        // --- 1. KPIs ---
+        $total_borrowed = 0;
+        $currently_held = 0;
+        $total_fines = 0.00;
+
+        $stmt1 = $conn->prepare("SELECT COUNT(*) as count FROM library_transactions WHERE staff_id = ? AND institution_id = ?");
+        if ($stmt1) {
+            $stmt1->bind_param("ii", $staff_id, $inst_id);
+            $stmt1->execute();
+            $res1 = $stmt1->get_result();
+            if ($res1 && $row = $res1->fetch_assoc()) {
+                $total_borrowed = (int)$row['count'];
+            }
+            $stmt1->close();
+        }
+
+        $stmt2 = $conn->prepare("SELECT COUNT(*) as count FROM library_transactions WHERE staff_id = ? AND institution_id = ? AND status = 'issued'");
+        if ($stmt2) {
+            $stmt2->bind_param("ii", $staff_id, $inst_id);
+            $stmt2->execute();
+            $res2 = $stmt2->get_result();
+            if ($res2 && $row = $res2->fetch_assoc()) {
+                $currently_held = (int)$row['count'];
+            }
+            $stmt2->close();
+        }
+
+        $stmt3 = $conn->prepare("SELECT SUM(fine_amount) as fines, SUM(lost_penalty_fee) as penalties FROM library_transactions WHERE staff_id = ? AND institution_id = ?");
+        if ($stmt3) {
+            $stmt3->bind_param("ii", $staff_id, $inst_id);
+            $stmt3->execute();
+            $res3 = $stmt3->get_result();
+            if ($res3 && $row = $res3->fetch_assoc()) {
+                $total_fines = (float)($row['fines'] ?? 0.00) + (float)($row['penalties'] ?? 0.00);
+            }
+            $stmt3->close();
+        }
+
+        // --- 2. Filtered Catalog ---
+        $search = trim($filters['search'] ?? '');
+        $category_filter = trim($filters['category'] ?? '');
+
+        $where_clauses = ["institution_id = ?"];
+        $params = [$inst_id];
+        $types = "i";
+
+        if (!empty($search)) {
+            $s_term = "%$search%";
+            $where_clauses[] = "(title LIKE ? OR author LIKE ? OR isbn LIKE ?)";
+            $params[] = $s_term;
+            $params[] = $s_term;
+            $params[] = $s_term;
+            $types .= "sss";
+        }
+        if (!empty($category_filter)) {
+            $where_clauses[] = "category = ?";
+            $params[] = $category_filter;
+            $types .= "s";
+        }
+
+        $where_sql = implode(' AND ', $where_clauses);
+        $stmt4 = $conn->prepare("SELECT title, author, isbn, category, location_rack, total_qty, available_qty, price FROM library_books WHERE $where_sql ORDER BY title ASC");
+        $books = [];
+        if ($stmt4) {
+            $stmt4->bind_param($types, ...$params);
+            $stmt4->execute();
+            $books_res = $stmt4->get_result();
+            if ($books_res) {
+                while ($b = $books_res->fetch_assoc()) {
+                    $books[] = $b;
+                }
+            }
+            $stmt4->close();
+        }
+
+        // --- 3. Categories ---
+        $categories = self::getCategories($conn, $inst_id);
+
+        // --- 4. Transaction History ---
+        $stmt5 = $conn->prepare("SELECT t.*, b.title, b.isbn, b.location_rack 
+                                  FROM library_transactions t 
+                                  JOIN library_books b ON t.book_id = b.id 
+                                  WHERE t.staff_id = ? AND t.institution_id = ? 
+                                  ORDER BY t.created_at DESC");
+        $history = [];
+        if ($stmt5) {
+            $stmt5->bind_param("ii", $staff_id, $inst_id);
+            $stmt5->execute();
+            $history_res = $stmt5->get_result();
+            if ($history_res) {
+                while ($tx = $history_res->fetch_assoc()) {
+                    $history[] = $tx;
+                }
+            }
+            $stmt5->close();
+        }
+
+        return [
+            'total_borrowed'  => $total_borrowed,
+            'currently_held'  => $currently_held,
+            'total_fines'     => $total_fines,
+            'books'           => $books,
+            'categories'      => $categories,
+            'history'         => $history,
+            'search'          => $search,
+            'category_filter' => $category_filter
+        ];
+    }
+
+    /**
+     * Fetch complete analytical report data for library export & printable summary.
+     */
+    public static function getAnalyticalReportData(mysqli $conn, int $inst_id): array {
+        $today = date('Y-m-d');
+        $kpi = [
+            'total_books' => 0,
+            'active_loans' => 0,
+            'overdue_books' => 0,
+            'total_fines' => 0.00
+        ];
+
+        // 1. Total Books in catalog
+        $stmt1 = $conn->prepare("SELECT SUM(total_qty) as t FROM library_books WHERE institution_id = ?");
+        if ($stmt1) {
+            $stmt1->bind_param("i", $inst_id);
+            $stmt1->execute();
+            $r1 = $stmt1->get_result()->fetch_assoc();
+            if ($r1) $kpi['total_books'] = intval($r1['t'] ?? 0);
+            $stmt1->close();
+        }
+
+        // 2. Active Loans
+        $stmt2 = $conn->prepare("SELECT COUNT(*) as c FROM library_transactions WHERE institution_id = ? AND status = 'issued'");
+        if ($stmt2) {
+            $stmt2->bind_param("i", $inst_id);
+            $stmt2->execute();
+            $r2 = $stmt2->get_result()->fetch_assoc();
+            if ($r2) $kpi['active_loans'] = intval($r2['c'] ?? 0);
+            $stmt2->close();
+        }
+
+        // 3. Overdue Books
+        $stmt3 = $conn->prepare("SELECT COUNT(*) as c FROM library_transactions WHERE institution_id = ? AND status = 'issued' AND due_date < ?");
+        if ($stmt3) {
+            $stmt3->bind_param("is", $inst_id, $today);
+            $stmt3->execute();
+            $r3 = $stmt3->get_result()->fetch_assoc();
+            if ($r3) $kpi['overdue_books'] = intval($r3['c'] ?? 0);
+            $stmt3->close();
+        }
+
+        // 4. Total Fines
+        $stmt4 = $conn->prepare("SELECT SUM(fine_amount + lost_penalty_fee) as f FROM library_transactions WHERE institution_id = ?");
+        if ($stmt4) {
+            $stmt4->bind_param("i", $inst_id);
+            $stmt4->execute();
+            $r4 = $stmt4->get_result()->fetch_assoc();
+            if ($r4) $kpi['total_fines'] = floatval($r4['f'] ?? 0);
+            $stmt4->close();
+        }
+
+        // 5. Overdue Books List with polymorphic borrower resolution
+        $overdue_list = [];
+        $q_overdue = "SELECT t.id, b.title, t.due_date, t.borrower_type, 
+                             COALESCE(s.name, u.name) as borrower_name
+                      FROM library_transactions t
+                      JOIN library_books b ON t.book_id = b.id
+                      LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student'
+                      LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff'
+                      WHERE t.institution_id = ? AND t.status = 'issued' AND t.due_date < ?
+                      ORDER BY t.due_date ASC";
+        $stmt5 = $conn->prepare($q_overdue);
+        if ($stmt5) {
+            $stmt5->bind_param("is", $inst_id, $today);
+            $stmt5->execute();
+            $res5 = $stmt5->get_result();
+            while ($row = $res5->fetch_assoc()) {
+                $overdue_list[] = $row;
+            }
+            $stmt5->close();
+        }
+
+        // 6. Top 10 Most Borrowed Books
+        $top_books = [];
+        $q_top = "SELECT b.title, COUNT(t.id) as borrows 
+                  FROM library_transactions t 
+                  JOIN library_books b ON t.book_id = b.id 
+                  WHERE t.institution_id = ? 
+                  GROUP BY t.book_id 
+                  ORDER BY borrows DESC 
+                  LIMIT 10";
+        $stmt6 = $conn->prepare($q_top);
+        if ($stmt6) {
+            $stmt6->bind_param("i", $inst_id);
+            $stmt6->execute();
+            $res6 = $stmt6->get_result();
+            while ($row = $res6->fetch_assoc()) {
+                $top_books[] = $row;
+            }
+            $stmt6->close();
+        }
+
+        // 7. Current Active Loans (Not Overdue)
+        $active_list = [];
+        $q_active = "SELECT t.id, b.title, t.issue_date, t.due_date, t.borrower_type, 
+                            COALESCE(s.name, u.name) as borrower_name
+                     FROM library_transactions t
+                     JOIN library_books b ON t.book_id = b.id
+                     LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student'
+                     LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff'
+                     WHERE t.institution_id = ? AND t.status = 'issued' AND t.due_date >= ?
+                     ORDER BY t.due_date ASC";
+        $stmt7 = $conn->prepare($q_active);
+        if ($stmt7) {
+            $stmt7->bind_param("is", $inst_id, $today);
+            $stmt7->execute();
+            $res7 = $stmt7->get_result();
+            while ($row = $res7->fetch_assoc()) {
+                $active_list[] = $row;
+            }
+            $stmt7->close();
+        }
+
+        // 8. Recent Transactions
+        $recent_tx = [];
+        $q_recent = "SELECT t.id, b.title, t.issue_date, t.return_date, t.status, t.borrower_type, 
+                            COALESCE(s.name, u.name) as borrower_name
+                     FROM library_transactions t
+                     JOIN library_books b ON t.book_id = b.id
+                     LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student'
+                     LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff'
+                     WHERE t.institution_id = ?
+                     ORDER BY t.id DESC 
+                     LIMIT 10";
+        $stmt8 = $conn->prepare($q_recent);
+        if ($stmt8) {
+            $stmt8->bind_param("i", $inst_id);
+            $stmt8->execute();
+            $res8 = $stmt8->get_result();
+            while ($row = $res8->fetch_assoc()) {
+                $recent_tx[] = $row;
+            }
+            $stmt8->close();
+        }
+
+        return [
+            'today' => $today,
+            'kpi' => $kpi,
+            'overdue_list' => $overdue_list,
+            'top_books' => $top_books,
+            'active_list' => $active_list,
+            'recent_tx' => $recent_tx
+        ];
+    }
 }
+
