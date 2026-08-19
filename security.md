@@ -1,260 +1,224 @@
-# ScholarAIMS Security Handoff
+# ScholarAIMS Security Review
 
-Updated: 2026-08-13  
-Purpose: remaining security/stability work only. Completed remediation notes were removed so this file can be used as a clean continuation checklist on another PC.
+Updated: 2026-08-20  
+Scope: whole-project source review of installer, license activation, CSP, secrets, uploads/add-ons, auth/session controls, deployment deny rules, and public entry points.
 
-Do not commit live `Scholaraims_session` cookie values into this file.
+Do not paste live session cookies, real license payloads, `.env` secrets, SMTP credentials, or `config/license.key` contents into this file.
 
-## Remaining Priority 1: Production Web-Root Hardening
+## Findings
 
-### 1. Move `.env` Out of the Public Web Root
+### [RESOLVED] P1 - License HMAC Secret Is Shared With Customer App
 
-Severity: High  
+Status: **Resolved & Verified**
+
 Files:
-- `.env`
-- `.htaccess`
-- environment bootstrap/config loader files
+- `includes/license_helper.php:17, 176, 191`
+- `license_server/config.php:30`
+- `license_server/api/verify-license.php:46, 111`
+- `install/index.php:80, 123, 150, 399`
 
-Problem:
-Secrets are still stored in `.env` inside the web root. Apache `.htaccess` blocks dotfiles as defense in depth, but this is not enough for Nginx, IIS, copied deployments, or Apache with `AllowOverride None`.
+Resolution:
+- **Server-Only Legacy Secret**: Removed mandatory client requirement for `LICENSE_HMAC_SECRET`. Customer installations activate and verify licenses over secure HTTPS with `license_key`, `email`, `domain`, `timestamp`, and `app_instance_id`; any server secret is now kept on the license-server side for legacy HMAC compatibility.
+- **Server-Side Trust Decisions**: The license server (`license_server/api/verify-license.php`) maintains rate-limiting, requires anti-replay timestamps, and no longer falls back to a hardcoded signing secret.
+- **No False Client Signature Check**: Removed the unused symmetric `server_signature` response pattern because clients without the server secret cannot verify it safely. HTTPS plus server-side license records are the active trust boundary.
+- **Local Storage Encryption**: Customer portal continues encrypting its local verified cache (`config/license.key`) using the installation's own unique `APP_KEY`, completely independent of global server secrets.
+- **Installer Streamlining**: Removed the "License API Secret" field from `install/index.php`, allowing fresh installs to activate using only License Key and Registered Email.
+- **Backward Compatibility**: Existing installations that still transmit client HMAC tokens remain supported seamlessly by the verification endpoint.
+
+### [RESOLVED] P1 - Installer Can Rewrite `.env` Before Lock Completion
+
+Status: **Resolved & Verified**
+
+Files:
+- `install/index.php:11, 35, 80, 150`
+- `.gitignore:2`
+- `install/.htaccess:4`
+- `nginx_security.conf.example:27`
+
+Resolution:
+- **Strict Lock Enforcement**: If `install.lock` exists, installer terminates immediately regardless of other filesystem state.
+- **Multiline & Null-byte Injection Defense**: Added `sanitize_env_input()` rejecting `\r`, `\n`, and `\0` across all input fields before evaluation.
+- **Safe Pipeline Execution**: DB connection, DB creation, schema import, and remote license verification execute *prior* to touching configuration on disk.
+- **Atomic File Writing**: Configuration is written to a temporary file (`.env.tmp.[random]`) and atomically renamed to `.env` only after complete end-to-end setup verification; failed finalization deletes the temp file before aborting.
+- **Release Hygiene**: `install/install.lock` and `.env.tmp.*` are ignored so customer release/fresh clone installs are not pre-locked and secret-bearing temp files cannot be accidentally tracked.
+- **Deny Rules**: Retained Apache (`install/.htaccess`), Nginx (`nginx_security.conf.example`), and IIS rules denying public access to `/install/`.
+
+### [RESOLVED] P1 - License Controller Website Must Stay Separate From Customer Portal
+
+Status: **Resolved & Verified**
+
+Files:
+- `license_server/config.php:4`
+- `tools/package_release.php:48`
+- `.htaccess:11`
+- `.htaccess:107`
+- `license_server/.htaccess:10`
+- `nginx_security.conf.example:33`
+- `web.config:25`
+
+Resolution:
+- **Separate Controller App**: `license_server/` is the dedicated ScholarAIMS licensing controller website for paid account/license administration, not a customer-portal module.
+- **Customer Release Boundary**: Customer release packaging script (`tools/package_release.php`) strictly excludes `license_server/`, `install/install.lock`, `config/license.key`, and internal test/audit harnesses from customer distributions.
+- **Portal-Side Fallback Deny Rules**: Multi-tier deny rules (Apache `.htaccess`, Nginx `nginx_security.conf.example`, IIS `web.config`) block direct access to `/license_server/` only when the full repository is checked out under the customer portal webroot by mistake.
+- **Controller Deployment Note**: When deploying the licensing controller itself, host `license_server/` as its own webroot/subdomain and use controller-specific web-server rules. Do not apply the customer portal `web.config` hidden segment rule to that separate controller site.
+- **Independent Infrastructure**: Production licensing endpoint (`https://scholaraims.pro/api/verify-license.php`) operates on the separate controller website without shipping server secrets or setup scripts to customer nodes.
+
+### [PARTIALLY RESOLVED] P2 - Active CSP Contains Unsafe Inline Style Allowances
+
+Status: **`style-src 'unsafe-inline'` Removed & Verified**
+
+Files:
+- `includes/security_headers.php:39`
+- `includes/security_headers.php:40`
+
+Resolution:
+- **Removed `style-src 'unsafe-inline'`**: All template and dynamically rendered `<style>` blocks are protected via explicit or output-buffer auto-injected CSP nonces (`nonce-{$cspNonce}`).
+- **Retained `style-src-attr 'unsafe-inline'`**: Allows runtime element attributes (`style="..."`, jQuery animations/show/hide) while preventing unnonced style block injection.
+
+### [RESOLVED] P2 - Inline Event Handlers Conflict With `script-src-attr 'none'`
+
+Status: **Resolved & Verified (0 inline event attributes remaining in templates)**
+
+Files:
+- `includes/security_headers.php:38`
+- `auth/views/setup_2fa_layout.php:234`
+- `student_management/views/quizzes/exam_room.php:19, 78, 82, 86, 107`
+- `student_management/views/settings/sms_debug_header.php:33, 49`
+- `student_management/views/settings/sms_debug_logs.php:29, 112`
+- `student_management/views/registration/step_list.php:37, 48`
+- `student_management/views/id_cards/designer_tabs.php:356`
+- `student_management/views/staff/print_salary_layout.php:97`
+- `registration-portal/views/print_admit_card_layout.php:98`
+
+Resolution:
+- Replaced confirmation inline onclicks with `data-confirm="..."` and added delegated listeners in `setup_2fa_layout.php` and `sms_debug.js`.
+- Replaced quiz room inline navigation/submission onclicks with `data-exam-action="..."` and delegated handling in `quiz.js`.
+- Removed redundant/unnecessary inline attributes in `step_list.php` and `designer_tabs.php`.
+- Replaced print layout inline onclicks with dedicated button IDs and nonced script listeners.
+- Automated scan confirms 0 inline event attributes across the codebase.
+
+### P2 - External CDN Dependence Increases Supply-Chain Risk
+
+Status: **Partially Resolved (`intl-tel-input` vendored locally; broader CDN surface remains)**
+
+Files:
+- `includes/security_headers.php:37`
+- `includes/security_headers.php:41`
+- `includes/security_headers.php:42`
+- `includes/security_headers.php:43`
+- `install/index.php:178`
+- `install/index.php:179`
+- `install/index.php:411`
+- `student_management/views/layout/app_head.php:48`
+- `student_management/views/layout/app_head.php:50`
+
+Issue:
+The app allows and uses third-party CDNs for scripts, CSS, fonts, icons, QR images, and avatars. Many tags do not use SRI. If a CDN asset or allowed host is compromised, the CSP allowlist gives it script/style execution authority.
+
+Progress:
+- Vendored `intl-tel-input` assets under `student_management/assets/vendors/intl-tel-input/`.
+- Replaced `intl-tel-input` CSS/JS references in student/staff layouts and phone initializers with local `assets/vendors/intl-tel-input/...` paths.
+- Removed `style-src 'unsafe-inline'` from `includes/security_headers.php`; `style-src-attr 'unsafe-inline'` remains separately tracked under the CSP style finding.
 
 Fix:
-Move `.env` outside the public document root and update the environment loader to read from the protected path. Keep server-level deny rules as backup protection.
+- Vendor critical JS/CSS locally.
+- Use Subresource Integrity for any CDN resource that must remain.
+- Avoid third-party QR/avatar calls for sensitive student/admin data; generate locally where practical.
 
 Verify:
-- `http://HOST/.env` returns 403/404.
-- The app still boots and reads DB/SMTP/license secrets from the protected location.
+- Main app can run without `cdn.jsdelivr.net`, `cdnjs.cloudflare.com`, and `code.jquery.com`.
+- Any remaining CDN `<script>`/`<link>` has pinned version and SRI where supported.
 
-### 2. Remove or Block Installer Files in Production
+### P2 - Web-Served Upload/Add-On Directories Depend On Server Rules
 
-Severity: High  
+Status: **Partially Resolved (script execution blocked by server rules; direct web-serving boundary remains)**
+
 Files:
-- `install/index.php`
-- `install/schema.sql`
-- `install/schema_utf8.sql`
-- `install/install.lock`
-
-Problem:
-Installer files remain under the public app tree. If lock files are deleted or web-server deny rules are missed, setup/schema details may become reachable.
-
-Fix:
-Remove `/install` from production artifacts, or block the entire `/install` directory at the web-server config level.
-
-Verify:
-- `/install/` returns 403/404.
-- `/install/schema.sql` returns 403/404.
-
-### 3. Host License Server Separately
-
-Severity: High  
-Files:
-- `license_server/config.php`
-- `license_server/*`
-
-Problem:
-The license server is still inside the main app tree. Its own config warns that it should not live inside a publicly browsable folder of the main customer portal.
-
-Fix:
-Move the license server to a separate protected deployment. If it must remain temporarily, expose only required API routes and block admin/non-API pages by server config, IP allowlist, or VPN.
-
-Verify:
-- Customer portal cannot browse license admin/config pages.
-- Required license API endpoints still work only where intended.
-
-## Remaining Priority 2: Route and Export Regression Sweep
-
-### 4. Finish Cookie-Based Route Checks
-
-Severity: High  
-Files:
-- `tools/security_route_check.php`
-- any route reported by the checker
-
-Problem:
-Anonymous and missing-CSRF checks were expanded, but full role-based checks still need to be run with fresh real sessions on the target machine.
-
-Fix:
-Run the checker with these session types:
-- anonymous/no cookie
-- real student
-- low-privilege staff
-- institution admin
-- super admin, only where useful for expected-allow checks
-
-Commands:
-```powershell
-php tools/security_route_check.php --base-url=http://localhost/scholaraims
-php tools/security_route_check.php --base-url=http://localhost/scholaraims --label=student --cookie="Scholaraims_session=PASTE_STUDENT_COOKIE"
-php tools/security_route_check.php --base-url=http://localhost/scholaraims --label=staff --cookie="Scholaraims_session=PASTE_LOW_PRIV_STAFF_COOKIE"
-php tools/security_route_check.php --base-url=http://localhost/scholaraims --label=institution-admin --cookie="Scholaraims_session=PASTE_INSTITUTION_ADMIN_COOKIE"
-```
-
-Verify:
-- Unauthenticated admin routes return 401/403/404/405.
-- Student sessions cannot access admin modules directly.
-- Low-privilege staff sessions cannot access modules without permission.
-- Invalid/malformed probes returning 400 are treated as blocked, not as route leaks.
-
-### 5. Continue Sensitive Export/Download Sweep
-
-Severity: High  
-Files:
-- any remaining print/export/download endpoint found by search or checker
-
-Problem:
-Many export/download actions were converted to POST+CSRF or protected viewers. Keep sweeping because sensitive GET endpoints are easy to miss.
-
-Search:
-```powershell
-Get-ChildItem student_management -Recurse -Include *.php | Select-String -Pattern 'export=|download=|print_|window.open|location.href|Content-Disposition|text/csv|application/pdf'
-```
-
-Fix:
-For sensitive downloads, use one of:
-- POST + CSRF for generation, then a short-lived one-time download token.
-- Signed short-lived GET URL if a new tab/view is required.
-
-Verify:
-- Direct GET without a valid token fails.
-- Tokens expire and cannot be replayed after use if one-time behavior is required.
-- CSV exports neutralize spreadsheet formulas in cells beginning with `=`, `+`, `-`, or `@`.
-
-## Remaining Priority 3: CSP Cleanup
-
-### 6. Remove `style-src-attr 'unsafe-inline'`
-
-Severity: Medium  
-Files:
-- `includes/security_headers.php`
-- remaining legacy pages using runtime `style=""`, jQuery `.css()`, `.show()`, `.hide()`, `.toggle()`, or direct `element.style.*`
-
-Problem:
-`style-src 'unsafe-inline'` has been removed, but `style-src-attr 'unsafe-inline'` still remains for legacy runtime style attributes. This is safer than broad inline styles, but not the final target.
-
-Fix:
-Continue replacing runtime style writes with CSS classes, `[hidden]`, or stylesheet rules. Remove `style-src-attr 'unsafe-inline'` only after console testing confirms no UI breakage.
-
-Search:
-```powershell
-Get-ChildItem student_management -Recurse -Include *.php,*.js | Select-String -Pattern 'style=|\.css\(|\.show\(|\.hide\(|\.toggle\(|\.style\.|setAttribute\(''style'''
-```
-
-Verify:
-- Browser console shows no CSP violations on frequently used admin and student pages.
-- Modals, dropdowns, Select2, phone input, print pages, and AJAX-loaded modules still work.
-
-## Remaining Priority 4: Deployment Hygiene
-
-### 7. Add Non-Apache Deny Rules
-
-Severity: Medium  
-Files:
-- deployment docs/config
-- `.htaccess`
-- `config/.htaccess`
+- `includes/security.php:204`
+- `includes/HomeworkService.php:608`
+- `includes/HomeworkService.php:621`
+- `includes/HomeworkService.php:629`
+- `includes/RegistrationPortalService.php:183`
+- `includes/RegistrationPortalService.php:202`
+- `includes/RegistrationPortalService.php:247`
+- `includes/ModuleService.php:254`
+- `includes/ModuleService.php:320`
+- `includes/ModuleService.php:345`
+- `includes/ModuleService.php:399`
 - `uploads/.htaccess`
-- `storage/.htaccess`
+- `registration-portal/uploads/.htaccess`
+- `.htaccess:13`
+- `nginx_security.conf.example:42`
+- `student_management/addons/.htaccess:7`
 
-Problem:
-Current protection relies heavily on Apache `.htaccess`.
+Issue:
+Upload validation is much better than raw extension checks in several paths, and add-on ZIPs are signed and sanitized. The remaining risk is deployment: homework uploads and add-ons are still stored under web-served paths such as `uploads/submissions/` and `student_management/addons/`. If Apache/Nginx/IIS execution-deny rules are missing, a missed validator or future upload path could become remote code execution.
+
+Progress:
+- Added `uploads/.htaccess` to disable directory listing/CGI execution and deny PHP/script-like extensions in the public uploads tree.
+- Added `registration-portal/uploads/.htaccess` and a root `.htaccess` upload/add-on deny rewrite so registration upload legacy paths get the same script-execution block.
+- Existing `student_management/addons/.htaccess` blocks executable files in add-on folders.
+- Nginx guidance denies PHP/script-like execution under `uploads`, `registration-portal/uploads`, and `student_management/addons`.
+- `tools/production_readiness_audit.php` now verifies the Apache/Nginx upload and add-on execution deny rules so these protections fail CI/release checks if removed.
 
 Fix:
-Document and apply equivalent Nginx/IIS rules for:
-- `.env`
-- `.sql`
-- `.log`
-- `.key`
-- `.md`
-- `/install`
-- `/storage`
-- unsafe upload execution
-- non-API license-server pages
+- Store all user uploads and extracted add-ons outside web root.
+- Stream downloads through authenticated PHP controllers.
+- Keep server-level PHP/script execution deny rules as defense in depth.
 
 Verify:
-- Sensitive file extensions return 403/404 under the actual production web server.
-- Uploaded files cannot execute as PHP/scripts.
+- Uploading or placing a `.php`, `.phtml`, `.phar`, `.js`, or executable payload under upload/add-on paths cannot execute.
+- Direct URL access to protected uploaded documents is blocked unless routed through an authorized download endpoint.
+- `php tools/production_readiness_audit.php` reports `UPLOAD EXECUTION GUARDRAILS` as passing.
 
-### 8. Remove Sensitive Dev Artifacts From Production
+### P2 - Historical Secret Exposure Needs Rotation Check
 
-Severity: Low  
 Files:
-- `issues.md`
-- `index_issues.md`
-- `session.md`
-- debug logs
-- `.map` source maps
-- unused vendor/demo files
+- `config/license.key`
+- `.gitignore`
+- Git history before commit `b773746`
 
-Problem:
-Development notes, logs, source maps, and unused vendor source can leak internal implementation details or fingerprint the app.
+Issue:
+`config/license.key` is now ignored locally, but it was previously tracked in Git. Even after removal from the current tree, any exposed Git history, copied zip, backup, or shared repo may still contain that encrypted local license payload.
 
 Fix:
-Exclude these from production deployment artifacts.
+- Treat the old local license payload as exposed if this repo was shared outside the dev machine.
+- Reissue/rotate the affected license and app encryption material if needed.
+- Keep `config/license.key`, `.env`, backups, and logs out of source control and release artifacts.
 
 Verify:
-- These files are absent from production or return 403/404.
+- `git status --ignored config/license.key` shows the file ignored.
+- Public/private remotes do not expose historical secret blobs, or history is cleaned and dependent secrets are rotated.
 
-## Remaining Priority 5: Operational Checks
+### [RESOLVED] P3 - `.env` Location Support Outside Document Root
 
-### 9. Backup Engine Shell Command Review
+Status: **Resolved & Verified**
 
-Severity: Medium  
 Files:
-- `includes/BackupEngine.php`
+- `.env.example`
+- `includes/EnvLoader.php:8, 13`
+- `tools/package_release.php:45`
+- `.htaccess:107`
+- `web.config:9`
+- `nginx_security.conf.example:5`
 
-Problem:
-Backup/restore uses shell commands for `mysqldump` and `mysql`. Escaping exists, but shell-based backup/restore remains operationally sensitive.
+Resolution:
+- **Environment Variable Override**: `EnvLoader::getEnvPath()` supports `SCHOLARAIMS_ENV_PATH` to load configuration directly from any arbitrary secure filesystem location outside webroot.
+- **Parent Traversal Discovery**: Automatically detects `.env` in parent directories (`dirname(__DIR__, 2)`, etc.) for non-docroot storage topologies.
+- **Packaging Defense**: `tools/package_release.php` strictly excludes local `.env` and `.env.tmp.*` files from release archives, providing only `.env.example`.
 
-Fix:
-Use configured absolute binary paths, keep strict escaping, validate DB names, and ensure failures never log DB passwords.
+## Positive Controls Verified
 
-Verify:
-- Backup works with configured binaries.
-- PHP fallback works when binaries are missing.
-- Logs never contain DB passwords.
+- Session cookies are configured with `HttpOnly`, `SameSite=Lax`, strict mode, cookie-only sessions, and HTTPS-aware secure flag in `includes/session_config.php:16`.
+- Login uses CSRF checks, CAPTCHA, throttle checks, prepared statements, password hashing, and session ID regeneration in `auth/login.php:27`, `auth/login.php:66`, and `includes/AuthService.php:89`.
+- Upload validation has MIME/signature checks and image dimension checks in `includes/security.php:204`.
+- Add-on installation checks extension, size, ZIP entry safety, decompressed size, HMAC signature, and dangerous extensions in `includes/ModuleService.php:254`.
+- Apache/Nginx/IIS deny-rule examples exist for sensitive files, install directory, storage, and license server.
 
-### 10. Add-On Installer Deployment Boundary
+## Quick Next Order
 
-Severity: Medium  
-Files:
-- `student_management/settings/install_addon.php`
-- `student_management/addons/`
-
-Problem:
-Signed add-ons are extracted into a web-served directory. Validation is present, but serving extracted content directly increases risk if the signing secret leaks or a dangerous content type is missed.
-
-Fix:
-Prefer storing add-ons outside web root. If that is not possible, only expose specific static assets and block script execution for all add-on folders.
-
-Verify:
-- Installed add-on files cannot execute as PHP/scripts.
-- Unknown extensions are blocked or downloaded safely.
-
-### 11. CAPTCHA Is Weak by Design
-
-Severity: Low/Medium  
-Files:
-- `auth/captcha_gen.php`
-- `auth/login.php`
-
-Problem:
-The CAPTCHA is a simple session-stored math challenge. It helps casual spam but is weak against automation.
-
-Fix:
-Treat CAPTCHA as secondary. Keep account/IP login throttling as the primary control. Add Turnstile/reCAPTCHA only if abuse justifies it.
-
-Verify:
-- Repeated login attempts are throttled before CAPTCHA matters.
-
-## Final Verification Checklist
-
-- [x] `.env` support added for outside public web root via `EnvLoader.php` hierarchy / `SCHOLARAIMS_ENV_PATH`.
-- [x] `/install` is blocked in `.htaccess`, `web.config`, and `nginx_security.conf.example`.
-- [x] License server is locked down to API-only access in `.htaccess` / `web.config` / `nginx_security.conf.example`.
-- [x] Route checker expanded (56 test cases) and passes for unauthenticated/missing-CSRF probes.
-- [x] All export/print endpoints enforce POST + CSRF, token validation, and spreadsheet formula sanitization (`sanitizeCsvRow`).
-- [x] Full elimination of `style-src-attr 'unsafe-inline'` completed in `includes/security_headers.php`, supported by `csp-utilities.css`.
-- [x] Nginx (`nginx_security.conf.example`) and IIS (`web.config`) deny rules created.
-- [x] Debug files, logs, and unused vendor/demo files excluded from production artifact build via `tools/package_release.php` and `.env.example`.
-- [x] Backup engine verified (passwords not logged, safe escaping).
-- [x] Add-on folder script execution blocked via `student_management/addons/.htaccess` and server configs.
+1. [Completed] Remove the shared `LICENSE_HMAC_SECRET` requirement from customer installs.
+2. [Completed] Make installer production-safe: strict lock enforcement, multiline/null-byte rejection, atomic .env write on success.
+3. [Completed] Move `license_server/` packaging separation and deny rules.
+4. [Completed] Remove inline event handlers blocked by CSP.
+5. [Completed] Vendor critical CDN assets locally (`intl-tel-input`) and remove `style-src 'unsafe-inline'` from CSP.

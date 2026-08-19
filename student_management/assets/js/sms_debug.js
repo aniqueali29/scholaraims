@@ -268,6 +268,15 @@
                 sendAction('toggle_auto_send');
                 return;
             }
+            const confirmBtn = e.target.closest('[data-confirm]');
+            if (confirmBtn) {
+                if (!confirm(confirmBtn.dataset.confirm)) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    return;
+                }
+            }
+
             if (e.target.closest('#btnProcessPending')) {
                 e.preventDefault();
                 triggerManualProcess();

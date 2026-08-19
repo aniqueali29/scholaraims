@@ -48,6 +48,28 @@
             window.scrollTo({ top: 0, behavior: 'smooth' });
         };
 
+        // Delegated Exam Room Action Listener
+        document.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-exam-action]');
+            if (!btn) return;
+
+            const action = btn.dataset.examAction;
+            if (action === 'submit') {
+                e.preventDefault();
+                window.submitExam();
+            } else if (action === 'prev') {
+                e.preventDefault();
+                window.goToQuestion(currentQuestion - 1);
+            } else if (action === 'next') {
+                e.preventDefault();
+                window.goToQuestion(currentQuestion + 1);
+            } else if (action === 'go-to') {
+                e.preventDefault();
+                const q = parseInt(btn.dataset.q || '1', 10);
+                window.goToQuestion(q);
+            }
+        });
+
         // Live Countdown Timer
         function updateTimer() {
             const now = Date.now();

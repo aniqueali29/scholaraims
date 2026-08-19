@@ -10,6 +10,9 @@ Options -Indexes
 # Licensing API
 RewriteRule ^api/verify-license$ license_server/api/verify-license.php [L,NC]
 
+# Block script-like payload execution from user-uploaded/add-on trees.
+RewriteRule ^(uploads|registration-portal/uploads|student_management/addons)/.*\.(php|phtml|php3|php4|php5|php7|php8|phps|phar|pl|py|cgi|sh|bash|exe|bat|cmd|vbs|ps1|html|htm|js)$ - [F,L,NC]
+
 # Shortcut clean URL for Student Portal (e.g. /scholaraims/portal#announcements)
 RewriteRule ^portal$ student_management/student_portal.php [QSA,L]
 RewriteRule ^student_portal$ student_management/student_portal.php [QSA,L]

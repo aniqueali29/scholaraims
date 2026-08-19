@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/css/intlTelInput.css">
+    <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/students.css?v=<?php echo getAssetVersion(); ?>">
 </head>
@@ -28,7 +28,7 @@
 
 <?php if ($isAjax): ?>
 <!-- External Module Stylesheets -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/css/intlTelInput.css">
+<link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
 <link rel="stylesheet" href="assets/css/students.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
@@ -40,7 +40,7 @@ include(__DIR__ . '/modals.php');
 ?>
 
 <!-- Dependencies & Module JavaScript -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/intlTelInput.min.js"></script>
+<script src="assets/vendors/intl-tel-input/js/intlTelInput.min.js"></script>
 <?php if (!$isAjax): ?>
 <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 <?php endif; ?>

@@ -180,6 +180,48 @@ reportCheck(
     "Inline SQL string interpolation detected in AdmissionsService."
 );
 
+// 11. Upload/Add-On Execution Guardrails
+$rootHtaccess = file_get_contents($root . '/.htaccess');
+$uploadsHtaccess = file_get_contents($root . '/uploads/.htaccess');
+$registrationUploadsHtaccess = file_get_contents($root . '/registration-portal/uploads/.htaccess');
+$addonsHtaccess = file_get_contents($root . '/student_management/addons/.htaccess');
+$nginxSecurity = file_get_contents($root . '/nginx_security.conf.example');
+
+$missingUploadGuards = [];
+if (
+    strpos($rootHtaccess, 'registration-portal/uploads') === false ||
+    strpos($rootHtaccess, 'student_management/addons') === false ||
+    !preg_match('/php|phtml|phar|cgi|exe|js/i', $rootHtaccess)
+) {
+    $missingUploadGuards[] = '.htaccess';
+}
+foreach ([
+    'uploads/.htaccess' => $uploadsHtaccess,
+    'registration-portal/uploads/.htaccess' => $registrationUploadsHtaccess,
+    'student_management/addons/.htaccess' => $addonsHtaccess,
+] as $guardFile => $guardContent) {
+    if (
+        strpos($guardContent, 'Options -Indexes') === false ||
+        !preg_match('/Require all denied|Deny from all/i', $guardContent) ||
+        !preg_match('/php|phtml|phar|cgi|exe|js/i', $guardContent)
+    ) {
+        $missingUploadGuards[] = $guardFile;
+    }
+}
+if (
+    strpos($nginxSecurity, 'registration-portal/uploads') === false ||
+    strpos($nginxSecurity, 'student_management/addons') === false ||
+    !preg_match('/php|phtml|phar|cgi|exe|js/i', $nginxSecurity)
+) {
+    $missingUploadGuards[] = 'nginx_security.conf.example';
+}
+reportCheck(
+    "11. UPLOAD EXECUTION GUARDRAILS",
+    empty($missingUploadGuards),
+    "Upload and add-on script execution deny rules verified across Apache and Nginx configs.",
+    "Missing upload/add-on execution deny rules in: " . implode(', ', $missingUploadGuards)
+);
+
 echo "=================================================================\n";
 echo sprintf("PRODUCTION READINESS AUDIT RESULT: %d PASSED | %d WARNINGS | %d FAILED\n", $passCount, $warnCount, $failCount);
 echo "=================================================================\n";

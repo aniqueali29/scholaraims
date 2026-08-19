@@ -1,13 +1,13 @@
   <!-- Core Vendor Frameworks -->
   <script src="assets/vendors/jquery/jquery.min.js"></script>
   <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="assets/vendors/chart.js/chart.umd.js" nonce="<?php echo CSP_NONCE; ?>"></script>
   <script src="assets/vendors/simplebar/simplebar.min.js"></script>
   <script src="assets/js/app_shell.js?v=<?php echo getAssetVersion(); ?>"></script>
   
   <!-- Global UI Vendors (SPA Optimized) -->
   <script src="assets/vendors/select2/select2.min.js" nonce="<?php echo CSP_NONCE; ?>"></script>
   <script src="assets/js/app_navigation.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
-
   <script nonce="<?php echo CSP_NONCE; ?>">
     window.appRouterConfig = {
       initialModule: '<?php echo isset($_GET['module']) ? htmlspecialchars($_GET['module']) : 'dashboard_home.php'; ?>',

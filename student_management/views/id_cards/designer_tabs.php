@@ -353,7 +353,7 @@
                     </div>
                     <div class="col-12">
                         <label class="id-label">Upload Official Signature</label>
-                        <input type="file" name="signature_img" class="form-control" accept="image/*" onchange="previewSigFile(this)">
+                        <input type="file" name="signature_img" class="form-control" accept="image/*">
                         <div class="form-text text-muted small mt-1">PNG with transparent background recommended (Max 2MB).</div>
                     </div>
                     <div class="col-12">

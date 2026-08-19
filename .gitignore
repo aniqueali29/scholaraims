@@ -1,6 +1,8 @@
 # Environment file (contains sensitive database/API credentials)
 .env
+.env.tmp.*
 config/license.key
+install/install.lock
 
 # Strix security audit logs & runs
 strix_runs/

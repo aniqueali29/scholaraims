@@ -12,7 +12,7 @@ $lock_file = __DIR__ . '/install.lock';
 require_once __DIR__ . '/../includes/license_helper.php';
 require_once __DIR__ . '/../includes/version.php';
 
-if (file_exists($lock_file) && file_exists(__DIR__ . '/../.env')) {
+if (file_exists($lock_file)) {
     die("<h3>Installation Locked</h3><p>For security reasons, the installer has been locked. Please remove <code>install/install.lock</code> to re-run the setup.</p><a href='../index.php'>Go to Portal</a>");
 }
 
@@ -33,23 +33,37 @@ function read_install_env_value($name) {
     return '';
 }
 
+function sanitize_env_input($val, $fieldName) {
+    if ($val === null) return '';
+    $val = (string)$val;
+    if (preg_match('/[\r\n\x00]/', $val)) {
+        throw new Exception("Invalid input for {$fieldName}: Line breaks and control characters are not allowed.");
+    }
+    return trim($val);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
+    $temp_env = null;
     try {
-        // Collect Inputs
-        $db_host = $_POST['db_host'] ?: 'localhost';
-        $db_user = $_POST['db_user'];
-        $db_pass = $_POST['db_pass'];
-        $db_name = $_POST['db_name'];
+        // Collect & Sanitize Inputs against newline injection
+        $db_host = sanitize_env_input($_POST['db_host'] ?? '', 'Database Host') ?: 'localhost';
+        $db_user = sanitize_env_input($_POST['db_user'] ?? '', 'Database User');
+        $db_pass = sanitize_env_input($_POST['db_pass'] ?? '', 'Database Password');
+        $db_name = sanitize_env_input($_POST['db_name'] ?? '', 'Database Name');
         
-        $admin_email = $_POST['admin_email'];
-        $admin_pass = $_POST['admin_pass'];
-        $session_name = preg_replace('/[^a-zA-Z0-9_]/', '', $_POST['session_name'] ?: 'portal_session');
+        $admin_email = sanitize_env_input($_POST['admin_email'] ?? '', 'Administrator Email');
+        $admin_pass  = (string)($_POST['admin_pass'] ?? '');
+        if (preg_match('/[\r\n\x00]/', $admin_pass)) {
+            throw new Exception("Invalid Administrator Password: Line breaks are not allowed.");
+        }
+        $session_name = preg_replace('/[^a-zA-Z0-9_]/', '', sanitize_env_input($_POST['session_name'] ?? 'portal_session', 'Session Name'));
+        $inst_name = sanitize_env_input($_POST['inst_name'] ?? '', 'Institution Name') ?: 'ScholarAims Academy';
         
         if (!extension_loaded('curl')) {
             throw new Exception("Installation aborted: The 'curl' extension is required for license verification.");
         }
 
-        // 1. Inputs Validation (Strict)
+        // 1. Strict Input Validation
         if (!filter_var($admin_email, FILTER_VALIDATE_EMAIL)) {
             throw new Exception("Invalid administrator email address.");
         }
@@ -62,10 +76,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
             throw new Exception("Invalid database name. Use only alphanumeric characters and underscores.");
         }
 
-        // 2. License Activation (Remote Check with Scholaraims API)
-        $license_key = trim($_POST['license_key']);
-        $license_email = trim($_POST['license_email']);
-        $license_hmac_secret = trim($_POST['license_hmac_secret'] ?? '') ?: read_install_env_value('LICENSE_HMAC_SECRET');
+        // 2. License Inputs Validation
+        $license_key = sanitize_env_input($_POST['license_key'] ?? '', 'License Key');
+        $license_email = sanitize_env_input($_POST['license_email'] ?? '', 'License Email');
         
         if (!preg_match('/^(SAP|SLP)-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}$/i', $license_key)) {
             throw new Exception("Invalid License Key format. It should be SAP-XXXXX-XXXXX-XXXXX.");
@@ -75,43 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
             throw new Exception("Invalid registered email address.");
         }
 
-        if (strlen($license_hmac_secret) < 32) {
-            throw new Exception("License API secret is missing or too short. Please enter the install secret provided with your license.");
-        }
-
-        $app_key = read_install_env_value('APP_KEY') ?: 'SA_' . bin2hex(random_bytes(16));
-        putenv("APP_KEY=$app_key");
-        $_ENV['APP_KEY'] = $app_key;
-        $_SERVER['APP_KEY'] = $app_key;
-        putenv("LICENSE_HMAC_SECRET=$license_hmac_secret");
-        $_ENV['LICENSE_HMAC_SECRET'] = $license_hmac_secret;
-        $_SERVER['LICENSE_HMAC_SECRET'] = $license_hmac_secret;
-
-        $env_content = "# Database Configuration
-DB_HOST=$db_host
-DB_NAME=$db_name
-DB_USER=$db_user
-DB_PASS=$db_pass
-
-# Security
-APP_KEY=$app_key
-LICENSE_HMAC_SECRET=$license_hmac_secret
-SESSION_SECURE_COOKIE=false
-SESSION_NAME=$session_name
-
-# Application
-APP_ENV=production
-APP_DEBUG=false
-
-# Licensing
-LICENSE_SERVER_URL=https://scholaraims.pro/
-LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
-";
-        file_put_contents(__DIR__ . '/../.env', $env_content);
-
-        LicenseHelper::activate($license_key, $license_email);
-
-        // 3. Test Database connection
+        // 3. Test Database connection BEFORE writing .env
         $conn = @new mysqli($db_host, $db_user, $db_pass);
         if ($conn->connect_error) {
             throw new Exception("Database Connection Failed: " . $conn->connect_error);
@@ -121,8 +98,8 @@ LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
         if (!preg_match('/^[a-zA-Z0-9_]+$/', $db_name)) {
             throw new Exception("Invalid database name. Only letters, digits, and underscores are allowed.");
         }
-        $escaped_db_name = str_replace('`', '``', $db_name); // Retained as defense-in-depth // nosemgrep: php.lang.security.injection.tainted-sql-string
-        $conn->query("CREATE DATABASE IF NOT EXISTS `$escaped_db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci"); // nosemgrep
+        $escaped_db_name = str_replace('`', '``', $db_name);
+        $conn->query("CREATE DATABASE IF NOT EXISTS `$escaped_db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
         $conn->select_db($db_name);
 
         // 4. Import Schema
@@ -138,10 +115,15 @@ LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
         
         while ($conn->next_result()) {;} 
 
-        // 5. Create Institution & Admin Account
+        // 5. License Activation (Remote Check with Scholaraims API)
+        $app_key = read_install_env_value('APP_KEY') ?: 'SA_' . bin2hex(random_bytes(16));
+        putenv("APP_KEY=$app_key");
+        $_ENV['APP_KEY'] = $app_key;
+        $_SERVER['APP_KEY'] = $app_key;
+        LicenseHelper::activate($license_key, $license_email);
+
+        // 6. Create Institution & Admin Account
         $hashed_pass = password_hash($admin_pass, PASSWORD_DEFAULT);
-        
-        $inst_name = $_POST['inst_name'] ?: 'ScholarAims Academy';
         $inst_code = 'SA-' . strtoupper(substr(md5(time()), 0, 6));
         $logo_path = 'student_management/assets/img/scholaraims_logo.png'; 
         
@@ -157,13 +139,45 @@ LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
         $stmt->execute();
         $stmt->close();
 
-        // 6. Create Lock File
-        file_put_contents($lock_file, date('Y-m-d H:i:s'));
+        // 7. Atomically write finalized .env file upon successful setup
+        $env_content = "# Database Configuration
+DB_HOST=$db_host
+DB_NAME=$db_name
+DB_USER=$db_user
+DB_PASS=$db_pass
+
+# Security
+APP_KEY=$app_key
+SESSION_SECURE_COOKIE=false
+SESSION_NAME=$session_name
+
+# Application
+APP_ENV=production
+APP_DEBUG=false
+
+# Licensing
+LICENSE_SERVER_URL=https://scholaraims.pro/
+LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
+";
+        $temp_env = __DIR__ . '/../.env.tmp.' . bin2hex(random_bytes(8));
+        if (file_put_contents($temp_env, $env_content) === false) {
+            throw new Exception("Failed to write temporary configuration file.");
+        }
+        if (!rename($temp_env, __DIR__ . '/../.env')) {
+            @unlink($temp_env);
+            throw new Exception("Failed to finalize .env configuration file.");
+        }
+
+        // 8. Create Lock File immediately
+        file_put_contents($lock_file, date('c'));
 
         $message = "Success! Portal has been installed successfully.";
         $messageType = 'success';
         
     } catch (Exception $e) {
+        if (!empty($temp_env) && file_exists($temp_env)) {
+            @unlink($temp_env);
+        }
         $message = $e->getMessage();
         $messageType = 'error';
     }
@@ -389,11 +403,6 @@ LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
                         <label class="form-label">Registered Email</label>
                         <input type="email" name="license_email" class="form-control" placeholder="your@email.com" required>
                         <div class="form-text extra-small opacity-50 mt-1">The email address used during purchase on Gumroad.</div>
-                    </div>
-                    <div class="col-md-12">
-                        <label class="form-label">License API Secret</label>
-                        <input type="password" name="license_hmac_secret" class="form-control" placeholder="Install secret provided with your license">
-                        <div class="form-text extra-small opacity-50 mt-1">Required only when it is not already configured on the server.</div>
                     </div>
                 </div>
 

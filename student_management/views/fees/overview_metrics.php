@@ -27,15 +27,15 @@
     <!-- Stats Cards (Left) -->
     <div class="col-lg-4">
         <div class="d-flex flex-column justify-content-between h-100 gap-3">
-            <div class="stat-card flex-fill d-flex flex-column justify-content-center">
+            <div class="stat-card card border-0 shadow-sm rounded-4 p-4 bg-white flex-fill d-flex flex-column justify-content-center">
                 <div class="stat-label">TOTAL BILLED</div>
                 <div class="stat-value text-dark"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($stats['total_billed'] ?? 0, 2); ?></div>
             </div>
-            <div class="stat-card flex-fill d-flex flex-column justify-content-center">
+            <div class="stat-card card border-0 shadow-sm rounded-4 p-4 bg-white flex-fill d-flex flex-column justify-content-center">
                 <div class="stat-label">COLLECTED</div>
                 <div class="stat-value text-success"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($stats['total_collected'] ?? 0, 2); ?></div>
             </div>
-            <div class="stat-card flex-fill d-flex flex-column justify-content-center">
+            <div class="stat-card card border-0 shadow-sm rounded-4 p-4 bg-white flex-fill d-flex flex-column justify-content-center">
                 <div class="stat-label">PENDING</div>
                 <div class="stat-value text-danger"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($stats['total_pending'] ?? $stats['pending'] ?? 0, 2); ?></div>
             </div>

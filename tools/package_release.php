@@ -12,7 +12,7 @@
 require_once __DIR__ . '/../includes/version.php';
 
 $rootDir = realpath(__DIR__ . '/..');
-$version = defined('APP_VERSION') ? APP_VERSION : 'latest';
+$version = defined('SA_VERSION') ? SA_VERSION : (defined('APP_VERSION') ? APP_VERSION : 'latest');
 $distDir = $rootDir . DIRECTORY_SEPARATOR . 'dist';
 $zipName = "scholaraims-v{$version}-production.zip";
 $zipPath = $distDir . DIRECTORY_SEPARATOR . $zipName;
@@ -38,11 +38,15 @@ if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
     exit(1);
 }
 
-// Exclusion rules (Sensitive files, dev notes, local caches)
+// Exclusion rules (Sensitive files, dev notes, license server, local caches)
 $excludedPatterns = [
     '^\.git',
     '^\.agents',
     '^\.env$',
+    '^\.env\.tmp\.',
+    '^config\/license\.key',
+    '^install\/install\.lock',
+    '^license_server',
     '^storage\/backups\/.*\.slbackup$',
     '^storage\/backups\/.*\.zip$',
     '^storage\/backups\/.*\.sql$',
@@ -50,12 +54,9 @@ $excludedPatterns = [
     '^scratch',
     '^\.semgrepignore',
     '^skills-lock\.json',
-    '^issues\.md',
-    '^index_issues\.md',
-    '^session\.md',
-    '^security\.md',
+    '^(issues|index_issues|session|security|moderization|walkthrough|implementation_plan)\.md$',
     '^dist',
-    'tools\/package_release\.php',
+    '^tools\/(package_release|audit_script_nonces|rotate_app_key|security_route_check|ui_css_consistency_audit|verify_modernization)\.php',
 ];
 
 $files = new RecursiveIteratorIterator(

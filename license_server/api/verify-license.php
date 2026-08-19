@@ -43,13 +43,16 @@ $client_token = $_POST['token'] ?? '';
 $timestamp = (int)($_POST['timestamp'] ?? 0);
 $current_time = time();
 
-if (abs($current_time - $timestamp) > 600) {
+if ($timestamp <= 0 || abs($current_time - $timestamp) > 600) {
     die(json_encode(['status' => 'error', 'message' => 'Request expired. Please check server time.']));
 }
 
-$expected_token = hash_hmac('sha256', $license_key . $domain . $timestamp, L_SECRET_KEY);
-if (!hash_equals($expected_token, $client_token)) {
-    die(json_encode(['status' => 'error', 'message' => 'Security signature mismatch. Check your secret key.']));
+// Backward Compatibility: If client passed an HMAC token, verify with server secret
+if (!empty($client_token) && defined('L_SECRET_KEY') && L_SECRET_KEY !== '') {
+    $expected_token = hash_hmac('sha256', $license_key . $domain . $timestamp, L_SECRET_KEY);
+    if (!hash_equals($expected_token, $client_token)) {
+        die(json_encode(['status' => 'error', 'message' => 'Security signature mismatch.']));
+    }
 }
 
 // 2. Database lookup
@@ -105,10 +108,11 @@ if (empty($license['domain'])) {
     $stmt->close();
 }
 
-// 4. Success response
+// 4. Success response. Trust is established by HTTPS + server-side DB/rate-limit checks.
 die(json_encode([
     'status' => 'valid',
     'domain' => $domain,
     'license_type' => $license['license_type'] ?? 'single',
     'expires' => $license['expires'] ?? 'lifetime',
+    'server_time' => time(),
 ]));

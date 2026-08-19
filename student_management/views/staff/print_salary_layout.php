@@ -94,7 +94,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             <span class="detail-label">Employee Signature</span>
         </div>
         <div class="no-print">
-            <button onclick="window.print();" class="btn btn-dark btn-lg px-4 rounded-pill">
+            <button type="button" id="btnPrintSalarySlip" class="btn btn-dark btn-lg px-4 rounded-pill">
                 <i class="fas fa-print me-2"></i> Print Slip
             </button>
         </div>
@@ -104,6 +104,10 @@ if (!defined('SCHOLARAIMS_EXEC')) {
         </div>
     </div>
 </div>
+
+<script nonce="<?= defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
+document.getElementById('btnPrintSalarySlip')?.addEventListener('click', () => window.print());
+</script>
 
 </body>
 </html>

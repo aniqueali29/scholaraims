@@ -444,7 +444,7 @@
             separateDialCode: true,
             initialCountry: "pk",
             preferredCountries: ["pk", "us", "ae", "gb"],
-            utilsScript: "https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/utils.js",
+            utilsScript: "assets/vendors/intl-tel-input/js/utils.js",
         };
 
         if (typeof $.fn.select2 === 'function') {

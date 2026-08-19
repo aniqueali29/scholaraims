@@ -370,6 +370,8 @@ if (!$isAjax): ?>
     <link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
+<?php else: ?>
+    <link rel="stylesheet" href="assets/css/fees.css?v=<?= getAssetVersion() ?>">
 <?php endif; ?>
 
 <?php if (!$isAjax) include('../includes/layout/nav.php'); ?>

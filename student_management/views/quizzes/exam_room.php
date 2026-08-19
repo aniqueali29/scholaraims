@@ -16,7 +16,7 @@
                 <i class="far fa-clock text-primary"></i>
                 <span id="examCountdown">--:--</span>
             </div>
-            <button type="button" class="btn btn-sm btn-success rounded-3 px-3 fw-bold shadow-sm" onclick="window.submitExam()">
+            <button type="button" class="btn btn-sm btn-success rounded-3 px-3 fw-bold shadow-sm" data-exam-action="submit">
                 <i class="fas fa-paper-plane me-1"></i> Submit Quiz
             </button>
         </div>
@@ -75,15 +75,15 @@
 
                         <!-- Bottom Slide Controls -->
                         <div class="d-flex justify-content-between align-items-center pt-3 border-top">
-                            <button type="button" class="btn btn-sm btn-light border rounded-3 px-3 fw-semibold" onclick="window.goToQuestion(<?php echo $q_num - 1; ?>)" <?php echo ($q_num === 1) ? 'disabled' : ''; ?>>
+                            <button type="button" class="btn btn-sm btn-light border rounded-3 px-3 fw-semibold" data-exam-action="prev" <?php echo ($q_num === 1) ? 'disabled' : ''; ?>>
                                 <i class="fas fa-chevron-left me-1"></i> Previous
                             </button>
                             <?php if ($q_num < count($questions)): ?>
-                                <button type="button" class="btn btn-sm btn-primary rounded-3 px-4 fw-semibold" onclick="window.goToQuestion(<?php echo $q_num + 1; ?>)">
+                                <button type="button" class="btn btn-sm btn-primary rounded-3 px-4 fw-semibold" data-exam-action="next">
                                     Next <i class="fas fa-chevron-right ms-1"></i>
                                 </button>
                             <?php else: ?>
-                                <button type="button" class="btn btn-sm btn-success rounded-3 px-4 fw-bold shadow-sm" onclick="window.submitExam()">
+                                <button type="button" class="btn btn-sm btn-success rounded-3 px-4 fw-bold shadow-sm" data-exam-action="submit">
                                     Finish & Submit <i class="fas fa-check ms-1"></i>
                                 </button>
                             <?php endif; ?>
@@ -104,7 +104,7 @@
                         $q_num = $idx + 1;
                         $hasAnswer = !empty($saved_answers[$q['id']]);
                     ?>
-                        <div class="q-nav-bubble <?php echo ($q_num === 1) ? 'active' : ''; ?> <?php echo $hasAnswer ? 'answered' : ''; ?>" data-q="<?php echo $q_num; ?>" onclick="window.goToQuestion(<?php echo $q_num; ?>)">
+                        <div class="q-nav-bubble <?php echo ($q_num === 1) ? 'active' : ''; ?> <?php echo $hasAnswer ? 'answered' : ''; ?>" data-q="<?php echo $q_num; ?>" data-exam-action="go-to">
                             <?php echo $q_num; ?>
                         </div>
                     <?php endforeach; ?>

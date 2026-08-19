@@ -19,11 +19,7 @@ class LicenseHelper {
             require_once(__DIR__ . '/../includes/EnvLoader.php');
             EnvLoader::load(__DIR__ . '/../.env');
         }
-        $envSecret = getenv('LICENSE_HMAC_SECRET') ?: ($_ENV['LICENSE_HMAC_SECRET'] ?? '');
-        if ($envSecret === '' || strlen($envSecret) < 32) {
-            throw new Exception('LICENSE_HMAC_SECRET is not configured.');
-        }
-        return $envSecret;
+        return (string)(getenv('LICENSE_HMAC_SECRET') ?: ($_ENV['LICENSE_HMAC_SECRET'] ?? ''));
     }
 
     private static function getLocalKey() {
@@ -183,16 +179,21 @@ class LicenseHelper {
         
         $timestamp = time();
         $domain = self::getHost();
-        $token = hash_hmac('sha256', $license_key . $domain . $timestamp, self::getSecretKey());
+        $secretKey = self::getSecretKey();
+        $token = $secretKey !== '' ? hash_hmac('sha256', $license_key . $domain . $timestamp, $secretKey) : '';
+        $appInstanceId = hash('sha256', self::getLocalKey() . '_' . $domain);
 
         $postData = [
             'license_key' => $license_key,
             'email' => $email,
             'domain' => $domain,
             'timestamp' => $timestamp,
-            'token' => $token,
+            'app_instance_id' => $appInstanceId,
             'request_type' => $request_type
         ];
+        if ($token !== '') {
+            $postData['token'] = $token;
+        }
 
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POST, true);

@@ -30,7 +30,7 @@ $inst_name        = htmlspecialchars((string)($institution['institution_name'] ?
             <form method="POST" class="d-inline">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="requeue_all_failed">
-                <button type="submit" class="btn btn-sm btn-outline-warning" onclick="return confirm('Requeue all failed messages?')">
+                <button type="submit" class="btn btn-sm btn-outline-warning" data-confirm="Requeue all failed messages?">
                     <i class="fas fa-redo me-1"></i> Requeue Failed
                 </button>
             </form>
@@ -46,7 +46,7 @@ $inst_name        = htmlspecialchars((string)($institution['institution_name'] ?
         <form method="POST" class="d-inline">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
             <input type="hidden" name="action" value="clear_history">
-            <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Clear all sent/failed message history?')">
+            <button type="submit" class="btn btn-sm btn-outline-danger" data-confirm="Clear all sent/failed message history?">
                 <i class="fas fa-trash-alt me-1"></i> Clear History
             </button>
         </form>

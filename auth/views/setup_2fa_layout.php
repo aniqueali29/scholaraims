@@ -231,7 +231,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             
             <form method="POST" action="">
                 <?php echo getCSRFTokenField(); ?>
-                <button type="submit" name="disable" class="btn-custom-danger" onclick="return confirm('Are you sure you want to disable 2FA? This will make your account less secure.');">
+                <button type="submit" name="disable" class="btn-custom-danger" data-confirm="Are you sure you want to disable 2FA? This will make your account less secure.">
                     <i class="fa-solid fa-unlock me-2"></i> Disable 2FA
                 </button>
             </form>
@@ -242,6 +242,17 @@ if (!defined('SCHOLARAIMS_EXEC')) {
         </div>
     </div>
 </div>
+
+<script nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
+document.addEventListener('click', function(e) {
+    const btn = e.target.closest('[data-confirm]');
+    if (!btn) return;
+    if (!confirm(btn.dataset.confirm)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }
+});
+</script>
 
 </body>
 </html>

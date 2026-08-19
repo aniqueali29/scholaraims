@@ -27,12 +27,16 @@
       if (!document.querySelector('link[href*="intlTelInput.css"]')) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = 'https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/css/intlTelInput.css';
+        link.href = 'assets/vendors/intl-tel-input/css/intlTelInput.css';
         document.head.appendChild(link);
       }
 
       const script = document.createElement('script');
-      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/intlTelInput.min.js';
+      const nonceTag = document.querySelector('script[nonce]');
+      if (nonceTag && nonceTag.nonce) {
+        script.nonce = nonceTag.nonce;
+      }
+      script.src = 'assets/vendors/intl-tel-input/js/intlTelInput.min.js';
       script.onload = resolve;
       script.onerror = reject;
       document.head.appendChild(script);
@@ -49,7 +53,7 @@
         smsIti = window.intlTelInput(input, {
           separateDialCode: true,
           preferredCountries: ["pk", "ae", "sa", "us"],
-          utilsScript: "https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/utils.js"
+          utilsScript: "assets/vendors/intl-tel-input/js/utils.js"
         });
       }
       }

@@ -95,11 +95,15 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             </div>
 
             <footer class="admit-footer">
-                <button onclick="window.print();" class="btn-print"><i class="fa-solid fa-print"></i> Print Admit Card</button>
+                <button type="button" id="btnPrintAdmitCard" class="btn-print"><i class="fa-solid fa-print"></i> Print Admit Card</button>
             </footer>
         </div>
     </div>
 <?php endif; ?>
+
+<script nonce="<?= defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
+document.getElementById('btnPrintAdmitCard')?.addEventListener('click', () => window.print());
+</script>
 
 </body>
 </html>

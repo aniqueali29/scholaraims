@@ -34,7 +34,7 @@
             <?php $fieldCount = count($step['fields']); ?>
             <div class="step-item" data-id="<?= $step['id'] ?>">
                 <div class="step-header" data-builder-action="toggle-step" data-id="<?= $step['id'] ?>">
-                    <div class="step-drag-handle" title="Drag to reorder step" onclick="event.stopPropagation();"><i class="fas fa-grip-vertical"></i></div>
+                    <div class="step-drag-handle" title="Drag to reorder step"><i class="fas fa-grip-vertical"></i></div>
                     
                     <div class="step-title-wrap">
                         <span class="step-title-text">
@@ -45,7 +45,7 @@
                         </span>
                     </div>
 
-                    <div class="d-flex align-items-center gap-1.5" onclick="event.stopPropagation();">
+                    <div class="d-flex align-items-center gap-1.5">
                         <button type="button" class="builder-btn builder-btn-sm builder-sky-btn" data-builder-action="rename-step" data-id="<?= $step['id'] ?>" data-title="<?= htmlspecialchars($step['title'], ENT_QUOTES, 'UTF-8') ?>" title="Rename Step">
                             <i class="fas fa-edit"></i>
                         </button>

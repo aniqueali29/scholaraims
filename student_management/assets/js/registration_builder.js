@@ -496,7 +496,10 @@
             if (action === 'show-add-step') window.showAddStepModal();
             if (action === 'hide-add-step') window.hideAddStepModal();
             if (action === 'hide-edit-field') window.hideEditFieldModal();
-            if (action === 'toggle-step') window.toggleBuilderStep(el.dataset.id);
+            if (action === 'toggle-step') {
+                if (e.target.closest('.step-drag-handle') || e.target.closest('.builder-btn')) return;
+                window.toggleBuilderStep(el.dataset.id);
+            }
             if (action === 'rename-step') window.renameBuilderStep(el.dataset.id, el.dataset.title || '');
             if (action === 'delete-step') window.deleteBuilderStep(el.dataset.id);
             if (action === 'delete-field') window.deleteBuilderField(el.dataset.id);

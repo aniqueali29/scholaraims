@@ -214,65 +214,106 @@
         if (elTop) elTop.innerText = stats.top_performer || 'N/A';
     }
 
+    function ensureChartJsLoaded() {
+        if (typeof window.Chart !== 'undefined') {
+            return Promise.resolve(window.Chart);
+        }
+        if (window.__chartJsLoadingPromise) {
+            return window.__chartJsLoadingPromise;
+        }
+        window.__chartJsLoadingPromise = new Promise(function(resolve, reject) {
+            const script = document.createElement('script');
+            const nonceTag = document.querySelector('script[nonce]');
+            if (nonceTag && nonceTag.nonce) {
+                script.nonce = nonceTag.nonce;
+            }
+            script.src = 'assets/vendors/chart.js/chart.umd.js';
+            script.onload = function() {
+                resolve(window.Chart);
+            };
+            script.onerror = function(err) {
+                console.warn('Failed to dynamically load Chart.js:', err);
+                reject(err);
+            };
+            document.head.appendChild(script);
+        });
+        return window.__chartJsLoadingPromise;
+    }
+
     function renderCharts(students, stats) {
-        if (typeof Chart === 'undefined') return;
+        ensureChartJsLoaded().then(function() {
+            if (typeof Chart === 'undefined') return;
 
-        const radarCanvas = document.getElementById('radarChart');
-        if (radarCanvas) {
-            const radarCtx = radarCanvas.getContext('2d');
-            if (radarChart instanceof Chart) radarChart.destroy();
-            radarChart = new Chart(radarCtx, {
-                type: 'radar',
-                data: {
-                    labels: ['Exams', 'Quizzes', 'Homework'],
-                    datasets: [{
-                        label: 'Class Strengths',
-                        data: [stats.exam_avg || 0, stats.quiz_avg || 0, stats.hw_avg || 0],
-                        backgroundColor: 'rgba(75, 73, 172, 0.2)',
-                        borderColor: '#4b49ac',
-                        pointBackgroundColor: '#4b49ac',
-                        borderWidth: 2
-                    }]
-                },
-                options: {
-                    scales: { r: { beginAtZero: true, max: 100 } },
-                    plugins: { legend: { display: false } }
+            const radarCanvas = document.getElementById('radarChart');
+            if (radarCanvas) {
+                const radarCtx = radarCanvas.getContext('2d');
+                if (radarChart instanceof Chart) {
+                    radarChart.destroy();
                 }
-            });
-        }
+                radarChart = new Chart(radarCtx, {
+                    type: 'radar',
+                    data: {
+                        labels: ['Exams', 'Quizzes', 'Homework'],
+                        datasets: [{
+                            label: 'Class Strengths',
+                            data: [
+                                Number(stats.exam_avg || stats.avg || 0),
+                                Number(stats.quiz_avg || 0),
+                                Number(stats.hw_avg || 0)
+                            ],
+                            backgroundColor: 'rgba(75, 73, 172, 0.2)',
+                            borderColor: '#4b49ac',
+                            pointBackgroundColor: '#4b49ac',
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: { r: { beginAtZero: true, max: 100 } },
+                        plugins: { legend: { display: false } }
+                    }
+                });
+            }
 
-        const trendCanvas = document.getElementById('trendChart');
-        if (trendCanvas) {
-            const trendCtx = trendCanvas.getContext('2d');
-            if (trendChart instanceof Chart) trendChart.destroy();
-            
-            const ranges = { '90-100': 0, '75-89': 0, '50-74': 0, '<50': 0 };
-            students.forEach(s => {
-                const sc = s.weighted_score;
-                if (sc >= 90) ranges['90-100']++;
-                else if (sc >= 75) ranges['75-89']++;
-                else if (sc >= 50) ranges['50-74']++;
-                else ranges['<50']++;
-            });
-
-            trendChart = new Chart(trendCtx, {
-                type: 'bar',
-                data: {
-                    labels: Object.keys(ranges),
-                    datasets: [{
-                        label: 'Students Count',
-                        data: Object.values(ranges),
-                        backgroundColor: '#4b49ac',
-                        borderRadius: 8
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    plugins: { legend: { display: false } },
-                    scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+            const trendCanvas = document.getElementById('trendChart');
+            if (trendCanvas) {
+                const trendCtx = trendCanvas.getContext('2d');
+                if (trendChart instanceof Chart) {
+                    trendChart.destroy();
                 }
-            });
-        }
+                
+                const ranges = { '90-100': 0, '75-89': 0, '50-74': 0, '<50': 0 };
+                (students || []).forEach(s => {
+                    const sc = Number(s.weighted_score || 0);
+                    if (sc >= 90) ranges['90-100']++;
+                    else if (sc >= 75) ranges['75-89']++;
+                    else if (sc >= 50) ranges['50-74']++;
+                    else ranges['<50']++;
+                });
+
+                trendChart = new Chart(trendCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: Object.keys(ranges),
+                        datasets: [{
+                            label: 'Students Count',
+                            data: Object.values(ranges),
+                            backgroundColor: '#4b49ac',
+                            borderRadius: 8
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+                    }
+                });
+            }
+        }).catch(function(e) {
+            console.error('Chart.js render error:', e);
+        });
     }
 
     function getFilteredStudents() {
