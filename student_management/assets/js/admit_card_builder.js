@@ -183,7 +183,9 @@
                             window.showToast('Admit card designer reset to industry defaults.', 'success');
                         }
                     } else {
-                        alert('Reset failed: ' + response.message);
+                        if (typeof window.showToast === 'function') {
+                            window.showToast('Reset failed: ' + response.message, 'danger');
+                        }
                     }
                 }
             });
@@ -231,8 +233,6 @@
                 btn.prop('disabled', false).html(origHtml);
                 if (typeof window.showToast === 'function') {
                     window.showToast('Save failed. Please check network connection.', 'danger');
-                } else {
-                    alert('Save failed. Check connection.');
                 }
             }
         });

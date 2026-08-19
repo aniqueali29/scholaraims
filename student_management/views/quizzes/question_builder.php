@@ -18,9 +18,9 @@
                 <button type="submit" class="btn btn-success rounded-pill px-4 shadow-sm fw-bold d-flex align-items-center justify-content-center">
                     <i class="fas fa-check me-2"></i><?php echo $quiz_data ? 'Update Quiz' : 'Publish Quiz'; ?>
                 </button>
-                <a href="#" class="btn-header-outline shadow-sm justify-content-center text-nowrap js-btn-load-module" data-module="quizzes.php" onclick="if(typeof loadModule==='function'){loadModule('quizzes.php');return false;}">
+                <button type="button" class="btn-header-outline shadow-sm justify-content-center text-nowrap js-btn-load-module" data-module="quizzes.php">
                     <i class="fas fa-arrow-left me-1"></i> Back to Quizzes
-                </a>
+                </button>
             </div>
         </div>
 
@@ -186,7 +186,7 @@
     </form>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE; ?>">
 (function() {
     let questionCount = 0;
     const container = document.getElementById('questions-container');

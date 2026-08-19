@@ -32,17 +32,17 @@
     <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto"> 
         <!-- Sleek Unified Date Stepper Widget -->
         <div class="attendance-date-stepper">
-            <a href="#" data-attendance-action="load-module" data-module="attendance.php?date=<?php echo htmlspecialchars(date('Y-m-d', strtotime($selected_date . ' -1 day')), ENT_QUOTES, 'UTF-8'); ?>&class=<?php echo htmlspecialchars(urlencode($class_filter), ENT_QUOTES, 'UTF-8'); ?>&section=<?php echo htmlspecialchars(urlencode($section_filter), ENT_QUOTES, 'UTF-8'); ?>&subject=<?php echo (int)$subject_filter; ?>" class="date-nav-btn" title="Previous Day">
+            <button type="button" data-attendance-action="load-module" data-module="attendance.php?date=<?php echo htmlspecialchars(date('Y-m-d', strtotime($selected_date . ' -1 day')), ENT_QUOTES, 'UTF-8'); ?>&class=<?php echo htmlspecialchars(urlencode($class_filter), ENT_QUOTES, 'UTF-8'); ?>&section=<?php echo htmlspecialchars(urlencode($section_filter), ENT_QUOTES, 'UTF-8'); ?>&subject=<?php echo (int)$subject_filter; ?>" class="date-nav-btn" title="Previous Day">
                 <i class="fas fa-chevron-left"></i>
-            </a>
+            </button>
             <input type="date" id="attendanceDateInput" class="attendance-date-input" value="<?php echo htmlspecialchars($selected_date); ?>">
-            <a href="#" data-attendance-action="load-module" data-module="attendance.php?date=<?php echo htmlspecialchars(date('Y-m-d', strtotime($selected_date . ' +1 day')), ENT_QUOTES, 'UTF-8'); ?>&class=<?php echo htmlspecialchars(urlencode($class_filter), ENT_QUOTES, 'UTF-8'); ?>&section=<?php echo htmlspecialchars(urlencode($section_filter), ENT_QUOTES, 'UTF-8'); ?>&subject=<?php echo (int)$subject_filter; ?>" class="date-nav-btn" title="Next Day">
+            <button type="button" data-attendance-action="load-module" data-module="attendance.php?date=<?php echo htmlspecialchars(date('Y-m-d', strtotime($selected_date . ' +1 day')), ENT_QUOTES, 'UTF-8'); ?>&class=<?php echo htmlspecialchars(urlencode($class_filter), ENT_QUOTES, 'UTF-8'); ?>&section=<?php echo htmlspecialchars(urlencode($section_filter), ENT_QUOTES, 'UTF-8'); ?>&subject=<?php echo (int)$subject_filter; ?>" class="date-nav-btn" title="Next Day">
                 <i class="fas fa-chevron-right"></i>
-            </a>
+            </button>
         </div>
 
-        <a href="#" data-attendance-action="load-module" data-module="attendance_records.php" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" style="min-width: 120px;">
+        <button type="button" data-attendance-action="load-module" data-module="attendance_records.php" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" style="min-width: 120px;">
             <i class="fas fa-history me-2"></i>Records
-        </a>
+        </button>
     </div>
 </div>

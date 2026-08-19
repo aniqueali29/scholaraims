@@ -15,6 +15,15 @@ window.updateCsrfState = function(token) {
     document.querySelectorAll('input[name="csrf_token"]').forEach(el => el.value = token);
 };
 
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 window.FinanceModule = window.FinanceModule || {};
 
 (function(fm) {
@@ -139,7 +148,10 @@ window.FinanceModule = window.FinanceModule || {};
             } else {
                 btn.disabled = false; btn.innerText = originalText;
                 const msg = document.getElementById('bulkMsg');
-                if (msg) msg.innerHTML = `<div class="alert alert-danger border-0 small py-2 mt-2"><i class="fas fa-exclamation-circle me-2"></i>${d.message || 'Error'}</div>`;
+                if (msg) {
+                    msg.innerHTML = '<div class="alert alert-danger border-0 small py-2 mt-2"><i class="fas fa-exclamation-circle me-2"></i><span></span></div>';
+                    msg.querySelector('span').textContent = d.message || 'Error';
+                }
             }
         }).catch(err => { 
             console.error(err); 
@@ -433,9 +445,9 @@ window.FinanceModule = window.FinanceModule || {};
                         const li = document.createElement('li');
                         li.className = 'list-group-item list-group-item-action cursor-pointer';
                         li.onclick = () => selectStudent(s.id, s.name, s.class_name, s.roll_number, s.fee_plan_id);
-                        const safeName = s.name.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-                        const safeClass = s.class_name.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-                        const safeRoll = String(s.roll_number).replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                        const safeName = escapeHtml(s.name);
+                        const safeClass = escapeHtml(s.class_name);
+                        const safeRoll = escapeHtml(s.roll_number);
                         li.innerHTML = `<div class="fw-bold text-dark">${safeName}</div><div class="text-muted small">Roll #: ${safeRoll} • ${safeClass} Class</div>`;
                         list.appendChild(li);
                     });
@@ -824,7 +836,7 @@ window.FinanceModule = window.FinanceModule || {};
                     d.history.forEach(row => {
                         const rawDate = row.created_at ? new Date(row.created_at) : null;
                         const date = (rawDate && !isNaN(rawDate) && rawDate.getFullYear() > 0) ? rawDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A';
-                        const safeTitle = (row.title || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+                        const safeTitle = escapeHtml(row.title || '');
                         let statusBadge = `<span class="badge rounded-pill bg-danger bg-opacity-10 text-danger px-3" style="font-size:0.65rem">Unpaid</span>`;
                         if (row.status === 'paid') statusBadge = `<span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3" style="font-size:0.65rem">Paid</span>`;
                         if (row.status === 'partial') statusBadge = `<span class="badge rounded-pill bg-warning bg-opacity-10 text-warning px-3" style="font-size:0.65rem">Partial</span>`;
@@ -839,8 +851,8 @@ window.FinanceModule = window.FinanceModule || {};
                     d.payments.forEach(pay => {
                         const rawPayDate = pay.payment_date ? new Date(pay.payment_date) : null;
                         const payDate = (rawPayDate && !isNaN(rawPayDate) && rawPayDate.getFullYear() > 0) ? rawPayDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A';
-                        const safePayTitle = (pay.invoice_title || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
-                        const safeMethod = (pay.payment_method || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                        const safePayTitle = escapeHtml(pay.invoice_title || '');
+                        const safeMethod = escapeHtml(pay.payment_method || '');
                         const tr = document.createElement('tr');
                         tr.innerHTML = `<td class="py-3 ps-3 text-muted" style="font-size: 0.75rem;">${payDate}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span><button type="button" class="btn btn-link text-danger p-0 text-decoration-none small" data-fee-action="void-payment" data-id="${pay.id}" data-amount="${parseFloat(pay.amount)}" title="Void Payment"><i class="fas fa-undo-alt"></i></button></div></td>`;
                         payBody.appendChild(tr);
@@ -900,7 +912,7 @@ window.FinanceModule = window.FinanceModule || {};
         const instLogo = window.institutionLogo ? `<img src="${window.institutionLogo}" class="institution-logo">` : `<div style="font-weight: 800; color: #0d6efd; font-size: 1.5rem; text-transform: uppercase;">${instName}</div>`;
 
         let htmlPayload = '<!DOCTYPE html><html><head><title>Account Statement - ' + student + '</title>';
-        htmlPayload += '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">';
+        htmlPayload += '<link rel="stylesheet" href="assets/vendors/bootstrap/css/bootstrap.min.css">';
         htmlPayload += '<style>';
         htmlPayload += `
             @media print { .no-print { display: none; } body { padding: 0; } }

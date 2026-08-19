@@ -3,8 +3,12 @@
  */
 
 (function() {
+    function notify(message, type = 'danger') {
+        if (typeof window.showToast === 'function') window.showToast(message, type);
+    }
+
     // 1. Status Filter Tabs
-    $(document).off('click', '.lib-category-pills a[data-status]').on('click', '.lib-category-pills a[data-status]', function(e) {
+    $(document).off('click', '.lib-category-pills [data-status]').on('click', '.lib-category-pills [data-status]', function(e) {
         e.preventDefault();
         const status = $(this).data('status');
         const search = $('#txSearchInput').val();
@@ -17,7 +21,7 @@
     $(document).off('input', '#txSearchInput').on('input', '#txSearchInput', function() {
         clearTimeout(txSearchTimer);
         const search = $(this).val();
-        const status = $('.lib-category-pills a.active').data('status') || '';
+        const status = $('.lib-cat-pill.active').data('status') || '';
         const perPage = $('#txPerPageSelect').val();
         txSearchTimer = setTimeout(() => {
             loadTxList(1, status, search, perPage);
@@ -25,7 +29,7 @@
     });
 
     $(document).off('click', '#clearTxSearchBtn').on('click', '#clearTxSearchBtn', function() {
-        const status = $('.lib-category-pills a.active').data('status') || '';
+        const status = $('.lib-cat-pill.active').data('status') || '';
         const perPage = $('#txPerPageSelect').val();
         loadTxList(1, status, '', perPage);
     });
@@ -33,7 +37,7 @@
     // 3. Per Page
     $(document).off('change', '#txPerPageSelect').on('change', '#txPerPageSelect', function() {
         const search = $('#txSearchInput').val();
-        const status = $('.lib-category-pills a.active').data('status') || '';
+        const status = $('.lib-cat-pill.active').data('status') || '';
         loadTxList(1, status, search, $(this).val());
     });
 
@@ -43,7 +47,7 @@
         const page = $(this).data('page');
         if (!page) return;
         const search = $('#txSearchInput').val();
-        const status = $('.lib-category-pills a.active').data('status') || '';
+        const status = $('.lib-cat-pill.active').data('status') || '';
         const perPage = $('#txPerPageSelect').val();
         loadTxList(page, status, search, perPage);
     });
@@ -120,16 +124,15 @@
             if (resp.success) {
                 const modal = bootstrap.Modal.getInstance(document.getElementById('issueBookModal'));
                 if (modal) modal.hide();
-                if (typeof showToast === 'function') showToast(resp.message, 'success');
+                notify(resp.message, 'success');
                 if (typeof loadModule === 'function') loadModule('library_transactions.php');
                 else window.location.reload();
             } else {
-                if (typeof showToast === 'function') showToast(resp.message || 'Issue failed', 'danger');
-                else alert(resp.message || 'Issue failed');
+                notify(resp.message || 'Issue failed', 'danger');
             }
         }, 'json').fail(function() {
             btn.prop('disabled', false).html(orig);
-            if (typeof showToast === 'function') showToast('Server connection failed.', 'danger');
+            notify('Server connection failed.', 'danger');
         });
     });
 
@@ -145,16 +148,15 @@
             if (resp.success) {
                 const modal = bootstrap.Modal.getInstance(document.getElementById('returnBookModal'));
                 if (modal) modal.hide();
-                if (typeof showToast === 'function') showToast(resp.message, 'success');
+                notify(resp.message, 'success');
                 if (typeof loadModule === 'function') loadModule('library_transactions.php');
                 else window.location.reload();
             } else {
-                if (typeof showToast === 'function') showToast(resp.message || 'Return failed', 'danger');
-                else alert(resp.message || 'Return failed');
+                notify(resp.message || 'Return failed', 'danger');
             }
         }, 'json').fail(function() {
             btn.prop('disabled', false).html(orig);
-            if (typeof showToast === 'function') showToast('Server connection failed.', 'danger');
+            notify('Server connection failed.', 'danger');
         });
     });
 
@@ -170,16 +172,15 @@
             if (resp.success) {
                 const modal = bootstrap.Modal.getInstance(document.getElementById('markLostModal'));
                 if (modal) modal.hide();
-                if (typeof showToast === 'function') showToast(resp.message, 'success');
+                notify(resp.message, 'success');
                 if (typeof loadModule === 'function') loadModule('library_transactions.php');
                 else window.location.reload();
             } else {
-                if (typeof showToast === 'function') showToast(resp.message || 'Action failed', 'danger');
-                else alert(resp.message || 'Action failed');
+                notify(resp.message || 'Action failed', 'danger');
             }
         }, 'json').fail(function() {
             btn.prop('disabled', false).html(orig);
-            if (typeof showToast === 'function') showToast('Server connection failed.', 'danger');
+            notify('Server connection failed.', 'danger');
         });
     });
 })();

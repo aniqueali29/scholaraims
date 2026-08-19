@@ -4,7 +4,8 @@ function updateFileLabel(input) {
         
         if (input.files && input.files[0]) {
             const fileName = input.files[0].name;
-            label.innerHTML = `<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i> ${fileName}</span>`;
+            label.innerHTML = '<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i> </span>';
+            label.querySelector('span').append(document.createTextNode(fileName));
             dropZone.classList.add('border-primary', 'bg-primary', 'bg-opacity-10');
             dropZone.classList.remove('border-dashed', 'bg-light');
         } else {
@@ -51,7 +52,13 @@ document.querySelectorAll('.student-homework-toast[data-message]').forEach(funct
         const feedbackSection = document.getElementById('feedbackSection');
         if (data.grade || data.feedback) {
             feedbackSection.classList.remove('d-none');
-            document.getElementById('viewGradeDisplay').innerHTML = data.grade ? `<i class="fas fa-star me-2"></i>Grade: <span class="text-primary">${data.grade} / 100</span>` : 'Grade: Not Assigned';
+            const gradeDisplay = document.getElementById('viewGradeDisplay');
+            if (data.grade) {
+                gradeDisplay.innerHTML = '<i class="fas fa-star me-2"></i>Grade: <span class="text-primary"></span>';
+                gradeDisplay.querySelector('span').textContent = `${data.grade} / 100`;
+            } else {
+                gradeDisplay.innerText = 'Grade: Not Assigned';
+            }
             document.getElementById('viewFeedback').innerText = data.feedback || 'No written feedback provided.';
         } else {
             feedbackSection.classList.add('d-none');

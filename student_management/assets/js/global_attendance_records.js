@@ -313,7 +313,8 @@
 
                     let html = '';
                     res.students.forEach(st => {
-                        const statusClass = 'status-' + (st.status || 'present');
+                        const rawStatus = String(st.status || 'present').toLowerCase();
+                        const statusClass = 'status-' + (['present', 'absent', 'late', 'excused'].includes(rawStatus) ? rawStatus : 'present');
                         html += `
                             <tr>
                                 <td class="ps-4">

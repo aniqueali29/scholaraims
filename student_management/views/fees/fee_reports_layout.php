@@ -7,24 +7,22 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
 
-if ($isAjax) {
-    ob_end_clean();
-    include __DIR__ . '/../fee_reports/stat_cards.php';
-    include __DIR__ . '/../fee_reports/payments_table.php';
-    exit;
-}
-?>
+if (!$isAjax): ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fee Payment Reports - ScholarAIMS</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link rel="stylesheet" href="../student_management/assets/css/fee_reports.css">
+    <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/fee_reports.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body class="bg-light">
+<?php else: ?>
+<link rel="stylesheet" href="assets/css/fee_reports.css?v=<?php echo getAssetVersion(); ?>">
+<?php endif; ?>
 
 <div class="fee-reports-page-wrap">
     <?php
@@ -37,6 +35,9 @@ if ($isAjax) {
     ?>
 </div>
 
-<script src="../student_management/assets/js/fee_reports.js"></script>
+<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/fee_reports.js?v=<?php echo getAssetVersion(); ?>"></script>
+
+<?php if (!$isAjax): ?>
 </body>
 </html>
+<?php endif; ?>

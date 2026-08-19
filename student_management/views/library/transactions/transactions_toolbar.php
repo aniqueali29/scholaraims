@@ -9,21 +9,21 @@
             
             <!-- Status Tabs -->
             <div class="lib-category-pills">
-                <a href="#" class="lib-cat-pill <?= empty($active_status) ? 'active' : '' ?>" data-status="">
+                <button type="button" class="lib-cat-pill <?= empty($active_status) ? 'active' : '' ?>" data-status="">
                     <i class="ti ti-list"></i> All (<?= $total_records ?>)
-                </a>
-                <a href="#" class="lib-cat-pill <?= ($active_status === 'issued') ? 'active' : '' ?>" data-status="issued">
+                </button>
+                <button type="button" class="lib-cat-pill <?= ($active_status === 'issued') ? 'active' : '' ?>" data-status="issued">
                     <i class="ti ti-clock"></i> Active Loans
-                </a>
-                <a href="#" class="lib-cat-pill <?= ($active_status === 'overdue') ? 'active' : '' ?>" data-status="overdue">
+                </button>
+                <button type="button" class="lib-cat-pill <?= ($active_status === 'overdue') ? 'active' : '' ?>" data-status="overdue">
                     <i class="ti ti-alert-triangle text-danger"></i> Overdue
-                </a>
-                <a href="#" class="lib-cat-pill <?= ($active_status === 'returned') ? 'active' : '' ?>" data-status="returned">
+                </button>
+                <button type="button" class="lib-cat-pill <?= ($active_status === 'returned') ? 'active' : '' ?>" data-status="returned">
                     <i class="ti ti-circle-check text-success"></i> Returned
-                </a>
-                <a href="#" class="lib-cat-pill <?= ($active_status === 'lost') ? 'active' : '' ?>" data-status="lost">
+                </button>
+                <button type="button" class="lib-cat-pill <?= ($active_status === 'lost') ? 'active' : '' ?>" data-status="lost">
                     <i class="ti ti-ban text-danger"></i> Lost
-                </a>
+                </button>
             </div>
 
             <!-- Search & Controls: Anchored to Right Side -->

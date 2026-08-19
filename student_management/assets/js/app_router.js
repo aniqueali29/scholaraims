@@ -151,6 +151,58 @@
     return html;
   }
 
+  function preloadModuleStyles(html, done) {
+    if (typeof html !== 'string') {
+      done(html);
+      return;
+    }
+
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const links = Array.from(template.content.querySelectorAll('link[rel~="stylesheet"][href]'));
+
+    if (!links.length) {
+      done(html);
+      return;
+    }
+
+    let pending = 0;
+    let finished = false;
+
+    const finish = () => {
+      if (finished || pending > 0) return;
+      finished = true;
+      done(template.innerHTML);
+    };
+
+    links.forEach(link => {
+      const href = link.href || link.getAttribute('href');
+      if (!href) return;
+
+      const alreadyLoaded = Array.from(document.querySelectorAll('head link[rel~="stylesheet"][href]')).some(existing => existing.href === href);
+      link.remove();
+
+      if (alreadyLoaded) return;
+
+      const headLink = document.createElement('link');
+      headLink.rel = 'stylesheet';
+      headLink.href = href;
+      if (link.media) headLink.media = link.media;
+      pending++;
+      headLink.onload = headLink.onerror = () => {
+        pending--;
+        finish();
+      };
+      document.head.appendChild(headLink);
+    });
+
+    setTimeout(() => {
+      pending = 0;
+      finish();
+    }, 1500);
+    finish();
+  }
+
   function renderModuleUnavailable(message) {
     const $ = jQuery;
     const safeMessage = $('<div>').text(message || 'This module is disabled or you do not have access.').html();
@@ -257,24 +309,26 @@
           return;
         }
 
-        $('.modal-backdrop').remove();
-        $('body').removeClass('modal-open').css({ 'overflow': '', 'padding-right': '' });
-        $('#module-content').html(normalizeModuleCspNonces(response));
-        if (typeof window.enhanceSearchBoxes === 'function') {
-          window.enhanceSearchBoxes($('#module-content')[0]);
-        }
-        $('#top-loader').removeClass('loading').addClass('finished');
-        $('#module-content').removeClass('is-loading');
+        preloadModuleStyles(normalizeModuleCspNonces(response), function (readyResponse) {
+          $('.modal-backdrop').remove();
+          $('body').removeClass('modal-open').css({ 'overflow': '', 'padding-right': '' });
+          $('#module-content').html(readyResponse);
+          if (typeof window.enhanceSearchBoxes === 'function') {
+            window.enhanceSearchBoxes($('#module-content')[0]);
+          }
+          $('#top-loader').removeClass('loading').addClass('finished');
+          $('#module-content').removeClass('is-loading');
 
-        // Restore sidebar scroll position
-        if (sidebarScrollContainer) {
-          sidebarScrollContainer.scrollTop = savedSidebarScroll;
-        }
+          // Restore sidebar scroll position
+          if (sidebarScrollContainer) {
+            sidebarScrollContainer.scrollTop = savedSidebarScroll;
+          }
 
-        // Reset loader state after it fades out
-        setTimeout(() => {
-          $('#top-loader').removeClass('finished');
-        }, 700);
+          // Reset loader state after it fades out
+          setTimeout(() => {
+            $('#top-loader').removeClass('finished');
+          }, 700);
+        });
       },
       error: function (xhr, status, error) {
         if (xhr.status === 401) {
@@ -387,17 +441,19 @@
           return;
         }
 
-        $('#module-content').html(normalizeModuleCspNonces(response));
-        $('#top-loader').removeClass('loading').addClass('finished');
-        $('#module-content').removeClass('is-loading');
+        preloadModuleStyles(normalizeModuleCspNonces(response), function (readyResponse) {
+          $('#module-content').html(readyResponse);
+          $('#top-loader').removeClass('loading').addClass('finished');
+          $('#module-content').removeClass('is-loading');
 
-        // Reset loader state after it fades out
-        setTimeout(() => {
-          $('#top-loader').removeClass('finished');
-        }, 700);
-        $('.modal-backdrop').remove();
-        $('body').removeClass('modal-open');
-        $('body').removeClass('sa-scroll-locked');
+          // Reset loader state after it fades out
+          setTimeout(() => {
+            $('#top-loader').removeClass('finished');
+          }, 700);
+          $('.modal-backdrop').remove();
+          $('body').removeClass('modal-open');
+          $('body').removeClass('sa-scroll-locked');
+        });
       },
       error: function (xhr, status, error) {
         if (xhr.status === 401) {

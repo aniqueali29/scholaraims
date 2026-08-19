@@ -5,7 +5,6 @@
   <script src="assets/js/app_shell.js?v=<?php echo getAssetVersion(); ?>"></script>
   
   <!-- Global UI Vendors (SPA Optimized) -->
-  <link rel="stylesheet" href="assets/vendors/select2/select2.min.css" nonce="<?php echo CSP_NONCE; ?>" />
   <script src="assets/vendors/select2/select2.min.js" nonce="<?php echo CSP_NONCE; ?>"></script>
   <script src="assets/js/app_navigation.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
@@ -86,11 +85,6 @@
 
   <!-- Global Toast Notifications -->
   <?php include __DIR__ . '/../../../includes/toast_notifications.php'; ?>
-
-  <!-- International Phone Support -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/intlTelInput.min.js"></script>
-  <!-- Staff Management Controller -->
-  <script src="assets/js/staff_management.js?v=<?php echo getAssetVersion(); ?>"></script>
 
   <!-- Universal Search Box Enhancer (Enter Trigger + Inline Clear Button + Reset) -->
   <script src="assets/js/search-box-enhancer.js?v=<?php echo getAssetVersion(); ?>"></script>

@@ -7,6 +7,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
 
+echo '<link rel="stylesheet" href="assets/css/departments.css?v=' . getAssetVersion() . '">';
+
 // Include Partial Views
 include __DIR__ . '/header.php';
 include __DIR__ . '/analytics_kpi.php';

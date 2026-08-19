@@ -27,7 +27,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE; ?>">
 document.addEventListener('click', function(e) {
     const btn = e.target.closest('.js-btn-view-review');
     if (!btn) return;

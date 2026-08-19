@@ -6,6 +6,19 @@
 (function() {
     'use strict';
 
+    function notify(message, type = 'danger') {
+        if (typeof window.showToast === 'function') window.showToast(message, type);
+    }
+
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
     function filterSubjects() {
         const classEl = document.getElementById('classFilter');
         const techEl = document.getElementById('techFilter');
@@ -67,7 +80,7 @@
             if (response.json) {
                 const data = response.json;
                 if (data.status === 'success') {
-                    if (typeof window.showToast === 'function') window.showToast(data.message, 'success');
+                    notify(data.message, 'success');
                     form.reset();
                     if (isAjaxContext) {
                         window.loadModule('subjects.php');
@@ -75,8 +88,7 @@
                         window.location.reload();
                     }
                 } else {
-                    if (typeof window.showToast === 'function') window.showToast(data.message, 'danger');
-                    else alert(data.message);
+                    notify(data.message, 'danger');
 
                     if (submitBtn) {
                         submitBtn.disabled = false;
@@ -93,8 +105,7 @@
         })
         .catch(err => {
             console.error('Submit error:', err);
-            if (typeof window.showToast === 'function') window.showToast('Connection Error', 'danger');
-            else alert('Connection Error');
+            notify('Connection Error', 'danger');
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.innerHTML = originalText;
@@ -119,21 +130,21 @@
                 .then(data => {
                     if (typeof window.$ !== 'undefined') window.$('#loader').hide();
                     if (data.status === 'success') {
-                        if (typeof window.showToast === 'function') window.showToast(data.message, 'success');
+                        notify(data.message, 'success');
                         window.loadModule('subjects.php');
                     } else {
                         const isTimetableBlock = data.message && data.message.includes('timetable entries');
                         if (isTimetableBlock) {
                             showActionableToast(data.message, form);
                         } else {
-                            if (typeof window.showToast === 'function') window.showToast(data.message, 'danger');
+                            notify(data.message, 'danger');
                         }
                     }
                 })
                 .catch(err => {
                     console.error('Delete error:', err);
                     if (typeof window.$ !== 'undefined') window.$('#loader').hide();
-                    if (typeof window.showToast === 'function') window.showToast('Error connecting to server', 'danger');
+                    notify('Error connecting to server', 'danger');
                 });
             } else {
                 form.submit();
@@ -156,10 +167,11 @@
 
         const toast = document.createElement('div');
         toast.id = 'actionable-toast';
+        const safeMessage = escapeHtml(message);
         toast.innerHTML = `
             <div style="display:flex;align-items:flex-start;gap:10px;">
                 <span style="font-size:1.1rem;margin-top:2px;">⚠️</span>
-                <div style="flex:1;font-size:0.88rem;line-height:1.4;">${message}</div>
+                <div style="flex:1;font-size:0.88rem;line-height:1.4;">${safeMessage}</div>
                 <button class="js-close-actionable-toast" style="background:none;border:none;color:#94a3b8;font-size:1.1rem;cursor:pointer;padding:0;line-height:1;">✕</button>
             </div>
             <div style="display:flex;gap:8px;justify-content:flex-end;">
@@ -191,16 +203,16 @@
                 .then(data => {
                     toast.remove();
                     if (data.status === 'success') {
-                        if (typeof window.showToast === 'function') window.showToast(data.message, 'success');
+                        notify(data.message, 'success');
                         if (typeof window.loadModule === 'function') window.loadModule('subjects.php');
                         else window.location.reload();
                     } else {
-                        if (typeof window.showToast === 'function') window.showToast(data.message, 'danger');
+                        notify(data.message, 'danger');
                     }
                 })
                 .catch(() => {
                     toast.remove();
-                    if (typeof window.showToast === 'function') window.showToast('Connection error', 'danger');
+                    notify('Connection error', 'danger');
                 });
             };
         }

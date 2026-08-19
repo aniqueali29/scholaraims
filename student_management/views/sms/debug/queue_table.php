@@ -17,26 +17,26 @@
             <i class="fas fa-inbox me-2" style="color: var(--blue);"></i> SMS Queue (<?= htmlspecialchars(number_format($total_count)) ?> total — Page <?= (int)$page ?>/<?= (int)$total_pages ?>)
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <a href="#" id="btnDeleteSelected" class="btn-sms btn-danger-sms btn-icon-sms" style="display:none;background:#be123c;">
+            <button type="button" id="btnDeleteSelected" class="btn-sms btn-danger-sms btn-icon-sms" style="display:none;background:#be123c;">
                 <i class="fas fa-check-double"></i> Delete Selected (<span id="selectedCount">0</span>)
-            </a>
+            </button>
             
             <button id="btnToggleAutoSend" class="btn-sms <?= !empty($settings['auto_send_sms']) ? 'btn-primary-sms' : 'btn-light-sms' ?> btn-icon-sms">
                 <i class="fas <?= !empty($settings['auto_send_sms']) ? 'fa-toggle-on' : 'fa-toggle-off' ?>"></i> Auto-Send: <?= !empty($settings['auto_send_sms']) ? 'ON' : 'OFF' ?>
             </button>
 
-            <a href="#" id="btnProcessPending" class="btn-sms btn-primary-sms btn-icon-sms"><i class="fas fa-play"></i> Process Pending</a>
-            <a href="#" id="btnRequeueFailed" class="btn-sms btn-warning-sms btn-icon-sms"><i class="fas fa-sync"></i> Re-queue Failed</a>
+            <button type="button" id="btnProcessPending" class="btn-sms btn-primary-sms btn-icon-sms"><i class="fas fa-play"></i> Process Pending</button>
+            <button type="button" id="btnRequeueFailed" class="btn-sms btn-warning-sms btn-icon-sms"><i class="fas fa-sync"></i> Re-queue Failed</button>
 
             <div style="position:relative; display:inline-block;" id="moreActionsContainer">
                 <button id="btnMoreActions" class="btn-sms btn-light-sms btn-icon-sms" style="background:#f1f5f9;">More <i class="fas fa-chevron-down" style="font-size:0.6rem;"></i></button>
                 <div id="moreActionsMenu" style="display:none; position:absolute; right:0; top:calc(100% + 5px); background:#fff; border:1px solid var(--border); border-radius:8px; box-shadow:var(--shadow-lg); z-index:100; min-width:180px; overflow:hidden;">
-                    <a href="#" id="btnPurgePending" style="display:block; padding:10px 14px; text-decoration:none; color:var(--red); font-size:0.75rem; font-weight:600; border-bottom:1px solid #f1f5f9;">
+                    <button type="button" id="btnPurgePending" style="display:block;width:100%;border:0;background:#fff;text-align:left;padding:10px 14px;text-decoration:none;color:var(--red);font-size:0.75rem;font-weight:600;border-bottom:1px solid #f1f5f9;">
                         <i class="fas fa-times-circle"></i> Purge Pending
-                    </a>
-                    <a href="#" id="btnClearHistory" style="display:block; padding:10px 14px; text-decoration:none; color:var(--muted); font-size:0.75rem; font-weight:600;">
+                    </button>
+                    <button type="button" id="btnClearHistory" style="display:block;width:100%;border:0;background:#fff;text-align:left;padding:10px 14px;text-decoration:none;color:var(--muted);font-size:0.75rem;font-weight:600;">
                         <i class="fas fa-trash"></i> Clear History
-                    </a>
+                    </button>
                 </div>
             </div>
         </div>
@@ -96,9 +96,9 @@
                             <?php elseif ($row['status'] === 'failed'): ?>
                                 <div style="display:flex; flex-direction:column; gap:6px;">
                                     <span title="<?= htmlspecialchars($row['error_message']) ?>"><?= $row['error_message'] ? htmlspecialchars(substr($row['error_message'], 0, 40)) . (strlen($row['error_message']) > 40 ? '...' : '') : 'Unknown Error' ?></span>
-                                    <a href="#" class="btn-sms btn-primary-sms btn-icon-sms js-requeue-single" data-id="<?= $safe_id ?>" style="width:fit-content; padding:2px 8px; font-size:0.65rem;">
+                                    <button type="button" class="btn-sms btn-primary-sms btn-icon-sms js-requeue-single" data-id="<?= $safe_id ?>" style="width:fit-content; padding:2px 8px; font-size:0.65rem;">
                                         <i class="fas fa-redo"></i> Re-queue
-                                    </a>
+                                    </button>
                                 </div>
                             <?php else: ?>
                                 <span style="color:var(--muted);">— Waiting —</span>
@@ -124,7 +124,7 @@
         </div>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             <?php if ($page > 1): ?>
-                <a href="#" class="btn-sms btn-light-sms btn-icon-sms js-page-link" data-page-url="sms_debug.php?page=<?= (int)$page - 1 ?>">‹ Prev</a>
+                <button type="button" class="btn-sms btn-light-sms btn-icon-sms js-page-link" data-page-url="sms_debug.php?page=<?= (int)$page - 1 ?>">‹ Prev</button>
             <?php endif; ?>
 
             <?php
@@ -134,13 +134,13 @@
                 for ($i = $start_pg; $i <= $end_pg; $i++):
                     $active = ($i === $page) ? 'background:var(--blue);color:#fff;' : '';
             ?>
-                <a href="#" class="btn-sms btn-light-sms btn-icon-sms js-page-link" data-page-url="sms_debug.php?page=<?= (int)$i ?>" style="min-width:34px;<?= htmlspecialchars($active, ENT_QUOTES, 'UTF-8') ?>"><?= (int)$i ?></a>
+                <button type="button" class="btn-sms btn-light-sms btn-icon-sms js-page-link" data-page-url="sms_debug.php?page=<?= (int)$i ?>" style="min-width:34px;<?= htmlspecialchars($active, ENT_QUOTES, 'UTF-8') ?>"><?= (int)$i ?></button>
             <?php endfor;
                 if ($end_pg < $total_pages) echo '<span style="color:var(--muted);padding:0 4px;">...</span>';
             ?>
 
             <?php if ($page < $total_pages): ?>
-                <a href="#" class="btn-sms btn-light-sms btn-icon-sms js-page-link" data-page-url="sms_debug.php?page=<?= (int)$page + 1 ?>">Next ›</a>
+                <button type="button" class="btn-sms btn-light-sms btn-icon-sms js-page-link" data-page-url="sms_debug.php?page=<?= (int)$page + 1 ?>">Next ›</button>
             <?php endif; ?>
         </div>
     </div>

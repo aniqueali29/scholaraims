@@ -19,6 +19,11 @@
     return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
+  function safeIconClass(text) {
+    const classes = String(text || '').split(/\s+/).filter(c => /^(ti|ti-[a-z0-9-]+|fa[srb]?)$/.test(c));
+    return classes.length ? classes.join(' ') : 'ti ti-search';
+  }
+
   function renderDefaultQuickNav() {
     const quickNav = `
       <div class="px-3 py-2 text-muted small fw-bold text-uppercase border-bottom">Quick Navigation</div>
@@ -127,7 +132,7 @@
             html += `
               <div class="search-item js-search-result" data-index="${index}" data-url="${escapeHtml(item.url)}">
                   <div class="search-item-icon">
-                      <i class="${escapeHtml(item.icon)}"></i>
+                      <i class="${safeIconClass(item.icon)}"></i>
                   </div>
                   <div class="search-item-content">
                       <span class="search-item-title">${hTitle}</span>

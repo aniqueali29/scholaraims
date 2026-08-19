@@ -59,5 +59,4 @@
 <!-- Modals Partial -->
 <?php require __DIR__ . '/subject/modals.php'; ?>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="assets/js/attendance.js?v=<?php echo file_exists('assets/js/attendance.js') ? filemtime('assets/js/attendance.js') : time(); ?>"></script>

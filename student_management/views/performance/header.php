@@ -22,13 +22,13 @@
                 <i class="fas fa-file-export me-2"></i>Export
             </button>
             <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 export-menu">
-                <li><a class="dropdown-item py-2" href="#" id="btnExportPdf">
+                <li><button type="button" class="dropdown-item py-2" id="btnExportPdf">
                     <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Report (PDF)
-                </a></li>
+                </button></li>
                 <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item py-2" href="#" id="btnExportCsv">
+                <li><button type="button" class="dropdown-item py-2" id="btnExportCsv">
                     <i class="fas fa-file-csv me-2 text-success"></i>Raw Data (CSV)
-                </a></li>
+                </button></li>
             </ul>
         </div>
     </div>

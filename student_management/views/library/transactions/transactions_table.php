@@ -124,15 +124,15 @@
             </span>
             <ul class="pagination pagination-sm mb-0">
                 <li class="page-item <?= ($current_page <= 1) ? 'disabled' : '' ?>">
-                    <a class="page-link js-tx-page-btn" href="#" data-page="<?= $current_page - 1 ?>"><i class="ti ti-chevron-left"></i></a>
+                    <button type="button" class="page-link js-tx-page-btn" data-page="<?= $current_page - 1 ?>"><i class="ti ti-chevron-left"></i></button>
                 </li>
                 <?php for ($p = max(1, $current_page - 2); $p <= min($total_pages, $current_page + 2); $p++): ?>
                     <li class="page-item <?= ($p === $current_page) ? 'active' : '' ?>">
-                        <a class="page-link js-tx-page-btn" href="#" data-page="<?= $p ?>"><?= $p ?></a>
+                        <button type="button" class="page-link js-tx-page-btn" data-page="<?= $p ?>"><?= $p ?></button>
                     </li>
                 <?php endfor; ?>
                 <li class="page-item <?= ($current_page >= $total_pages) ? 'disabled' : '' ?>">
-                    <a class="page-link js-tx-page-btn" href="#" data-page="<?= $current_page + 1 ?>"><i class="ti ti-chevron-right"></i></a>
+                    <button type="button" class="page-link js-tx-page-btn" data-page="<?= $current_page + 1 ?>"><i class="ti ti-chevron-right"></i></button>
                 </li>
             </ul>
         </div>

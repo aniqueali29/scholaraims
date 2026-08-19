@@ -9,9 +9,9 @@
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4 gap-3">
         <div>
             <div class="text-muted small mb-1 d-flex align-items-center gap-1">
-                <a href="#" class="text-primary text-decoration-none fw-semibold js-load-homework">
+                <button type="button" class="btn btn-link text-primary text-decoration-none fw-semibold js-load-homework p-0 align-baseline">
                     <i class="fas fa-arrow-left me-1"></i> Homework
-                </a>
+                </button>
                 <span>/</span>
                 <span>Analytics &amp; Submissions</span>
             </div>
@@ -31,9 +31,9 @@
             <button type="button" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 text-dark bg-white border shadow-sm fw-semibold d-inline-flex align-items-center btn-sm text-nowrap js-export-csv">
                 <i class="fas fa-file-export text-primary me-1"></i> Export<span class="d-none d-sm-inline">&nbsp;CSV</span>
             </button>
-            <a href="#" class="btn btn-primary rounded-pill px-3 py-1.5 shadow-sm fw-semibold d-inline-flex align-items-center js-load-homework btn-sm text-nowrap">
+            <button type="button" class="btn btn-primary rounded-pill px-3 py-1.5 shadow-sm fw-semibold d-inline-flex align-items-center js-load-homework btn-sm text-nowrap">
                 <i class="fas fa-arrow-left me-1"></i> Back<span class="d-none d-sm-inline">&nbsp;to Homework</span>
-            </a>
+            </button>
         </div>
     </div>
 

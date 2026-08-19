@@ -31,8 +31,6 @@
     function showToastMsg(msg, type = 'info', duration = 3000) {
         if (typeof window.showToast === 'function') {
             window.showToast(msg, type, duration);
-        } else if (typeof alert === 'function') {
-            alert(msg);
         }
     }
 
@@ -288,13 +286,15 @@
     };
 
     window.updateSubStatus = async function(status, reason = '') {
+        const allowedStatuses = ['pending', 'approved', 'rejected'];
+        status = allowedStatuses.includes(String(status || '').toLowerCase()) ? String(status).toLowerCase() : 'pending';
         const titleText = status === 'rejected' ? 'Confirm Rejection' : `Confirm ${status.toUpperCase()}`;
         const bodyText = status === 'rejected' 
             ? `Are you sure you want to mark this application as <strong>REJECTED</strong> with the reason:<br><br><i>"${escapeHtml(reason)}"</i> ?<br><br>An email explicitly stating this reason will be sent to the applicant.`
             : `Are you sure you want to mark this application as <strong>${escapeHtml(status.toUpperCase())}</strong>?`;
             
         confirmAction(titleText, bodyText, async function() {
-            const id = document.getElementById('currentSubId')?.value;
+            const id = Number(document.getElementById('currentSubId')?.value) || 0;
             const formData = new FormData();
             formData.append('action', 'update_status');
             formData.append('id', id);
@@ -320,6 +320,8 @@
     };
 
     window.deleteSubmission = async function(id) {
+        id = Number(id) || 0;
+        if (!id) return;
         confirmAction('Permanent Deletion', 'Are you sure you want to remove this application record? This action cannot be undone.', async function() {
             const formData = new FormData();
             formData.append('action', 'delete');
@@ -365,7 +367,8 @@
     };
 
     window.openEnrollmentModal = async function() {
-        const id = document.getElementById('currentSubId')?.value;
+        const id = Number(document.getElementById('currentSubId')?.value) || 0;
+        if (!id) return;
         const formData = new FormData();
         formData.append('action', 'prepare_enrollment');
         formData.append('id', id);

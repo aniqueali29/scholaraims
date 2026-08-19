@@ -11,8 +11,7 @@ defined('SCHOLARAIMS_ROOT') || define('SCHOLARAIMS_ROOT', dirname(dirname(__DIR_
 <head>
     <meta charset="UTF-8">
     <title>Institutional Timetable - ScholarAIMS</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.14.0/Sortable.min.js" integrity="sha512-zYXldzJsDrNKV+odAwFYiDXV2Cy37cwizT+NkuiPGsa9X1dOz04eHvUWVuxaJ299GvcJT31ug2zO4itXBjFx4w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/timetables.css?v=<?php echo getAssetVersion(); ?>">
@@ -22,9 +21,10 @@ defined('SCHOLARAIMS_ROOT') || define('SCHOLARAIMS_ROOT', dirname(dirname(__DIR_
     <?php include(__DIR__ . '/../../../includes/layout/nav.php'); ?>
 <?php endif; ?>
 
-<!-- External Module Stylesheets (Loaded for both Full Page & AJAX) -->
-<link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
+<?php if ($isAjax): ?>
+<!-- External Module Stylesheets -->
 <link rel="stylesheet" href="assets/css/timetables.css?v=<?php echo getAssetVersion(); ?>">
+<?php endif; ?>
 
 <?php
 // Include View Partials
@@ -51,7 +51,6 @@ include(__DIR__ . '/modals.php');
         institutionId: <?php echo $institution_id; ?>
     };
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.14.0/Sortable.min.js" integrity="sha512-zYXldzJsDrNKV+odAwFYiDXV2Cy37cwizT+NkuiPGsa9X1dOz04eHvUWVuxaJ299GvcJT31ug2zO4itXBjFx4w==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="assets/js/timetables.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
 <?php if (!$isAjax): ?>

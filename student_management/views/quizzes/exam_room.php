@@ -124,7 +124,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE; ?>">
 document.addEventListener('DOMContentLoaded', function() {
     window.initExamRoom({
         attemptId: <?php echo intval($attempt['id']); ?>,

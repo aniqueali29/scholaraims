@@ -7,10 +7,10 @@
  */
 ?>
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
-    <a href="#" id="btnBackToStaffList" class="sp-btn-back">
+    <button type="button" id="btnBackToStaffList" class="sp-btn-back">
         <i class="fas fa-chevron-left"></i>
         <span>Back to Staff Directory</span>
-    </a>
+    </button>
 
     <div class="d-flex align-items-center gap-2 flex-wrap">
         <a href="staff-management" class="sp-btn-edit">

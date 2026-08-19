@@ -538,10 +538,37 @@
         });
     }
 
+    function loadSortableLib() {
+        return new Promise((resolve) => {
+            if (typeof Sortable !== 'undefined') {
+                resolve();
+                return;
+            }
+            const existing = document.querySelector('script[data-lib="sortablejs"]');
+            if (existing) {
+                const interval = setInterval(() => {
+                    if (typeof Sortable !== 'undefined') {
+                        clearInterval(interval);
+                        resolve();
+                    }
+                }, 50);
+                return;
+            }
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js';
+            script.setAttribute('data-lib', 'sortablejs');
+            script.onload = () => resolve();
+            script.onerror = () => resolve();
+            document.head.appendChild(script);
+        });
+    }
+
     // Initialize SortableJS
-    window.initBuilderSortable = function() {
+    window.initBuilderSortable = async function() {
         if (typeof Sortable === 'undefined') {
-            setTimeout(window.initBuilderSortable, 200);
+            await loadSortableLib();
+        }
+        if (typeof Sortable === 'undefined') {
             return;
         }
 

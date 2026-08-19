@@ -16,7 +16,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Attendance Export - <?php echo htmlspecialchars($institution_name); ?></title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <style nonce="<?= CSP_NONCE ?>">
         @media print {
             .no-print { display: none; }

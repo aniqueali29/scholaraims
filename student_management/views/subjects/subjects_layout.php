@@ -12,18 +12,18 @@
 <head>
     <meta charset="UTF-8">
     <title>Manage Subjects - Students Portal</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>
     <?php include('../includes/layout/nav.php'); ?>
 <?php endif; ?>
 
+<?php if ($isAjax): ?>
 <!-- External Module Stylesheets -->
-<link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
 <link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>">
+<?php endif; ?>
 
 <div class="subjects-page-wrap">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
@@ -60,7 +60,7 @@
 <script src="assets/js/subjects.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
 <?php if (!$isAjax): ?>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
 <?php endif; ?>

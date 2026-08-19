@@ -109,8 +109,8 @@
             Apply Filters
         </button>
         
-        <a href="#" class="btn btn-link text-muted w-100 text-decoration-none small mt-2 fw-medium" id="btnResetPerfFilters">
+        <button type="button" class="btn btn-link text-muted w-100 text-decoration-none small mt-2 fw-medium" id="btnResetPerfFilters">
             <i class="fas fa-undo me-1"></i> Reset to Defaults
-        </a>
+        </button>
     </div>
 </div>

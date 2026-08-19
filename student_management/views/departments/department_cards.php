@@ -49,16 +49,16 @@
                         <i class="fas fa-ellipsis-v"></i>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-premium dropdown-menu-end shadow-lg">
-                        <li><a class="dropdown-item dropdown-item-premium js-open-add-tech" href="#" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
+                        <li><button type="button" class="dropdown-item dropdown-item-premium js-open-add-tech" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
                             <i class="fas fa-plus-circle text-success"></i> Add Program
-                        </a></li>
-                        <li><a class="dropdown-item dropdown-item-premium js-open-edit-dept" href="#" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" data-hod-id="<?php echo htmlspecialchars((string)($dept['hod_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($dept['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                        </button></li>
+                        <li><button type="button" class="dropdown-item dropdown-item-premium js-open-edit-dept" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" data-hod-id="<?php echo htmlspecialchars((string)($dept['hod_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($dept['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                             <i class="fas fa-edit text-primary"></i> Edit Department
-                        </a></li>
+                        </button></li>
                         <li><hr class="dropdown-divider mx-2"></li>
-                        <li><a class="dropdown-item dropdown-item-premium text-danger fw-bold js-delete-dept" href="#" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
+                        <li><button type="button" class="dropdown-item dropdown-item-premium text-danger fw-bold js-delete-dept" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
                             <i class="fas fa-trash"></i> Remove Dept
-                        </a></li>
+                        </button></li>
                     </ul>
                 </div>
             </div>

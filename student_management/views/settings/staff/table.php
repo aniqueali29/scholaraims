@@ -172,13 +172,13 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                         <i class="fas fa-ellipsis-v" style="font-size:11px;"></i>
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 staff-dropdown">
-                                        <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="#" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</a></li>
-                                        <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="#" data-staff-action="edit-staff" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-edit text-primary fs-5"></i>Edit Profile</a></li>
-                                        <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="#" data-staff-action="manage-access" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-shield-lock text-primary fs-5"></i>Module Permissions</a></li>
+                                        <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</button></li>
+                                        <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="edit-staff" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-edit text-primary fs-5"></i>Edit Profile</button></li>
+                                        <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="manage-access" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-shield-lock text-primary fs-5"></i>Module Permissions</button></li>
                                         <li><hr class="dropdown-divider opacity-50"></li>
-                                        <li><a class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" href="#" data-staff-action="reset-password" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-key text-warning fs-5"></i>Reset Password</a></li>
+                                        <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="reset-password" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-key text-warning fs-5"></i>Reset Password</button></li>
                                         <li><hr class="dropdown-divider opacity-50"></li>
-                                        <li><a class="dropdown-item text-danger d-flex align-items-center px-3 py-2" href="#" data-staff-action="delete-staff" data-id="<?= (int)$staff['id'] ?>" data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash me-2"></i>Remove Access</a></li>
+                                        <li><button type="button" class="dropdown-item text-danger d-flex align-items-center px-3 py-2" data-staff-action="delete-staff" data-id="<?= (int)$staff['id'] ?>" data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash me-2"></i>Remove Access</button></li>
                                     </ul>
                                 </div>
                             </td>
@@ -195,15 +195,15 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                 <nav>
                     <ul class="pagination pagination-sm m-0 border-0">
                         <li class="page-item <?= $page <= 1 ? 'disabled' : '' ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" <?= $page > 1 ? 'data-staff-action="load-page" data-page="' . ($page - 1) . '"' : '' ?>><i class="fas fa-chevron-left small"></i></a>
+                            <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" <?= $page > 1 ? 'data-staff-action="load-page" data-page="' . ($page - 1) . '"' : '' ?>><i class="fas fa-chevron-left small"></i></button>
                         </li>
                         <?php for ($i = max(1, $page - 2); $i <= min($totalPages, $page + 2); $i++): ?>
                             <li class="page-item <?= $page == $i ? 'active' : '' ?>">
-                                <a class="page-link rounded-2 border-0 shadow-none <?= $page == $i ? 'text-white staff-page-link-active' : 'bg-white text-dark' ?>" href="#" data-staff-action="load-page" data-page="<?= $i ?>"><?= $i ?></a>
+                                <button type="button" class="page-link rounded-2 border-0 shadow-none <?= $page == $i ? 'text-white staff-page-link-active' : 'bg-white text-dark' ?>" data-staff-action="load-page" data-page="<?= $i ?>"><?= $i ?></button>
                             </li>
                         <?php endfor; ?>
                         <li class="page-item <?= $page >= $totalPages ? 'disabled' : '' ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" <?= $page < $totalPages ? 'data-staff-action="load-page" data-page="' . ($page + 1) . '"' : '' ?>><i class="fas fa-chevron-right small"></i></a>
+                            <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" <?= $page < $totalPages ? 'data-staff-action="load-page" data-page="' . ($page + 1) . '"' : '' ?>><i class="fas fa-chevron-right small"></i></button>
                         </li>
                     </ul>
                 </nav>

@@ -17,7 +17,7 @@
                             <div class="dropdown">
                                 <button class="btn btn-light btn-sm rounded-circle shadow-none" data-bs-toggle="dropdown"><i class="fas fa-ellipsis-v"></i></button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 p-2 role-actions-menu">
-                                    <li><a class="dropdown-item py-2 rounded-3 text-danger" href="#" data-role-action="delete-role" data-id="<?= (int)$role['id'] ?>" data-name="<?= htmlspecialchars((string)$role['role_name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash me-2"></i>Delete Role</a></li>
+                                    <li><button type="button" class="dropdown-item py-2 rounded-3 text-danger" data-role-action="delete-role" data-id="<?= (int)$role['id'] ?>" data-name="<?= htmlspecialchars((string)$role['role_name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash me-2"></i>Delete Role</button></li>
                                 </ul>
                             </div>
                         <?php else: ?>

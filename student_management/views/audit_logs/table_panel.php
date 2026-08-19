@@ -41,18 +41,18 @@ $end_entry   = min($page * $limit, $total_records);
     <div class="audit-card-top-bar">
         <!-- Segmented Tabs -->
         <div class="audit-segmented-tabs">
-            <a href="#" class="audit-tab-link <?= $tab === 'admin' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=admin<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
+            <button type="button" class="audit-tab-link <?= $tab === 'admin' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=admin<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
                 <i class="fas fa-user-shield"></i>
                 <span>Admin Logs</span>
-            </a>
-            <a href="#" class="audit-tab-link <?= $tab === 'activity' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=activity<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
+            </button>
+            <button type="button" class="audit-tab-link <?= $tab === 'activity' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=activity<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
                 <i class="fas fa-list-check"></i>
                 <span>User Activity</span>
-            </a>
-            <a href="#" class="audit-tab-link <?= $tab === 'login' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=login<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
+            </button>
+            <button type="button" class="audit-tab-link <?= $tab === 'login' ? 'active' : '' ?>" data-tab-url="audit_logs.php?tab=login<?= $limit != 20 ? '&limit=' . (int)$limit : '' ?>">
                 <i class="fas fa-right-to-bracket"></i>
                 <span>Login History</span>
-            </a>
+            </button>
         </div>
 
         <!-- Filter Form Dock -->
@@ -94,9 +94,9 @@ $end_entry   = min($page * $limit, $total_records);
             </button>
 
             <?php if ($hasFilters): ?>
-                <a href="#" class="btn-audit-reset" data-clear-url="audit_logs.php?tab=<?= htmlspecialchars($tab) ?>">
+                <button type="button" class="btn-audit-reset" data-clear-url="audit_logs.php?tab=<?= htmlspecialchars($tab) ?>">
                     <i class="fas fa-times"></i> Clear
-                </a>
+                </button>
             <?php endif; ?>
         </form>
     </div>
@@ -183,9 +183,9 @@ $end_entry   = min($page * $limit, $total_records);
             <?php if ($total_pages > 1): ?>
                 <div class="audit-pages-group">
                     <?php if ($page > 1): ?>
-                        <a href="#" class="audit-page-btn" data-page-url="<?= htmlspecialchars(buildAuditUrl($tab, $page - 1, $limit, $search, $action_filter)) ?>">
+                        <button type="button" class="audit-page-btn" data-page-url="<?= htmlspecialchars(buildAuditUrl($tab, $page - 1, $limit, $search, $action_filter)) ?>">
                             <i class="fas fa-chevron-left"></i>
-                        </a>
+                        </button>
                     <?php endif; ?>
 
                     <?php
@@ -196,17 +196,17 @@ $end_entry   = min($page * $limit, $total_records);
                         for ($i = $start_pg; $i <= $end_pg; $i++):
                             $activeClass = ($i === $page) ? 'active' : '';
                     ?>
-                        <a href="#" class="audit-page-btn <?= $activeClass ?>" data-page-url="<?= htmlspecialchars(buildAuditUrl($tab, $i, $limit, $search, $action_filter)) ?>">
+                        <button type="button" class="audit-page-btn <?= $activeClass ?>" data-page-url="<?= htmlspecialchars(buildAuditUrl($tab, $i, $limit, $search, $action_filter)) ?>">
                             <?= (int)$i ?>
-                        </a>
+                        </button>
                     <?php endfor;
                         if ($end_pg < $total_pages) echo '<span style="color:var(--aud-muted);padding:0 3px;">…</span>';
                     ?>
 
                     <?php if ($page < $total_pages): ?>
-                        <a href="#" class="audit-page-btn" data-page-url="<?= htmlspecialchars(buildAuditUrl($tab, $page + 1, $limit, $search, $action_filter)) ?>">
+                        <button type="button" class="audit-page-btn" data-page-url="<?= htmlspecialchars(buildAuditUrl($tab, $page + 1, $limit, $search, $action_filter)) ?>">
                             <i class="fas fa-chevron-right"></i>
-                        </a>
+                        </button>
                     <?php endif; ?>
                 </div>
             <?php endif; ?>

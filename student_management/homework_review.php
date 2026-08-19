@@ -106,8 +106,6 @@ $pdfData = $homeworkService->formatSubmissionsPdfData($submissions);
 <?php include('views/homework/submission_review.php'); ?>
 <?php include('views/homework/review_modals.php'); ?>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="assets/js/homework_review.js?v=<?= file_exists('assets/js/homework_review.js') ? filemtime('assets/js/homework_review.js') : time(); ?>"></script>
 <script>
 if (typeof window.initHomeworkReview === 'function') {

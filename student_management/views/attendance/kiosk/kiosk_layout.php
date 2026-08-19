@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="assets/css/kiosk.css?v=<?php echo file_exists('assets/css/kiosk.css') ? filemtime('assets/css/kiosk.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<script>
+<script nonce="<?= CSP_NONCE; ?>">
     window.kioskSettings = <?php echo json_encode($settings); ?>;
 </script>
 

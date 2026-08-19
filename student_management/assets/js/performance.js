@@ -34,6 +34,15 @@
         return base + '/student_management/' + (endpoint || '').replace(/^\/+/, '');
     }
 
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
     var radarChart = null;
     var trendChart = null;
     var allStudentsData = [];
@@ -83,21 +92,30 @@
                 // Update Class
                 if (class_el && res.classes) {
                     let html = '<option value="">All Classes</option>';
-                    res.classes.forEach(c => html += `<option value="${c}" ${class_name === c ? 'selected' : ''}>${c}</option>`);
+                    res.classes.forEach(c => {
+                        const safeClass = escapeHtml(c);
+                        html += `<option value="${safeClass}" ${class_name === c ? 'selected' : ''}>${safeClass}</option>`;
+                    });
                     class_el.innerHTML = html;
                 }
 
                 // Update Section
                 if (sec_el && res.sections) {
                     let html = '<option value="">All Sections</option>';
-                    res.sections.forEach(s => html += `<option value="${s}" ${section === s ? 'selected' : ''}>${s}</option>`);
+                    res.sections.forEach(s => {
+                        const safeSection = escapeHtml(s);
+                        html += `<option value="${safeSection}" ${section === s ? 'selected' : ''}>${safeSection}</option>`;
+                    });
                     sec_el.innerHTML = html;
                 }
 
                 // Update Students
                 if (stu_el && res.students) {
                     let html = '<option value="0">All Students</option>';
-                    res.students.forEach(s => html += `<option value="${s.id}" ${student_id == s.id ? 'selected' : ''}>${s.name}</option>`);
+                    res.students.forEach(s => {
+                        const safeId = escapeHtml(s.id);
+                        html += `<option value="${safeId}" ${student_id == s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`;
+                    });
                     stu_el.innerHTML = html;
                 }
                 
@@ -161,14 +179,26 @@
             } else {
                 allStudentsData = [];
                 renderPerformanceView();
-                body.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-danger">${res.message || 'Error loading data'}</td></tr>`;
+                renderTableMessage(body, res.message || 'Error loading data', true);
             }
         })
         .catch(err => {
             console.error('Fetch error:', err);
-            if (body) body.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-danger">Server Error: ${err.message}</td></tr>`;
+            renderTableMessage(body, 'Server Error: ' + err.message, true);
         });
     };
+
+    function renderTableMessage(body, message, isError) {
+        if (!body) return;
+        body.innerHTML = '';
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 7;
+        cell.className = 'text-center py-5' + (isError ? ' text-danger' : '');
+        cell.textContent = message;
+        row.appendChild(cell);
+        body.appendChild(row);
+    }
 
     function renderStats(stats) {
         const elAvg = document.getElementById('stat-avg');
@@ -295,7 +325,7 @@
             <nav>
                 <ul class="pagination pagination-sm mb-0 gap-1">
                     <li class="page-item ${page <= 1 ? 'disabled' : ''}">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="goToPerfPage(${page - 1})"><i class="fas fa-chevron-left small"></i></a>
+                        <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-perf-page" data-page="${page - 1}"><i class="fas fa-chevron-left small"></i></button>
                     </li>
             `;
 
@@ -303,7 +333,7 @@
             const endPage = Math.min(totalPages, page + 2);
 
             if (startPage > 1) {
-                html += `<li class="page-item"><a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="goToPerfPage(1)">1</a></li>`;
+                html += `<li class="page-item"><button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-perf-page" data-page="1">1</button></li>`;
                 if (startPage > 2) html += `<li class="page-item disabled"><span class="page-link border-0 bg-transparent text-muted">...</span></li>`;
             }
 
@@ -311,19 +341,19 @@
                 const isActive = page === i;
                 html += `
                     <li class="page-item ${isActive ? 'active' : ''}">
-                        <a class="page-link rounded-2 border-0 shadow-none ${isActive ? 'text-white' : 'bg-white text-dark'}" style="${isActive ? 'background-color: #4B49AC !important;' : ''}" href="javascript:void(0)" onclick="goToPerfPage(${i})">${i}</a>
+                        <button type="button" class="page-link rounded-2 border-0 shadow-none js-perf-page ${isActive ? 'text-white' : 'bg-white text-dark'}" style="${isActive ? 'background-color: #4B49AC !important;' : ''}" data-page="${i}">${i}</button>
                     </li>
                 `;
             }
 
             if (endPage < totalPages) {
                 if (endPage < totalPages - 1) html += `<li class="page-item disabled"><span class="page-link border-0 bg-transparent text-muted">...</span></li>`;
-                html += `<li class="page-item"><a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="goToPerfPage(${totalPages})">${totalPages}</a></li>`;
+                html += `<li class="page-item"><button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-perf-page" data-page="${totalPages}">${totalPages}</button></li>`;
             }
 
             html += `
                     <li class="page-item ${page >= totalPages ? 'disabled' : ''}">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="javascript:void(0)" onclick="goToPerfPage(${page + 1})"><i class="fas fa-chevron-right small"></i></a>
+                        <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-perf-page" data-page="${page + 1}"><i class="fas fa-chevron-right small"></i></button>
                     </li>
                 </ul>
             </nav>
@@ -357,6 +387,10 @@
         let html = '';
         data.forEach(s => {
             const weighted = s.weighted_score || 0;
+            const safeName = escapeHtml(s.name || 'Student');
+            const safeRoll = escapeHtml(s.roll_no || 'N/A');
+            const safeClass = escapeHtml(s.class_name || '');
+            const safeSection = s.section ? `(${escapeHtml(s.section)})` : '';
             let bg_class = 'bg-secondary bg-opacity-10 text-secondary';
             
             if (weighted >= 90) bg_class = 'bg-success text-white';
@@ -368,15 +402,15 @@
                 <tr>
                     <td class="ps-4">
                         <div class="d-flex align-items-center">
-                            <div class="avatar-circle me-3 perf-avatar-sm">${(s.name || 'S').charAt(0).toUpperCase()}</div>
+                            <div class="avatar-circle me-3 perf-avatar-sm">${escapeHtml((s.name || 'S').charAt(0).toUpperCase())}</div>
                             <div>
-                                <div class="fw-bold text-dark search-name">${s.name || 'Student'}</div>
-                                <div class="small text-muted">Roll: ${s.roll_no || 'N/A'}</div>
+                                <div class="fw-bold text-dark search-name">${safeName}</div>
+                                <div class="small text-muted">Roll: ${safeRoll}</div>
                             </div>
                         </div>
                     </td>
                     <td>
-                        <span class="badge bg-light text-dark border">${s.class_name || ''} ${s.section ? '('+s.section+')' : ''}</span>
+                        <span class="badge bg-light text-dark border">${safeClass} ${safeSection}</span>
                     </td>
                     <td class="text-center">${s.avg_exam_score > 0 ? s.avg_exam_score + '%' : '-'}</td>
                     <td class="text-center">${s.avg_quiz_score > 0 ? s.avg_quiz_score + '%' : '-'}</td>
@@ -475,6 +509,12 @@
 
     $(document).on('input', '#tableSearch', function() {
         filterTable();
+    });
+
+    $(document).on('click', '.js-perf-page', function(e) {
+        e.preventDefault();
+        if ($(this).closest('.disabled').length) return;
+        goToPerfPage(Number(this.dataset.page) || 1);
     });
 
     // Auto load

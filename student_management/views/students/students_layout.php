@@ -17,7 +17,7 @@
     <title>Student Directory - ScholarAIMS</title>
     
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/css/intlTelInput.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
@@ -26,9 +26,11 @@
 <body class="bg-light">
 <?php endif; ?>
 
-<!-- External Module Stylesheets (Loaded for both Full Page & AJAX) -->
-<link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
+<?php if ($isAjax): ?>
+<!-- External Module Stylesheets -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/css/intlTelInput.css">
 <link rel="stylesheet" href="assets/css/students.css?v=<?php echo getAssetVersion(); ?>">
+<?php endif; ?>
 
 <?php
 // Include View Partials
@@ -40,7 +42,7 @@ include(__DIR__ . '/modals.php');
 <!-- Dependencies & Module JavaScript -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/intlTelInput.min.js"></script>
 <?php if (!$isAjax): ?>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 <?php endif; ?>
 
 <script nonce="<?php echo CSP_NONCE; ?>">

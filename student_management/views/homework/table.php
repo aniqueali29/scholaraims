@@ -188,9 +188,9 @@
             <nav>
                 <ul class="pagination pagination-sm mb-0 gap-1">
                     <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-load-homework-page" href="#" data-page="<?php echo $page - 1; ?>">
+                        <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-load-homework-page" data-page="<?php echo $page - 1; ?>">
                             <i class="fas fa-chevron-left small"></i>
-                        </a>
+                        </button>
                     </li>
                     <?php 
                     $start_page = max(1, $page - 2);
@@ -198,13 +198,13 @@
                     for ($i = $start_page; $i <= $end_page; $i++): 
                     ?>
                         <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none js-load-homework-page <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" href="#" data-page="<?php echo $i; ?>"><?php echo $i; ?></a>
+                            <button type="button" class="page-link rounded-2 border-0 shadow-none js-load-homework-page <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #0056b3 !important;' : ''; ?>" data-page="<?php echo $i; ?>"><?php echo $i; ?></button>
                         </li>
                     <?php endfor; ?>
                     <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : ''; ?>">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-load-homework-page" href="#" data-page="<?php echo $page + 1; ?>">
+                        <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-load-homework-page" data-page="<?php echo $page + 1; ?>">
                             <i class="fas fa-chevron-right small"></i>
-                        </a>
+                        </button>
                     </li>
                 </ul>
             </nav>

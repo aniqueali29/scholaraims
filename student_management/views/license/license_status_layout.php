@@ -63,7 +63,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE; ?>">
 document.getElementById('btnSyncLicense')?.addEventListener('click', function() {
     const btn = this;
     btn.disabled = true;

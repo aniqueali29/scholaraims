@@ -6,6 +6,10 @@
 (function() {
     'use strict';
 
+    function notify(message, type = 'error') {
+        if (typeof window.showToast === 'function') window.showToast(message, type);
+    }
+
     function getCsrfToken() {
         return window.CSRF_TOKEN || 
                document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
@@ -30,12 +34,11 @@
                         else window.location.reload();
                     }, 400);
                 } else {
-                    if (typeof showToast === 'function') showToast(d.message || 'Action failed', 'error');
-                    else alert(d.message || 'Action failed');
+                    notify(d.message || 'Action failed', 'error');
                 }
             })
             .catch(err => {
-                if (typeof showToast === 'function') showToast('Network error: ' + err.message, 'error');
+                notify('Network error: ' + err.message, 'error');
             });
     }
 
@@ -62,27 +65,18 @@
             .then(data => {
                 if (data.status === 'sent' || (data.api_result && data.api_result.status === 'sent')) {
                     const targetNum = data.test_phone || phone || 'queue';
-                    if (typeof showToast === 'function') {
-                        showToast('Live Test Sent: Dispatched to ' + targetNum, 'success');
-                    } else {
-                        alert('Live Test Sent: Dispatched to ' + targetNum);
-                    }
+                    notify('Live Test Sent: Dispatched to ' + targetNum, 'success');
                     setTimeout(() => {
                         if (typeof loadModule === 'function') loadModule('sms_debug.php', null, false);
                         else window.location.reload();
                     }, 600);
                 } else {
                     const errMsg = data.error || (data.api_result ? data.api_result.error : 'Gateway Test Failed');
-                    if (typeof showToast === 'function') {
-                        showToast('Test Failed: ' + errMsg, 'error');
-                    } else {
-                        alert('Test Failed: ' + errMsg);
-                    }
+                    notify('Test Failed: ' + errMsg, 'error');
                 }
             })
             .catch(err => {
-                if (typeof showToast === 'function') showToast('Live test request error: ' + err.message, 'error');
-                else alert('Live test request error: ' + err.message);
+                notify('Live test request error: ' + err.message, 'error');
             })
             .finally(() => {
                 if (btn) {

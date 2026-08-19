@@ -487,7 +487,6 @@
         
         if (selected.length === 0) {
             if (typeof showToast === 'function') showToast('Please select at least one student.', 'warning');
-            else alert('Please select at least one student.');
             return;
         }
         

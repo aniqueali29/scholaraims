@@ -5,6 +5,10 @@
  */
 
 (function() {
+    function notify(message, type = 'danger') {
+        if (typeof window.showToast === 'function') window.showToast(message, type);
+    }
+
     function getCsrfToken() {
         const wrap = document.querySelector('[data-csrf-token]');
         return wrap ? (wrap.dataset.csrfToken || '') : (window.roleCsrfToken || '');
@@ -39,8 +43,7 @@
         .then(r => r.json())
         .then(data => {
             if (data.success) {
-                if (typeof showToast === 'function') showToast(data.message, 'success');
-                else alert(data.message);
+                notify(data.message, 'success');
 
                 if (window.jQuery && $('#addRoleModal').length) {
                     $('#addRoleModal').modal('hide');
@@ -58,13 +61,12 @@
                     location.reload();
                 }
             } else {
-                if (typeof showToast === 'function') showToast(data.message, 'danger');
-                else alert(data.message);
+                notify(data.message, 'danger');
             }
         })
         .catch(err => {
             console.error('Add role error:', err);
-            if (typeof showToast === 'function') showToast('Failed to create role.', 'danger');
+            notify('Failed to create role.', 'danger');
         });
     }
 
@@ -136,8 +138,7 @@
         .then(r => r.json())
         .then(data => {
             if (data.success) {
-                if (typeof showToast === 'function') showToast(data.message, 'success');
-                else alert(data.message);
+                notify(data.message, 'success');
 
                 if (window.jQuery && $('#editRoleModal').length) {
                     $('#editRoleModal').modal('hide');
@@ -155,19 +156,19 @@
                     location.reload();
                 }
             } else {
-                if (typeof showToast === 'function') showToast(data.message, 'danger');
-                else alert(data.message);
+                notify(data.message, 'danger');
             }
         })
         .catch(err => {
             console.error('Update permissions error:', err);
-            if (typeof showToast === 'function') showToast('Failed to update permissions.', 'danger');
+            notify('Failed to update permissions.', 'danger');
         });
     }
 
     function deleteRole(id, name) {
-        const confirmMsg = `Are you sure you want to delete the custom role "${name}"? Users assigned to this role will need to be re-assigned.`;
-        if (confirm(confirmMsg)) {
+        id = Number(id) || 0;
+        name = String(name || 'this role');
+        const doDelete = function() {
             const formData = new FormData();
             formData.append('action', 'delete_role');
             formData.append('id', id);
@@ -184,8 +185,7 @@
             .then(r => r.json())
             .then(data => {
                 if (data.success) {
-                    if (typeof showToast === 'function') showToast(data.message, 'success');
-                    else alert(data.message);
+                    notify(data.message, 'success');
 
                     if (typeof loadModule === 'function') {
                         loadModule('settings/role_management.php');
@@ -193,14 +193,20 @@
                         location.reload();
                     }
                 } else {
-                    if (typeof showToast === 'function') showToast(data.message, 'danger');
-                    else alert(data.message);
+                    notify(data.message, 'danger');
                 }
             })
             .catch(err => {
                 console.error('Delete role error:', err);
-                if (typeof showToast === 'function') showToast('Failed to delete role.', 'danger');
+                notify('Failed to delete role.', 'danger');
             });
+        };
+
+        const confirmMsg = `Are you sure you want to delete the custom role "${name}"? Users assigned to this role will need to be re-assigned.`;
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Delete Role', confirmMsg, doDelete);
+        } else if (confirm(confirmMsg)) {
+            doDelete();
         }
     }
 

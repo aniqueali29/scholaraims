@@ -40,10 +40,8 @@
                 if (data.success) {
                     if (avatarImg) avatarImg.src = data.path;
                     if (typeof showToast === 'function') showToast('Profile avatar updated successfully!', 'success');
-                    else alert('Profile avatar updated successfully!');
                 } else {
                     if (typeof showToast === 'function') showToast(data.message || 'Avatar upload failed.', 'error');
-                    else alert(data.message || 'Avatar upload failed.');
                 }
             })
             .catch(err => {

@@ -17,6 +17,15 @@
         document.querySelectorAll('input[name="csrf_token"]').forEach(el => el.value = token);
     };
 
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
     function getModal(id) {
         const el = document.getElementById(id);
         if (!el) return null;
@@ -747,7 +756,10 @@
                     btn.innerText = originalText;
                 }
                 const msg = document.getElementById('bulkMsg');
-                if (msg) msg.innerHTML = `<span class="text-danger">${d.message || 'Error generating invoices'}</span>`;
+                if (msg) {
+                    msg.innerHTML = '<span class="text-danger"></span>';
+                    msg.querySelector('span').textContent = d.message || 'Error generating invoices';
+                }
             }
         })
         .catch(err => {
@@ -788,10 +800,10 @@
                         const li = document.createElement('li');
                         li.className = 'list-group-item list-group-item-action cursor-pointer';
                         li.onclick = () => window.selectStudent(s.id, s.name, s.class_name, s.roll_number);
-                        const safeName = s.name.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-                        const safeClass = s.class_name.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-                        const safeRoll = String(s.roll_number).replace(/</g, "&lt;").replace(/>/g, "&gt;");
-                        const safeTech = (s.tech_name || '').replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                        const safeName = escapeHtml(s.name);
+                        const safeClass = escapeHtml(s.class_name);
+                        const safeRoll = escapeHtml(s.roll_number);
+                        const safeTech = escapeHtml(s.tech_name || '');
                         
                         li.innerHTML = `<div class="fw-bold text-dark">${safeName}</div>
                                         <div class="text-muted small">Roll #: ${safeRoll} \u2022 ${safeClass} Class ${safeTech ? '\u2022 ' + safeTech : ''}</div>`;
@@ -1238,7 +1250,7 @@
                     } else {
                         d.history.forEach(row => {
                             const date = new Date(row.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-                            const safeTitle = (row.title || '').replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                            const safeTitle = escapeHtml(row.title || '');
                             let statusBadge = `<span class="badge rounded-pill bg-danger bg-opacity-10 text-danger px-3 fees-status-small">Unpaid</span>`;
                             if (row.status === 'paid') statusBadge = `<span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3 fees-status-small">Paid</span>`;
                             if (row.status === 'partial') statusBadge = `<span class="badge rounded-pill bg-warning bg-opacity-10 text-warning px-3 fees-status-small">Partial</span>`;

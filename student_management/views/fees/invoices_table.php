@@ -77,42 +77,42 @@ if (!defined('CSP_NONCE')) exit;
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 py-2 invoice-action-dropdown" style="font-size: 0.85rem; min-width: 190px; z-index: 1050;">
                                 <li>
-                                    <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#" data-fee-action="open-ledger" data-student-id="<?php echo (int)$inv['student_id']; ?>">
+                                    <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="open-ledger" data-student-id="<?php echo (int)$inv['student_id']; ?>">
                                         <i class="fas fa-list-ul text-primary" style="width: 18px;"></i> Student Ledger
-                                    </a>
+                                    </button>
                                 </li>
                                 <?php if ($inv['status'] !== 'paid' && floatval($inv['paid_amount']) <= 0): ?>
                                 <li>
-                                    <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#" data-fee-action="split-invoice" data-id="<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?>" data-total="<?php echo htmlspecialchars($inv['total_amount'], ENT_QUOTES, 'UTF-8'); ?>" data-due-date="<?php echo htmlspecialchars($inv['due_date'], ENT_QUOTES, 'UTF-8'); ?>">
+                                    <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="split-invoice" data-id="<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?>" data-total="<?php echo htmlspecialchars($inv['total_amount'], ENT_QUOTES, 'UTF-8'); ?>" data-due-date="<?php echo htmlspecialchars($inv['due_date'], ENT_QUOTES, 'UTF-8'); ?>">
                                         <i class="fas fa-columns text-info" style="width: 18px;"></i> Split Installments
-                                    </a>
+                                    </button>
                                 </li>
                                 <li>
-                                    <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#" data-fee-action="open-discount-modal" data-id="<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?>" data-total="<?php echo htmlspecialchars($inv['total_amount'], ENT_QUOTES, 'UTF-8'); ?>">
+                                    <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="open-discount-modal" data-id="<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?>" data-total="<?php echo htmlspecialchars($inv['total_amount'], ENT_QUOTES, 'UTF-8'); ?>">
                                         <i class="fas fa-percent text-warning" style="width: 18px;"></i> Apply Discount
-                                    </a>
+                                    </button>
                                 </li>
                                 <?php endif; ?>
                                 <?php if ($is_email_enabled): ?>
                                 <li>
-                                    <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#" data-fee-action="resend-email" data-id="<?php echo (int)$inv['id']; ?>">
+                                    <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="resend-email" data-id="<?php echo (int)$inv['id']; ?>">
                                         <i class="far fa-envelope text-info" style="width: 18px;"></i> Resend Email
-                                    </a>
+                                    </button>
                                 </li>
                                 <?php endif; ?>
                                 <?php if ($is_sms_enabled): ?>
                                 <li>
-                                    <a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#" data-fee-action="resend-sms" data-id="<?php echo (int)$inv['id']; ?>">
+                                    <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="resend-sms" data-id="<?php echo (int)$inv['id']; ?>">
                                         <i class="fas fa-sms text-warning" style="width: 18px;"></i> Resend SMS
-                                    </a>
+                                    </button>
                                 </li>
                                 <?php endif; ?>
                                 <?php if ($inv['status'] !== 'paid'): ?>
                                 <li><hr class="dropdown-divider my-1"></li>
                                 <li>
-                                    <a class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger" href="#" data-fee-action="delete-invoice" data-id="<?php echo (int)$inv['id']; ?>">
+                                    <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger" data-fee-action="delete-invoice" data-id="<?php echo (int)$inv['id']; ?>">
                                         <i class="fas fa-trash" style="width: 18px;"></i> Delete Invoice
-                                    </a>
+                                    </button>
                                 </li>
                                 <?php endif; ?>
                             </ul>
@@ -138,28 +138,28 @@ if (!defined('CSP_NONCE')) exit;
     <nav>
         <ul class="pagination pagination-sm mb-0 gap-1">
             <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
-                <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-fee-action="page-search" data-page="<?php echo $page - 1; ?>"><i class="fas fa-chevron-left small"></i></a>
+                <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" data-fee-action="page-search" data-page="<?php echo $page - 1; ?>"><i class="fas fa-chevron-left small"></i></button>
             </li>
             <?php
             $start_page = max(1, $page - 2);
             $end_page   = min($total_pages, $page + 2);
             if ($start_page > 1) {
-                echo '<li class="page-item"><a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-fee-action="page-search" data-page="1">1</a></li>';
+                echo '<li class="page-item"><button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" data-fee-action="page-search" data-page="1">1</button></li>';
                 if ($start_page > 2) echo '<li class="page-item disabled"><span class="page-link border-0 bg-transparent text-muted">...</span></li>';
             }
             for ($i = $start_page; $i <= $end_page; $i++):
             ?>
                 <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                    <a class="page-link rounded-2 border-0 shadow-none <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #4B49AC !important;' : ''; ?>" href="#" data-fee-action="page-search" data-page="<?php echo $i; ?>"><?php echo $i; ?></a>
+                    <button type="button" class="page-link rounded-2 border-0 shadow-none <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #4B49AC !important;' : ''; ?>" data-fee-action="page-search" data-page="<?php echo $i; ?>"><?php echo $i; ?></button>
                 </li>
             <?php endfor;
             if ($end_page < $total_pages) {
                 if ($end_page < $total_pages - 1) echo '<li class="page-item disabled"><span class="page-link border-0 bg-transparent text-muted">...</span></li>';
-                echo '<li class="page-item"><a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-fee-action="page-search" data-page="'.$total_pages.'">'.$total_pages.'</a></li>';
+                echo '<li class="page-item"><button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" data-fee-action="page-search" data-page="'.$total_pages.'">'.$total_pages.'</button></li>';
             }
             ?>
             <li class="page-item <?php echo $page >= $total_pages ? 'disabled' : ''; ?>">
-                <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-fee-action="page-search" data-page="<?php echo $page + 1; ?>"><i class="fas fa-chevron-right small"></i></a>
+                <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" data-fee-action="page-search" data-page="<?php echo $page + 1; ?>"><i class="fas fa-chevron-right small"></i></button>
             </li>
         </ul>
     </nav>

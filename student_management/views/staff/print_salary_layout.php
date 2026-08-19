@@ -11,7 +11,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <html>
 <head>
     <title>Salary Receipt - <?php echo htmlspecialchars((string)($pay['staff_name'] ?? '')); ?></title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <style nonce="<?= CSP_NONCE ?>">
         body { font-family: 'Inter', sans-serif; background: #f8fafc; padding: 40px; }
         .receipt-card { background: white; max-width: 800px; margin: auto; padding: 40px; border-radius: 20px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; position: relative; overflow: hidden; }

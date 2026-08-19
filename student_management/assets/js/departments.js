@@ -6,6 +6,10 @@
 (function() {
     'use strict';
 
+    function notify(message, type = 'error') {
+        if (typeof window.showToast === 'function') window.showToast(message, type);
+    }
+
     function getCsrfToken() {
         const meta = document.querySelector('[data-csrf-token]');
         return meta ? meta.dataset.csrfToken : (window.CSRF || '');
@@ -84,19 +88,17 @@
                     if (el && typeof bootstrap !== 'undefined') {
                         bootstrap.Modal.getInstance(el)?.hide();
                     }
-                    if (typeof showToast === 'function') showToast(d.message, 'success');
+                    notify(d.message, 'success');
                     setTimeout(() => {
                         if (typeof loadModule === 'function') loadModule('departments.php');
                         else window.location.reload();
                     }, 280);
                 } else {
-                    if (typeof showToast === 'function') showToast(d.message, 'error');
-                    else alert(d.message);
+                    notify(d.message, 'error');
                 }
             })
             .catch(() => {
-                if (typeof showToast === 'function') showToast('Network error. Please try again.', 'error');
-                else alert('Network error. Try again.');
+                notify('Network error. Please try again.', 'error');
             })
             .finally(() => {
                 if (btn) {
@@ -130,8 +132,7 @@
         fetch('departments.php', { method: 'POST', body: fd })
             .then(r => r.json())
             .then(d => {
-                if (typeof showToast === 'function') showToast(d.message, d.status === 'success' ? 'success' : 'error');
-                else alert(d.message);
+                notify(d.message, d.status === 'success' ? 'success' : 'error');
                 if (d.status === 'success') {
                     setTimeout(() => {
                         if (typeof loadModule === 'function') loadModule('departments.php');
@@ -150,7 +151,7 @@
                     null
                 );
             } else {
-                alert(`Cannot Delete: There are ${studentCount} student(s) enrolled in "${name}".`);
+                notify(`Cannot Delete: There are ${studentCount} student(s) enrolled in "${name}".`, 'error');
             }
             return;
         }
@@ -178,8 +179,7 @@
         fetch('departments.php', { method: 'POST', body: fd })
             .then(r => r.json())
             .then(d => {
-                if (typeof showToast === 'function') showToast(d.message, d.status === 'success' ? 'success' : 'error');
-                else alert(d.message);
+                notify(d.message, d.status === 'success' ? 'success' : 'error');
                 if (d.status === 'success') {
                     setTimeout(() => {
                         if (typeof loadModule === 'function') loadModule('departments.php');

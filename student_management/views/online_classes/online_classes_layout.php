@@ -13,7 +13,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 
 <div class="online-classes-page-wrap">
     <?php if (!empty($flash_text)): ?>
-    <script>
+    <script nonce="<?= CSP_NONCE; ?>">
     if (typeof window.showToast === 'function') {
         window.showToast(<?php echo json_encode($flash_text); ?>, <?php echo json_encode($flash_type); ?>);
     }
@@ -87,8 +87,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <!-- Schedule Modal Partial -->
 <?php include(__DIR__ . '/add_modal.php'); ?>
 
-<script src="assets/js/online_classes.js?v=<?php echo file_exists(__DIR__ . '/../../assets/js/online_classes.js') ? filemtime(__DIR__ . '/../../assets/js/online_classes.js') : time(); ?>"></script>
-<script>
+<script src="assets/js/online_classes.js?v=<?php echo file_exists(__DIR__ . '/../../assets/js/online_classes.js') ? filemtime(__DIR__ . '/../../assets/js/online_classes.js') : time(); ?>" nonce="<?= CSP_NONCE; ?>"></script>
+<script nonce="<?= CSP_NONCE; ?>">
 if (typeof window.initOnlineClasses === 'function') {
     window.initOnlineClasses({
         classSections: <?php echo json_encode($class_sections); ?>,

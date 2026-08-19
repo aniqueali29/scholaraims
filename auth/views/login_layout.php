@@ -41,6 +41,12 @@ if (!defined('SCHOLARAIMS_EXEC')) {
           padding: 12px;
           font-weight: 600;
       }
+      .password-toggle-btn {
+          background: none;
+          border: 0;
+          color: #64748b;
+          cursor: pointer;
+      }
   </style>
 </head>
 
@@ -76,7 +82,9 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                     <label for="exampleInputPassword1" class="form-label">Password</label>
                     <div class="position-relative">
                       <input type="password" name="password" class="form-control pe-5" id="exampleInputPassword1">
-                      <i class="bi bi-eye-slash position-absolute top-50 end-0 me-3 translate-middle-y cursor-pointer" id="togglePassword" style="cursor: pointer;"></i>
+                      <button type="button" class="password-toggle-btn position-absolute top-50 end-0 me-2 translate-middle-y" id="togglePassword" aria-label="Show password" aria-pressed="false">
+                        <i class="bi bi-eye-slash" aria-hidden="true"></i>
+                      </button>
                     </div>
                   </div>
                   <div class="d-flex align-items-center justify-content-between mb-4">
@@ -119,8 +127,11 @@ if (!defined('SCHOLARAIMS_EXEC')) {
           togglePassword.addEventListener('click', function (e) {
             const type = password.getAttribute('type') === 'password' ? 'text' : 'password';
             password.setAttribute('type', type);
-            this.classList.toggle('bi-eye');
-            this.classList.toggle('bi-eye-slash');
+            const isVisible = type === 'text';
+            this.setAttribute('aria-label', isVisible ? 'Hide password' : 'Show password');
+            this.setAttribute('aria-pressed', isVisible ? 'true' : 'false');
+            this.querySelector('i')?.classList.toggle('bi-eye', isVisible);
+            this.querySelector('i')?.classList.toggle('bi-eye-slash', !isVisible);
         });
       }
 

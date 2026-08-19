@@ -127,15 +127,15 @@
         <nav aria-label="Students pagination">
             <ul class="pagination pagination-sm mb-0">
                 <li class="page-item <?php echo $students_page <= 1 ? 'disabled' : ''; ?>">
-                    <a class="page-link js-student-page" href="#" data-page="<?php echo max(1, $students_page - 1); ?>">Prev</a>
+                    <button type="button" class="page-link js-student-page" data-page="<?php echo max(1, $students_page - 1); ?>">Prev</button>
                 </li>
                 <?php for ($p = $pagination_start; $p <= $pagination_end; $p++): ?>
                     <li class="page-item <?php echo $p === $students_page ? 'active' : ''; ?>">
-                        <a class="page-link js-student-page" href="#" data-page="<?php echo (int)$p; ?>"><?php echo (int)$p; ?></a>
+                        <button type="button" class="page-link js-student-page" data-page="<?php echo (int)$p; ?>"><?php echo (int)$p; ?></button>
                     </li>
                 <?php endfor; ?>
                 <li class="page-item <?php echo $students_page >= $students_total_pages ? 'disabled' : ''; ?>">
-                    <a class="page-link js-student-page" href="#" data-page="<?php echo min($students_total_pages, $students_page + 1); ?>">Next</a>
+                    <button type="button" class="page-link js-student-page" data-page="<?php echo min($students_total_pages, $students_page + 1); ?>">Next</button>
                 </li>
             </ul>
         </nav>

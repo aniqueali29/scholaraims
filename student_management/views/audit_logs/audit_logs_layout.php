@@ -22,7 +22,9 @@ if (!$isAjax): ?>
 <body>
 <?php endif; ?>
 
+<?php if ($isAjax): ?>
 <link rel="stylesheet" href="assets/css/audit_logs.css?v=<?php echo getAssetVersion(); ?>">
+<?php endif; ?>
 
 <div class="audit-container">
     <!-- Header Partial -->

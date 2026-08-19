@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="assets/css/homework.css?v=<?php echo file_exists('assets/css/homework.css') ? filemtime('assets/css/homework.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<script>
+<script nonce="<?= CSP_NONCE; ?>">
     window.scholarHomeworkSections = <?php echo json_encode($class_sections); ?>;
     window.scholarHomeworkSubjects = <?php echo json_encode($all_subjects); ?>;
 </script>
@@ -20,7 +20,7 @@
     <?php include(__DIR__ . '/header.php'); ?>
 
     <?php if ($message): ?>
-        <script>
+        <script nonce="<?= CSP_NONCE; ?>">
             (function() {
                 const msg = <?php echo json_encode($message); ?>;
                 const type = <?php echo json_encode($messageType === 'success' ? 'success' : 'error'); ?>;

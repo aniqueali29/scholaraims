@@ -16,6 +16,6 @@
             <input type="text" id="test_phone" placeholder="Default">
             <button id="btnRunLiveTest" class="btn-sms btn-primary-sms">▶ Run Live API Test</button>
         </div>
-        <a href="#" id="btnRefreshSmsDebug" class="btn-sms btn-light-sms">↺ Refresh</a>
+        <button type="button" id="btnRefreshSmsDebug" class="btn-sms btn-light-sms">↺ Refresh</button>
     </div>
 </div>

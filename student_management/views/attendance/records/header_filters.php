@@ -24,15 +24,15 @@
             </button>
             <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 export-menu">
                 <li>
-                    <a class="dropdown-item py-2 js-export-attendance" href="#" data-format="pdf">
+                    <button type="button" class="dropdown-item py-2 js-export-attendance" data-format="pdf">
                         <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)
-                    </a>
+                    </button>
                 </li>
                 <li><hr class="dropdown-divider"></li>
                 <li>
-                    <a class="dropdown-item py-2 js-export-attendance" href="#" data-format="csv">
+                    <button type="button" class="dropdown-item py-2 js-export-attendance" data-format="csv">
                         <i class="fas fa-file-csv me-2 text-success"></i>Raw Records (CSV)
-                    </a>
+                    </button>
                 </li>
             </ul>
         </div>

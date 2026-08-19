@@ -3,6 +3,10 @@
  */
 
 (function() {
+    function notify(message, type = 'danger') {
+        if (typeof window.showToast === 'function') window.showToast(message, type);
+    }
+
     // 1. Category Filter Click
     $(document).off('click', '.lib-cat-pill').on('click', '.lib-cat-pill', function(e) {
         e.preventDefault();
@@ -102,15 +106,14 @@
                 csrf_token: csrf
             }, function(resp) {
                 if (resp.success) {
-                    if (typeof showToast === 'function') showToast(resp.message, 'success');
+                    notify(resp.message, 'success');
                     if (typeof loadModule === 'function') loadModule('library_books.php');
                     else window.location.reload();
                 } else {
-                    if (typeof showToast === 'function') showToast(resp.message || 'Deletion failed', 'danger');
-                    else alert(resp.message || 'Deletion failed');
+                    notify(resp.message || 'Deletion failed', 'danger');
                 }
             }, 'json').fail(function() {
-                if (typeof showToast === 'function') showToast('Server connection failed.', 'danger');
+                notify('Server connection failed.', 'danger');
             });
         };
 
@@ -133,16 +136,15 @@
             if (resp.success) {
                 const modal = bootstrap.Modal.getInstance(document.getElementById('addBookModal'));
                 if (modal) modal.hide();
-                if (typeof showToast === 'function') showToast(resp.message, 'success');
+                notify(resp.message, 'success');
                 if (typeof loadModule === 'function') loadModule('library_books.php');
                 else window.location.reload();
             } else {
-                if (typeof showToast === 'function') showToast(resp.message || 'Save failed', 'danger');
-                else alert(resp.message || 'Save failed');
+                notify(resp.message || 'Save failed', 'danger');
             }
         }, 'json').fail(function() {
             btn.prop('disabled', false).html(orig);
-            if (typeof showToast === 'function') showToast('Server connection failed.', 'danger');
+            notify('Server connection failed.', 'danger');
         });
     });
 
@@ -158,16 +160,15 @@
             if (resp.success) {
                 const modal = bootstrap.Modal.getInstance(document.getElementById('editBookModal'));
                 if (modal) modal.hide();
-                if (typeof showToast === 'function') showToast(resp.message, 'success');
+                notify(resp.message, 'success');
                 if (typeof loadModule === 'function') loadModule('library_books.php');
                 else window.location.reload();
             } else {
-                if (typeof showToast === 'function') showToast(resp.message || 'Update failed', 'danger');
-                else alert(resp.message || 'Update failed');
+                notify(resp.message || 'Update failed', 'danger');
             }
         }, 'json').fail(function() {
             btn.prop('disabled', false).html(orig);
-            if (typeof showToast === 'function') showToast('Server connection failed.', 'danger');
+            notify('Server connection failed.', 'danger');
         });
     });
 })();

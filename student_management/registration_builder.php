@@ -149,9 +149,6 @@ if (!$isAjax): ?>
 <?php else: ?>
     <link rel="stylesheet" href="assets/css/registration_builder.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
-
-    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
-
     <div data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
         <!-- Header Partial -->
         <?php include(__DIR__ . '/views/registration/header.php'); ?>

@@ -72,15 +72,15 @@
                     <span class="text-muted small">Page <?php echo $attData['page']; ?> of <?php echo $attData['total_pages']; ?></span>
                     <ul class="pagination pagination-sm mb-0">
                         <li class="page-item <?php echo ($attData['page'] <= 1) ? 'disabled' : ''; ?>">
-                            <a class="page-link js-btn-load-module" href="#" data-module="student_attendance.php?type=<?php echo urlencode($attData['type']); ?>&page=<?php echo ($attData['page']-1); ?>">Previous</a>
+                            <button type="button" class="page-link js-btn-load-module" data-module="student_attendance.php?type=<?php echo urlencode($attData['type']); ?>&page=<?php echo ($attData['page']-1); ?>">Previous</button>
                         </li>
                         <?php for ($i = 1; $i <= $attData['total_pages']; $i++): ?>
                             <li class="page-item <?php echo ($attData['page'] == $i) ? 'active' : ''; ?>">
-                                <a class="page-link js-btn-load-module" href="#" data-module="student_attendance.php?type=<?php echo urlencode($attData['type']); ?>&page=<?php echo $i; ?>"><?php echo $i; ?></a>
+                                <button type="button" class="page-link js-btn-load-module" data-module="student_attendance.php?type=<?php echo urlencode($attData['type']); ?>&page=<?php echo $i; ?>"><?php echo $i; ?></button>
                             </li>
                         <?php endfor; ?>
                         <li class="page-item <?php echo ($attData['page'] >= $attData['total_pages']) ? 'disabled' : ''; ?>">
-                            <a class="page-link js-btn-load-module" href="#" data-module="student_attendance.php?type=<?php echo urlencode($attData['type']); ?>&page=<?php echo ($attData['page']+1); ?>">Next</a>
+                            <button type="button" class="page-link js-btn-load-module" data-module="student_attendance.php?type=<?php echo urlencode($attData['type']); ?>&page=<?php echo ($attData['page']+1); ?>">Next</button>
                         </li>
                     </ul>
                 </div>

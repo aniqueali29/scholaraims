@@ -110,15 +110,15 @@
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 rounded-4 mt-2 dropdown-min-180">
                                         <li>
-                                            <a class="dropdown-item rounded-2 py-2 js-btn-load-module" href="#" data-module="quiz_results.php?quiz_id=<?php echo $quiz['id']; ?>">
+                                            <button type="button" class="dropdown-item rounded-2 py-2 js-btn-load-module" data-module="quiz_results.php?quiz_id=<?php echo $quiz['id']; ?>">
                                                 <i class="fas fa-chart-bar me-2 text-primary"></i>Results
-                                            </a>
+                                            </button>
                                         </li>
                                         <?php if ($status !== 'ENDED'): ?>
                                             <li>
-                                                <a class="dropdown-item rounded-2 py-2 js-btn-load-module" href="#" data-module="create_quiz.php?edit_id=<?php echo $quiz['id']; ?>">
+                                                <button type="button" class="dropdown-item rounded-2 py-2 js-btn-load-module" data-module="create_quiz.php?edit_id=<?php echo $quiz['id']; ?>">
                                                     <i class="fas fa-pen me-2 text-info"></i>Edit
-                                                </a>
+                                                </button>
                                             </li>
                                         <?php endif; ?>
                                         <li><hr class="dropdown-divider"></li>
@@ -144,9 +144,9 @@
                 <nav>
                     <ul class="pagination pagination-sm mb-0 gap-1">
                         <li class="page-item <?php echo $current_page <= 1 ? 'disabled' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-quiz-page" href="#" data-page="<?php echo (int)($current_page - 1); ?>">
+                            <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-quiz-page" data-page="<?php echo (int)($current_page - 1); ?>">
                                 <i class="fas fa-chevron-left small"></i>
-                            </a>
+                            </button>
                         </li>
                         <?php 
                         $start_page = max(1, $current_page - 2);
@@ -154,13 +154,13 @@
                         for ($i = $start_page; $i <= $end_page; $i++): 
                         ?>
                             <li class="page-item <?php echo $current_page == $i ? 'active' : ''; ?>">
-                                <a class="page-link rounded-2 border-0 shadow-none js-btn-quiz-page <?php echo $current_page == $i ? 'text-white page-link-active-blue' : 'bg-white text-dark'; ?>" href="#" data-page="<?php echo (int)$i; ?>"><?php echo (int)$i; ?></a>
+                                <button type="button" class="page-link rounded-2 border-0 shadow-none js-btn-quiz-page <?php echo $current_page == $i ? 'text-white page-link-active-blue' : 'bg-white text-dark'; ?>" data-page="<?php echo (int)$i; ?>"><?php echo (int)$i; ?></button>
                             </li>
                         <?php endfor; ?>
                         <li class="page-item <?php echo $current_page >= $total_pages ? 'disabled' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-quiz-page" href="#" data-page="<?php echo (int)($current_page + 1); ?>">
+                            <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-quiz-page" data-page="<?php echo (int)($current_page + 1); ?>">
                                 <i class="fas fa-chevron-right small"></i>
-                            </a>
+                            </button>
                         </li>
                     </ul>
                 </nav>

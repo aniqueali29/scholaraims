@@ -4,9 +4,9 @@
     <div class="d-flex align-items-center justify-content-between w-100 flex-nowrap">
       <ul class="navbar-nav align-items-center mb-0">
         <li class="nav-item d-block d-xl-none me-2">
-          <a class="nav-link sidebartoggler nav-icon-hover" id="headerCollapse" href="javascript:void(0);" role="button" aria-label="Toggle Navigation">
+          <button type="button" class="nav-link sidebartoggler nav-icon-hover border-0 bg-transparent" id="headerCollapse" aria-label="Toggle Navigation">
             <i class="ti ti-menu-2"></i>
-          </a>
+          </button>
         </li>
       </ul>
       <div class="d-flex align-items-center justify-content-end gap-1 gap-sm-2 ms-auto" id="navbarNav">

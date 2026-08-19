@@ -370,7 +370,7 @@
                         </td>
                         <td class="text-nowrap">${checkinBadge}</td>
                         <td class="text-nowrap">${oTime !== '--' ? `<span class='badge bg-primary bg-opacity-10 text-primary fw-bold p-1 px-2'><i class='fas fa-sign-out-alt me-1'></i> ${oTime}</span>` : `<span class='text-muted'>${oTime}</span>`}</td>
-                        <td class="pe-4 text-end"><button type='button' class='btn btn-sm text-danger border-0 bg-transparent' data-global-attendance-action='delete-entry' data-id='${log.id}'><i class='fas fa-trash-alt'></i></button></td>
+                        <td class="pe-4 text-end"><button type='button' class='btn btn-sm text-danger border-0 bg-transparent' data-global-attendance-action='delete-entry' data-id='${encodeURIComponent(log.id || '')}'><i class='fas fa-trash-alt'></i></button></td>
                     </tr>`;
                 });
                 if (tbody) tbody.innerHTML = html;
@@ -386,6 +386,14 @@
     function renderLogsPagination(p) {
         const pagin = document.getElementById('logsPagination');
         if (!pagin) return;
+
+        p = {
+            current_page: Number(p.current_page) || 1,
+            total_pages: Number(p.total_pages) || 1,
+            offset: Number(p.offset) || 0,
+            limit: Number(p.limit) || 0,
+            total_records: Number(p.total_records) || 0
+        };
 
         if (p.total_pages <= 1) {
             pagin.style.setProperty('display', 'none', 'important');
@@ -403,9 +411,9 @@
             <nav>
                 <ul class="pagination pagination-sm mb-0 gap-1">
                     <li class="page-item ${p.current_page <= 1 ? 'disabled' : ''}">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-global-attendance-action="refresh-logs-page" data-page="${p.current_page - 1}">
+                        <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" data-global-attendance-action="refresh-logs-page" data-page="${p.current_page - 1}">
                             <i class="fas fa-chevron-left small"></i>
-                        </a>
+                        </button>
                     </li>`;
 
         let start_page = Math.max(1, p.current_page - 2);
@@ -414,17 +422,17 @@
         for (let i = start_page; i <= end_page; i++) {
             html += `
                 <li class="page-item ${p.current_page == i ? 'active' : ''}">
-                    <a class="page-link rounded-2 border-0 shadow-none ${p.current_page == i ? 'text-white' : 'bg-white text-dark'}" 
+                    <button type="button" class="page-link rounded-2 border-0 shadow-none ${p.current_page == i ? 'text-white' : 'bg-white text-dark'}" 
                        style="${p.current_page == i ? 'background-color: #0056b3 !important;' : ''}" 
-                       href="#" data-global-attendance-action="refresh-logs-page" data-page="${i}">${i}</a>
+                       data-global-attendance-action="refresh-logs-page" data-page="${i}">${i}</button>
                 </li>`;
         }
 
         html += `
                     <li class="page-item ${p.current_page >= p.total_pages ? 'disabled' : ''}">
-                        <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark" href="#" data-global-attendance-action="refresh-logs-page" data-page="${p.current_page + 1}">
+                        <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" data-global-attendance-action="refresh-logs-page" data-page="${p.current_page + 1}">
                             <i class="fas fa-chevron-right small"></i>
-                        </a>
+                        </button>
                     </li>
                 </ul>
             </nav>`;
@@ -577,6 +585,22 @@
     }
 
     var html5QrCode = null;
+    var html5QrcodeLoadPromise = null;
+
+    function loadHtml5Qrcode() {
+        if (typeof Html5Qrcode !== 'undefined') return Promise.resolve();
+        if (html5QrcodeLoadPromise) return html5QrcodeLoadPromise;
+
+        html5QrcodeLoadPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/html5-qrcode/html5-qrcode.min.js';
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.appendChild(script);
+        });
+        return html5QrcodeLoadPromise;
+    }
+
     function stopCamera() {
         if (html5QrCode) {
             html5QrCode.stop().then(() => { html5QrCode.clear(); }).catch(() => {});
@@ -587,7 +611,7 @@
     var cameraModal = document.getElementById('cameraModal');
     if (cameraModal) {
         cameraModal.addEventListener('shown.bs.modal', function () {
-            if (typeof Html5Qrcode !== 'undefined') {
+            loadHtml5Qrcode().then(function () {
                 const facingPref = (window.kioskSettings && window.kioskSettings.camera_facing_mode === 'environment') ? 'environment' : 'user';
                 html5QrCode = new Html5Qrcode("reader");
                 html5QrCode.start(
@@ -601,7 +625,11 @@
                     },
                     () => {}
                 ).catch(() => {});
-            }
+            }).catch(() => {
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Camera scanner failed to load.', 'danger');
+                }
+            });
         });
 
         cameraModal.addEventListener('hidden.bs.modal', function () {
@@ -651,8 +679,6 @@
                 } else {
                     if (typeof window.showToast === 'function') {
                         window.showToast(data.message || 'Failed to save settings.', 'danger');
-                    } else {
-                        alert(data.message || 'Failed to save settings.');
                     }
                 }
             })

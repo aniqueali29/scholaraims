@@ -9,13 +9,13 @@
             
             <!-- Category Pills -->
             <div class="lib-category-pills">
-                <a href="#" class="lib-cat-pill <?= empty($active_category) ? 'active' : '' ?>" data-category="">
+                <button type="button" class="lib-cat-pill <?= empty($active_category) ? 'active' : '' ?>" data-category="">
                     <i class="ti ti-grid-dots"></i> All (<?= $total_records ?>)
-                </a>
+                </button>
                 <?php foreach ($categories as $cat): ?>
-                    <a href="#" class="lib-cat-pill <?= ($active_category === $cat) ? 'active' : '' ?>" data-category="<?= htmlspecialchars($cat) ?>">
+                    <button type="button" class="lib-cat-pill <?= ($active_category === $cat) ? 'active' : '' ?>" data-category="<?= htmlspecialchars($cat) ?>">
                         <?= htmlspecialchars($cat) ?>
-                    </a>
+                    </button>
                 <?php endforeach; ?>
             </div>
 

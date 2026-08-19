@@ -82,7 +82,7 @@ window.showToast = function(message, type = 'danger', delay = 5000) {
       <div class="d-flex">
         <div class="toast-body fw-medium">
           <i class="${iconClass} me-2 fs-5 align-middle"></i>
-          <span class="align-middle">${message}</span>
+          <span class="align-middle" data-toast-message></span>
         </div>
         <button type="button" class="btn-close ${bsType === 'warning' ? '' : 'btn-close-white'} me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
       </div>
@@ -100,6 +100,7 @@ window.showToast = function(message, type = 'danger', delay = 5000) {
     const tempDiv = document.createElement('div');
     tempDiv.innerHTML = template.trim();
     const toastEl = tempDiv.firstChild;
+    toastEl.querySelector('[data-toast-message]').textContent = message;
     
     container.appendChild(toastEl);
 
@@ -166,7 +167,7 @@ window.smartConfirm = function(title, message, onConfirm) {
     modalEl.setAttribute('aria-modal', 'true');
     modalEl.setAttribute('role', 'dialog');
     document.getElementById('smartConfirmTitle').innerText = title;
-    document.getElementById('smartConfirmMessage').innerHTML = message;
+    document.getElementById('smartConfirmMessage').textContent = message;
     
     const confirmBtn = document.getElementById('smartConfirmBtn');
     const cancelBtn = modalEl.querySelector('[data-smart-confirm-cancel]');

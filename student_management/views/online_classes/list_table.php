@@ -125,9 +125,9 @@
                 <nav>
                     <ul class="pagination pagination-sm mb-0 gap-1">
                         <li class="page-item <?php echo $current_page <= 1 ? 'disabled' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-online-page" href="#" data-page="<?php echo (int)($current_page - 1); ?>">
+                            <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-online-page" data-page="<?php echo (int)($current_page - 1); ?>">
                                 <i class="fas fa-chevron-left small"></i>
-                            </a>
+                            </button>
                         </li>
                         <?php 
                         $start_page = max(1, $current_page - 2);
@@ -135,13 +135,13 @@
                         for ($i = $start_page; $i <= $end_page; $i++): 
                         ?>
                             <li class="page-item <?php echo $current_page == $i ? 'active' : ''; ?>">
-                                <a class="page-link rounded-2 border-0 shadow-none js-btn-online-page <?php echo $current_page == $i ? 'text-white page-link-active-blue' : 'bg-white text-dark'; ?>" href="#" data-page="<?php echo (int)$i; ?>"><?php echo (int)$i; ?></a>
+                                <button type="button" class="page-link rounded-2 border-0 shadow-none js-btn-online-page <?php echo $current_page == $i ? 'text-white page-link-active-blue' : 'bg-white text-dark'; ?>" data-page="<?php echo (int)$i; ?>"><?php echo (int)$i; ?></button>
                             </li>
                         <?php endfor; ?>
                         <li class="page-item <?php echo $current_page >= $total_pages ? 'disabled' : ''; ?>">
-                            <a class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-online-page" href="#" data-page="<?php echo (int)($current_page + 1); ?>">
+                            <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-btn-online-page" data-page="<?php echo (int)($current_page + 1); ?>">
                                 <i class="fas fa-chevron-right small"></i>
-                            </a>
+                            </button>
                         </li>
                     </ul>
                 </nav>

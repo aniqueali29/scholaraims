@@ -407,11 +407,12 @@
             html += '<thead class="text-secondary small fw-bold border-bottom"><tr><th>Roll</th><th>Name</th><th class="score-col">Score (%)</th></tr></thead><tbody>';
             
             data.forEach(s => {
+                const id = Number(s.id) || 0;
                 html += `<tr>
                     <td class="small fw-bold">${window.escapeHTML(s.roll_no)}</td>
                     <td class="small">${window.escapeHTML(s.name)}</td>
                     <td>
-                        <input type="number" name="scores[${s.id}]" class="form-control form-control-sm border text-center" min="0" max="100" placeholder="-">
+                        <input type="number" name="scores[${id}]" class="form-control form-control-sm border text-center" min="0" max="100" placeholder="-">
                     </td>
                 </tr>`;
             });
@@ -453,7 +454,7 @@
             const row = cb.closest('.student-item');
             if (!row) return;
             
-            const id = cb.value;
+            const id = Number(cb.value) || 0;
             const nameEl = row.querySelector('.student-name');
             const rollEl = row.querySelector('.badge-pro-blue') || row.querySelector('.badge');
             const prettyName = window.escapeHTML(nameEl ? nameEl.innerText.trim() : '');

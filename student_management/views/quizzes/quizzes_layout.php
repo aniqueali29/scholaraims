@@ -14,7 +14,7 @@
 
 <div class="quizzes-page-wrap">
     <?php if (!empty($flash_text)): ?>
-    <script>
+    <script nonce="<?= CSP_NONCE; ?>">
     if (typeof window.showToast === 'function') {
         window.showToast(<?php echo json_encode($flash_text); ?>, 'success');
     }
@@ -85,8 +85,8 @@
     </button>
 </div>
 
-<script src="assets/js/quiz.js?v=<?php echo file_exists('assets/js/quiz.js') ? filemtime('assets/js/quiz.js') : time(); ?>"></script>
-<script>
+<script src="assets/js/quiz.js?v=<?php echo file_exists('assets/js/quiz.js') ? filemtime('assets/js/quiz.js') : time(); ?>" nonce="<?= CSP_NONCE; ?>"></script>
+<script nonce="<?= CSP_NONCE; ?>">
 function loadQuizzes(pageNum = 1) {
     const classVal = document.getElementById('filterClass')?.value || '';
     const dtVal = document.getElementById('filterDeptTech')?.value || '';

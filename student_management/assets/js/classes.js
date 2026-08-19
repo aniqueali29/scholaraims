@@ -6,6 +6,10 @@
 (function() {
     'use strict';
 
+    function notify(message, type = 'danger') {
+        if (typeof window.showToast === 'function') window.showToast(message, type);
+    }
+
     function openRenameModal(oldName) {
         const oldClassInput = document.getElementById('oldClassInput');
         const displayOldName = document.getElementById('displayOldName');
@@ -53,18 +57,13 @@
                     const inst = bootstrap.Modal.getInstance(modalEl);
                     if (inst) inst.hide();
                 }
-                if (typeof window.showToast === 'function') {
-                    window.showToast(d.message, 'success');
-                } else {
-                    alert(d.message);
-                }
+                notify(d.message, 'success');
                 setTimeout(() => {
                     if (typeof window.loadModule === 'function') window.loadModule('manage_classes.php');
                     else window.location.reload();
                 }, 500);
             } else {
-                if (typeof window.showToast === 'function') window.showToast(d.message, 'danger');
-                else alert(d.message);
+                notify(d.message, 'danger');
                 if (btn) {
                     btn.disabled = false;
                     btn.innerHTML = orig;
@@ -73,7 +72,7 @@
         })
         .catch(err => {
             console.error('Rename error:', err);
-            alert('Network error during update.');
+            notify('Network error during update.', 'danger');
             if (btn) {
                 btn.disabled = false;
                 btn.innerHTML = orig;
@@ -127,15 +126,13 @@
                     const inst = bootstrap.Modal.getInstance(modalEl);
                     if (inst) inst.hide();
                 }
-                if (typeof window.showToast === 'function') window.showToast(d.message, 'success');
-                else alert(d.message);
+                notify(d.message, 'success');
                 setTimeout(() => {
                     if (typeof window.loadModule === 'function') window.loadModule('manage_classes.php');
                     else window.location.reload();
                 }, 500);
             } else {
-                if (typeof window.showToast === 'function') window.showToast(d.message, 'danger');
-                else alert(d.message);
+                notify(d.message, 'danger');
                 if (btn) {
                     btn.disabled = false;
                     btn.innerHTML = orig;
@@ -144,7 +141,7 @@
         })
         .catch(err => {
             console.error('Section rename error:', err);
-            alert('Network error.');
+            notify('Network error.', 'danger');
             if (btn) {
                 btn.disabled = false;
                 btn.innerHTML = orig;

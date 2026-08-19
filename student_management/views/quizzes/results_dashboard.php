@@ -23,9 +23,9 @@ foreach ($attempts as $a) {
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4 gap-3">
         <div>
             <div class="text-muted small mb-1 d-flex align-items-center gap-1">
-                <a href="#" class="text-primary text-decoration-none fw-semibold js-btn-load-module" data-module="quizzes.php" onclick="if(typeof loadModule==='function'){loadModule('quizzes.php');return false;}">
+                <button type="button" class="btn btn-link text-primary text-decoration-none fw-semibold js-btn-load-module p-0 align-baseline" data-module="quizzes.php">
                     <i class="fas fa-arrow-left me-1"></i> Quizzes
-                </a>
+                </button>
                 <span>/</span>
                 <span>Analytics &amp; Submissions</span>
             </div>
@@ -49,9 +49,9 @@ foreach ($attempts as $a) {
                     <i class="fas fa-file-export text-primary me-1"></i> Export<span class="d-none d-sm-inline">&nbsp;CSV</span>
                 </button>
             </form>
-            <a href="#" class="btn btn-primary rounded-pill px-3 py-1.5 shadow-sm fw-semibold d-inline-flex align-items-center js-btn-load-module btn-sm text-nowrap" data-module="quizzes.php" onclick="if(typeof loadModule==='function'){loadModule('quizzes.php');return false;}">
+            <button type="button" class="btn btn-primary rounded-pill px-3 py-1.5 shadow-sm fw-semibold d-inline-flex align-items-center js-btn-load-module btn-sm text-nowrap" data-module="quizzes.php">
                 <i class="fas fa-arrow-left me-1"></i> Back<span class="d-none d-sm-inline">&nbsp;to Quizzes</span>
-            </a>
+            </button>
         </div>
     </div>
 
@@ -322,7 +322,7 @@ foreach ($attempts as $a) {
 <!-- Review Modal Partial -->
 <?php include('review_modal.php'); ?>
 
-<script>
+<script nonce="<?= CSP_NONCE; ?>">
 // Filter Tab Pills, Search, Slice Pagination & Bulk Actions Logic
 (function() {
     let activeFilter = 'all';
@@ -539,8 +539,6 @@ foreach ($attempts as $a) {
                         } else {
                             if (typeof window.showToast === 'function') {
                                 window.showToast(res.error || 'Failed to reset attempts.', 'error');
-                            } else {
-                                alert(res.error || 'Failed to reset attempts.');
                             }
                         }
                     })

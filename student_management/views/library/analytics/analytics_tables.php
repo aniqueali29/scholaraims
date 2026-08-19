@@ -133,15 +133,15 @@ $recent_tx = $analytics['recent_transactions'];
             </span>
             <ul class="pagination pagination-sm mb-0">
                 <li class="page-item <?= ($curr_pg <= 1) ? 'disabled' : '' ?>">
-                    <a class="page-link js-analytics-page-btn" href="#" data-page="<?= $curr_pg - 1 ?>"><i class="ti ti-chevron-left"></i></a>
+                    <button type="button" class="page-link js-analytics-page-btn" data-page="<?= $curr_pg - 1 ?>"><i class="ti ti-chevron-left"></i></button>
                 </li>
                 <?php for ($p = max(1, $curr_pg - 2); $p <= min($total_pgs, $curr_pg + 2); $p++): ?>
                     <li class="page-item <?= ($p === $curr_pg) ? 'active' : '' ?>">
-                        <a class="page-link js-analytics-page-btn" href="#" data-page="<?= $p ?>"><?= $p ?></a>
+                        <button type="button" class="page-link js-analytics-page-btn" data-page="<?= $p ?>"><?= $p ?></button>
                     </li>
                 <?php endfor; ?>
                 <li class="page-item <?= ($curr_pg >= $total_pgs) ? 'disabled' : '' ?>">
-                    <a class="page-link js-analytics-page-btn" href="#" data-page="<?= $recent_tx['current_page'] + 1 ?>"><i class="ti ti-chevron-right"></i></a>
+                    <button type="button" class="page-link js-analytics-page-btn" data-page="<?= $recent_tx['current_page'] + 1 ?>"><i class="ti ti-chevron-right"></i></button>
                 </li>
             </ul>
         </div>

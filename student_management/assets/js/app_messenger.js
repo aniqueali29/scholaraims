@@ -4,6 +4,7 @@
  */
 (function () {
   let smsIti = null;
+  let intlTelInputPromise = null;
 
   function escapeHtml(text) {
     return String(text ?? '')
@@ -14,8 +15,35 @@
       .replace(/'/g, '&#039;');
   }
 
+  function notify(message, type = 'error') {
+    if (typeof window.showToast === 'function') window.showToast(message, type);
+  }
+
+  function loadIntlTelInput() {
+    if (window.intlTelInput) return Promise.resolve();
+    if (intlTelInputPromise) return intlTelInputPromise;
+
+    intlTelInputPromise = new Promise((resolve, reject) => {
+      if (!document.querySelector('link[href*="intlTelInput.css"]')) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/css/intlTelInput.css';
+        document.head.appendChild(link);
+      }
+
+      const script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/intlTelInput.min.js';
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.appendChild(script);
+    });
+
+    return intlTelInputPromise;
+  }
+
   function initIntlTelInput() {
-    if (!smsIti) {
+    return loadIntlTelInput().then(() => {
+      if (!smsIti) {
       const input = document.querySelector("#smsPhoneInput");
       if (input && window.intlTelInput) {
         smsIti = window.intlTelInput(input, {
@@ -24,14 +52,14 @@
           utilsScript: "https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/utils.js"
         });
       }
-    }
+      }
+      return smsIti;
+    });
   }
 
   function openComposeSmsModal() {
     const overlay = $('#composeSmsOverlay');
     overlay.addClass('is-open');
-
-    initIntlTelInput();
 
     // Context Discovery: Look for current student details in the DOM
     const context = document.querySelector('#messenger-context');
@@ -41,16 +69,20 @@
       const sid = context.getAttribute('data-student-id');
 
       $('#smsStudentSearch').val(name);
-      if (smsIti && phone) smsIti.setNumber(phone);
-      else $('#smsPhoneInput').val(phone || '');
       $('#smsStudentId').val(sid);
       $('#selectedRecipientTag').removeClass('d-none');
+      initIntlTelInput().then(() => {
+        if (smsIti && phone) smsIti.setNumber(phone);
+        else $('#smsPhoneInput').val(phone || '');
+      });
     } else {
       $('#smsStudentSearch').val('');
       $('#smsPhoneInput').val('');
-      if (smsIti) smsIti.setNumber('');
       $('#smsStudentId').val('');
       $('#selectedRecipientTag').addClass('d-none');
+      initIntlTelInput().then(() => {
+        if (smsIti) smsIti.setNumber('');
+      });
     }
 
     $('#smsMessageContent').val('').focus();
@@ -99,19 +131,20 @@
 
   function selectSmsRecipient(name, phone, id, email = '') {
     $('#smsStudentSearch').val(name);
-    initIntlTelInput();
-    if (smsIti && phone) {
-      smsIti.setNumber(phone);
-    } else {
-      $('#smsPhoneInput').val(phone);
-    }
+    initIntlTelInput().then(() => {
+      if (smsIti && phone) smsIti.setNumber(phone);
+      else $('#smsPhoneInput').val(phone);
+    });
     $('#smsStudentId').val(id);
     $('#emailAddressInput').val(email);
     $('#smsSearchSuggestions').hide();
   }
 
   function sendCustomSms() {
-    initIntlTelInput();
+    initIntlTelInput().finally(() => sendCustomSmsReady());
+  }
+
+  function sendCustomSmsReady() {
     const phone = smsIti ? smsIti.getNumber() : $('#smsPhoneInput').val();
     const msg = $('#smsMessageContent').val();
     const mode = $('#smsMessagingMode').val();
@@ -121,20 +154,12 @@
 
     if (mode !== 'email') {
       if (!phone || !msg) {
-        if (typeof window.showToast === 'function') {
-          window.showToast('Please provide a recipient phone and message content', 'warning');
-        } else {
-          alert('Please provide a recipient phone and message content');
-        }
+        notify('Please provide a recipient phone and message content', 'warning');
         return;
       }
     } else {
       if (!email || !msg || !subject) {
-        if (typeof window.showToast === 'function') {
-          window.showToast('Please provide email address, subject and message content', 'warning');
-        } else {
-          alert('Please provide email address, subject and message content');
-        }
+        notify('Please provide email address, subject and message content', 'warning');
         return;
       }
     }
@@ -169,20 +194,12 @@
           }
         } else {
           const errMsg = (res && res.message) ? res.message : 'Unable to send message';
-          if (typeof window.showToast === 'function') {
-            window.showToast(errMsg, 'error');
-          } else {
-            alert(errMsg);
-          }
+          notify(errMsg, 'error');
         }
       },
       error: function () {
         btn.prop('disabled', false).html('<span>Send Message Now</span><i class="ti ti-send sa-send-icon"></i>');
-        if (typeof window.showToast === 'function') {
-          window.showToast('System Error: Unable to reach messaging server', 'error');
-        } else {
-          alert('System Error: Unable to reach messaging server');
-        }
+        notify('System Error: Unable to reach messaging server', 'error');
       }
     });
   }

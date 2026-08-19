@@ -24,8 +24,10 @@
 <body>
 <?php endif; ?>
 
+<?php if ($isAjax): ?>
 <link rel="stylesheet" href="assets/css/staff_profile.css?v=<?= getAssetVersion(); ?>">
 <link rel="stylesheet" href="assets/css/audit_logs.css?v=<?= getAssetVersion(); ?>">
+<?php endif; ?>
 
 <div class="sp-container">
     <?php if ($isSelf): ?>

@@ -16,6 +16,14 @@
     let selectedQrColor = '#000000';
     let currentZoom = 1.0;
 
+    function notify(message, type = 'warning') {
+        if (typeof window.showToast === 'function') window.showToast(message, type);
+    }
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+    }
+
     const sheetPresets = {
         avery30: { cols: 3, rows: 10, qrsize: 65, padding: 4, fontsize: 8, gap: 6, border: '1px dashed #cbd5e1' },
         badges24: { cols: 4, rows: 6, qrsize: 80, padding: 6, fontsize: 9, gap: 10, border: '0.5px solid #e2e8f0' },
@@ -128,8 +136,7 @@
                 currentPageIdx = 0;
                 renderPage(0);
             } else {
-                if (typeof showToast === 'function') showToast('No active students found matching filters.', 'warning');
-                else alert('No active students found matching filters.');
+                notify('No active students found matching filters.', 'warning');
             }
         }).fail(() => {
             btn.prop('disabled', false).html(originalHtml);
@@ -395,10 +402,10 @@
             cell.appendChild(img);
             
             const parts = [];
-            if(s.showSerial) parts.push(`<span style="color:#64748b;font-size:${s.fontsize-1}pt;font-weight:600;">#${st.serial}</span>`);
-            if(s.showName) parts.push(`<strong style="color: #1e293b; font-weight:600;">${st.name}</strong>`);
-            if(s.showRoll) parts.push(`<span style="color: #475569; font-weight:500;">ID: ${st.roll}</span>`);
-            if(s.showDept && st.dept_name) parts.push(`<span style="color: #64748b; font-size:${s.fontsize-1}pt;">${st.dept_name}</span>`);
+            if(s.showSerial) parts.push(`<span style="color:#64748b;font-size:${s.fontsize-1}pt;font-weight:600;">#${escapeHtml(st.serial)}</span>`);
+            if(s.showName) parts.push(`<strong style="color: #1e293b; font-weight:600;">${escapeHtml(st.name)}</strong>`);
+            if(s.showRoll) parts.push(`<span style="color: #475569; font-weight:500;">ID: ${escapeHtml(st.roll)}</span>`);
+            if(s.showDept && st.dept_name) parts.push(`<span style="color: #64748b; font-size:${s.fontsize-1}pt;">${escapeHtml(st.dept_name)}</span>`);
             
             if(parts.length) {
                 const lbl = document.createElement('div');
@@ -483,7 +490,7 @@
     window.downloadAllZip = async function() {
         await ensureQrLibs();
         if (!students.length || typeof JSZip === 'undefined') {
-            alert('No student QR codes to export.');
+            notify('No student QR codes to export.', 'warning');
             return;
         }
 
@@ -514,9 +521,9 @@
             document.body.removeChild(link);
             URL.revokeObjectURL(link.href);
 
-            if (typeof showToast === 'function') showToast('ZIP Archive Exported Successfully!', 'success');
+            notify('ZIP Archive Exported Successfully!', 'success');
         } catch (err) {
-            alert('Failed to generate ZIP archive: ' + err.message);
+            notify('Failed to generate ZIP archive: ' + err.message, 'error');
         } finally {
             btn.prop('disabled', false).html(origText);
         }
@@ -556,7 +563,7 @@
         const roll = ri>=0 ? (row[ri] || 'Empty') : '—';
         const serial = si>=0 ? (row[si] || 'Empty') : '1';
         document.getElementById('col-preview').innerHTML =
-            `<strong>Sample:</strong> Name: ${name} | ID: ${roll} | Serial: ${serial}`;
+            `<strong>Sample:</strong> Name: ${escapeHtml(name)} | ID: ${escapeHtml(roll)} | Serial: ${escapeHtml(serial)}`;
     }
 
     window.confirmColumns = async function() {
@@ -564,8 +571,8 @@
         const ri = +document.getElementById('map-roll').value;
         const si = +document.getElementById('map-serial').value;
         
-        if(ni < 0) { alert('Please select the Student Name column.'); return; }
-        if(ri < 0) { alert('Please select the Roll Number / ID column.'); return; }
+        if(ni < 0) { notify('Please select the Student Name column.', 'warning'); return; }
+        if(ri < 0) { notify('Please select the Roll Number / ID column.', 'warning'); return; }
 
         students = [];
         rawRows.forEach((c, idx) => {
@@ -578,10 +585,10 @@
             });
         });
 
-        if(!students.length) { alert('No valid student data found in CSV.'); return; }
+        if(!students.length) { notify('No valid student data found in CSV.', 'warning'); return; }
 
         $('#loadedCountBadge').text(`${students.length} (CSV)`).removeClass('bg-secondary-subtle text-secondary').addClass('bg-primary-subtle text-primary');
-        if (typeof showToast === 'function') showToast(`Loaded ${students.length} students from CSV!`, 'success');
+        notify(`Loaded ${students.length} students from CSV!`, 'success');
         updateStats();
         await generateAllQR();
         currentPageIdx = 0;
@@ -602,7 +609,7 @@
 
     function parseCSV(text) {
         const lines = text.trim().split(/\r?\n/);
-        if(lines.length < 2) { alert('CSV file is empty or missing data rows.'); return; }
+        if(lines.length < 2) { notify('CSV file is empty or missing data rows.', 'warning'); return; }
 
         rawHeaders = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
         rawRows = [];

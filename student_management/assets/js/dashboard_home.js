@@ -166,7 +166,7 @@
                         const safeTitle = escapeHTML(p.title);
                         const safeAction = escapeHTML(p.action);
                         const safeTime = escapeHTML(p.time_ago);
-                        const safeType = escapeHTML(p.type);
+                        const safeType = ['success', 'warning', 'danger', 'info', 'primary'].includes(p.type) ? p.type : 'info';
                         
                         html += `
                         <div class="pulse-item">

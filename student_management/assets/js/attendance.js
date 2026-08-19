@@ -666,13 +666,13 @@
                             else if (s.current_status === 'late') badge = '<span class="badge bg-warning-subtle text-warning">Late</span>';
                             else if (s.current_status === 'excused') badge = '<span class="badge bg-info-subtle text-info">Excused</span>';
 
-                            html += `<a href="#" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center p-3 border-0" data-attendance-action="select-student" data-student='${escapeHtml(JSON.stringify(s))}'>
+                            html += `<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center p-3 border-0 text-start w-100" data-attendance-action="select-student" data-student='${escapeHtml(JSON.stringify(s))}'>
                                         <div>
                                             <div class="fw-bold">${escapeHtml(s.name)}</div>
                                             <small class="text-muted">Roll: ${escapeHtml(s.roll_no)} &bull; Class ${escapeHtml(s.class_name)} ${escapeHtml(s.section)}</small>
                                         </div>
                                         ${badge}
-                                     </a>`;
+                                     </button>`;
                         });
                         html += '</div>';
                         resultsDiv.innerHTML = html;

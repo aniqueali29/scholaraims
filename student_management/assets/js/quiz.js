@@ -12,6 +12,10 @@
                document.querySelector('input[name="csrf_token"]')?.value || '';
     }
 
+    function notify(message, type = 'error') {
+        if (typeof window.showToast === 'function') window.showToast(message, type);
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // EXAM ROOM ENGINE (`take_quiz.php`)
     // ─────────────────────────────────────────────────────────────────────────
@@ -117,8 +121,8 @@
                 .then(r => r.json())
                 .then(data => {
                     if (data.disqualified) {
-                        alert("Disqualified: You exceeded the allowed tab-switching limit.");
-                        window.location.reload();
+                        notify("Disqualified: You exceeded the allowed tab-switching limit.", 'error');
+                        setTimeout(() => window.location.reload(), 1200);
                     } else if (typeof window.showToast === 'function') {
                         window.showToast(`Warning: Tab switch recorded (${data.violations_count}/${data.violation_limit})`, 'warning');
                     }
@@ -158,8 +162,8 @@
                     if (res.status === 'success') {
                         window.location.href = `student_quizzes.php?msg=submitted&score=${res.score}`;
                     } else {
-                        alert(res.message || 'Error submitting quiz.');
-                        window.location.reload();
+                        notify(res.message || 'Error submitting quiz.', 'error');
+                        setTimeout(() => window.location.reload(), 1200);
                     }
                 })
                 .catch(() => {

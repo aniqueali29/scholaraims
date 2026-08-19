@@ -12,6 +12,29 @@
     var currentActiveClass = '';
     var contextSlotId = null;
 
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    var sortablePromise = null;
+    function loadSortable() {
+        if (typeof Sortable !== 'undefined') return Promise.resolve();
+        if (sortablePromise) return sortablePromise;
+        sortablePromise = new Promise(function(resolve, reject) {
+            var script = document.createElement('script');
+            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.14.0/Sortable.min.js';
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.appendChild(script);
+        });
+        return sortablePromise;
+    }
+
     // View Switching
     window.switchView = function(mode) {
         if (typeof loadModule === 'function') {
@@ -206,7 +229,7 @@
             if (display && msg) {
                 if (d.status === 'success' && d.conflicts && d.conflicts.length > 0) {
                     display.classList.remove('d-none');
-                    msg.innerHTML = d.conflicts.join('<br>');
+                    msg.innerHTML = d.conflicts.map(escapeHtml).join('<br>');
                 } else {
                     display.classList.add('d-none');
                 }
@@ -610,8 +633,14 @@
 
     // Drag and Drop Initialization
     function initSortable() {
+        if (!window.TIMETABLE_CONFIG?.canEdit || window.TIMETABLE_CONFIG?.viewMode !== 'class') {
+            return;
+        }
+
         if (typeof Sortable === 'undefined') {
-            setTimeout(initSortable, 100);
+            loadSortable().then(initSortable).catch(function() {
+                if (typeof showToast === 'function') showToast('Unable to load timetable drag and drop.', 'danger');
+            });
             return;
         }
 
@@ -659,12 +688,11 @@
             });
         }
 
-        if (window.TIMETABLE_CONFIG?.canEdit && window.TIMETABLE_CONFIG?.viewMode === 'class') {
-            const instId = window.TIMETABLE_CONFIG?.institutionId || 0;
-            const clsName = window.TIMETABLE_CONFIG?.selectedClass || '';
+        const instId = window.TIMETABLE_CONFIG?.institutionId || 0;
+        const clsName = window.TIMETABLE_CONFIG?.selectedClass || '';
 
-            document.querySelectorAll('.slot-container').forEach(function(el) {
-                Sortable.create(el, {
+        document.querySelectorAll('.slot-container').forEach(function(el) {
+            Sortable.create(el, {
                     group: 'timetable-' + instId + '-' + clsName,
                     animation: 150,
                     ghostClass: 'bg-light',
@@ -734,9 +762,8 @@
                         });
                     }
                 });
-            });
-            initContextMenu();
-        }
+        });
+        initContextMenu();
     }
 
     if (document.readyState === 'loading') {

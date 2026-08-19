@@ -71,6 +71,7 @@ $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP
     <link rel="stylesheet" href="../../css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/css/intlTelInput.css">
 <link rel="stylesheet" href="assets/css/staff_management.css?v=<?php echo getAssetVersion(); ?>">
 
 <div class="container-fluid px-4 py-4 main-wrapper-refined">
@@ -97,6 +98,7 @@ $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP
     window.currentStaffSort = <?= json_encode($filters['sort']) ?>;
     window.currentStaffOrder = <?= json_encode($filters['order']) ?>;
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/17.0.19/js/intlTelInput.min.js"></script>
 <script src="assets/js/staff_management.js?v=<?php echo getAssetVersion(); ?>"></script>
 
 <?php if (!$isAjax): ?>

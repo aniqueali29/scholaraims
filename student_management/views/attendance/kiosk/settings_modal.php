@@ -313,9 +313,9 @@
                                 <div class="cg-setting-desc">SMS API keys and gateway sender IDs are managed in Institution Profile.</div>
                             </div>
                             <div class="cg-setting-control">
-                                <a href="#" class="btn btn-sm btn-outline-primary rounded-2 px-3 fw-bold" data-global-attendance-action="load-module" data-module="institution_profile.php" style="font-size: 0.78rem;">
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-2 px-3 fw-bold" data-global-attendance-action="load-module" data-module="institution_profile.php" data-bs-dismiss="modal" style="font-size: 0.78rem;">
                                     Manage Keys <i class="fas fa-external-link-alt ms-1"></i>
-                                </a>
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -335,7 +335,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="<?= CSP_NONCE; ?>">
 // Filter settings by search input
 document.getElementById('cgSettingsSearch')?.addEventListener('input', function() {
     const query = this.value.toLowerCase().trim();

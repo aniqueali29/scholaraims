@@ -5,6 +5,10 @@
 (function() {
     'use strict';
 
+    function notify(message, type = 'error') {
+        if (typeof window.showToast === 'function') window.showToast(message, type);
+    }
+
     function getCsrfToken() {
         return window.CSRF_TOKEN || 
                document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
@@ -33,11 +37,9 @@
         .then(r => r.json())
         .then(data => {
             if (data.success) {
-                if (typeof showToast === 'function') showToast(data.message || 'License synchronized successfully.', 'success');
-                else alert(data.message || 'License synchronized successfully.');
+                notify(data.message || 'License synchronized successfully.', 'success');
             } else {
-                if (typeof showToast === 'function') showToast(data.message || 'License sync failed.', 'error');
-                else alert(data.message || 'License sync failed.');
+                notify(data.message || 'License sync failed.', 'error');
             }
             setTimeout(() => {
                 if (typeof loadModule === 'function') loadModule('license_status.php', null, false);
@@ -45,8 +47,7 @@
             }, 600);
         })
         .catch(err => {
-            if (typeof showToast === 'function') showToast('Sync error: ' + err.message, 'error');
-            else alert('Sync error: ' + err.message);
+            notify('Sync error: ' + err.message, 'error');
         })
         .finally(() => {
             if (button) {
