@@ -54,34 +54,36 @@
     </div>
     
     <!-- Active Time Windows Card -->
-    <div class="card shadow-sm border-0 rounded-4">
-         <div class="card-body p-4">
-             <div class="d-flex align-items-center gap-2 mb-3">
-                 <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center" style="width:32px;height:32px;font-size:0.9rem;">
+    <div class="card kiosk-active-windows-card shadow-sm border-0 rounded-4">
+         <div class="card-body kiosk-active-windows-body p-3 p-md-4">
+             <div class="d-flex align-items-center gap-2 mb-1">
+                 <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width:32px;height:32px;font-size:0.9rem;">
                      <i class="far fa-clock"></i>
                  </div>
                  <h6 class="fw-bold mb-0 text-dark" style="font-size:0.95rem;">Active Windows</h6>
              </div>
              
-             <div class="d-flex justify-content-between align-items-center mb-2 px-3 py-2 bg-light rounded-3">
-                 <span class="text-muted fw-bold small text-nowrap"><i class="fas fa-sign-in-alt text-success me-1"></i> Entry Window</span>
-                 <span class="text-dark fw-bold px-2 py-1 bg-white rounded border small text-nowrap">
-                     <?php echo !empty($settings['checkin_start']) ? date('h:i A', strtotime($settings['checkin_start'])) . ' - ' . date('h:i A', strtotime($settings['checkin_end'])) : 'Disabled'; ?>
-                 </span>
-             </div>
-             
-             <div class="d-flex justify-content-between align-items-center mb-2 px-3 py-2 bg-warning bg-opacity-10 rounded-3">
-                 <span class="text-muted fw-bold small text-nowrap"><i class="fas fa-exclamation-triangle text-warning me-1"></i> Late Threshold</span>
-                 <span class="text-dark fw-bold px-2 py-1 bg-white rounded border small text-nowrap">
-                     <?php echo !empty($settings['late_starts_at']) ? date('h:i A', strtotime($settings['late_starts_at'])) : '--:--'; ?>
-                 </span>
-             </div>
-             
-             <div class="d-flex justify-content-between align-items-center px-3 py-2 bg-light rounded-3">
-                 <span class="text-muted fw-bold small text-nowrap"><i class="fas fa-sign-out-alt text-danger me-1"></i> Exit Window</span>
-                 <span class="text-dark fw-bold px-2 py-1 bg-white rounded border small text-nowrap">
-                     <?php echo !empty($settings['checkout_start']) ? date('h:i A', strtotime($settings['checkout_start'])) . ' - ' . date('h:i A', strtotime($settings['checkout_end'])) : 'Disabled'; ?>
-                 </span>
+             <div class="active-windows-container">
+                 <div class="active-window-pill entry">
+                     <span class="pill-label"><i class="fas fa-sign-in-alt me-1 text-success"></i> Entry Window</span>
+                     <span class="pill-time">
+                         <?php echo !empty($settings['checkin_start']) ? date('h:i A', strtotime($settings['checkin_start'])) . ' - ' . date('h:i A', strtotime($settings['checkin_end'])) : 'Disabled'; ?>
+                     </span>
+                 </div>
+                 
+                 <div class="active-window-pill late">
+                     <span class="pill-label"><i class="fas fa-exclamation-triangle me-1 text-warning"></i> Late Threshold</span>
+                     <span class="pill-time">
+                         <?php echo !empty($settings['late_starts_at']) ? date('h:i A', strtotime($settings['late_starts_at'])) : '--:--'; ?>
+                     </span>
+                 </div>
+                 
+                 <div class="active-window-pill exit">
+                     <span class="pill-label"><i class="fas fa-sign-out-alt me-1 text-danger"></i> Exit Window</span>
+                     <span class="pill-time">
+                         <?php echo !empty($settings['checkout_start']) ? date('h:i A', strtotime($settings['checkout_start'])) . ' - ' . date('h:i A', strtotime($settings['checkout_end'])) : 'Disabled'; ?>
+                     </span>
+                 </div>
              </div>
          </div>
     </div>

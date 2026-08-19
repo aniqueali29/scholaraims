@@ -21,16 +21,16 @@
             <a href="#" class="date-nav-btn" data-global-attendance-action="nav-date" data-days="1" title="Next Day"><i class="fas fa-chevron-right"></i></a>
         </div>
 
-        <button type="button" class="btn btn-outline-danger rounded-pill px-3 px-md-4 text-nowrap shadow-sm" id="btnMarkAbsences" data-global-attendance-action="send-absence-alerts" style="min-width: 120px;">
-            <i class="fas fa-user-slash me-2"></i>Absences
+        <button type="button" class="btn btn-outline-danger rounded-circle d-inline-flex align-items-center justify-content-center p-0 shadow-sm" id="btnMarkAbsences" data-global-attendance-action="send-absence-alerts" title="Mark & Send Absence Alerts" data-bs-toggle="tooltip" style="width: 38px; height: 38px;">
+            <i class="fas fa-user-slash"></i>
         </button>
 
-        <a href="#" data-global-attendance-action="load-module" data-module="global_attendance_records.php" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" style="min-width: 120px;">
-            <i class="fas fa-history me-2"></i>Records
+        <a href="#" data-global-attendance-action="load-module" data-module="global_attendance_records.php" class="btn btn-outline-primary rounded-circle d-inline-flex align-items-center justify-content-center p-0 shadow-sm" title="Attendance Records" data-bs-toggle="tooltip" style="width: 38px; height: 38px;">
+            <i class="fas fa-history"></i>
         </a>
 
-        <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-bs-toggle="modal" data-bs-target="#settingsModal" style="min-width: 120px;">
-            <i class="fas fa-cog me-2"></i>Settings
+        <button type="button" class="btn btn-primary rounded-circle d-inline-flex align-items-center justify-content-center p-0 shadow-sm" data-bs-toggle="modal" data-bs-target="#settingsModal" title="Kiosk Settings" data-bs-toggle="tooltip" style="width: 38px; height: 38px;">
+            <i class="fas fa-cog"></i>
         </button>
     </div>
 </div>

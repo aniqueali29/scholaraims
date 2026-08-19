@@ -71,14 +71,23 @@
     let initialFormSnapshot = null;
 
     function getCsrfToken() {
-        const wrap = document.querySelector('.id-builder-wrap');
-        return wrap ? (wrap.dataset.csrfToken || '') : (window.idCardBuilderCsrfToken || '');
+        const wrap = document.querySelector('.id-builder-wrap') || document.querySelector('[data-csrf-token]');
+        if (wrap && wrap.dataset && wrap.dataset.csrfToken) return wrap.dataset.csrfToken;
+        const input = document.querySelector('input[name="csrf_token"]');
+        if (input && input.value) return input.value;
+        return window.idCardBuilderCsrfToken || window.csrfToken || '';
     }
 
-    function flipCard() {
+    function flipCard(e) {
+        if (e && typeof e.preventDefault === 'function') {
+            e.preventDefault();
+        }
         const container = document.getElementById('pvCardContainer');
-        if (container) container.classList.toggle('is-flipped');
+        if (container) {
+            container.classList.toggle('is-flipped');
+        }
     }
+    window.flipIdCard = flipCard;
 
     function setVisible(el, visible) {
         if (el) el.classList.toggle('is-hidden', !visible);
@@ -377,6 +386,22 @@
     initialFormSnapshot = getFormSnapshot();
     updatePreview();
 
+    function filterTechsByDept() {
+        const deptId = $('#printDept').val();
+        $('#printTech option').each(function() {
+            const techDeptId = $(this).data('dept');
+            if (!deptId || !techDeptId || techDeptId == deptId) {
+                $(this).show();
+            } else {
+                $(this).hide();
+            }
+        });
+        if ($('#printTech option:selected').is(':hidden')) {
+            $('#printTech').val('');
+        }
+    }
+
+    $('#printDept').on('change', filterTechsByDept);
     $('#listingForm').on('change', 'select', loadStudents);
     $(document).on('change', '#selectAllStudents', function() {
         toggleAllStudents(this);
@@ -436,14 +461,20 @@
                 csrf_token: getCsrfToken()
             },
             success: function(resp) {
-                if (resp.success) {
+                if (resp && resp.success) {
                     $('#studentListing').html(resp.html);
                 } else {
-                    $('#studentListing').html('<div class="alert alert-danger p-2 small m-2">Failed to load students.</div>');
+                    const msg = (resp && resp.message) ? resp.message : 'Failed to load students.';
+                    $('#studentListing').html('<div class="alert alert-danger p-2 small m-2"><i class="ti ti-alert-circle"></i> ' + msg + '</div>');
                 }
             },
-            error: () => {
-                $('#studentListing').html('<div class="alert alert-danger p-2 small m-2">Server unreachable.</div>');
+            error: function(xhr) {
+                let msg = 'Server unreachable.';
+                try {
+                    const res = JSON.parse(xhr.responseText);
+                    if (res && res.message) msg = res.message;
+                } catch(e) {}
+                $('#studentListing').html('<div class="alert alert-danger p-2 small m-2"><i class="ti ti-alert-circle"></i> ' + msg + '</div>');
             }
         });
     }
@@ -505,16 +536,41 @@
         $('.student-checkbox:visible').prop('checked', $(master).is(':checked'));
     }
 
-    $(document).on('input keyup', '#studentSearchInput', function() {
+    $(document).on('input keyup change', '#studentSearchInput', function() {
         const q = $(this).val().toLowerCase().trim();
-        $('#studentListing .list-group-item').each(function() {
+        let visibleCount = 0;
+        let totalCount = 0;
+        
+        $('#studentListing .student-row-item').each(function() {
+            totalCount++;
             const searchData = ($(this).data('search') || '').toString();
             if (!q || searchData.indexOf(q) !== -1) {
                 $(this).css('display', 'flex');
+                visibleCount++;
             } else {
                 $(this).css('display', 'none');
             }
         });
+
+        const countBadge = $('#selectedStudentCountBadge');
+        if (countBadge.length) {
+            if (q) {
+                countBadge.text(`${visibleCount} of ${totalCount} Students`);
+            } else {
+                countBadge.text(`${totalCount} Students`);
+            }
+        }
+
+        let noMatch = $('#noStudentSearchMatch');
+        if (visibleCount === 0 && totalCount > 0) {
+            if (!noMatch.length) {
+                $('#studentListing .list-group').append('<div id="noStudentSearchMatch" class="text-center py-4 text-muted small"><i class="ti ti-search-off fs-4 d-block mb-1 text-secondary"></i>No matching students found.</div>');
+            } else {
+                noMatch.show();
+            }
+        } else if (noMatch.length) {
+            noMatch.hide();
+        }
     });
 
     document.getElementById('idTopTestPrintBtn')?.addEventListener('click', openSampleIdCardPrint);

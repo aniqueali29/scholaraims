@@ -1,15 +1,16 @@
 <!--  Header Start -->
 <header class="app-header">
-  <nav class="navbar navbar-expand-lg navbar-light">
-    <ul class="navbar-nav">
-      <li class="nav-item d-block d-xl-none">
-        <a class="nav-link sidebartoggler nav-icon-hover" id="headerCollapse" href="javascript:void(0);" role="button" aria-label="Toggle Navigation">
-          <i class="ti ti-menu-2"></i>
-        </a>
-      </li>
-    </ul>
-    <div class="navbar-collapse d-flex align-items-center justify-content-end px-0" id="navbarNav">
-      <ul class="navbar-nav flex-row ms-auto align-items-center justify-content-end gap-1 gap-sm-2">
+  <nav class="navbar navbar-expand-lg navbar-light px-3 px-md-4">
+    <div class="d-flex align-items-center justify-content-between w-100 flex-nowrap">
+      <ul class="navbar-nav align-items-center mb-0">
+        <li class="nav-item d-block d-xl-none me-2">
+          <a class="nav-link sidebartoggler nav-icon-hover" id="headerCollapse" href="javascript:void(0);" role="button" aria-label="Toggle Navigation">
+            <i class="ti ti-menu-2"></i>
+          </a>
+        </li>
+      </ul>
+      <div class="d-flex align-items-center justify-content-end gap-1 gap-sm-2 ms-auto" id="navbarNav">
+        <ul class="navbar-nav flex-row ms-auto align-items-center justify-content-end gap-1 gap-sm-2 mb-0">
         <li class="nav-item">
           <div class="premium-search-box js-toggle-search-modal">
             <i class="ti ti-search"></i>
@@ -83,6 +84,7 @@
         </li>
       </ul>
     </div>
-  </nav>
+  </div>
+</nav>
 </header>
 <!--  Header End -->

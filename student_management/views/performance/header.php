@@ -12,6 +12,11 @@
         <p class="text-secondary mb-0">Track academic progress, strength radars, and grade insights.</p>
     </div>
     <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
+        <!-- Mobile Filter Drawer Button -->
+        <button class="btn btn-outline-primary rounded-pill px-3 d-lg-none shadow-sm" type="button" data-bs-toggle="offcanvas" data-bs-target="#perfFilterSidebar" aria-controls="perfFilterSidebar">
+            <i class="fas fa-filter me-1"></i>Filters
+        </button>
+
         <div class="dropdown">
             <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle text-nowrap shadow-sm" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
                 <i class="fas fa-file-export me-2"></i>Export

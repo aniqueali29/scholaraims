@@ -5,11 +5,14 @@
 (function () {
     'use strict';
 
-    let globalAttData = [];
-    let filteredGlobalData = [];
-    let currentPage = 1;
-    let pageSize = 50;
-    let detailsModal = null;
+    window.GlobalAttendanceRecordsState = window.GlobalAttendanceRecordsState || {
+        globalAttData: [],
+        filteredGlobalData: [],
+        currentPage: 1,
+        pageSize: 50
+    };
+
+    const state = window.GlobalAttendanceRecordsState;
 
     function getCsrfToken() {
         return document.getElementById('global_att_csrf')?.value ||
@@ -59,12 +62,12 @@
     function filterGTable(resetPage = true) {
         const query = (document.getElementById('g-table-search')?.value || '').toLowerCase().trim();
 
-        filteredGlobalData = globalAttData.filter(r => {
+        state.filteredGlobalData = state.globalAttData.filter(r => {
             const combined = `${r.class_name || ''} ${r.section || ''} ${r.date || ''}`.toLowerCase();
             return !query || combined.includes(query);
         });
 
-        if (resetPage) currentPage = 1;
+        if (resetPage) state.currentPage = 1;
         renderGlobalTable();
     }
 
@@ -77,15 +80,15 @@
 
         if (!body) return;
 
-        const total = filteredGlobalData.length;
-        const size = (pageSize === 'all') ? total : parseInt(pageSize, 10);
+        const total = state.filteredGlobalData.length;
+        const size = (state.pageSize === 'all') ? total : parseInt(state.pageSize, 10);
         const totalPages = Math.max(1, Math.ceil(total / (size || 1)));
 
-        if (currentPage > totalPages) currentPage = totalPages;
-        if (currentPage < 1) currentPage = 1;
+        if (state.currentPage > totalPages) state.currentPage = totalPages;
+        if (state.currentPage < 1) state.currentPage = 1;
 
-        const startIndex = (size === 'all') ? 0 : (currentPage - 1) * size;
-        const endIndex = (size === 'all') ? total : Math.min(startIndex + size, total);
+        const startIndex = (state.pageSize === 'all') ? 0 : (state.currentPage - 1) * size;
+        const endIndex = (state.pageSize === 'all') ? total : Math.min(startIndex + size, total);
 
         if (showingStart) showingStart.innerText = total === 0 ? 0 : startIndex + 1;
         if (showingEnd) showingEnd.innerText = endIndex;
@@ -110,7 +113,7 @@
 
         let html = '';
         for (let i = startIndex; i < endIndex; i++) {
-            const row = filteredGlobalData[i];
+            const row = state.filteredGlobalData[i];
             if (!row) continue;
 
             const present = parseInt(row.present || 0, 10);
@@ -163,16 +166,16 @@
             }
 
             let navHtml = '';
-            const prevDisabled = currentPage <= 1 ? 'disabled' : '';
+            const prevDisabled = state.currentPage <= 1 ? 'disabled' : '';
             navHtml += `
                 <li class="page-item ${prevDisabled}">
-                    <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-g-page-btn" data-page="${currentPage - 1}">
+                    <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-g-page-btn" data-page="${state.currentPage - 1}">
                         <i class="fas fa-chevron-left small"></i>
                     </button>
                 </li>`;
 
-            const startP = Math.max(1, currentPage - 2);
-            const endP = Math.min(totalPages, currentPage + 2);
+            const startP = Math.max(1, state.currentPage - 2);
+            const endP = Math.min(totalPages, state.currentPage + 2);
 
             if (startP > 1) {
                 navHtml += `<li class="page-item"><button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-g-page-btn" data-page="1">1</button></li>`;
@@ -180,7 +183,7 @@
             }
 
             for (let p = startP; p <= endP; p++) {
-                const isActive = p === currentPage;
+                const isActive = p === state.currentPage;
                 const activeClass = isActive ? 'text-white page-link-active-blue' : 'bg-white text-dark';
                 navHtml += `
                     <li class="page-item ${isActive ? 'active' : ''}">
@@ -193,10 +196,10 @@
                 navHtml += `<li class="page-item"><button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-g-page-btn" data-page="${totalPages}">${totalPages}</button></li>`;
             }
 
-            const nextDisabled = currentPage >= totalPages ? 'disabled' : '';
+            const nextDisabled = state.currentPage >= totalPages ? 'disabled' : '';
             navHtml += `
                 <li class="page-item ${nextDisabled}">
-                    <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-g-page-btn" data-page="${currentPage + 1}">
+                    <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-g-page-btn" data-page="${state.currentPage + 1}">
                         <i class="fas fa-chevron-right small"></i>
                     </button>
                 </li>`;
@@ -226,6 +229,7 @@
         fd.append('technology_id', document.getElementById('g-filter-tech')?.value || '');
         fd.append('class_name', document.getElementById('g-filter-class')?.value || '');
         fd.append('section', document.getElementById('g-filter-section')?.value || '');
+        fd.append('student_id', document.getElementById('g-filter-student')?.value || '');
         fd.append('status', document.getElementById('g-filter-status')?.value || '');
         fd.append('csrf_token', getCsrfToken());
 
@@ -239,7 +243,7 @@
                 }
 
                 if (res.success) {
-                    globalAttData = res.history || [];
+                    state.globalAttData = res.history || [];
                     renderGlobalStats(res.stats);
                     filterGTable(true);
                 } else {
@@ -254,14 +258,15 @@
     }
 
     function viewDetails(index) {
-        const row = filteredGlobalData[index];
+        const row = state.filteredGlobalData[index];
         if (!row) return;
 
         const modalEl = document.getElementById('globalRecordDetailsModal');
         if (!modalEl) return;
 
-        if (!detailsModal && typeof bootstrap !== 'undefined') {
-            detailsModal = new bootstrap.Modal(modalEl);
+        let detailsModal = null;
+        if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            detailsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
         }
 
         document.getElementById('detail-title').innerText = `Class ${row.class_name} ${row.section || ''}`;
@@ -273,7 +278,11 @@
         const body = document.getElementById('detail-body');
         body.innerHTML = '<tr><td colspan="4" class="text-center py-4"><div class="spinner-border text-primary spinner-border-sm"></div></td></tr>';
 
-        detailsModal?.show();
+        if (detailsModal) {
+            detailsModal.show();
+        } else if (typeof jQuery !== 'undefined') {
+            jQuery(modalEl).modal('show');
+        }
 
         const fd = new FormData();
         fd.append('action', 'get_global_attendance_details');
@@ -467,8 +476,8 @@
             const pageBtn = e.target.closest('.js-g-page-btn');
             if (pageBtn && !pageBtn.closest('.disabled')) {
                 const targetPage = parseInt(pageBtn.getAttribute('data-page'), 10);
-                if (!isNaN(targetPage) && targetPage !== currentPage) {
-                    currentPage = targetPage;
+                if (!isNaN(targetPage) && targetPage !== state.currentPage) {
+                    state.currentPage = targetPage;
                     renderGlobalTable();
                     const card = document.querySelector('.attendance-history-table-wrap');
                     if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -482,20 +491,36 @@
             }
         });
 
-        document.addEventListener('input', function (e) {
-            if (e.target.closest('[data-global-records-input="filter"]')) {
-                filterGTable(true);
-            }
-        });
-
         document.addEventListener('change', function (e) {
             if (e.target.id === 'gPageSizeSelect') {
-                pageSize = e.target.value;
+                state.pageSize = e.target.value;
                 filterGTable(true);
             }
         });
     }
 
+    function initStudentSelect2() {
+        if (typeof jQuery !== 'undefined' && typeof jQuery.fn.select2 === 'function') {
+            $('.select2-student-filter').each(function () {
+                const $el = $(this);
+                if ($el.data('select2')) {
+                    $el.select2('destroy');
+                }
+                const $parentOffcanvas = $el.closest('.offcanvas, .offcanvas-lg');
+                $el.select2({
+                    placeholder: 'Search student name or roll #...',
+                    allowClear: true,
+                    width: '100%',
+                    dropdownParent: $parentOffcanvas.length ? $parentOffcanvas : $(document.body)
+                }).off('change.attAutoSearch').on('change.attAutoSearch', function () {
+                    loadGlobalHistory();
+                });
+            });
+        }
+    }
+
+    initStudentSelect2();
     loadGlobalHistory();
 
 })();
+

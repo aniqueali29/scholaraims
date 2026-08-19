@@ -7,25 +7,25 @@
 class DatabaseRateLimiter {
     private $conn;
     private $tableReady = false;
+    private static ?bool $cachedTableReady = null;
     
     public function __construct($db_connection) {
         $this->conn = $db_connection;
-        $this->tableReady = $this->ensureTable();
+        if (self::$cachedTableReady !== null) {
+            $this->tableReady = self::$cachedTableReady;
+        } else {
+            $this->tableReady = $this->ensureTable();
+            self::$cachedTableReady = $this->tableReady;
+        }
     }
     
     /**
      * Verify rate_limit_log table exists. Migrations own schema changes.
      */
     private function ensureTable() {
-        // Prevent fatal error if no database is selected
-        $result = $this->conn->query("SELECT DATABASE()");
-        if (!$result) return;
-        $row = $result->fetch_row();
-        if (empty($row[0])) {
-            return; // No database selected, skip table creation
-        }
-
-        $table = $this->conn->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'rate_limit_log' LIMIT 1");
+        if (!$this->conn || $this->conn->connect_error) return false;
+        
+        $table = $this->conn->query("SHOW TABLES LIKE 'rate_limit_log'");
         if (!$table || $table->num_rows === 0) {
             error_log("[SECURITY_SCHEMA_MISSING] rate_limit_log table missing. Run migrations.");
             return false;

@@ -24,8 +24,11 @@
     };
 
     function getCsrfToken() {
-        const wrap = document.querySelector('.qr-studio-wrap');
-        return wrap ? (wrap.dataset.csrfToken || '') : (window.qrStudioCsrfToken || '');
+        const wrap = document.querySelector('.qr-studio-wrap') || document.querySelector('[data-csrf-token]');
+        if (wrap && wrap.dataset && wrap.dataset.csrfToken) return wrap.dataset.csrfToken;
+        const input = document.querySelector('input[name="csrf_token"]');
+        if (input && input.value) return input.value;
+        return window.qrStudioCsrfToken || window.csrfToken || '';
     }
 
     function loadScript(src) {
@@ -118,7 +121,7 @@
             btn.prop('disabled', false).html(originalHtml);
             if (resp.success && resp.students.length > 0) {
                 students = resp.students;
-                $('#loadedCountBadge').text(`${students.length} Synced`);
+                $('#loadedCountBadge').text(`${students.length} Synced`).removeClass('bg-secondary-subtle text-secondary').addClass('bg-primary-subtle text-primary');
                 if (typeof showToast === 'function') showToast(`Loaded ${students.length} students from database!`, 'success');
                 updateStats();
                 await generateAllQR();
@@ -222,13 +225,21 @@
     };
 
     function perPage() { const s = getSettings(); return s.cols * s.rows; }
-    function totalPagesCount() { return Math.max(1, Math.ceil(students.length / perPage())); }
+    function totalPagesCount() { 
+        if (!students.length) return 0;
+        return Math.max(1, Math.ceil(students.length / perPage())); 
+    }
     
     function updateStats() {
-        document.getElementById('s-total').textContent = students.length;
-        document.getElementById('s-perpage').textContent = perPage();
-        document.getElementById('s-pages').textContent = totalPagesCount();
-        document.getElementById('total-pages').textContent = totalPagesCount();
+        const total = students.length;
+        const pages = totalPagesCount();
+        document.getElementById('s-total').textContent = total;
+        document.getElementById('s-perpage').textContent = total > 0 ? perPage() : 0;
+        document.getElementById('s-pages').textContent = pages;
+        document.getElementById('total-pages').textContent = pages;
+        if (total === 0) {
+            document.getElementById('cur-page').textContent = 0;
+        }
     }
 
     function drawFallbackQr(canvas, text, color) {
@@ -337,8 +348,28 @@
         const grid = document.getElementById('qr-page');
         if (!grid) return;
 
+        if (students.length === 0) {
+            grid.style.cssText = `display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 24px;background:#ffffff;min-height:480px;text-align:center;width:100%;border-radius:12px;box-shadow:none;border:1px dashed #cbd5e1;`;
+            grid.innerHTML = `
+                <div style="max-width: 380px; margin: 0 auto; text-align: center;">
+                    <div style="width:64px; height:64px; background:#eff6ff; color:#2563eb; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:1.85rem; margin-bottom:16px;">
+                        <i class="ti ti-qrcode"></i>
+                    </div>
+                    <h5 style="font-weight:600; color:#1e293b; font-size:1.05rem; margin-bottom:6px;">No QR Codes Generated Yet</h5>
+                    <p style="font-size:0.84rem; color:#64748b; margin-bottom:0; line-height:1.45;">
+                        Select your filters and click <strong style="color:#2563eb;">"Load Active Students"</strong> or import a CSV file to generate bulk sticker sheets.
+                    </p>
+                </div>
+            `;
+            document.getElementById('cur-page').textContent = 0;
+            document.getElementById('total-pages').textContent = 0;
+            document.getElementById('prev-btn').disabled = true;
+            document.getElementById('next-btn').disabled = true;
+            return;
+        }
+
         const cellW = s.qrsize + s.padding*2 + 8;
-        grid.style.cssText = `display:grid;grid-template-columns:repeat(${s.cols},${cellW}px);gap:${s.gap}px;padding:20px;background:white;transform:scale(${currentZoom});`;
+        grid.style.cssText = `display:grid;grid-template-columns:repeat(${s.cols},${cellW}px);gap:${s.gap}px;padding:20px;background:white;transform:scale(${currentZoom});border:none;box-shadow:0 10px 30px rgba(0,0,0,0.06);`;
         
         const pp = perPage();
         const slice = students.slice(page*pp, (page+1)*pp);
@@ -364,10 +395,10 @@
             cell.appendChild(img);
             
             const parts = [];
-            if(s.showSerial) parts.push(`<span style="color:#64748b;font-size:${s.fontsize-1}pt;font-weight:700;">#${st.serial}</span>`);
-            if(s.showName) parts.push(`<strong style="color: #0f172a;">${st.name}</strong>`);
-            if(s.showRoll) parts.push(`<span style="color: #475569; font-weight:600;">ID: ${st.roll}</span>`);
-            if(s.showDept && st.dept_name) parts.push(`<span style="color: #94a3b8; font-size:${s.fontsize-1}pt;">${st.dept_name}</span>`);
+            if(s.showSerial) parts.push(`<span style="color:#64748b;font-size:${s.fontsize-1}pt;font-weight:600;">#${st.serial}</span>`);
+            if(s.showName) parts.push(`<strong style="color: #1e293b; font-weight:600;">${st.name}</strong>`);
+            if(s.showRoll) parts.push(`<span style="color: #475569; font-weight:500;">ID: ${st.roll}</span>`);
+            if(s.showDept && st.dept_name) parts.push(`<span style="color: #64748b; font-size:${s.fontsize-1}pt;">${st.dept_name}</span>`);
             
             if(parts.length) {
                 const lbl = document.createElement('div');
@@ -549,7 +580,7 @@
 
         if(!students.length) { alert('No valid student data found in CSV.'); return; }
 
-        $('#loadedCountBadge').text(`${students.length} (CSV)`);
+        $('#loadedCountBadge').text(`${students.length} (CSV)`).removeClass('bg-secondary-subtle text-secondary').addClass('bg-primary-subtle text-primary');
         if (typeof showToast === 'function') showToast(`Loaded ${students.length} students from CSV!`, 'success');
         updateStats();
         await generateAllQR();
@@ -723,11 +754,8 @@
         renderPage(currentPageIdx);
     });
 
-    // Initial boot with Mock Students so preview is immediately rendered
-    students = getMockStudents();
+    // Initial boot: start with empty list until user fetches students or imports CSV
+    students = [];
     updateStats();
     renderPage(0);
-    generateAllQR().then(() => {
-        renderPage(0);
-    });
 })();

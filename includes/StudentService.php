@@ -1024,6 +1024,18 @@ class StudentService {
      * Get Filter Dropdown Lists (Classes, Sections, Technologies, Sessions, Subjects)
      */
     public function getFilterOptions(array $userTechIds, bool $isRestrictedRole): array {
+        static $staticCache = [];
+        $cacheKey = "fo_" . $this->institutionId . "_" . $this->activeSessionId . "_" . ($isRestrictedRole ? '1' : '0') . "_" . implode(',', $userTechIds);
+        
+        if (isset($staticCache[$cacheKey])) {
+            return $staticCache[$cacheKey];
+        }
+
+        if (session_status() !== PHP_SESSION_NONE && isset($_SESSION['filter_cache'][$cacheKey]) && ($_SESSION['filter_cache'][$cacheKey]['expires'] ?? 0) > time()) {
+            $staticCache[$cacheKey] = $_SESSION['filter_cache'][$cacheKey]['data'];
+            return $staticCache[$cacheKey];
+        }
+
         // Classes
         $classes = [];
         $c_sql = "SELECT DISTINCT class_name FROM students WHERE status = 'active' AND institution_id = ? AND class_name != '' AND class_name IS NOT NULL";
@@ -1134,7 +1146,7 @@ class StudentService {
             $sub_stmt->close();
         }
 
-        return [
+        $resultData = [
             'classes' => $classes,
             'sections' => $sections,
             'technologies' => $all_technologies,
@@ -1143,6 +1155,16 @@ class StudentService {
             'sessions' => $sessions,
             'subjects' => $subjects
         ];
+
+        $staticCache[$cacheKey] = $resultData;
+        if (session_status() !== PHP_SESSION_NONE) {
+            $_SESSION['filter_cache'][$cacheKey] = [
+                'data' => $resultData,
+                'expires' => time() + 60
+            ];
+        }
+
+        return $resultData;
     }
 
     /**

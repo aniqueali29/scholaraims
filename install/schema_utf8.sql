@@ -83,7 +83,7 @@ CREATE TABLE `admit_card_configs` (
   `provisional_text` varchar(255) DEFAULT 'PROVISIONAL',
   `instructions` text DEFAULT NULL,
   `signature_label` varchar(255) DEFAULT 'Issuing Authority',
-  `header_bg_color` varchar(10) DEFAULT '#1e293b',
+  `header_bg_color` varchar(10) DEFAULT '#1e3a8a',
   `header_text_color` varchar(10) DEFAULT '#ffffff',
   `watermark_text` varchar(255) DEFAULT 'ScholarAims',
   `show_qr` tinyint(1) DEFAULT 1,
@@ -96,7 +96,7 @@ CREATE TABLE `admit_card_configs` (
   `label_ref` varchar(50) DEFAULT 'Reference ID',
   `label_date` varchar(50) DEFAULT 'Date of Issue',
   `label_status` varchar(50) DEFAULT 'Status',
-  `primary_color` varchar(20) DEFAULT '#166534',
+  `primary_color` varchar(20) DEFAULT '#2563eb',
   `show_photo` tinyint(1) DEFAULT 1,
   `show_logo` tinyint(1) DEFAULT 1,
   `show_watermark` tinyint(1) DEFAULT 1

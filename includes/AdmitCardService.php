@@ -18,7 +18,7 @@ class AdmitCardService {
     public static function getAdmitCardBuilderData(mysqli $conn, int $inst_id, array $institution): array {
         $configRes = $conn->query("SELECT * FROM admit_card_configs LIMIT 1");
         if ($configRes->num_rows === 0) {
-            $conn->query("INSERT INTO admit_card_configs (instructions) VALUES ('<li>This admit card is provisional and subject to document verification.</li><li>Bring a printed copy during all visits to the institution.</li><li>The Reference ID is required for all future correspondence.</li>')");
+            $conn->query("INSERT INTO admit_card_configs (instructions, header_bg_color, header_text_color, primary_color) VALUES ('<li>This admit card is provisional and subject to document verification.</li><li>Bring a printed copy during all visits to the institution.</li><li>The Reference ID is required for all future correspondence.</li>', '#1e3a8a', '#ffffff', '#2563eb')");
             $configRes = $conn->query("SELECT * FROM admit_card_configs LIMIT 1");
         }
         $config = $configRes->fetch_assoc() ?: [];
@@ -49,9 +49,9 @@ class AdmitCardService {
         $sig      = strip_tags($post['signature_label'] ?? 'Issuing Authority');
 
         // Validate hex colors
-        $h_bg     = preg_match('/^#[a-fA-F0-9]{3,6}$/', $post['header_bg_color'] ?? '') ? $post['header_bg_color'] : '#1e293b';
+        $h_bg     = preg_match('/^#[a-fA-F0-9]{3,6}$/', $post['header_bg_color'] ?? '') ? $post['header_bg_color'] : '#1e3a8a';
         $h_text   = preg_match('/^#[a-fA-F0-9]{3,6}$/', $post['header_text_color'] ?? '') ? $post['header_text_color'] : '#ffffff';
-        $p_color  = preg_match('/^#[a-fA-F0-9]{3,6}$/', $post['primary_color'] ?? '') ? $post['primary_color'] : '#166534';
+        $p_color  = preg_match('/^#[a-fA-F0-9]{3,6}$/', $post['primary_color'] ?? '') ? $post['primary_color'] : '#2563eb';
 
         $watermark   = strip_tags($post['watermark_text'] ?? 'PROVISIONAL');
         $qr          = isset($post['show_qr']) ? 1 : 0;
@@ -108,9 +108,9 @@ class AdmitCardService {
                 provisional_text='PROVISIONAL',
                 instructions='<li>This admit card is provisional and subject to document verification.</li><li>Bring a printed copy during all visits to the institution.</li><li>The Reference ID is required for all future correspondence.</li>',
                 signature_label='Issuing Authority',
-                header_bg_color='#1e293b',
+                header_bg_color='#1e3a8a',
                 header_text_color='#ffffff',
-                primary_color='#166534',
+                primary_color='#2563eb',
                 watermark_text='PROVISIONAL',
                 show_qr=1,
                 show_photo=1,

@@ -101,6 +101,12 @@ class LicenseHelper {
      * Verifies domain lock and server cache
      */
     public static function checkLicense($forceSync = false) {
+        $is_force_sync = $forceSync || isset($_GET['sync_license']) || isset($_GET['sync']);
+        
+        if (!$is_force_sync && session_status() !== PHP_SESSION_NONE && isset($_SESSION['license_v_session_expires']) && $_SESSION['license_v_session_expires'] > time()) {
+            return true;
+        }
+
         if (!file_exists(self::$license_file)) return false;
 
         $storage = json_decode(file_get_contents(self::$license_file), true);
@@ -138,16 +144,20 @@ class LicenseHelper {
         // 2. Last check was too old
         // 3. LOCAL STATUS IS BLOCKED (Crucial for recovery)
         
-        $is_force_sync = $forceSync || isset($_GET['sync_license']) || isset($_GET['sync']);
         $last_verify = $storage['timestamp'] ?? 0;
         $is_locally_blocked = isset($data['status']) && $data['status'] === 'blocked';
 
         if ($is_force_sync || (time() - $last_verify > 86400) || $is_locally_blocked) {
             $isValid = self::remoteVerify($license_key, $email);
-            if ($isValid === true) {
+            if ($isValid === true && session_status() !== PHP_SESSION_NONE) {
                 $_SESSION['license_v_session'] = true;
+                $_SESSION['license_v_session_expires'] = time() + 300;
             }
             return $isValid;
+        }
+
+        if (session_status() !== PHP_SESSION_NONE) {
+            $_SESSION['license_v_session_expires'] = time() + 300;
         }
 
         return true;

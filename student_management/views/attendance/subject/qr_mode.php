@@ -5,12 +5,12 @@
  */
 ?>
 <div class="tab-pane fade" id="qr-mode">
-    <div class="text-center py-5">
-        <div class="mb-4">
-            <div class="d-inline-block p-4 rounded-circle bg-light border">
-                <i class="fas fa-qrcode fa-3x text-primary"></i>
-            </div>
-        </div>
+    <div class="text-center py-2">
+            <!-- <div class="mb-4">
+                <div class="d-inline-block p-4 rounded-circle bg-light border">
+                    <i class="fas fa-qrcode fa-3x text-primary"></i>
+                </div>
+            </div> -->
         <h4 class="mb-2 fw-bold">Smart QR Attendance</h4>
         <p class="text-muted mb-4">Project the dynamic QR code on the classroom screen. Students scan with their phones to check in instantly.</p>
         

@@ -81,10 +81,12 @@
     z-index: 1;
 }
 
-.welcome-title {
+.welcome-title,
+.welcome-banner .welcome-title,
+.welcome-banner h1 {
     font-size: 1.85rem;
     font-weight: 600 !important;
-    color: #fff;
+    color: #ffffff !important;
     line-height: 1.2;
     margin-bottom: .4rem;
 }

@@ -51,7 +51,7 @@ class IdCardService {
         $stmtDepts->close();
 
         // Fetch Technologies (joined with departments for institution isolation)
-        $stmtTechs = $conn->prepare("SELECT t.id, t.name FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = ? ORDER BY t.name");
+        $stmtTechs = $conn->prepare("SELECT t.id, t.name, t.dept_id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = ? ORDER BY t.name");
         $stmtTechs->bind_param("i", $inst_id);
         $stmtTechs->execute();
         $techs = $stmtTechs->get_result();
@@ -220,53 +220,55 @@ class IdCardService {
             $types .= "i"; 
         }
 
-        $active_sess = $institution['active_session_id'] ?? 0;
         if ($sess_id > 0) {
             $where .= " AND session_id = ?";
             $params[] = $sess_id;
-            $types .= "i";
-        } elseif ($active_sess > 0) {
-            $where .= " AND session_id = ?";
-            $params[] = $active_sess;
             $types .= "i";
         }
 
         $sql = "SELECT id, roll_no, name FROM students $where AND status = 'active' ORDER BY roll_no";
         $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Database query failed: ' . $conn->error];
+        }
         $stmt->bind_param($types, ...$params);
         $stmt->execute();
         $res = $stmt->get_result();
 
         $html = '<div class="list-group list-group-flush border-top mt-2">';
         if ($res->num_rows === 0) {
-            $html .= '<div class="text-center py-4 text-muted small">No active students found in this department.</div>';
+            $html .= '<div class="text-center py-4 text-muted small"><i class="ti ti-users-minus fs-4 d-block mb-1 text-secondary"></i>No active students found matching criteria.</div>';
         } else {
-            $html .= '<div class="p-2 bg-light d-flex justify-content-between align-items-center">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="selectAllStudents">
-                            <label class="form-check-label small fw-bold" for="selectAllStudents">Select All</label>
+            $html .= '<div class="p-3 bg-light border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="selectAllStudents">
+                                <label class="form-check-label small fw-bold text-dark user-select-none" for="selectAllStudents">Select All</label>
+                            </div>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 small fw-bold" id="selectedStudentCountBadge">' . $res->num_rows . ' Students</span>
                         </div>
-                        <span class="badge bg-primary rounded-pill">' . $res->num_rows . '</span>
-                      </div>';
-            $html .= '<div class="p-2 border-bottom">
-                        <input type="text" id="studentSearchInput" class="form-control form-control-sm" placeholder="Search by name or roll no...">
+                        <div class="search-input-wrapper position-relative flex-grow-1" style="max-width: 320px;">
+                            <i class="ti ti-search position-absolute text-muted" style="left: 12px; top: 50%; transform: translateY(-50%); font-size: 0.9rem; z-index: 5; pointer-events: none;"></i>
+                            <input type="text" id="studentSearchInput" class="form-control rounded-pill bg-white border shadow-none search-input-clearable" placeholder="Search by name or roll no..." style="padding-left: 36px; padding-right: 34px; height: 36px; font-size: 0.84rem; width: 100%;">
+                        </div>
                       </div>';
             while ($s = $res->fetch_assoc()) {
                 $searchStr = htmlspecialchars(strtolower($s['name'] . ' ' . $s['roll_no']), ENT_QUOTES, 'UTF-8');
-                $html .= '<div class="list-group-item d-flex align-items-center gap-3 py-2" data-search="' . $searchStr . '">
-                            <input type="checkbox" class="form-check-input student-checkbox" name="student_ids[]" value="' . $s['id'] . '">
+                $html .= '<div class="list-group-item student-row-item d-flex align-items-center gap-3 py-2.5 px-3" data-search="' . $searchStr . '">
+                            <input type="checkbox" class="form-check-input student-checkbox mt-0" name="student_ids[]" value="' . $s['id'] . '">
                             <div class="flex-grow-1">
-                                <div class="fw-bold small">' . htmlspecialchars($s['name']) . '</div>
-                                <div class="text-muted small">' . htmlspecialchars($s['roll_no']) . '</div>
+                                <div class="fw-bold small text-dark">' . htmlspecialchars($s['name']) . '</div>
+                                <div class="text-muted small" style="font-size: 0.78rem;">Roll No: ' . htmlspecialchars($s['roll_no']) . '</div>
                             </div>
                           </div>';
             }
-            $html .= '<div class="py-3 sticky-bottom bg-white border-top">
-                        <button type="button" id="printSelectedBtn" class="btn btn-primary w-100 fw-bold">
+            $html .= '<div class="p-3 sticky-bottom bg-white border-top shadow-sm">
+                        <button type="button" id="printSelectedBtn" class="btn btn-primary w-100 fw-bold rounded-pill py-2.5 d-flex align-items-center justify-content-center gap-2">
                             <i class="ti ti-printer"></i> Generate Print Batch
                         </button>
                       </div>';
         }
+        $stmt->close();
         return ['success' => true, 'html' => $html];
     }
 

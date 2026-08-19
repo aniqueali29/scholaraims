@@ -11,12 +11,8 @@
     --qr-text-muted: #64748b;
 }
 
-.qr-studio-wrap {
-    padding: 20px;
-    max-width: 1440px;
-    margin: 0 auto;
-    padding-bottom: 80px;
-    font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+body, .qr-studio-grid, .qr-studio-card, .btn-studio, .form-control-studio, .form-label-studio, .mode-nav-btn {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 /* Top Page Header */
@@ -29,7 +25,7 @@
 
 .qr-header-title {
     font-size: 1.35rem;
-    font-weight: 800;
+    font-weight: 700;
     color: var(--qr-text-main);
     margin: 0 0 4px;
     display: flex;
@@ -81,7 +77,7 @@
 
 .qr-card-title {
     font-size: 0.88rem;
-    font-weight: 800;
+    font-weight: 600;
     color: #1e293b;
     margin: 0;
     display: flex;
@@ -110,7 +106,7 @@
     border: none;
     border-radius: 7px;
     font-size: 0.82rem;
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
     transition: all 0.2s ease;
     background: transparent;
@@ -131,7 +127,7 @@
 /* Form Controls */
 .form-label-studio {
     font-size: 0.78rem;
-    font-weight: 700;
+    font-weight: 600;
     color: #475569;
     margin-bottom: 4px;
     display: block;
@@ -186,7 +182,7 @@
 
 .preset-chip-title {
     font-size: 0.82rem;
-    font-weight: 700;
+    font-weight: 600;
     color: #1e293b;
     display: flex;
     align-items: center;
@@ -235,7 +231,7 @@
     align-items: center;
     gap: 8px;
     font-size: 0.82rem;
-    font-weight: 600;
+    font-weight: 500;
     color: #334155;
     cursor: pointer;
     padding: 4px 0;
@@ -305,21 +301,25 @@
 }
 
 .canvas-viewport {
-    background: #e2e8f0;
+    background: #f8fafc;
     padding: 24px 16px;
     display: flex;
     justify-content: center;
+    align-items: center;
     overflow-x: auto;
-    min-height: 640px;
+    min-height: 600px;
 }
 
 #qr-page {
     background: #ffffff;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.12);
-    border-radius: 4px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.06);
+    border-radius: 6px;
     transition: transform 0.2s ease;
     transform-origin: top center;
-    min-height: 500px;
+    min-height: 480px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
 }
 
 .qr-cell {
@@ -341,7 +341,7 @@
 
 .qr-label {
     text-align: center;
-    color: #0f172a;
+    color: #1e293b;
     line-height: 1.25;
     word-break: break-word;
 }
@@ -354,7 +354,7 @@
     gap: 7px;
     padding: 8px 16px;
     font-size: 0.84rem;
-    font-weight: 700;
+    font-weight: 600;
     border-radius: 9px;
     border: 1px solid var(--qr-border);
     background: #ffffff;
@@ -388,7 +388,7 @@
     align-items: center;
     gap: 5px;
     font-size: 0.76rem;
-    font-weight: 700;
+    font-weight: 600;
     padding: 4px 9px;
     border-radius: 20px;
     background: #eff6ff;

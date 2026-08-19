@@ -33,16 +33,16 @@ $active_sess_id = $institution['active_session_id'] ?? 0;
                 <div class="col-md-3">
                     <label class="small fw-bold text-muted mb-1">Technology</label>
                     <select id="printTech" class="id-input">
-                        <option value="">-- All --</option>
+                        <option value="">-- All Technologies --</option>
                         <?php foreach($technologies as $t): ?>
-                            <option value="<?= $t['id'] ?>"><?= htmlspecialchars($t['name']) ?></option>
+                            <option value="<?= $t['id'] ?>" data-dept="<?= htmlspecialchars((string)($t['dept_id'] ?? '')) ?>"><?= htmlspecialchars($t['name']) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
                 <div class="col-md-3">
                     <label class="small fw-bold text-muted mb-1">Session</label>
                     <select id="printSess" class="id-input">
-                        <option value="">-- Active Session --</option>
+                        <option value="">-- All Sessions --</option>
                         <?php foreach($sessions as $s): ?>
                             <option value="<?= $s['id'] ?>" <?= ($s['id'] == $active_sess_id) ? 'selected' : '' ?>>
                                  <?= htmlspecialchars($s['name']) ?> <?= ($s['id'] == $active_sess_id) ? '(Active)' : '' ?>

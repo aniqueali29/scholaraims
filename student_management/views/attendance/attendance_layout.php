@@ -18,20 +18,20 @@
         <div class="col-lg-8">
             <div class="glass-panel mb-4">
                 <!-- Tabs Bar -->
-                <ul class="nav nav-pills nav-fill mb-4 p-1 bg-light rounded-pill border" id="attendanceTabs" role="tablist">
+                <ul class="nav nav-pills nav-fill mb-4" id="attendanceTabs" role="tablist">
                     <li class="nav-item">
-                        <button class="nav-link rounded-pill fw-bold <?php echo $active_tab === 'manual-mode' ? 'active' : ''; ?>" id="manual-tab" data-bs-toggle="pill" data-bs-target="#manual-mode" type="button" title="Manual Mode">
-                            <i class="fas fa-clipboard-list"></i> <span class="d-none d-md-inline ms-2">Manual Mode</span>
+                        <button class="nav-link <?php echo $active_tab === 'manual-mode' ? 'active' : ''; ?>" id="manual-tab" data-bs-toggle="pill" data-bs-target="#manual-mode" type="button" title="Manual Mode">
+                            <i class="fas fa-clipboard-list me-1"></i> <span class="d-none d-md-inline ms-1">Manual Mode</span>
                         </button>
                     </li>
                     <li class="nav-item">
-                        <button class="nav-link rounded-pill fw-bold <?php echo $active_tab === 'individual-mode' ? 'active' : ''; ?>" id="individual-tab" data-bs-toggle="pill" data-bs-target="#individual-mode" type="button" title="Individual Mode">
-                            <i class="fas fa-user"></i> <span class="d-none d-md-inline ms-2">Individual Mode</span>
+                        <button class="nav-link <?php echo $active_tab === 'individual-mode' ? 'active' : ''; ?>" id="individual-tab" data-bs-toggle="pill" data-bs-target="#individual-mode" type="button" title="Individual Mode">
+                            <i class="fas fa-user me-1"></i> <span class="d-none d-md-inline ms-1">Individual Mode</span>
                         </button>
                     </li>
                     <li class="nav-item">
-                        <button class="nav-link rounded-pill fw-bold" id="qr-tab" data-bs-toggle="pill" data-bs-target="#qr-mode" type="button" title="Smart QR Mode">
-                            <i class="fas fa-qrcode"></i> <span class="d-none d-md-inline ms-2">Smart QR Mode</span>
+                        <button class="nav-link" id="qr-tab" data-bs-toggle="pill" data-bs-target="#qr-mode" type="button" title="Smart QR Mode">
+                            <i class="fas fa-qrcode me-1"></i> <span class="d-none d-md-inline ms-1">Smart QR Mode</span>
                         </button>
                     </li>
                 </ul>

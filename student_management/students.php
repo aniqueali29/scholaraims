@@ -15,8 +15,6 @@ require_once('../includes/security.php');
 require_once('../includes/StudentService.php');
 require_once('../includes/DepartmentService.php');
 
-$rateLimiter = new DatabaseRateLimiter($conn);
-
 // Require Login
 if (!isset($_SESSION['email']) || empty($_SESSION['email'])) {
     header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));

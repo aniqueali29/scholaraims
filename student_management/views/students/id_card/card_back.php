@@ -14,8 +14,10 @@
             <div class="back-info-row"><span class="back-info-lbl">Academic Session:</span> <?= htmlspecialchars($s['session_name'] ?? 'N/A') ?></div>
         <?php endif; ?>
         
-        <?php if ($show_b_dates): ?>
-            <div class="back-info-row"><span class="back-info-lbl">Issued:</span> <?= htmlspecialchars(date('M d, Y', strtotime($s['created_at'])), ENT_QUOTES, 'UTF-8') ?> | <span class="back-info-lbl">Expires:</span> <?= htmlspecialchars(date('M d, Y', strtotime($s['created_at'] . " + $exp_m months")), ENT_QUOTES, 'UTF-8') ?></div>
+        <?php if ($show_b_dates): 
+            $c_date = !empty($s['created_at']) ? $s['created_at'] : date('Y-m-d');
+        ?>
+            <div class="back-info-row"><span class="back-info-lbl">Issued:</span> <?= htmlspecialchars(date('M d, Y', strtotime($c_date)), ENT_QUOTES, 'UTF-8') ?> | <span class="back-info-lbl">Expires:</span> <?= htmlspecialchars(date('M d, Y', strtotime($c_date . " + $exp_m months")), ENT_QUOTES, 'UTF-8') ?></div>
         <?php endif; ?>
 
         <?php if ($show_b_addr): ?>

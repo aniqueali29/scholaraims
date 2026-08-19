@@ -11,13 +11,6 @@
     --admit-muted: #64748b;
 }
 
-.admit-builder-wrap {
-    padding: 20px;
-    max-width: 1440px;
-    margin: 0 auto;
-    padding-bottom: 80px;
-    font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-}
 
 /* Top Page Header */
 .admit-header-bar {

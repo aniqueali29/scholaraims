@@ -52,13 +52,14 @@ $attendanceService = new AttendanceService($conn, $institution_id, $active_sessi
 $classes = $attendanceService->getClasses();
 $sections = $attendanceService->getSections();
 $technologies = $attendanceService->getTechnologies();
+$all_students = $attendanceService->getAllActiveStudents();
 ?>
 
 <link rel="stylesheet" href="assets/css/global_attendance_records.css?v=<?php echo file_exists('assets/css/global_attendance_records.css') ? filemtime('assets/css/global_attendance_records.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 <input type="hidden" id="global_att_csrf" value="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<div class="container-fluid px-4 py-4">
+<div >
     <!-- Header & Filter Toolbar Partial -->
     <?php require __DIR__ . '/views/attendance/global_records/header_filters.php'; ?>
 

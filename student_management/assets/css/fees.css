@@ -1,50 +1,11 @@
 /**
  * ScholarAIMS - Fees & Finance Dashboard Stylesheet
+ * Migrated & Consolidated Styles from Old CSS Source of Truth
  */
 
-.fees-view-wrapper .stat-card,
-.fees-stat-card {
-    background: #ffffff !important; 
-    border-radius: 16px; 
-    padding: 24px;
-    box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03);
-    border: 1px solid #eef2f7;
-    height: 100%;
-    position: relative;
-}
-
-.fees-view-wrapper .stat-label,
-.fees-stat-label {
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    font-weight: 700;
-    color: #64748b;
-    margin-bottom: 8px;
-}
-
-.fees-view-wrapper .stat-value,
-.fees-stat-value {
-    font-size: 1.4rem;
-    font-weight: 600;
-    letter-spacing: -0.5px;
-}
-
-.nav-pills .nav-link.active { background-color: #4B49AC; }
-.nav-pills .nav-link { color: #666; font-weight: 600; }
-
-.inv-status { font-size: 0.8rem; padding: 4px 10px; border-radius: 20px; font-weight: 700; text-transform: uppercase; }
-.st-unpaid { background-color: #fee2e2; color: #ef4444; }
-.st-paid { background-color: #dcfce7; color: #16a34a; }
-.st-partial { background-color: #fef9c3; color: #ca8a04; }
-
-.head-header {
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    color: #1e293b;
-}
-
-/* Ensure the module canvas has depth */
+/* ==========================================================================
+   1. Base & Canvas Container
+   ========================================================================== */
 .finance-container {
     background-color: #F4F6FA !important;
     min-height: calc(100vh - 100px);
@@ -60,7 +21,64 @@
     }
 }
 
-/* Pro Search Components */
+.head-header {
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: #1e293b;
+}
+
+/* ==========================================================================
+   2. Statistics & KPI Cards
+   ========================================================================== */
+.stat-card,
+.fees-stat-card,
+.fees-view-wrapper .stat-card {
+    background: #ffffff !important; 
+    border-radius: 16px; 
+    padding: 24px;
+    box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03);
+    border: 1px solid #eef2f7;
+    height: 100%;
+    position: relative;
+}
+
+.stat-label,
+.fees-stat-label,
+.fees-view-wrapper .stat-label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-weight: 700;
+    color: #64748b;
+    margin-bottom: 8px;
+}
+
+.stat-value,
+.fees-stat-value,
+.fees-view-wrapper .stat-value {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+}
+
+.fees-stat-warning { color: #f59e0b; }
+.fees-page-icon { font-size: 1.8rem; }
+.fees-chart-box { height: 250px; width: 100%; }
+
+/* ==========================================================================
+   3. Tabs Navigation
+   ========================================================================== */
+.nav-pills .nav-link.active { 
+    background-color: #4B49AC; 
+}
+.nav-pills .nav-link { 
+    color: #666; 
+    font-weight: 600; 
+}
+
+/* ==========================================================================
+   4. Search & Controls
+   ========================================================================== */
 .pro-search-box {
     position: relative;
     width: 100%;
@@ -95,7 +113,23 @@
     box-shadow: 0 0 0 4px rgba(75, 73, 172, 0.1);
 }
 
-/* Modern Method Picker */
+/* ==========================================================================
+   5. Status Badges
+   ========================================================================== */
+.inv-status { 
+    font-size: 0.8rem; 
+    padding: 4px 10px; 
+    border-radius: 20px; 
+    font-weight: 700; 
+    text-transform: uppercase; 
+}
+.st-unpaid { background-color: #fee2e2; color: #ef4444; }
+.st-paid { background-color: #dcfce7; color: #16a34a; }
+.st-partial { background-color: #fef9c3; color: #ca8a04; }
+
+/* ==========================================================================
+   6. Method Selector Grid
+   ========================================================================== */
 .method-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -147,7 +181,9 @@
     font-size: 1rem;
 }
 
-/* Compact Table Styles */
+/* ==========================================================================
+   7. Table & Data Density
+   ========================================================================== */
 .table-compact {
     font-size: 0.82rem;
 }
@@ -176,31 +212,10 @@
     font-size: 0.75rem !important;
 }
 
-@media (max-width: 767.98px) {
-    .btn-filter-mobile {
-        display: inline-flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        font-size: 0.7rem !important;
-        padding: 8px 12px !important;
-        height: 34px !important;
-        width: auto !important;
-        border-radius: 30px !important;
-        white-space: nowrap !important;
-    }
-    .btn-filter-mobile i {
-        font-size: 0.8rem !important;
-        margin-right: 5px !important;
-    }
-    .btn-filter-mobile.refresh-btn {
-        width: 34px !important;
-        padding: 0 !important;
-    }
-    .btn-filter-mobile span {
-        display: inline-block !important;
-    }
-}
-
+/* ==========================================================================
+   8. Action Bars (Floating & Bulk Controls)
+   ========================================================================== */
+.action-bar,
 .fee-floating-action-bar {
     position: fixed;
     bottom: 30px;
@@ -219,13 +234,41 @@
     opacity: 0;
     pointer-events: none;
 }
+
+.action-bar.active,
 .fee-floating-action-bar.active {
     transform: translateX(-50%) translateY(0);
     opacity: 1;
     pointer-events: all;
 }
-.action-bar .action-btn,
-.fees-action-bar .action-btn {
+
+.invoice-action-bar {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999;
+    background: #ffffff;
+    border-radius: 50px;
+    padding: 10px 25px;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+    display: none !important;
+    align-items: center;
+    gap: 15px;
+    border: 1px solid #e2e8f0;
+}
+
+.invoice-action-bar.active {
+    display: flex !important;
+    animation: slideUp 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+@keyframes slideUp {
+    from { transform: translateX(-50%) translateY(100%); opacity: 0; }
+    to { transform: translateX(-50%) translateY(0); opacity: 1; }
+}
+
+.action-btn {
     border: none;
     background: transparent;
     color: #64748b;
@@ -237,19 +280,27 @@
     padding: 8px 16px;
     border-radius: 20px;
     transition: all 0.2s;
+    cursor: pointer;
 }
-.action-bar .action-btn:hover,
-.fees-action-bar .action-btn:hover {
+.action-btn:hover {
     background-color: #f1f5f9;
     color: #1e293b;
 }
-.action-bar .action-btn.delete:hover,
-.fees-action-bar .action-btn.delete:hover {
+.action-btn.delete:hover {
     background-color: #fee2e2;
     color: #ef4444;
 }
-.fees-page-icon { font-size: 1.8rem; }
-.fees-chart-box { height: 250px; width: 100%; }
+
+.vr-divider {
+    width: 1px;
+    height: 24px;
+    background-color: #cbd5e1;
+    margin: 0 5px;
+}
+
+/* ==========================================================================
+   9. Fee Plan Utilities & Badges
+   ========================================================================== */
 .fees-section-badge { font-size: 0.75rem; }
 .fees-plan-icon-box { width: 38px; height: 38px; }
 .fees-plan-title { font-size: 0.92rem; }
@@ -259,7 +310,24 @@
 .fees-plan-total-wrap { border-color: #f1f5f9 !important; }
 .fees-plan-total-label { letter-spacing: 0.5px; font-size: 0.65rem; }
 .fees-plan-total { font-size: 1.35rem; }
-.fees-plan-items { max-height: 180px; overflow-y: auto; }
+.fees-plan-items { 
+    max-height: 190px; 
+    overflow-y: auto; 
+    padding-right: 6px;
+}
+.fees-plan-items::-webkit-scrollbar {
+    width: 6px;
+}
+.fees-plan-items::-webkit-scrollbar-track {
+    background: transparent;
+}
+.fees-plan-items::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 10px;
+}
+.fees-plan-items::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
 .fees-plan-item { border-color: #f8fafc !important; }
 .fees-opt-badge { font-size: 0.55rem; }
 .fees-plan-meta { background: #f8fafc; font-size: 0.72rem; }
@@ -284,7 +352,6 @@
 .fees-plan-text-scholarship { color: #d97706; }
 .fees-plan-text-supplementary { color: #db2777; }
 .fees-plan-text-custom { color: #64748b; }
-.fees-stat-warning { color: #f59e0b; }
 .fees-cover-img { object-fit: cover; }
 .fees-icon-45 { width: 45px; height: 45px; }
 .fees-icon-40 { width: 40px; height: 40px; }
@@ -313,9 +380,141 @@
 .fees-table-muted-small { font-size: 0.75rem; }
 .fees-discount-note,
 .fees-status-small { font-size: 0.65rem; }
-.vr-divider {
-    width: 1px;
-    height: 24px;
-    background-color: #cbd5e1;
-    margin: 0 5px;
+
+/* ==========================================================================
+   10. Modals & Layering
+   ========================================================================== */
+.modal {
+    z-index: 99999 !important;
 }
+.modal-backdrop {
+    z-index: 99998 !important;
+}
+
+/* ==========================================================================
+   11. Mobile & Responsive Overrides
+   ========================================================================== */
+@media (max-width: 767.98px) {
+    .btn-filter-mobile {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        font-size: 0.7rem !important;
+        padding: 8px 12px !important;
+        height: 34px !important;
+        width: auto !important;
+        border-radius: 30px !important;
+        white-space: nowrap !important;
+    }
+    .btn-filter-mobile i {
+        font-size: 0.8rem !important;
+        margin-right: 5px !important;
+    }
+    .btn-filter-mobile.refresh-btn {
+        width: 34px !important;
+        padding: 0 !important;
+    }
+    .btn-filter-mobile span {
+        display: inline-block !important;
+    }
+
+    .action-scroll-container {
+        display: grid !important;
+        grid-template-columns: repeat(3, 1fr) !important;
+        gap: 5px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100% !important;
+    }
+    .action-scroll-container .btn {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 4px !important;
+        padding: 8px 2px !important;
+        font-size: 0.58rem !important;
+        font-weight: 800 !important;
+        text-transform: uppercase;
+        border-radius: 10px !important;
+        height: 65px !important;
+        width: 100% !important;
+        line-height: 1.1 !important;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.05) !important;
+        white-space: normal !important;
+        text-align: center !important;
+    }
+    .action-scroll-container .btn i {
+        margin-right: 0 !important;
+        font-size: 1.1rem !important;
+    }
+    .action-scroll-container .btn span {
+        display: block !important;
+    }
+}
+
+/* Expenses Tab Clean Table Header Overrides */
+#expenses .card-body {
+    display: block !important;
+}
+#expenses table thead, 
+#expenses table thead tr, 
+#expenses table thead th {
+    background-color: transparent !important;
+    background: transparent !important;
+}
+#expenses table thead th {
+    color: #64748b !important;
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.5px !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+}
+
+/* Staff Salary Tab Layout Overrides */
+#salary .card-body {
+    display: block !important;
+}
+#salary table thead, 
+#salary table thead tr, 
+#salary table thead th {
+    background-color: transparent !important;
+    background: transparent !important;
+}
+#salary table thead th {
+    color: #64748b !important;
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.5px !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+}
+
+/* Payment Settings Tab Overrides */
+#settings .card-body {
+    display: block !important;
+}
+
+#settings input[type="file"].form-control {
+    background-color: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 50px !important;
+    padding: 4px 12px 4px 4px !important;
+    box-shadow: none !important;
+    font-size: 0.82rem !important;
+    color: #64748b !important;
+}
+
+#settings input[type="file"]::-webkit-file-upload-button,
+#settings input[type="file"]::file-selector-button {
+    background-color: #f1f5f9 !important;
+    border: none !important;
+    border-right: 1px solid #e2e8f0 !important;
+    border-radius: 50px 0 0 50px !important;
+    padding: 6px 16px !important;
+    margin-right: 12px !important;
+    color: #475569 !important;
+    font-size: 0.82rem !important;
+    font-weight: 500 !important;
+    cursor: pointer !important;
+}
+

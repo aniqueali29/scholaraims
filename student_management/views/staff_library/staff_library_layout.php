@@ -9,11 +9,16 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 ?>
 <link rel="stylesheet" href="assets/css/staff_library.css?v=<?= getAssetVersion() ?>">
 
-<div class="container-fluid p-4">
+<div>
     <!-- Header -->
-    <div class="mb-4">
-        <h4 class="m-0 fw-800 text-slate-800" style="font-size: 1.5rem; letter-spacing: -0.02em;">My Library Portal</h4>
-        <p class="text-muted small m-0">Browse library inventory, view physical location, and track your active borrowings &amp; fines</p>
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+                <i class="ti ti-books text-primary page-title-icon"></i>
+                My Library Portal
+            </h2>
+            <p class="text-secondary mb-0">Browse library inventory, view physical location, and track your active borrowings &amp; fines</p>
+        </div>
     </div>
 
     <!-- KPI Row Partial -->

@@ -92,7 +92,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/admit_card_builder.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="admit-builder-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+<div data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
     <!-- Top Header Bar Partial -->
     <?php include(__DIR__ . '/views/admit_cards/header.php'); ?>
 

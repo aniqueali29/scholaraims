@@ -27,26 +27,44 @@ body.student-performance-view-standalone {
 
 .student-performance-view-page .profile-card,
 .profile-card {
-    background: linear-gradient(135deg, #3d4094 0%, #2a3042 100%) !important;
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%) !important;
     border-radius: 24px !important;
-    padding: 30px !important;
+    padding: 28px 32px !important;
     color: #ffffff !important;
     position: relative;
     overflow: hidden;
-    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04) !important;
+    box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.25), 0 10px 10px -5px rgba(15, 23, 42, 0.15) !important;
 }
 
 .student-performance-view-page .profile-card::before,
 .profile-card::before {
     content: '';
     position: absolute;
-    top: -50px;
-    right: -50px;
-    width: 200px;
-    height: 200px;
-    background: rgba(37, 99, 235, 0.15);
+    top: -60px;
+    right: -60px;
+    width: 260px;
+    height: 260px;
+    background: radial-gradient(circle, rgba(59, 130, 246, 0.25) 0%, rgba(15, 23, 42, 0) 70%);
     border-radius: 50%;
-    filter: blur(40px);
+    filter: blur(20px);
+    pointer-events: none;
+}
+
+.student-performance-view-page .profile-img {
+    width: 130px;
+    height: 130px;
+    object-fit: cover;
+    border: 4px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.25);
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.student-performance-view-page .badge-glass {
+    background: rgba(255, 255, 255, 0.12) !important;
+    color: #f8fafc !important;
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    backdrop-filter: blur(8px);
+    font-weight: 500;
 }
 
 .student-performance-view-page .avatar-lg,
@@ -70,9 +88,10 @@ body.student-performance-view-standalone {
 
 .student-performance-view-page .profile-name,
 .profile-name {
-    font-size: 2.25rem;
+    font-size: 2rem;
     font-weight: 800;
     color: #ffffff !important;
+    letter-spacing: -0.5px;
 }
 
 .student-performance-view-page .info-item {
@@ -232,13 +251,32 @@ body.student-performance-view-standalone {
     font-size: 0.7rem;
 }
 
+@media (max-width: 991px) {
+    .student-performance-view-page .profile-img {
+        width: 100px;
+        height: 100px;
+    }
+
+    .student-performance-view-page .profile-name,
+    .profile-name {
+        font-size: 1.6rem;
+    }
+}
+
 @media (max-width: 575px) {
-    .student-performance-view-page .profile-name {
-        font-size: 1.8rem;
+    .student-performance-view-page .profile-name,
+    .profile-name {
+        font-size: 1.35rem;
     }
 
     .student-performance-view-page .glass-panel,
     .student-performance-view-page .profile-card {
-        padding: 20px;
+        padding: 16px !important;
+        border-radius: 16px !important;
+    }
+
+    .student-performance-view-page .profile-img {
+        width: 84px;
+        height: 84px;
     }
 }

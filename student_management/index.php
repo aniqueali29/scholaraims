@@ -13,9 +13,6 @@ require_once('../includes/app_context.php');
 require_once('../includes/license_helper.php');
 require_once('../includes/DashboardService.php');
 
-// ENFORCE LICENSE
-LicenseHelper::enforce();
-
 // REQUIRE LOGIN
 if (!isset($_SESSION['user_id'])) {
   header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));

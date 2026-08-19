@@ -60,11 +60,15 @@
 
             <!-- TAB 2: THEME & COLORS -->
             <div class="admit-tab-pane" id="tab-theme">
+                <?php 
+                $curHbg  = strtolower($config['header_bg_color'] ?? '#1e3a8a');
+                $curPrim = strtolower($config['primary_color'] ?? '#2563eb');
+                ?>
                 <!-- 1-CLICK PRESETS -->
                 <div class="presets-wrap">
                     <label class="form-label-admit mb-1">1-Click Curated Presets</label>
                     <div class="presets-grid">
-                        <div class="preset-card active" data-preset="classic" data-hbg="#1e3a8a" data-htext="#ffffff" data-prim="#2563eb" title="Classic Academic">
+                        <div class="preset-card <?= ($curHbg === '#1e3a8a' && $curPrim === '#2563eb') ? 'active' : '' ?>" data-preset="classic" data-hbg="#1e3a8a" data-htext="#ffffff" data-prim="#2563eb" title="Classic Academic">
                             <div class="preset-title"><i class="ti ti-school"></i> Classic</div>
                             <div class="preset-swatches">
                                 <div class="preset-swatch" style="background:#1e3a8a"></div>
@@ -73,7 +77,7 @@
                                 <div class="preset-swatch" style="background:#1e3a8a"></div>
                             </div>
                         </div>
-                        <div class="preset-card" data-preset="emerald" data-hbg="#065f46" data-htext="#ffffff" data-prim="#059669" title="Emerald Campus">
+                        <div class="preset-card <?= ($curHbg === '#065f46' && $curPrim === '#059669') ? 'active' : '' ?>" data-preset="emerald" data-hbg="#065f46" data-htext="#ffffff" data-prim="#059669" title="Emerald Campus">
                             <div class="preset-title"><i class="ti ti-leaf"></i> Emerald</div>
                             <div class="preset-swatches">
                                 <div class="preset-swatch" style="background:#065f46"></div>
@@ -82,7 +86,7 @@
                                 <div class="preset-swatch" style="background:#065f46"></div>
                             </div>
                         </div>
-                        <div class="preset-card" data-preset="indigo" data-hbg="#312e81" data-htext="#ffffff" data-prim="#0284c7" title="Modern Indigo">
+                        <div class="preset-card <?= ($curHbg === '#312e81' && $curPrim === '#0284c7') ? 'active' : '' ?>" data-preset="indigo" data-hbg="#312e81" data-htext="#ffffff" data-prim="#0284c7" title="Modern Indigo">
                             <div class="preset-title"><i class="ti ti-sparkles"></i> Indigo</div>
                             <div class="preset-swatches">
                                 <div class="preset-swatch" style="background:#312e81"></div>
@@ -91,7 +95,7 @@
                                 <div class="preset-swatch" style="background:#312e81"></div>
                             </div>
                         </div>
-                        <div class="preset-card" data-preset="crimson" data-hbg="#881337" data-htext="#ffffff" data-prim="#e11d48" title="Crimson Heritage">
+                        <div class="preset-card <?= ($curHbg === '#881337' && $curPrim === '#e11d48') ? 'active' : '' ?>" data-preset="crimson" data-hbg="#881337" data-htext="#ffffff" data-prim="#e11d48" title="Crimson Heritage">
                             <div class="preset-title"><i class="ti ti-award"></i> Crimson</div>
                             <div class="preset-swatches">
                                 <div class="preset-swatch" style="background:#881337"></div>
@@ -100,7 +104,7 @@
                                 <div class="preset-swatch" style="background:#881337"></div>
                             </div>
                         </div>
-                        <div class="preset-card" data-preset="slate" data-hbg="#0f172a" data-htext="#ffffff" data-prim="#0891b2" title="Sleek Slate">
+                        <div class="preset-card <?= ($curHbg === '#0f172a' && $curPrim === '#0891b2') ? 'active' : '' ?>" data-preset="slate" data-hbg="#0f172a" data-htext="#ffffff" data-prim="#0891b2" title="Sleek Slate">
                             <div class="preset-title"><i class="ti ti-shield"></i> Slate</div>
                             <div class="preset-swatches">
                                 <div class="preset-swatch" style="background:#0f172a"></div>

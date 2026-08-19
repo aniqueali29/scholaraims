@@ -15,7 +15,7 @@ class MigrationRunner {
         if (self::$cachedStatus !== null) return self::$cachedStatus;
 
         // 1. Check if schema_version table exists
-        $res = $conn->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'schema_version' LIMIT 1");
+        $res = $conn->query("SHOW TABLES LIKE 'schema_version'");
         if (!$res || $res->num_rows === 0) {
             self::$cachedStatus = false;
             return false;

@@ -8,7 +8,6 @@
     <div class="attendance-filter-bar">
         <!-- Technology Filter -->
         <div class="attendance-filter-group">
-            <i class="fas fa-microchip text-primary"></i>
             <select id="manualTech" class="attendance-filter-select" data-attendance-change="filter-attendance" title="Technology / Department">
                 <option value="0">All Technologies</option>
                 <?php foreach ($all_technologies as $tech): ?>
@@ -21,7 +20,6 @@
 
         <!-- Class Filter -->
         <div class="attendance-filter-group">
-            <i class="fas fa-layer-group text-primary"></i>
             <select id="manualClass" class="attendance-filter-select" data-attendance-change="filter-attendance" title="Select Class">
                 <option value="">Select Class</option>
                 <?php foreach ($classes as $c): ?>
@@ -34,7 +32,6 @@
 
         <!-- Section Filter -->
         <div class="attendance-filter-group">
-            <i class="fas fa-users-rectangle text-primary"></i>
             <select id="manualSection" class="attendance-filter-select" data-attendance-change="filter-attendance" title="Filter Section">
                 <option value="">All Sections</option>
                 <?php foreach ($sections as $s): ?>
@@ -47,7 +44,6 @@
 
         <!-- Subject Filter -->
         <div class="attendance-filter-group" style="<?php echo empty($class_filter) ? 'opacity:0.6;pointer-events:none;' : ''; ?>">
-            <i class="fas fa-book text-primary"></i>
             <select id="manualSubjectDropdown" class="attendance-filter-select" data-attendance-change="manual-subject" title="Select Subject">
                 <option value="0">General Attendance</option>
                 <?php foreach ($subjects as $sub): ?>
@@ -60,7 +56,7 @@
 
         <!-- Quick Bulk Actions -->
         <?php if (!empty($students)): ?>
-        <div class="attendance-filter-group ms-auto">
+        <div class="attendance-filter-group w-100 d-flex justify-content-center my-1">
             <div class="btn-group shadow-sm rounded-pill overflow-hidden border">
                 <button type="button" class="btn btn-white fw-bold px-3 text-success hover-bg-light border-end" data-attendance-action="mark-all" data-status="present" title="Mark All Present">
                     <i class="fas fa-check-circle me-1"></i> All Present

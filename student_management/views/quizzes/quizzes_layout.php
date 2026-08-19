@@ -42,7 +42,7 @@
 
             <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
                 <select id="filterDeptTech" class="pro-filter-select shadow-none filter-program-select">
-                    <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Departs/Progs'; ?></option>
+                    <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Programs'; ?></option>
                     <?php foreach ($departments as $dept): 
                         if ($is_restricted_role) {
                             $has_prog = false;

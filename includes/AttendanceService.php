@@ -22,6 +22,13 @@ class AttendanceService {
      * Fetch all technologies for institution departments
      */
     public function getTechnologies(): array {
+        static $techCache = [];
+        if (isset($techCache[$this->institution_id])) return $techCache[$this->institution_id];
+        if (session_status() !== PHP_SESSION_NONE && isset($_SESSION['att_tech_cache'][$this->institution_id]) && ($_SESSION['att_tech_cache'][$this->institution_id]['expires'] ?? 0) > time()) {
+            $techCache[$this->institution_id] = $_SESSION['att_tech_cache'][$this->institution_id]['data'];
+            return $techCache[$this->institution_id];
+        }
+
         $technologies = [];
         $query = "SELECT t.id, t.name as tech_name, d.name as dept_name 
                   FROM technologies t 
@@ -38,6 +45,14 @@ class AttendanceService {
             }
             $stmt->close();
         }
+
+        $techCache[$this->institution_id] = $technologies;
+        if (session_status() !== PHP_SESSION_NONE) {
+            $_SESSION['att_tech_cache'][$this->institution_id] = [
+                'data' => $technologies,
+                'expires' => time() + 60
+            ];
+        }
         return $technologies;
     }
 
@@ -45,6 +60,14 @@ class AttendanceService {
      * Fetch distinct classes for active students
      */
     public function getClasses(): array {
+        static $classCache = [];
+        $key = $this->institution_id . '_' . $this->session_id;
+        if (isset($classCache[$key])) return $classCache[$key];
+        if (session_status() !== PHP_SESSION_NONE && isset($_SESSION['att_class_cache'][$key]) && ($_SESSION['att_class_cache'][$key]['expires'] ?? 0) > time()) {
+            $classCache[$key] = $_SESSION['att_class_cache'][$key]['data'];
+            return $classCache[$key];
+        }
+
         $classes = [];
         $query = "SELECT DISTINCT class_name FROM students WHERE status = 'active' AND institution_id = ?";
         $params = [$this->institution_id];
@@ -67,6 +90,14 @@ class AttendanceService {
             }
             $stmt->close();
         }
+
+        $classCache[$key] = $classes;
+        if (session_status() !== PHP_SESSION_NONE) {
+            $_SESSION['att_class_cache'][$key] = [
+                'data' => $classes,
+                'expires' => time() + 60
+            ];
+        }
         return $classes;
     }
 
@@ -74,6 +105,14 @@ class AttendanceService {
      * Fetch distinct sections for active students
      */
     public function getSections(): array {
+        static $secCache = [];
+        $key = $this->institution_id . '_' . $this->session_id;
+        if (isset($secCache[$key])) return $secCache[$key];
+        if (session_status() !== PHP_SESSION_NONE && isset($_SESSION['att_sec_cache'][$key]) && ($_SESSION['att_sec_cache'][$key]['expires'] ?? 0) > time()) {
+            $secCache[$key] = $_SESSION['att_sec_cache'][$key]['data'];
+            return $secCache[$key];
+        }
+
         $sections = [];
         $query = "SELECT DISTINCT section FROM students WHERE status = 'active' AND institution_id = ? AND section IS NOT NULL AND section != ''";
         $params = [$this->institution_id];
@@ -96,6 +135,14 @@ class AttendanceService {
             }
             $stmt->close();
         }
+
+        $secCache[$key] = $sections;
+        if (session_status() !== PHP_SESSION_NONE) {
+            $_SESSION['att_sec_cache'][$key] = [
+                'data' => $sections,
+                'expires' => time() + 60
+            ];
+        }
         return $sections;
     }
 
@@ -106,64 +153,65 @@ class AttendanceService {
         $subjects = [];
         if (empty($class_name)) return $subjects;
 
+        if ($section === 'All Sections' || $section === 'All') {
+            $section = '';
+        }
+
+        $sql = "SELECT DISTINCT s.id, s.subject_name
+                FROM subjects s
+                LEFT JOIN timetables t ON (s.id = t.subject_id AND t.institution_id = s.institution_id)
+                WHERE s.institution_id = ? AND s.class_name = ?";
+        $params = [$this->institution_id, $class_name];
+        $types = "is";
+
+        if (!empty($section)) {
+            $sql .= " AND (s.section = ? OR t.section = ? OR s.section IS NULL OR s.section = '' OR s.section = 'All' OR t.section IS NULL OR t.section = '' OR t.section = 'All')";
+            $params[] = $section;
+            $params[] = $section;
+            $types .= "ss";
+        }
+
+        if ($tech_id > 0) {
+            $sql .= " AND (s.technology_id = ? OR t.technology_id = ? OR s.technology_id = 0 OR s.technology_id IS NULL OR t.technology_id = 0 OR t.technology_id IS NULL)";
+            $params[] = $tech_id;
+            $params[] = $tech_id;
+            $types .= "ii";
+        }
+
         if (!empty($day_of_week)) {
-            $sql = "SELECT DISTINCT s.id, s.subject_name 
-                    FROM subjects s
-                    JOIN timetables t ON s.id = t.subject_id
-                    WHERE s.institution_id = ? 
-                      AND s.class_name = ? 
-                      AND (t.day_of_week = ? OR t.day_of_week = 'All')
-                      AND t.is_break = 0";
-            $params = [$this->institution_id, $class_name, $day_of_week];
-            $types  = "iss";
+            $sql .= " AND (t.day_of_week = ? OR t.day_of_week = 'All' OR t.day_of_week IS NULL)";
+            $params[] = $day_of_week;
+            $types .= "s";
+        }
 
-            if (!empty($section)) {
-                $sql .= " AND (t.section = ? OR t.section IS NULL OR t.section = '' OR t.section = 'All')";
-                $params[] = $section;
-                $types .= "s";
-            }
-            if ($tech_id > 0) {
-                $sql .= " AND (t.technology_id = ? OR s.technology_id = ? OR t.technology_id = 0 OR t.technology_id IS NULL OR s.technology_id = 0 OR s.technology_id IS NULL)";
-                $params[] = $tech_id;
-                $params[] = $tech_id;
-                $types .= "ii";
-            }
+        $sql .= " ORDER BY s.subject_name ASC";
 
-            $sql .= " ORDER BY s.subject_name";
-            $stmt = $this->conn->prepare($sql);
-            if ($stmt) {
-                $stmt->bind_param($types, ...$params);
-                $stmt->execute();
-                $res = $stmt->get_result();
-                while ($row = $res->fetch_assoc()) $subjects[] = $row;
-                $stmt->close();
+        $stmt = $this->conn->prepare($sql);
+        if ($stmt) {
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $subjects[] = $row;
             }
-        } else {
-            $sql = "SELECT id, subject_name FROM subjects WHERE institution_id = ? AND class_name = ?";
-            $params = [$this->institution_id, $class_name];
-            $types = "is";
+            $stmt->close();
+        }
 
-            if (!empty($section)) {
-                $sql .= " AND (section = ? OR section IS NULL OR section = '' OR section = 'All')";
-                $params[] = $section;
-                $types .= "s";
-            }
-            if ($tech_id > 0) {
-                $sql .= " AND (technology_id = ? OR technology_id = 0 OR technology_id IS NULL)";
-                $params[] = $tech_id;
-                $types .= "i";
-            }
-
-            $sql .= " ORDER BY subject_name";
-            $stmt = $this->conn->prepare($sql);
-            if ($stmt) {
-                $stmt->bind_param($types, ...$params);
-                $stmt->execute();
-                $res = $stmt->get_result();
-                while ($row = $res->fetch_assoc()) $subjects[] = $row;
-                $stmt->close();
+        // Fallback: If tech_id or section filter resulted in 0 subjects, fetch all subjects for class_name in institution
+        if (empty($subjects)) {
+            $fallback_sql = "SELECT id, subject_name FROM subjects WHERE institution_id = ? AND class_name = ? ORDER BY subject_name ASC";
+            $fb_stmt = $this->conn->prepare($fallback_sql);
+            if ($fb_stmt) {
+                $fb_stmt->bind_param("is", $this->institution_id, $class_name);
+                $fb_stmt->execute();
+                $res = $fb_stmt->get_result();
+                while ($row = $res->fetch_assoc()) {
+                    $subjects[] = $row;
+                }
+                $fb_stmt->close();
             }
         }
+
         return $subjects;
     }
 
@@ -928,6 +976,7 @@ class AttendanceService {
         $section = trim($filters['section'] ?? '');
         $tech_id = intval($filters['technology_id'] ?? $filters['tech_id'] ?? 0);
         $status = trim($filters['status'] ?? '');
+        $student_id = intval($filters['student_id'] ?? 0);
 
         $where = ["ga.institution_id = ?", "ga.att_date BETWEEN ? AND ?"];
         $params = [$this->institution_id, $start_date, $end_date];
@@ -952,6 +1001,11 @@ class AttendanceService {
         if ($tech_id > 0) {
             $where[] = "s.technology_id = ?";
             $params[] = $tech_id;
+            $types .= "i";
+        }
+        if ($student_id > 0) {
+            $where[] = "ga.student_id = ?";
+            $params[] = $student_id;
             $types .= "i";
         }
         if (!empty($status)) {
@@ -1404,74 +1458,7 @@ class AttendanceService {
      * Get Timetable Filtered or Class Subjects
      */
     public function getTimetableSubjects(string $className, string $section, string $dayOfWeek, int $techId): array {
-        if ($section === 'All Sections') $section = '';
-
-        if (empty($className)) {
-            return [];
-        }
-
-        if (!empty($dayOfWeek)) {
-            $sql = "SELECT DISTINCT s.id, s.subject_name 
-                    FROM subjects s
-                    JOIN timetables t ON s.id = t.subject_id
-                    WHERE s.institution_id = ? 
-                      AND s.class_name = ? 
-                      AND (t.day_of_week = ? OR t.day_of_week = 'All')
-                      AND t.is_break = 0";
-
-            $params = [$this->institution_id, $className, $dayOfWeek];
-            $types  = "iss";
-
-            if (!empty($section)) {
-                $sql .= " AND (t.section = ? OR t.section IS NULL OR t.section = '' OR t.section = 'All')";
-                $params[] = $section;
-                $types .= "s";
-            }
-            if ($techId > 0) {
-                $sql .= " AND (t.technology_id = ? OR s.technology_id = ? OR t.technology_id = 0 OR t.technology_id IS NULL OR s.technology_id = 0 OR s.technology_id IS NULL)";
-                $params[] = $techId;
-                $params[] = $techId;
-                $types .= "ii";
-            }
-
-            $sql .= " ORDER BY s.subject_name";
-            $stmt = $this->conn->prepare($sql);
-            if ($stmt) {
-                $stmt->bind_param($types, ...$params);
-            }
-        } else {
-            $sql = "SELECT id, subject_name FROM subjects WHERE institution_id = ? AND class_name = ?";
-            $params = [$this->institution_id, $className];
-            $types = "is";
-
-            if (!empty($section)) {
-                $sql .= " AND (section = ? OR section IS NULL OR section = '' OR section = 'All')";
-                $params[] = $section;
-                $types .= "s";
-            }
-            if ($techId > 0) {
-                $sql .= " AND (technology_id = ? OR technology_id = 0 OR technology_id IS NULL)";
-                $params[] = $techId;
-                $types .= "i";
-            }
-
-            $sql .= " ORDER BY subject_name";
-            $stmt = $this->conn->prepare($sql);
-            if ($stmt) {
-                $stmt->bind_param($types, ...$params);
-            }
-        }
-
-        $subjects = [];
-        if ($stmt && $stmt->execute()) {
-            $res = $stmt->get_result();
-            while ($row = $res->fetch_assoc()) {
-                $subjects[] = $row;
-            }
-            $stmt->close();
-        }
-
-        return $subjects;
+        return $this->getSubjectsForClass($className, $section, $techId, $dayOfWeek);
     }
 
     /**

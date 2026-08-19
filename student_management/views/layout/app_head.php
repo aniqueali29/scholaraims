@@ -44,6 +44,7 @@
   <!-- Bootstrap 5 & Vendor Frameworks -->
   <link rel="stylesheet" href="assets/vendors/bootstrap/css/bootstrap.min.css" />
   <link rel="stylesheet" href="assets/vendors/simplebar/simplebar.min.css" />
+  <link rel="stylesheet" href="assets/vendors/select2/select2.min.css" />
   <!-- Tabler Icons -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
   <!-- Chart.js -->
@@ -71,7 +72,9 @@
   <link rel="stylesheet" href="assets/css/homework.css?v=<?php echo getAssetVersion(); ?>">
   <link rel="stylesheet" href="assets/css/online_classes.css?v=<?php echo getAssetVersion(); ?>">
   <link rel="stylesheet" href="assets/css/quiz.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/attendance_records.css?v=<?php echo getAssetVersion(); ?>">
   <link rel="stylesheet" href="assets/css/library.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/staff_library.css?v=<?php echo getAssetVersion(); ?>">
   <link rel="stylesheet" href="assets/css/system_backups.css?v=<?php echo getAssetVersion(); ?>">
   <link rel="stylesheet" href="assets/css/registration_builder.css?v=<?php echo getAssetVersion(); ?>">
   <link rel="stylesheet" href="assets/css/id_card_builder.css?v=<?php echo getAssetVersion(); ?>">

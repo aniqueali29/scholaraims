@@ -321,9 +321,11 @@
         const noOc = document.getElementById('noOnlineClassesSearchMatch');
         if (noOc) noOc.style.display = 'none';
 
-        document.querySelectorAll('.student-item').forEach(el => el.style.display = 'flex');
+        document.querySelectorAll('.student-item, .student-row-item').forEach(el => el.style.display = 'flex');
         const noStud = document.getElementById('noStudentMatch');
         if (noStud) noStud.style.display = 'none';
+        const noIdStud = document.getElementById('noStudentSearchMatch');
+        if (noIdStud) noIdStud.style.display = 'none';
 
         document.querySelectorAll('.submission-row').forEach(el => el.style.display = '');
         const noSub = document.getElementById('noSubmissionMatch');

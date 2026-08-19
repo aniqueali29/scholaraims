@@ -22,9 +22,6 @@
                 <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-3 fw-semibold" data-id-card-action="flip-card" title="Rotate card to view Back/Front">
                     <i class="ti ti-refresh"></i> Flip Card
                 </button>
-                <button type="button" class="btn btn-sm btn-light border rounded-pill py-1 px-3 fw-semibold text-dark shadow-xs" id="studioPrintSampleBtn" title="Test Print Sample Card">
-                    <i class="ti ti-printer text-primary"></i> Sample Print
-                </button>
             </div>
         </div>
 
@@ -145,7 +142,7 @@
 
         <!-- Preview Footer Info -->
         <div class="id-preview-footer">
-            <span class="text-muted small d-flex align-items-center gap-1.5 opacity-75">
+            <span class="text-muted small d-flex align-items-center gap-1.5 opacity-75" data-id-card-action="flip-card" style="cursor:pointer;">
                 <i class="ti ti-hand-click text-primary"></i> Click card to flip between Front &amp; Back
             </span>
             <span class="badge bg-light text-muted border rounded-pill px-2.5 py-1 small">

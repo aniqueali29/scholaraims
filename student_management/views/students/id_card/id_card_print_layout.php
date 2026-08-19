@@ -13,9 +13,13 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ID Cards | ScholarAims</title>
+<?php
+$base_uri = (strpos($_SERVER['REQUEST_URI'] ?? '', '/scholaraims') !== false) ? '/scholaraims/student_management/' : '/student_management/';
+?>
+<base href="<?= htmlspecialchars($base_uri, ENT_QUOTES, 'UTF-8') ?>">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=Raleway:wght@400;600;700;800;900&family=Nunito+Sans:wght@300;400;600;700;800&family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="assets/css/id_card_print.css">
+<link rel="stylesheet" href="assets/css/id_card_print.css?v=<?= function_exists('getAssetVersion') ? getAssetVersion() : time() ?>">
 <style nonce="<?= CSP_NONCE ?>">
 :root {
     --hdr-bg: <?= $hdr_bg ?>;

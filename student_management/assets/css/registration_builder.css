@@ -3,12 +3,6 @@
  * Extracted & Modularized Component Styles
  */
 
-.builder-container { 
-    max-width: 100%; 
-    margin: 0 auto; 
-    padding: 20px 24px 40px; 
-}
-
 .builder-header { 
     display: flex; 
     justify-content: space-between; 

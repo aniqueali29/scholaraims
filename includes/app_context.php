@@ -208,20 +208,30 @@ function checkInstitutionApproval($conn) {
         if (is_all_time_view($effective_session_id)) {
             $institution['active_session'] = 'All Time';
         } elseif ($effective_session_id > 0) {
-            $s_stmt = $conn->prepare(
-                "SELECT name, start_date, end_date FROM academic_sessions WHERE id = ? LIMIT 1"
-            );
-            if ($s_stmt) {
-                $s_stmt->bind_param("i", $effective_session_id);
-                $s_stmt->execute();
-                if ($s_row = $s_stmt->get_result()->fetch_assoc()) {
-                    $institution['active_session']       = $s_row['name'];
-                    $institution['active_session_start'] = $s_row['start_date'];
-                    $institution['active_session_end']   = $s_row['end_date'];
-                } else {
-                    $institution['active_session'] = 'Active';
+            if (isset($_SESSION['active_session_data'][$effective_session_id]) && is_array($_SESSION['active_session_data'][$effective_session_id])) {
+                $s_row = $_SESSION['active_session_data'][$effective_session_id];
+                $institution['active_session']       = $s_row['name'];
+                $institution['active_session_start'] = $s_row['start_date'];
+                $institution['active_session_end']   = $s_row['end_date'];
+            } else {
+                $s_stmt = $conn->prepare(
+                    "SELECT name, start_date, end_date FROM academic_sessions WHERE id = ? LIMIT 1"
+                );
+                if ($s_stmt) {
+                    $s_stmt->bind_param("i", $effective_session_id);
+                    $s_stmt->execute();
+                    if ($s_row = $s_stmt->get_result()->fetch_assoc()) {
+                        $institution['active_session']       = $s_row['name'];
+                        $institution['active_session_start'] = $s_row['start_date'];
+                        $institution['active_session_end']   = $s_row['end_date'];
+                        if (session_status() !== PHP_SESSION_NONE) {
+                            $_SESSION['active_session_data'][$effective_session_id] = $s_row;
+                        }
+                    } else {
+                        $institution['active_session'] = 'Active';
+                    }
+                    $s_stmt->close();
                 }
-                $s_stmt->close();
             }
         } else {
             // No session configured anywhere
@@ -388,8 +398,9 @@ function checkPermission($module) {
         }
     }
 
-    // Refresh permissions dynamically to reflect live changes
-    if (isset($_SESSION['user_id']) && ($conn instanceof mysqli && !$conn->connect_error) && !isset($GLOBALS['request_perms_refreshed'])) {
+    // Refresh permissions dynamically to reflect live changes (with 60s TTL)
+    $should_refresh = !isset($_SESSION['permissions']) || empty($_SESSION['perms_refresh_time']) || (time() - $_SESSION['perms_refresh_time'] > 60);
+    if (isset($_SESSION['user_id']) && ($conn instanceof mysqli && !$conn->connect_error) && !isset($GLOBALS['request_perms_refreshed']) && $should_refresh) {
         $stmt = $conn->prepare("SELECT permissions, role, institution_id FROM users WHERE id = ?");
         if ($stmt) {
             $stmt->bind_param("i", $_SESSION['user_id']);
@@ -432,6 +443,7 @@ function checkPermission($module) {
             }
             $stmt->close();
         }
+        $_SESSION['perms_refresh_time'] = time();
         $GLOBALS['request_perms_refreshed'] = true;
     }
 

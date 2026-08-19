@@ -16,7 +16,7 @@
     <div class="qr-studio-card">
         <div class="qr-card-header">
             <h5 class="qr-card-title"><i class="ti ti-database text-primary"></i> 1. Student Cohort / Source</h5>
-            <span id="loadedCountBadge" class="badge bg-primary-subtle text-primary fw-bold rounded-pill">Demo Preview</span>
+            <span id="loadedCountBadge" class="badge bg-secondary-subtle text-secondary fw-semibold rounded-pill">0 Loaded</span>
         </div>
         
         <div class="qr-card-body">
@@ -93,19 +93,19 @@
                 <div class="csv-dropzone-studio" id="drop-zone">
                     <input type="file" id="csv-input" accept=".csv">
                     <div style="font-size:28px; color:var(--qr-primary); margin-bottom:4px;"><i class="ti ti-cloud-upload"></i></div>
-                    <div class="fw-bold text-dark small mb-1">Click or drag student CSV here</div>
+                    <div class="fw-semibold text-dark small mb-1">Click or drag student CSV here</div>
                     <div class="text-muted" style="font-size:0.75rem;">Columns: Name, Roll No / ID</div>
                 </div>
                 <div class="d-flex justify-content-between align-items-center mt-2">
                     <button type="button" class="btn btn-link btn-sm text-primary text-decoration-none p-0" id="btnDownloadSampleCsv" style="font-size:0.78rem;">
                         <i class="ti ti-download me-1"></i> Download Sample CSV
                     </button>
-                    <span id="error-msg" class="text-danger fw-bold" style="font-size:0.75rem;"></span>
+                    <span id="error-msg" class="text-danger fw-semibold" style="font-size:0.75rem;"></span>
                 </div>
 
                 <!-- Column Mapping Dropdowns (CSV) -->
                 <div id="col-setup" class="border-top mt-3 pt-3 is-hidden">
-                    <div class="fw-bold small text-dark mb-2"><i class="ti ti-columns"></i> Map CSV Headers</div>
+                    <div class="fw-semibold small text-dark mb-2"><i class="ti ti-columns"></i> Map CSV Headers</div>
                     <div class="row g-2">
                         <div class="col-6">
                             <label class="form-label-studio">Student Name *</label>

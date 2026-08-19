@@ -132,7 +132,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/student_admissions.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="admissions-container container-fluid px-4 py-4" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+<div data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
     <!-- Header Partial -->
     <?php include(__DIR__ . '/views/admissions/header.php'); ?>
 

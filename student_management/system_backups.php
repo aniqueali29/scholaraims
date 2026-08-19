@@ -48,7 +48,7 @@ extract($overviewData);
     window.BACKUP_CSRF_TOKEN = <?= json_encode($csrfToken) ?>;
 </script>
 
-<div class="container-fluid py-4">
+<div class="container-fluid">
     <?php include('views/settings/backups/backup_header.php'); ?>
     <?php include('views/settings/backups/backup_banner.php'); ?>
     <?php include('views/settings/backups/backup_cards.php'); ?>

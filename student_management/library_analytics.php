@@ -40,7 +40,7 @@ $analytics = LibraryService::getAnalyticsDashboardData($conn, $inst_id, $tx_per_
 
 <link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
 
-<div class="container-fluid py-3 px-4">
+<div>
     <?php include('views/library/analytics/analytics_header.php'); ?>
     <?php include('views/library/analytics/analytics_kpis.php'); ?>
     <?php include('views/library/analytics/analytics_charts.php'); ?>

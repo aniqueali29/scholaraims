@@ -7,32 +7,32 @@
  */
 ?>
 <div class="id-card-designer">
+    <!-- TAB NAVIGATION HEADER -->
+    <div class="id-tabs-nav" role="tablist">
+        <button type="button" class="id-tab-btn active" data-tab="tab-identity" role="tab" aria-selected="true" aria-controls="tab-identity" id="tabbtn-tab-identity" tabindex="0">
+            <i class="ti ti-id"></i>
+            <span>Identity</span>
+        </button>
+        <button type="button" class="id-tab-btn" data-tab="tab-theme" role="tab" aria-selected="false" aria-controls="tab-theme" id="tabbtn-tab-theme" tabindex="0">
+            <i class="ti ti-palette"></i>
+            <span>Theme</span>
+        </button>
+        <button type="button" class="id-tab-btn" data-tab="tab-layout" role="tab" aria-selected="false" aria-controls="tab-layout" id="tabbtn-tab-layout" tabindex="0">
+            <i class="ti ti-layout-grid"></i>
+            <span>Layout</span>
+        </button>
+        <button type="button" class="id-tab-btn" data-tab="tab-authority" role="tab" aria-selected="false" aria-controls="tab-authority" id="tabbtn-tab-authority" tabindex="0">
+            <i class="ti ti-signature"></i>
+            <span>Signature</span>
+        </button>
+    </div>
+
     <form id="idCardForm" data-ajax-self>
         <input type="hidden" name="action" value="save_config">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
         
-        <div class="id-card-body pb-0 pt-3">
+        <div class="id-card-body">
             
-            <!-- TAB NAVIGATION -->
-            <div class="id-tabs-nav" role="tablist">
-                <button type="button" class="id-tab-btn active" data-tab="tab-identity" role="tab" aria-selected="true" aria-controls="tab-identity" id="tabbtn-tab-identity" tabindex="0">
-                    <i class="ti ti-id"></i>
-                    <span>Identity</span>
-                </button>
-                <button type="button" class="id-tab-btn" data-tab="tab-theme" role="tab" aria-selected="false" aria-controls="tab-theme" id="tabbtn-tab-theme" tabindex="0">
-                    <i class="ti ti-palette"></i>
-                    <span>Theme</span>
-                </button>
-                <button type="button" class="id-tab-btn" data-tab="tab-layout" role="tab" aria-selected="false" aria-controls="tab-layout" id="tabbtn-tab-layout" tabindex="0">
-                    <i class="ti ti-layout-grid"></i>
-                    <span>Layout</span>
-                </button>
-                <button type="button" class="id-tab-btn" data-tab="tab-authority" role="tab" aria-selected="false" aria-controls="tab-authority" id="tabbtn-tab-authority" tabindex="0">
-                    <i class="ti ti-signature"></i>
-                    <span>Signature</span>
-                </button>
-            </div>
-
             <!-- TAB 1: IDENTITY & CONTENT -->
             <div class="id-tab-pane active" id="tab-identity" role="tabpanel" aria-labelledby="tabbtn-tab-identity">
                 <div class="id-section-title"><i class="ti ti-id"></i> Front Identity Details</div>

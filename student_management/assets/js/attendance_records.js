@@ -5,12 +5,15 @@
 (function () {
     'use strict';
 
-    let historyModal = null;
-    let rawHistoryData = [];
-    let filteredHistoryData = [];
-    let modalStudentsData = [];
-    let currentPage = 1;
-    let pageSize = 50;
+    window.AttendanceRecordsState = window.AttendanceRecordsState || {
+        rawHistoryData: [],
+        filteredHistoryData: [],
+        modalStudentsData: [],
+        currentPage: 1,
+        pageSize: 50
+    };
+
+    const state = window.AttendanceRecordsState;
 
     function getCsrfToken() {
         return document.getElementById('att_records_csrf')?.value ||
@@ -84,12 +87,12 @@
     function applyHistoryFilters(resetPage = true) {
         const query = (document.getElementById('record-search')?.value || '').toLowerCase().trim();
 
-        filteredHistoryData = rawHistoryData.filter(item => {
+        state.filteredHistoryData = state.rawHistoryData.filter(item => {
             const combined = `${item.class_name || ''} ${item.section || ''} ${item.subject_name || ''} ${item.date || ''}`.toLowerCase();
             return !query || combined.includes(query);
         });
 
-        if (resetPage) currentPage = 1;
+        if (resetPage) state.currentPage = 1;
         renderHistory();
     }
 
@@ -102,15 +105,15 @@
 
         if (!body) return;
 
-        const total = filteredHistoryData.length;
-        const size = (pageSize === 'all') ? total : parseInt(pageSize, 10);
+        const total = state.filteredHistoryData.length;
+        const size = (state.pageSize === 'all') ? total : parseInt(state.pageSize, 10);
         const totalPages = Math.max(1, Math.ceil(total / (size || 1)));
 
-        if (currentPage > totalPages) currentPage = totalPages;
-        if (currentPage < 1) currentPage = 1;
+        if (state.currentPage > totalPages) state.currentPage = totalPages;
+        if (state.currentPage < 1) state.currentPage = 1;
 
-        const startIndex = (size === 'all') ? 0 : (currentPage - 1) * size;
-        const endIndex = (size === 'all') ? total : Math.min(startIndex + size, total);
+        const startIndex = (state.pageSize === 'all') ? 0 : (state.currentPage - 1) * size;
+        const endIndex = (state.pageSize === 'all') ? total : Math.min(startIndex + size, total);
 
         if (showingStart) showingStart.innerText = total === 0 ? 0 : startIndex + 1;
         if (showingEnd) showingEnd.innerText = endIndex;
@@ -136,7 +139,7 @@
 
         let html = '';
         for (let index = startIndex; index < endIndex; index++) {
-            const row = filteredHistoryData[index];
+            const row = state.filteredHistoryData[index];
             if (!row) continue;
 
             const totalStudents = parseInt(row.present || 0, 10) + parseInt(row.absent || 0, 10) + parseInt(row.late || 0, 10);
@@ -185,16 +188,16 @@
             }
 
             let navHtml = '';
-            const prevDisabled = currentPage <= 1 ? 'disabled' : '';
+            const prevDisabled = state.currentPage <= 1 ? 'disabled' : '';
             navHtml += `
                 <li class="page-item ${prevDisabled}">
-                    <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-att-page-btn" data-page="${currentPage - 1}">
+                    <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-att-page-btn" data-page="${state.currentPage - 1}">
                         <i class="fas fa-chevron-left small"></i>
                     </button>
                 </li>`;
 
-            const startP = Math.max(1, currentPage - 2);
-            const endP = Math.min(totalPages, currentPage + 2);
+            const startP = Math.max(1, state.currentPage - 2);
+            const endP = Math.min(totalPages, state.currentPage + 2);
 
             if (startP > 1) {
                 navHtml += `<li class="page-item"><button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-att-page-btn" data-page="1">1</button></li>`;
@@ -202,7 +205,7 @@
             }
 
             for (let p = startP; p <= endP; p++) {
-                const isActive = p === currentPage;
+                const isActive = p === state.currentPage;
                 const activeClass = isActive ? 'text-white page-link-active-blue' : 'bg-white text-dark';
                 navHtml += `
                     <li class="page-item ${isActive ? 'active' : ''}">
@@ -215,10 +218,10 @@
                 navHtml += `<li class="page-item"><button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-att-page-btn" data-page="${totalPages}">${totalPages}</button></li>`;
             }
 
-            const nextDisabled = currentPage >= totalPages ? 'disabled' : '';
+            const nextDisabled = state.currentPage >= totalPages ? 'disabled' : '';
             navHtml += `
                 <li class="page-item ${nextDisabled}">
-                    <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-att-page-btn" data-page="${currentPage + 1}">
+                    <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-att-page-btn" data-page="${state.currentPage + 1}">
                         <i class="fas fa-chevron-right small"></i>
                     </button>
                 </li>`;
@@ -262,7 +265,7 @@
                 }
 
                 if (res.success) {
-                    rawHistoryData = res.history || [];
+                    state.rawHistoryData = res.history || [];
                     renderStats(res.stats);
                     applyHistoryFilters(true);
                 } else {
@@ -282,14 +285,15 @@
     }
 
     function viewDetails(index) {
-        const row = filteredHistoryData[index];
+        const row = state.filteredHistoryData[index];
         if (!row) return;
 
         const modalEl = document.getElementById('recordDetailsModal');
         if (!modalEl) return;
 
-        if (!historyModal && typeof bootstrap !== 'undefined') {
-            historyModal = new bootstrap.Modal(modalEl);
+        let historyModal = null;
+        if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            historyModal = bootstrap.Modal.getOrCreateInstance(modalEl);
         }
 
         document.getElementById('detail-title').innerText = `Class ${row.class_name} ${row.section || ''}`;
@@ -301,7 +305,11 @@
         const body = document.getElementById('detail-body');
         body.innerHTML = '<tr><td colspan="5" class="text-center py-4"><div class="spinner-border text-primary spinner-border-sm"></div></td></tr>';
 
-        historyModal?.show();
+        if (historyModal) {
+            historyModal.show();
+        } else if (typeof jQuery !== 'undefined') {
+            jQuery(modalEl).modal('show');
+        }
 
         const fd = new FormData();
         fd.append('action', 'get_session_details');
@@ -314,9 +322,9 @@
             .then(r => r.json())
             .then(res => {
                 if (res.success) {
-                    modalStudentsData = res.students || [];
-                    populateModalSubjects(modalStudentsData);
-                    renderModalStudents(modalStudentsData);
+                    state.modalStudentsData = res.students || [];
+                    populateModalSubjects(state.modalStudentsData);
+                    renderModalStudents(state.modalStudentsData);
                 } else {
                     body.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-danger">Error loading details.</td></tr>';
                 }
@@ -383,9 +391,9 @@
         const tech = document.getElementById('modal-filter-technology')?.value;
         const sub = document.getElementById('modal-filter-subject')?.value;
 
-        if (!modalStudentsData) return;
+        if (!state.modalStudentsData) return;
 
-        const filtered = modalStudentsData.filter(s => {
+        const filtered = state.modalStudentsData.filter(s => {
             const mName = (s.name || s.student_name || '').toLowerCase().includes(search);
             const mRoll = (s.roll_no || '').toLowerCase().includes(search);
             const mStatus = !status || s.status === status;
@@ -545,8 +553,8 @@
             const pageBtn = e.target.closest('.js-att-page-btn');
             if (pageBtn && !pageBtn.closest('.disabled')) {
                 const targetPage = parseInt(pageBtn.getAttribute('data-page'), 10);
-                if (!isNaN(targetPage) && targetPage !== currentPage) {
-                    currentPage = targetPage;
+                if (!isNaN(targetPage) && targetPage !== state.currentPage) {
+                    state.currentPage = targetPage;
                     renderHistory();
                     const card = document.querySelector('.attendance-history-table-wrap');
                     if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -564,12 +572,32 @@
         document.addEventListener('change', function (e) {
             if (e.target.closest('.js-filter-modal-table')) filterModalTable();
             if (e.target.id === 'attPageSizeSelect') {
-                pageSize = e.target.value;
+                state.pageSize = e.target.value;
                 applyHistoryFilters(true);
             }
         });
     }
+    function initStudentSelect2() {
+        if (typeof jQuery !== 'undefined' && typeof jQuery.fn.select2 === 'function') {
+            $('.select2-student-filter').each(function () {
+                const $el = $(this);
+                if ($el.data('select2')) {
+                    $el.select2('destroy');
+                }
+                const $parentOffcanvas = $el.closest('.offcanvas, .offcanvas-lg');
+                $el.select2({
+                    placeholder: 'Search student name or roll #...',
+                    allowClear: true,
+                    width: '100%',
+                    dropdownParent: $parentOffcanvas.length ? $parentOffcanvas : $(document.body)
+                }).off('change.attAutoSearch').on('change.attAutoSearch', function () {
+                    if (typeof applyHistoryFilters === 'function') applyHistoryFilters(true);
+                });
+            });
+        }
+    }
 
+    initStudentSelect2();
     loadHistory();
 
 })();

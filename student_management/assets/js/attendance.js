@@ -62,10 +62,10 @@
 
             const action = el.dataset.attendanceChange;
             if (action === 'filter-attendance') {
-                filterAttendance();
+                filterAttendance(true);
             } else if (action === 'manual-subject') {
                 window.globalSubjectId = el.value;
-                filterAttendance();
+                filterAttendance(false);
             } else if (action === 'individual-filter') {
                 loadSubjects(
                     document.getElementById('indvClass')?.value || '',
@@ -264,10 +264,10 @@
         }
     };
 
-    window.filterAttendance = function () {
+    window.filterAttendance = function (resetSubject = false) {
         const class_name = document.getElementById('manualClass')?.value || '';
         const section = document.getElementById('manualSection')?.value || '';
-        const subject = document.getElementById('manualSubjectDropdown')?.value || '0';
+        const subject = resetSubject ? '0' : (document.getElementById('manualSubjectDropdown')?.value || '0');
         const technology = document.getElementById('manualTech')?.value || '0';
         const date = document.getElementById('attendanceDateInput')?.value || '';
 

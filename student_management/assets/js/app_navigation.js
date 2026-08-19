@@ -85,6 +85,7 @@
     if (typeof jQuery === 'undefined') return;
     const $ = jQuery;
     $('#main-wrapper').toggleClass('show-sidebar');
+    $('body').toggleClass('show-sidebar');
     if (window.innerWidth >= 1200) {
       $('#main-wrapper').toggleClass('mini-sidebar');
     }

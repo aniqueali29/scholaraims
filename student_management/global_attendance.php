@@ -183,7 +183,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             'end_date' => $_POST['end_date'] ?? date('Y-m-d'),
             'class_name' => trim($_POST['class_name'] ?? ''),
             'section' => trim($_POST['section'] ?? ''),
-            'status' => trim($_POST['status'] ?? '')
+            'status' => trim($_POST['status'] ?? ''),
+            'technology_id' => intval($_POST['technology_id'] ?? 0),
+            'student_id' => intval($_POST['student_id'] ?? 0)
         ];
 
         $res = $attendanceService->getGlobalAttendanceHistory($filters);

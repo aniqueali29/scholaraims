@@ -3,7 +3,7 @@
  * Academic Performance - Student Reports Table Partial
  */
 ?>
-<div class="filter-sidebar p-0 overflow-hidden">
+<div class="glass-panel p-0 overflow-hidden">
     <div class="p-3 border-bottom d-flex align-items-center justify-content-between">
         <h6 class="fw-bold mb-0">Student Reports</h6>
         <div class="position-relative d-flex align-items-center" style="min-width: 180px; max-width: 240px;">

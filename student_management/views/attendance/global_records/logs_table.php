@@ -18,21 +18,21 @@
                 </div>
                 
                 <div class="mb-3">
-                    <label class="form-label small fw-bold">Date Range</label>
-                    <div class="input-group input-group-sm mb-2 shadow-sm rounded-3 overflow-hidden border">
-                        <span class="input-group-text bg-white border-0"><i class="fas fa-calendar-alt text-muted small"></i></span>
-                        <input type="date" id="g-filter-start" class="form-control border-0" value="<?php echo date('Y-m-d', strtotime('-30 days')); ?>">
+                    <label class="form-label small fw-bold text-dark">Date Range</label>
+                    <div class="filter-date-input-wrap mb-2">
+                        <i class="fas fa-calendar-alt filter-date-icon"></i>
+                        <input type="date" id="g-filter-start" class="filter-date-input" value="<?php echo date('Y-m-d', strtotime('-30 days')); ?>">
                     </div>
-                    <div class="text-center my-2 small text-muted">to</div>
-                    <div class="input-group input-group-sm shadow-sm rounded-3 overflow-hidden border">
-                        <span class="input-group-text bg-white border-0"><i class="fas fa-calendar-check text-muted small"></i></span>
-                        <input type="date" id="g-filter-end" class="form-control border-0" value="<?php echo date('Y-m-d'); ?>">
+                    <div class="text-center my-1.5 small text-muted fw-semibold" style="font-size: 0.78rem;">to</div>
+                    <div class="filter-date-input-wrap">
+                        <i class="fas fa-calendar-check filter-date-icon"></i>
+                        <input type="date" id="g-filter-end" class="filter-date-input" value="<?php echo date('Y-m-d'); ?>">
                     </div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label small fw-bold">Technology / Program</label>
-                    <select id="g-filter-tech" class="form-select border-0 shadow-sm rounded-3">
+                    <label class="form-label small fw-bold text-dark">Technology / Program</label>
+                    <select id="g-filter-tech" class="filter-select-input">
                         <option value="0">All Technologies</option>
                         <?php foreach($technologies as $tech): ?>
                             <option value="<?php echo $tech['id']; ?>"><?php echo htmlspecialchars($tech['tech_name'] ?? $tech['name'] ?? ''); ?></option>
@@ -41,8 +41,8 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label small fw-bold">Class</label>
-                    <select id="g-filter-class" class="form-select border-0 shadow-sm rounded-3">
+                    <label class="form-label small fw-bold text-dark">Class</label>
+                    <select id="g-filter-class" class="filter-select-input">
                         <option value="">All Classes</option>
                         <?php foreach($classes as $cls): ?>
                             <option value="<?php echo htmlspecialchars($cls); ?>">Class <?php echo htmlspecialchars($cls); ?></option>
@@ -51,8 +51,8 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label small fw-bold">Section</label>
-                    <select id="g-filter-section" class="form-select border-0 shadow-sm rounded-3">
+                    <label class="form-label small fw-bold text-dark">Section</label>
+                    <select id="g-filter-section" class="filter-select-input">
                         <option value="">All Sections</option>
                         <?php foreach($sections as $sec): ?>
                             <option value="<?php echo htmlspecialchars($sec); ?>">Section <?php echo htmlspecialchars($sec); ?></option>
@@ -60,9 +60,21 @@
                     </select>
                 </div>
 
+                <div class="mb-3">
+                    <label class="form-label small fw-bold text-dark">Student</label>
+                    <select id="g-filter-student" class="filter-select-input select2-student-filter">
+                        <option value="">All Students</option>
+                        <?php foreach(($all_students ?? []) as $st): ?>
+                            <option value="<?php echo $st['id']; ?>" <?php echo ((isset($_GET['q_student_id']) && $_GET['q_student_id'] == $st['id']) ? 'selected' : ''); ?>>
+                                <?php echo htmlspecialchars($st['name']); ?> (<?php echo htmlspecialchars($st['roll_no'] ?? ''); ?>)
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
                 <div class="mb-4">
-                    <label class="form-label small fw-bold">Status</label>
-                    <select id="g-filter-status" class="form-select border-0 shadow-sm rounded-3">
+                    <label class="form-label small fw-bold text-dark">Status</label>
+                    <select id="g-filter-status" class="filter-select-input">
                         <option value="">All Statuses</option>
                         <option value="present">Present</option>
                         <option value="absent">Absent</option>
