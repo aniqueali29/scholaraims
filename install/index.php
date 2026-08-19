@@ -19,6 +19,20 @@ if (file_exists($lock_file) && file_exists(__DIR__ . '/../.env')) {
 $message = '';
 $messageType = '';
 
+function read_install_env_value($name) {
+    $value = getenv($name) ?: ($_ENV[$name] ?? '');
+    if ($value !== '') return $value;
+
+    $envFile = __DIR__ . '/../.env';
+    if (!file_exists($envFile)) return '';
+
+    $env = file_get_contents($envFile);
+    if (preg_match('/^' . preg_quote($name, '/') . '=(.*)$/m', $env, $m)) {
+        return trim($m[1]);
+    }
+    return '';
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
     try {
         // Collect Inputs
@@ -51,15 +65,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
         // 2. License Activation (Remote Check with Scholaraims API)
         $license_key = trim($_POST['license_key']);
         $license_email = trim($_POST['license_email']);
+        $license_hmac_secret = trim($_POST['license_hmac_secret'] ?? '') ?: read_install_env_value('LICENSE_HMAC_SECRET');
         
-        // Stricter License Key validation (e.g., SLP-XXXX-XXXX-XXXX)
-        if (!preg_match('/^SLP-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}$/i', $license_key)) {
-            throw new Exception("Invalid License Key format. It should be SLP-XXXXX-XXXXX-XXXXX.");
+        if (!preg_match('/^(SAP|SLP)-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}$/i', $license_key)) {
+            throw new Exception("Invalid License Key format. It should be SAP-XXXXX-XXXXX-XXXXX.");
         }
         
         if (!filter_var($license_email, FILTER_VALIDATE_EMAIL)) {
             throw new Exception("Invalid registered email address.");
         }
+
+        if (strlen($license_hmac_secret) < 32) {
+            throw new Exception("License API secret is missing or too short. Please enter the install secret provided with your license.");
+        }
+
+        $app_key = read_install_env_value('APP_KEY') ?: 'SA_' . bin2hex(random_bytes(16));
+        putenv("APP_KEY=$app_key");
+        $_ENV['APP_KEY'] = $app_key;
+        $_SERVER['APP_KEY'] = $app_key;
+        putenv("LICENSE_HMAC_SECRET=$license_hmac_secret");
+        $_ENV['LICENSE_HMAC_SECRET'] = $license_hmac_secret;
+        $_SERVER['LICENSE_HMAC_SECRET'] = $license_hmac_secret;
+
+        $env_content = "# Database Configuration
+DB_HOST=$db_host
+DB_NAME=$db_name
+DB_USER=$db_user
+DB_PASS=$db_pass
+
+# Security
+APP_KEY=$app_key
+LICENSE_HMAC_SECRET=$license_hmac_secret
+SESSION_SECURE_COOKIE=false
+SESSION_NAME=$session_name
+
+# Application
+APP_ENV=production
+APP_DEBUG=false
+
+# Licensing
+LICENSE_SERVER_URL=https://scholaraims.pro/
+LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
+";
+        file_put_contents(__DIR__ . '/../.env', $env_content);
 
         LicenseHelper::activate($license_key, $license_email);
 
@@ -109,30 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
         $stmt->execute();
         $stmt->close();
 
-        // 6. Generate .env File
-        $app_key = 'SA_' . bin2hex(random_bytes(16));
-        $env_content = "# Database Configuration
-DB_HOST=$db_host
-DB_NAME=$db_name
-DB_USER=$db_user
-DB_PASS=$db_pass
-
-# Security
-APP_KEY=$app_key
-SESSION_SECURE_COOKIE=false
-SESSION_NAME=$session_name
-
-# Application
-APP_ENV=production
-APP_DEBUG=false
-
-# Licensing
-LICENSE_SERVER_URL=https://scholaraims.pro/
-LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
-";
-        file_put_contents(__DIR__ . '/../.env', $env_content);
-
-        // 7. Create Lock File
+        // 6. Create Lock File
         file_put_contents($lock_file, date('Y-m-d H:i:s'));
 
         $message = "Success! Portal has been installed successfully.";
@@ -357,13 +382,18 @@ LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
                     <div class="col-12 mt-4"><h6 class="fw-bold text-muted small text-uppercase">License Verification</h6></div>
                     <div class="col-md-6">
                         <label class="form-label">License Key</label>
-                        <input type="text" name="license_key" class="form-control" placeholder="SLP-XXXXX-XXXXX-XXXXX" required>
+                        <input type="text" name="license_key" class="form-control" placeholder="SAP-XXXXX-XXXXX-XXXXX" required>
                         <div class="form-text extra-small opacity-50 mt-1">Enter the unique key emailed to you upon purchase.</div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Registered Email</label>
                         <input type="email" name="license_email" class="form-control" placeholder="your@email.com" required>
                         <div class="form-text extra-small opacity-50 mt-1">The email address used during purchase on Gumroad.</div>
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label">License API Secret</label>
+                        <input type="password" name="license_hmac_secret" class="form-control" placeholder="Install secret provided with your license">
+                        <div class="form-text extra-small opacity-50 mt-1">Required only when it is not already configured on the server.</div>
                     </div>
                 </div>
 
