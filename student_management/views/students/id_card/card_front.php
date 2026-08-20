@@ -5,9 +5,9 @@
  */
 
 $img_file = !empty($s['student_image']) ? basename($s['student_image']) : '';
-$custom_photo = __DIR__ . '/../../../../registration-portal/uploads/' . $img_file;
+$custom_photo = class_exists('AttachmentService') && $img_file !== '' ? AttachmentService::resolveFilePath($img_file) : null;
 $default_photo = __DIR__ . '/../../assets/img/student_default.png';
-$photo_path = (!empty($img_file) && $img_file !== 'student_default.png' && file_exists($custom_photo))
+$photo_path = (!empty($img_file) && $img_file !== 'student_default.png' && $custom_photo && file_exists($custom_photo))
     ? $custom_photo 
     : (file_exists($default_photo) ? $default_photo : 'assets/img/student_default.png');
 $photo_data = b64img($photo_path);

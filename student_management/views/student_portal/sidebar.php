@@ -81,7 +81,7 @@
             </a>
         </li>
         <li class="nav-item">
-            <a class="nav-link" id="btnSidebarLogout" href="#">
+            <a class="nav-link" id="btnSidebarLogout" href="../auth/logout.php">
                 <i class="ti-power-off menu-icon text-danger"></i>
                 <span class="menu-title text-danger">Logout</span>
             </a>

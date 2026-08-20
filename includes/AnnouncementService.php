@@ -103,33 +103,22 @@ class AnnouncementService {
         // Handle Attachment File Upload
         $attachment_path = null;
         if (!empty($file) && isset($file['error']) && $file['error'] === UPLOAD_ERR_OK) {
-            $upload_dir = __DIR__ . '/../uploads/announcements/';
-            if (!file_exists($upload_dir)) {
-                @mkdir($upload_dir, 0777, true);
+            require_once(__DIR__ . '/security.php');
+            $validation = validateUploadedFile($file, ['document', 'image'], 10 * 1024 * 1024);
+            if (!$validation['valid']) {
+                return ['status' => 'error', 'message' => $validation['error']];
             }
 
-            $finfo = new finfo(FILEINFO_MIME_TYPE);
-            $mime_type = $finfo->file($file['tmp_name']);
+            $upload_dir = __DIR__ . '/../uploads/announcements/';
+            if (!file_exists($upload_dir)) {
+                @mkdir($upload_dir, 0755, true);
+            }
 
-            $allowed_mime_types = [
-                'application/pdf' => 'pdf',
-                'application/msword' => 'doc',
-                'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
-                'image/jpeg' => 'jpg',
-                'image/png' => 'png',
-                'image/gif' => 'gif',
-                'image/webp' => 'webp', 
-                'text/plain' => 'txt'
-            ];
-
-            if (array_key_exists($mime_type, $allowed_mime_types)) {
-                $safe_ext = $allowed_mime_types[$mime_type];
-                $new_name = 'ann_' . bin2hex(random_bytes(16)) . '.' . $safe_ext;
-                if (move_uploaded_file($file['tmp_name'], $upload_dir . $new_name)) {
-                    $attachment_path = 'uploads/announcements/' . $new_name;
-                }
+            $new_name = 'ann_' . bin2hex(random_bytes(16)) . '.' . $validation['ext'];
+            if (move_uploaded_file($file['tmp_name'], $upload_dir . $new_name)) {
+                $attachment_path = 'uploads/announcements/' . $new_name;
             } else {
-                return ['status' => 'error', 'message' => 'Invalid file type. Allowed types: PDF, DOC, Images, TXT.'];
+                return ['status' => 'error', 'message' => 'Failed to save announcement attachment.'];
             }
         }
 

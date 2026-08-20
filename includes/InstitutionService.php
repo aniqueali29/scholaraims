@@ -79,8 +79,10 @@ class InstitutionService {
         $sms_settings = $sms_stmt->get_result()->fetch_assoc() ?: [];
         $sms_stmt->close();
 
+        $captcha_settings = $this->getCaptchaSettings();
+
         // Tab Persistence
-        $allowed_tabs = ['tab-branding', 'tab-leadership', 'tab-academic', 'tab-smtp', 'tab-sms'];
+        $allowed_tabs = ['tab-branding', 'tab-leadership', 'tab-academic', 'tab-smtp', 'tab-sms', 'tab-captcha'];
         $active_tab = ($requestedTab && in_array($requestedTab, $allowed_tabs)) ? $requestedTab : 'tab-branding';
 
         return [
@@ -94,10 +96,76 @@ class InstitutionService {
             'class_count'              => $class_count,
             'student_count'            => $student_count,
             'sms_settings'             => $sms_settings,
+            'captcha_settings'         => $captcha_settings,
             'active_tab'               => $active_tab,
             'displayLogo'              => getInstitutionLogo($institution),
             'displayFavicon'           => getInstitutionFavicon($institution)
         ];
+    }
+
+    public function getCaptchaSettings(): array {
+        $settings = [
+            'captcha_provider' => 'math',
+            'turnstile_site_key' => '',
+            'turnstile_secret_key' => '',
+        ];
+
+        $stmt = $this->conn->prepare("INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES (?, ?)");
+        if ($stmt) {
+            foreach ($settings as $key => $value) {
+                $stmt->bind_param("ss", $key, $value);
+                $stmt->execute();
+            }
+            $stmt->close();
+        }
+
+        $res = $this->conn->query("SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('captcha_provider', 'turnstile_site_key', 'turnstile_secret_key')");
+        if ($res) {
+            while ($row = $res->fetch_assoc()) {
+                $key = $row['setting_key'];
+                if (isset($settings[$key])) {
+                    $settings[$key] = (string)($row['setting_value'] ?? '');
+                }
+            }
+        }
+
+        return $settings;
+    }
+
+    public function updateCaptchaSettings(int $institutionId, array $data, string $userEmail): array {
+        $provider = strtolower(trim((string)($data['captcha_provider'] ?? 'math')));
+        if (!in_array($provider, ['math', 'turnstile'], true)) {
+            return ['success' => false, 'message' => 'Invalid CAPTCHA provider selected.'];
+        }
+
+        $siteKey = trim((string)($data['turnstile_site_key'] ?? ''));
+        $secretKey = trim((string)($data['turnstile_secret_key'] ?? ''));
+        if ($provider === 'turnstile' && ($siteKey === '' || $secretKey === '')) {
+            return ['success' => false, 'message' => 'Turnstile site key and secret key are required.'];
+        }
+
+        $settings = [
+            'captcha_provider' => $provider,
+            'turnstile_site_key' => $siteKey,
+            'turnstile_secret_key' => $secretKey,
+        ];
+
+        $stmt = $this->conn->prepare("INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Could not prepare CAPTCHA settings update.'];
+        }
+
+        foreach ($settings as $key => $value) {
+            $stmt->bind_param("ss", $key, $value);
+            if (!$stmt->execute()) {
+                $stmt->close();
+                return ['success' => false, 'message' => 'Could not save CAPTCHA settings.'];
+            }
+        }
+        $stmt->close();
+
+        logAdminAction($this->conn, $institutionId, $userEmail, 'CAPTCHA_SETTINGS_UPDATE', 'Updated login CAPTCHA provider to ' . $provider . '.');
+        return ['success' => true, 'message' => 'CAPTCHA settings saved successfully.'];
     }
 
     /**
@@ -134,29 +202,33 @@ class InstitutionService {
         $favicon_path     = $institution['favicon_path'] ?? null;
 
         // Handle File Uploads (if sent via standard POST form)
-        if ($files && isset($files['logo']) && $files['logo']['error'] === UPLOAD_ERR_OK) {
+        if ($files && isset($files['logo']) && ($files['logo']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $validation = validateUploadedFile($files['logo'], ['image'], 5 * 1024 * 1024);
+            if (!$validation['valid']) {
+                return ['success' => false, 'message' => 'Logo validation failed: ' . $validation['error']];
+            }
             $upload_dir = '../uploads/institutions/logos/';
             if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
-            $file_tmp = $files['logo']['tmp_name'];
-            $file_ext = strtolower(pathinfo($files['logo']['name'], PATHINFO_EXTENSION));
-            if (in_array($file_ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'])) {
-                $file_name = uniqid() . '_' . time() . '.' . $file_ext;
-                if (move_uploaded_file($file_tmp, $upload_dir . $file_name)) {
-                    $logo_path = 'uploads/institutions/logos/' . $file_name;
-                }
+            $file_name = uniqid() . '_' . time() . '.' . $validation['ext'];
+            if (move_uploaded_file($files['logo']['tmp_name'], $upload_dir . $file_name)) {
+                $logo_path = 'uploads/institutions/logos/' . $file_name;
+            } else {
+                return ['success' => false, 'message' => 'Failed to save institution logo file to disk.'];
             }
         }
 
-        if ($files && isset($files['favicon']) && $files['favicon']['error'] === UPLOAD_ERR_OK) {
+        if ($files && isset($files['favicon']) && ($files['favicon']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $validation = validateUploadedFile($files['favicon'], ['image'], 2 * 1024 * 1024);
+            if (!$validation['valid']) {
+                return ['success' => false, 'message' => 'Favicon validation failed: ' . $validation['error']];
+            }
             $upload_dir = '../uploads/institutions/favicons/';
             if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
-            $file_tmp = $files['favicon']['tmp_name'];
-            $file_ext = strtolower(pathinfo($files['favicon']['name'], PATHINFO_EXTENSION));
-            if (in_array($file_ext, ['ico', 'png', 'jpg', 'jpeg', 'gif', 'webp'])) {
-                $file_name = 'favicon_' . uniqid() . '.' . $file_ext;
-                if (move_uploaded_file($file_tmp, $upload_dir . $file_name)) {
-                    $favicon_path = 'uploads/institutions/favicons/' . $file_name;
-                }
+            $file_name = 'favicon_' . uniqid() . '.' . $validation['ext'];
+            if (move_uploaded_file($files['favicon']['tmp_name'], $upload_dir . $file_name)) {
+                $favicon_path = 'uploads/institutions/favicons/' . $file_name;
+            } else {
+                return ['success' => false, 'message' => 'Failed to save institution favicon file to disk.'];
             }
         }
 
@@ -214,6 +286,7 @@ class InstitutionService {
                 logAdminAction($this->conn, $institutionId, $userEmail, "BRANDING_LOGO_UPDATE", "Updated institution branding logo");
                 return ['success' => true, 'message' => 'Logo updated!', 'path' => '../' . $path];
             }
+            return ['success' => false, 'message' => 'Failed to save logo file to disk.'];
         } elseif ($type === 'logo_small') {
             $validation = validateUploadedFile($file, ['image'], 5 * 1024 * 1024);
             if (!$validation['valid']) return ['success' => false, 'message' => $validation['error']];
@@ -231,6 +304,7 @@ class InstitutionService {
                 logAdminAction($this->conn, $institutionId, $userEmail, "BRANDING_SMALL_LOGO_UPDATE", "Updated institution small branding logo");
                 return ['success' => true, 'message' => 'Small Logo updated!', 'path' => '../' . $path];
             }
+            return ['success' => false, 'message' => 'Failed to save small logo file to disk.'];
         } elseif ($type === 'favicon') {
             $validation = validateUploadedFile($file, ['image'], 2 * 1024 * 1024);
             if (!$validation['valid']) return ['success' => false, 'message' => $validation['error']];
@@ -248,6 +322,7 @@ class InstitutionService {
                 logAdminAction($this->conn, $institutionId, $userEmail, "BRANDING_FAVICON_UPDATE", "Updated browser favicon for the institution");
                 return ['success' => true, 'message' => 'Favicon updated!', 'path' => '../' . $path];
             }
+            return ['success' => false, 'message' => 'Failed to save favicon file to disk.'];
         }
 
         return ['success' => false, 'message' => 'Invalid upload type specified.'];

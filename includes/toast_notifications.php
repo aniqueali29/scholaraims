@@ -180,8 +180,14 @@ window.smartConfirm = function(title, message, onConfirm) {
         cancelBtn.parentNode.replaceChild(newCancelBtn, cancelBtn);
     }
     
+    const isActionConfirm = (typeof onConfirm === 'function');
+    if (newCancelBtn) newCancelBtn.style.display = isActionConfirm ? '' : 'none';
+    newConfirmBtn.textContent = isActionConfirm ? 'Confirm' : 'OK';
+    
     newConfirmBtn.addEventListener('click', function() {
-        onConfirm();
+        if (isActionConfirm) {
+            onConfirm();
+        }
         closeConfirm();
     });
     if (newCancelBtn) {
@@ -205,11 +211,35 @@ window.smartConfirm = function(title, message, onConfirm) {
  * @param {function} onSubmit - Callback with input value
  */
 window.smartPrompt = function(title, message, defaultValue, onSubmit) {
-    const modalEl = document.getElementById('smartPromptModal');
+    let modalEl = document.getElementById('smartPromptModal');
+    if (!modalEl) {
+        const modalHtml = `
+        <div class="modal fade smart-confirm-modal" id="smartPromptModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-sm modal-dialog-centered smart-confirm-dialog">
+                <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                    <div class="modal-body p-4">
+                        <div class="mb-3 text-center text-primary"><i class="fas fa-edit fa-3x"></i></div>
+                        <h5 class="fw-bold mb-2 text-center" id="smartPromptTitle">Input Required</h5>
+                        <p class="text-muted small mb-3 text-center" id="smartPromptMessage">Please enter a value:</p>
+                        <div class="mb-4">
+                            <input type="text" id="smartPromptInput" class="form-control rounded-pill px-3 shadow-none border-primary border-opacity-25" placeholder="Enter here...">
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-light rounded-pill px-0 flex-grow-1 fw-bold" data-bs-dismiss="modal">Cancel</button>
+                            <button type="button" class="btn btn-primary rounded-pill px-0 flex-grow-1 fw-bold" id="smartPromptBtn">Submit</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>`;
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+        modalEl = document.getElementById('smartPromptModal');
+    }
     const inputEl = document.getElementById('smartPromptInput');
     if (!modalEl || !inputEl) {
-        const val = prompt(message, defaultValue);
-        if (val !== null) onSubmit(val);
+        if (typeof window.showToast === 'function') {
+            window.showToast('Input dialog is unavailable. Please refresh and try again.', 'danger');
+        }
         return;
     }
 
@@ -243,7 +273,7 @@ window.smartPrompt = function(title, message, defaultValue, onSubmit) {
     
     const handleSubmit = () => {
         const value = inputEl.value;
-        onSubmit(value);
+        if (typeof onSubmit === 'function') onSubmit(value);
         closePrompt();
     };
 
@@ -262,7 +292,6 @@ window.smartPrompt = function(title, message, defaultValue, onSubmit) {
     setTimeout(() => inputEl.focus(), 500);
 }
 
-// Add simple animation styles
 // Add simple animation styles
 if (!window._toast_style_applied) {
     const toastStyle = document.createElement('style');

@@ -119,8 +119,8 @@
 
         if (typeof smartConfirm === 'function') {
             smartConfirm('Remove Book', `Are you sure you want to remove "${bookTitle}" from the library catalog?`, doDelete);
-        } else if (confirm(`Are you sure you want to remove "${bookTitle}"?`)) {
-            doDelete();
+        } else {
+            notify('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     });
 

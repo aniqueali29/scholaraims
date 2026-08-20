@@ -4,6 +4,7 @@
  * 
  * ScholarAIMS Enterprise Architecture
  */
+require_once(__DIR__ . '/AttachmentService.php');
 
 class StudentPortalService {
     private $conn;
@@ -114,8 +115,7 @@ class StudentPortalService {
 
         // 2. Fallback to Student Table Image
         if (empty($profilePic) && !empty($student['student_image']) && $student['student_image'] !== 'placeholder.png') {
-            $candidate = __DIR__ . '/../registration-portal/uploads/' . $student['student_image'];
-            if (file_exists($candidate)) {
+            if (AttachmentService::resolveFilePath(basename($student['student_image']))) {
                 $profilePic = 'api/view_attachment.php?file=' . urlencode($student['student_image']);
             }
         }

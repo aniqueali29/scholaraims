@@ -12,6 +12,7 @@ require_once('../includes/security.php');
 require_once('../includes/AuthService.php');
 
 $authService  = new AuthService($conn);
+$appBase      = getAppBaseUrl();
 $message      = "";
 $message_type = "";
 
@@ -40,7 +41,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['reset'])) {
 }
 
 // Resolve Institution Logo
-$displayLogo = AuthService::getAuthLogoPath($conn, '../');
+$displayLogo = AuthService::getAuthLogoPath($conn, $appBase);
+$displayBrandName = AuthService::getAuthBrandName($conn);
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/reset_pass_layout.php');

@@ -87,6 +87,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_smtp'])) {
     }
 }
 
+// Handle CAPTCHA Update
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_captcha'])) {
+    if (!verifyCSRFToken()) {
+        $message = "Invalid or expired security token.";
+        $messageType = 'error';
+    } else {
+        $res = $institutionService->updateCaptchaSettings($institution_id, $_POST, $userEmail);
+        $message = $res['message'];
+        $messageType = $res['success'] ? 'success' : 'error';
+    }
+}
+
 $requestedTab = $_POST['active_tab'] ?? $_GET['tab'] ?? null;
 $profileData = $institutionService->getProfileData($institution_id, $requestedTab);
 
@@ -98,6 +110,7 @@ $dept_count               = $profileData['dept_count'];
 $class_count              = $profileData['class_count'];
 $student_count            = $profileData['student_count'];
 $sms_settings             = $profileData['sms_settings'];
+$captcha_settings         = $profileData['captcha_settings'];
 $active_tab               = $profileData['active_tab'];
 $displayLogo              = $profileData['displayLogo'];
 $displayFavicon           = $profileData['displayFavicon'];
@@ -151,6 +164,9 @@ $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
     <!-- Tab 5: Messaging (SMS & WhatsApp) Configuration Partial -->
     <?php include(__DIR__ . '/views/settings/institution_profile/tab_sms.php'); ?>
+
+    <!-- Tab 6: Login CAPTCHA Configuration Partial -->
+    <?php include(__DIR__ . '/views/settings/institution_profile/tab_captcha.php'); ?>
 </div>
 
 <script src="assets/js/institution_profile.js?v=<?php echo getAssetVersion(); ?>"></script>

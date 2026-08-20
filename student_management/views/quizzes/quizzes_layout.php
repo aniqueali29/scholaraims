@@ -8,7 +8,7 @@
  * and inline JavaScript hooks (loadQuizzes, search filtering, delete quiz action).
  */
 ?>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+<link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
 <link rel="stylesheet" href="assets/css/quiz.css?v=<?php echo file_exists('assets/css/quiz.css') ? filemtime('assets/css/quiz.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
@@ -198,8 +198,6 @@ document.addEventListener('click', function(e) {
                     } else {
                         if (typeof window.showToast === 'function') {
                             window.showToast(res.message || 'Error deleting quiz.', 'error');
-                        } else {
-                            alert(res.message || 'Error deleting quiz.');
                         }
                     }
                 })
@@ -213,8 +211,8 @@ document.addEventListener('click', function(e) {
         const confirmMsg = `Are you sure you want to delete "${title}"? All student attempts will be deleted.`;
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm('Delete Quiz', confirmMsg, doDelete);
-        } else if (confirm(confirmMsg)) {
-            doDelete();
+        } else if (typeof window.showToast === 'function') {
+            window.showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'error');
         }
         return;
     }

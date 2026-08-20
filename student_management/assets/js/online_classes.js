@@ -98,8 +98,8 @@
             window.smartConfirm('Delete Online Class', 'Are you sure you want to delete this class? Students will no longer be able to join this session.', function () {
                 executeDelete(form);
             });
-        } else if (confirm('Delete this class?')) {
-            executeDelete(form);
+        } else if (typeof showToast === 'function') {
+            showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     }
 

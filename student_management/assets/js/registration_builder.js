@@ -6,8 +6,9 @@
 
 (function() {
     function getCsrfToken() {
-        const container = document.querySelector('.builder-container');
-        return container ? (container.dataset.csrfToken || '') : (window.registrationBuilderCsrfToken || '');
+        const container = document.querySelector('.builder-container, [data-csrf-token]');
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        return container ? (container.dataset.csrfToken || '') : (window.currentCsrfToken || window.registrationBuilderCsrfToken || (meta ? meta.content : ''));
     }
 
     function attachRegistrationBuilderCsrf(formData) {
@@ -323,8 +324,8 @@
 
         if (typeof smartConfirm === 'function') {
             smartConfirm('Delete Field', 'Are you sure you want to delete this field?', onConfirm);
-        } else if (confirm('Are you sure you want to delete this field?')) {
-            onConfirm();
+        } else if (typeof showToast === 'function') {
+            showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'warning');
         }
     };
 
@@ -346,8 +347,8 @@
 
         if (typeof smartConfirm === 'function') {
             smartConfirm('Delete Step', 'WARNING: Deleting this step will also remove ALL fields within it. Continue?', onConfirm);
-        } else if (confirm('WARNING: Deleting this step will also remove ALL fields within it. Continue?')) {
-            onConfirm();
+        } else if (typeof showToast === 'function') {
+            showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'warning');
         }
     };
 
@@ -374,9 +375,8 @@
 
         if (typeof smartPrompt === 'function') {
             smartPrompt('Rename Step', 'Enter new title for this step:', currentTitle, onPrompt);
-        } else {
-            const entered = prompt('Enter new title for this step:', currentTitle);
-            if (entered !== null) onPrompt(entered);
+        } else if (typeof showToast === 'function') {
+            showToast('Input dialog is unavailable. Please refresh and try again.', 'warning');
         }
     };
 
@@ -453,7 +453,7 @@
         if (typeof loadModule === 'function') {
             loadModule('registration_builder.php', null, false);
         } else {
-            location.reload();
+            window.location.href = 'registration_builder.php';
         }
     }
 
@@ -478,8 +478,8 @@
                 'This will DELETE all current steps and fields and restore the default form structure. This action cannot be undone. Are you sure?',
                 onConfirm
             );
-        } else if (confirm('This will DELETE all current steps and fields and restore the default form structure. Are you sure?')) {
-            onConfirm();
+        } else if (typeof showToast === 'function') {
+            showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'warning');
         }
     };
 
@@ -541,81 +541,65 @@
         });
     }
 
-    function loadSortableLib() {
-        return new Promise((resolve) => {
-            if (typeof Sortable !== 'undefined') {
-                resolve();
-                return;
-            }
-            const existing = document.querySelector('script[data-lib="sortablejs"]');
-            if (existing) {
-                const interval = setInterval(() => {
-                    if (typeof Sortable !== 'undefined') {
-                        clearInterval(interval);
-                        resolve();
-                    }
-                }, 50);
-                return;
-            }
-            const script = document.createElement('script');
-            script.src = 'https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js';
-            script.setAttribute('data-lib', 'sortablejs');
-            script.onload = () => resolve();
-            script.onerror = () => resolve();
-            document.head.appendChild(script);
+    function initNativeSortable(container, itemSelector, handleSelector, onEnd) {
+        if (!container || container.dataset.nativeSortable === 'true') return;
+        container.dataset.nativeSortable = 'true';
+        let dragged = null;
+
+        container.addEventListener('mousedown', function(e) {
+            const handle = e.target.closest(handleSelector);
+            const item = handle ? handle.closest(itemSelector) : null;
+            if (item) item.draggable = true;
+        });
+
+        container.addEventListener('dragstart', function(e) {
+            dragged = e.target.closest(itemSelector);
+            if (!dragged) return;
+            dragged.classList.add('sortable-ghost');
+            if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+        });
+
+        container.addEventListener('dragover', function(e) {
+            if (!dragged) return;
+            const over = e.target.closest(itemSelector);
+            if (!over || over === dragged || over.parentNode !== container) return;
+            e.preventDefault();
+            const rect = over.getBoundingClientRect();
+            const after = e.clientY > rect.top + rect.height / 2;
+            container.insertBefore(dragged, after ? over.nextSibling : over);
+        });
+
+        container.addEventListener('dragend', function() {
+            if (!dragged) return;
+            dragged.classList.remove('sortable-ghost');
+            dragged.draggable = false;
+            dragged = null;
+            onEnd();
         });
     }
 
-    // Initialize SortableJS
-    window.initBuilderSortable = async function() {
-        if (typeof Sortable === 'undefined') {
-            await loadSortableLib();
-        }
-        if (typeof Sortable === 'undefined') {
-            return;
-        }
-
+    window.initBuilderSortable = function() {
         document.querySelectorAll('.sortable-fields').forEach(el => {
-            new Sortable(el, {
-                handle: '.drag-handle',
-                animation: 150,
-                ghostClass: 'sortable-ghost',
-                onEnd: async function() {
-                    const order = Array.from(el.querySelectorAll('tr')).map(tr => tr.dataset.id);
-                    const formData = new FormData();
-                    formData.append('action', 'reorder_fields');
-                    order.forEach(id => formData.append('order[]', id));
-                    attachRegistrationBuilderCsrf(formData);
-                    
-                    await fetch('registration_builder.php?ajax=1', {
-                        method: 'POST',
-                        body: formData
-                    });
-                }
+            initNativeSortable(el, 'tr[data-id]', '.drag-handle', async function() {
+                const order = Array.from(el.querySelectorAll('tr[data-id]')).map(tr => tr.dataset.id);
+                const formData = new FormData();
+                formData.append('action', 'reorder_fields');
+                order.forEach(id => formData.append('order[]', id));
+                attachRegistrationBuilderCsrf(formData);
+                await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
             });
         });
 
         const stepsEl = document.querySelector('.sortable-steps');
-        if (stepsEl) {
-            new Sortable(stepsEl, {
-                handle: '.step-drag-handle',
-                animation: 150,
-                ghostClass: 'sortable-ghost',
-                onEnd: async function() {
-                    const order = Array.from(stepsEl.querySelectorAll('.step-item')).map(div => div.dataset.id);
-                    const formData = new FormData();
-                    formData.append('action', 'reorder_steps');
-                    order.forEach(id => formData.append('order[]', id));
-                    attachRegistrationBuilderCsrf(formData);
-                    
-                    await fetch('registration_builder.php?ajax=1', {
-                        method: 'POST',
-                        body: formData
-                    });
-                    refreshBuilder();
-                }
-            });
-        }
+        initNativeSortable(stepsEl, '.step-item', '.step-drag-handle', async function() {
+            const order = Array.from(stepsEl.querySelectorAll('.step-item')).map(div => div.dataset.id);
+            const formData = new FormData();
+            formData.append('action', 'reorder_steps');
+            order.forEach(id => formData.append('order[]', id));
+            attachRegistrationBuilderCsrf(formData);
+            await fetch('registration_builder.php?ajax=1', { method: 'POST', body: formData });
+            refreshBuilder();
+        });
     };
 
     // Start initialization & restore open steps

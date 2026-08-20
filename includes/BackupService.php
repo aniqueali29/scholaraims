@@ -42,6 +42,48 @@ class BackupService {
     }
 
     /**
+     * Google requires this URI to match the OAuth Console entry exactly.
+     */
+    public static function getGoogleDriveRedirectUri(): string {
+        $scheme = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http');
+        $scheme = strtolower(trim(explode(',', (string)$scheme)[0]));
+        if (!in_array($scheme, ['http', 'https'], true)) {
+            $scheme = 'http';
+        }
+
+        $host = $_SERVER['HTTP_X_FORWARDED_HOST'] ?? ($_SERVER['HTTP_HOST'] ?? 'localhost');
+        $host = trim(explode(',', (string)$host)[0]);
+        $path = strtok($_SERVER['REQUEST_URI'] ?? '/system-backups', '?') ?: '/system-backups';
+        $path = str_replace('\\', '/', $path);
+
+        if (preg_match('#/system-backups(?:/(?:connect-gdrive|gdrive-callback))?$#', $path)) {
+            $path = preg_replace('#/system-backups(?:/(?:connect-gdrive|gdrive-callback))?$#', '/system-backups', $path);
+        } elseif (preg_match('#/student_management/system_backups\.php$#', $path)) {
+            $path = preg_replace('#/student_management/system_backups\.php$#', '/system-backups', $path);
+        } else {
+            $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
+            $studentManagementPos = strpos($scriptName, '/student_management/');
+            $basePath = $studentManagementPos !== false ? substr($scriptName, 0, $studentManagementPos) : rtrim(dirname($path), '/');
+            $path = rtrim($basePath, '/') . '/system-backups';
+        }
+
+        return $scheme . '://' . $host . $path . '/gdrive-callback';
+    }
+
+    public static function getGoogleDriveConnectUrl(): string {
+        return str_replace('/gdrive-callback', '/connect-gdrive', self::getGoogleDriveRedirectUri());
+    }
+
+    public static function getSystemBackupsUrl(): string {
+        return str_replace('/gdrive-callback', '', self::getGoogleDriveRedirectUri());
+    }
+
+    private static function redirectToSystemBackups(): void {
+        header("Location: " . self::getSystemBackupsUrl());
+        exit;
+    }
+
+    /**
      * Log backup security event to audit system.
      */
     public static function logBackupSecurityEvent(mysqli $conn, string $action, string $details, int $institutionId = 0, string $email = ''): void {
@@ -215,18 +257,15 @@ class BackupService {
         $email = (string)($userContext['email'] ?? '');
 
         // CSRF Protection for state-changing actions
-        $stateChangingActions = ['save_gdrive_credentials', 'disconnect_gdrive', 'run_backup', 'delete_backup', 'send_restore_otp', 'restore_backup', 'save_settings'];
+        $stateChangingActions = ['save_gdrive_credentials', 'disconnect_gdrive', 'run_backup', 'delete_backup', 'send_restore_otp', 'restore_backup', 'save_settings', 'scheduler_tick'];
         if (in_array($action, $stateChangingActions, true)) {
             $submittedCsrf = $params['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
             if (!hash_equals($csrfToken, $submittedCsrf)) {
                 if ($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['ajax'])) {
-                    header('Content-Type: application/json', true, 403);
-                    echo json_encode(['success' => false, 'message' => 'Security Alert: CSRF token validation failed.']);
-                    exit;
+                    self::backupJson(['success' => false, 'message' => 'Security Alert: CSRF token validation failed.'], 403);
                 }
                 $_SESSION['backup_err'] = "Security Alert: CSRF token validation failed.";
-                header("Location: system-backups");
-                exit;
+                self::redirectToSystemBackups();
             }
         }
 
@@ -253,15 +292,13 @@ class BackupService {
 
         // 2. Google Drive Connect Redirect
         if ($action === 'connect_gdrive') {
-            $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
-            $redirectUri = $protocol . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?') . '?action=gdrive_callback';
+            $redirectUri = self::getGoogleDriveRedirectUri();
             try {
                 header("Location: " . GoogleDriveAdapter::getAuthUrl($redirectUri, $conn));
                 exit;
             } catch (Exception $e) {
                 $_SESSION['backup_err'] = $e->getMessage();
-                header("Location: system-backups");
-                exit;
+                self::redirectToSystemBackups();
             }
         }
 
@@ -270,15 +307,18 @@ class BackupService {
             self::saveGdriveCredentials($conn, $params['gdrive_client_id'] ?? '', $params['gdrive_client_secret'] ?? '');
             $_SESSION['backup_msg'] = "Google Drive API credentials saved successfully.";
             if (!isset($_GET['ajax'])) {
-                header("Location: system-backups");
-                exit;
+                self::redirectToSystemBackups();
             }
         }
 
         // 4. Google Drive Callback
+        if ($action === 'gdrive_callback' && isset($_GET['error'])) {
+            $_SESSION['backup_err'] = "Google Drive Connection Failed: " . ($_GET['error_description'] ?? $_GET['error']);
+            self::redirectToSystemBackups();
+        }
+
         if ($action === 'gdrive_callback' && isset($_GET['code'])) {
-            $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
-            $redirectUri = $protocol . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?') . '?action=gdrive_callback';
+            $redirectUri = self::getGoogleDriveRedirectUri();
             $state = $_GET['state'] ?? null;
             try {
                 GoogleDriveAdapter::handleCallback($_GET['code'], $redirectUri, $conn, $state);
@@ -286,35 +326,33 @@ class BackupService {
             } catch (Exception $e) {
                 $_SESSION['backup_err'] = "Google Drive Connection Failed: " . $e->getMessage();
             }
-            header("Location: system-backups");
-            exit;
+            self::redirectToSystemBackups();
         }
 
         // 5. Disconnect Google Drive
         if ($action === 'disconnect_gdrive' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             GoogleDriveAdapter::disconnect($conn);
             $_SESSION['backup_msg'] = "Google Drive disconnected.";
+            if (isset($_GET['ajax'])) {
+                unset($_SESSION['backup_msg']);
+                self::backupJson(['success' => true, 'message' => 'Google Drive disconnected.']);
+            }
             if (!isset($_GET['ajax'])) {
-                header("Location: system-backups");
-                exit;
+                self::redirectToSystemBackups();
             }
         }
 
         // 6. Run Backup Instant
         if ($action === 'run_backup' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-            header('Content-Type: application/json');
             $jobToken = bin2hex(random_bytes(16));
             $res = BackupEngine::executeJob($jobToken, $conn, true);
-            echo json_encode($res);
-            exit;
+            self::backupJson($res);
         }
 
         // 7. Delete Backup File
         if ($action === 'delete_backup' && isset($params['file'])) {
-            header('Content-Type: application/json');
             $res = self::deleteBackupArchive($conn, $params['file']);
-            echo json_encode($res);
-            exit;
+            self::backupJson($res);
         }
 
         // 8. Send Restore OTP
@@ -324,19 +362,17 @@ class BackupService {
 
         // 9. Restore System Snapshot
         if ($action === 'restore_backup' && isset($params['file'])) {
-            header('Content-Type: application/json');
             try {
                 $filename = basename($params['file'] ?? '');
                 self::requireValidRestoreOtp($conn, $filename, $params['restore_otp'] ?? '', $institutionId, $email);
                 self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_STARTED', "Restore started for {$filename}.", $institutionId, $email);
                 BackupEngine::restoreBackup($filename, $conn);
                 self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_SUCCESS', "Restore completed for {$filename}.", $institutionId, $email);
-                echo json_encode(['success' => true, 'message' => 'System & database restored successfully!']);
+                self::backupJson(['success' => true, 'message' => 'System & database restored successfully!']);
             } catch (Exception $e) {
                 self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_FAILED', "Restore failed for " . basename($params['file'] ?? '') . ": " . $e->getMessage(), $institutionId, $email);
-                echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+                self::backupJson(['success' => false, 'message' => $e->getMessage()]);
             }
-            exit;
         }
 
         // 10. Save Settings
@@ -344,8 +380,22 @@ class BackupService {
             self::saveBackupSettings($conn, $params);
             $_SESSION['backup_msg'] = "Backup configuration updated successfully.";
             if (!isset($_GET['ajax'])) {
-                header("Location: system-backups");
-                exit;
+                self::redirectToSystemBackups();
+            }
+        }
+
+        // 11. Smart Scheduler Activity Tick
+        if ($action === 'scheduler_tick' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+            try {
+                $result = BackupEngine::smartSchedulerTrigger($conn, 'smart_activity');
+                self::backupJson([
+                    'success' => true,
+                    'triggered' => !empty($result),
+                    'message' => !empty($result) ? 'Automated backup completed.' : 'No automated backup due.'
+                ]);
+            } catch (Throwable $e) {
+                error_log('Backup scheduler tick failed: ' . $e->getMessage());
+                self::backupJson(['success' => false, 'message' => 'Backup scheduler tick failed.'], 500);
             }
         }
     }
@@ -392,9 +442,11 @@ class BackupService {
             'activeTab' => $activeTab,
             'perPage' => $perPage,
             'archiveJobs' => $archiveJobs,
+            'archiveLastId' => $archiveLastId,
             'archiveLastJobId' => $archiveLastJobId,
             'archiveHasNext' => $archiveHasNext,
             'auditJobs' => $auditJobs,
+            'auditLastId' => $auditLastId,
             'auditLastJobId' => $auditLastJobId,
             'auditHasNext' => $auditHasNext,
             'quotaUsed' => $quotaUsed,
@@ -406,7 +458,9 @@ class BackupService {
             'lastBackupTime' => $lastBackupTime,
             'lastBackupTimestamp' => $lastBackupTimestamp,
             'isRecentSuccess' => $isRecentSuccess,
-            'isProtected' => $isProtected
+            'isProtected' => $isProtected,
+            'gdriveRedirectUri' => self::getGoogleDriveRedirectUri(),
+            'gdriveConnectUrl' => self::getGoogleDriveConnectUrl()
         ];
     }
 }

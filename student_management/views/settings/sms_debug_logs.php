@@ -22,11 +22,10 @@ $status_badge = [
         </h6>
         <?php if (!empty($queue)): ?>
         <div class="d-flex gap-2">
-            <form method="POST" class="d-inline">
+            <form method="POST" class="d-inline js-sms-action-form" data-confirm="Remove all pending messages from queue?">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="remove_all_pending">
-                <button type="submit" class="btn btn-sm btn-outline-secondary"
-                        data-confirm="Remove all pending messages from queue?">
+                <button type="submit" class="btn btn-sm btn-outline-secondary">
                     <i class="fas fa-ban me-1"></i> Clear Pending
                 </button>
             </form>
@@ -95,7 +94,7 @@ $status_badge = [
                         <td class="text-nowrap text-muted"><?= $proc ?></td>
                         <td class="pe-4 text-nowrap">
                             <?php if ($status === 'failed' || $status === 'pending'): ?>
-                            <form method="POST" class="d-inline">
+                            <form method="POST" class="d-inline js-sms-action-form">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="action" value="requeue">
                                 <input type="hidden" name="id" value="<?= $mid ?>">
@@ -104,12 +103,11 @@ $status_badge = [
                                 </button>
                             </form>
                             <?php endif; ?>
-                            <form method="POST" class="d-inline ms-1">
+                            <form method="POST" class="d-inline ms-1 js-sms-action-form" data-confirm="Remove this message?">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="action" value="remove_selected">
                                 <input type="hidden" name="ids[]" value="<?= $mid ?>">
-                                <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2 small"
-                                        data-confirm="Remove this message?">
+                                <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2 small">
                                     <i class="fas fa-trash"></i>
                                 </button>
                             </form>
@@ -130,15 +128,15 @@ $status_badge = [
             <nav>
                 <ul class="pagination pagination-sm mb-0">
                     <li class="page-item <?= $page <= 1 ? 'disabled' : '' ?>">
-                        <a class="page-link" href="?p=<?= $page - 1 ?>"><i class="fas fa-chevron-left"></i></a>
+                        <button type="button" class="page-link js-page-link" data-page-url="sms_debug.php?p=<?= $page - 1 ?>"><i class="fas fa-chevron-left"></i></button>
                     </li>
                     <?php for ($i = max(1, $page - 2); $i <= min($total_pages, $page + 2); $i++): ?>
                     <li class="page-item <?= $i === $page ? 'active' : '' ?>">
-                        <a class="page-link" href="?p=<?= $i ?>"><?= $i ?></a>
+                        <button type="button" class="page-link js-page-link" data-page-url="sms_debug.php?p=<?= $i ?>"><?= $i ?></button>
                     </li>
                     <?php endfor; ?>
                     <li class="page-item <?= $page >= $total_pages ? 'disabled' : '' ?>">
-                        <a class="page-link" href="?p=<?= $page + 1 ?>"><i class="fas fa-chevron-right"></i></a>
+                        <button type="button" class="page-link js-page-link" data-page-url="sms_debug.php?p=<?= $page + 1 ?>"><i class="fas fa-chevron-right"></i></button>
                     </li>
                 </ul>
             </nav>

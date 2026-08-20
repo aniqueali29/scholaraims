@@ -284,29 +284,31 @@
     };
 
     window.confirmDeleteHW = function (form) {
+        const doDelete = function () {
+            if (typeof window.loadModule === 'function') {
+                if (typeof $ !== 'undefined') $('#loader').show();
+                const fd = new FormData(form);
+                fetch('homework.php?ajax=1', { method: 'POST', body: fd })
+                    .then(r => r.text())
+                    .then(html => {
+                        if (typeof $ !== 'undefined') $('#loader').hide();
+                        const moduleContent = document.getElementById('module-content');
+                        if (moduleContent) moduleContent.innerHTML = html;
+                        else window.loadModule('homework.php');
+                    })
+                    .catch(() => {
+                        if (typeof $ !== 'undefined') $('#loader').hide();
+                        if (typeof window.showToast === 'function') window.showToast('Error deleting assignment', 'danger');
+                    });
+            } else {
+                form.submit();
+            }
+        };
+
         if (typeof window.smartConfirm === 'function') {
-            window.smartConfirm('Delete Assignment', 'Are you sure you want to delete this homework assignment? All students submissions will be permanently lost.', function () {
-                if (typeof window.loadModule === 'function') {
-                    if (typeof $ !== 'undefined') $('#loader').show();
-                    const fd = new FormData(form);
-                    fetch('homework.php?ajax=1', { method: 'POST', body: fd })
-                        .then(r => r.text())
-                        .then(html => {
-                            if (typeof $ !== 'undefined') $('#loader').hide();
-                            const moduleContent = document.getElementById('module-content');
-                            if (moduleContent) moduleContent.innerHTML = html;
-                            else window.loadModule('homework.php');
-                        })
-                        .catch(() => {
-                            if (typeof $ !== 'undefined') $('#loader').hide();
-                            if (typeof window.showToast === 'function') window.showToast('Error deleting assignment', 'danger');
-                        });
-                } else {
-                    form.submit();
-                }
-            });
-        } else if (confirm('Delete this assignment?')) {
-            form.submit();
+            window.smartConfirm('Delete Assignment', 'Are you sure you want to delete this homework assignment? All students submissions will be permanently lost.', doDelete);
+        } else if (typeof window.showToast === 'function') {
+            window.showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     };
 

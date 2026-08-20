@@ -7,6 +7,7 @@
 
 require_once(__DIR__ . '/app_context.php');
 require_once(__DIR__ . '/SecurityHelper.php');
+require_once(__DIR__ . '/AttachmentService.php');
 require_once(__DIR__ . '/sms_helper.php');
 
 class SmsService {
@@ -319,7 +320,7 @@ class SmsService {
                 if (!empty($student['email'])) $person_email = $student['email'];
                 $imgFile = basename($student['student_image'] ?? '');
                 if (!empty($imgFile) && !in_array($imgFile, ['placeholder.png', 'student_default.png'])) {
-                    if (file_exists(__DIR__ . '/../registration-portal/uploads/' . $imgFile)) {
+                    if (AttachmentService::resolveFilePath($imgFile)) {
                         $person_avatar = 'api/view_attachment.php?file=' . urlencode($imgFile);
                     }
                 }

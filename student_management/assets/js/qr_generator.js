@@ -55,10 +55,10 @@
 
     async function ensureQrLibs() {
         if (typeof QRCode === 'undefined') {
-            await loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js');
+            await loadScript('assets/vendors/qrcode/qrcode.min.js');
         }
         if (typeof JSZip === 'undefined') {
-            await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+            await loadScript('assets/vendors/jszip/jszip.min.js');
         }
     }
 
@@ -660,7 +660,6 @@
     document.getElementById('btnReloadQr')?.addEventListener('click', () => {
         localStorage.removeItem(LS_KEY);
         if (typeof loadModule === 'function') loadModule('qr_generator.php');
-        else location.reload();
     });
     document.getElementById('mode-db-btn')?.addEventListener('click', () => switchMode('db'));
     document.getElementById('mode-csv-btn')?.addEventListener('click', () => switchMode('csv'));

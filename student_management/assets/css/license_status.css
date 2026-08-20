@@ -105,6 +105,10 @@
     flex-direction: column;
 }
 
+.lic-status-card {
+    padding-bottom: 0;
+}
+
 /* ── Identity Header ────────────────────────────────────────── */
 .lic-identity-box {
     display: flex;
@@ -335,6 +339,16 @@
     background: #f8fafc;
     border-color: #cbd5e1;
     color: var(--lic-primary);
+}
+
+.lic-footer-strip {
+    width: calc(100% + 56px);
+    margin: 22px -28px 0;
+    padding: 18px 16px;
+    background: #0f172a;
+    color: #cbd5e1;
+    font-size: 0.72rem;
+    text-align: center;
 }
 
 /* ── Feature Cards (Bottom Row) ─────────────────────────────── */

@@ -81,7 +81,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 }
 
 // Resolve Institution Logo
-$loginLogo = AuthService::getAuthLogoPath($conn, '../');
+$loginLogo = AuthService::getAuthLogoPath($conn, $appBase);
+$loginBrandName = AuthService::getAuthBrandName($conn);
+$turnstileEnabled = AuthService::isTurnstileEnabled($conn);
+$turnstileSiteKey = AuthService::getTurnstileSiteKey($conn);
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/login_layout.php');

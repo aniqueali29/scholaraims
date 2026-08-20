@@ -15,9 +15,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($user['name']) ?> - <?= $isSelf ? 'My Profile' : 'HR Dossier' ?> - ScholarAims</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?= getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/app_shell.css?v=<?= getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/staff_profile.css?v=<?= getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/audit_logs.css?v=<?= getAssetVersion(); ?>">
 </head>

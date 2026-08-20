@@ -37,16 +37,16 @@
     function confirmAction(title, message, onConfirm) {
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm(title, message, onConfirm);
-        } else if (confirm(title + '\n\n' + message.replace(/<[^>]*>?/gm, ''))) {
-            onConfirm();
+        } else {
+            showToastMsg('Confirmation dialog is unavailable. Please refresh and try again.', 'warning');
         }
     }
 
-    window.refreshAdmissions = function() {
+    window.refreshAdmissions = function(url = 'student_admissions.php') {
         if (typeof window.loadModule === 'function') {
-            window.loadModule('student_admissions.php', null, false);
+            window.loadModule(url, null, false);
         } else {
-            window.location.reload();
+            window.location.href = url;
         }
     };
 
@@ -572,6 +572,13 @@
     };
 
     document.addEventListener('click', function(e) {
+        const pageBtn = e.target.closest('[data-admissions-page-url]');
+        if (pageBtn) {
+            e.preventDefault();
+            window.refreshAdmissions(pageBtn.dataset.admissionsPageUrl || 'student_admissions.php');
+            return;
+        }
+
         const actionEl = e.target.closest('[data-admissions-action]');
         if (!actionEl) return;
         const action = actionEl.dataset.admissionsAction;

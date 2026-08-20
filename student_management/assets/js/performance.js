@@ -544,7 +544,7 @@
         if (typeof loadModule === 'function') {
             loadModule('performance.php');
         } else {
-            location.reload();
+            window.location.reload();
         }
     });
 

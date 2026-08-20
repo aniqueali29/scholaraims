@@ -43,7 +43,13 @@ $instName     = !empty($data['institution_name']) ? $data['institution_name'] : 
 $instAddress  = !empty($data['address']) ? $data['address'] : '';
 $instPhone    = !empty($data['phone']) ? $data['phone'] : '';
 $sessionTitle = !empty($data['session_name']) ? $data['session_name'] : 'Active Session';
-$portalHome   = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/') . '/';
+$docRoot = realpath($_SERVER['DOCUMENT_ROOT'] ?? '') ?: '';
+$portalDir = realpath(__DIR__) ?: '';
+$portalHome = '/registration-portal/';
+if ($docRoot !== '' && $portalDir !== '' && strpos($portalDir, $docRoot) === 0) {
+    $portalHome = '/' . trim(str_replace('\\', '/', substr($portalDir, strlen($docRoot))), '/') . '/';
+}
+$appBase = preg_replace('#registration-portal/$#', '', $portalHome);
 $pageTitle    = $isRejected ? ("Application Status | " . $instName) : ("Admit Card | " . $instName);
 
 $logoSrc = '';

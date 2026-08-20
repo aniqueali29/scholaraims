@@ -53,10 +53,10 @@ $excludedPatterns = [
     '^strix_runs',
     '^scratch',
     '^\.semgrepignore',
-    '^skills-lock\.json',
-    '^(issues|index_issues|session|security|moderization|walkthrough|implementation_plan)\.md$',
+    '^skills-lock\.json$',
+    '^(issue|issues|index_issues|session|security|modernization|moderization|walkthrough|implementation_plan|RELEASE_CHECKLIST)\.md$',
     '^dist',
-    '^tools\/(package_release|audit_script_nonces|rotate_app_key|security_route_check|ui_css_consistency_audit|verify_modernization)\.php',
+    '^tools\/(package_release|audit_script_nonces|rotate_app_key|security_route_check|ui_css_consistency_audit|verify_modernization|restore_drill|verify_backup_archive|production_readiness_audit|performance_audit|vendor_assets_downloader)\.php',
 ];
 
 $files = new RecursiveIteratorIterator(

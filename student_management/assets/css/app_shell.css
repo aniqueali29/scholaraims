@@ -3,6 +3,114 @@
  * Module: Application Shell, Navigation, Header, Command Palette, Messenger, & Theme
  */
 
+/* ── 0. Self-Hosted Typography (@font-face) ── */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/Manrope/Manrope-Regular.woff2') format('woff2'),
+       url('../fonts/Manrope/Manrope-Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/Manrope/Manrope-Medium.woff2') format('woff2'),
+       url('../fonts/Manrope/Manrope-Medium.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/Manrope/Manrope-SemiBold.woff2') format('woff2'),
+       url('../fonts/Manrope/Manrope-SemiBold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/Manrope/Manrope-Bold.woff2') format('woff2'),
+       url('../fonts/Manrope/Manrope-Bold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('../fonts/Manrope/Manrope-ExtraBold.woff2') format('woff2'),
+       url('../fonts/Manrope/Manrope-ExtraBold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/Manrope/Manrope-Regular.woff2') format('woff2'),
+       url('../fonts/Manrope/Manrope-Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/Manrope/Manrope-Medium.woff2') format('woff2'),
+       url('../fonts/Manrope/Manrope-Medium.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/Manrope/Manrope-SemiBold.woff2') format('woff2'),
+       url('../fonts/Manrope/Manrope-SemiBold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/Manrope/Manrope-Bold.woff2') format('woff2'),
+       url('../fonts/Manrope/Manrope-Bold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('../fonts/Manrope/Manrope-ExtraBold.woff2') format('woff2'),
+       url('../fonts/Manrope/Manrope-ExtraBold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/Roboto/Roboto-Regular.woff2') format('woff2'),
+       url('../fonts/Roboto/Roboto-Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../fonts/Roboto/Roboto-Medium.woff2') format('woff2'),
+       url('../fonts/Roboto/Roboto-Medium.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/Roboto/Roboto-Bold.woff2') format('woff2'),
+       url('../fonts/Roboto/Roboto-Bold.ttf') format('truetype');
+}
+
 /* ── 1. International Phone Input (intl-tel-input) Overrides ── */
 .iti {
   width: 100% !important;

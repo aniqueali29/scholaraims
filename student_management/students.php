@@ -12,6 +12,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/database_rate_limiter.php'); 
 require_once('../includes/student_security_helpers.php'); 
 require_once('../includes/security.php');
+require_once('../includes/AttachmentService.php');
 require_once('../includes/StudentService.php');
 require_once('../includes/DepartmentService.php');
 

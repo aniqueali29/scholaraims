@@ -349,10 +349,8 @@
             smartConfirm('Remove Personnel?', 'Are you sure you want to remove ' + name + '? They will no longer be able to login.', () => {
                 executeDeleteStaff(id);
             });
-        } else {
-            if (confirm('Are you sure you want to remove ' + name + '?')) {
-                executeDeleteStaff(id);
-            }
+        } else if (typeof showToast === 'function') {
+            showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     }
 

@@ -11,6 +11,7 @@ require_once('../includes/email_service.php');
 require_once('../includes/AuthService.php');
 
 $authService  = new AuthService($conn);
+$appBase      = getAppBaseUrl();
 $message      = "";
 $message_type = "";
 
@@ -26,7 +27,8 @@ if (isset($_GET['email'])) {
 }
 
 // Resolve Institution Logo
-$displayLogo = AuthService::getAuthLogoPath($conn, '../');
+$displayLogo = AuthService::getAuthLogoPath($conn, $appBase);
+$displayBrandName = AuthService::getAuthBrandName($conn);
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/resend_verification_layout.php');

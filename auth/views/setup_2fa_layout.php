@@ -15,11 +15,9 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <title>Setup 2FA - Students Portal</title>
     <?php include __DIR__ . '/../../includes/favicons.php'; ?>
     <!-- Bootstrap 5 -->
-    <link rel="stylesheet" href="../student_management/assets/vendors/bootstrap/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="<?php echo $appBase; ?>student_management/assets/vendors/bootstrap/css/bootstrap.min.css" />
     <!-- FontAwesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <!-- Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Signika:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="<?php echo $appBase; ?>student_management/assets/vendors/font-awesome-6/css/all.min.css">
     
     <style>
         :root {
@@ -31,7 +29,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
         }
         
         body {
-            font-family: 'Signika', sans-serif !important;
+            font-family: Inter, "Segoe UI", Arial, sans-serif !important;
             background-color: var(--light);
             min-height: 100vh;
             display: flex;
@@ -65,7 +63,6 @@ if (!defined('SCHOLARAIMS_EXEC')) {
         }
         
         .setup-header h4 {
-            font-family: 'Outfit', sans-serif;
             font-weight: 700;
             margin: 0;
         }
@@ -176,13 +173,13 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 
 <div class="setup-card">
     <div class="setup-header">
-        <i class="fa-solid fa-shield-halved"></i>
+        <i class="fa fa-shield"></i>
         <h4>Two-Factor Security</h4>
         <div>
             <?php if ($is_enabled): ?>
-                <span class="status-badge status-enabled"><i class="fa-solid fa-circle-check"></i> Enabled</span>
+                <span class="status-badge status-enabled"><i class="fa fa-check-circle"></i> Enabled</span>
             <?php else: ?>
-                <span class="status-badge status-disabled"><i class="fa-solid fa-circle-xmark"></i> Disabled</span>
+                <span class="status-badge status-disabled"><i class="fa fa-times-circle"></i> Disabled</span>
             <?php endif; ?>
         </div>
     </div>
@@ -191,7 +188,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
         
         <?php if (!empty($message)): ?>
             <div class="alert alert-info border-0 shadow-sm rounded-3 mb-4" role="alert">
-                <i class="fa-solid fa-circle-info me-2"></i> <?php echo htmlspecialchars($message); ?>
+                <i class="fa fa-info-circle me-2"></i> <?php echo htmlspecialchars($message); ?>
             </div>
         <?php endif; ?>
 
@@ -204,7 +201,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             </div>
             
             <div class="qr-box">
-                <img src="<?php echo htmlspecialchars($qrUrl); ?>" alt="2FA QR Code" width="160" height="160">
+                <div id="qrcode" class="d-inline-block bg-white p-2 rounded-3 shadow-sm"></div>
                 <div class="text-muted small mt-2">Or enter manual key:</div>
                 <div class="secret-key"><?php echo htmlspecialchars($new_secret); ?></div>
             </div>
@@ -218,38 +215,60 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                     <input type="text" name="code" class="form-control form-control-lg text-center fw-bold letter-spacing-2" placeholder="000000" maxlength="6" required autocomplete="off">
                 </div>
                 <button type="submit" name="enable" class="btn-custom-primary">
-                    <i class="fa-solid fa-lock me-2"></i> Enable 2FA
+                    <i class="fa fa-lock me-2"></i> Enable 2FA
                 </button>
             </form>
         <?php else: ?>
             <!-- Disable Flow -->
             <div class="text-center py-3 mb-4">
-                <i class="fa-solid fa-user-shield text-success display-4 mb-3"></i>
+                <i class="fa fa-shield text-success display-4 mb-3"></i>
                 <h5 class="fw-bold">Your Account is Protected</h5>
                 <p class="text-muted small">Two-factor authentication is currently active. You will be prompted for an authenticator code when logging in.</p>
             </div>
             
-            <form method="POST" action="">
+            <form method="POST" action="" id="disable2faForm">
                 <?php echo getCSRFTokenField(); ?>
-                <button type="submit" name="disable" class="btn-custom-danger" data-confirm="Are you sure you want to disable 2FA? This will make your account less secure.">
-                    <i class="fa-solid fa-unlock me-2"></i> Disable 2FA
+                <input type="hidden" name="disable" value="1">
+                <button type="button" class="btn-custom-danger js-btn-disable-2fa">
+                    <i class="fa fa-unlock me-2"></i> Disable 2FA
                 </button>
             </form>
         <?php endif; ?>
 
         <div class="text-center mt-4">
-            <a href="../index.php" class="text-decoration-none text-muted small"><i class="fa-solid fa-arrow-left me-1"></i> Back to Dashboard</a>
+            <a href="<?php echo $appBase; ?>dashboard" class="text-decoration-none text-muted small"><i class="fa fa-arrow-left me-1"></i> Back to Dashboard</a>
         </div>
     </div>
 </div>
 
+<script src="<?php echo $appBase; ?>student_management/assets/vendors/qrcode/qrcode.min.js"></script>
+<?php include __DIR__ . '/../../includes/toast_notifications.php'; ?>
 <script nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
+document.addEventListener('DOMContentLoaded', function() {
+    const otpUri = <?php echo json_encode($otpAuthUri ?? ''); ?>;
+    const qrContainer = document.getElementById('qrcode');
+    if (qrContainer && otpUri && typeof QRCode !== 'undefined') {
+        new QRCode(qrContainer, {
+            text: otpUri,
+            width: 160,
+            height: 160,
+            colorDark: "#0F172A",
+            colorLight: "#FFFFFF",
+            correctLevel: QRCode.CorrectLevel.M
+        });
+    }
+});
+
 document.addEventListener('click', function(e) {
-    const btn = e.target.closest('[data-confirm]');
+    const btn = e.target.closest('.js-btn-disable-2fa');
     if (!btn) return;
-    if (!confirm(btn.dataset.confirm)) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
+    e.preventDefault();
+    if (typeof window.smartConfirm === 'function') {
+        window.smartConfirm('Disable 2FA', 'Are you sure you want to disable 2FA? This will make your account less secure.', function() {
+            document.getElementById('disable2faForm')?.submit();
+        });
+    } else {
+        document.getElementById('disable2faForm')?.submit();
     }
 });
 </script>

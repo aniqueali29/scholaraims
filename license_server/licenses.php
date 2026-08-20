@@ -142,9 +142,8 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>License Manager | Scholar Aims License Server</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link href="assets/style.css" rel="stylesheet">
 </head>
 <body>
@@ -304,21 +303,31 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="assets/confirm.js"></script>
     <script>
         const CSRF_TOKEN = <?php echo json_encode($_SESSION['csrf_token']); ?>;
         function licenseAction(id, action) {
-            if (!confirm('Are you sure?')) return;
-            const form = document.createElement('form');
-            form.method = 'POST';
-            const fields = { id, action, csrf_token: CSRF_TOKEN };
-            for (const key in fields) {
-                const h = document.createElement('input');
-                h.type = 'hidden'; h.name = key; h.value = fields[key];
-                form.appendChild(h);
-            }
-            document.body.appendChild(form);
-            form.submit();
+            const actionLabels = {
+                'block': { msg: 'Are you sure you want to suspend this license key? The client instance will lose access on its next check.', title: 'Suspend License', btn: 'Suspend Key', danger: true },
+                'active': { msg: 'Are you sure you want to reactivate this license key?', title: 'Reactivate License', btn: 'Activate Key', danger: false },
+                'unflag': { msg: 'Clear the domain mismatch flag for this license key?', title: 'Clear Flag', btn: 'Clear Flag', danger: false },
+                'delete': { msg: 'Are you sure you want to permanently delete this license record? This cannot be undone.', title: 'Delete License', btn: 'Delete Permanently', danger: true }
+            };
+            const config = actionLabels[action] || { msg: 'Are you sure you want to perform this action?', title: 'Confirm Action', btn: 'Confirm', danger: true };
+
+            showServerConfirm(config.msg, function() {
+                const form = document.createElement('form');
+                form.method = 'POST';
+                const fields = { id, action, csrf_token: CSRF_TOKEN };
+                for (const key in fields) {
+                    const h = document.createElement('input');
+                    h.type = 'hidden'; h.name = key; h.value = fields[key];
+                    form.appendChild(h);
+                }
+                document.body.appendChild(form);
+                form.submit();
+            }, { title: config.title, confirmText: config.btn, isDanger: config.danger });
         }
 
         document.addEventListener('click', function(e) {

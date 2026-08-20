@@ -1,17 +1,22 @@
 function updateFileLabel(input) {
-        const label = document.getElementById('fileLabel');
-        const dropZone = document.getElementById('dropZone');
-        
-        if (input.files && input.files[0]) {
-            const fileName = input.files[0].name;
-            label.innerHTML = '<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i> </span>';
-            label.querySelector('span').append(document.createTextNode(fileName));
+    const label = document.getElementById('fileLabel');
+    const dropZone = document.getElementById('dropZone');
+    
+    if (input.files && input.files[0]) {
+        const fileName = input.files[0].name;
+        label.innerHTML = '<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i> </span>';
+        label.querySelector('span').append(document.createTextNode(fileName));
+        if (dropZone) {
             dropZone.classList.add('border-primary', 'bg-primary', 'bg-opacity-10');
             dropZone.classList.remove('border-dashed', 'bg-light');
-        } else {
-            label.innerText = 'Drag & drop or Click to Browse';
+        }
+    } else {
+        if (label) label.innerText = 'Drag & drop or Click to Browse';
+        if (dropZone) {
             dropZone.classList.remove('border-primary', 'bg-primary', 'bg-opacity-10');
             dropZone.classList.add('border-dashed', 'bg-light');
+        }
+    }
 }
 
 document.querySelectorAll('.student-homework-toast[data-message]').forEach(function(toast) {
@@ -20,166 +25,162 @@ document.querySelectorAll('.student-homework-toast[data-message]').forEach(funct
     }
     toast.remove();
 });
+
+function homeworkFileUrl(kind, id) {
+    return `../api/view_homework_file.php?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`;
+}
+
+function viewAssignment(data) {
+    document.getElementById('viewTitle').innerText = data.title;
+    document.getElementById('viewDueDate').innerText = data.due_date;
+    document.getElementById('viewDescription').innerText = data.description || 'No description provided.';
+    
+    // Status Badge Logic
+    const badge = document.getElementById('viewStatus');
+    badge.className = 'badge border rounded-pill px-3 py-2 fw-bold';
+    if (data.sub_status === 'submitted') {
+        badge.classList.add('bg-info', 'bg-opacity-10', 'text-info', 'border-info');
+        badge.innerText = 'SUBMITTED';
+    } else if (data.sub_status === 'approved') {
+        badge.classList.add('bg-success', 'bg-opacity-10', 'text-success', 'border-success');
+        badge.innerText = 'APPROVED';
+    } else if (data.sub_status === 'rejected') {
+        badge.classList.add('bg-danger', 'bg-opacity-10', 'text-danger', 'border-danger');
+        badge.innerText = 'REJECTED';
+    } else {
+        badge.classList.add('bg-secondary', 'bg-opacity-10', 'text-secondary', 'border-secondary');
+        badge.innerText = 'NOT SUBMITTED';
     }
 
-    function homeworkFileUrl(kind, id) {
-        return `../api/view_homework_file.php?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}`;
+    // Feedback & Grade Display
+    const feedbackSection = document.getElementById('feedbackSection');
+    if (data.grade || data.feedback) {
+        feedbackSection.classList.remove('d-none');
+        const gradeDisplay = document.getElementById('viewGradeDisplay');
+        if (data.grade) {
+            gradeDisplay.innerHTML = '<i class="fas fa-star me-2"></i>Grade: <span class="text-primary"></span>';
+            gradeDisplay.querySelector('span').textContent = `${data.grade} / 100`;
+        } else {
+            gradeDisplay.innerText = 'Grade: Not Assigned';
+        }
+        document.getElementById('viewFeedback').innerText = data.feedback || 'No written feedback provided.';
+    } else {
+        feedbackSection.classList.add('d-none');
     }
 
-    function viewAssignment(data) {
-        document.getElementById('viewTitle').innerText = data.title;
-        document.getElementById('viewDueDate').innerText = data.due_date; // Ideally format this JS
-        document.getElementById('viewDescription').innerText = data.description || 'No description provided.';
+    // Attachments
+    const attContainer = document.getElementById('viewAttachments');
+    if (data.file_path) {
+        const fileUrl = homeworkFileUrl('assignment', data.id);
+        const isImage = data.file_path.match(/\.(jpg|jpeg|png|gif|webp)$/i);
         
-        // Status Badge Logic
-        const badge = document.getElementById('viewStatus');
-        badge.className = 'badge border rounded-pill px-3 py-2 fw-bold'; // Reset classes
-        if (data.sub_status === 'submitted') {
-            badge.classList.add('bg-info', 'bg-opacity-10', 'text-info', 'border-info');
-            badge.innerText = 'SUBMITTED';
-        } else if (data.sub_status === 'approved') {
-            badge.classList.add('bg-success', 'bg-opacity-10', 'text-success', 'border-success');
-            badge.innerText = 'APPROVED';
-        } else if (data.sub_status === 'rejected') {
-            badge.classList.add('bg-danger', 'bg-opacity-10', 'text-danger', 'border-danger');
-            badge.innerText = 'REJECTED';
-        } else {
-            badge.classList.add('bg-secondary', 'bg-opacity-10', 'text-secondary', 'border-secondary');
-            badge.innerText = 'NOT SUBMITTED';
-        }
-
-        // Feedback & Grade Display
-        const feedbackSection = document.getElementById('feedbackSection');
-        if (data.grade || data.feedback) {
-            feedbackSection.classList.remove('d-none');
-            const gradeDisplay = document.getElementById('viewGradeDisplay');
-            if (data.grade) {
-                gradeDisplay.innerHTML = '<i class="fas fa-star me-2"></i>Grade: <span class="text-primary"></span>';
-                gradeDisplay.querySelector('span').textContent = `${data.grade} / 100`;
-            } else {
-                gradeDisplay.innerText = 'Grade: Not Assigned';
-            }
-            document.getElementById('viewFeedback').innerText = data.feedback || 'No written feedback provided.';
-        } else {
-            feedbackSection.classList.add('d-none');
-        }
-
-        // Attachments
-        const attContainer = document.getElementById('viewAttachments');
-        if (data.file_path) {
-            const fileUrl = homeworkFileUrl('assignment', data.id);
-            // Check if image for preview
-            const isImage = data.file_path.match(/\.(jpg|jpeg|png|gif|webp)$/i);
-            
-            if (isImage) {
-                 attContainer.innerHTML = `
-                    <div class="position-relative overflow-hidden rounded-3 border shadow-sm homework-attachment-thumb">
-                        <img src="${fileUrl}" class="w-100 h-100" id="viewAttImg">
-                        <a href="${fileUrl}" class="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-dark bg-opacity-50 opacity-0 hover-opacity-100 text-white text-decoration-none transition-all" download>
-                            <i class="fas fa-download"></i>
-                        </a>
-                    </div>
-                `;
-                const imgEl = document.getElementById('viewAttImg');
-                if (imgEl) {
-                    imgEl.addEventListener('error', function() {
-                        this.src = '../assets/img/logo.png';
-                    });
-                }
-            } else {
-                attContainer.innerHTML = `
-                    <a href="${fileUrl}" class="d-flex align-items-center p-3 rounded-3 border text-decoration-none text-dark bg-white shadow-sm hover-shadow transition-all homework-file-link" download>
-                        <div class="bg-primary bg-opacity-10 text-primary rounded-circle p-2 me-3">
-                            <i class="fas fa-file-alt fa-lg"></i>
-                        </div>
-                        <div>
-                            <div class="fw-bold small text-truncate homework-file-name">Attachment</div>
-                            <div class="small text-muted homework-file-help">Click to download</div>
-                        </div>
+        if (isImage) {
+            attContainer.innerHTML = `
+                <div class="position-relative overflow-hidden rounded-3 border shadow-sm homework-attachment-thumb">
+                    <img src="${fileUrl}" class="w-100 h-100" id="viewAttImg">
+                    <a href="${fileUrl}" class="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center bg-dark bg-opacity-50 opacity-0 hover-opacity-100 text-white text-decoration-none transition-all" download>
+                        <i class="fas fa-download"></i>
                     </a>
-                `;
+                </div>
+            `;
+            const imgEl = document.getElementById('viewAttImg');
+            if (imgEl) {
+                imgEl.addEventListener('error', function() {
+                    this.src = '../assets/img/logo.png';
+                });
             }
         } else {
             attContainer.innerHTML = `
-                <div class="bg-light rounded-3 p-4 text-center w-100 border border-dashed text-muted small">
-                    No reference materials attached.
-                </div>
+                <a href="${fileUrl}" class="d-flex align-items-center p-3 rounded-3 border text-decoration-none text-dark bg-white shadow-sm hover-shadow transition-all homework-file-link" download>
+                    <div class="bg-primary bg-opacity-10 text-primary rounded-circle p-2 me-3">
+                        <i class="fas fa-file-alt fa-lg"></i>
+                    </div>
+                    <div>
+                        <div class="fw-bold small text-truncate homework-file-name">Attachment</div>
+                        <div class="small text-muted homework-file-help">Click to download</div>
+                    </div>
+                </a>
             `;
         }
-
-        new bootstrap.Modal(document.getElementById('viewAssignmentModal')).show();
+    } else {
+        attContainer.innerHTML = `
+            <div class="bg-light rounded-3 p-4 text-center w-100 border border-dashed text-muted small">
+                No reference materials attached.
+            </div>
+        `;
     }
 
-    function openSubmitModal(data) {
-        document.getElementById('submitHwId').value = data.id;
-        new bootstrap.Modal(document.getElementById('submitAssignmentModal')).show();
-    }
+    new bootstrap.Modal(document.getElementById('viewAssignmentModal')).show();
+}
 
-    // AJAX Submission Fix
-    (function(){
-        const submitForm = document.getElementById('submitHomeworkForm');
-        if (submitForm) {
-            submitForm.addEventListener('submit', function(e) {
-                e.preventDefault();
-                const btn = this.querySelector('button[type="submit"]');
-                const originalText = btn.innerHTML;
-                
-                // UI Loading State
-                btn.disabled = true;
-                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Submitting...';
+function openSubmitModal(data) {
+    document.getElementById('submitHwId').value = data.id;
+    new bootstrap.Modal(document.getElementById('submitAssignmentModal')).show();
+}
 
-                const formData = new FormData(this);
-                formData.append('action', 'submit_assignment');
+// AJAX Submission Fix
+(function(){
+    const submitForm = document.getElementById('submitHomeworkForm');
+    if (submitForm) {
+        submitForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const btn = this.querySelector('button[type="submit"]');
+            const originalText = btn.innerHTML;
+            
+            // UI Loading State
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Submitting...';
 
-                fetch('student_homework.php?ajax=1', {
-                    method: 'POST',
-                    body: formData
-                })
-                .then(response => response.text()) // Expect HTML response for portal reload
-                .then(html => {
-                     // Check if response looks like JSON error/success or HTML content
-                     try {
-                        const json = JSON.parse(html);
-                        if(json.error) throw new Error(json.error);
-                     } catch(e) {
-                        // It's likely HTML content (success)
-                        if (typeof loadModule === 'function') {
-                            loadModule('student_homework.php');
-                        } else {
-                            location.reload();
-                        }
-                     }
-                })
-                .catch(err => {
-                    console.error('Submission Error:', err);
-                    if (typeof showToast === 'function') showToast('Error: ' + err.message, 'danger');
-                    btn.disabled = false;
-                    btn.innerHTML = originalText;
-                });
+            const formData = new FormData(this);
+            formData.append('action', 'submit_assignment');
+
+            fetch('student_homework.php?ajax=1', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.text())
+            .then(html => {
+                try {
+                    const json = JSON.parse(html);
+                    if (json.error) throw new Error(json.error);
+                } catch(e) {
+                    if (typeof loadModule === 'function') {
+                        loadModule('student_homework.php');
+                    }
+                }
+            })
+            .catch(err => {
+                console.error('Submission Error:', err);
+                if (typeof showToast === 'function') showToast('Error: ' + err.message, 'danger');
+            })
+            .finally(() => {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
             });
+        });
+    }
+
+    document.getElementById('fileInput')?.addEventListener('change', function() {
+        if (typeof updateFileLabel === 'function') updateFileLabel(this);
+    });
+
+    document.addEventListener('click', function(e) {
+        const submitBtn = e.target.closest('.js-btn-open-submit[data-hw]');
+        if (submitBtn) {
+            try {
+                const data = JSON.parse(submitBtn.dataset.hw);
+                if (typeof openSubmitModal === 'function') openSubmitModal(data);
+            } catch (err) {}
+            return;
         }
 
-        document.getElementById('fileInput')?.addEventListener('change', function() {
-            if (typeof updateFileLabel === 'function') updateFileLabel(this);
-        });
-
-        document.addEventListener('click', function(e) {
-            const submitBtn = e.target.closest('.js-btn-open-submit[data-hw]');
-            if (submitBtn) {
-                try {
-                    const data = JSON.parse(submitBtn.dataset.hw);
-                    if (typeof openSubmitModal === 'function') openSubmitModal(data);
-                } catch (err) {}
-                return;
-            }
-
-            const viewBtn = e.target.closest('.js-btn-view-assignment[data-hw]');
-            if (viewBtn) {
-                try {
-                    const data = JSON.parse(viewBtn.dataset.hw);
-                    if (typeof viewAssignment === 'function') viewAssignment(data);
-                } catch (err) {}
-                return;
-            }
-        });
-    })();
+        const viewBtn = e.target.closest('.js-btn-view-assignment[data-hw]');
+        if (viewBtn) {
+            try {
+                const data = JSON.parse(viewBtn.dataset.hw);
+                if (typeof viewAssignment === 'function') viewAssignment(data);
+            } catch (err) {}
+            return;
+        }
+    });
+})();

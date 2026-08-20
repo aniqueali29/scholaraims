@@ -132,6 +132,11 @@ CREATE TABLE `app_settings` (
   `setting_value` text DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES
+('captcha_provider', 'math'),
+('turnstile_site_key', ''),
+('turnstile_secret_key', '');
+
 -- --------------------------------------------------------
 
 --

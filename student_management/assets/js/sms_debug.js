@@ -10,6 +10,21 @@
         if (typeof window.showToast === 'function') window.showToast(message, type);
     }
 
+    function reloadSmsConsole(delay = 400) {
+        setTimeout(() => {
+            if (typeof loadModule === 'function') loadModule('sms_debug.php', null, false);
+            else window.location.href = 'sms_debug.php';
+        }, delay);
+    }
+
+    function askConfirm(title, message, onConfirm) {
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm(title, message, onConfirm);
+        } else {
+            notify('Confirmation dialog is unavailable. Please refresh and try again.', 'warning');
+        }
+    }
+
     function getCsrfToken() {
         return window.CSRF_TOKEN || 
                document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
@@ -29,10 +44,7 @@
             .then(d => {
                 if (d.success) {
                     if (typeof showToast === 'function') showToast(d.message || 'Action successful', 'success');
-                    setTimeout(() => {
-                        if (typeof loadModule === 'function') loadModule('sms_debug.php', null, false);
-                        else window.location.reload();
-                    }, 400);
+                    reloadSmsConsole();
                 } else {
                     notify(d.message || 'Action failed', 'error');
                 }
@@ -44,7 +56,7 @@
 
     function runLiveTest(e) {
         if (e) e.preventDefault();
-        const phoneInput = document.getElementById('test_phone');
+        const phoneInput = document.getElementById('smsTestPhone') || document.getElementById('test_phone');
         const phone = phoneInput ? phoneInput.value.trim() : '';
 
         const fd = new FormData();
@@ -53,7 +65,7 @@
         fd.append('csrf_token', getCsrfToken());
         fd.append('ajax', '1');
 
-        const btn = document.getElementById('btnRunLiveTest');
+        const btn = document.getElementById('smsTestBtn') || document.getElementById('btnRunLiveTest');
         const orig = btn ? btn.innerHTML : '▶ Run Live API Test';
         if (btn) {
             btn.disabled = true;
@@ -66,10 +78,7 @@
                 if (data.status === 'sent' || (data.api_result && data.api_result.status === 'sent')) {
                     const targetNum = data.test_phone || phone || 'queue';
                     notify('Live Test Sent: Dispatched to ' + targetNum, 'success');
-                    setTimeout(() => {
-                        if (typeof loadModule === 'function') loadModule('sms_debug.php', null, false);
-                        else window.location.reload();
-                    }, 600);
+                    reloadSmsConsole(600);
                 } else {
                     const errMsg = data.error || (data.api_result ? data.api_result.error : 'Gateway Test Failed');
                     notify('Test Failed: ' + errMsg, 'error');
@@ -87,12 +96,12 @@
     }
 
     function toggleSelectAll(master) {
-        document.querySelectorAll('.sms-checkbox').forEach(cb => cb.checked = master.checked);
+        document.querySelectorAll('.sms-row-check').forEach(cb => cb.checked = master.checked);
         updateSelectedCount();
     }
 
     function updateSelectedCount() {
-        const checked = document.querySelectorAll('.sms-checkbox:checked').length;
+        const checked = document.querySelectorAll('.sms-row-check:checked').length;
         const btn = document.getElementById('btnDeleteSelected');
         const countTxt = document.getElementById('selectedCount');
 
@@ -105,12 +114,10 @@
     }
 
     function deleteSelectedSMS() {
-        const checked = Array.from(document.querySelectorAll('.sms-checkbox:checked')).map(cb => cb.value);
+        const checked = Array.from(document.querySelectorAll('.sms-row-check:checked')).map(cb => cb.value);
         if (checked.length === 0) return;
 
-        const confirmFunc = typeof window.smartConfirm === 'function' ? window.smartConfirm : (title, msg, cb) => { if (confirm(msg)) cb(); };
-
-        confirmFunc('Delete Selected', `Are you sure you want to delete ${checked.length} selected messages?`, function() {
+        askConfirm('Delete Selected', `Are you sure you want to delete ${checked.length} selected messages?`, function() {
             const fd = new FormData();
             fd.append('action', 'remove_selected');
             fd.append('ajax', '1');
@@ -122,10 +129,7 @@
                 .then(d => {
                     if (d.success) {
                         if (typeof showToast === 'function') showToast(d.message, 'success');
-                        setTimeout(() => {
-                            if (typeof loadModule === 'function') loadModule('sms_debug.php', null, false);
-                            else window.location.reload();
-                        }, 400);
+                        reloadSmsConsole();
                     } else {
                         if (typeof showToast === 'function') showToast(d.message, 'error');
                     }
@@ -148,8 +152,8 @@
             .then(r => r.json())
             .then(data => {
                 if (data.success) {
-                    const pendingCountEl = document.querySelector('.stat-card.amber .stat-value');
-                    const sentCountEl = document.querySelector('.stat-card.green .stat-value');
+                    const pendingCountEl = document.getElementById('smsPendingCount');
+                    const sentCountEl = document.getElementById('smsSentCount');
 
                     if (pendingCountEl) pendingCountEl.innerText = data.remaining;
                     if (sentCountEl && data.processed > 0) {
@@ -161,20 +165,16 @@
                         setTimeout(processBatch, Math.max(100, configDelay));
                     } else {
                         window.isSMSProcessing = false;
-                        const pendingLabel = document.querySelector('.stat-card.amber .stat-label');
-                        if (pendingLabel) pendingLabel.innerHTML = '<i class="fas fa-clock"></i> Pending';
-
-                        setTimeout(() => {
-                            if (typeof loadModule === 'function') loadModule('sms_debug.php', null, false);
-                            else window.location.reload();
-                        }, 1000);
+                        reloadSmsConsole(1000);
                     }
                 } else {
                     window.isSMSProcessing = false;
+                    notify(data.message || 'SMS queue processing failed.', 'error');
                 }
             })
             .catch(() => {
                 window.isSMSProcessing = false;
+                notify('SMS queue worker is unavailable.', 'error');
             });
     }
 
@@ -235,7 +235,7 @@
 
     // Auto processing trigger if auto send is enabled
     if (window.SMS_AUTO_SEND && !window.isSMSProcessing) {
-        const pendingVal = parseInt(document.querySelector('.stat-card.amber .stat-value')?.innerText || '0', 10);
+        const pendingVal = parseInt((document.getElementById('smsPendingCount')?.innerText || '0').replace(/,/g, ''), 10);
         if (pendingVal > 0) {
             window.isSMSProcessing = true;
             setTimeout(processBatch, 1500);
@@ -247,15 +247,14 @@
         window.smsDebugHandlersBound = true;
 
         document.addEventListener('click', function(e) {
-            if (e.target.closest('#btnRunLiveTest')) {
+            if (e.target.closest('#btnRunLiveTest, #smsTestBtn')) {
                 e.preventDefault();
                 runLiveTest(e);
                 return;
             }
             if (e.target.closest('#btnRefreshSmsDebug')) {
                 e.preventDefault();
-                if (typeof loadModule === 'function') loadModule('sms_debug.php', null, false);
-                else window.location.reload();
+                reloadSmsConsole(0);
                 return;
             }
             if (e.target.closest('#btnDeleteSelected')) {
@@ -268,15 +267,6 @@
                 sendAction('toggle_auto_send');
                 return;
             }
-            const confirmBtn = e.target.closest('[data-confirm]');
-            if (confirmBtn) {
-                if (!confirm(confirmBtn.dataset.confirm)) {
-                    e.preventDefault();
-                    e.stopImmediatePropagation();
-                    return;
-                }
-            }
-
             if (e.target.closest('#btnProcessPending')) {
                 e.preventDefault();
                 triggerManualProcess();
@@ -284,24 +274,21 @@
             }
             if (e.target.closest('#btnRequeueFailed')) {
                 e.preventDefault();
-                const confirmFunc = typeof window.smartConfirm === 'function' ? window.smartConfirm : (title, msg, cb) => { if (confirm(msg)) cb(); };
-                confirmFunc('Re-queue All', 'Are you sure you want to re-queue all failed messages?', function() {
+                askConfirm('Re-queue All', 'Are you sure you want to re-queue all failed messages?', function() {
                     sendAction('requeue_all_failed');
                 });
                 return;
             }
             if (e.target.closest('#btnPurgePending')) {
                 e.preventDefault();
-                const confirmFunc = typeof window.smartConfirm === 'function' ? window.smartConfirm : (title, msg, cb) => { if (confirm(msg)) cb(); };
-                confirmFunc('Remove All Pending', 'Are you sure you want to clear all pending messages?', function() {
+                askConfirm('Remove All Pending', 'Are you sure you want to clear all pending messages?', function() {
                     sendAction('remove_all_pending');
                 });
                 return;
             }
             if (e.target.closest('#btnClearHistory')) {
                 e.preventDefault();
-                const confirmFunc = typeof window.smartConfirm === 'function' ? window.smartConfirm : (title, msg, cb) => { if (confirm(msg)) cb(); };
-                confirmFunc('Clear History', 'Are you sure you want to delete all sent and failed logs?', function() {
+                askConfirm('Clear History', 'Are you sure you want to delete all sent and failed logs?', function() {
                     sendAction('clear_history');
                 });
                 return;
@@ -331,12 +318,56 @@
         });
 
         document.addEventListener('change', function(e) {
-            if (e.target.id === 'selectAllCols') {
+            if (e.target.id === 'selectAllSms' || e.target.id === 'selectAllCols') {
                 toggleSelectAll(e.target);
-            } else if (e.target.classList.contains('sms-checkbox')) {
+            } else if (e.target.classList.contains('sms-row-check') || e.target.classList.contains('sms-checkbox')) {
                 updateSelectedCount();
             }
         });
+
+        document.addEventListener('submit', function(e) {
+            const liveTestForm = e.target.closest('#smsLiveTestForm');
+            if (liveTestForm) {
+                e.preventDefault();
+                runLiveTest(e);
+                return;
+            }
+
+            const actionForm = e.target.closest('.js-sms-action-form');
+            if (!actionForm) return;
+
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
+            const formData = new FormData(actionForm);
+            const action = formData.get('action');
+            const message = actionForm.dataset.confirm;
+
+            const submit = function() {
+                if (action === 'remove_selected') {
+                    fetch('sms_debug.php', {
+                        method: 'POST',
+                        body: formData
+                    })
+                    .then(r => r.json())
+                    .then(d => {
+                        if (d.success) {
+                            notify(d.message || 'Action successful', 'success');
+                            reloadSmsConsole();
+                        } else {
+                            notify(d.message || 'Action failed', 'error');
+                        }
+                    })
+                    .catch(err => notify('Network error: ' + err.message, 'error'));
+                    return;
+                }
+
+                sendAction(action, formData.get('id'));
+            };
+
+            if (message) askConfirm('Confirm Action', message, submit);
+            else submit();
+        }, true);
     }
 
     window.sendAction = sendAction;

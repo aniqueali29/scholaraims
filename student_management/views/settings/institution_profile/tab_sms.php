@@ -285,7 +285,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     </div>
                 </div>
 
-                <button type="submit" class="smtp-btn-save sms-save">
+                <button type="submit" class="smtp-btn-save">
                     <i class="fas fa-save iph-btn-icon"></i> Save Messaging Configuration
                 </button>
 

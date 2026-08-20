@@ -650,8 +650,14 @@ class StudentService {
      * Import Students from CSV
      */
     public function importCsv(array $fileInfo, ?int $userTechId, bool $isRestrictedRole, string $userEmail, array $allTechs = [], array $allDepts = []): array {
-        if (!isset($fileInfo['tmp_name']) || !file_exists($fileInfo['tmp_name'])) {
-            return ['status' => 'error', 'message' => 'No file uploaded or file not found'];
+        if (empty($fileInfo) || ($fileInfo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            return ['status' => 'error', 'message' => 'No CSV file uploaded.'];
+        }
+
+        require_once(__DIR__ . '/security.php');
+        $val = validateUploadedFile($fileInfo, ['csv', 'txt'], 10 * 1024 * 1024);
+        if (!$val['valid']) {
+            return ['status' => 'error', 'message' => $val['error']];
         }
 
         $handle = fopen($fileInfo['tmp_name'], "r");

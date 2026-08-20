@@ -1,20 +1,16 @@
+<?php
+// scholarAIMS Sidebar
+?>
     <!-- Sidebar Start -->
     <aside class="left-sidebar">
       <!-- Sidebar scroll-->
       <div>
         <div class="brand-logo d-flex align-items-center justify-content-between">
-          <a href="./index.php" class="text-nowrap logo-img">
-            <?php
-            // Logo Logic with branded ScholarAims fallback (Auto-detect Custom vs System Default)
-            $logoPath = getInstitutionLogo($institution);
-            ?>
-            <img src="<?php echo htmlspecialchars($logoPath); ?>"
-              alt="<?php echo htmlspecialchars($institution['institution_name']); ?>"
-              class="sa-sidebar-logo"
-              id="sidebarLogo">
+          <a href="dashboard_home.php" class="text-nowrap logo-img">
+            <img src="<?php echo htmlspecialchars(getInstitutionLogo($institution)); ?>" width="180" alt="Logo" class="sa-brand-logo" />
           </a>
           <div class="close-btn d-xl-none d-block sidebartoggler cursor-pointer" id="sidebarCollapse">
-            <i class="ti ti-x fs-6"></i>
+            <i class="ti ti-x fs-8"></i>
           </div>
         </div>
         <!-- Sidebar navigation-->
@@ -28,16 +24,16 @@
               <span class="hide-menu">Management</span>
             </li>
             <li class="sidebar-item">
-              <a class="sidebar-link js-open-session-modal" href="#">
+              <button type="button" class="sidebar-link js-open-session-modal w-100 text-start border-0 bg-transparent">
                 <span>
                   <i class="ti ti-calendar"></i>
                 </span>
                 <span class="hide-menu">Session:
                   <?php echo htmlspecialchars($institution['active_session'] ?? 'Active'); ?></span>
-              </a>
+              </button>
             </li>
             <li class="sidebar-item">
-              <a class="sidebar-link active" href="#" data-module="dashboard_home.php">
+              <a class="sidebar-link active" href="dashboard_home.php" data-module="dashboard_home.php">
                 <span>
                   <i class="ti ti-layout-dashboard"></i>
                 </span>
@@ -46,7 +42,7 @@
             </li>
             <?php if (isModuleEnabled('students', $institution) && checkPermission('students')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="students.php">
+                <a class="sidebar-link" href="students.php" data-module="students.php">
                   <span>
                     <i class="ti ti-users"></i>
                   </span>
@@ -57,7 +53,7 @@
 
             <?php if (isModuleEnabled('attendance', $institution) && checkPermission('attendance')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="attendance.php">
+                <a class="sidebar-link" href="attendance.php" data-module="attendance.php">
                   <span>
                     <i class="ti ti-calendar-time"></i>
                   </span>
@@ -65,7 +61,7 @@
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="attendance_records.php">
+                <a class="sidebar-link" href="attendance_records.php" data-module="attendance_records.php">
                   <span>
                     <i class="ti ti-history"></i>
                   </span>
@@ -73,7 +69,7 @@
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="global_attendance.php">
+                <a class="sidebar-link" href="global_attendance.php" data-module="global_attendance.php">
                   <span>
                     <i class="ti ti-scan"></i>
                   </span>
@@ -81,7 +77,7 @@
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="global_attendance_records.php">
+                <a class="sidebar-link" href="global_attendance_records.php" data-module="global_attendance_records.php">
                   <span>
                     <i class="ti ti-history"></i>
                   </span>
@@ -93,7 +89,7 @@
 
             <?php if (isModuleEnabled('performance', $institution) && checkPermission('performance')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="performance.php">
+                <a class="sidebar-link" href="performance.php" data-module="performance.php">
                   <span>
                     <i class="ti ti-chart-bar"></i>
                   </span>
@@ -112,7 +108,7 @@
 
             <?php if (isModuleEnabled('academics', $institution) && checkPermission('homework')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="homework.php">
+                <a class="sidebar-link" href="homework.php" data-module="homework.php">
                   <span>
                     <i class="ti ti-notebook"></i>
                   </span>
@@ -123,7 +119,7 @@
 
             <?php if (isModuleEnabled('academics', $institution) && checkPermission('online_classes')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="online_classes.php">
+                <a class="sidebar-link" href="online_classes.php" data-module="online_classes.php">
                   <span>
                     <i class="ti ti-video"></i>
                   </span>
@@ -134,7 +130,7 @@
 
             <?php if (isModuleEnabled('academics', $institution) && checkPermission('quizzes')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="quizzes.php">
+                <a class="sidebar-link" href="quizzes.php" data-module="quizzes.php">
                   <span>
                     <i class="ti ti-clipboard-text"></i>
                   </span>
@@ -158,7 +154,7 @@
 
               <?php if ($can_see_reg): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="registration_builder.php">
+                  <a class="sidebar-link" href="registration_builder.php" data-module="registration_builder.php">
                     <span>
                       <i class="ti ti-user-plus"></i>
                     </span>
@@ -166,7 +162,7 @@
                   </a>
                 </li>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="student_admissions.php">
+                  <a class="sidebar-link" href="student_admissions.php" data-module="student_admissions.php">
                     <span>
                       <i class="ti ti-history"></i>
                     </span>
@@ -177,7 +173,7 @@
 
               <?php if (isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder') && isModuleEnabled('registration', $institution)): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="admit_card_builder.php">
+                  <a class="sidebar-link" href="admit_card_builder.php" data-module="admit_card_builder.php">
                     <span>
                       <i class="ti ti-id-badge"></i>
                     </span>
@@ -188,7 +184,7 @@
 
               <?php if ($can_see_id): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="id_card_builder.php">
+                  <a class="sidebar-link" href="id_card_builder.php" data-module="id_card_builder.php">
                     <span>
                       <i class="ti ti-id-badge-2"></i>
                     </span>
@@ -199,7 +195,7 @@
 
               <?php if ($can_see_qr): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="qr_generator.php">
+                  <a class="sidebar-link" href="qr_generator.php" data-module="qr_generator.php">
                     <span>
                       <i class="ti ti-qrcode"></i>
                     </span>
@@ -217,7 +213,7 @@
               </li>
               <?php if (checkPermission('library') || in_array($_SESSION['role'] ?? '', ['super_admin', 'owner', 'institution_admin', 'admin'])): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="library_analytics.php">
+                <a class="sidebar-link" href="library_analytics.php" data-module="library_analytics.php">
                   <span>
                     <i class="ti ti-chart-bar"></i>
                   </span>
@@ -225,7 +221,7 @@
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="library_books.php">
+                <a class="sidebar-link" href="library_books.php" data-module="library_books.php">
                   <span>
                     <i class="ti ti-books"></i>
                   </span>
@@ -233,7 +229,7 @@
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="library_transactions.php">
+                <a class="sidebar-link" href="library_transactions.php" data-module="library_transactions.php">
                   <span>
                     <i class="ti ti-arrows-left-right"></i>
                   </span>
@@ -242,7 +238,7 @@
               </li>
               <?php endif; ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="staff_library.php">
+                <a class="sidebar-link" href="staff_library.php" data-module="staff_library.php">
                   <span>
                     <i class="ti ti-book"></i>
                   </span>
@@ -276,7 +272,7 @@
               </li>
               <?php if (checkPermission('finance')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="fees.php">
+                  <a class="sidebar-link" href="fees.php" data-module="fees.php">
                     <span>
                       <i class="ti ti-cash"></i>
                     </span>
@@ -286,7 +282,7 @@
               <?php endif; ?>
               <?php if (checkPermission('fee_invoices')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="fee_invoices.php">
+                  <a class="sidebar-link" href="fee_invoices.php" data-module="fee_invoices.php">
                     <span>
                       <i class="ti ti-file-invoice"></i>
                     </span>
@@ -296,7 +292,7 @@
               <?php endif; ?>
               <?php if (checkPermission('finance') || checkPermission('fee_invoices')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="fee_reports.php">
+                  <a class="sidebar-link" href="fee_reports.php" data-module="fee_reports.php">
                     <span>
                       <i class="ti ti-report-money"></i>
                     </span>
@@ -320,7 +316,7 @@
 
             <?php if (isModuleEnabled('departments', $institution) && checkPermission('departments')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="departments.php">
+                <a class="sidebar-link" href="departments.php" data-module="departments.php">
                   <span>
                     <i class="ti ti-sitemap"></i>
                   </span>
@@ -330,7 +326,7 @@
             <?php endif; ?>
             <?php if (isModuleEnabled('manage_classes', $institution) && checkPermission('manage_classes')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="manage_classes.php">
+                <a class="sidebar-link" href="manage_classes.php" data-module="manage_classes.php">
                   <span>
                     <i class="ti ti-folders"></i>
                   </span>
@@ -344,7 +340,7 @@
 
             <?php if (isModuleEnabled('subjects', $institution) && checkPermission('subjects')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="subjects.php">
+                <a class="sidebar-link" href="subjects.php" data-module="subjects.php">
                   <span>
                     <i class="ti ti-book"></i>
                   </span>
@@ -354,7 +350,7 @@
             <?php endif; ?>
             <?php if (isModuleEnabled('timetable', $institution) && (checkPermission('subjects') || checkPermission('timetable'))): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="timetables.php">
+                <a class="sidebar-link" href="timetables.php" data-module="timetables.php">
                   <span>
                     <i class="ti ti-calendar"></i>
                   </span>
@@ -373,7 +369,7 @@
 
             <?php if (isModuleEnabled('announcements', $institution) && checkPermission('announcements')): ?>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="announcements.php">
+                <a class="sidebar-link" href="announcements.php" data-module="announcements.php">
                   <span>
                     <i class="ti ti-speakerphone"></i>
                   </span>
@@ -381,7 +377,7 @@
                 </a>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="sms_report.php">
+                <a class="sidebar-link" href="sms_report.php" data-module="sms_report.php">
                   <span>
                     <i class="ti ti-message-dots"></i>
                   </span>
@@ -397,7 +393,7 @@
                 <span class="hide-menu">My Account</span>
               </li>
               <li class="sidebar-item">
-                <a class="sidebar-link" href="#" data-module="staff_profile.php">
+                <a class="sidebar-link" href="staff_profile.php" data-module="staff_profile.php">
                   <span>
                     <i class="ti ti-user-circle"></i>
                   </span>
@@ -413,7 +409,7 @@
               </li>
               <?php if (checkPermission('institution_profile')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="institution_profile.php">
+                  <a class="sidebar-link" href="institution_profile.php" data-module="institution_profile.php">
                     <span>
                       <i class="ti ti-building"></i>
                     </span>
@@ -424,7 +420,7 @@
 
               <?php if (checkPermission('staff_management')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="settings/staff_management.php">
+                  <a class="sidebar-link" href="settings/staff_management.php" data-module="settings/staff_management.php">
                     <span>
                       <i class="ti ti-users"></i>
                     </span>
@@ -435,7 +431,7 @@
 
               <?php if (in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'])): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="settings/role_management.php">
+                  <a class="sidebar-link" href="settings/role_management.php" data-module="settings/role_management.php">
                     <span>
                       <i class="ti ti-shield-lock"></i>
                     </span>
@@ -446,7 +442,7 @@
 
               <?php if (checkPermission('module_management')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="settings/module_management.php">
+                  <a class="sidebar-link" href="settings/module_management.php" data-module="settings/module_management.php">
                     <span>
                       <i class="ti ti-settings-automation"></i>
                     </span>
@@ -457,7 +453,7 @@
 
               <?php if (($_SESSION['role'] ?? '') === 'institution_admin'): /* Security Lockout */ ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="../student_management/license_status.php">
+                  <a class="sidebar-link" href="license_status.php" data-module="../student_management/license_status.php">
                     <span>
                       <i class="ti ti-shield-check"></i>
                     </span>
@@ -465,7 +461,7 @@
                   </a>
                 </li>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="system-backups">
+                  <a class="sidebar-link" href="system_backups.php" data-module="system-backups">
                     <span>
                       <i class="ti ti-database-export"></i>
                     </span>
@@ -476,7 +472,7 @@
 
               <?php if (checkPermission('sms_monitoring')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="sms_debug.php">
+                  <a class="sidebar-link" href="sms_debug.php" data-module="sms_debug.php">
                     <span>
                       <i class="ti ti-message-report"></i>
                     </span>
@@ -487,7 +483,7 @@
 
               <?php if (checkPermission('audit_logs')): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="#" data-module="audit_logs.php">
+                  <a class="sidebar-link" href="audit_logs.php" data-module="audit_logs.php">
                     <span>
                       <i class="ti ti-history"></i>
                     </span>

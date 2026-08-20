@@ -34,14 +34,14 @@ if (!defined('SCHOLARAIMS_CSP_NONCE_BUFFER')) {
 }
 
 $csp = "default-src 'self'; ";
-$csp .= "script-src 'self' 'nonce-{$cspNonce}' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://code.jquery.com; ";
+$csp .= "script-src 'self' 'nonce-{$cspNonce}' https://challenges.cloudflare.com; ";
 $csp .= "script-src-attr 'none'; ";
-$csp .= "style-src 'self' 'nonce-{$cspNonce}' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com; ";
+$csp .= "style-src 'self' 'nonce-{$cspNonce}'; ";
 $csp .= "style-src-attr 'unsafe-inline'; ";
-$csp .= "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; ";
-$csp .= "img-src 'self' data: blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.gstatic.com https://api.qrserver.com https://ui-avatars.com; ";
-$csp .= "connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; ";
-$csp .= "frame-src 'self'; ";
+$csp .= "font-src 'self'; ";
+$csp .= "img-src 'self' data: blob:; ";
+$csp .= "connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://challenges.cloudflare.com; ";
+$csp .= "frame-src 'self' https://challenges.cloudflare.com; ";
 $csp .= "frame-ancestors 'self'; ";
 $csp .= "base-uri 'self'; ";
 $csp .= "form-action 'self'; ";

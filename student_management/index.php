@@ -12,6 +12,7 @@ require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/license_helper.php');
 require_once('../includes/DashboardService.php');
+require_once('../includes/BackupService.php');
 
 // REQUIRE LOGIN
 if (!isset($_SESSION['user_id'])) {
@@ -38,6 +39,31 @@ if ($hasTransientQuery && empty($_GET['ajax'])) {
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
   header("Location: student_portal.php");
   exit;
+}
+
+// OAuth callbacks need a real browser navigation, not the SPA module loader.
+$requestPath = trim(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '', '/');
+$lastPathPart = basename($requestPath);
+$backupOauthAction = $_GET['action'] ?? null;
+if ($lastPathPart === 'connect-gdrive') {
+  $backupOauthAction = 'connect_gdrive';
+} elseif ($lastPathPart === 'gdrive-callback') {
+  $backupOauthAction = 'gdrive_callback';
+}
+if ($backupOauthAction && in_array($backupOauthAction, ['connect_gdrive', 'gdrive_callback'], true)) {
+  $backupAllowedRoles = ['institution_admin', 'super_admin'];
+  if (!isset($_SESSION['role']) || !in_array($_SESSION['role'], $backupAllowedRoles, true)) {
+    http_response_code(403);
+    exit('Access denied.');
+  }
+  if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+  }
+  BackupService::handleAction($conn, (string)$backupOauthAction, array_merge($_GET, $_POST), [
+    'csrf_token'     => $_SESSION['csrf_token'],
+    'institution_id' => (int)($_SESSION['institution_id'] ?? 0),
+    'email'          => (string)($_SESSION['email'] ?? '')
+  ]);
 }
 
 // CHECK INSTITUTION APPROVAL

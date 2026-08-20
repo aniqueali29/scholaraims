@@ -730,32 +730,16 @@ class StaffService {
      * MIME-checked and structured photo upload validation & move
      */
     private function processAvatarUpload(array $file): array {
-        if ($file['size'] > 2 * 1024 * 1024) {
-            return ['valid' => false, 'error' => 'Profile photo exceeds 2MB limit.'];
-        }
-
-        $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
-        $allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        if (!in_array($ext, $allowedExts)) {
-            return ['valid' => false, 'error' => 'Invalid file format. Only JPG, PNG, WEBP, and GIF allowed.'];
-        }
-
-        $finfo = new finfo(FILEINFO_MIME_TYPE);
-        $mime = $finfo->file($file['tmp_name']);
-        if (!in_array($mime, $allowedMimes)) {
-            return ['valid' => false, 'error' => 'File content does not match genuine image signature.'];
-        }
-
-        if (!@getimagesize($file['tmp_name'])) {
-            return ['valid' => false, 'error' => 'Uploaded file is not a valid image format.'];
+        require_once(__DIR__ . '/security.php');
+        $validation = validateUploadedFile($file, ['image'], 2 * 1024 * 1024);
+        if (!$validation['valid']) {
+            return ['valid' => false, 'error' => $validation['error']];
         }
 
         $uploadDir = __DIR__ . '/../uploads/avatars/';
         if (!file_exists($uploadDir)) mkdir($uploadDir, 0755, true);
 
-        $fname = 'avatar_' . uniqid() . '_' . time() . '.' . $ext;
+        $fname = 'avatar_' . bin2hex(random_bytes(16)) . '.' . $validation['ext'];
         if (move_uploaded_file($file['tmp_name'], $uploadDir . $fname)) {
             return ['valid' => true, 'filename' => 'uploads/avatars/' . $fname];
         }
@@ -827,7 +811,7 @@ class StaffService {
 
         // PDF Print Format
         header('Content-Type: text/html; charset=utf-8');
-        echo '<!DOCTYPE html><html><head><title>Payroll Report</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"></head><body class="p-4"><h3 class="mb-4">Staff Payroll Report</h3><table class="table table-bordered"><thead><tr><th>ID</th><th>Staff Name</th><th>Role</th><th>Net Salary</th><th>Date</th><th>Status</th></tr></thead><tbody>';
+        echo '<!DOCTYPE html><html><head><title>Payroll Report</title><link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet"><link rel="stylesheet" href="assets/css/app_shell.css"></head><body class="p-4"><h3 class="mb-4">Staff Payroll Report</h3><table class="table table-bordered"><thead><tr><th>ID</th><th>Staff Name</th><th>Role</th><th>Net Salary</th><th>Date</th><th>Status</th></tr></thead><tbody>';
         foreach ($data as $row) {
             echo '<tr><td>' . htmlspecialchars($row['id']) . '</td><td>' . htmlspecialchars($row['staff_name']) . '</td><td>' . htmlspecialchars($row['staff_role']) . '</td><td>PKR ' . number_format($row['net_salary'], 2) . '</td><td>' . htmlspecialchars($row['payment_date'] ?? $row['created_at']) . '</td><td>' . htmlspecialchars(strtoupper($row['status'])) . '</td></tr>';
         }

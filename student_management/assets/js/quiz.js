@@ -166,8 +166,11 @@
 
         // Submit Action
         window.submitExam = function () {
-            if (!confirm('Are you sure you want to finish and submit your quiz?')) return;
-            autoSubmitExam(false);
+            if (typeof window.smartConfirm === 'function') {
+                window.smartConfirm('Submit Assessment', 'Are you sure you want to finish and submit your quiz?', () => autoSubmitExam(false));
+            } else {
+                autoSubmitExam(false);
+            }
         };
 
         function autoSubmitExam(forced) {
@@ -185,11 +188,11 @@
                         window.location.href = `student_quizzes.php?msg=submitted&score=${res.score}`;
                     } else {
                         notify(res.message || 'Error submitting quiz.', 'error');
-                        setTimeout(() => window.location.reload(), 1200);
+                        setTimeout(() => { window.location.href = 'student_quizzes.php'; }, 1500);
                     }
                 })
                 .catch(() => {
-                    window.location.reload();
+                    window.location.href = 'student_quizzes.php';
                 });
         }
     };

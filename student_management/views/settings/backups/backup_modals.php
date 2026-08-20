@@ -16,6 +16,16 @@
                 <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
                 <div class="modal-body py-3">
                     <p class="text-muted small mb-3">If hosting ScholarAIMS on a custom domain, enter your institution's Google OAuth Client ID & Secret from Google Cloud Console.</p>
+                    <div class="backup-oauth-box mb-3">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                            <span class="backup-oauth-label">Authorized redirect URI</span>
+                            <button type="button" class="btn btn-sm btn-light border backup-copy-uri-btn js-copy-oauth-uri" data-uri="<?= htmlspecialchars($gdriveRedirectUri ?? '') ?>">
+                                <i class="ti ti-copy me-1"></i>Copy
+                            </button>
+                        </div>
+                        <code class="backup-oauth-uri"><?= htmlspecialchars($gdriveRedirectUri ?? '') ?></code>
+                        <div class="backup-oauth-help">Paste this exact value into the OAuth client in Google Cloud Console.</div>
+                    </div>
                     <div class="mb-3">
                         <label for="gdriveClientIdInput" class="form-label small fw-bold text-dark">Google Client ID</label>
                         <input id="gdriveClientIdInput" type="text" name="gdrive_client_id" class="form-control rounded-3" placeholder="xxxxxx.apps.googleusercontent.com" value="<?= htmlspecialchars($settings['gdrive_client_id'] ?? '') ?>">
@@ -142,7 +152,7 @@
             <div class="modal-body py-3">
                 <div class="p-3 bg-light rounded-3 mb-3 border">
                     <h6 class="fw-bold text-dark mb-1"><i class="ti ti-bolt text-warning me-2"></i>Automated Backup Triggering</h6>
-                    <p class="text-muted small mb-0">ScholarAIMS Smart Scheduler automatically triggers database and system uploads when your designated Preferred Run Time passes. Server crontabs are fully supported but not required for active operations.</p>
+                    <p class="text-muted small mb-0">ScholarAIMS checks the scheduler during admin portal activity and creates one daily backup after your Preferred Run Time. For unattended servers, run <code>php cron/backup_scheduler.php</code> every 15-30 minutes.</p>
                 </div>
                 <ul class="list-group list-group-flush border-0 small">
                     <li class="list-group-item border-0 px-0 d-flex align-items-center"><i class="ti ti-check text-success me-2 fs-5"></i>Automated Retention Policy Enforcement</li>

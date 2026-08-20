@@ -141,8 +141,7 @@ if (!$isAjax): ?>
 <head>
     <meta charset="UTF-8">
     <title>Registration Form Builder | Admin</title>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/registration_builder.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>

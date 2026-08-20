@@ -43,7 +43,37 @@
 .backup-meta-text { font-size: 0.78rem; }
 .backup-small-btn { border-radius: 8px; font-size: 0.78rem; }
 .backup-connect-btn { border-radius: 10px; font-weight: 600; font-size: 0.85rem; background: #4b49ac; color: #fff; border: none; height: 40px; }
+.backup-primary-btn:hover,
+.backup-primary-btn:focus,
+.backup-primary-btn:active,
+.backup-save-btn:hover,
+.backup-save-btn:focus,
+.backup-save-btn:active,
+.backup-connect-btn:hover,
+.backup-connect-btn:focus,
+.backup-connect-btn:active { background: #3f3d99 !important; color: #fff !important; border-color: #3f3d99 !important; box-shadow: 0 10px 22px rgba(75, 73, 172, 0.22); }
 .backup-icon-btn { border-radius: 10px; }
+.backup-icon-btn:hover,
+.backup-icon-btn:focus,
+.backup-small-btn:hover,
+.backup-small-btn:focus,
+.backup-copy-uri-btn:hover,
+.backup-copy-uri-btn:focus,
+.backup-refresh-btn:hover,
+.backup-refresh-btn:focus { background: #eef2ff !important; color: #3730a3 !important; border-color: #c7d2fe !important; box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08); }
+.backup-danger-text:hover,
+.backup-danger-text:focus { background: #fef2f2 !important; color: #b91c1c !important; border-color: #fecaca !important; }
+.backup-action-dot:hover,
+.backup-action-dot:focus { background: #e0e7ff !important; color: #3730a3 !important; box-shadow: 0 8px 18px rgba(15, 23, 42, 0.1); }
+.backup-action-menu .dropdown-item:hover,
+.backup-action-menu .dropdown-item:focus { background: #f8fafc; color: #111827 !important; }
+.backup-action-menu .dropdown-item.text-danger:hover,
+.backup-action-menu .dropdown-item.text-danger:focus { background: #fef2f2; color: #b91c1c !important; }
+.backup-oauth-box { border: 1px solid #dbeafe; background: #f8fbff; border-radius: 12px; padding: 12px; }
+.backup-oauth-label { color: #475569; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; }
+.backup-copy-uri-btn { border-radius: 8px; font-size: 0.72rem; font-weight: 700; padding: 4px 8px; }
+.backup-oauth-uri { display: block; color: #0f172a; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 0.72rem; white-space: normal; overflow-wrap: anywhere; }
+.backup-oauth-help { color: #64748b; font-size: 0.72rem; margin-top: 6px; }
 .backup-settings-icon-wrap { width: 50px; height: 50px; background: #ede7f6; }
 .backup-settings-icon { color: #4b49ac; font-size: 1.6rem; }
 .backup-smart-badge { background: #ede7f6; color: #4b49ac; }

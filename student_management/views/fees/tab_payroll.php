@@ -128,7 +128,8 @@
                                 <?php else: ?>
                                     <?php foreach ($payroll_history as $pay): 
                                         $email_hash = md5($pay['staff_email'] ?? '');
-                                        $fallback = "https://ui-avatars.com/api/?name=" . urlencode($pay['staff_name']) . "&background=2563eb&color=fff&size=64";
+                                        $initial = strtoupper(substr($pay['staff_name'] ?? 'S', 0, 1));
+                                        $fallback = 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="#2563eb"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-weight="bold" font-size="28">' . htmlspecialchars($initial) . '</text></svg>');
                                         
                                         $avatarPath = '';
                                         $absAvatarDir = __DIR__ . '/../../uploads/avatars/';

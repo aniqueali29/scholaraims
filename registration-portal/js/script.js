@@ -2,7 +2,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const form = document.getElementById('registrationForm');
     const successScreen = document.getElementById('successScreen');
     const sidebarList = document.querySelector('.progress-steps');
-    const formStepsContainer = form; // We'll clear and append here
     
     let currentStep = 1;
     let formConfig = null;
@@ -110,7 +109,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             <label class="checkbox-wrapper">
                                 <input type="checkbox" id="terms" name="terms" required>
                                 <span class="checkmark"></span>
-                                <span class="label-text">I agree to the <a href="#">Terms and Conditions</a> and privacy policy.</span>
+                                <span class="label-text">I confirm that the information provided is accurate and agree to institution admission policies.</span>
                             </label>
                         </div>
                     `;
@@ -168,8 +167,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         attachEventListeners();
     }
 
-    // togglePaymentProof removed as requested
-
     function renderFieldInput(field) {
         const isRequired = parseInt(field.is_required) === 1;
         const required = isRequired ? 'required' : '';
@@ -190,7 +187,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </select>
                     <i class="${icon}"></i>
                 `;
-                break;
             case 'file':
                 return `
                     <div class="upload-box">
@@ -199,7 +195,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             <h3>${escapeHtml(field.field_label)}</h3>
                             <p>${escapeHtml(field.placeholder || 'Upload file')}</p>
                         </div>
-                        <input type="file" id="${escapeHtml(field.field_name)}" name="${escapeHtml(field.field_name)}" class="file-input" ${required}>
+                        <input type="file" id="${escapeHtml(field.field_name)}" name="${escapeHtml(field.field_name)}" class="file-input" accept=".jpg,.jpeg,.png,.pdf" ${required}>
                         <span class="file-name">Add File</span>
                     </div>
                 `;
@@ -247,11 +243,18 @@ document.addEventListener('DOMContentLoaded', async () => {
                     fileNameSpan.style.color = 'var(--success)';
                     fileNameSpan.innerHTML = '<i class="fas fa-check-circle"></i> Ready';
 
-                    // Image Preview Logic
+                    // Image Preview Logic with safe DOM elements
                     if (file.type.startsWith('image/')) {
                         const reader = new FileReader();
                         reader.onload = (event) => {
-                            iconDiv.innerHTML = `<img src="${event.target.result}" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">`;
+                            iconDiv.innerHTML = '';
+                            const img = document.createElement('img');
+                            img.src = event.target.result;
+                            img.style.width = '100%';
+                            img.style.height = '100%';
+                            img.style.objectFit = 'cover';
+                            img.style.borderRadius = '50%';
+                            iconDiv.appendChild(img);
                         };
                         reader.readAsDataURL(file);
                     } else if (file.type === 'application/pdf') {
@@ -307,7 +310,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Edit button in Review
         document.addEventListener('click', (e) => {
             if (e.target.closest('.edit-btn')) {
-                currentStep = parseInt(e.target.closest('.edit-btn').dataset.goto);
+                currentStep = parseInt(e.target.closest('.edit-btn').dataset.goto, 10);
                 updateStep();
             }
         });
@@ -338,9 +341,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                     form.style.display = 'none';
                     successScreen.classList.add('active');
                     document.getElementById('refId').textContent = result.refId;
+                    successScreen.querySelectorAll('.payment-cta-box, .admit-cta-box').forEach(el => el.remove());
                     
                     let ctaHtml = '';
-                    if (formConfig.payment.enabled && formConfig.payment.fee > 0) {
+                    if (formConfig.payment && formConfig.payment.enabled && formConfig.payment.fee > 0) {
                         ctaHtml = `
                             <div class="payment-cta-box">
                                 <div class="info-wrap">
@@ -358,7 +362,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         `;
                     } else {
                         ctaHtml = `
-                            <div style="margin-top: 20px;">
+                            <div class="admit-cta-box" style="margin-top: 20px;">
                                  <a href="admit-card/${encodeURIComponent(result.refId)}" target="_blank" class="btn-challan btn-admit btn-admit-pulse full-width">
                                     Download Your Admit Card
                                  </a>
@@ -373,30 +377,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                         doneBtn.disabled = true;
                         doneBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Finalizing...';
                         
-                        // Small overlay or message to inform the user
                         const msg = document.createElement('p');
                         msg.style.fontSize = '0.8rem';
                         msg.style.color = 'var(--text-muted)';
                         msg.style.marginTop = '10px';
-                        msg.textContent = 'Starting download and refreshing...';
+                        msg.textContent = 'Starting download...';
                         doneBtn.parentElement.appendChild(msg);
 
                         // Force download without opening a new tab
                         window.location.href = `admit-card/${encodeURIComponent(result.refId)}?dl=1`;
-                        
-                        // Reload main page after a reasonable delay to ensure download starts
-                        setTimeout(() => window.location.reload(), 3000);
+                        setTimeout(resetPortalForm, 1200);
                     };
                     
                     document.querySelectorAll('.step').forEach(ind => ind.classList.add('completed'));
                 } else {
-                    showToast('Error: ' + result.message, 'danger');
+                    if (typeof showToast === 'function') showToast('Error: ' + result.message, 'danger');
                     submitBtn.disabled = false;
                     submitBtn.innerHTML = originalText;
                 }
             } catch (error) {
                 console.error('Submission error:', error);
-                showToast('An error occurred. Please try again later.', 'danger');
+                if (typeof showToast === 'function') showToast('An error occurred. Please try again later.', 'danger');
                 submitBtn.disabled = false;
                 submitBtn.innerHTML = originalText;
             }
@@ -460,11 +461,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (data.available) {
                     msg.textContent = 'Email is available';
                     msg.style.color = '#10b981';
-                    emailInput.style.borderColor = '#10b981';
+                    if (emailInput) emailInput.style.borderColor = '#10b981';
                 } else {
                     msg.textContent = 'Email already registered';
                     msg.style.color = '#ef4444';
-                    emailInput.style.borderColor = '#ef4444';
+                    if (emailInput) emailInput.style.borderColor = '#ef4444';
                 }
             } catch (e) {
                 console.error('Email check failed');
@@ -511,10 +512,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         const stepIndicators = document.querySelectorAll('.step');
 
         steps.forEach(step => step.classList.remove('active'));
-        document.getElementById(`step${currentStep}`).classList.add('active');
+        const activeStepEl = document.getElementById(`step${currentStep}`);
+        if (activeStepEl) activeStepEl.classList.add('active');
 
         stepIndicators.forEach(indicator => {
-            const stepNum = parseInt(indicator.dataset.step);
+            const stepNum = parseInt(indicator.dataset.step, 10);
             indicator.classList.remove('active', 'completed');
             if (stepNum === currentStep) {
                 indicator.classList.add('active');
@@ -523,11 +525,30 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
 
-        document.querySelector('.registration-card').scrollIntoView({ behavior: 'smooth' });
+        const card = document.querySelector('.registration-card');
+        if (card) card.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function resetPortalForm() {
+        localStorage.removeItem('scholarAimsFormData');
+        currentStep = 1;
+        if (successScreen) successScreen.classList.remove('active');
+        if (form) {
+            form.style.display = '';
+            if (formConfig && Array.isArray(formConfig.steps)) {
+                renderForm(formConfig.steps);
+            } else {
+                form.reset();
+                updateStep();
+            }
+        }
+        const sidebar = document.querySelector('.sidebar');
+        if (sidebar) sidebar.style.display = '';
     }
 
     function validateStep(stepIndex) {
         const currentStepEl = document.getElementById(`step${stepIndex}`);
+        if (!currentStepEl) return true;
         const inputs = currentStepEl.querySelectorAll('input[required], select[required], textarea[required]');
         let isValid = true;
 
@@ -546,7 +567,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function populateReview() {
         const formData = new FormData(form);
-        const steps = document.querySelectorAll('.form-step');
         
         displaySteps.forEach((step, index) => {
             if (index + 1 === displaySteps.length) return; // Skip review step
@@ -554,16 +574,32 @@ document.addEventListener('DOMContentLoaded', async () => {
             const reviewDiv = document.getElementById(`review-step-${index + 1}`);
             if (!reviewDiv) return;
 
-            let html = '';
+            reviewDiv.innerHTML = '';
             step.fields.forEach(field => {
                 let val = formData.get(field.field_name);
                 if (field.field_type === 'file') {
-                    const file = document.getElementById(field.field_name).files[0];
+                    const fileInput = document.getElementById(field.field_name);
+                    const file = fileInput && fileInput.files ? fileInput.files[0] : null;
                     val = file ? file.name : 'No file uploaded';
                 }
-                html += `<div class="review-item"><span class="label">${escapeHtml(field.field_label)}</span> <span class="value">${escapeHtml(val || 'N/A')}</span></div>`;
+                
+                const item = document.createElement('div');
+                item.className = 'review-item';
+                
+                const labelSpan = document.createElement('span');
+                labelSpan.className = 'label';
+                labelSpan.textContent = field.field_label || '';
+                
+                const valueSpan = document.createElement('span');
+                valueSpan.className = 'value';
+                valueSpan.textContent = val || 'N/A';
+                
+                item.appendChild(labelSpan);
+                item.appendChild(document.createTextNode(' '));
+                item.appendChild(valueSpan);
+                
+                reviewDiv.appendChild(item);
             });
-            reviewDiv.innerHTML = html;
         });
     }
 
@@ -615,7 +651,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             
             if (json.success) {
                 const d = json.data;
-                const badgeStyle = `background: ${d.statusColor}20; color: ${d.statusColor};`;
+                const rawColor = d.statusColor || '#3b82f6';
+                const statusColor = /^#[0-9A-Fa-f]{3,8}$/.test(rawColor) ? rawColor : '#3b82f6';
                 
                 resultDiv.className = 'status-card';
                 resultDiv.innerHTML = `
@@ -631,7 +668,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 5px;">
                         <div>
                             <span class="info-label">Current Status</span>
-                            <div class="status-badge applicant-status" style="${badgeStyle}">
+                            <div class="status-badge applicant-status" style="background: ${statusColor}20; color: ${statusColor};">
                                 <i class="fas fa-circle"></i>
                                 <span class="status-text"></span>
                             </div>
@@ -649,7 +686,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         </div>
                         <div>
                             <span class="info-label">Payment Balance</span>
-                            <span class="info-val applicant-payment" style="color: ${d.paymentStatus === 'Paid' ? '#10b981' : '#f59e0b'}"></span>
+                            <span class="info-val applicant-payment"></span>
                         </div>
                     </div>
 
@@ -672,12 +709,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 `;
                 
                 // Sanitize via textContent to prevent XSS
-                resultDiv.querySelector('.applicant-name').textContent = d.studentName;
-                resultDiv.querySelector('.applicant-email').textContent = d.studentEmail;
-                resultDiv.querySelector('.status-text').textContent = d.status;
-                resultDiv.querySelector('.applicant-ref').textContent = d.refId;
+                resultDiv.querySelector('.applicant-name').textContent = d.studentName || '';
+                resultDiv.querySelector('.applicant-email').textContent = d.studentEmail || '';
+                resultDiv.querySelector('.status-text').textContent = d.status || '';
+                resultDiv.querySelector('.applicant-ref').textContent = d.refId || '';
                 resultDiv.querySelector('.applicant-session').textContent = d.session || 'Active Session';
-                resultDiv.querySelector('.applicant-payment').textContent = d.paymentStatus;
+                
+                const paymentEl = resultDiv.querySelector('.applicant-payment');
+                if (paymentEl) {
+                    paymentEl.textContent = d.paymentStatus || '';
+                    paymentEl.style.color = d.paymentStatus === 'Paid' ? '#10b981' : '#f59e0b';
+                }
 
                 resultDiv.style.display = 'block';
             } else {
@@ -710,7 +752,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             checkStatus();
         }
         if (e.target.closest('#registrationDoneBtn')) {
-            window.location.reload();
+            resetPortalForm();
         }
     });
 

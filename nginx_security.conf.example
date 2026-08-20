@@ -39,7 +39,7 @@ location ^~ /license_server/ {
 }
 
 # 5. Prevent script execution in uploads and addons directories
-location ~* ^/(uploads|registration-portal/uploads|student_management/addons)/.*\.(php|phtml|phar|pl|py|cgi|sh|bash|exe|bat|cmd|vbs|ps1|html|htm|js)$ {
+location ~* ^/(uploads|registration-portal/uploads|student_management/addons|storage)/.*\.(php|phtml|phar|pl|py|cgi|sh|bash|exe|bat|cmd|vbs|ps1|html|htm|js)$ {
     deny all;
     return 403;
 }

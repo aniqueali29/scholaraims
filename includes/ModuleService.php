@@ -259,15 +259,13 @@ class ModuleService {
             return ['success' => false, 'message' => 'No file uploaded or upload error.', 'code' => 400];
         }
 
-        $tempPath = $file['tmp_name'] ?? '';
-        $info = pathinfo($file['name'] ?? '');
-        if (strtolower($info['extension'] ?? '') !== 'zip') {
-            return ['success' => false, 'message' => 'Only .zip files are allowed.', 'code' => 400];
+        require_once(__DIR__ . '/security.php');
+        $validation = validateUploadedFile($file, ['archive'], 10 * 1024 * 1024);
+        if (!$validation['valid']) {
+            return ['success' => false, 'message' => $validation['error'], 'code' => 400];
         }
 
-        if (($file['size'] ?? 0) > 10 * 1024 * 1024) {
-            return ['success' => false, 'message' => 'Addon package exceeds maximum allowed size (10MB).', 'code' => 400];
-        }
+        $tempPath = $file['tmp_name'] ?? '';
 
         if (!class_exists('ZipArchive')) {
             return ['success' => false, 'message' => 'Addon installation requires the PHP Zip extension.', 'code' => 500];

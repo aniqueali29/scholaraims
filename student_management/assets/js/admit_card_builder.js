@@ -193,10 +193,8 @@
 
         if (typeof smartConfirm === 'function') {
             smartConfirm('Reset to Default', 'Are you sure you want to revert all admit card settings to their default values?', resetCb);
-        } else {
-            if (confirm('Are you sure you want to revert all admit card settings to default values?')) {
-                resetCb();
-            }
+        } else if (typeof window.showToast === 'function') {
+            window.showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     });
 

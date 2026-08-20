@@ -90,7 +90,7 @@
                     }
                     notify(d.message, 'success');
                     setTimeout(() => {
-                        if (typeof loadModule === 'function') loadModule('departments.php');
+                        if (typeof loadModule === 'function') loadModule(window.currentModule || 'departments.php');
                         else window.location.reload();
                     }, 280);
                 } else {
@@ -116,9 +116,7 @@
                 () => processDeleteDept(id)
             );
         } else {
-            if (confirm(`Delete department "${name}"?\n\nAll programs must be removed first.`)) {
-                processDeleteDept(id);
-            }
+            notify('Confirmation dialog is unavailable. Please refresh and try again.', 'error');
         }
     }
 
@@ -135,7 +133,7 @@
                 notify(d.message, d.status === 'success' ? 'success' : 'error');
                 if (d.status === 'success') {
                     setTimeout(() => {
-                        if (typeof loadModule === 'function') loadModule('departments.php');
+                        if (typeof loadModule === 'function') loadModule(window.currentModule || 'departments.php');
                         else window.location.reload();
                     }, 280);
                 }
@@ -163,9 +161,7 @@
                 () => processDeleteTech(id)
             );
         } else {
-            if (confirm(`Remove technology/program "${name}"?`)) {
-                processDeleteTech(id);
-            }
+            notify('Confirmation dialog is unavailable. Please refresh and try again.', 'error');
         }
     }
 
@@ -182,7 +178,7 @@
                 notify(d.message, d.status === 'success' ? 'success' : 'error');
                 if (d.status === 'success') {
                     setTimeout(() => {
-                        if (typeof loadModule === 'function') loadModule('departments.php');
+                        if (typeof loadModule === 'function') loadModule(window.currentModule || 'departments.php');
                         else window.location.reload();
                     }, 280);
                 }

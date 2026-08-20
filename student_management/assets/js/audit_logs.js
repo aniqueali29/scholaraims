@@ -13,6 +13,21 @@
         }
     }
 
+    function getCurrentAuditUrl() {
+        const form = document.getElementById('auditFilterForm');
+        if (!form) return 'audit_logs.php';
+
+        const formData = new FormData(form);
+        const params = new URLSearchParams();
+        for (let [key, val] of formData.entries()) {
+            if (val && String(val).trim() !== '') {
+                params.set(key, String(val).trim());
+            }
+        }
+
+        return 'audit_logs.php' + (params.toString() ? '?' + params.toString() : '');
+    }
+
     if (!window.auditLogsHandlersBound) {
         window.auditLogsHandlersBound = true;
 
@@ -20,7 +35,7 @@
             const refreshBtn = e.target.closest('#btnRefreshAudit');
             if (refreshBtn) {
                 e.preventDefault();
-                navigate('audit_logs.php' + window.location.search);
+                navigate(getCurrentAuditUrl());
                 return;
             }
 
@@ -49,17 +64,7 @@
             const form = e.target.closest('#auditFilterForm');
             if (form) {
                 e.preventDefault();
-                const formData = new FormData(form);
-                const params = new URLSearchParams();
-                
-                for (let [key, val] of formData.entries()) {
-                    if (val && String(val).trim() !== '') {
-                        params.set(key, String(val).trim());
-                    }
-                }
-
-                const url = 'audit_logs.php?' + params.toString();
-                navigate(url);
+                navigate(getCurrentAuditUrl());
             }
         });
     }

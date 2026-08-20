@@ -12,6 +12,17 @@
 require_once(__DIR__ . '/app_context.php');
 
 class RegistrationService {
+    private const FIELD_TYPES = ['text', 'number', 'email', 'tel', 'date', 'textarea', 'dropdown', 'checkbox', 'file'];
+
+    private static function validateFieldConfig(string $label, string $name, string $type): ?string {
+        if ($label === '') {
+            return 'Field label is required.';
+        }
+        if (!preg_match('/^[a-zA-Z][a-zA-Z0-9_]{1,63}$/', $name)) {
+            return 'Field key must start with a letter and use only letters, numbers, and underscores.';
+        }
+        return in_array($type, self::FIELD_TYPES, true) ? null : 'Invalid field type.';
+    }
 
     /**
      * Fetch complete registration builder dataset for an institution.
@@ -226,6 +237,11 @@ class RegistrationService {
         $is_conditional = !empty($data['is_conditional']) ? 1 : 0;
         $logic_rules = ($is_conditional && isset($data['logic_rules'])) ? $data['logic_rules'] : null;
 
+        $validationError = self::validateFieldConfig($label, $name, $type);
+        if ($validationError !== null) {
+            return ['success' => false, 'message' => $validationError];
+        }
+
         // Verify step ownership
         $stmtV = $conn->prepare("SELECT id FROM reg_form_steps WHERE id = ? AND inst_id = ?");
         $stmtV->bind_param("ii", $step_id, $inst_id);
@@ -269,6 +285,11 @@ class RegistrationService {
         $options = $data['options'] ?? '';
         $is_conditional = !empty($data['is_conditional']) ? 1 : 0;
         $logic_rules = ($is_conditional && isset($data['logic_rules'])) ? $data['logic_rules'] : null;
+
+        $validationError = self::validateFieldConfig($label, $name, $type);
+        if ($validationError !== null) {
+            return ['success' => false, 'message' => $validationError];
+        }
 
         // Verify field ownership via parent step
         $stmtV = $conn->prepare("SELECT f.id FROM reg_form_fields f JOIN reg_form_steps s ON f.step_id = s.id WHERE f.id = ? AND s.inst_id = ?");

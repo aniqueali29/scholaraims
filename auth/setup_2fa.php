@@ -17,6 +17,7 @@ if (!isset($_SESSION['user_id'])) {
 
 $helper      = new SecurityHelper($conn);
 $authService = new AuthService($conn);
+$appBase     = getAppBaseUrl();
 $userId      = (int)$_SESSION['user_id'];
 $email       = $_SESSION['email'] ?? 'User';
 
@@ -60,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" . urlencode("otpauth://totp/Students Portal:$email?secret=$new_secret&issuer=Students Portal");
+$otpAuthUri = "otpauth://totp/" . rawurlencode("ScholarAIMS:" . $email) . "?secret=" . rawurlencode($new_secret) . "&issuer=" . rawurlencode("ScholarAIMS");
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/setup_2fa_layout.php');

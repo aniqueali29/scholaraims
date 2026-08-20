@@ -2,6 +2,14 @@
 /**
  * View Partial: System Backups Console Table (Archives + Audit Logs)
  */
+$activeTab = in_array(($activeTab ?? 'archives'), ['archives', 'audit'], true) ? $activeTab : 'archives';
+$archiveLastId = (int)($archiveLastId ?? 0);
+$archiveLastJobId = (int)($archiveLastJobId ?? 0);
+$archiveHasNext = !empty($archiveHasNext);
+$auditLastId = (int)($auditLastId ?? 0);
+$auditLastJobId = (int)($auditLastJobId ?? 0);
+$auditHasNext = !empty($auditHasNext);
+$perPage = (int)($perPage ?? 50);
 ?>
 <div class="card border-0 shadow-sm backup-console-card">
     <div class="card-header bg-white py-3 px-4 backup-console-header">
@@ -10,13 +18,13 @@
                 <span class="fw-bold text-dark backup-section-title">Backup Console</span>
                 <ul class="nav p-1 rounded-pill gap-1 backup-tabs" id="backupConsoleTabs" role="tablist">
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link active rounded-pill fw-semibold text-nowrap backup-tab-btn" id="tab-archives" data-bs-toggle="pill" data-bs-target="#pane-archives" type="button" role="tab">
+                        <button class="nav-link <?= $activeTab === 'archives' ? 'active' : '' ?> rounded-pill fw-semibold text-nowrap backup-tab-btn" id="tab-archives" data-bs-toggle="pill" data-bs-target="#pane-archives" type="button" role="tab" aria-selected="<?= $activeTab === 'archives' ? 'true' : 'false' ?>">
                             <i class="ti ti-archive me-1"></i>Backup Archives
                             <span class="badge rounded-pill ms-1 backup-tab-badge-active"><?= count($archiveJobs) ?></span>
                         </button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link rounded-pill fw-semibold text-nowrap backup-tab-btn" id="tab-audit" data-bs-toggle="pill" data-bs-target="#pane-audit" type="button" role="tab">
+                        <button class="nav-link <?= $activeTab === 'audit' ? 'active' : '' ?> rounded-pill fw-semibold text-nowrap backup-tab-btn" id="tab-audit" data-bs-toggle="pill" data-bs-target="#pane-audit" type="button" role="tab" aria-selected="<?= $activeTab === 'audit' ? 'true' : 'false' ?>">
                             <i class="ti ti-history me-1"></i>Execution Audit Logs
                             <span class="badge rounded-pill ms-1 backup-tab-badge-muted"><?= count($auditJobs) ?></span>
                         </button>
@@ -39,7 +47,7 @@
         <div class="tab-content" id="backupConsoleTabContent">
             
             <!-- TAB 1: BACKUP ARCHIVES -->
-            <div class="tab-pane fade show active" id="pane-archives" role="tabpanel">
+            <div class="tab-pane fade <?= $activeTab === 'archives' ? 'show active' : '' ?>" id="pane-archives" role="tabpanel">
                 <div class="table-responsive w-100 backup-table-wrap">
                     <table class="table table-hover align-middle mb-0 backup-table">
                         <thead class="bg-light">
@@ -166,21 +174,21 @@
                     </span>
                     <div class="d-flex align-items-center gap-2">
                         <?php if ($archiveLastId > 0): ?>
-                            <a href="system-backups?tab=archives&per_page=<?= $perPage ?>" class="btn btn-sm btn-light border backup-small-btn">
+                            <button type="button" class="btn btn-sm btn-light border backup-small-btn js-backup-page" data-backup-url="system-backups?tab=archives&per_page=<?= $perPage ?>">
                                 <i class="ti ti-arrow-left me-1"></i>First Page
-                            </a>
+                            </button>
                         <?php endif; ?>
                         <?php if ($archiveHasNext && $archiveLastJobId > 0): ?>
-                            <a href="system-backups?tab=archives&archive_last_id=<?= $archiveLastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm backup-small-btn backup-primary-btn">
+                            <button type="button" class="btn btn-sm backup-small-btn backup-primary-btn js-backup-page" data-backup-url="system-backups?tab=archives&archive_last_id=<?= $archiveLastJobId ?>&per_page=<?= $perPage ?>">
                                 Next Page <i class="ti ti-arrow-right ms-1"></i>
-                            </a>
+                            </button>
                         <?php endif; ?>
                     </div>
                 </div>
             </div>
 
             <!-- TAB 2: EXECUTION AUDIT LOGS -->
-            <div class="tab-pane fade" id="pane-audit" role="tabpanel">
+            <div class="tab-pane fade <?= $activeTab === 'audit' ? 'show active' : '' ?>" id="pane-audit" role="tabpanel">
                 <div class="table-responsive w-100 backup-table-wrap">
                     <table class="table table-hover align-middle mb-0 backup-table">
                         <thead class="bg-light">
@@ -268,14 +276,14 @@
                     </div>
                     <div class="d-flex align-items-center gap-2">
                         <?php if ($auditLastId > 0): ?>
-                            <a href="system-backups?tab=audit&per_page=<?= $perPage ?>" class="btn btn-sm btn-outline-secondary rounded-pill px-3 backup-small-btn">
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 backup-small-btn js-backup-page" data-backup-url="system-backups?tab=audit&per_page=<?= $perPage ?>">
                                 <i class="ti ti-arrow-left me-1"></i> First Page
-                            </a>
+                            </button>
                         <?php endif; ?>
                         <?php if ($auditHasNext && $auditLastJobId > 0): ?>
-                            <a href="system-backups?tab=audit&audit_last_id=<?= $auditLastJobId ?>&per_page=<?= $perPage ?>" class="btn btn-sm btn-primary rounded-pill px-3 backup-small-btn backup-primary-btn">
+                            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 backup-small-btn backup-primary-btn js-backup-page" data-backup-url="system-backups?tab=audit&audit_last_id=<?= $auditLastJobId ?>&per_page=<?= $perPage ?>">
                                 Next Page <i class="ti ti-arrow-right ms-1"></i>
-                            </a>
+                            </button>
                         <?php endif; ?>
                     </div>
                 </div>

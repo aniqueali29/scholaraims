@@ -9,6 +9,7 @@ require_once('../includes/session_config.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/PerformanceService.php');
+require_once('../includes/AttachmentService.php');
 
 $isAjax = isset($_GET['ajax']);
 
@@ -82,7 +83,7 @@ if ($raw_from === 'performance' || $raw_from === 'performance.php') {
 // 6. Resolve Student Avatar
 $avatar = 'assets/img/student_default.png';
 if (!empty($dossier['student']['student_image']) && $dossier['student']['student_image'] !== 'placeholder.png') {
-    if (file_exists('../registration-portal/uploads/' . $dossier['student']['student_image'])) {
+    if (AttachmentService::resolveFilePath(basename($dossier['student']['student_image']))) {
         $avatar = '../api/view_attachment.php?file=' . urlencode($dossier['student']['student_image']);
     }
 }

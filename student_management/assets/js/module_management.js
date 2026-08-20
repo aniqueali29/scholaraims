@@ -140,11 +140,12 @@ function updateDependencyUI() {
 }
 
 function removeAddon(addon, btn) {
-    const confirmFn = (typeof smartConfirm === 'function') ? smartConfirm : function(title, msg, cb) {
-        if (confirm(title + "\n\n" + msg.replace(/<br>/g, "\n").replace(/<[^>]*>/g, ''))) cb();
-    };
+    if (typeof smartConfirm !== 'function') {
+        if (typeof showToast === 'function') showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
+        return;
+    }
 
-    confirmFn('Uninstall Addon', 'Are you sure you want to completely remove this addon and its files? <br><br><b>Warning:</b> This action cannot be undone and will physically delete the plugin files from your server.', function() {
+    smartConfirm('Uninstall Addon', 'Are you sure you want to completely remove this addon and its files? Warning: This action cannot be undone and will physically delete the plugin files from your server.', function() {
         const orig = btn.innerHTML;
         btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span>';
         btn.disabled = true;

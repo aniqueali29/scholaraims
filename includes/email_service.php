@@ -50,6 +50,33 @@ class EmailService
     }
 
     /**
+     * Resolve canonical public application URL with HTTPS / proxy / env awareness.
+     */
+    public static function getAppBaseUrl(string $path = ''): string
+    {
+        $configured = $_ENV['APP_URL'] ?? getenv('APP_URL') ?: ($_ENV['PUBLIC_APP_URL'] ?? getenv('PUBLIC_APP_URL') ?: '');
+        if (!empty($configured)) {
+            $base = rtrim($configured, '/');
+        } else {
+            $isHttps = (
+                (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ||
+                (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) ||
+                (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https') ||
+                (!empty($_SERVER['HTTP_X_FORWARDED_SSL']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_SSL']) === 'on')
+            );
+            $scheme = $isHttps ? 'https' : 'http';
+            $host = $_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? 'localhost';
+            $base = "{$scheme}://{$host}/scholaraims";
+        }
+
+        if ($path === '') {
+            return $base;
+        }
+
+        return $base . '/' . ltrim($path, '/');
+    }
+
+    /**
      * Internal helper to handle mail sending with exception safety.
      * Prevents application crashes during SMTP connection failures.
      */
@@ -73,7 +100,7 @@ class EmailService
 
         $instName = self::getInstitutionName();
         $subject = "Verify Your Account - $instName";
-        $url = "http://" . $_SERVER['HTTP_HOST'] . "/scholaraims/auth/verify_email.php?token=" . $token;
+        $url = self::getAppBaseUrl('auth/verify_email.php?token=' . urlencode($token));
 
         $message = "
             <html>
@@ -103,13 +130,14 @@ class EmailService
 
         $instName = self::getInstitutionName();
         $subject = "Welcome to $instName!";
+        $loginUrl = self::getAppBaseUrl('auth/login.php');
         $message = "
             <html>
             <body style='font-family: Arial, sans-serif;'>
                 <h2>Hello $name!</h2>
                 <p>Welcome to $instName. Your account has been successfully verified.</p>
                 <p>You can now log in and explore our portal.</p>
-                <p><a href='http://{$_SERVER['HTTP_HOST']}/scholaraims/auth/login.php'>Login Here</a></p>
+                <p><a href='$loginUrl'>Login Here</a></p>
             </body>
             </html>";
 
@@ -186,7 +214,7 @@ class EmailService
 
         $instName = self::getInstitutionName();
         $subject = "Your Staff Account Details - $instName";
-        $url = "http://" . $_SERVER['HTTP_HOST'] . "/scholaraims/auth/login.php";
+        $url = self::getAppBaseUrl('auth/login.php');
 
         $message = "
             <html>
@@ -224,7 +252,7 @@ class EmailService
 
         $instName = self::getInstitutionName();
         $subject = "Application Received - " . $tracking_id;
-        $url = "http://" . $_SERVER['HTTP_HOST'] . "/scholaraims/registration-portal/index.php?track=" . $tracking_id;
+        $url = self::getAppBaseUrl('registration-portal/index.php?track=' . urlencode($tracking_id));
 
         $message = "
             <html>
@@ -329,7 +357,7 @@ class EmailService
         $subject = "Fee Invoice #$invoiceId - $institutionName";
         $formattedAmount = number_format($amount, 2);
         $formattedDue = date('F j, Y', strtotime($dueDate));
-        $loginUrl = "http://" . ($_SERVER['HTTP_HOST'] ?? 'localhost') . "/scholaraims/auth/login.php";
+        $loginUrl = self::getAppBaseUrl('auth/login.php');
 
         $message = "
             <html>
@@ -426,7 +454,7 @@ class EmailService
 
         $instName = self::getInstitutionName();
         $subject = "Your Password Has Been Reset - $instName";
-        $loginUrl = "http://" . ($_SERVER['HTTP_HOST'] ?? 'localhost') . "/scholaraims/auth/login.php";
+        $loginUrl = self::getAppBaseUrl('auth/login.php');
 
         $message = "
             <html>

@@ -37,30 +37,42 @@ $user_email     = $_SESSION['email'] ?? 'System';
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
+$csrf_token = $_SESSION['csrf_token'];
+
+function smsDebugJson(array $payload, int $code = 200): void {
+    if (ob_get_level()) ob_clean();
+    http_response_code($code);
+    header('Content-Type: application/json');
+    echo json_encode($payload);
+    exit;
+}
 
 // Handle State-Modifying POST Actions via Service Layer
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] !== 'run_live_test') {
-    if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    if (!isset($_POST['csrf_token']) || !hash_equals($csrf_token, $_POST['csrf_token'])) {
         $msg = "Security Error: Invalid or expired CSRF token. Please refresh the page.";
         if ($isAjax) {
-            header('Content-Type: application/json');
-            exit(json_encode(['success' => false, 'message' => $msg]));
+            smsDebugJson(['success' => false, 'message' => $msg], 403);
         }
         die('<div class="alert alert-danger">' . $msg . '</div>');
     }
 
-    $res = SmsService::executeDebugAction($conn, $institution_id, $_POST['action'], $_POST, $institution, $user_email);
+    $res = $_POST['action'] === 'run_live_test'
+        ? SmsService::runLiveTest($conn, $institution_id, SmsService::getInstitutionSettings($conn, $institution_id) ?? [], $_POST['test_phone'] ?? '', $institution)
+        : SmsService::executeDebugAction($conn, $institution_id, $_POST['action'], $_POST, $institution, $user_email);
+
     if ($isAjax) {
-        header('Content-Type: application/json');
-        echo json_encode($res);
-        exit;
+        smsDebugJson($res);
     }
     header("Location: sms_debug.php");
     exit;
 }
 
 // Fetch SMS Overview Data via Service Layer
-$pageData = SmsService::getSmsDebugData($conn, $institution_id, $institution);
+$page = max(1, (int)($_GET['p'] ?? $_GET['page'] ?? 1));
+$pageData = SmsService::getSmsDebugData($conn, $institution_id, $institution, $page);
+$pageData['csrf_token'] = $csrf_token;
+$pageData['isAjax'] = $isAjax;
 extract($pageData);
 
 // Render Presentation Layout Shell

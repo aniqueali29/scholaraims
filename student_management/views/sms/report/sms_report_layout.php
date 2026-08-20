@@ -15,7 +15,8 @@ if (!$phone && !$student_id) {
         <meta charset="UTF-8">
         <title>Communication History - ScholarAims</title>
         <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/1.35.0/iconfont/tabler-icons.min.css">
+        <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
+        <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
         <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
         <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
     </head>
@@ -44,7 +45,8 @@ if (!$isAjax): ?>
     <meta charset="UTF-8">
     <title>Communication Report - <?php echo htmlspecialchars($person_name); ?></title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/1.35.0/iconfont/tabler-icons.min.css">
+    <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
+    <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
 </head>

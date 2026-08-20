@@ -22,9 +22,10 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <link rel="stylesheet" href="assets/vendors/feather/feather.css">
       <link rel="stylesheet" href="assets/vendors/ti-icons/css/themify-icons.css">
       <link rel="stylesheet" href="assets/vendors/css/vendor.bundle.base.css">
-      <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+      <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
       <link rel="stylesheet" href="assets/vendors/mdi/css/materialdesignicons.min.css">
       <link rel="stylesheet" href="assets/css/style.css">
+      <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
       <link rel="stylesheet" href="assets/css/student_overview.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_overview.css') ? filemtime(__DIR__ . '/../../assets/css/student_overview.css') : time(); ?>">
       <link rel="stylesheet" href="assets/css/student_timetables.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_timetables.css') ? filemtime(__DIR__ . '/../../assets/css/student_timetables.css') : time(); ?>">
       <link rel="stylesheet" href="assets/css/student_attendance.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_attendance.css') ? filemtime(__DIR__ . '/../../assets/css/student_attendance.css') : time(); ?>">
@@ -42,11 +43,6 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_performance_view.css') ? filemtime(__DIR__ . '/../../assets/css/student_performance_view.css') : time(); ?>">
       <link rel="stylesheet" href="assets/css/student_portal_shell.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_portal_shell.css') ? filemtime(__DIR__ . '/../../assets/css/student_portal_shell.css') : time(); ?>">
       <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
-      
-      <!-- Google Fonts: Plus Jakarta Sans -->
-      <link rel="preconnect" href="https://fonts.googleapis.com">
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-      <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet">
    </head>
    <body data-logout-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'logout', ENT_QUOTES); ?>">
       <script src="assets/js/student_portal_body_boot.js?v=<?php echo file_exists(__DIR__ . '/../../assets/js/student_portal_body_boot.js') ? filemtime(__DIR__ . '/../../assets/js/student_portal_body_boot.js') : time(); ?>"></script>

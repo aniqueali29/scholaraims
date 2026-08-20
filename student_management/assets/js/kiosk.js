@@ -461,8 +461,8 @@
             window.smartConfirm('Delete Record', 'Are you sure you want to delete this attendance log?', function () {
                 executeDelete(logId);
             });
-        } else if (confirm('Delete this record?')) {
-            executeDelete(logId);
+        } else if (typeof window.showToast === 'function') {
+            window.showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     }
 
@@ -545,8 +545,8 @@
             window.smartConfirm('Send Absence Alerts', 'Are you sure you want to mark all remaining students as absent for today?', function () {
                 executeAbsenceAlerts();
             });
-        } else if (confirm('Mark remaining students as absent?')) {
-            executeAbsenceAlerts();
+        } else if (typeof window.showToast === 'function') {
+            window.showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     }
 
@@ -593,7 +593,7 @@
 
         html5QrcodeLoadPromise = new Promise((resolve, reject) => {
             const script = document.createElement('script');
-            script.src = 'https://cdn.jsdelivr.net/npm/html5-qrcode/html5-qrcode.min.js';
+            script.src = 'assets/vendors/html5-qrcode/html5-qrcode.min.js';
             script.onload = resolve;
             script.onerror = reject;
             document.head.appendChild(script);

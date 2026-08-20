@@ -234,8 +234,8 @@
             const actionLabel = status.toUpperCase();
             if (typeof window.smartConfirm === 'function') {
                 window.smartConfirm('Bulk Status Update', `Are you sure you want to mark ${selectedIds.length} students as ${actionLabel}?`, () => executeBulkUpdate(selectedIds, status));
-            } else if (confirm(`Mark ${selectedIds.length} students as ${actionLabel}?`)) {
-                executeBulkUpdate(selectedIds, status);
+            } else if (typeof window.showToast === 'function') {
+                window.showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
             }
         };
 
@@ -245,8 +245,8 @@
 
             if (typeof window.smartConfirm === 'function') {
                 window.smartConfirm('Bulk Penalty', `Marking ${selectedIds.length} students with a grade of ZERO. Proceed?`, () => executeBulkUpdate(selectedIds, 'rejected', 0, 'Assignment missed / marked zero by teacher.'));
-            } else if (confirm(`Mark ${selectedIds.length} students with ZERO grade?`)) {
-                executeBulkUpdate(selectedIds, 'rejected', 0, 'Assignment missed / marked zero by teacher.');
+            } else if (typeof window.showToast === 'function') {
+                window.showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
             }
         };
 

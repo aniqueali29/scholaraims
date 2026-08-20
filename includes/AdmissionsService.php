@@ -484,8 +484,7 @@ class AdmissionsService {
             $email_sent = false;
             if (!empty($email)) {
                 try {
-                    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-                    $loginUrl = "http://$host/scholaraims/auth/login.php";
+                    $loginUrl = EmailService::getAppBaseUrl('auth/login.php');
                     $email_sent = EmailService::sendApplicationApproved($email, $name, $username, $temp_pass, $loginUrl);
                 } catch (Throwable $e) {
                     error_log("Failed to send approval email: " . $e->getMessage());

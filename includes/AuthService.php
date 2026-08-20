@@ -22,17 +22,77 @@ class AuthService {
      * Resolve institution logo path for auth pages
      */
     public static function getAuthLogoPath(mysqli $conn, string $relativePrefix = '../'): string {
-        $displayLogo = $relativePrefix . 'assets/img/logo.png';
+        $defaultLogo = 'student_management/assets/img/scholaraims_logo.png';
+        $displayLogo = $relativePrefix . $defaultLogo;
         $l_res = $conn->query("SELECT logo_path FROM institutions LIMIT 1");
         if ($l_res && $l_row = $l_res->fetch_assoc()) {
             if (!empty($l_row['logo_path'])) {
-                $l_candidate = $relativePrefix . ltrim($l_row['logo_path'], '/');
-                if (file_exists($l_candidate)) {
-                    $displayLogo = $l_candidate;
+                $logoPath = ltrim($l_row['logo_path'], '/');
+                $logoFile = SCHOLARAIMS_ROOT . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $logoPath);
+                if (file_exists($logoFile)) {
+                    $displayLogo = $relativePrefix . $logoPath;
                 }
             }
         }
         return $displayLogo;
+    }
+
+    public static function getAuthBrandName(mysqli $conn): string {
+        $result = $conn->query("SELECT institution_name FROM institutions LIMIT 1");
+        if ($result && $row = $result->fetch_assoc()) {
+            $name = trim((string)($row['institution_name'] ?? ''));
+            if ($name !== '') {
+                return $name;
+            }
+        }
+        return 'ScholarAIMS';
+    }
+
+    public static function getCaptchaSettings(?mysqli $conn = null): array {
+        $settings = [
+            'provider' => self::getEnvValue('CAPTCHA_PROVIDER', 'math'),
+            'turnstile_site_key' => self::getEnvValue('TURNSTILE_SITE_KEY'),
+            'turnstile_secret_key' => self::getEnvValue('TURNSTILE_SECRET_KEY'),
+        ];
+
+        if ($conn) {
+            $stmt = $conn->prepare("INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES (?, ?)");
+            if ($stmt) {
+                foreach ([
+                    'captcha_provider' => 'math',
+                    'turnstile_site_key' => '',
+                    'turnstile_secret_key' => '',
+                ] as $key => $value) {
+                    $stmt->bind_param("ss", $key, $value);
+                    $stmt->execute();
+                }
+                $stmt->close();
+            }
+
+            $res = $conn->query("SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('captcha_provider', 'turnstile_site_key', 'turnstile_secret_key')");
+            if ($res) {
+                while ($row = $res->fetch_assoc()) {
+                    $value = trim((string)($row['setting_value'] ?? ''));
+                    if ($value !== '') {
+                        $settings[str_replace('captcha_provider', 'provider', $row['setting_key'])] = $value;
+                    }
+                }
+            }
+        }
+
+        $settings['provider'] = strtolower(trim((string)$settings['provider']));
+        return $settings;
+    }
+
+    public static function isTurnstileEnabled(?mysqli $conn = null): bool {
+        $settings = self::getCaptchaSettings($conn);
+        return $settings['provider'] === 'turnstile'
+            && $settings['turnstile_site_key'] !== ''
+            && $settings['turnstile_secret_key'] !== '';
+    }
+
+    public static function getTurnstileSiteKey(?mysqli $conn = null): string {
+        return self::getCaptchaSettings($conn)['turnstile_site_key'];
     }
 
     /**
@@ -42,8 +102,9 @@ class AuthService {
         $error_message = "";
 
         // CAPTCHA Verification
-        if (empty($captcha_input) || !isset($_SESSION['captcha_answer']) || (int)$captcha_input !== $_SESSION['captcha_answer']) {
-            return ['success' => false, 'error' => "Incorrect CAPTCHA answer. Please try again."];
+        $captchaError = $this->verifyCaptcha($captcha_input);
+        if ($captchaError !== '') {
+            return ['success' => false, 'error' => $captchaError];
         }
 
         $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
@@ -336,5 +397,70 @@ class AuthService {
         }
 
         return ['success' => false, 'message' => "Failed to send verification email. Please try again later or contact support.", 'type' => "danger"];
+    }
+
+    private static function getEnvValue(string $key, string $default = ''): string {
+        $value = getenv($key);
+        if ($value === false && isset($_ENV[$key])) {
+            $value = $_ENV[$key];
+        }
+        return trim((string)($value === false ? $default : $value));
+    }
+
+    private function verifyCaptcha(string $captchaInput): string {
+        if (self::isTurnstileEnabled($this->conn)) {
+            return $this->verifyTurnstile();
+        }
+
+        if (empty($captchaInput) || !isset($_SESSION['captcha_answer']) || (int)$captchaInput !== $_SESSION['captcha_answer']) {
+            return "Incorrect CAPTCHA answer. Please try again.";
+        }
+
+        return '';
+    }
+
+    private function verifyTurnstile(): string {
+        $token = trim((string)($_POST['cf-turnstile-response'] ?? ''));
+        if ($token === '' || strlen($token) > 2048) {
+            return "Please complete security verification.";
+        }
+
+        $payload = http_build_query([
+            'secret' => self::getCaptchaSettings($this->conn)['turnstile_secret_key'],
+            'response' => $token,
+            'remoteip' => $_SERVER['REMOTE_ADDR'] ?? '',
+            'idempotency_key' => bin2hex(random_bytes(16)),
+        ]);
+
+        $raw = false;
+        if (function_exists('curl_init')) {
+            $ch = curl_init('https://challenges.cloudflare.com/turnstile/v0/siteverify');
+            curl_setopt_array($ch, [
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $payload,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 5,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded'],
+            ]);
+            $raw = curl_exec($ch);
+            curl_close($ch);
+        } elseif (ini_get('allow_url_fopen')) {
+            $raw = @file_get_contents('https://challenges.cloudflare.com/turnstile/v0/siteverify', false, stream_context_create([
+                'http' => [
+                    'method' => 'POST',
+                    'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
+                    'content' => $payload,
+                    'timeout' => 5,
+                ],
+            ]));
+        }
+
+        $result = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($result) || empty($result['success']) || (($result['action'] ?? '') !== 'login')) {
+            error_log('Turnstile verification failed for login.');
+            return "Security verification failed. Please try again.";
+        }
+
+        return '';
     }
 }

@@ -27,7 +27,7 @@
         if (sortablePromise) return sortablePromise;
         sortablePromise = new Promise(function(resolve, reject) {
             var script = document.createElement('script');
-            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.14.0/Sortable.min.js';
+            script.src = 'assets/vendors/sortable/Sortable.min.js';
             script.onload = resolve;
             script.onerror = reject;
             document.head.appendChild(script);
@@ -372,27 +372,33 @@
     }
 
     function deleteSlot() {
-        if (!confirm('Are you sure you want to delete this slot?')) return;
+        var runDelete = function() {
+            var fd = new FormData();
+            fd.append('action', 'delete_slot');
+            fd.append('id', document.getElementById('slotId').value);
+            fd.append('csrf_token', window.TIMETABLE_CONFIG?.csrfToken || '');
+            
+            fetch('timetables.php?ajax=1', { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(d => {
+                if (d.status === 'success') {
+                    getSlotModal()?.hide(); 
+                    if (typeof showToast === 'function') showToast('Slot removed', 'success');
+                    refreshCurrentView();
+                } else {
+                    if (typeof showToast === 'function') showToast(d.message || 'Delete failed', 'error');
+                }
+            })
+            .catch(e => { 
+                if (typeof showToast === 'function') showToast('Error: ' + e, 'error'); 
+            });
+        };
 
-        var fd = new FormData();
-        fd.append('action', 'delete_slot');
-        fd.append('id', document.getElementById('slotId').value);
-        fd.append('csrf_token', window.TIMETABLE_CONFIG?.csrfToken || '');
-        
-        fetch('timetables.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(d => {
-            if (d.status === 'success') {
-                getSlotModal()?.hide(); 
-                if (typeof showToast === 'function') showToast('Slot removed', 'success');
-                refreshCurrentView();
-            } else {
-                if (typeof showToast === 'function') showToast(d.message || 'Delete failed', 'error');
-            }
-        })
-        .catch(e => { 
-            if (typeof showToast === 'function') showToast('Error: ' + e, 'error'); 
-        });
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Delete Timetable Slot', 'Are you sure you want to delete this slot?', runDelete);
+        } else if (typeof showToast === 'function') {
+            showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
+        }
     }
 
     function submitCopy() {

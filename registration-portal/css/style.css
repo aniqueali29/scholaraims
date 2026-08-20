@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-
 :root {
     --primary: #2563eb;
     --primary-hover: #1d4ed8;
@@ -1266,6 +1264,228 @@ body {
 
     .review-item .label {
         width: 100px;
+    }
+}
+
+/* Admit Card Print / Preview */
+.admit-card-body {
+    min-height: 100vh;
+    margin: 0;
+    background: #eef4fb;
+    color: #132238;
+    font-family: 'Plus Jakarta Sans', Arial, sans-serif;
+}
+
+.admit-card-wrapper {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 16px;
+}
+
+.admit-card-container {
+    width: min(760px, 100%);
+    background: #fff;
+    border: 1px solid #dbe6f3;
+    border-radius: 18px;
+    box-shadow: 0 18px 45px rgba(15, 23, 42, 0.1);
+    overflow: hidden;
+}
+
+.admit-header {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    gap: 18px;
+    align-items: center;
+    padding: 24px 28px;
+    border-bottom: 1px solid #e4edf7;
+}
+
+.admit-header .inst-logo {
+    width: 96px;
+    height: 96px;
+    object-fit: contain;
+}
+
+.admit-header .inst-name {
+    margin: 0 0 6px;
+    font-size: 1.55rem;
+    font-weight: 800;
+    color: #0f2544;
+}
+
+.admit-header .inst-sub {
+    margin: 0 0 10px;
+    color: #58708e;
+    font-size: 0.95rem;
+}
+
+.admit-header .doc-title {
+    display: inline-flex;
+    margin: 0;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: #eaf3ff;
+    color: #075fc2;
+    font-size: 0.9rem;
+    font-weight: 800;
+    letter-spacing: 0;
+}
+
+.admit-body {
+    padding: 24px 28px;
+}
+
+.admit-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.admit-table th,
+.admit-table td {
+    padding: 13px 14px;
+    border-bottom: 1px solid #e8eef6;
+    text-align: left;
+    vertical-align: top;
+}
+
+.admit-table th {
+    width: 190px;
+    color: #60748f;
+    font-weight: 800;
+}
+
+.admit-footer {
+    padding: 20px 28px 26px;
+    border-top: 1px solid #e8eef6;
+    text-align: right;
+}
+
+.btn-print,
+.btn-portal-home {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 10px;
+    background: #0878f8;
+    color: #fff;
+    font-weight: 800;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.btn-print:hover,
+.btn-portal-home:hover {
+    background: #0565d4;
+    color: #fff;
+}
+
+.rejected-container {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.rejected-card {
+    width: min(560px, 100%);
+    background: #fff;
+    border: 1px solid #fecaca;
+    border-radius: 18px;
+    padding: 30px;
+    box-shadow: 0 18px 45px rgba(127, 29, 29, 0.1);
+    text-align: center;
+}
+
+.rejected-logo {
+    max-width: 150px;
+    max-height: 70px;
+    object-fit: contain;
+    margin-bottom: 16px;
+}
+
+.status-badge-rejected {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    background: #fee2e2;
+    color: #b91c1c;
+    font-weight: 800;
+}
+
+.rejected-title {
+    margin: 18px 0 8px;
+    font-size: 1.7rem;
+}
+
+.rejected-subtitle,
+.rejected-note {
+    color: #5f718a;
+}
+
+.rejected-info-box {
+    margin: 20px 0;
+    padding: 16px;
+    border-radius: 12px;
+    background: #f8fafc;
+    text-align: left;
+}
+
+.rejected-info-box .info-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 0;
+}
+
+@media (max-width: 640px) {
+    .admit-header {
+        grid-template-columns: 1fr;
+        text-align: center;
+    }
+
+    .admit-header .inst-logo {
+        margin: 0 auto;
+    }
+
+    .admit-table th,
+    .admit-table td {
+        display: block;
+        width: auto;
+        padding: 9px 0;
+    }
+
+    .admit-table td {
+        padding-top: 0;
+    }
+}
+
+@media print {
+    .admit-card-body {
+        background: #fff;
+    }
+
+    .admit-card-wrapper {
+        min-height: auto;
+        padding: 0;
+    }
+
+    .admit-card-container {
+        box-shadow: none;
+        border-color: #111827;
+        border-radius: 0;
+    }
+
+    .admit-footer {
+        display: none;
     }
 }
 

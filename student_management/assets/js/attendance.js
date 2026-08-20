@@ -14,6 +14,43 @@
                document.querySelector('input[name="csrf_token"]')?.value || '';
     }
 
+    function loadScript(src) {
+        return new Promise((resolve) => {
+            const existing = document.querySelector(`script[src="${src}"]`);
+            if (existing) {
+                if (typeof window.QRCode !== 'undefined') resolve();
+                else existing.addEventListener('load', resolve, { once: true });
+                return;
+            }
+            const script = document.createElement('script');
+            script.src = src;
+            script.onload = resolve;
+            script.onerror = resolve;
+            document.head.appendChild(script);
+        });
+    }
+
+    async function renderQRCode(target, text, size, levelKey) {
+        if (!target || !text) return;
+        if (typeof window.QRCode === 'undefined') {
+            await loadScript('assets/vendors/qrcode/qrcode.min.js');
+        }
+        if (typeof window.QRCode === 'undefined') {
+            if (typeof window.showToast === 'function') window.showToast('QR code library could not be loaded.', 'danger');
+            return;
+        }
+        const correctLevel = window.QRCode.CorrectLevel[levelKey || 'H'] || window.QRCode.CorrectLevel.H;
+        target.innerHTML = '';
+        new window.QRCode(target, {
+            text,
+            width: size,
+            height: size,
+            colorDark: '#000000',
+            colorLight: '#ffffff',
+            correctLevel
+        });
+    }
+
     // Bind Delegated Events Once
     if (!window.attendanceDelegatedEventsBound) {
         window.attendanceDelegatedEventsBound = true;
@@ -383,18 +420,7 @@
                     }
 
                     activeToken = data.token;
-                    var qrEl = document.getElementById('qrcode');
-                    if (qrEl && typeof QRCode !== 'undefined') {
-                        qrEl.innerHTML = '';
-                        new QRCode(qrEl, {
-                            text: data.qr_url,
-                            width: 200,
-                            height: 200,
-                            colorDark: "#000000",
-                            colorLight: "#ffffff",
-                            correctLevel: QRCode.CorrectLevel.H
-                        });
-                    }
+                    renderQRCode(document.getElementById('qrcode'), data.qr_url, 200, 'H');
 
                     var qrTab = document.querySelector('#qr-mode-tab');
                     if (qrTab && typeof bootstrap !== 'undefined') bootstrap.Tab.getOrCreateInstance(qrTab).show();
@@ -435,7 +461,6 @@
         if (!activeToken) {
             if (manual) {
                 if (typeof window.loadModule === 'function') window.loadModule('attendance.php');
-                else location.reload();
             }
             return;
         }
@@ -500,18 +525,7 @@
                     activeToken = data.token;
                     activeQRSubjectId = sub;
 
-                    var qrEl = document.getElementById('qrcode');
-                    if (qrEl && typeof QRCode !== 'undefined') {
-                        qrEl.innerHTML = '';
-                        new QRCode(qrEl, {
-                            text: data.qr_url,
-                            width: 200,
-                            height: 200,
-                            colorDark: "#000000",
-                            colorLight: "#ffffff",
-                            correctLevel: QRCode.CorrectLevel.H
-                        });
-                    }
+                    renderQRCode(document.getElementById('qrcode'), data.qr_url, 200, 'H');
 
                     startTimer(data.expires_at);
                     startPolling();
@@ -533,7 +547,7 @@
     }
 
     var fullQRModal = null;
-    window.toggleFullScreenQR = function () {
+    window.toggleFullScreenQR = async function () {
         if (!activeToken) return;
         const modalEl = document.getElementById('fullscreenQRModal');
         if (!fullQRModal && typeof bootstrap !== 'undefined') {
@@ -541,23 +555,11 @@
         }
         modalEl?.removeAttribute('aria-hidden');
 
-        var canvas = document.getElementById('modalQRCanvas');
-        if (canvas && typeof QRCode !== 'undefined') {
-            canvas.innerHTML = '';
-            const protocol = window.location.protocol;
-            const host = window.location.host;
-            const path = window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/'));
-            const fullUrl = `${protocol}//${host}${path}/mark_attendance_qr.php?token=${activeToken}`;
-
-            new QRCode(canvas, {
-                text: fullUrl,
-                width: 2000,
-                height: 2000,
-                colorDark: "#000000",
-                colorLight: "#ffffff",
-                correctLevel: QRCode.CorrectLevel.L
-            });
-        }
+        const protocol = window.location.protocol;
+        const host = window.location.host;
+        const path = window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/'));
+        const fullUrl = `${protocol}//${host}${path}/mark_attendance_qr.php?token=${activeToken}`;
+        await renderQRCode(document.getElementById('modalQRCanvas'), fullUrl, 2000, 'L');
         fullQRModal?.show();
     };
 
@@ -938,8 +940,8 @@
 
                 if (typeof window.smartConfirm === 'function') {
                     window.smartConfirm(confirmTitle, confirmMsg, runMark);
-                } else if (confirm(`Mark ${unmarkedCount} remaining students as absent?`)) {
-                    runMark();
+                } else if (typeof window.showToast === 'function') {
+                    window.showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
                 }
             });
     };
@@ -948,5 +950,9 @@
     var searchInput = document.getElementById('studentSearch');
     if (searchInput) {
         searchInput.addEventListener('input', window.triggerSearch);
+    }
+
+    if (document.getElementById('qr-mode')) {
+        window.checkActiveQRSession();
     }
 })();

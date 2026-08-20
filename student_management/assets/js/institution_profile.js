@@ -83,7 +83,7 @@
                         if (typeof loadModule === 'function') {
                             loadModule('institution_profile.php');
                         } else {
-                            location.reload(); 
+                            window.location.reload();
                         }
                     }, 1200);
                 } else {
@@ -153,12 +153,13 @@
 
     // Toggle Passwords/Tokens Visibility
     document.addEventListener('click', function(e) {
-        const t = e.target.closest('#toggleSmtpPass, #toggleSmsToken, #toggleAiSmsSecret, #toggleTelerivetKey, .toggleSmsgatePass');
+        const t = e.target.closest('#toggleSmtpPass, #toggleSmsToken, #toggleAiSmsSecret, #toggleTelerivetKey, #toggleTurnstileSecret, .toggleSmsgatePass');
         if (!t) return;
         const inp = t.id === 'toggleSmtpPass' ? document.getElementById('mail_pass') :
                     t.id === 'toggleSmsToken' ? document.getElementById('twilio_token') :
                     t.id === 'toggleAiSmsSecret' ? document.getElementById('aisms_secret') :
                     t.id === 'toggleTelerivetKey' ? document.getElementById('telerivet_api_key') :
+                    t.id === 'toggleTurnstileSecret' ? document.getElementById('turnstile_secret_key') :
                     t.previousElementSibling;
         if (inp) {
             inp.type = inp.type === 'password' ? 'text' : 'password';

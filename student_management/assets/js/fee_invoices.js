@@ -1045,7 +1045,7 @@ window.FinanceModule = window.FinanceModule || {};
             case 'open-scanner-modal': return window.openScannerModal();
             case 'start-scanner-scan': return window.startScannerScan();
             case 'export-csv': return window.exportToCsv();
-            case 'refresh-module': return (typeof loadModule === 'function') ? loadModule(window.MODULE_SELF) : window.location.reload();
+            case 'refresh-module': return (typeof loadModule === 'function') ? loadModule(window.MODULE_SELF || 'fee_invoices.php') : null;
             case 'sort-table': return window.sortFeeInvoicesTable(Number(trigger.dataset.column), trigger);
             case 'open-payment-modal':
                 return window.openPaymentModal(JSON.parse(trigger.dataset.invoice || '{}'));

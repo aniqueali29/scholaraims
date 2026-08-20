@@ -138,6 +138,8 @@ class IdCardService {
                 $newName = 'sig_' . $inst_id . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
                 if (move_uploaded_file($files['signature_img']['tmp_name'], $dir . $newName)) {
                     $sig_path = 'uploads/institutions/signatures/' . $newName;
+                } else {
+                    return ['success' => false, 'message' => 'Failed to save signature image file to disk.'];
                 }
             } else {
                 return ['success' => false, 'message' => $validation['error']];

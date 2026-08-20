@@ -15,7 +15,7 @@
                 </button>
             </li>
             <li class="nav-item nav-profile dropdown">
-                <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" data-bs-toggle="dropdown" id="profileDropdown">
+                <button type="button" class="nav-link dropdown-toggle d-flex align-items-center bg-transparent border-0" data-bs-toggle="dropdown" id="profileDropdown">
                     <div class="me-3 d-none d-lg-block text-end">
                         <p class="mb-0 fw-bold line-height-1 text-dark"><?php echo htmlspecialchars($studentName); ?></p>
                         <small class="text-muted">
@@ -24,12 +24,12 @@
                         </small>
                     </div>
                     <img src="<?php echo htmlspecialchars($profilePic); ?>" class="rounded-circle shadow-sm portal-profile-image" alt="profile" />
-                </a>
+                </button>
                 <div class="dropdown-menu dropdown-menu-right navbar-dropdown" aria-labelledby="profileDropdown">
-                    <a class="dropdown-item" href="#student_profile.php">
+                    <a class="dropdown-item" href="#profile">
                         <i class="ti-settings text-primary"></i> My Profile
                     </a>
-                    <a class="dropdown-item" id="btnHeaderLogout" href="#">
+                    <a class="dropdown-item" id="btnHeaderLogout" href="../auth/logout.php">
                         <i class="ti-power-off text-primary"></i> Logout
                     </a>
                 </div>

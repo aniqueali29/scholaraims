@@ -11,7 +11,7 @@ Options -Indexes
 RewriteRule ^api/verify-license$ license_server/api/verify-license.php [L,NC]
 
 # Block script-like payload execution from user-uploaded/add-on trees.
-RewriteRule ^(uploads|registration-portal/uploads|student_management/addons)/.*\.(php|phtml|php3|php4|php5|php7|php8|phps|phar|pl|py|cgi|sh|bash|exe|bat|cmd|vbs|ps1|html|htm|js)$ - [F,L,NC]
+RewriteRule ^(uploads|registration-portal/uploads|student_management/addons|storage)/.*\.(php|phtml|php3|php4|php5|php7|php8|phps|phar|pl|py|cgi|sh|bash|exe|bat|cmd|vbs|ps1|html|htm|js)$ - [F,L,NC]
 
 # Shortcut clean URL for Student Portal (e.g. /scholaraims/portal#announcements)
 RewriteRule ^portal$ student_management/student_portal.php [QSA,L]
@@ -69,6 +69,8 @@ RewriteRule ^staff-profile$ student_management/index.php?module=staff_profile.ph
 RewriteRule ^sms-report$ student_management/index.php?module=sms_report.php [QSA,L]
 RewriteRule ^sms-debug$ student_management/index.php?module=sms_debug.php [QSA,L]
 RewriteRule ^audit-logs$ student_management/index.php?module=audit_logs.php [QSA,L]
+RewriteRule ^system-backups/connect-gdrive$ student_management/index.php?action=connect_gdrive [QSA,L]
+RewriteRule ^system-backups/gdrive-callback$ student_management/index.php?action=gdrive_callback [QSA,L]
 RewriteRule ^module-management$ student_management/index.php?module=settings/module_management.php [QSA,L]
 RewriteRule ^staff-management$ student_management/index.php?module=settings/staff_management.php [QSA,L]
 RewriteRule ^role-management$ student_management/index.php?module=settings/role_management.php [QSA,L]

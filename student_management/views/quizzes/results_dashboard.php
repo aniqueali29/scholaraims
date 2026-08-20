@@ -552,8 +552,8 @@ foreach ($attempts as $a) {
             const confirmMsg = `Are you sure you want to reset and delete ${selected.length} attempt(s)? Students will be allowed to retake.`;
             if (typeof window.smartConfirm === 'function') {
                 window.smartConfirm('Reset Attempts', confirmMsg, doReset);
-            } else if (confirm(confirmMsg)) {
-                doReset();
+            } else if (typeof window.showToast === 'function') {
+                window.showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'error');
             }
         });
     }

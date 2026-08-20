@@ -11,6 +11,8 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 require_once(__DIR__ . '/registration_context.php');
 
 class RegistrationPortalService {
+    private const MAX_UPLOAD_BYTES = 5242880;
+
     private mysqli $conn;
 
     public function __construct(mysqli $conn) {
@@ -125,6 +127,15 @@ class RegistrationPortalService {
         ];
     }
 
+    private static function validateUpload(array $file): array {
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            return ['valid' => true, 'ext' => '', 'mime' => '', 'error' => null];
+        }
+        
+        require_once(__DIR__ . '/security.php');
+        return validateUploadedFile($file, ['jpg', 'jpeg', 'png', 'pdf'], self::MAX_UPLOAD_BYTES);
+    }
+
     /**
      * Submit online student registration application form
      */
@@ -179,35 +190,30 @@ class RegistrationPortalService {
 
         $refId = 'REG-' . strtoupper(bin2hex(random_bytes(4)));
         $paymentProofPath = null;
-        $allowedExtensions = ['jpg', 'jpeg', 'png', 'pdf'];
         $uploadDir = __DIR__ . '/../storage/registration_uploads/';
         if (!file_exists($uploadDir)) {
             mkdir($uploadDir, 0755, true);
         }
 
-        if (isset($files['payment_proof']) && $files['payment_proof']['error'] === UPLOAD_ERR_OK) {
-            $fileTmp = $files['payment_proof']['tmp_name'];
-            $fileName = $files['payment_proof']['name'];
-            $fileExt = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-
-            if (in_array($fileExt, $allowedExtensions, true)) {
-                $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                $mime = finfo_file($finfo, $fileTmp);
-                finfo_close($finfo);
-
-                $allowedMimes = ['image/jpeg', 'image/png', 'application/pdf'];
-                if (in_array($mime, $allowedMimes, true)) {
-                    $newFileName = 'proof_' . $refId . '_' . time() . '.' . $fileExt;
-                    $destPath = $uploadDir . $newFileName;
-                    if (move_uploaded_file($fileTmp, $destPath)) {
-                        $paymentProofPath = 'storage/registration_uploads/' . $newFileName;
-                    }
-                }
-            }
-        }
+        $movedFiles = [];
 
         $conn->begin_transaction();
         try {
+            if (isset($files['payment_proof']) && ($files['payment_proof']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                $val = self::validateUpload($files['payment_proof']);
+                if (!$val['valid']) {
+                    throw new Exception($val['error']);
+                }
+                $fileExt = $val['ext'];
+                $newFileName = 'proof_' . $refId . '_' . bin2hex(random_bytes(8)) . '.' . $fileExt;
+                $destPath = $uploadDir . $newFileName;
+                if (!move_uploaded_file($files['payment_proof']['tmp_name'], $destPath)) {
+                    throw new Exception('Failed to save payment proof attachment.');
+                }
+                $movedFiles[] = $destPath;
+                $paymentProofPath = 'storage/registration_uploads/' . $newFileName;
+            }
+
             $initialStatus = 'pending';
             $stmt = $conn->prepare("INSERT INTO reg_submissions (session_id, reference_id, status, fee_amount, payment_proof) VALUES (?, ?, ?, ?, ?)");
             if (!$stmt) throw new Exception("Database error creating submission.");
@@ -231,26 +237,23 @@ class RegistrationPortalService {
             }
 
             foreach ($files as $key => $file) {
-                if ($key === 'payment_proof' || $file['error'] !== UPLOAD_ERR_OK) continue;
-                $fileName = $file['name'];
-                $fileExt = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-
-                if (in_array($fileExt, $allowedExtensions, true)) {
-                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                    $mime = finfo_file($finfo, $file['tmp_name']);
-                    finfo_close($finfo);
-
-                    $allowedMimes = ['image/jpeg', 'image/png', 'application/pdf'];
-                    if (in_array($mime, $allowedMimes, true)) {
-                        $newFileName = 'doc_' . $key . '_' . $refId . '_' . time() . '.' . $fileExt;
-                        $destPath = $uploadDir . $newFileName;
-                        if (move_uploaded_file($file['tmp_name'], $destPath)) {
-                            $savedVal = $newFileName;
-                            $dataStmt->bind_param("iss", $submissionId, $key, $savedVal);
-                            $dataStmt->execute();
-                        }
-                    }
+                if ($key === 'payment_proof' || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
+                $val = self::validateUpload($file);
+                if (!$val['valid']) {
+                    throw new Exception($val['error']);
                 }
+                $fileExt = $val['ext'];
+
+                $safeKey = preg_replace('/[^a-zA-Z0-9_-]/', '_', $key);
+                $newFileName = 'doc_' . $safeKey . '_' . $refId . '_' . bin2hex(random_bytes(8)) . '.' . $fileExt;
+                $destPath = $uploadDir . $newFileName;
+                if (!move_uploaded_file($file['tmp_name'], $destPath)) {
+                    throw new Exception("Failed to save uploaded document for '{$key}'.");
+                }
+                $movedFiles[] = $destPath;
+                $savedVal = $newFileName;
+                $dataStmt->bind_param("iss", $submissionId, $key, $savedVal);
+                $dataStmt->execute();
             }
             $dataStmt->close();
 
@@ -273,7 +276,13 @@ class RegistrationPortalService {
             ];
         } catch (Exception $e) {
             $conn->rollback();
-            return ['status_code' => 500, 'response' => ['success' => false, 'message' => 'Failed to save submission: ' . $e->getMessage()]];
+            // Clean up any files that were moved to storage during this failed transaction
+            foreach ($movedFiles as $orphanPath) {
+                if (file_exists($orphanPath) && is_file($orphanPath)) {
+                    @unlink($orphanPath);
+                }
+            }
+            return ['status_code' => 200, 'response' => ['success' => false, 'message' => $e->getMessage()]];
         }
     }
 
