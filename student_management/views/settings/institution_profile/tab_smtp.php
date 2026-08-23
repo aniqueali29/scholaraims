@@ -96,6 +96,17 @@ if (!defined('CSP_NONCE')) exit;
                     </div>
                 </div>
 
+                <div class="iph-field">
+                    <label class="iph-label">Delivery Mode</label>
+                    <select name="mail_mode" class="iph-input">
+                        <?php $mailMode = $_ENV['MAIL_MODE'] ?? 'sync'; ?>
+                        <option value="sync" <?php echo ($mailMode === 'sync') ? 'selected' : ''; ?>>Send immediately</option>
+                        <option value="queue" <?php echo ($mailMode === 'queue') ? 'selected' : ''; ?>>Queue normal emails</option>
+                        <option value="log" <?php echo ($mailMode === 'log') ? 'selected' : ''; ?>>Log only / development</option>
+                    </select>
+                    <p class="iph-hint">OTP and security emails stay immediate unless SMTP is disabled.</p>
+                </div>
+
                 <div class="iph-row-2">
                     <div class="iph-field">
                         <label class="iph-label">Sender Email (From)</label>
@@ -136,4 +147,48 @@ if (!defined('CSP_NONCE')) exit;
             </div>
         </div>
     </form>
+
+    <div class="iph-grid-equal iph-mail-admin-grid">
+        <div class="iph-panel">
+            <div class="iph-panel-header">
+                <div class="iph-panel-icon iph-panel-icon-smtp"><i class="fas fa-vial"></i></div>
+                <h5 class="iph-panel-title">Test SMTP</h5>
+            </div>
+            <div class="iph-panel-body">
+                <div class="iph-field">
+                    <label class="iph-label">Recipient</label>
+                    <input type="email" id="smtpTestEmail" class="iph-input" value="<?php echo htmlspecialchars($_SESSION['email'] ?? ''); ?>" placeholder="admin@example.com">
+                    <p class="iph-hint">Sends one immediate test email using the current saved SMTP settings.</p>
+                </div>
+                <button type="button" class="smtp-btn-save iph-mail-action-btn" id="smtpTestBtn">
+                    <i class="fas fa-paper-plane iph-btn-icon"></i> Send Test Email
+                </button>
+            </div>
+        </div>
+
+        <div class="iph-panel">
+            <div class="iph-panel-header">
+                <div class="iph-panel-icon iph-panel-icon-smtp"><i class="fas fa-list-check"></i></div>
+                <h5 class="iph-panel-title">Email Logs</h5>
+            </div>
+            <div class="iph-panel-body">
+                <div class="iph-mail-log-filters">
+                    <select id="emailLogStatus" class="iph-input">
+                        <option value="">All statuses</option>
+                        <option value="sent">Sent</option>
+                        <option value="failed">Failed</option>
+                        <option value="queued">Queued</option>
+                        <option value="skipped">Skipped</option>
+                    </select>
+                    <input type="search" id="emailLogSearch" class="iph-input" placeholder="Search recipient, subject, template">
+                    <button type="button" class="iph-mail-icon-btn" id="emailLogsRefresh" title="Refresh logs">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                </div>
+                <div class="iph-mail-log-list" id="emailLogList">
+                    <div class="iph-mail-empty">Loading email logs...</div>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>

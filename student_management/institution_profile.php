@@ -48,6 +48,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_brand_upload']))
     exit;
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_mail_action'])) {
+    header('Content-Type: application/json');
+    if (!verifyCSRFToken()) {
+        echo json_encode(['success' => false, 'message' => 'Invalid or expired security token.']);
+        exit;
+    }
+
+    $action = $_POST['ajax_mail_action'];
+    if ($action === 'test_smtp') {
+        echo json_encode($institutionService->sendSmtpTest($institution_id, $_POST['test_email'] ?? '', $userEmail));
+        exit;
+    }
+
+    echo json_encode(['success' => false, 'message' => 'Unknown mail action.']);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['ajax_mail_action'])) {
+    header('Content-Type: application/json');
+    if ($_GET['ajax_mail_action'] === 'email_logs') {
+        echo json_encode($institutionService->getEmailLogs($institution_id, $_GET));
+        exit;
+    }
+
+    echo json_encode(['success' => false, 'message' => 'Unknown mail action.', 'logs' => []]);
+    exit;
+}
+
 $message = '';
 $messageType = '';
 $hasProSmsAddon = !empty($institution['has_pro_sms_addon']);

@@ -60,6 +60,107 @@
         }
     }
 
+    function iphCsrfToken() {
+        const token = document.querySelector('input[name="csrf_token"]');
+        return token ? token.value : '';
+    }
+
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function statusClass(status) {
+        return ['sent', 'failed', 'queued', 'skipped'].includes(status) ? status : 'failed';
+    }
+
+    function renderEmailLogs(logs) {
+        const list = document.getElementById('emailLogList');
+        if (!list) return;
+
+        if (!logs || logs.length === 0) {
+            list.innerHTML = '<div class="iph-mail-empty">No email logs found.</div>';
+            return;
+        }
+
+        list.innerHTML = logs.map(function(log) {
+            const status = escapeHtml(log.status || 'failed');
+            const time = escapeHtml(log.sent_at || log.created_at || '');
+            const error = log.error_message
+                ? '<div class="iph-mail-log-error">' + escapeHtml(log.error_message) + '</div>'
+                : '';
+            return '<div class="iph-mail-log-item">'
+                + '<div class="iph-mail-log-main">'
+                + '<div class="iph-mail-log-subject">' + escapeHtml(log.subject || '(No subject)') + '</div>'
+                + '<div class="iph-mail-log-meta">' + escapeHtml(log.recipient || '') + ' · ' + escapeHtml(log.template_key || '') + '</div>'
+                + error
+                + '</div>'
+                + '<div class="iph-mail-log-side">'
+                + '<span class="iph-mail-status iph-mail-status-' + statusClass(log.status) + '">' + status + '</span>'
+                + '<span class="iph-mail-log-time">' + time + '</span>'
+                + '</div>'
+                + '</div>';
+        }).join('');
+    }
+
+    function loadEmailLogs() {
+        const list = document.getElementById('emailLogList');
+        if (!list) return;
+
+        const status = document.getElementById('emailLogStatus')?.value || '';
+        const q = document.getElementById('emailLogSearch')?.value || '';
+        const params = new URLSearchParams({ ajax_mail_action: 'email_logs', status: status, q: q });
+        list.innerHTML = '<div class="iph-mail-empty">Loading email logs...</div>';
+
+        fetch('institution_profile.php?' + params.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data.success) {
+                    list.innerHTML = '<div class="iph-mail-empty iph-mail-error-text">' + escapeHtml(data.message || 'Failed to load email logs.') + '</div>';
+                    return;
+                }
+                renderEmailLogs(data.logs || []);
+            })
+            .catch(function() {
+                list.innerHTML = '<div class="iph-mail-empty iph-mail-error-text">Failed to load email logs.</div>';
+            });
+    }
+
+    function sendSmtpTest() {
+        const btn = document.getElementById('smtpTestBtn');
+        const email = document.getElementById('smtpTestEmail')?.value || '';
+        if (!btn) return;
+
+        const original = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
+
+        const fd = new FormData();
+        fd.append('ajax_mail_action', 'test_smtp');
+        fd.append('test_email', email);
+        fd.append('csrf_token', iphCsrfToken());
+
+        fetch('institution_profile.php', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (typeof showToast === 'function') {
+                    showToast(data.message || (data.success ? 'Test email sent.' : 'Test email failed.'), data.success ? 'success' : 'error');
+                }
+                loadEmailLogs();
+            })
+            .catch(function() {
+                if (typeof showToast === 'function') showToast('Test email request failed.', 'error');
+            })
+            .finally(function() {
+                btn.disabled = false;
+                btn.innerHTML = original;
+            });
+    }
+
     // ── Auto-upload helpers ───────────────────────────────────────
     function ipAutoUpload(type, fileInput, btnEl) {
         if (!fileInput.files || !fileInput.files[0]) return;
@@ -144,6 +245,7 @@
     window.toggleGatewayFields = toggleGatewayFields;
     window.toggleAiSmsMode = toggleAiSmsMode;
     window.updateMessagingModeUI = updateMessagingModeUI;
+    window.loadEmailLogs = loadEmailLogs;
     window.ipPreviewLogo = ipPreviewLogo;
     window.ipPreviewSmallLogo = ipPreviewSmallLogo;
     window.ipPreviewFavicon = ipPreviewFavicon;
@@ -181,8 +283,21 @@
         if (tabBtn) {
             const tabId = tabBtn.dataset.tab;
             if (typeof switchIphTab === 'function') switchIphTab(tabId, tabBtn);
+            if (tabId === 'tab-smtp') loadEmailLogs();
         }
     });
+
+    document.getElementById('smtpTestBtn')?.addEventListener('click', sendSmtpTest);
+    document.getElementById('emailLogsRefresh')?.addEventListener('click', loadEmailLogs);
+    document.getElementById('emailLogStatus')?.addEventListener('change', loadEmailLogs);
+    document.getElementById('emailLogSearch')?.addEventListener('input', function() {
+        clearTimeout(window.__iphEmailLogTimer);
+        window.__iphEmailLogTimer = setTimeout(loadEmailLogs, 350);
+    });
+
+    if (document.getElementById('tab-smtp')?.classList.contains('active')) {
+        loadEmailLogs();
+    }
 
     document.getElementById('ipLogoInput')?.addEventListener('change', function() {
         if (typeof ipPreviewLogo === 'function') ipPreviewLogo(this);

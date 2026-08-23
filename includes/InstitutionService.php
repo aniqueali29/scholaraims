@@ -10,6 +10,7 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
 }
 
 require_once(__DIR__ . '/security.php');
+require_once(__DIR__ . '/email_service.php');
 
 class InstitutionService {
     private mysqli $conn;
@@ -473,6 +474,7 @@ class InstitutionService {
             'SMTP_ENROLLMENT' => isset($data['smtp_enrollment']) ? 'true' : 'false',
             'SMTP_FINANCE'    => isset($data['smtp_finance']) ? 'true' : 'false',
             'SMTP_STAFF_MGMT' => isset($data['smtp_staff_mgmt']) ? 'true' : 'false',
+            'MAIL_MODE'       => in_array(($data['mail_mode'] ?? 'sync'), ['sync', 'queue', 'log'], true) ? $data['mail_mode'] : 'sync',
             'MAIL_HOST'       => trim($data['mail_host'] ?? ''),
             'MAIL_PORT'       => trim($data['mail_port'] ?? ''),
             'MAIL_USER'       => trim($data['mail_user'] ?? ''),
@@ -510,6 +512,80 @@ class InstitutionService {
         }
 
         return ['success' => false, 'message' => '.env configuration file not found.'];
+    }
+
+    /**
+     * Send an immediate SMTP test email using the centralized mail templates.
+     */
+    public function sendSmtpTest(int $institutionId, string $toEmail, string $userEmail): array {
+        $toEmail = trim($toEmail);
+        if (!filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+            return ['success' => false, 'message' => 'Enter a valid test recipient email.'];
+        }
+
+        if (strtolower($_ENV['SMTP_ENABLED'] ?? getenv('SMTP_ENABLED') ?: 'true') === 'false') {
+            return ['success' => false, 'message' => 'SMTP is currently disabled. Enable Email Service Status first.'];
+        }
+
+        $ok = EmailService::sendTemplate($institutionId, $toEmail, 'custom_notification', [
+            'subject' => 'ScholarAIMS SMTP test',
+            'message_html' => 'Your SMTP configuration is working. This test email was sent from the Institution Profile settings.',
+        ], null, 'high');
+
+        logAdminAction($this->conn, $institutionId, $userEmail, 'SMTP_TEST_EMAIL', 'Sent SMTP test email to ' . $toEmail . ' with result: ' . ($ok ? 'success' : 'failed'));
+
+        return [
+            'success' => $ok,
+            'message' => $ok ? 'Test email sent successfully.' : 'Test email failed. Check SMTP credentials and email logs.'
+        ];
+    }
+
+    /**
+     * Fetch recent institution-scoped email delivery logs for the SMTP settings panel.
+     */
+    public function getEmailLogs(int $institutionId, array $filters = []): array {
+        $status = trim((string)($filters['status'] ?? ''));
+        $search = trim((string)($filters['q'] ?? ''));
+        $limit = max(5, min(50, (int)($filters['limit'] ?? 20)));
+
+        $where = ['institution_id = ?'];
+        $types = 'i';
+        $params = [$institutionId];
+
+        if ($status !== '' && in_array($status, ['sent', 'failed', 'queued', 'skipped'], true)) {
+            $where[] = 'status = ?';
+            $types .= 's';
+            $params[] = $status;
+        }
+
+        if ($search !== '') {
+            $where[] = '(recipient LIKE ? OR subject LIKE ? OR template_key LIKE ?)';
+            $like = '%' . $search . '%';
+            $types .= 'sss';
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+        }
+
+        $sql = "SELECT recipient, subject, template_key, status, error_message, sent_at, created_at
+                FROM email_logs
+                WHERE " . implode(' AND ', $where) . "
+                ORDER BY created_at DESC
+                LIMIT ?";
+        $types .= 'i';
+        $params[] = $limit;
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Email logs table is not available.', 'logs' => []];
+        }
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $logs = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        return ['success' => true, 'logs' => $logs];
     }
 
     /**
