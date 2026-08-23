@@ -144,7 +144,7 @@ class ModuleService {
             'homework', 'quizzes', 'online_classes', 'registration_form', 
             'registration_records', 'admit_card_builder', 'id_card_builder', 'departments', 
             'manage_classes', 'subjects', 'sms_pro', 'staff_management', 
-            'module_management', 'audit_logs', 'institution_profile', 'fee_invoices',
+            'module_management', 'audit_logs', 'institution_profile', 'email_center', 'fee_invoices',
             'library', 'library_books', 'library_transactions', 'student_library', 'staff_library'
         ];
     }
@@ -474,4 +474,3 @@ class ModuleService {
         @rmdir($dir);
     }
 }
-

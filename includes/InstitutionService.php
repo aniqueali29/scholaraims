@@ -541,54 +541,6 @@ class InstitutionService {
     }
 
     /**
-     * Fetch recent institution-scoped email delivery logs for the SMTP settings panel.
-     */
-    public function getEmailLogs(int $institutionId, array $filters = []): array {
-        $status = trim((string)($filters['status'] ?? ''));
-        $search = trim((string)($filters['q'] ?? ''));
-        $limit = max(5, min(50, (int)($filters['limit'] ?? 20)));
-
-        $where = ['institution_id = ?'];
-        $types = 'i';
-        $params = [$institutionId];
-
-        if ($status !== '' && in_array($status, ['sent', 'failed', 'queued', 'skipped'], true)) {
-            $where[] = 'status = ?';
-            $types .= 's';
-            $params[] = $status;
-        }
-
-        if ($search !== '') {
-            $where[] = '(recipient LIKE ? OR subject LIKE ? OR template_key LIKE ?)';
-            $like = '%' . $search . '%';
-            $types .= 'sss';
-            $params[] = $like;
-            $params[] = $like;
-            $params[] = $like;
-        }
-
-        $sql = "SELECT recipient, subject, template_key, status, error_message, sent_at, created_at
-                FROM email_logs
-                WHERE " . implode(' AND ', $where) . "
-                ORDER BY created_at DESC
-                LIMIT ?";
-        $types .= 'i';
-        $params[] = $limit;
-
-        $stmt = $this->conn->prepare($sql);
-        if (!$stmt) {
-            return ['success' => false, 'message' => 'Email logs table is not available.', 'logs' => []];
-        }
-
-        $stmt->bind_param($types, ...$params);
-        $stmt->execute();
-        $logs = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
-
-        return ['success' => true, 'logs' => $logs];
-    }
-
-    /**
      * Handle initial institution setup wizard actions
      */
     public static function handleSetupWizardAction(mysqli $conn, int $institution_id, string $action, array $post): array {

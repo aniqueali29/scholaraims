@@ -289,8 +289,8 @@ class MailService
         ]);
     }
 
-    public static function processQueue(mysqli $conn, int $limit = 50): array
+    public static function processQueue(mysqli $conn, int $limit = 50, ?int $institutionId = null): array
     {
-        return MailQueue::processPending($conn, $limit);
+        return MailQueue::processPending($conn, $limit, $institutionId);
     }
 }

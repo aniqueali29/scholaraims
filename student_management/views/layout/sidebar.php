@@ -430,6 +430,14 @@ $activeSessionName = (string)($institution['active_session'] ?? 'Active');
                     <span class="hide-menu">Institution Profile</span>
                   </a>
                 </li>
+                <li class="sidebar-item">
+                  <a class="sidebar-link" href="email_center.php" data-module="email_center.php">
+                    <span>
+                      <i class="ti ti-mail-cog"></i>
+                    </span>
+                    <span class="hide-menu">Email Center</span>
+                  </a>
+                </li>
               <?php endif; ?>
 
               <?php if (checkPermission('staff_management')): ?>

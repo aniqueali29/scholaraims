@@ -36,6 +36,7 @@
     'student_performance_view': 'student-performance-view',
     'online_classes': 'online-classes',
     'institution_profile': 'institution-profile',
+    'email_center': 'email-center',
     'staff_profile': 'staff-profile',
     'sms_report': 'sms-report',
     'sms_debug': 'sms-debug',

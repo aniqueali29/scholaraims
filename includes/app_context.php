@@ -386,7 +386,7 @@ function checkPermission($module) {
     // 0. GLOBAL MODULE ENABLEMENT CHECK
     // If we have an institution in session or can fetch it, check if module is globally enabled
     // Note: Some modules/actions are core or sub-permissions and shouldn't be blocked if not in the global modules list
-    $core_modules = ['students', 'dashboard', 'profile', 'settings', 'staff_management', 'role_management', 'institution_profile', 'audit_logs', 'edit_past_attendance', 'id_card_builder', 'sms_monitoring', 'module_management', 'performance'];
+    $core_modules = ['students', 'dashboard', 'profile', 'settings', 'staff_management', 'role_management', 'institution_profile', 'email_center', 'audit_logs', 'edit_past_attendance', 'id_card_builder', 'sms_monitoring', 'module_management', 'performance'];
     if (!in_array($module, $core_modules)) {
         $inst = $GLOBALS['institution'] ?? null;
         if (!$inst && isset($_SESSION['institution_id']) && ($conn instanceof mysqli && !$conn->connect_error)) {

@@ -35,18 +35,20 @@ class MailQueue
         return $ok;
     }
 
-    public static function processPending(mysqli $conn, int $limit = 50): array
+    public static function processPending(mysqli $conn, int $limit = 50, ?int $institutionId = null): array
     {
         $limit = max(1, min(500, $limit));
         $processed = 0;
         $sent = 0;
         $failed = 0;
 
+        $scopeSql = $institutionId !== null && $institutionId > 0 ? " AND institution_id = " . (int)$institutionId : "";
         $sql = "SELECT id, institution_id, recipient, subject, template_key, body_html, attempts
                 FROM email_queue
                 WHERE status IN ('pending', 'failed')
                   AND attempts < 3
                   AND scheduled_at <= NOW()
+                  {$scopeSql}
                 ORDER BY FIELD(priority, 'high', 'normal', 'low'), scheduled_at ASC, id ASC
                 LIMIT {$limit}";
         $res = $conn->query($sql);

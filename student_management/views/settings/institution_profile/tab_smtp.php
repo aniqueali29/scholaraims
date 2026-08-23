@@ -168,26 +168,16 @@ if (!defined('CSP_NONCE')) exit;
 
         <div class="iph-panel">
             <div class="iph-panel-header">
-                <div class="iph-panel-icon iph-panel-icon-smtp"><i class="fas fa-list-check"></i></div>
-                <h5 class="iph-panel-title">Email Logs</h5>
+                <div class="iph-panel-icon iph-panel-icon-smtp"><i class="fas fa-envelope-circle-check"></i></div>
+                <h5 class="iph-panel-title">Email Operations</h5>
             </div>
-            <div class="iph-panel-body">
-                <div class="iph-mail-log-filters">
-                    <select id="emailLogStatus" class="iph-input">
-                        <option value="">All statuses</option>
-                        <option value="sent">Sent</option>
-                        <option value="failed">Failed</option>
-                        <option value="queued">Queued</option>
-                        <option value="skipped">Skipped</option>
-                    </select>
-                    <input type="search" id="emailLogSearch" class="iph-input" placeholder="Search recipient, subject, template">
-                    <button type="button" class="iph-mail-icon-btn" id="emailLogsRefresh" title="Refresh logs">
-                        <i class="fas fa-sync-alt"></i>
-                    </button>
-                </div>
-                <div class="iph-mail-log-list" id="emailLogList">
-                    <div class="iph-mail-empty">Loading email logs...</div>
-                </div>
+            <div class="iph-panel-body iph-mail-center-card">
+                <p class="iph-hint">
+                    Delivery logs, queue retries, template inventory, and diagnostics now live in the dedicated Email Center.
+                </p>
+                <a href="email_center.php" data-module="email_center.php" class="smtp-btn-save iph-mail-action-btn iph-mail-center-link">
+                    <i class="fas fa-arrow-up-right-from-square iph-btn-icon"></i> Open Email Center
+                </a>
             </div>
         </div>
     </div>
