@@ -24,6 +24,8 @@ class SessionService {
      * Fetch all academic sessions for an institution and resolve canonical effective active session ID.
      */
     public static function getAllSessions(mysqli $conn, int $institutionId): array {
+        self::normalizeActiveSession($conn, $institutionId);
+
         $sessions = [];
         $stmt = $conn->prepare(
             "SELECT id, name, is_active, start_date, end_date FROM academic_sessions WHERE institution_id = ? ORDER BY start_date DESC"
@@ -179,6 +181,11 @@ class SessionService {
             $act->execute();
             $act->close();
 
+            $inst = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
+            $inst->bind_param("ii", $sessionId, $institutionId);
+            $inst->execute();
+            $inst->close();
+
             $conn->commit();
 
             // Evict session cache
@@ -196,6 +203,61 @@ class SessionService {
             $conn->rollback();
             error_log("Session Activate Error: " . $e->getMessage());
             return ['success' => false, 'message' => 'Failed to update System Active session.', 'code' => 500];
+        }
+    }
+
+    /**
+     * Keep the legacy is_active flag and institutions.active_session_id in one-to-one sync.
+     */
+    private static function normalizeActiveSession(mysqli $conn, int $institutionId): void {
+        $targetId = 0;
+
+        $stmt = $conn->prepare("
+            SELECT s.id
+            FROM institutions i
+            JOIN academic_sessions s ON s.id = i.active_session_id AND s.institution_id = i.id
+            WHERE i.id = ?
+            LIMIT 1
+        ");
+        if ($stmt) {
+            $stmt->bind_param("i", $institutionId);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            $targetId = (int)($row['id'] ?? 0);
+        }
+
+        if ($targetId <= 0) {
+            $stmt = $conn->prepare("SELECT id FROM academic_sessions WHERE institution_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1");
+            if ($stmt) {
+                $stmt->bind_param("i", $institutionId);
+                $stmt->execute();
+                $row = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                $targetId = (int)($row['id'] ?? 0);
+            }
+        }
+
+        if ($targetId <= 0) {
+            return;
+        }
+
+        $conn->begin_transaction();
+        try {
+            $stmt = $conn->prepare("UPDATE academic_sessions SET is_active = CASE WHEN id = ? THEN 1 ELSE 0 END WHERE institution_id = ?");
+            $stmt->bind_param("ii", $targetId, $institutionId);
+            $stmt->execute();
+            $stmt->close();
+
+            $stmt = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
+            $stmt->bind_param("ii", $targetId, $institutionId);
+            $stmt->execute();
+            $stmt->close();
+
+            $conn->commit();
+        } catch (Throwable $e) {
+            $conn->rollback();
+            error_log("Session Normalize Error: " . $e->getMessage());
         }
     }
 

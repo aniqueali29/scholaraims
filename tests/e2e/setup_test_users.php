@@ -141,22 +141,40 @@ function ensureE2eSession(mysqli $conn, int $institutionId, string $name): int
     } else {
         $start = date('Y') . '-01-01';
         $end = date('Y') . '-12-31';
-        $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (?, ?, ?, ?, ?, 1)");
+        $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (?, ?, ?, ?, ?, 0)");
         $stmt->bind_param("issss", $institutionId, $name, $name, $start, $end);
         $stmt->execute();
         $sessionId = (int)$stmt->insert_id;
         $stmt->close();
     }
 
-    $stmt = $conn->prepare("UPDATE academic_sessions SET is_active = CASE WHEN id = ? THEN 1 ELSE is_active END WHERE institution_id = ?");
-    $stmt->bind_param("ii", $sessionId, $institutionId);
+    $stmt = $conn->prepare("
+        SELECT s.id
+        FROM institutions i
+        JOIN academic_sessions s ON s.id = i.active_session_id AND s.institution_id = i.id
+        WHERE i.id = ?
+        UNION
+        SELECT id
+        FROM academic_sessions
+        WHERE institution_id = ? AND is_active = 1
+        LIMIT 1
+    ");
+    $stmt->bind_param("ii", $institutionId, $institutionId);
     $stmt->execute();
+    $hasActive = $stmt->get_result()->num_rows > 0;
     $stmt->close();
 
-    $stmt = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
-    $stmt->bind_param("ii", $sessionId, $institutionId);
-    $stmt->execute();
-    $stmt->close();
+    if (!$hasActive) {
+        $stmt = $conn->prepare("UPDATE academic_sessions SET is_active = CASE WHEN id = ? THEN 1 ELSE 0 END WHERE institution_id = ?");
+        $stmt->bind_param("ii", $sessionId, $institutionId);
+        $stmt->execute();
+        $stmt->close();
+
+        $stmt = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
+        $stmt->bind_param("ii", $sessionId, $institutionId);
+        $stmt->execute();
+        $stmt->close();
+    }
 
     return $sessionId;
 }
