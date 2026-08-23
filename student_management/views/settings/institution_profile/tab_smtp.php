@@ -148,36 +148,23 @@ if (!defined('CSP_NONCE')) exit;
         </div>
     </form>
 
-    <div class="iph-grid-equal iph-mail-admin-grid">
-        <div class="iph-panel">
+    <div class="iph-mail-admin-grid">
+        <div class="iph-panel iph-smtp-test-panel">
             <div class="iph-panel-header">
                 <div class="iph-panel-icon iph-panel-icon-smtp"><i class="fas fa-vial"></i></div>
-                <h5 class="iph-panel-title">Test SMTP</h5>
-            </div>
-            <div class="iph-panel-body">
-                <div class="iph-field">
-                    <label class="iph-label">Recipient</label>
-                    <input type="email" id="smtpTestEmail" class="iph-input" value="<?php echo htmlspecialchars($_SESSION['email'] ?? ''); ?>" placeholder="admin@example.com">
-                    <p class="iph-hint">Sends one immediate test email using the current saved SMTP settings.</p>
+                <div>
+                    <h5 class="iph-panel-title">Test SMTP</h5>
+                    <p class="iph-panel-subtitle">Send one immediate test email using the current saved SMTP settings.</p>
                 </div>
-                <button type="button" class="smtp-btn-save iph-mail-action-btn" id="smtpTestBtn">
+            </div>
+            <div class="iph-panel-body iph-smtp-test-body">
+                <div class="iph-field iph-smtp-test-field">
+                    <label class="iph-label" for="smtpTestEmail">Recipient</label>
+                    <input type="email" id="smtpTestEmail" class="iph-input" value="<?php echo htmlspecialchars($_SESSION['email'] ?? ''); ?>" placeholder="admin@example.com">
+                </div>
+                <button type="button" class="smtp-btn-save iph-mail-action-btn iph-smtp-test-btn" id="smtpTestBtn">
                     <i class="fas fa-paper-plane iph-btn-icon"></i> Send Test Email
                 </button>
-            </div>
-        </div>
-
-        <div class="iph-panel">
-            <div class="iph-panel-header">
-                <div class="iph-panel-icon iph-panel-icon-smtp"><i class="fas fa-envelope-circle-check"></i></div>
-                <h5 class="iph-panel-title">Email Operations</h5>
-            </div>
-            <div class="iph-panel-body iph-mail-center-card">
-                <p class="iph-hint">
-                    Delivery logs, queue retries, template inventory, and diagnostics now live in the dedicated Email Center.
-                </p>
-                <a href="email_center.php" data-module="email_center.php" class="smtp-btn-save iph-mail-action-btn iph-mail-center-link">
-                    <i class="fas fa-arrow-up-right-from-square iph-btn-icon"></i> Open Email Center
-                </a>
             </div>
         </div>
     </div>

@@ -125,7 +125,11 @@
                 var titleEl = document.getElementById('pwdModalTitle');
                 var descEl = document.getElementById('pwdModalDesc');
                 if (titleEl) titleEl.innerText = 'Account Created';
-                if (descEl) descEl.innerText = 'Login credentials have been securely transmitted to ' + (data.email_sent ? email : 'staff email');
+                if (descEl) {
+                    descEl.innerText = data.email_sent
+                        ? 'Login credentials have been securely transmitted to ' + email
+                        : 'Account created, but the credentials email was not delivered. Check Email Center logs and SMTP settings.';
+                }
                 var pwdModal = new bootstrap.Modal(document.getElementById('passwordDisplayModal'));
                 var closeBtn = document.getElementById('pwdModalCloseBtn');
                 if (closeBtn) {
@@ -415,7 +419,11 @@
                 var titleEl = document.getElementById('pwdModalTitle');
                 var descEl = document.getElementById('pwdModalDesc');
                 if (titleEl) titleEl.innerText = 'Password Reset';
-                if (descEl) descEl.innerText = 'Success! A new secure password has been generated and emailed to the staff member.';
+                if (descEl) {
+                    descEl.innerText = data.email_sent
+                        ? 'Success! A new secure password has been generated and emailed to the staff member.'
+                        : 'Password reset, but the email was not delivered. Check Email Center logs and SMTP settings.';
+                }
                 new bootstrap.Modal(document.getElementById('passwordDisplayModal')).show();
             } else {
                 if (typeof showToast === 'function') showToast(data.message || "Error resetting password.", "danger");

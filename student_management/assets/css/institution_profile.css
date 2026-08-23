@@ -242,15 +242,33 @@
     opacity: .65;
     cursor: wait;
 }
-.iph-mail-center-card {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 18px;
+.iph-panel-subtitle {
+    margin: 4px 0 0;
+    color: #64748b;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    font-weight: 500;
 }
-.iph-mail-center-link {
-    text-align: center;
-    text-decoration: none;
+.iph-smtp-test-panel {
+    width: 100%;
+}
+.iph-smtp-test-body {
+    display: grid;
+    grid-template-columns: minmax(260px, 1fr) minmax(190px, 240px);
+    gap: 16px;
+    align-items: end;
+}
+.iph-smtp-test-field {
+    margin-bottom: 0;
+}
+.iph-smtp-test-btn {
+    min-height: 46px;
+}
+@media (max-width: 760px) {
+    .iph-smtp-test-body {
+        grid-template-columns: 1fr;
+        align-items: stretch;
+    }
 }
 
 .iph-guide-box {

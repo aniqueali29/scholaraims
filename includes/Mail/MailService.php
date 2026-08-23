@@ -211,7 +211,7 @@ class MailService
             'email' => $email,
             'temporary_password' => $password,
             'login_url' => self::getAppBaseUrl('auth/login.php'),
-        ], 'STAFF_MGMT');
+        ], 'STAFF_MGMT', 'high');
     }
 
     public static function sendStaffPasswordReset($email, $staffName, $newPassword, $adminName = 'Administrator'): bool

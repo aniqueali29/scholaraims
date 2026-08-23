@@ -25,4 +25,16 @@ test.describe('Institution Profile Secret Toggles', () => {
     await page.locator('#toggleSmtpPass').click();
     await expect(page.locator('#mail_pass')).toHaveAttribute('type', 'password');
   });
+
+  test('SMTP test panel stays usable on mobile width', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+
+    await expect(page.locator('.iph-smtp-test-panel')).toBeVisible();
+    await expect(page.locator('#smtpTestEmail')).toBeVisible();
+    await expect(page.locator('#smtpTestBtn')).toBeVisible();
+
+    const hasHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+    expect(hasHorizontalOverflow).toBe(false);
+  });
 });
