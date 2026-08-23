@@ -10,10 +10,11 @@ require_once('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/EmailCenterService.php');
 
-$isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+$isModuleRequest = isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+$isApiRequest = isset($_GET['action']) || isset($_POST['action']);
 
 if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
+    if ($isApiRequest || $isModuleRequest) {
         http_response_code(401);
         exit(json_encode(['success' => false, 'message' => 'Unauthorized']));
     }
@@ -22,7 +23,7 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 if (!checkPermission('institution_profile')) {
-    if ($isAjax) {
+    if ($isApiRequest || $isModuleRequest) {
         http_response_code(403);
         exit(json_encode(['success' => false, 'message' => 'Access denied.']));
     }
@@ -34,7 +35,7 @@ $institution = requireInstitutionApproval($conn, 'index.php');
 $institution_id = (int)$institution['id'];
 $service = new EmailCenterService($conn, $institution_id);
 
-if ($isAjax) {
+if ($isApiRequest) {
     header('Content-Type: application/json');
     $action = $_GET['action'] ?? $_POST['action'] ?? '';
 

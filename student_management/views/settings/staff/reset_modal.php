@@ -13,10 +13,9 @@ if (!defined('CSP_NONCE')) exit;
                 <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
                 <input type="hidden" name="id" id="reset_staff_id">
                 <div class="modal-body p-4 pt-0">
-                    <p class="text-muted small">Provide a custom password or leave blank to auto-generate a secure random one.</p>
-                    <input type="password" name="new_password" id="reset_new_password" class="form-control rounded-3" placeholder="Custom Password (Optional)" minlength="8">
+                    <p class="text-muted small mb-0">This will disable the current staff password and email a secure one-time link so the staff member can set a new password.</p>
                 </div>
-                <div class="modal-footer p-4 pt-0 border-top-0"><button type="submit" class="btn btn-primary w-100 rounded-pill py-2 fw-bold">Reset Now</button></div>
+                <div class="modal-footer p-4 pt-0 border-top-0"><button type="submit" class="btn btn-primary w-100 rounded-pill py-2 fw-bold">Send Reset Link</button></div>
             </form>
         </div>
     </div>
@@ -32,7 +31,7 @@ if (!defined('CSP_NONCE')) exit;
                 <p class="text-muted small" id="pwdModalDesc">Credential updated successfully.</p>
                 <div class="p-3 bg-light rounded-4 border my-4">
                     <div class="h3 fw-bold mb-0 text-success staff-email-title"><i class="ti ti-mail me-2"></i>Email Sent</div>
-                    <div class="small text-muted mt-2">Credentials sent to staff email</div>
+                    <div class="small text-muted mt-2">Secure password link sent to staff email</div>
                 </div>
                 <button type="button" id="pwdModalCloseBtn" class="btn btn-dark w-100 rounded-pill py-2 fw-bold" data-bs-dismiss="modal">Close</button>
             </div>

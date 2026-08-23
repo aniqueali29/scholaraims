@@ -11,6 +11,7 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
 
 require_once(__DIR__ . '/security.php');
 require_once(__DIR__ . '/email_service.php');
+require_once(__DIR__ . '/StaffPasswordTokenService.php');
 
 class StaffService {
     private mysqli $conn;
@@ -239,9 +240,8 @@ class StaffService {
             $deptId = !empty($parts[0]) ? (int)$parts[0] : null;
         }
 
-        // Generate temporary password
-        $rawPassword = bin2hex(random_bytes(4)) . '!A1';
-        $hashedPassword = password_hash($rawPassword, PASSWORD_DEFAULT);
+        // Store a random placeholder password; staff set their own password through a one-time link.
+        $hashedPassword = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
 
         // Photo upload processing
         $profilePhoto = null;
@@ -290,11 +290,12 @@ class StaffService {
 
             $this->conn->commit();
 
-            // Send Welcome Email
+            // Send password setup email without exposing any password in transit.
             $emailSent = false;
             try {
-                if (class_exists('EmailService')) {
-                    $emailSent = EmailService::sendStaffCredentials($email, $name, $username, $rawPassword, $role);
+                $token = StaffPasswordTokenService::issue($this->conn, $institutionId, $newUserId, StaffPasswordTokenService::PURPOSE_SETUP);
+                if ($token && class_exists('EmailService')) {
+                    $emailSent = EmailService::sendStaffCredentials($email, $name, $username, $role, $token['url'], $token['expires_in']);
                 }
             } catch (Exception $e) {
                 error_log("Staff creation welcome email failed: " . $e->getMessage());
@@ -306,8 +307,7 @@ class StaffService {
                 'success'    => true,
                 'message'    => 'Staff member added successfully!',
                 'email_sent' => $emailSent,
-                'user_id'    => $newUserId,
-                'password'   => $rawPassword
+                'user_id'    => $newUserId
             ];
         } else {
             $err = $stmt->error;
@@ -546,8 +546,7 @@ class StaffService {
             return ['success' => false, 'message' => 'Staff member not found.'];
         }
 
-        $newPassword = $customPassword ?: (bin2hex(random_bytes(4)) . '!A1');
-        $hashed = password_hash($newPassword, PASSWORD_DEFAULT);
+        $hashed = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
 
         $upStmt = $this->conn->prepare("UPDATE users SET password = ? WHERE id = ?");
         $upStmt->bind_param("si", $hashed, $staffId);
@@ -556,8 +555,9 @@ class StaffService {
 
         $emailSent = false;
         try {
-            if (class_exists('EmailService')) {
-                $emailSent = EmailService::sendStaffPasswordReset($staff['email'], $staff['name'], $newPassword, $userEmail);
+            $token = StaffPasswordTokenService::issue($this->conn, $institutionId, $staffId, StaffPasswordTokenService::PURPOSE_RESET);
+            if ($token && class_exists('EmailService')) {
+                $emailSent = EmailService::sendStaffPasswordReset($staff['email'], $staff['name'], $userEmail, $token['url'], $token['expires_in']);
             }
         } catch (Exception $e) {
             error_log("Staff password reset email failed: " . $e->getMessage());
@@ -568,7 +568,6 @@ class StaffService {
         return [
             'success'    => true,
             'message'    => 'Password reset successfully.',
-            'password'   => $newPassword,
             'email_sent' => $emailSent
         ];
     }

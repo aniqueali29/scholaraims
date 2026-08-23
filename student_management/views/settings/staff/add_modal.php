@@ -24,8 +24,8 @@ if (!defined('CSP_NONCE')) exit;
                 <div class="row g-3">
                     <div class="col-md-6"><label class="small fw-bold">Full Name *</label><input type="text" name="name" class="form-control rounded-3" placeholder="e.g. John Doe" required></div>
                     <div class="col-md-6"><label class="small fw-bold">Email Address *</label><input type="email" name="email" class="form-control rounded-3" placeholder="name@example.com" autocomplete="off" required></div>
-                    <div class="col-md-6"><label class="small fw-bold">Password</label><input type="password" name="password" class="form-control rounded-3" placeholder="Leave blank to auto-generate" minlength="8"></div>
                     <div class="col-md-6"><label class="small fw-bold">Phone Number *</label><input type="tel" name="phone" id="add_staff_phone" class="form-control rounded-3" required></div>
+                    <div class="col-12"><div class="alert alert-info py-2 px-3 mb-0 small">A secure one-time password setup link will be emailed to this staff member. No password is sent by email.</div></div>
                     <div class="col-md-4">
                         <label class="small fw-bold">Account Role *</label>
                         <select name="role" id="add_role" class="form-select rounded-3" required>

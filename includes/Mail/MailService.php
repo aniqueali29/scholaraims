@@ -202,26 +202,26 @@ class MailService
         ], 'AUTH_SEC', 'high');
     }
 
-    public static function sendStaffCredentials($email, $name, $username, $password, $role = 'Staff'): bool
+    public static function sendStaffCredentials($email, $name, $username, $role = 'Staff', string $setupUrl = '', string $expiresIn = '30 minutes'): bool
     {
         return self::sendTemplate(null, $email, 'staff_credentials', [
             'name' => $name,
             'role' => $role,
             'username' => $username,
             'email' => $email,
-            'temporary_password' => $password,
-            'login_url' => self::getAppBaseUrl('auth/login.php'),
+            'setup_url' => $setupUrl,
+            'expires_in' => $expiresIn,
         ], 'STAFF_MGMT', 'high');
     }
 
-    public static function sendStaffPasswordReset($email, $staffName, $newPassword, $adminName = 'Administrator'): bool
+    public static function sendStaffPasswordReset($email, $staffName, $adminName = 'Administrator', string $resetUrl = '', string $expiresIn = '30 minutes'): bool
     {
         return self::sendTemplate(null, $email, 'staff_password_reset', [
             'name' => $staffName,
             'admin_name' => $adminName,
             'email' => $email,
-            'new_password' => $newPassword,
-            'login_url' => self::getAppBaseUrl('auth/login.php'),
+            'reset_url' => $resetUrl,
+            'expires_in' => $expiresIn,
         ], 'STAFF_MGMT', 'high');
     }
 

@@ -944,6 +944,27 @@ CREATE TABLE `sms_queue` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `staff_password_tokens`
+--
+
+CREATE TABLE `staff_password_tokens` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `token_hash` char(64) NOT NULL,
+  `purpose` varchar(20) NOT NULL DEFAULT 'reset',
+  `expires_at` datetime NOT NULL,
+  `used_at` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_staff_password_token_hash` (`token_hash`),
+  KEY `idx_staff_password_user_active` (`institution_id`,`user_id`,`used_at`),
+  KEY `idx_staff_password_expiry` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `students`
 --
 

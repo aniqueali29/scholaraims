@@ -27,4 +27,12 @@ test.describe('Email Center', () => {
     await page.getByRole('button', { name: 'Templates' }).click();
     await expect(page.locator('#ecTabTemplates')).toHaveClass(/active/);
   });
+
+  test('pretty URL loads Email Center content through the SPA', async ({ page }) => {
+    await page.goto('email-center', { waitUntil: 'domcontentloaded' });
+
+    await expect(page.locator('.email-center')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Email Center' })).toBeVisible();
+    await expect(page.getByText('Unknown email center action.')).toHaveCount(0);
+  });
 });

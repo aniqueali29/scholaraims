@@ -127,8 +127,8 @@
                 if (titleEl) titleEl.innerText = 'Account Created';
                 if (descEl) {
                     descEl.innerText = data.email_sent
-                        ? 'Login credentials have been securely transmitted to ' + email
-                        : 'Account created, but the credentials email was not delivered. Check Email Center logs and SMTP settings.';
+                        ? 'A secure password setup link has been sent to ' + email
+                        : 'Account created, but the setup email was not delivered. Check Email Center logs and SMTP settings.';
                 }
                 var pwdModal = new bootstrap.Modal(document.getElementById('passwordDisplayModal'));
                 var closeBtn = document.getElementById('pwdModalCloseBtn');
@@ -383,9 +383,7 @@
 
     function resetStaffPassword(id) {
         var staffIdEl = document.getElementById('reset_staff_id');
-        var passEl = document.getElementById('reset_new_password');
         if (staffIdEl) staffIdEl.value = id;
-        if (passEl) passEl.value = '';
         new bootstrap.Modal(document.getElementById('resetPasswordModal')).show();
     }
 
@@ -421,8 +419,8 @@
                 if (titleEl) titleEl.innerText = 'Password Reset';
                 if (descEl) {
                     descEl.innerText = data.email_sent
-                        ? 'Success! A new secure password has been generated and emailed to the staff member.'
-                        : 'Password reset, but the email was not delivered. Check Email Center logs and SMTP settings.';
+                        ? 'The old password has been disabled and a secure reset link was emailed to the staff member.'
+                        : 'The old password was disabled, but the reset email was not delivered. Check Email Center logs and SMTP settings.';
                 }
                 new bootstrap.Modal(document.getElementById('passwordDisplayModal')).show();
             } else {
