@@ -10,6 +10,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 
 require_once(__DIR__ . '/SecurityHelper.php');
 require_once(__DIR__ . '/email_service.php');
+require_once(__DIR__ . '/EnvLoader.php');
 
 class AuthService {
     private mysqli $conn;
@@ -48,6 +49,36 @@ class AuthService {
         return 'ScholarAIMS';
     }
 
+    /**
+     * Determine if current execution context is local development
+     */
+    public static function isLocalDevelopment(): bool {
+        if (class_exists('EnvLoader')) {
+            return EnvLoader::isLocalDevelopment();
+        }
+        $env = strtolower(trim((string)(getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? ''))));
+        if (in_array($env, ['development', 'dev', 'local', 'test', 'testing'], true)) {
+            return true;
+        }
+        if (in_array($env, ['production', 'prod'], true)) {
+            return false;
+        }
+        $host = strtolower(trim((string)($_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? ''))));
+        $host = explode(':', $host)[0];
+        return in_array($host, ['localhost', '127.0.0.1', '::1'], true);
+    }
+
+    /**
+     * Resolve effective CAPTCHA provider: Math in local development, configured provider in production
+     */
+    public static function getEffectiveCaptchaProvider(?mysqli $conn = null): string {
+        if (self::isLocalDevelopment()) {
+            return 'math';
+        }
+        $settings = self::getCaptchaSettings($conn);
+        return $settings['provider'] === 'turnstile' ? 'turnstile' : 'math';
+    }
+
     public static function getCaptchaSettings(?mysqli $conn = null): array {
         $settings = [
             'provider' => self::getEnvValue('CAPTCHA_PROVIDER', 'math'),
@@ -81,10 +112,14 @@ class AuthService {
         }
 
         $settings['provider'] = strtolower(trim((string)$settings['provider']));
+        $settings['effective_provider'] = self::isLocalDevelopment() ? 'math' : ($settings['provider'] === 'turnstile' ? 'turnstile' : 'math');
         return $settings;
     }
 
     public static function isTurnstileEnabled(?mysqli $conn = null): bool {
+        if (self::isLocalDevelopment()) {
+            return false;
+        }
         $settings = self::getCaptchaSettings($conn);
         return $settings['provider'] === 'turnstile'
             && $settings['turnstile_site_key'] !== ''

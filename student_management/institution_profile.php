@@ -13,6 +13,7 @@ require_once('../includes/security.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/InstitutionService.php');
+require_once('../includes/AcademicRiskService.php');
 
 if (!isset($_SESSION['user_id'])) {
     header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));

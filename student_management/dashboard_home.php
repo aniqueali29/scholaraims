@@ -48,8 +48,28 @@ $institution_id = (int)$institution['id'];
 $user_role      = $_SESSION['role'] ?? '';
 $user_tech_id   = (int)($_SESSION['technology_id'] ?? 0);
 
-// Fetch All Dashboard Data via Service Layer & Render Layout
-$metrics = DashboardService::getDashboardMetrics($conn, $institution_id, $institution, $user_role, $user_tech_id);
+// Resolve Capabilities & Fetch Dashboard Metrics via Service Layer
+$capabilities = DashboardService::resolveDashboardCapabilities($_SESSION, $institution);
+$user_id      = (int)($_SESSION['user_id'] ?? 0);
+$active_sess  = (int)($institution['active_session_id'] ?? -1);
+
+// Admin view switcher support
+if (!empty($capabilities['is_admin']) && !empty($_GET['view'])) {
+    $reqView = strtolower(trim((string)$_GET['view']));
+    if (in_array($reqView, ['institution_admin', 'faculty', 'finance', 'admissions', 'general'], true)) {
+        $capabilities['dashboard_view'] = $reqView;
+    }
+}
+
+if ($capabilities['dashboard_view'] === 'faculty') {
+    $metrics = DashboardService::getFacultyMetrics($conn, $institution_id, $institution, $user_id, $active_sess);
+} elseif ($capabilities['dashboard_view'] === 'finance') {
+    $metrics = DashboardService::getFinanceMetrics($conn, $institution_id, $institution);
+} elseif ($capabilities['dashboard_view'] === 'admissions') {
+    $metrics = DashboardService::getAdmissionsMetrics($conn, $institution_id, $institution);
+} else {
+    $metrics = DashboardService::getExecutiveAdminMetrics($conn, $institution_id, $institution, $user_role, $user_tech_id);
+}
 extract($metrics);
 
 include(__DIR__ . '/views/dashboard/dashboard_home_layout.php');

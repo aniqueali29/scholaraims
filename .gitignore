@@ -27,3 +27,18 @@ Thumbs.db
 # Build releases and scratch directories
 dist/
 scratch/
+
+# E2E Test artifacts and dependencies
+node_modules/
+tests/node_modules/
+tests/e2e/node_modules/
+playwright-report/
+tests/playwright-report/
+tests/e2e/playwright-report/
+test-results/
+tests/test-results/
+tests/e2e/test-results/
+.env.e2e
+tests/.env.e2e
+tests/e2e/.env.e2e
+

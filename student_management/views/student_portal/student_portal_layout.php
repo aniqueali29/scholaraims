@@ -19,13 +19,15 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <script src="assets/js/student_portal_theme_boot.js?v=<?php echo file_exists(__DIR__ . '/../../assets/js/student_portal_theme_boot.js') ? filemtime(__DIR__ . '/../../assets/js/student_portal_theme_boot.js') : time(); ?>"></script>
       
       <!-- plugins:css -->
+      <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
+      <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
       <link rel="stylesheet" href="assets/vendors/feather/feather.css">
       <link rel="stylesheet" href="assets/vendors/ti-icons/css/themify-icons.css">
       <link rel="stylesheet" href="assets/vendors/css/vendor.bundle.base.css">
-      <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
       <link rel="stylesheet" href="assets/vendors/mdi/css/materialdesignicons.min.css">
       <link rel="stylesheet" href="assets/css/style.css">
       <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/dashboard_home.css?v=<?php echo getAssetVersion(); ?>">
       <link rel="stylesheet" href="assets/css/student_overview.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_overview.css') ? filemtime(__DIR__ . '/../../assets/css/student_overview.css') : time(); ?>">
       <link rel="stylesheet" href="assets/css/student_timetables.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_timetables.css') ? filemtime(__DIR__ . '/../../assets/css/student_timetables.css') : time(); ?>">
       <link rel="stylesheet" href="assets/css/student_attendance.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_attendance.css') ? filemtime(__DIR__ . '/../../assets/css/student_attendance.css') : time(); ?>">

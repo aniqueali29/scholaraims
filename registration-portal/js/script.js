@@ -1,5 +1,5 @@
 document.addEventListener('DOMContentLoaded', async () => {
-    const form = document.getElementById('registrationForm');
+    const form = document.getElementById('registrationForm') || document.getElementById('regForm');
     const successScreen = document.getElementById('successScreen');
     const sidebarList = document.querySelector('.progress-steps');
     
@@ -16,6 +16,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#039;');
+    }
+
+    if (!form) {
+        return; // Registration is closed or form container not present on this page
     }
 
     // 1. Fetch Configuration with Cache Buster
@@ -41,9 +45,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function renderForm(steps) {
+        if (!form) return;
         // Clear existing static content if any
         form.innerHTML = '';
-        sidebarList.innerHTML = '';
+        if (sidebarList) {
+            sidebarList.innerHTML = '';
+        }
 
         displaySteps = [...steps];
 
@@ -51,16 +58,18 @@ document.addEventListener('DOMContentLoaded', async () => {
             const stepNum = index + 1;
             
             // Render Sidebar Step
-            const sidebarItem = document.createElement('li');
-            sidebarItem.className = `step ${stepNum === 1 ? 'active' : ''}`;
-            sidebarItem.dataset.step = stepNum;
-            sidebarItem.innerHTML = `
-                <span class="step-num">${stepNum}</span>
-                <div class="step-label">
-                    <span class="title">${escapeHtml(step.title)}</span>
-                </div>
-            `;
-            sidebarList.appendChild(sidebarItem);
+            if (sidebarList) {
+                const sidebarItem = document.createElement('li');
+                sidebarItem.className = `step ${stepNum === 1 ? 'active' : ''}`;
+                sidebarItem.dataset.step = stepNum;
+                sidebarItem.innerHTML = `
+                    <span class="step-num">${stepNum}</span>
+                    <div class="step-label">
+                        <span class="title">${escapeHtml(step.title)}</span>
+                    </div>
+                `;
+                sidebarList.appendChild(sidebarItem);
+            }
 
             // Render Form Step
             const stepDiv = document.createElement('div');

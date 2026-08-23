@@ -326,12 +326,12 @@ function isModuleEnabled($module, $institution) {
         return true; 
     }
     
-    // ISSUE 8: Fail-closed if enabled_modules is missing
-    if (!isset($institution['enabled_modules'])) {
-        return false;
+    // If enabled_modules is not set or empty, allow all modules by default
+    if (!isset($institution['enabled_modules']) || $institution['enabled_modules'] === null || trim((string)$institution['enabled_modules']) === '') {
+        return true;
     }
     
-    $enabled = array_map('trim', explode(',', $institution['enabled_modules']));
+    $enabled = array_map('trim', explode(',', (string)$institution['enabled_modules']));
     
     // Feature Grouping: If the parent module is enabled, sub-modules follow
     if ($module === 'fee_invoices' && in_array('finance', $enabled)) {
@@ -388,13 +388,22 @@ function checkPermission($module) {
     // Note: Some modules/actions are core or sub-permissions and shouldn't be blocked if not in the global modules list
     $core_modules = ['students', 'dashboard', 'profile', 'settings', 'staff_management', 'role_management', 'institution_profile', 'audit_logs', 'edit_past_attendance', 'id_card_builder', 'sms_monitoring', 'module_management', 'performance'];
     if (!in_array($module, $core_modules)) {
-        // ISSUE 5: Fail-closed if institution is missing
-        if (isset($GLOBALS['institution'])) {
-            if (!isModuleEnabled($module, $GLOBALS['institution'])) {
+        $inst = $GLOBALS['institution'] ?? null;
+        if (!$inst && isset($_SESSION['institution_id']) && ($conn instanceof mysqli && !$conn->connect_error)) {
+            $inst_stmt = $conn->prepare("SELECT * FROM institutions WHERE id = ? LIMIT 1");
+            if ($inst_stmt) {
+                $inst_id = (int)$_SESSION['institution_id'];
+                $inst_stmt->bind_param("i", $inst_id);
+                $inst_stmt->execute();
+                $inst = $inst_stmt->get_result()->fetch_assoc();
+                $inst_stmt->close();
+                $GLOBALS['institution'] = $inst;
+            }
+        }
+        if ($inst) {
+            if (!isModuleEnabled($module, $inst)) {
                 return false;
             }
-        } else {
-            return false;
         }
     }
 

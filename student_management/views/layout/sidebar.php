@@ -99,10 +99,21 @@
             <?php endif; ?>
 
 
-            <?php if (isModuleEnabled('academics', $institution) && (checkPermission('homework') || checkPermission('quizzes') || checkPermission('online_classes'))): ?>
+            <?php if (isModuleEnabled('academics', $institution) && (checkPermission('homework') || checkPermission('quizzes') || checkPermission('online_classes') || $_SESSION['role'] === 'admin')): ?>
               <li class="nav-small-cap">
                 <i class="ti ti-dots nav-small-cap-icon fs-4"></i>
                 <span class="hide-menu">Academics</span>
+              </li>
+            <?php endif; ?>
+
+            <?php if (isModuleEnabled('academics', $institution) && $_SESSION['role'] === 'admin'): ?>
+              <li class="sidebar-item">
+                <a class="sidebar-link" href="grading_setup.php" data-module="grading_setup.php">
+                  <span>
+                    <i class="ti ti-adjustments-alt"></i>
+                  </span>
+                  <span class="hide-menu">Assessment Setup</span>
+                </a>
               </li>
             <?php endif; ?>
 

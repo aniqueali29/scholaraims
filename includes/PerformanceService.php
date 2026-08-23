@@ -10,8 +10,122 @@
 
 require_once(__DIR__ . '/app_context.php');
 require_once(__DIR__ . '/performance_helper.php');
+require_once(__DIR__ . '/GradingEngine.php');
 
 class PerformanceService {
+
+    public static function getActiveAssessmentEvents(mysqli $conn, int $institution_id, int $session_id, array $user_tech_ids = []): array {
+        $events = [];
+        $q = "SELECT e.*, c.name as category_name, c.weight_percentage as category_weight, s.name as scheme_name,
+                     subj.subject_name, subj.class_name, subj.section, subj.technology_id
+              FROM assessment_events e
+              JOIN grading_categories c ON e.category_id = c.id
+              JOIN grading_schemes s ON c.scheme_id = s.id
+              JOIN subjects subj ON e.subject_id = subj.id
+              WHERE e.institution_id = ? AND e.academic_session_id = ? AND e.status = 'Active'";
+        
+        if (!empty($user_tech_ids)) {
+            $ids = implode(',', array_map('intval', $user_tech_ids));
+            $q .= " AND subj.technology_id IN ($ids)";
+        }
+        
+        $q .= " ORDER BY e.created_at DESC";
+        $stmt = $conn->prepare($q);
+        if (!$stmt) return $events;
+        $stmt->bind_param("ii", $institution_id, $session_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $events[] = $row;
+        }
+        $stmt->close();
+        return $events;
+    }
+
+    public static function getEventRoster(mysqli $conn, int $institution_id, int $session_id, int $event_id, array $user_tech_ids = [], bool $isAdmin = false): array {
+        $roster = [];
+        
+        // 1. Verify Event and get class/section scope
+        $q = "SELECT e.*, subj.class_name, subj.section, subj.technology_id 
+              FROM assessment_events e 
+              JOIN subjects subj ON e.subject_id = subj.id 
+              WHERE e.id = ? AND e.institution_id = ? AND e.academic_session_id = ?";
+        
+        if (!$isAdmin && !empty($user_tech_ids)) {
+            $ids = implode(',', array_map('intval', $user_tech_ids));
+            $q .= " AND subj.technology_id IN ($ids)";
+        }
+        
+        $stmt = $conn->prepare($q);
+        if (!$stmt) return $roster;
+        $stmt->bind_param("iii", $event_id, $institution_id, $session_id);
+        $stmt->execute();
+        $event = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        
+        if (!$event) return $roster; // Unauthorized or not found
+        
+        $className = $event['class_name'];
+        $section = $event['section'];
+        $techId = $event['technology_id'];
+        
+        // 2. Fetch Enrolled Students for this scope
+        // Assuming students table has class_name, section, technology_id
+        $qStud = "SELECT s.id, s.roll_no, s.name as student_name 
+                  FROM students s 
+                  WHERE s.institution_id = ? AND s.status = 'active'";
+        $params = [$institution_id];
+        $types = "i";
+        
+        if (!empty($className)) {
+            $qStud .= " AND s.class_name = ?";
+            $params[] = $className;
+            $types .= "s";
+        }
+        if (!empty($section)) {
+            $qStud .= " AND s.section = ?";
+            $params[] = $section;
+            $types .= "s";
+        }
+        if (!empty($techId)) {
+            $qStud .= " AND s.technology_id = ?";
+            $params[] = $techId;
+            $types .= "i";
+        }
+        $qStud .= " ORDER BY s.roll_no ASC";
+        
+        $stmtS = $conn->prepare($qStud);
+        $stmtS->bind_param($types, ...$params);
+        $stmtS->execute();
+        $studRes = $stmtS->get_result();
+        
+        $students = [];
+        $studentIds = [];
+        while ($row = $studRes->fetch_assoc()) {
+            $students[$row['id']] = $row;
+            $students[$row['id']]['existing_marks'] = null;
+            $studentIds[] = $row['id'];
+        }
+        $stmtS->close();
+        
+        if (empty($studentIds)) return $roster;
+        
+        // 3. Fetch existing marks for these students
+        $idList = implode(',', $studentIds);
+        $qMarks = "SELECT student_id, marks FROM performance WHERE assessment_event_id = ? AND student_id IN ($idList)";
+        $stmtM = $conn->prepare($qMarks);
+        $stmtM->bind_param("i", $event_id);
+        $stmtM->execute();
+        $marksRes = $stmtM->get_result();
+        while ($row = $marksRes->fetch_assoc()) {
+            if (isset($students[$row['student_id']])) {
+                $students[$row['student_id']]['existing_marks'] = floatval($row['marks']);
+            }
+        }
+        $stmtM->close();
+        
+        return array_values($students);
+    }
 
     /**
      * Pre-fetch all filter dropdown options for performance analytics.
@@ -188,47 +302,68 @@ class PerformanceService {
             ? round((((int)$attendance_stats['present'] + (int)$attendance_stats['late']) / (int)$attendance_stats['total_days']) * 100, 1) 
             : 0.0;
 
-        // 3. Academic performance statistics
-        $perf_query = "SELECT 
-            COUNT(*) as total_exams,
-            AVG(percentage) as avg_percentage,
-            MAX(percentage) as max_percentage,
-            MIN(percentage) as min_percentage
-            FROM performance 
-            WHERE student_id = ?";
-        $perf_stmt = $conn->prepare($perf_query);
-        $perf_stmt->bind_param("i", $student_id);
-        $perf_stmt->execute();
-        $perf_stats = $perf_stmt->get_result()->fetch_assoc() ?: ['total_exams' => 0, 'avg_percentage' => 0.0, 'max_percentage' => 0.0, 'min_percentage' => 0.0];
-        $perf_stmt->close();
+        $student_session = (int)($student['session_id'] ?? 1);
+        // 3. Academic performance statistics (Configurable Engine)
+        $gradingMetrics = GradingEngine::computeAcademicMetrics($conn, $student_id, $institution_id, $student_session);
+        $perf_stats = [
+            'total_exams' => 0, // Backward compatibility
+            'avg_percentage' => $gradingMetrics['academic_average'],
+            'coverage' => $gradingMetrics['assessment_coverage'],
+            'earned_points' => $gradingMetrics['earned_points']
+        ];
 
         // 4. Subject-wise performance breakdown
         $subject_perf = [];
-        $subj_query = "SELECT 
-            s.subject_name,
-            AVG(p.percentage) as avg_percentage,
-            COUNT(*) as exam_count,
-            MAX(p.percentage) as max_percentage,
-            MIN(p.percentage) as min_percentage
-            FROM performance p
-            JOIN subjects s ON p.subject_id = s.id
-            WHERE p.student_id = ?
-            GROUP BY s.id, s.subject_name
-            ORDER BY avg_percentage DESC";
-        $subj_stmt = $conn->prepare($subj_query);
-        $subj_stmt->bind_param("i", $student_id);
-        $subj_stmt->execute();
-        $s_res = $subj_stmt->get_result();
-        while ($row = $s_res->fetch_assoc()) {
-            $subject_perf[] = $row;
+        $subjectMetrics = GradingEngine::computeBulkSubjectMetrics($conn, [$student_id], $institution_id, $student_session);
+        $studentSubjMetrics = $subjectMetrics[$student_id] ?? [];
+        
+        if (!empty($studentSubjMetrics)) {
+            $subjIds = array_keys($studentSubjMetrics);
+            $idList = implode(',', array_map('intval', $subjIds));
+            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE id IN ($idList)");
+            $subjectNames = [];
+            if ($s_res) {
+                while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
+            }
+            
+            foreach ($studentSubjMetrics as $sub_id => $metrics) {
+                if ($metrics['subject_academic_average'] === null) continue;
+                
+                $max_pct = null;
+                $min_pct = null;
+                
+                foreach ($metrics['category_breakdown'] as $cat) {
+                    foreach ($cat['events'] as $ev) {
+                        $pct = ($ev['max'] > 0) ? ($ev['obtained'] / $ev['max']) * 100 : 0;
+                        if ($max_pct === null || $pct > $max_pct) $max_pct = $pct;
+                        if ($min_pct === null || $pct < $min_pct) $min_pct = $pct;
+                    }
+                }
+                
+                $subject_perf[] = [
+                    'subject_name' => $subjectNames[$sub_id] ?? 'Unknown',
+                    'avg_percentage' => $metrics['subject_academic_average'], // Legacy compatibility alias
+                    'subject_academic_average' => $metrics['subject_academic_average'],
+                    'coverage' => $metrics['subject_coverage'],
+                    'evidence_status' => $metrics['evidence_status'],
+                    'category_breakdown' => $metrics['category_breakdown'],
+                    'exam_count' => $metrics['graded_assessment_count'],
+                    'max_percentage' => $max_pct ?? 0,
+                    'min_percentage' => $min_pct ?? 0
+                ];
+            }
+            
+            usort($subject_perf, function($a, $b) {
+                return $b['avg_percentage'] <=> $a['avg_percentage'];
+            });
         }
-        $subj_stmt->close();
 
         // 5. Recent exam results (top 10)
         $recent_performance = [];
-        $recent_perf_query = "SELECT p.*, s.subject_name 
+        $recent_perf_query = "SELECT p.*, s.subject_name, ae.title as event_title 
                               FROM performance p
                               JOIN subjects s ON p.subject_id = s.id
+                              LEFT JOIN assessment_events ae ON p.assessment_event_id = ae.id
                               WHERE p.student_id = ?
                               ORDER BY p.exam_date DESC, p.created_at DESC
                               LIMIT 10";
@@ -266,7 +401,7 @@ class PerformanceService {
                        ORDER BY q.start_time DESC LIMIT 5";
             $q_stmt = $conn->prepare($quiz_q);
             $q_stmt->bind_param("is", $institution_id, $student_class);
-            $q_stmt->execute();
+                $q_stmt->execute();
             $q_res = $q_stmt->get_result();
             while ($row = $q_res->fetch_assoc()) $quizzes_list[] = $row;
             $q_stmt->close();
@@ -276,33 +411,39 @@ class PerformanceService {
         $class_rank = '-';
         $total_students_in_class = 0;
         if ($student_class) {
-            $rank_q = "SELECT p.student_id, AVG(p.percentage) as agg_score 
-                       FROM performance p
-                       JOIN students s ON p.student_id = s.id
-                       WHERE s.class_name = ? AND s.institution_id = ? AND s.status = 'active'
-                       GROUP BY p.student_id
-                       ORDER BY agg_score DESC";
-            $rk_stmt = $conn->prepare($rank_q);
-            $rk_stmt->bind_param("si", $student_class, $institution_id);
-            $rk_stmt->execute();
-            $rk_res = $rk_stmt->get_result();
+            $class_students_q = "SELECT id FROM students WHERE class_name = ? AND institution_id = ? AND status = 'active'";
+            $cs_stmt = $conn->prepare($class_students_q);
+            $cs_stmt->bind_param("si", $student_class, $institution_id);
+            $cs_stmt->execute();
+            $cs_res = $cs_stmt->get_result();
             
-            $rank_counter = 1;
-            $found = false;
-            $total_students_in_class = $rk_res->num_rows;
-            
-            while ($row = $rk_res->fetch_assoc()) {
-                if ((int)$row['student_id'] === $student_id) {
-                    $class_rank = $rank_counter;
-                    $found = true;
-                    break;
-                }
-                $rank_counter++;
+            $class_student_ids = [];
+            while ($row = $cs_res->fetch_assoc()) {
+                $class_student_ids[] = (int)$row['id'];
             }
-            $rk_stmt->close();
+            $cs_stmt->close();
             
-            if (!$found && $total_students_in_class > 0) {
-                $class_rank = 'N/A';
+            $total_students_in_class = count($class_student_ids);
+            
+            if ($total_students_in_class > 0) {
+                $student_session = (int)($student['session_id'] ?? 1);
+                $classMetrics = GradingEngine::computeBulkAcademicMetrics($conn, $class_student_ids, $institution_id, $student_session);
+                
+                $scores = [];
+                foreach ($classMetrics as $sid => $m) {
+                    $scores[$sid] = $m['academic_average'];
+                }
+                
+                arsort($scores); // Sort descending by score
+                
+                $rank_counter = 1;
+                foreach ($scores as $sid => $score) {
+                    if ($sid === $student_id) {
+                        $class_rank = $rank_counter;
+                        break;
+                    }
+                    $rank_counter++;
+                }
             }
         }
 
@@ -425,65 +566,36 @@ class PerformanceService {
         $stmt->close();
 
         // 2. Chart Data (Average per Subject)
+        $student_session = 1; // Fallback for quick portal view
         $chart_data = ['labels' => [], 'data' => []];
-        $subj_q = "SELECT s.subject_name, AVG(p.percentage) as avg_score 
-                   FROM performance p 
-                   JOIN subjects s ON p.subject_id = s.id 
-                   WHERE p.student_id = ? 
-                   GROUP BY s.id";
-        $stmt = $conn->prepare($subj_q);
-        $stmt->bind_param("i", $student_id);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        while ($row = $res->fetch_assoc()) {
-            $chart_data['labels'][] = $row['subject_name'];
-            $chart_data['data'][]   = round((float)$row['avg_score'], 1);
-        }
-        $stmt->close();
-
-        // 3. Exam Avg
-        $stmt = $conn->prepare("SELECT AVG(percentage) as avg FROM performance WHERE student_id = ?");
-        $stmt->bind_param("i", $student_id);
-        $stmt->execute();
-        $exam_raw = $stmt->get_result()->fetch_assoc()['avg'];
-        $stmt->close();
-
-        // 4. Quiz Avg
-        $stmt = $conn->prepare("SELECT AVG((qa.score / NULLIF(qz.total_marks, 0)) * 100) as avg 
-                                FROM quiz_attempts qa JOIN quizzes qz ON qa.quiz_id = qz.id 
-                                WHERE qa.student_id = ? AND qa.status = 'completed'");
-        $stmt->bind_param("i", $student_id);
-        $stmt->execute();
-        $quiz_raw = $stmt->get_result()->fetch_assoc()['avg'];
-        $stmt->close();
-
-        // 5. Homework Avg
-        $stmt = $conn->prepare("SELECT AVG(CAST(grade AS DECIMAL(10,2))) as avg 
-                                FROM homework_submissions WHERE student_id = ? AND (status = 'approved' OR (grade IS NOT NULL AND grade != ''))");
-        $stmt->bind_param("i", $student_id);
-        $stmt->execute();
-        $hw_raw = $stmt->get_result()->fetch_assoc()['avg'];
-        $stmt->close();
-
-        // Weighted Index
-        $weights = [];
-        $scores  = [];
-
-        if ($exam_raw !== null) {
-            $weights[] = 0.60;
-            $scores[]  = floatval($exam_raw) * 0.60;
-        }
-        if ($quiz_raw !== null) {
-            $weights[] = 0.25;
-            $scores[]  = floatval($quiz_raw) * 0.25;
-        }
-        if ($hw_raw !== null) {
-            $weights[] = 0.15;
-            $scores[]  = floatval($hw_raw) * 0.15;
+        
+        $institution_id = 0; // Institution ID is omitted from signature, passing 0 for global fallback scheme resolution
+        $subjectMetrics = GradingEngine::computeBulkSubjectMetrics($conn, [$student_id], $institution_id, $student_session);
+        $studentSubjMetrics = $subjectMetrics[$student_id] ?? [];
+        
+        if (!empty($studentSubjMetrics)) {
+            $subjIds = array_keys($studentSubjMetrics);
+            $idList = implode(',', array_map('intval', $subjIds));
+            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE id IN ($idList)");
+            $subjectNames = [];
+            if ($s_res) {
+                while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
+            }
+            
+            foreach ($studentSubjMetrics as $sub_id => $metrics) {
+                if ($metrics['subject_academic_average'] === null) continue;
+                $chart_data['labels'][] = $subjectNames[$sub_id] ?? 'Unknown';
+                $chart_data['data'][]   = round((float)$metrics['subject_academic_average'], 1); // Canonical value
+            }
         }
 
-        $sum_weights = array_sum($weights);
-        $weighted_index = $sum_weights > 0 ? array_sum($scores) / $sum_weights : 0.0;
+        $student_session = 1; // Fallback for quick portal view
+        $metrics = GradingEngine::computeAcademicMetrics($conn, $student_id, 0, $student_session);
+        
+        $weighted_index = $metrics['academic_average'];
+        $exam_raw = $metrics['academic_average']; // for legacy fallback
+        $quiz_raw = 0;
+        $hw_raw = 0;
 
         return [
             'exams'          => $exams,
@@ -598,30 +710,10 @@ class PerformanceService {
 
         // 2. Fetch Student Aggregates (Optimized with JOINs)
         $query = "SELECT s.id, s.roll_no, s.name, s.class_name, s.section, s.username as student_token, 
-                         COUNT(p.id) as exams_taken, 
-                         COALESCE(AVG(p.percentage), 0) as avg_exam_score,
-                         hw_stats.avg_hw_score,
-                         quiz_stats.avg_quiz_score
+                         COUNT(p.id) as exams_taken
                          
                   FROM students s
                   LEFT JOIN performance p ON s.id = p.student_id AND $perf_where
-                  
-                  LEFT JOIN (
-                      SELECT hs.student_id, AVG(CAST(NULLIF(hs.grade, '') AS DECIMAL(10,2))) as avg_hw_score 
-                      FROM homework_submissions hs 
-                      JOIN homework h ON hs.homework_id = h.id
-                      WHERE h.institution_id = ? AND (hs.status = 'approved' OR (hs.grade IS NOT NULL AND hs.grade != '')) AND hs.submitted_at BETWEEN ? AND ?
-                      GROUP BY hs.student_id
-                  ) hw_stats ON s.id = hw_stats.student_id
-                  
-                  LEFT JOIN (
-                      SELECT qa.student_id, AVG((qa.score / NULLIF(qz.total_marks, 0)) * 100) as avg_quiz_score 
-                      FROM quiz_attempts qa 
-                      JOIN quizzes qz ON qa.quiz_id = qz.id 
-                      WHERE qz.institution_id = ? AND qa.status = 'completed' AND qz.total_marks > 0
-                      AND qa.submit_time BETWEEN ? AND ?
-                      GROUP BY qa.student_id
-                  ) quiz_stats ON s.id = quiz_stats.student_id
 
                   WHERE $where
                   GROUP BY s.id 
@@ -633,84 +725,174 @@ class PerformanceService {
             return ['success' => false, 'message' => 'Prepare failed: ' . $conn->error];
         }
 
-        $sub_hw_params = [$institutionId, $start_date, $end_date];
-        $sub_hw_types = "iss";
-        $sub_quiz_params = [$institutionId, $start_date, $end_date];
-        $sub_quiz_types = "iss";
-        
-        $all_params = array_merge($perf_params, $sub_hw_params, $sub_quiz_params, $params);
-        $all_types = $perf_types . $sub_hw_types . $sub_quiz_types . $types;
+        $all_params = array_merge($perf_params, $params);
+        $all_types = $perf_types . $types;
         
         $stmt->bind_param($all_types, ...$all_params);
         $stmt->execute();
         $res = $stmt->get_result();
         
+        $raw_students = [];
+        $student_ids = [];
+        while ($row = $res->fetch_assoc()) {
+            $raw_students[] = $row;
+            $student_ids[] = (int)$row['id'];
+        }
+        $stmt->close();
+
+        // 3. Compute bulk grading metrics & subject metrics
+        $session_id_calc = $institution['active_session_id'] > 0 ? $institution['active_session_id'] : 1;
+        $gradingMetrics = GradingEngine::computeBulkAcademicMetrics($conn, $student_ids, $institutionId, $session_id_calc);
+        $subjectMetrics = GradingEngine::computeBulkSubjectMetrics($conn, $student_ids, $institutionId, $session_id_calc);
+        
+        $riskSettings = AcademicRiskService::getSettings($conn, $institutionId, $session_id_calc);
+        $riskSettings = AcademicRiskService::resolveSettings($riskSettings);
+
         $students = [];
         $total_weighted_pct = 0;
         $top_weighted_score = 0;
         $top_performer = 'N/A';
+        $eligible_student_found = false;
+        $at_risk_count = 0;
+        $global_categories = [];
         
-        $cat_stats = [
-            'exam_sum' => 0, 'exam_count' => 0,
-            'quiz_sum' => 0, 'quiz_count' => 0,
-            'hw_sum' => 0, 'hw_count' => 0
-        ];
-
-        while ($row = $res->fetch_assoc()) {
-            $exam_avg = intval($row['exams_taken'] ?? 0) > 0 ? floatval($row['avg_exam_score']) : null;
-            $quiz_avg = $row['avg_quiz_score'] !== null ? floatval($row['avg_quiz_score']) : null;
-            $hw_avg = $row['avg_hw_score'] !== null ? floatval($row['avg_hw_score']) : null;
+        foreach ($raw_students as $row) {
+            $sid = (int)$row['id'];
+            $metrics = $gradingMetrics[$sid] ?? ['academic_average' => 0.0, 'assessment_coverage' => 0.0, 'earned_points' => 0.0, 'categories' => []];
+            $subjMet = $subjectMetrics[$sid] ?? [];
             
-            $weighted_score = calculateWeightedScore($exam_avg, $quiz_avg, $hw_avg);
+            // Aggregate categories globally (GradingEngine keys: name, weight_percentage, events)
+            foreach ($metrics['categories'] as $cat) {
+                $cname = $cat['name'] ?? ($cat['category_name'] ?? '');
+                if (empty($cname)) continue;
+                $catWeight = $cat['weight_percentage'] ?? ($cat['weight'] ?? 0);
+                if (!isset($global_categories[$cname])) {
+                    $global_categories[$cname] = ['obtained' => 0, 'max' => 0, 'weight' => $catWeight];
+                }
+                // Sum from events array (GradingEngine provides events per cat)
+                foreach ($cat['events'] ?? [] as $ev) {
+                    $global_categories[$cname]['obtained'] += floatval($ev['obtained'] ?? 0);
+                    $global_categories[$cname]['max']      += floatval($ev['max'] ?? 0);
+                }
+            }
+            
+            $failedSubjects = 0;
+            foreach ($subjMet as $sub => $sm) {
+                if ($sm['subject_academic_average'] !== null && $sm['subject_academic_average'] < AcademicRiskService::SCHOLARAIMS_BASELINE_PASS_MARK) {
+                    $failedSubjects++;
+                }
+            }
+            
+            $weighted_score = $metrics['academic_average'];
              
             $row['weighted_score'] = $weighted_score;
-            $row['avg_exam_score'] = $exam_avg !== null ? round($exam_avg, 1) : null;
-            $row['avg_quiz_score'] = $quiz_avg !== null ? round($quiz_avg, 1) : null;
-            $row['avg_hw_score'] = $hw_avg !== null ? round($hw_avg, 1) : null;
+            $row['assessment_coverage'] = $metrics['assessment_coverage'];
+            $row['avg_exam_score'] = $weighted_score; // fallback for legacy views
+            $row['avg_quiz_score'] = 0; // legacy
+            $row['avg_hw_score'] = 0; // legacy
+            $row['rank_eligible'] = $metrics['assessment_coverage'] > 0 ? true : false;
+            
+            $riskStats = [
+                'academic_average' => $metrics['academic_average'],
+                'academic_data_available' => $metrics['assessment_coverage'] > 0,
+                'graded_assessment_count' => 0, // Fallback if missing
+                'failed_subjects' => $failedSubjects,
+                'attendance_data_available' => false // attendance not fetched yet in bulk history
+            ];
+            $riskEvaluation = AcademicRiskService::evaluateStudentRisk($riskStats, $riskSettings);
+            $row['is_at_risk'] = $riskEvaluation['is_at_risk'] ?? false;
+            $row['risk_status'] = $row['rank_eligible'] ? ($row['is_at_risk'] ? 'At Risk' : 'Good Standing') : 'Insufficient Data';
+            $row['risk_reasons'] = $riskEvaluation['reasons'] ?? [];
+            
+            if ($row['is_at_risk']) $at_risk_count++;
             
             $students[] = $row;
             
-            if ($exam_avg > 0) { $cat_stats['exam_sum'] += $exam_avg; $cat_stats['exam_count']++; }
-            if ($quiz_avg > 0) { $cat_stats['quiz_sum'] += $quiz_avg; $cat_stats['quiz_count']++; }
-            if ($hw_avg > 0) { $cat_stats['hw_sum'] += $hw_avg; $cat_stats['hw_count']++; }
-            
-            if ($weighted_score > $top_weighted_score) {
-                $top_weighted_score = $weighted_score;
-                $top_performer = explode(' ', $row['name'])[0] . ' (' . round($weighted_score, 1) . '%)';
+            if ($row['rank_eligible']) {
+                if ($weighted_score > $top_weighted_score || !$eligible_student_found) {
+                    $top_weighted_score = $weighted_score;
+                    $top_performer = explode(' ', $row['name'])[0] . ' (' . round($weighted_score, 1) . '%)';
+                    $eligible_student_found = true;
+                }
             }
             
             $total_weighted_pct += $weighted_score;
         }
-        $stmt->close();
-
-        // 3. Fetch Total Unique Exams (Date + Type)
-        $exams_count_query = "SELECT COUNT(DISTINCT p.exam_date, p.exam_type) as total_exams 
-                              FROM performance p 
-                              JOIN students s ON p.student_id = s.id 
-                              WHERE $where AND $perf_where";
-        $stmt = $conn->prepare($exams_count_query);
-        $count_types = $types . $perf_types;
-        $count_params = array_merge($params, $perf_params);
         
-        $total_exams = 0;
-        if ($stmt) {
-            $stmt->bind_param($count_types, ...$count_params);
-            $stmt->execute();
-            $total_exams = $stmt->get_result()->fetch_assoc()['total_exams'] ?? 0;
-            $stmt->close();
+        if (!$eligible_student_found) {
+            $top_performer = "—";
         }
+
+        // Format Global Categories
+        $category_breakdown = [];
+        foreach ($global_categories as $cname => $cdata) {
+            $pct = $cdata['max'] > 0 ? ($cdata['obtained'] / $cdata['max']) * 100 : 0;
+            $category_breakdown[] = [
+                'name' => $cname,
+                'average' => round($pct, 1),
+                'weight' => $cdata['weight']
+            ];
+        }
+
+        // 4. Fetch Time Series Trend Data
+        $trend_labels = [];
+        $trend_data = [];
+        $trend_q = "SELECT p.exam_date, AVG(p.percentage) as avg_pct 
+                    FROM performance p 
+                    JOIN students s ON p.student_id = s.id 
+                    WHERE $where AND $perf_where 
+                    GROUP BY p.exam_date 
+                    ORDER BY p.exam_date ASC";
+        
+        $t_stmt = $conn->prepare($trend_q);
+        if ($t_stmt) {
+            $count_types = $types . $perf_types;
+            $count_params = array_merge($params, $perf_params);
+            $t_stmt->bind_param($count_types, ...$count_params);
+            $t_stmt->execute();
+            $t_res = $t_stmt->get_result();
+            while ($t_row = $t_res->fetch_assoc()) {
+                $trend_labels[] = date('M d', strtotime($t_row['exam_date']));
+                $trend_data[] = round((float)$t_row['avg_pct'], 1);
+            }
+            $t_stmt->close();
+        }
+
+        // 5. Overall Pass Rate
+        $passed_count = 0;
+        $assessed_count = 0;
+        foreach ($students as $stu) {
+            if ($stu['rank_eligible']) {
+                $assessed_count++;
+                if ($stu['weighted_score'] >= AcademicRiskService::SCHOLARAIMS_BASELINE_PASS_MARK) {
+                    $passed_count++;
+                }
+            }
+        }
+        $pass_rate = $assessed_count > 0 ? round(($passed_count / $assessed_count) * 100, 1) : 0;
+        $insufficient_data_count = count($students) - $assessed_count;
+
+        $total_students = max(1, count($students));
+        $avg_coverage = 0;
+        foreach ($students as $stu) $avg_coverage += $stu['assessment_coverage'];
+        $avg_coverage = round($avg_coverage / $total_students, 1);
 
         return [
             'success' => true,
             'students' => $students,
             'stats' => [
-                'avg' => $cat_stats['exam_count'] > 0 || $cat_stats['quiz_count'] > 0 || $cat_stats['hw_count'] > 0 
-                         ? round($total_weighted_pct / max(1, count($students)), 1) : 0,
-                'exam_avg' => $cat_stats['exam_count'] > 0 ? round($cat_stats['exam_sum'] / $cat_stats['exam_count'], 1) : 0,
-                'quiz_avg' => $cat_stats['quiz_count'] > 0 ? round($cat_stats['quiz_sum'] / $cat_stats['quiz_count'], 1) : 0,
-                'hw_avg' => $cat_stats['hw_count'] > 0 ? round($cat_stats['hw_sum'] / $cat_stats['hw_count'], 1) : 0,
-                'total_exams' => (int)$total_exams,
-                'top_performer' => $top_performer
+                'avg' => round($total_weighted_pct / $total_students, 1),
+                'pass_rate' => $pass_rate,
+                'assessed_count' => $assessed_count,
+                'total_enrolled' => count($students),
+                'top_performer' => $top_performer,
+                'at_risk_count' => $at_risk_count,
+                'insufficient_data_count' => $insufficient_data_count,
+                'coverage' => $avg_coverage,
+                'risk_policy' => $riskSettings,
+                'category_breakdown' => $category_breakdown,
+                'trend_labels' => $trend_labels,
+                'trend_data' => $trend_data
             ]
         ];
     }
@@ -936,9 +1118,6 @@ class PerformanceService {
         $query = "SELECT s.id, s.roll_no, s.name as student_name, s.class_name, s.section, 
                          s.father_name, s.gender, s.dob, s.phone, s.address,
                          COUNT(p.id) as exams_taken,
-                         COALESCE(AVG(p.percentage), 0) as avg_exam_score,
-                         hw_stats.avg_hw_score,
-                         quiz_stats.avg_quiz_score,
                          COALESCE(att_stats.att_percentage, 0) as att_percentage,
                          COALESCE(fee_stats.fee_balance, 0) as fee_balance
                   FROM students s
@@ -958,21 +1137,6 @@ class PerformanceService {
                       WHERE institution_id = ?
                       GROUP BY student_id
                   ) fee_stats ON s.id = fee_stats.student_id
-                  LEFT JOIN (
-                      SELECT hs.student_id, AVG(CAST(NULLIF(hs.grade, '') AS DECIMAL(10,2))) as avg_hw_score 
-                      FROM homework_submissions hs 
-                      JOIN homework h ON hs.homework_id = h.id
-                      WHERE (hs.status = 'approved' OR (hs.grade IS NOT NULL AND hs.grade != '')) AND hs.submitted_at BETWEEN ? AND ?
-                      GROUP BY hs.student_id
-                  ) hw_stats ON s.id = hw_stats.student_id
-                  LEFT JOIN (
-                      SELECT qa.student_id, AVG((qa.score / NULLIF(qz.total_marks, 0)) * 100) as avg_quiz_score 
-                      FROM quiz_attempts qa 
-                      JOIN quizzes qz ON qa.quiz_id = qz.id 
-                      WHERE qa.status = 'completed' AND qz.total_marks > 0
-                      AND qa.submit_time BETWEEN ? AND ?
-                      GROUP BY qa.student_id
-                  ) quiz_stats ON s.id = quiz_stats.student_id
                   WHERE $where
                   GROUP BY s.id 
                   ORDER BY s.class_name, s.roll_no
@@ -983,25 +1147,36 @@ class PerformanceService {
             return ['success' => false, 'message' => 'Database prepare failed'];
         }
 
-        $subHwParams = [$startDate, $endDate];
-        $subQuizParams = [$startDate, $endDate];
-        $subTypes = "ssss";
-
-        $allParams = array_merge($perfParams, [$institutionId, $institutionId], $subHwParams, $subQuizParams, $params);
-        $allTypes = $perfTypes . "ii" . $subTypes . $types;
+        $allParams = array_merge($perfParams, [$institutionId, $institutionId], $params);
+        $allTypes = $perfTypes . "ii" . $types;
 
         $stmt->bind_param($allTypes, ...$allParams);
         $stmt->execute();
         $res = $stmt->get_result();
-        $rows = [];
+        
+        $raw_rows = [];
+        $student_ids = [];
         while ($row = $res->fetch_assoc()) {
-            $examAvg = intval($row['exams_taken'] ?? 0) > 0 ? floatval($row['avg_exam_score']) : null;
-            $quizAvg = $row['avg_quiz_score'] !== null ? floatval($row['avg_quiz_score']) : null;
-            $hwAvg   = $row['avg_hw_score'] !== null ? floatval($row['avg_hw_score']) : null;
-            $row['weighted_index'] = calculateWeightedScore($examAvg, $quizAvg, $hwAvg);
-            $rows[] = $row;
+            $raw_rows[] = $row;
+            $student_ids[] = (int)$row['id'];
         }
         $stmt->close();
+        
+        $session_id_calc = $sessionId > 0 ? $sessionId : 1;
+        $gradingMetrics = GradingEngine::computeBulkAcademicMetrics($conn, $student_ids, $institutionId, $session_id_calc);
+
+        $rows = [];
+        foreach ($raw_rows as $row) {
+            $sid = (int)$row['id'];
+            $metrics = $gradingMetrics[$sid] ?? ['academic_average' => null, 'assessment_coverage' => 0.0];
+            
+            $row['avg_exam_score'] = $metrics['academic_average'];
+            $row['avg_quiz_score'] = null; // Deprecated
+            $row['avg_hw_score'] = null; // Deprecated
+            $row['weighted_index'] = $metrics['academic_average'];
+            $row['assessment_coverage'] = $metrics['assessment_coverage'];
+            $rows[] = $row;
+        }
 
         $isSingleStudent = ($studentId > 0 && count($rows) === 1);
         $singleStudent = $isSingleStudent ? $rows[0] : null;
@@ -1061,12 +1236,10 @@ class PerformanceService {
             fputcsv($output, []);
 
             fputcsv($output, ['OVERALL STATS']);
-            fputcsv($output, sanitizeCsvRow(["Final Avg (Exams)", round(floatval($singleStudent['avg_exam_score'] ?? 0), 1) . '%']));
-            fputcsv($output, sanitizeCsvRow(["Final Avg (Quizzes)", round(floatval($singleStudent['avg_quiz_score'] ?? 0), 1) . '%']));
-            fputcsv($output, sanitizeCsvRow(["Final Avg (Homework)", round(floatval($singleStudent['avg_hw_score'] ?? 0), 1) . '%']));
+            fputcsv($output, sanitizeCsvRow(["Academic Average", $singleStudent['weighted_index'] !== null ? round(floatval($singleStudent['weighted_index']), 1) . '%' : '—']));
+            fputcsv($output, sanitizeCsvRow(["Assessment Coverage", round(floatval($singleStudent['assessment_coverage'] ?? 0), 1) . '%']));
             fputcsv($output, sanitizeCsvRow(["Attendance (%)", round(floatval($singleStudent['att_percentage'] ?? 0), 1) . '%']));
             fputcsv($output, sanitizeCsvRow(["Fee Balance", (defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.') . " " . number_format(floatval($singleStudent['fee_balance'] ?? 0), 0)]));
-            fputcsv($output, sanitizeCsvRow(["Weighted Index", $singleStudent['weighted_index'] . '%']));
             fputcsv($output, []);
 
             fputcsv($output, ['EXAM HISTORY']);
@@ -1080,21 +1253,16 @@ class PerformanceService {
         } else {
             fputcsv($output, [
                 'Student Name', 'Roll No', 'Father Name', 'Gender', 'DOB', 'Phone', 'Address', 
-                'Class', 'Section', 'Exam Avg', 'Quiz Avg', 'HW Avg', 'Att. %', 'Fee Balance', 'Weighted Index'
+                'Class', 'Section', 'Academic Average', 'Coverage %', 'Att. %', 'Fee Balance'
             ]);
 
             foreach ($data as $row) {
-                $examAvg = intval($row['exams_taken'] ?? 0) > 0 ? floatval($row['avg_exam_score']) : null;
-                $quizAvg = $row['avg_quiz_score'] !== null ? floatval($row['avg_quiz_score']) : null;
-                $hwAvg   = $row['avg_hw_score'] !== null ? floatval($row['avg_hw_score']) : null;
-
-                $eStr = $examAvg !== null ? round($examAvg, 1) . '%' : 'N/A';
-                $qStr = $quizAvg !== null ? round($quizAvg, 1) . '%' : 'N/A';
-                $hStr = $hwAvg   !== null ? round($hwAvg, 1) . '%' : 'N/A';
-
+                $weightedStr = $row['weighted_index'] !== null ? round($row['weighted_index'], 1) . '%' : '—';
+                $covStr = round(floatval($row['assessment_coverage'] ?? 0), 1) . '%';
+                
                 fputcsv($output, sanitizeCsvRow([
                     $row['student_name'], $row['roll_no'], $row['father_name'] ?: '-', $row['gender'] ?: '-', $row['dob'] ?: '-', $row['phone'] ?: '-', $row['address'] ?: '-', 
-                    $row['class_name'], $row['section'] ?: '-', $eStr, $qStr, $hStr, round(floatval($row['att_percentage']), 1) . '%', 'Rs. ' . number_format($row['fee_balance'], 0), $row['weighted_index'] . '%'
+                    $row['class_name'], $row['section'] ?: '-', $weightedStr, $covStr, round(floatval($row['att_percentage']), 1) . '%', 'Rs. ' . number_format($row['fee_balance'], 0)
                 ]));
             }
         }
@@ -1150,81 +1318,39 @@ class PerformanceService {
 
         // 3. Prepare Chart Data (Average per Subject)
         $chart_data = ['labels' => [], 'data' => []];
-        $subj_q = "SELECT s.subject_name, AVG(p.percentage) as avg_score 
-                   FROM performance p 
-                   JOIN subjects s ON p.subject_id = s.id 
-                   WHERE p.student_id = ? 
-                   GROUP BY s.id";
-        if ($stmt = $conn->prepare($subj_q)) {
-            $stmt->bind_param("i", $student_id);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            while ($row = $res->fetch_assoc()) {
-                $chart_data['labels'][] = $row['subject_name'];
-                $chart_data['data'][] = round(floatval($row['avg_score']), 1);
+        $institution_id = 0; // Global fallback for institution scope
+        $student_session = 1; // Default fallback session
+        
+        $subjectMetrics = GradingEngine::computeBulkSubjectMetrics($conn, [$student_id], $institution_id, $student_session);
+        $studentSubjMetrics = $subjectMetrics[$student_id] ?? [];
+        
+        if (!empty($studentSubjMetrics)) {
+            $subjIds = array_keys($studentSubjMetrics);
+            $idList = implode(',', array_map('intval', $subjIds));
+            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE id IN ($idList)");
+            $subjectNames = [];
+            if ($s_res) {
+                while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
             }
-            $stmt->close();
+            
+            foreach ($studentSubjMetrics as $sub_id => $metrics) {
+                if ($metrics['subject_academic_average'] === null) continue;
+                $chart_data['labels'][] = $subjectNames[$sub_id] ?? 'Unknown';
+                $chart_data['data'][] = round(floatval($metrics['subject_academic_average']), 1);
+            }
         }
 
-        // 4. Exam Avg
-        $exam_raw = null;
-        if ($stmt = $conn->prepare("SELECT AVG(percentage) as avg FROM performance WHERE student_id = ?")) {
-            $stmt->bind_param("i", $student_id);
-            $stmt->execute();
-            $exam_raw = $stmt->get_result()->fetch_assoc()['avg'] ?? null;
-            $stmt->close();
-        }
-
-        // 5. Quiz Avg
-        $quiz_raw = null;
-        $quiz_q = "SELECT AVG((qa.score / NULLIF(qz.total_marks, 0)) * 100) as avg 
-                   FROM quiz_attempts qa JOIN quizzes qz ON qa.quiz_id = qz.id 
-                   WHERE qa.student_id = ? AND qa.status = 'completed'";
-        if ($stmt = $conn->prepare($quiz_q)) {
-            $stmt->bind_param("i", $student_id);
-            $stmt->execute();
-            $quiz_raw = $stmt->get_result()->fetch_assoc()['avg'] ?? null;
-            $stmt->close();
-        }
-
-        // 6. Homework Avg
-        $hw_raw = null;
-        $hw_q = "SELECT AVG(CAST(grade AS DECIMAL(10,2))) as avg 
-                 FROM homework_submissions WHERE student_id = ? AND (status = 'approved' OR (grade IS NOT NULL AND grade != ''))";
-        if ($stmt = $conn->prepare($hw_q)) {
-            $stmt->bind_param("i", $student_id);
-            $stmt->execute();
-            $hw_raw = $stmt->get_result()->fetch_assoc()['avg'] ?? null;
-            $stmt->close();
-        }
-
-        // 7. Dynamically distribute weights based on available categories
-        $weights = [];
-        $scores = [];
-
-        if ($exam_raw !== null) {
-            $weights[] = 0.60;
-            $scores[] = floatval($exam_raw) * 0.60;
-        }
-        if ($quiz_raw !== null) {
-            $weights[] = 0.25;
-            $scores[] = floatval($quiz_raw) * 0.25;
-        }
-        if ($hw_raw !== null) {
-            $weights[] = 0.15;
-            $scores[] = floatval($hw_raw) * 0.15;
-        }
-
-        $sum_weights = array_sum($weights);
-        $weighted_index = $sum_weights > 0 ? array_sum($scores) / $sum_weights : 0;
+        // 4. Global Weighted Index
+        $globalMetrics = GradingEngine::computeAcademicMetrics($conn, $student_id, $institution_id, $student_session);
+        $weighted_index = $globalMetrics['academic_average'];
 
         return [
             'class_name'     => $class_name,
             'exams'          => $exams,
             'chart_data'     => $chart_data,
-            'exam_avg'       => floatval($exam_raw ?? 0),
-            'quiz_avg'       => floatval($quiz_raw ?? 0),
-            'hw_avg'         => floatval($hw_raw ?? 0),
+            'exam_avg'       => floatval($weighted_index), // legacy alias
+            'quiz_avg'       => 0, // legacy alias
+            'hw_avg'         => 0, // legacy alias
             'weighted_index' => floatval($weighted_index)
         ];
     }

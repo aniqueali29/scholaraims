@@ -193,11 +193,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'save_bulk_performance') {
-            $subjectId = (int)($_POST['subject_id'] ?? 0);
-            $examDate = trim($_POST['exam_date'] ?? date('Y-m-d'));
-            $examType = trim($_POST['exam_type'] ?? 'Exam');
+            $eventId = (int)($_POST['assessment_event_id'] ?? 0);
             $scores = $_POST['scores'] ?? [];
-            $res = $studentService->saveBulkPerformance($subjectId, $examDate, $examType, $scores, $email);
+            $res = $studentService->saveBulkPerformanceConfigurable($eventId, $scores, $email, $user_tech_ids, $is_restricted_role);
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'change_password') {

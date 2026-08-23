@@ -16,12 +16,24 @@ class AdmitCardService {
      * Fetch or initialize admit card builder configuration for an institution.
      */
     public static function getAdmitCardBuilderData(mysqli $conn, int $inst_id, array $institution): array {
-        $configRes = $conn->query("SELECT * FROM admit_card_configs LIMIT 1");
+        $stmt = $conn->prepare("SELECT * FROM admit_card_configs WHERE institution_id = ? LIMIT 1");
+        $stmt->bind_param("i", $inst_id);
+        $stmt->execute();
+        $configRes = $stmt->get_result();
         if ($configRes->num_rows === 0) {
-            $conn->query("INSERT INTO admit_card_configs (instructions, header_bg_color, header_text_color, primary_color) VALUES ('<li>This admit card is provisional and subject to document verification.</li><li>Bring a printed copy during all visits to the institution.</li><li>The Reference ID is required for all future correspondence.</li>', '#1e3a8a', '#ffffff', '#2563eb')");
-            $configRes = $conn->query("SELECT * FROM admit_card_configs LIMIT 1");
+            $stmt->close();
+            $stmt = $conn->prepare("INSERT INTO admit_card_configs (institution_id, instructions, header_bg_color, header_text_color, primary_color) VALUES (?, '<li>This admit card is provisional and subject to document verification.</li><li>Bring a printed copy during all visits to the institution.</li><li>The Reference ID is required for all future correspondence.</li>', '#1e3a8a', '#ffffff', '#2563eb')");
+            $stmt->bind_param("i", $inst_id);
+            $stmt->execute();
+            $stmt->close();
+
+            $stmt = $conn->prepare("SELECT * FROM admit_card_configs WHERE institution_id = ? LIMIT 1");
+            $stmt->bind_param("i", $inst_id);
+            $stmt->execute();
+            $configRes = $stmt->get_result();
         }
         $config = $configRes->fetch_assoc() ?: [];
+        $stmt->close();
         $config['logo_style'] = $config['logo_style'] ?? 'normal';
 
         $instName = $institution['institution_name'] ?? 'ScholarAIMS Institute';
@@ -74,16 +86,16 @@ class AdmitCardService {
             show_photo=?, show_logo=?, show_watermark=?,
             label_name=?, label_father=?, label_course=?, label_phone=?, 
             label_ref=?, label_date=?, label_status=?, logo_style=?
-            WHERE id=?");
+            WHERE id=? AND institution_id=?");
 
-        $stmt->bind_param("sssssssssiiiissssssssi", 
+        $stmt->bind_param("sssssssssiiiissssssssii",
             $title, $subtitle, $prov, $inst, 
             $sig, $h_bg, $h_text, 
             $p_color, $watermark, $qr,
             $s_photo, $s_logo, $s_watermark,
             $l_name, $l_father, $l_course, $l_phone,
             $l_ref, $l_date, $l_status, $l_style,
-            $configId
+            $configId, $inst_id
         );
 
         if ($stmt->execute()) {
@@ -124,8 +136,8 @@ class AdmitCardService {
                 label_date='Date of Issue',
                 label_status='Status',
                 logo_style='normal'
-                WHERE id=?");
-            $stmt->bind_param("i", $configId);
+                WHERE id=? AND institution_id=?");
+            $stmt->bind_param("ii", $configId, $inst_id);
             if ($stmt->execute()) {
                 $stmt->close();
                 logAdminAction($conn, $inst_id, $userEmail, "ADMIT_CARD_CONFIG_RESET", "Reset Admit Card designer configuration to default.");

@@ -13,6 +13,7 @@ require_once __DIR__ . '/../includes/license_helper.php';
 require_once __DIR__ . '/../includes/version.php';
 
 if (file_exists($lock_file)) {
+    http_response_code(403);
     die("<h3>Installation Locked</h3><p>For security reasons, the installer has been locked. Please remove <code>install/install.lock</code> to re-run the setup.</p><a href='../index.php'>Go to Portal</a>");
 }
 
@@ -138,6 +139,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
         $stmt->bind_param("sssi", $admin_email, $username, $hashed_pass, $inst_id);
         $stmt->execute();
         $stmt->close();
+
+        // Create default active academic session for the new institution
+        $current_year = (int)date('Y');
+        $session_title = $current_year . '-' . ($current_year + 1);
+        $start_date = $current_year . '-01-01';
+        $end_date = ($current_year + 1) . '-12-31';
+        
+        $stmt_sess = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (?, ?, ?, ?, ?, 1)");
+        $stmt_sess->bind_param("issss", $inst_id, $session_title, $session_title, $start_date, $end_date);
+        $stmt_sess->execute();
+        $sess_id = $conn->insert_id;
+        $stmt_sess->close();
+
+        $stmt_upd = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
+        $stmt_upd->bind_param("ii", $sess_id, $inst_id);
+        $stmt_upd->execute();
+        $stmt_upd->close();
 
         // 7. Atomically write finalized .env file upon successful setup
         $env_content = "# Database Configuration

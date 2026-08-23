@@ -119,18 +119,76 @@
     box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
 }
 
+.attendance-mix-cell {
+    min-width: 120px;
+    max-width: 155px;
+}
+
 .attendance-bar {
-    height: 8px;
-    width: 100px;
+    height: 6px;
+    width: 100%;
     display: flex;
     border-radius: 4px;
     overflow: hidden;
-    background: #f1f5f9;
-    margin: 5px 0;
+    background: #e2e8f0;
+    margin: 0 0 5px 0;
 }
-.bar-present { background: #22c55e; height: 100%; }
+.bar-present { background: #10b981; height: 100%; }
 .bar-absent { background: #ef4444; height: 100%; }
 .bar-late { background: #f59e0b; height: 100%; }
+
+.mix-stats {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #475569;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    white-space: nowrap;
+    gap: 4px;
+}
+
+.unmarked-pill {
+    font-size: 0.65rem;
+    font-weight: 500;
+    color: #92400e;
+    background: #fef3c7;
+    border: 1px solid #fde68a;
+    border-radius: 50px;
+    padding: 0 6px;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.rate-cell-wrap {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-width: 56px;
+}
+
+.rate-cell-wrap .rate-badge {
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 50px;
+    min-width: 50px;
+    display: inline-block;
+    text-align: center;
+}
+
+.rate-cell-wrap .status-pill {
+    margin-top: 3px;
+    font-size: 0.64rem;
+    font-weight: 500;
+    padding: 1px 7px;
+    border-radius: 50px;
+    line-height: 1.25;
+    display: inline-block;
+    white-space: nowrap;
+}
 
 .table thead th {
     font-weight: 600;
@@ -329,6 +387,361 @@
         font-size: 0.72rem !important;
         line-height: 1.2 !important;
         margin-bottom: 0 !important;
+    }
+}
+
+/* ── Modern ERP Modal Inspector Styles ───────────────────────── */
+.modal-session-inspector {
+    max-width: 1080px !important;
+    width: calc(100vw - 48px) !important;
+    margin: 1.5rem auto;
+}
+
+.modal-inspector-content {
+    max-height: 86vh !important;
+    display: flex !important;
+    flex-direction: column !important;
+    border-radius: 16px !important;
+    background: #ffffff;
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18) !important;
+}
+
+.session-status-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 6px;
+    letter-spacing: 0.02em;
+    display: inline-flex;
+    align-items: center;
+}
+
+.session-status-badge.status-incomplete {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+
+.session-status-badge.status-complete {
+    background: #dcfce7;
+    color: #166534;
+    border: 1px solid #bbf7d0;
+}
+
+/* Controls Section (KPI Strip + Filter Bar with Top, Middle, Bottom Spacing) */
+.modal-inspector-controls {
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 18px 24px !important;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* Unified Single-Box KPI Summary Bar */
+.session-kpi-bar {
+    display: flex;
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 4px;
+    overflow-x: auto;
+}
+
+.kpi-segment {
+    flex: 1;
+    min-width: 85px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 8px;
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    text-decoration: none;
+    user-select: none;
+}
+
+.kpi-segment:hover {
+    background: #f1f5f9;
+}
+
+.kpi-segment.active {
+    background: #ffffff !important;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1) !important;
+    border: 1px solid #cbd5e1;
+}
+
+.kpi-segment-static {
+    cursor: default;
+    background: transparent !important;
+}
+
+.kpi-segment-static:hover {
+    background: transparent !important;
+}
+
+.kpi-divider {
+    width: 1px;
+    height: 28px;
+    background: #e2e8f0;
+    flex-shrink: 0;
+}
+
+.kpi-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.05em;
+    margin-bottom: 2px;
+    line-height: 1;
+}
+
+.kpi-val {
+    font-size: 0.98rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+.text-amber {
+    color: #d97706 !important;
+}
+
+/* ── Filter Toolbar Strip ────────────────────────────────────── */
+.session-filter-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+
+.session-filter-search {
+    position: relative;
+    flex: 1 1 220px;
+    min-width: 180px;
+}
+
+.session-filter-search .search-icon {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.76rem;
+    color: #94a3b8;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.session-filter-input {
+    width: 100%;
+    height: 36px;
+    padding: 6px 12px 6px 30px;
+    font-size: 0.82rem;
+    color: #1e293b;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    transition: all 0.15s ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+.session-filter-input:focus {
+    outline: none;
+    border-color: #3b82f6;
+    background-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+.session-filter-input::placeholder {
+    color: #94a3b8;
+    font-size: 0.82rem;
+}
+
+.session-filter-selects {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+}
+
+.session-filter-select {
+    height: 36px;
+    padding: 6px 28px 6px 10px;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: #334155;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+    min-width: 115px;
+}
+
+.session-filter-select:hover {
+    border-color: #cbd5e1;
+    background-color: #f8fafc;
+}
+
+.session-filter-select:focus {
+    outline: none;
+    border-color: #3b82f6;
+    background-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+/* Modal Scrollable Table Area */
+.modal-inspector-table-wrap {
+    flex: 1 1 auto;
+    overflow-y: auto !important;
+    min-height: 220px;
+    max-height: calc(86vh - 220px);
+    background: #ffffff;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 #f8fafc;
+}
+
+.modal-inspector-table-wrap::-webkit-scrollbar {
+    width: 6px;
+}
+
+.modal-inspector-table-wrap::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 3px;
+}
+
+.inspector-table {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.inspector-table thead th {
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+    color: #64748b !important;
+    letter-spacing: 0.04em !important;
+    padding: 9px 12px !important;
+    background: #f8fafc !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 2 !important;
+    white-space: nowrap;
+}
+
+.inspector-table tbody td {
+    padding: 8px 12px !important;
+    font-size: 0.84rem;
+    vertical-align: middle;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.inspector-table tbody tr:hover {
+    background-color: #f8fafc !important;
+}
+
+.unmarked-row {
+    background: rgba(254, 243, 199, 0.12) !important;
+}
+
+/* Student Program Subtext */
+.program-subtext {
+    font-size: 0.72rem;
+    color: #64748b;
+    margin-top: 1px;
+}
+
+/* Status Indicators */
+.status-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 2.5px 7px;
+    border-radius: 6px;
+    line-height: 1.2;
+}
+
+.status-dot {
+    font-size: 0.45rem;
+}
+
+.status-indicator.status-present {
+    color: #15803d;
+    background: #f0fdf4;
+}
+
+.status-indicator.status-late {
+    color: #b45309;
+    background: #fffbeb;
+}
+
+.status-indicator.status-absent {
+    color: #b91c1c;
+    background: #fef2f2;
+}
+
+.status-indicator.status-unmarked {
+    color: #92400e;
+    background: #fef3c7;
+    border: 1px solid #fde68a;
+}
+
+.status-indicator.status-excused,
+.status-indicator.status-leave {
+    color: #4338ca;
+    background: #eef2ff;
+}
+
+/* Modal Footer Action Buttons */
+.btn-inspector-action {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 7px !important;
+    height: 35px !important;
+    padding: 0 14px !important;
+    font-size: 0.82rem !important;
+    font-weight: 500 !important;
+    border-radius: 8px !important;
+    letter-spacing: normal !important;
+    line-height: 1 !important;
+    transition: all 0.15s ease !important;
+}
+
+.btn-inspector-action i {
+    font-size: 0.84rem !important;
+    margin: 0 !important;
+    line-height: 1 !important;
+    flex-shrink: 0;
+}
+
+@media (max-width: 767.98px) {
+    .modal-session-inspector {
+        width: 100vw !important;
+        margin: 0 !important;
+        max-width: 100vw !important;
+    }
+    .modal-inspector-content {
+        max-height: 100vh !important;
+        height: 100vh !important;
+        border-radius: 0 !important;
+    }
+    .session-kpi-bar {
+        flex-wrap: wrap;
+    }
+    .kpi-segment {
+        min-width: 30%;
+        flex: 1 1 30%;
+    }
+    .kpi-divider {
+        display: none;
     }
 }
 

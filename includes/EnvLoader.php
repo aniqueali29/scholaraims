@@ -52,5 +52,40 @@ class EnvLoader {
             }
         }
     }
+
+    public static function getAppEnv(): string {
+        $env = getenv('APP_ENV');
+        if ($env === false && isset($_ENV['APP_ENV'])) {
+            $env = $_ENV['APP_ENV'];
+        }
+        if ($env === false && isset($_SERVER['APP_ENV'])) {
+            $env = $_SERVER['APP_ENV'];
+        }
+        return strtolower(trim((string)($env ?: '')));
+    }
+
+    public static function isLocalDevelopment(): bool {
+        $env = self::getAppEnv();
+        if (in_array($env, ['development', 'dev', 'local', 'test', 'testing'], true)) {
+            return true;
+        }
+        if (in_array($env, ['production', 'prod'], true)) {
+            return false;
+        }
+
+        // Host / IP fallback when APP_ENV is unset or not explicitly 'production'
+        $host = strtolower(trim((string)($_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? ''))));
+        $host = explode(':', $host)[0];
+        if (in_array($host, ['localhost', '127.0.0.1', '::1'], true) || str_ends_with($host, '.test') || str_ends_with($host, '.local')) {
+            return true;
+        }
+
+        $remoteIp = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+        if ($remoteIp === '127.0.0.1' || $remoteIp === '::1') {
+            return true;
+        }
+
+        return false;
+    }
 }
 ?>

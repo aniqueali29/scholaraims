@@ -13,9 +13,18 @@ require_once __DIR__ . '/../includes/version.php';
 
 $rootDir = realpath(__DIR__ . '/..');
 $version = defined('SA_VERSION') ? SA_VERSION : (defined('APP_VERSION') ? APP_VERSION : 'latest');
+$isDev = strpos($version, '-dev') !== false;
 $distDir = $rootDir . DIRECTORY_SEPARATOR . 'dist';
-$zipName = "scholaraims-v{$version}-production.zip";
+$zipName = $isDev ? "scholaraims-v{$version}.zip" : "scholaraims-v{$version}-production.zip";
 $zipPath = $distDir . DIRECTORY_SEPARATOR . $zipName;
+
+$isForce = in_array('--force', $argv ?? [], true) || in_array('-f', $argv ?? [], true);
+
+if (file_exists($zipPath) && !$isDev && !$isForce) {
+    fwrite(STDERR, "Error: Release package {$zipName} already exists.\n");
+    fwrite(STDERR, "To rebuild the existing release, pass --force. Otherwise bump SA_VERSION in includes/version.php.\n");
+    exit(1);
+}
 
 if (!is_dir($distDir)) {
     mkdir($distDir, 0755, true);
@@ -28,7 +37,7 @@ if (!class_exists('ZipArchive')) {
 
 echo "========================================\n";
 echo " ScholarAIMS Production Packager\n";
-echo " Version: {$version}\n";
+echo " Version: {$version}" . ($isDev ? " (Development Build)" : " (Production Release)") . "\n";
 echo " Target:  {$zipPath}\n";
 echo "========================================\n\n";
 
@@ -47,6 +56,11 @@ $excludedPatterns = [
     '^config\/license\.key',
     '^install\/install\.lock',
     '^license_server',
+    '^graphify-out',
+    '^uploads',
+    '^registration-portal\/uploads',
+    '^storage\/registration_uploads',
+    '^storage\/backups',
     '^storage\/backups\/.*\.slbackup$',
     '^storage\/backups\/.*\.zip$',
     '^storage\/backups\/.*\.sql$',
@@ -54,9 +68,15 @@ $excludedPatterns = [
     '^scratch',
     '^\.semgrepignore',
     '^skills-lock\.json$',
-    '^(issue|issues|index_issues|session|security|modernization|moderization|walkthrough|implementation_plan|RELEASE_CHECKLIST)\.md$',
+    '^(issue|issues|index_issues|session|security|modernization|moderization|walkthrough|implementation_plan|RELEASE_CHECKLIST|AGENTS|POST_OPTIMIZATION_FINAL_AUDIT|features_dashboard)\.md$',
+    '^docs',
     '^dist',
-    '^tools\/(package_release|audit_script_nonces|rotate_app_key|security_route_check|ui_css_consistency_audit|verify_modernization|restore_drill|verify_backup_archive|production_readiness_audit|performance_audit|vendor_assets_downloader)\.php',
+    '^tests',
+    '^node_modules',
+    '^\.env\.e2e',
+    '^playwright-report',
+    '^test-results',
+    '^tools\/(package_release|audit_script_nonces|rotate_app_key|security_route_check|ui_css_consistency_audit|verify_modernization|restore_drill|verify_backup_archive|production_readiness_audit|performance_audit|vendor_assets_downloader|test_license_resolution)\.php',
 ];
 
 $files = new RecursiveIteratorIterator(

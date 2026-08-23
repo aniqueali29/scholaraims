@@ -222,6 +222,10 @@ class AdmissionsService {
      * Get dynamic submission fields for review modal
      */
     public function getSubmissionDetails(int $submissionId): array {
+        if (!$this->submissionBelongsToInstitution($submissionId)) {
+            return ['success' => false, 'message' => 'Application not found or access denied.'];
+        }
+
         $data = [];
         $stmt = $this->conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ?");
         $stmt->bind_param("i", $submissionId);
@@ -238,8 +242,13 @@ class AdmissionsService {
      */
     public function prepareEnrollment(int $submissionId, ?int $activeSessionId = null): array {
         // Fetch submission basic info
-        $sub_stmt = $this->conn->prepare("SELECT * FROM reg_submissions WHERE id = ?");
-        $sub_stmt->bind_param("i", $submissionId);
+        $sub_stmt = $this->conn->prepare("
+            SELECT s.*
+            FROM reg_submissions s
+            JOIN academic_sessions sess ON s.session_id = sess.id
+            WHERE s.id = ? AND sess.institution_id = ?
+        ");
+        $sub_stmt->bind_param("ii", $submissionId, $this->institutionId);
         $sub_stmt->execute();
         $sub = $sub_stmt->get_result()->fetch_assoc();
         $sub_stmt->close();
@@ -451,6 +460,21 @@ class AdmissionsService {
 
         $this->conn->begin_transaction();
         try {
+            $check = $this->conn->prepare("
+                SELECT s.id
+                FROM reg_submissions s
+                JOIN academic_sessions sess ON s.session_id = sess.id
+                WHERE s.id = ? AND sess.institution_id = ?
+                FOR UPDATE
+            ");
+            $check->bind_param("ii", $sub_id, $this->institutionId);
+            $check->execute();
+            if ($check->get_result()->num_rows === 0) {
+                $check->close();
+                throw new Exception('Application not found or access denied.');
+            }
+            $check->close();
+
             if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 throw new Exception("Invalid email format provided.");
             }
@@ -473,8 +497,13 @@ class AdmissionsService {
             $s_stmt->close();
 
             // 3. Mark Submission as Approved
-            $appr_stmt = $this->conn->prepare("UPDATE reg_submissions SET status = 'approved' WHERE id = ?");
-            $appr_stmt->bind_param("i", $sub_id);
+            $appr_stmt = $this->conn->prepare("
+                UPDATE reg_submissions s
+                JOIN academic_sessions sess ON s.session_id = sess.id
+                SET s.status = 'approved'
+                WHERE s.id = ? AND sess.institution_id = ?
+            ");
+            $appr_stmt->bind_param("ii", $sub_id, $this->institutionId);
             $appr_stmt->execute();
             $appr_stmt->close();
 
@@ -503,6 +532,22 @@ class AdmissionsService {
             $this->conn->rollback();
             return ['success' => false, 'message' => "Enrollment Error: " . $e->getMessage()];
         }
+    }
+
+    private function submissionBelongsToInstitution(int $submissionId): bool {
+        $stmt = $this->conn->prepare("
+            SELECT s.id
+            FROM reg_submissions s
+            JOIN academic_sessions sess ON s.session_id = sess.id
+            WHERE s.id = ? AND sess.institution_id = ?
+            LIMIT 1
+        ");
+        if (!$stmt) return false;
+        $stmt->bind_param("ii", $submissionId, $this->institutionId);
+        $stmt->execute();
+        $found = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        return $found;
     }
 
     /**

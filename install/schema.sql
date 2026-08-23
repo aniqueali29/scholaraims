@@ -78,6 +78,7 @@ CREATE TABLE `admin_logs` (
 
 CREATE TABLE `admit_card_configs` (
   `id` int(11) NOT NULL,
+  `institution_id` int(11) NOT NULL,
   `card_title` varchar(255) DEFAULT 'ADMIT CARD',
   `subtitle` varchar(255) DEFAULT 'Registration Session',
   `provisional_text` varchar(255) DEFAULT 'PROVISIONAL',
@@ -195,35 +196,71 @@ CREATE TABLE `departments` (
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Table structure for table `grading_schemes`
+--
+
+CREATE TABLE `grading_schemes` (
+  `id` int(11) NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `status` enum('Draft','Active','Archived') DEFAULT 'Draft',
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- --------------------------------------------------------
 
 --
--- Table structure for table `exams`
+-- Table structure for table `grading_categories`
 --
 
-CREATE TABLE `exams` (
+CREATE TABLE `grading_categories` (
   `id` int(11) NOT NULL,
-  `institution_id` int(11) NOT NULL,
-  `title` varchar(255) DEFAULT NULL,
-  `start_date` date DEFAULT NULL,
-  `end_date` date DEFAULT NULL,
+  `scheme_id` int(11) NOT NULL,
+  `name` varchar(100) NOT NULL,
+  `weight_percentage` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `aggregation_method` enum('Simple Average','Marks-Weighted Average') DEFAULT 'Simple Average',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `grading_scheme_assignments`
+--
+
+CREATE TABLE `grading_scheme_assignments` (
+  `id` int(11) NOT NULL,
+  `scheme_id` int(11) NOT NULL,
+  `academic_session_id` int(11) NOT NULL,
+  `technology_id` int(11) DEFAULT NULL,
+  `class_name` varchar(100) DEFAULT NULL,
+  `subject_id` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
 
 --
--- Table structure for table `exam_results`
+-- Table structure for table `assessment_events`
 --
 
-CREATE TABLE `exam_results` (
+CREATE TABLE `assessment_events` (
   `id` int(11) NOT NULL,
-  `exam_id` int(11) DEFAULT NULL,
-  `student_id` int(11) DEFAULT NULL,
+  `institution_id` int(11) NOT NULL,
+  `category_id` int(11) NOT NULL,
+  `title` varchar(255) NOT NULL,
+  `academic_session_id` int(11) NOT NULL,
   `subject_id` int(11) DEFAULT NULL,
-  `marks_obtained` decimal(5,2) DEFAULT NULL,
-  `total_marks` decimal(5,2) DEFAULT NULL,
-  `grade` varchar(5) DEFAULT NULL
+  `max_marks` decimal(6,2) NOT NULL DEFAULT 100.00,
+  `date_conducted` date DEFAULT NULL,
+  `status` enum('Active','Closed') DEFAULT 'Active',
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -1066,7 +1103,8 @@ ALTER TABLE `admin_logs`
 -- Indexes for table `admit_card_configs`
 --
 ALTER TABLE `admit_card_configs`
-  ADD PRIMARY KEY (`id`);
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_admit_card_configs_institution` (`institution_id`);
 
 --
 -- Indexes for table `announcements`
@@ -1108,20 +1146,10 @@ ALTER TABLE `departments`
   ADD KEY `institution_id` (`institution_id`);
 
 --
--- Indexes for table `exams`
---
-ALTER TABLE `exams`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `institution_id` (`institution_id`);
+
 
 --
--- Indexes for table `exam_results`
---
-ALTER TABLE `exam_results`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `exam_id` (`exam_id`),
-  ADD KEY `student_id` (`student_id`),
-  ADD KEY `subject_id` (`subject_id`);
+
 
 --
 -- Indexes for table `expenses`
@@ -1733,6 +1761,12 @@ ALTER TABLE `users`
 --
 
 --
+-- Constraints for table `admit_card_configs`
+--
+ALTER TABLE `admit_card_configs`
+  ADD CONSTRAINT `fk_admit_card_configs_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
+
+--
 -- Constraints for table `announcements`
 --
 ALTER TABLE `announcements`
@@ -1752,18 +1786,10 @@ ALTER TABLE `departments`
   ADD CONSTRAINT `departments_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
 
 --
--- Constraints for table `exams`
---
-ALTER TABLE `exams`
-  ADD CONSTRAINT `exams_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
+
 
 --
--- Constraints for table `exam_results`
---
-ALTER TABLE `exam_results`
-  ADD CONSTRAINT `exam_results_ibfk_1` FOREIGN KEY (`exam_id`) REFERENCES `exams` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `exam_results_ibfk_2` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `exam_results_ibfk_3` FOREIGN KEY (`subject_id`) REFERENCES `subjects` (`id`) ON DELETE SET NULL;
+
 
 --
 -- Constraints for table `expenses`

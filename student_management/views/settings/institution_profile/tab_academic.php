@@ -91,4 +91,12 @@ foreach ($academic_sessions as $as) {
             </div>
         </div>
     </div>
+
+    <!-- ════ ACADEMIC RISK POLICY SECTION ════ -->
+    <div class="mt-4">
+        <?php 
+        $risk_settings = AcademicRiskService::getEffectiveSettings($conn, $institution_id);
+        include __DIR__ . '/../components/academic_risk_policy.php'; 
+        ?>
+    </div>
 </div>

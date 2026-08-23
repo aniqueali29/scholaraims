@@ -1,6 +1,7 @@
 <?php
 /**
- * View Partial: Admin Executive Dashboard Home Layout
+ * View Partial: Dashboard Home Master Layout (Phase 1, 2, 3 & 4)
+ * Orchestrates role-specific dashboard views.
  */
 if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -8,7 +9,15 @@ if (!$isAjax): ?>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard | ScholarAIMS</title>
+    <title><?php
+        $view = $capabilities['dashboard_view'] ?? '';
+        echo match($view) {
+            'faculty'    => 'Faculty Dashboard',
+            'finance'    => 'Finance Dashboard',
+            'admissions' => 'Admissions Dashboard',
+            default      => 'Admin Dashboard',
+        };
+    ?> | ScholarAIMS</title>
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <script src="assets/vendors/chart.js/chart.umd.js"></script>
@@ -20,41 +29,36 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/dashboard_home.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="db-wrap">
-    <!-- Welcome Header Banner Partial -->
+<div class="db-wrap" data-dashboard-view="<?= htmlspecialchars($capabilities['dashboard_view'] ?? 'institution_admin') ?>">
+    <!-- Role-Aware Welcome Header Banner Partial -->
     <?php include(__DIR__ . '/header.php'); ?>
 
-    <!-- 4-Column Key Metrics Grid Partial -->
-    <?php include(__DIR__ . '/kpi_cards.php'); ?>
-
-    <!-- 3-Column Financial & Messaging Insights Partial -->
-    <?php include(__DIR__ . '/financial_kpis.php'); ?>
-
-    <!-- Main 2-Column Workstation Grid -->
-    <div class="grid-main">
-        <!-- Left Column: Quick Actions, Attendance Trends & Notice Board -->
-        <div>
-            <div class="db-card" style="margin-bottom:1.25rem">
-                <?php include(__DIR__ . '/quick_actions.php'); ?>
-                <?php include(__DIR__ . '/attendance_chart.php'); ?>
-                <?php include(__DIR__ . '/notice_board.php'); ?>
-            </div>
-        </div>
-
-        <!-- Right Column: Live Activity Pulse & System Overview -->
-        <div>
-            <?php include(__DIR__ . '/activity_pulse.php'); ?>
-            <?php include(__DIR__ . '/system_overview.php'); ?>
-        </div>
-    </div>
+    <!-- Role-Specific Dashboard Composition -->
+    <?php
+    $dashView = $capabilities['dashboard_view'] ?? 'institution_admin';
+    $viewFile = match($dashView) {
+        'faculty'    => __DIR__ . '/dashboards/faculty.php',
+        'finance'    => __DIR__ . '/dashboards/finance.php',
+        'admissions' => __DIR__ . '/dashboards/admissions.php',
+        'general'    => __DIR__ . '/dashboards/general.php',
+        default      => __DIR__ . '/dashboards/institution_admin.php',
+    };
+    if (file_exists($viewFile)) {
+        include($viewFile);
+    } else {
+        include(__DIR__ . '/dashboards/institution_admin.php');
+    }
+    ?>
 </div>
 
-<!-- Initial Setup Wizard Modal Partial -->
-<?php include(__DIR__ . '/setup_wizard_modal.php'); ?>
+<!-- Initial Setup Wizard Modal Partial (Admin Only) -->
+<?php if (($capabilities['dashboard_view'] ?? '') === 'institution_admin'): ?>
+    <?php include(__DIR__ . '/setup_wizard_modal.php'); ?>
+<?php endif; ?>
 
 <script nonce="<?= CSP_NONCE ?>">
-    window.dashboardChartLabels = <?php echo json_encode($chart_labels); ?>;
-    window.dashboardChartValues = <?php echo json_encode($chart_values); ?>;
+    window.dashboardChartLabels = <?php echo json_encode($chart_labels ?? []); ?>;
+    window.dashboardChartValues = <?php echo json_encode($chart_values ?? []); ?>;
     window.dashboardAttPresent  = <?php echo (int)($att_stats['present'] ?? 0); ?>;
     window.dashboardAttAbsent   = <?php echo (int)($att_stats['absent'] ?? 0); ?>;
     window.dashboardAttLate     = <?php echo (int)($att_stats['late'] ?? 0); ?>;

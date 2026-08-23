@@ -205,8 +205,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $class_name = trim($_POST['class_name'] ?? '');
         $section = trim($_POST['section'] ?? '');
 
-        $students = $attendanceService->getGlobalAttendanceDetails($date, $class_name, $section);
-        echo json_encode(['success' => true, 'students' => $students]);
+        $res = $attendanceService->getGlobalAttendanceDetails($date, $class_name, $section);
+        echo json_encode([
+            'success'  => true,
+            'students' => $res['students'] ?? $res,
+            'summary'  => $res['summary'] ?? []
+        ]);
         exit;
     }
 }

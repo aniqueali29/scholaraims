@@ -9,4 +9,5 @@ return function($conn) {
         $conn->query("ALTER TABLE reg_form_steps ADD INDEX idx_reg_steps_inst_step (inst_id, step_number)");
         $conn->query("ALTER TABLE reg_form_steps ADD CONSTRAINT fk_reg_steps_institution FOREIGN KEY (inst_id) REFERENCES institutions (id) ON DELETE CASCADE");
     }
+    return true;
 };

@@ -35,7 +35,7 @@ if (!checkPermission('attendance')) {
 $institution_id = (int)$institution['id'];
 $active_session_id = (int)($institution['active_session_id'] ?? -1);
 $user_id = (int)($_SESSION['user_id'] ?? 0);
-$isAjax = isset($_GET['ajax']);
+$isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
 // 4. Redirect non-AJAX requests into main application shell
 if (!$isAjax) {

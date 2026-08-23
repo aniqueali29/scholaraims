@@ -1,16 +1,21 @@
 /**
- * ScholarAIMS - License Intelligence & Subscription Studio Script
+ * ScholarAIMS - License Intelligence Script
  */
 
 (function() {
     'use strict';
 
     function notify(message, type = 'error') {
-        if (typeof window.showToast === 'function') window.showToast(message, type);
+        if (typeof window.showToast === 'function') {
+            window.showToast(message, type);
+        } else if (typeof showToast === 'function') {
+            showToast(message, type);
+        }
     }
 
     function getCsrfToken() {
         return window.CSRF_TOKEN || 
+               window.currentCsrfToken ||
                document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ||
                document.querySelector('[data-csrf-token]')?.getAttribute('data-csrf-token') ||
                '';
@@ -31,23 +36,27 @@
         fetch('license_status.php', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
             body: body
         })
         .then(r => r.json())
         .then(data => {
             if (data.success) {
                 notify(data.message || 'License synchronized successfully.', 'success');
+                const lastVerEl = document.getElementById('lastVerifiedDisplay');
+                if (lastVerEl && data.last_verified) {
+                    lastVerEl.textContent = data.last_verified;
+                }
             } else {
-                notify(data.message || 'License sync failed.', 'error');
+                notify(data.message || 'License sync failed.', 'danger');
             }
             setTimeout(() => {
                 if (typeof loadModule === 'function') loadModule('license_status.php', null, false);
                 else window.location.reload();
-            }, 600);
+            }, 800);
         })
         .catch(err => {
-            notify('Sync error: ' + err.message, 'error');
+            notify('Sync error: ' + err.message, 'danger');
         })
         .finally(() => {
             if (button) {
@@ -57,16 +66,48 @@
         });
     }
 
-    // Delegated click binding
+    // Delegated event bindings
     if (!window.licenseHandlersBound) {
         window.licenseHandlersBound = true;
+        
         document.addEventListener('click', function(e) {
+            // 1. Sync Button
             const syncBtn = e.target.closest('#btnSyncLicense');
             if (syncBtn) {
                 e.preventDefault();
                 syncLicense(syncBtn);
+                return;
+            }
+
+            // 2. Copy Instance ID Button
+            const copyBtn = e.target.closest('[data-copy-instance-id]');
+            if (copyBtn) {
+                e.preventDefault();
+                const instanceId = copyBtn.getAttribute('data-copy-instance-id');
+                if (instanceId && navigator.clipboard) {
+                    navigator.clipboard.writeText(instanceId).then(() => {
+                        notify('Instance ID copied: ' + instanceId, 'success');
+                        const icon = copyBtn.querySelector('i');
+                        if (icon) {
+                            icon.className = 'fas fa-check text-success me-1';
+                            setTimeout(() => { icon.className = 'fas fa-copy me-1'; }, 2000);
+                        }
+                    }).catch(() => {
+                        notify('Could not copy to clipboard', 'warning');
+                    });
+                }
             }
         });
+
+        // 3. Details Toggle Label Handler
+        document.addEventListener('toggle', function(e) {
+            if (e.target && e.target.matches('.lic-details-collapse')) {
+                const label = e.target.querySelector('.lic-toggle-label');
+                if (label) {
+                    label.textContent = e.target.open ? 'Hide' : 'Show';
+                }
+            }
+        }, true);
     }
 
     window.syncLicense = syncLicense;

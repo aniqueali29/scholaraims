@@ -118,7 +118,7 @@ if (isset($institution['active_session_id']) && $institution['active_session_id'
                             <th class="ps-3 ps-md-4 js-sort-table sortable-date-col" data-column="0">Date &amp; Time <i class="fas fa-sort sort-icon ms-1"></i></th>
                             <th class="js-sort-table sortable-col" data-column="1">Class/Section <i class="fas fa-sort sort-icon ms-1"></i></th>
                             <th class="d-none d-lg-table-cell js-sort-table sortable-col" data-column="2">Attendance Mix <i class="fas fa-sort sort-icon ms-1"></i></th>
-                            <th class="text-center js-sort-table sortable-col" data-column="3">Rate <i class="fas fa-sort sort-icon ms-1"></i></th>
+                            <th class="text-center js-sort-table sortable-col" data-column="3">Attendance Rate <i class="fas fa-sort sort-icon ms-1"></i></th>
                             <th class="text-end pe-3 pe-md-4">Action</th>
                         </tr>
                     </thead>
