@@ -1,5 +1,6 @@
 <?php
 // scholarAIMS Sidebar
+$activeSessionName = (string)($institution['active_session'] ?? 'Active');
 ?>
     <!-- Sidebar Start -->
     <aside class="left-sidebar">
@@ -24,12 +25,14 @@
               <span class="hide-menu">Management</span>
             </li>
             <li class="sidebar-item">
-              <button type="button" class="sidebar-link js-open-session-modal w-100 text-start border-0 bg-transparent">
+              <button type="button" class="sidebar-link sidebar-session-link js-open-session-modal w-100 text-start border-0 bg-transparent" title="Session: <?php echo htmlspecialchars($activeSessionName, ENT_QUOTES, 'UTF-8'); ?>" aria-label="Current session: <?php echo htmlspecialchars($activeSessionName, ENT_QUOTES, 'UTF-8'); ?>">
                 <span>
                   <i class="ti ti-calendar"></i>
                 </span>
-                <span class="hide-menu">Session:
-                  <?php echo htmlspecialchars($institution['active_session'] ?? 'Active'); ?></span>
+                <span class="hide-menu sidebar-session-text">
+                  <span class="sidebar-session-prefix">Session:</span>
+                  <span class="sidebar-session-name"><?php echo htmlspecialchars($activeSessionName, ENT_QUOTES, 'UTF-8'); ?></span>
+                </span>
               </button>
             </li>
             <li class="sidebar-item">
