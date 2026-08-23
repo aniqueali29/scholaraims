@@ -464,13 +464,14 @@
     // ── Global API ────────────────────────────────────────────
     window.openSessionModal = function() {
         if (overlay) {
-            overlay.classList.add('active');
             resetSessPanels();
+            overlay.classList.add('active');
             sessMgrLoad();
         }
     };
 
     window.closeSessionModal = function() {
+        resetSessPanels();
         if (overlay)      overlay.classList.remove('active');
         if (optionsList)  optionsList.classList.remove('show');
         if (trigger)      trigger.classList.remove('open');
@@ -534,6 +535,7 @@
     };
 
     window.toggleSessPanel = type => {
+        resetSessDeleteState();
         document.getElementById('sessMainActions').classList.add('d-none-custom');
         if (type === 'create') {
             document.getElementById('sessCreatePanel').classList.remove('d-none-custom');
@@ -547,18 +549,31 @@
         }
     };
 
+    window.resetSessDeleteState = () => {
+        document.getElementById('sessDeleteId').value = '';
+        document.getElementById('sessOtpInput').value = '';
+        document.getElementById('sessOtpRequestDiv').classList.remove('d-none-custom');
+        document.getElementById('sessOtpVerifyDiv').classList.add('d-none-custom');
+
+        const sendBtn = document.querySelector('#sessOtpRequestDiv .sess-primary-btn');
+        if (sendBtn) {
+            sendBtn.textContent = 'Send Verification Code';
+            sendBtn.disabled = false;
+        }
+    };
+
     window.resetSessPanels = () => {
         document.getElementById('sessMainActions').classList.remove('d-none-custom');
         document.getElementById('sessCreatePanel').classList.add('d-none-custom');
         document.getElementById('sessDeletePanel').classList.add('d-none-custom');
         document.getElementById('sessNewName').value = '';
-        document.getElementById('sessOtpInput').value = '';
+        resetSessDeleteState();
     };
 
     window.confirmSessDelete = (e, id) => {
         e.stopPropagation();
-        document.getElementById('sessDeleteId').value = id;
         toggleSessPanel('delete');
+        document.getElementById('sessDeleteId').value = id;
         optionsList.classList.remove('show');
         trigger.classList.remove('open');
     };

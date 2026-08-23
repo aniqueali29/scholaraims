@@ -8,6 +8,7 @@
  */
 
 require_once __DIR__ . '/app_context.php';
+require_once __DIR__ . '/EnvLoader.php';
 require_once __DIR__ . '/email_service.php';
 require_once __DIR__ . '/database_rate_limiter.php';
 
@@ -312,7 +313,7 @@ class SessionService {
 
         if ($emailSent) {
             return ['success' => true, 'message' => 'OTP sent to ' . $userEmail];
-        } elseif (($_ENV['APP_ENV'] ?? 'production') !== 'production' && ($_ENV['SMTP_ENABLED'] ?? '') === 'false') {
+        } elseif (EnvLoader::isLocalDevelopment() || (($_ENV['APP_ENV'] ?? 'production') !== 'production' && ($_ENV['SMTP_ENABLED'] ?? '') === 'false')) {
             return ['success' => true, 'message' => 'OTP sent (Simulated)', 'debug_otp' => $otp];
         } else {
             unset($_SESSION['delete_session_otp']);
