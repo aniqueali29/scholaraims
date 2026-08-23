@@ -294,8 +294,7 @@ class StaffService {
             $emailSent = false;
             try {
                 if (class_exists('EmailService')) {
-                    $emailService = new EmailService($this->conn);
-                    $emailSent = $emailService->sendStaffWelcome($email, $name, $rawPassword, $institution['institution_name'] ?? 'ScholarAIMS');
+                    $emailSent = EmailService::sendStaffCredentials($email, $name, $username, $rawPassword, $role);
                 }
             } catch (Exception $e) {
                 error_log("Staff creation welcome email failed: " . $e->getMessage());
@@ -558,8 +557,7 @@ class StaffService {
         $emailSent = false;
         try {
             if (class_exists('EmailService')) {
-                $emailService = new EmailService($this->conn);
-                $emailSent = $emailService->sendStaffPasswordReset($staff['email'], $staff['name'], $newPassword, $institution['institution_name'] ?? 'ScholarAIMS');
+                $emailSent = EmailService::sendStaffPasswordReset($staff['email'], $staff['name'], $newPassword, $userEmail);
             }
         } catch (Exception $e) {
             error_log("Staff password reset email failed: " . $e->getMessage());

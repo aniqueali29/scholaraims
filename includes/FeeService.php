@@ -1970,7 +1970,7 @@ class FeeService {
     }
 
     public function resendInvoiceEmail(int $id, array $institution): array {
-        $stmt = $this->conn->prepare("SELECT fi.*, s.name, COALESCE(u.email, s.email) as student_email 
+        $stmt = $this->conn->prepare("SELECT fi.*, s.name, s.roll_no, COALESCE(u.email, s.email) as student_email 
                                       FROM fee_invoices fi 
                                       JOIN students s ON fi.student_id = s.id 
                                       LEFT JOIN users u ON (s.username = u.username OR s.roll_no = u.username)
@@ -1982,6 +1982,21 @@ class FeeService {
 
         if (!$inv || empty($inv['student_email'])) {
             return ['status' => 'error', 'message' => 'Invoice or student email not found.'];
+        }
+
+        $sent = EmailService::sendFeeInvoice(
+            $inv['student_email'],
+            $inv['name'],
+            $inv['title'],
+            (float)$inv['total_amount'],
+            $inv['due_date'],
+            (int)$inv['id'],
+            $institution['institution_name'] ?? 'Your Institution',
+            $inv['roll_no'] ?? 'N/A'
+        );
+
+        if (!$sent) {
+            return ['status' => 'error', 'message' => 'Invoice email could not be sent. Check SMTP settings.'];
         }
 
         return ['status' => 'success', 'message' => "Invoice notification dispatched to {$inv['student_email']}."];

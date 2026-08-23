@@ -141,6 +141,53 @@ INSERT INTO `app_settings` (`setting_key`, `setting_value`) VALUES
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `email_logs`
+--
+
+CREATE TABLE `email_logs` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) DEFAULT NULL,
+  `recipient` varchar(255) NOT NULL,
+  `subject` varchar(255) NOT NULL,
+  `template_key` varchar(100) NOT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'failed',
+  `error_message` text DEFAULT NULL,
+  `sent_at` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_email_logs_institution_created` (`institution_id`,`created_at`),
+  KEY `idx_email_logs_status_created` (`status`,`created_at`),
+  KEY `idx_email_logs_recipient_created` (`recipient`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `email_queue`
+--
+
+CREATE TABLE `email_queue` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) DEFAULT NULL,
+  `recipient` varchar(255) NOT NULL,
+  `subject` varchar(255) NOT NULL,
+  `template_key` varchar(100) NOT NULL,
+  `body_html` mediumtext NOT NULL,
+  `priority` varchar(20) NOT NULL DEFAULT 'normal',
+  `status` varchar(20) NOT NULL DEFAULT 'pending',
+  `attempts` tinyint(3) UNSIGNED NOT NULL DEFAULT 0,
+  `last_error` text DEFAULT NULL,
+  `scheduled_at` datetime NOT NULL,
+  `sent_at` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_email_queue_status_schedule` (`status`,`scheduled_at`),
+  KEY `idx_email_queue_institution_created` (`institution_id`,`created_at`),
+  KEY `idx_email_queue_priority` (`priority`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `attendance`
 --
 

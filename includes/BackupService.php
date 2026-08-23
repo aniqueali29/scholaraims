@@ -160,8 +160,11 @@ class BackupService {
         $smtpDisabled = strtolower($_ENV['SMTP_ENABLED'] ?? getenv('SMTP_ENABLED') ?: '') === 'false';
         $sent = false;
         if (!$smtpDisabled && filter_var($userEmail, FILTER_VALIDATE_EMAIL)) {
-            $message = "A system restore was requested for backup file:\n\n{$filename}\n\nYour restore OTP is: {$otp}\n\nThis code expires in 5 minutes. If you did not request this, change your password immediately.";
-            $sent = EmailService::sendCustomEmail($userEmail, 'Security OTP: Backup Restore', $message, 'ScholarAIMS');
+            $sent = EmailService::sendTemplate($institutionId, $userEmail, 'backup_restore_otp', [
+                'filename' => $filename,
+                'otp' => $otp,
+                'expires_in' => '5 minutes',
+            ], 'AUTH_SEC', 'high');
         }
 
         self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_OTP_SENT', "Restore OTP requested for {$filename}.", $institutionId, $userEmail);
