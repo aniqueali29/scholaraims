@@ -650,7 +650,27 @@
 .iph-toggle-small { transform: scale(0.85); }
 .iph-toggle-mini { transform: scale(0.75); }
 .iph-password-wrap { position: relative; }
-.iph-password-eye { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); cursor: pointer; color: #94a3b8; font-size: 0.9rem; }
+.iph-password-wrap .iph-input { padding-right: 48px; }
+.iph-password-eye {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: #94a3b8;
+    font-size: 0.9rem;
+    border-radius: 8px;
+    z-index: 2;
+}
+.iph-password-eye:hover {
+    color: #2563eb;
+    background: #eff6ff;
+}
 .iph-danger-hint { color: #ef4444; }
 .iph-mode-grid { display: flex; gap: 14px; flex-wrap: wrap; }
 .iph-mode-label { flex: 1; min-width: 140px; cursor: pointer; }

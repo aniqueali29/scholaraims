@@ -89,7 +89,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                             <label class="iph-label">Auth Token</label>
                             <div class="iph-password-wrap">
                                 <input type="password" name="twilio_token" id="twilio_token" class="iph-input" placeholder="Enter Twilio Token" value="<?php echo !empty($sms_settings['twilio_token']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['twilio_token'])) : ''; ?>">
-                                <i class="fas fa-eye iph-password-eye" id="toggleSmsToken"></i>
+                                <i class="fas fa-eye iph-password-eye" id="toggleSmsToken" role="button" tabindex="0" aria-label="Show password"></i>
                             </div>
                         </div>
                         <div class="iph-field">
@@ -105,7 +105,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                         <label class="iph-label">AiSMS API Secret</label>
                         <div class="iph-password-wrap">
                             <input type="password" name="aisms_secret" id="aisms_secret" class="iph-input" placeholder="Enter AiSMS Secret" value="<?php echo !empty($sms_settings['aisms_secret']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['aisms_secret'])) : ''; ?>">
-                            <i class="fas fa-eye iph-password-eye" id="toggleAiSmsSecret"></i>
+                            <i class="fas fa-eye iph-password-eye" id="toggleAiSmsSecret" role="button" tabindex="0" aria-label="Show password"></i>
                         </div>
                     </div>
                     <div class="iph-row-2" id="aisms_sms_logic" <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'whatsapp') ? 'hidden' : ''; ?>>
@@ -133,7 +133,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                         <label class="iph-label">Telerivet API Key</label>
                         <div class="iph-password-wrap">
                             <input type="password" name="telerivet_api_key" id="telerivet_api_key" class="iph-input" placeholder="Enter Telerivet Key" value="<?php echo !empty($sms_settings['telerivet_api_key']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['telerivet_api_key'])) : ''; ?>">
-                            <i class="fas fa-eye iph-password-eye" id="toggleTelerivetKey"></i>
+                            <i class="fas fa-eye iph-password-eye" id="toggleTelerivetKey" role="button" tabindex="0" aria-label="Show password"></i>
                         </div>
                     </div>
                     <div class="iph-row-2">
@@ -159,7 +159,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                             <label class="iph-label">Password</label>
                             <div class="iph-password-wrap">
                                 <input type="password" name="smsgate_cloud_password" class="iph-input" placeholder="Password" value="<?php echo !empty($sms_settings['smsgate_password']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['smsgate_password'])) : ''; ?>">
-                                <i class="fas fa-eye toggleSmsgatePass iph-password-eye"></i>
+                                <i class="fas fa-eye toggleSmsgatePass iph-password-eye" role="button" tabindex="0" aria-label="Show password"></i>
                             </div>
                         </div>
                     </div>
@@ -186,7 +186,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                             <label class="iph-label">Local Server Password</label>
                             <div class="iph-password-wrap">
                                 <input type="password" name="smsgate_local_password" class="iph-input" placeholder="Password" value="<?php echo !empty($sms_settings['smsgate_password']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['smsgate_password'])) : ''; ?>">
-                                <i class="fas fa-eye toggleSmsgatePass iph-password-eye"></i>
+                                <i class="fas fa-eye toggleSmsgatePass iph-password-eye" role="button" tabindex="0" aria-label="Show password"></i>
                             </div>
                         </div>
                     </div>

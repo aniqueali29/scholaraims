@@ -57,7 +57,7 @@ $turnstileSecretKey = $captcha_settings['turnstile_secret_key'] ?? '';
                         <label class="iph-label">Turnstile Secret Key</label>
                         <div class="iph-password-wrap">
                             <input type="password" name="turnstile_secret_key" id="turnstile_secret_key" class="iph-input" value="<?php echo htmlspecialchars($turnstileSecretKey); ?>" placeholder="0x4AAAA...">
-                            <i class="fas fa-eye iph-password-eye" id="toggleTurnstileSecret"></i>
+                            <i class="fas fa-eye iph-password-eye" id="toggleTurnstileSecret" role="button" tabindex="0" aria-label="Show password"></i>
                         </div>
                     </div>
                 </div>

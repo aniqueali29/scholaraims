@@ -134,7 +134,7 @@ if (!defined('CSP_NONCE')) exit;
                         <div class="iph-password-wrap">
                             <input type="password" name="mail_pass" id="mail_pass" class="iph-input" 
                                 placeholder="••••••••••••" value="<?php echo htmlspecialchars($_ENV['MAIL_PASS'] ?? ''); ?>">
-                            <i class="fas fa-eye iph-password-eye" id="toggleSmtpPass"></i>
+                            <i class="fas fa-eye iph-password-eye" id="toggleSmtpPass" role="button" tabindex="0" aria-label="Show password"></i>
                         </div>
                         <p class="iph-hint iph-danger-hint"><i class="fas fa-exclamation-triangle"></i> For Gmail, use an <strong>App Password</strong>.</p>
                     </div>

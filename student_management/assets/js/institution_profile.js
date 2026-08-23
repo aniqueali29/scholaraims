@@ -253,21 +253,30 @@
     // Initialize tabs
     initIphTabs();
 
+    function toggleSecretVisibility(target, e) {
+        const t = target.closest('#toggleSmtpPass, #toggleSmsToken, #toggleAiSmsSecret, #toggleTelerivetKey, #toggleTurnstileSecret, .toggleSmsgatePass');
+        if (!t) return false;
+        if (e) e.preventDefault();
+        const wrap = t.closest('.iph-password-wrap');
+        const inp = wrap ? wrap.querySelector('input') : null;
+        if (!inp) return true;
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+        t.classList.toggle('fa-eye');
+        t.classList.toggle('fa-eye-slash');
+        t.setAttribute('aria-label', inp.type === 'password' ? 'Show password' : 'Hide password');
+        return true;
+    }
+
     // Toggle Passwords/Tokens Visibility
     document.addEventListener('click', function(e) {
+        toggleSecretVisibility(e.target, e);
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
         const t = e.target.closest('#toggleSmtpPass, #toggleSmsToken, #toggleAiSmsSecret, #toggleTelerivetKey, #toggleTurnstileSecret, .toggleSmsgatePass');
         if (!t) return;
-        const inp = t.id === 'toggleSmtpPass' ? document.getElementById('mail_pass') :
-                    t.id === 'toggleSmsToken' ? document.getElementById('twilio_token') :
-                    t.id === 'toggleAiSmsSecret' ? document.getElementById('aisms_secret') :
-                    t.id === 'toggleTelerivetKey' ? document.getElementById('telerivet_api_key') :
-                    t.id === 'toggleTurnstileSecret' ? document.getElementById('turnstile_secret_key') :
-                    t.previousElementSibling;
-        if (inp) {
-            inp.type = inp.type === 'password' ? 'text' : 'password';
-            t.classList.toggle('fa-eye');
-            t.classList.toggle('fa-eye-slash');
-        }
+        toggleSecretVisibility(t, e);
     });
 
     const saveBtn = document.getElementById('ipSaveBtn');
