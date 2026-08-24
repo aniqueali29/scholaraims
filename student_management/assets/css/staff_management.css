@@ -50,7 +50,21 @@
 .staff-clickable { cursor: pointer; }
 .staff-access-btn { font-size: 0.7rem; white-space: nowrap; }
 .staff-access-tip { font-size: 0.75rem; }
-.staff-email-title { letter-spacing: 1px; }
+.staff-success-icon {
+    width: 56px;
+    height: 56px;
+    margin: 0 auto;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #ecfdf5;
+    color: #059669;
+    box-shadow: inset 0 0 0 1px #bbf7d0;
+}
+.staff-success-icon i { font-size: 1.9rem; line-height: 1; }
+.staff-email-title { color: #1f2937; letter-spacing: 0.02em; }
+.staff-email-title i { color: #0ea5e9; }
 .staff-photo-placeholder-icon { color: #cbd5e1; }
 
 /* Custom Table Card with responsive overflow scrolling */

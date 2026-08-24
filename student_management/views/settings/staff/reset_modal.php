@@ -26,14 +26,14 @@ if (!defined('CSP_NONCE')) exit;
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content modal-card modal-card-soft shadow-lg border-0">
             <div class="modal-body p-4 text-center">
-                <div class="p-3 bg-success bg-opacity-10 rounded-circle d-inline-block mb-3"><i class="ti ti-circle-check fs-9 text-success"></i></div>
+                <div class="staff-success-icon mb-3"><i class="ti ti-circle-check-filled"></i></div>
                 <h4 class="fw-bold mb-1" id="pwdModalTitle">Operation Success</h4>
                 <p class="text-muted small" id="pwdModalDesc">Credential updated successfully.</p>
                 <div class="p-3 bg-light rounded-4 border my-4">
-                    <div class="h3 fw-bold mb-0 text-success staff-email-title"><i class="ti ti-mail me-2"></i>Email Sent</div>
+                    <div class="h3 fw-bold mb-0 staff-email-title"><i class="ti ti-mail-check me-2"></i>Email Sent</div>
                     <div class="small text-muted mt-2">Secure password link sent to staff email</div>
                 </div>
-                <button type="button" id="pwdModalCloseBtn" class="btn btn-dark w-100 rounded-pill py-2 fw-bold" data-bs-dismiss="modal">Close</button>
+                <button type="button" id="pwdModalCloseBtn" class="btn btn-primary w-100 rounded-pill py-2 fw-bold" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
