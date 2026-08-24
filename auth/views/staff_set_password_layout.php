@@ -1,6 +1,6 @@
 <?php
 /**
- * ScholarAIMS - Staff Password Setup Presentation Layout
+ * ScholarAIMS - Password Setup Presentation Layout
  */
 if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
@@ -11,7 +11,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Set Staff Password - ScholarAIMS</title>
+  <title>Set Password - ScholarAIMS</title>
   <?php include __DIR__ . '/../../includes/favicons.php'; ?>
   <link rel="stylesheet" href="<?php echo $appBase; ?>student_management/assets/vendors/bootstrap/css/bootstrap.min.css" />
   <link rel="stylesheet" href="<?php echo $appBase; ?>student_management/assets/vendors/font-awesome-6/css/all.min.css" />
@@ -32,7 +32,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                 </a>
                 <div class="auth-brand"><?php echo htmlspecialchars($displayBrandName ?? 'ScholarAIMS'); ?></div>
                 <h1 class="auth-title">Set Your Password</h1>
-                <p class="auth-hint">Choose a password for your staff account.</p>
+                <p class="auth-hint">Choose a secure password for your account.</p>
 
                 <?php if (!empty($message)): ?>
                 <div class="alert alert-<?php echo $message_type ?: 'danger'; ?>" role="alert">
@@ -42,7 +42,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 
                 <?php if (!empty($tokenData)): ?>
                 <div class="alert alert-light border mb-4" role="alert">
-                  <strong><?php echo htmlspecialchars($tokenData['name'] ?? 'Staff member'); ?></strong><br>
+                  <strong><?php echo htmlspecialchars($tokenData['name'] ?? 'Account user'); ?></strong><br>
                   <span class="text-muted"><?php echo htmlspecialchars($tokenData['email'] ?? ''); ?></span>
                 </div>
 

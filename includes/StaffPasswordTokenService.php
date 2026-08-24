@@ -1,8 +1,8 @@
 <?php
 /**
- * ScholarAIMS - Staff Password Token Service
+ * ScholarAIMS - Password Token Service
  *
- * Issues single-use, hashed password setup/reset tokens for staff accounts.
+ * Issues single-use, hashed password setup/reset tokens for non-admin user accounts.
  */
 
 require_once __DIR__ . '/email_service.php';
@@ -62,7 +62,7 @@ class StaffPasswordTokenService
              WHERE t.token_hash = ?
                AND t.used_at IS NULL
                AND t.expires_at > NOW()
-               AND u.role NOT IN ('super_admin', 'institution_admin', 'student')
+               AND u.role NOT IN ('super_admin', 'institution_admin')
              LIMIT 1"
         );
         if (!$stmt) {

@@ -1,6 +1,6 @@
 <?php
 /**
- * ScholarAIMS - Staff One-Time Password Setup Controller
+ * ScholarAIMS - One-Time Password Setup Controller
  */
 
 require_once('../includes/security_headers.php');

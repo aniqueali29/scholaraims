@@ -235,13 +235,13 @@ class MailService
         ], 'ENROLLMENT');
     }
 
-    public static function sendApplicationApproved($email, $name, $username, $password, $loginUrl): bool
+    public static function sendApplicationApproved($email, $name, $username, string $setupUrl, string $expiresIn = '30 minutes'): bool
     {
         return self::sendTemplate(null, $email, 'admission_approved', [
             'name' => $name,
             'username' => $username,
-            'temporary_password' => $password,
-            'login_url' => $loginUrl,
+            'setup_url' => $setupUrl,
+            'expires_in' => $expiresIn,
         ], 'ENROLLMENT');
     }
 

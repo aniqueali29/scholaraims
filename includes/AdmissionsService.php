@@ -10,6 +10,7 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
 }
 
 require_once(__DIR__ . '/email_service.php');
+require_once(__DIR__ . '/StaffPasswordTokenService.php');
 require_once(__DIR__ . '/student_security_helpers.php');
 
 class AdmissionsService {
@@ -455,8 +456,8 @@ class AdmissionsService {
         }
 
         $username = generateUniqueUsername($this->conn, $this->institutionId, $roll_no, $name);
-        $temp_pass = bin2hex(random_bytes(4));
-        $hashed_pass = password_hash($temp_pass, PASSWORD_DEFAULT);
+        $placeholderPass = bin2hex(random_bytes(32));
+        $hashed_pass = password_hash($placeholderPass, PASSWORD_DEFAULT);
 
         $this->conn->begin_transaction();
         try {
@@ -513,8 +514,10 @@ class AdmissionsService {
             $email_sent = false;
             if (!empty($email)) {
                 try {
-                    $loginUrl = EmailService::getAppBaseUrl('auth/login.php');
-                    $email_sent = EmailService::sendApplicationApproved($email, $name, $username, $temp_pass, $loginUrl);
+                    $token = StaffPasswordTokenService::issue($this->conn, $this->institutionId, $user_id, StaffPasswordTokenService::PURPOSE_SETUP);
+                    if ($token) {
+                        $email_sent = EmailService::sendApplicationApproved($email, $name, $username, $token['url'], $token['expires_in']);
+                    }
                 } catch (Throwable $e) {
                     error_log("Failed to send approval email: " . $e->getMessage());
                 }
@@ -525,7 +528,6 @@ class AdmissionsService {
             return [
                 'success'    => true, 
                 'username'   => $username, 
-                'password'   => $temp_pass, 
                 'email_sent' => $email_sent
             ];
         } catch (Throwable $e) {

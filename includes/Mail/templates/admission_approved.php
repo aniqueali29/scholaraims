@@ -2,13 +2,13 @@
 return [
     'subject' => 'Application approved - {{institution_name}}',
     'title' => 'Application approved',
-    'intro' => 'Congratulations, {{name}}. Your application has been approved and your student account is ready.',
+    'intro' => 'Congratulations, {{name}}. Your application has been approved and your student account is ready. Set your password using the secure link below.',
     'rows' => [
         'Student' => '{{name}}',
         'Username' => '{{username}}',
-        'Temporary password' => '{{temporary_password}}',
+        'Link expires' => '{{expires_in}}',
     ],
-    'button_url' => '{{login_url}}',
-    'button_text' => 'Open student portal',
-    'note' => 'Please sign in and update your password as soon as possible.',
+    'button_url' => '{{setup_url}}',
+    'button_text' => 'Set password',
+    'note' => 'For security, passwords are not sent by email. If this link expires, ask the institute office to send a new one.',
 ];
