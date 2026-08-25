@@ -1294,9 +1294,9 @@ class FeeService {
                         $fee_amt = ($policy['late_fee_type'] === 'fixed') ? $fee_rate : ($data['total_amount'] * ($fee_rate / 100));
                         $fee_amt = round($fee_amt, 2);
 
-                        $upd = $this->conn->prepare("UPDATE fee_invoices SET total_amount = total_amount + ?, late_fee_applied = 1, late_fee_amount = ?, title = CONCAT(title, \x27 + Late Fee\x27) WHERE id = ? AND late_fee_applied = 0");
+                        $upd = $this->conn->prepare("UPDATE fee_invoices SET total_amount = total_amount + ?, late_fee_applied = 1, late_fee_amount = ?, title = CONCAT(title, \x27 + Late Fee\x27) WHERE id = ? AND institution_id = ? AND late_fee_applied = 0");
                         if ($upd) {
-                            $upd->bind_param("ddi", $fee_amt, $fee_amt, $data['invoice_id']);
+                            $upd->bind_param("ddii", $fee_amt, $fee_amt, $data['invoice_id'], $this->institutionId);
                             if ($upd->execute() && $upd->affected_rows > 0) {
                                 $data['total_amount'] += $fee_amt;
                                 $data['title'] .= ' + Late Fee';
@@ -2451,7 +2451,7 @@ class FeeService {
 
         $upd_stmt = null;
         if ($policy && floatval($policy['late_fee_value'] ?? 0) > 0) {
-            $upd_stmt = $conn->prepare("UPDATE fee_invoices SET total_amount = total_amount + ?, late_fee_applied = 1, late_fee_amount = ?, title = CONCAT(title, ' + Late Fee') WHERE id = ? AND late_fee_applied = 0");
+            $upd_stmt = $conn->prepare("UPDATE fee_invoices SET total_amount = total_amount + ?, late_fee_applied = 1, late_fee_amount = ?, title = CONCAT(title, ' + Late Fee') WHERE id = ? AND institution_id = ? AND late_fee_applied = 0");
         }
 
         foreach ($invoices as &$data) {

@@ -512,7 +512,7 @@ class HomeworkService {
         $verify->close();
 
         $upd = $this->conn->prepare("UPDATE homework_submissions hs JOIN homework h ON hs.homework_id = h.id SET hs.status = ?, hs.grade = ?, hs.feedback = ?, hs.updated_at = NOW() WHERE hs.id = ? AND h.institution_id = ?");
-        $upd->bind_param("sssi", $status, $grade, $feedback, $sub_id);
+        $upd->bind_param("sssii", $status, $grade, $feedback, $sub_id, $this->institution_id);
         if ($upd->execute()) {
             $upd->close();
             return ['success' => true, 'message' => 'Grade and feedback updated successfully!'];

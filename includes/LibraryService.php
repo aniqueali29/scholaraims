@@ -760,7 +760,8 @@ class LibraryService {
                 $upd = $conn->prepare("UPDATE library_transactions SET last_reminder_sent = NOW() WHERE id = ? AND institution_id = ?");
                 if ($upd) {
                     $tx_id = (int)$tx['id'];
-                    $upd->bind_param("i", $tx_id);
+                    $tx_inst_id = (int)$tx['institution_id'];
+                    $upd->bind_param("ii", $tx_id, $tx_inst_id);
                     $upd->execute();
                     $upd->close();
                 }
