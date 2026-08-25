@@ -390,7 +390,7 @@ class StudentService {
             $isBlocked = ($statusVal === 'suspended') ? 1 : 0;
             $u_sql = "UPDATE users u JOIN students s ON u.username = s.username 
                       SET u.blocked = ?, u.suspension_reason = ? 
-                      WHERE s.id IN ($placeholders) AND s.institution_id = ?";
+                      WHERE s.id IN ($placeholders) AND s.institution_id = ? AND u.institution_id = s.institution_id";
             $u_stmt = $this->conn->prepare($u_sql);
             $u_params = array_merge([$isBlocked, $reason], $cleanIds, [$this->institutionId]);
             $u_stmt->bind_param('is' . $types . 'i', ...$u_params);
@@ -419,7 +419,7 @@ class StudentService {
         $this->conn->begin_transaction();
         try {
             // Delete users first
-            $u_sql = "DELETE u FROM users u JOIN students s ON u.username = s.username WHERE s.id IN ($placeholders) AND s.institution_id = ?";
+            $u_sql = "DELETE u FROM users u JOIN students s ON u.username = s.username WHERE s.id IN ($placeholders) AND s.institution_id = ? AND u.institution_id = s.institution_id";
             $u_stmt = $this->conn->prepare($u_sql);
             $u_params = array_merge($cleanIds, [$this->institutionId]);
             $u_stmt->bind_param($types . 'i', ...$u_params);
@@ -624,8 +624,8 @@ class StudentService {
             $s_stmt->execute();
             $s_stmt->close();
 
-            $get = $this->conn->prepare("SELECT name, roll_no, username FROM students WHERE id = ?");
-            $get->bind_param("i", $studentId);
+            $get = $this->conn->prepare("SELECT name, roll_no, username FROM students WHERE id = ? AND institution_id = ?");
+            $get->bind_param("ii", $studentId, $this->institutionId);
             $get->execute();
             $student = $get->get_result()->fetch_assoc();
             $get->close();
@@ -840,18 +840,25 @@ class StudentService {
         // Fetch event details and verify scope
         $q = "SELECT e.category_id, e.max_marks, e.date_conducted, e.title, e.subject_id, subj.technology_id
               FROM assessment_events e
-              JOIN subjects subj ON e.subject_id = subj.id
+              JOIN subjects subj ON e.subject_id = subj.id AND subj.institution_id = e.institution_id
               WHERE e.id = ? AND e.institution_id = ? AND e.status = 'Active'";
+        $types = "ii";
+        $params = [$eventId, $this->institutionId];
         
         if ($is_restricted_role && !empty($user_tech_ids)) {
-            $ids = implode(',', array_map('intval', $user_tech_ids));
-            $q .= " AND subj.technology_id IN ($ids)";
+            $user_tech_ids = array_values(array_filter(array_map('intval', $user_tech_ids), static fn($id) => $id > 0));
+            if (!empty($user_tech_ids)) {
+                $placeholders = implode(',', array_fill(0, count($user_tech_ids), '?'));
+                $q .= " AND subj.technology_id IN ($placeholders)";
+                $types .= str_repeat('i', count($user_tech_ids));
+                array_push($params, ...$user_tech_ids);
+            }
         }
         
         $evtStmt = $this->conn->prepare($q);
         if (!$evtStmt) return ['status' => 'error', 'message' => 'Failed to prepare event query.'];
         
-        $evtStmt->bind_param("ii", $eventId, $this->institutionId);
+        $evtStmt->bind_param($types, ...$params);
         $evtStmt->execute();
         $evtRes = $evtStmt->get_result();
         if ($evtRes->num_rows === 0) {
@@ -922,7 +929,7 @@ class StudentService {
     public function getPromotionHistory(bool $isRestrictedRole, ?int $userTechId): array {
         $sql = "SELECT h.*, s.name as student_name, s.roll_no 
                 FROM student_promotion_history h
-                JOIN students s ON h.student_id = s.id
+                JOIN students s ON h.student_id = s.id AND s.institution_id = h.institution_id
                 WHERE h.institution_id = ?";
         
         if ($isRestrictedRole && $userTechId > 0) {
@@ -1236,9 +1243,10 @@ class StudentService {
         // 1. Fetch Student Profile with Institution Scoping
         $stmt = $this->conn->prepare("SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name 
                                        FROM students s 
-                                       LEFT JOIN departments d ON s.department_id = d.id 
-                                       LEFT JOIN technologies t ON s.technology_id = t.id 
-                                       LEFT JOIN academic_sessions asess ON s.session_id = asess.id 
+                                       LEFT JOIN departments d ON s.department_id = d.id AND d.institution_id = s.institution_id
+                                       LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
+                                           AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
+                                       LEFT JOIN academic_sessions asess ON s.session_id = asess.id AND asess.institution_id = s.institution_id
                                        WHERE s.id = ? AND s.institution_id = ?");
         if (!$stmt) {
             throw new Exception("Failed to prepare student query: " . $this->conn->error);
@@ -1260,8 +1268,8 @@ class StudentService {
             SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
             SUM(CASE WHEN status = 'excused' THEN 1 ELSE 0 END) as excused
             FROM attendance 
-            WHERE student_id = ?");
-        $attStmt->bind_param("i", $studentId);
+            WHERE student_id = ? AND institution_id = ?");
+        $attStmt->bind_param("ii", $studentId, $this->institutionId);
         $attStmt->execute();
         $attendance_stats = $attStmt->get_result()->fetch_assoc() ?: [
             'total_days' => 0, 'present' => 0, 'absent' => 0, 'late' => 0, 'excused' => 0
@@ -1274,8 +1282,8 @@ class StudentService {
 
         // 3. Recent Attendance Records (Last 30 Days)
         $recent_attendance = [];
-        $recAttStmt = $this->conn->prepare("SELECT * FROM attendance WHERE student_id = ? ORDER BY date DESC LIMIT 30");
-        $recAttStmt->bind_param("i", $studentId);
+        $recAttStmt = $this->conn->prepare("SELECT * FROM attendance WHERE student_id = ? AND institution_id = ? ORDER BY date DESC LIMIT 30");
+        $recAttStmt->bind_param("ii", $studentId, $this->institutionId);
         $recAttStmt->execute();
         $recAttRes = $recAttStmt->get_result();
         while ($row = $recAttRes->fetch_assoc()) {
@@ -1300,12 +1308,22 @@ class StudentService {
         $studentSubjMetrics = $subjectMetrics[$studentId] ?? [];
         
         if (!empty($studentSubjMetrics)) {
-            $subjIds = array_keys($studentSubjMetrics);
-            $idList = implode(',', array_map('intval', $subjIds));
-            $s_res = $this->conn->query("SELECT id, subject_name FROM subjects WHERE id IN ($idList)");
             $subjectNames = [];
-            if ($s_res) {
-                while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
+            $subjIds = array_values(array_filter(array_map('intval', array_keys($studentSubjMetrics)), static fn($id) => $id > 0));
+            if (!empty($subjIds)) {
+                $placeholders = implode(',', array_fill(0, count($subjIds), '?'));
+                $types = str_repeat('i', count($subjIds)) . 'i';
+                $params = [...$subjIds, $this->institutionId];
+                $sStmt = $this->conn->prepare("SELECT id, subject_name FROM subjects WHERE id IN ($placeholders) AND institution_id = ?");
+                if ($sStmt) {
+                    $sStmt->bind_param($types, ...$params);
+                    $sStmt->execute();
+                    $sRes = $sStmt->get_result();
+                    while ($row = $sRes->fetch_assoc()) {
+                        $subjectNames[$row['id']] = $row['subject_name'];
+                    }
+                    $sStmt->close();
+                }
             }
             
             foreach ($studentSubjMetrics as $sub_id => $metrics) {
@@ -1350,11 +1368,11 @@ class StudentService {
         $recent_performance = [];
         $recPerfStmt = $this->conn->prepare("SELECT p.*, s.subject_name 
                                              FROM performance p
-                                             JOIN subjects s ON p.subject_id = s.id
-                                             WHERE p.student_id = ?
+                                             JOIN subjects s ON p.subject_id = s.id AND s.institution_id = p.institution_id
+                                             WHERE p.student_id = ? AND p.institution_id = ?
                                              ORDER BY p.exam_date DESC, p.created_at DESC
                                              LIMIT 10");
-        $recPerfStmt->bind_param("i", $studentId);
+        $recPerfStmt->bind_param("ii", $studentId, $this->institutionId);
         $recPerfStmt->execute();
         $recPerfRes = $recPerfStmt->get_result();
         while ($row = $recPerfRes->fetch_assoc()) {
@@ -1367,7 +1385,7 @@ class StudentService {
         $cls = $student['class_name'] ?? '';
         if (!empty($cls)) {
             $hwStmt = $this->conn->prepare("SELECT h.*, s.subject_name FROM homework h 
-                                            LEFT JOIN subjects s ON h.subject_id = s.id
+                                            LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                                             WHERE h.institution_id = ? AND h.class_name = ? 
                                             ORDER BY h.due_date DESC LIMIT 5");
             if ($hwStmt) {

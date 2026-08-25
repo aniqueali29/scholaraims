@@ -212,6 +212,18 @@ function enqueueSMS($conn, $inst_id, $student_id, $phone, $message, $mode = 'sms
     if (empty($phone) || empty($message)) return false;
     // Strip empty student_id (convert to NULL)
     $sid = (!empty($student_id) && is_numeric($student_id)) ? intval($student_id) : null;
+    if ($sid !== null) {
+        $chk = $conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ?");
+        if (!$chk) return false;
+        $chk->bind_param("ii", $sid, $inst_id);
+        $chk->execute();
+        $chk->store_result();
+        if ($chk->num_rows === 0) {
+            $chk->close();
+            return false;
+        }
+        $chk->close();
+    }
     $stmt = $conn->prepare("INSERT INTO sms_queue (institution_id, student_id, source, phone_number, message, messaging_mode) VALUES (?, ?, ?, ?, ?, ?)");
     if (!$stmt) return false;
     $stmt->bind_param("iissss", $inst_id, $sid, $source, $phone, $message, $mode);

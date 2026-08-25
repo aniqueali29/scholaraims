@@ -92,7 +92,7 @@ class QrService {
 
         $query = "SELECT s.roll_no as roll, s.name, s.id as serial, s.class_name, s.section, d.name as dept_name 
                   FROM students s 
-                  LEFT JOIN departments d ON s.department_id = d.id 
+                  LEFT JOIN departments d ON s.department_id = d.id AND d.institution_id = s.institution_id 
                   WHERE s.institution_id = ? AND s.status = 'active'";
         $params = [$inst_id];
         $types  = "i";

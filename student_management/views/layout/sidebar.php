@@ -269,8 +269,13 @@ $activeSessionName = (string)($institution['active_session'] ?? 'Active');
               (isModuleEnabled('subjects', $institution) && checkPermission('subjects')) ||
               (isModuleEnabled('timetable', $institution) && (checkPermission('subjects') || checkPermission('timetable')))
             );
-            $can_see_comm = (isModuleEnabled('announcements', $institution) && checkPermission('announcements'));
-            $can_see_settings = (checkPermission('institution_profile') || checkPermission('staff_management') || checkPermission('module_management') || checkPermission('audit_logs') || checkPermission('sms_monitoring'));
+            $can_see_comm = (
+              (isModuleEnabled('announcements', $institution) && checkPermission('announcements')) ||
+              (isModuleEnabled('communication_logs', $institution) && (checkPermission('announcements') || checkPermission('sms_monitoring'))) ||
+              (isModuleEnabled('email_center', $institution) && checkPermission('institution_profile')) ||
+              (isModuleEnabled('sms_monitoring', $institution) && checkPermission('sms_monitoring'))
+            );
+            $can_see_settings = (checkPermission('institution_profile') || checkPermission('staff_management') || checkPermission('module_management') || checkPermission('audit_logs'));
             $can_see_global_zone = ($can_see_finance || $can_see_setup || $can_see_comm || $can_see_settings);
 
             if ($can_see_global_zone):
@@ -374,7 +379,7 @@ $activeSessionName = (string)($institution['active_session'] ?? 'Active');
             <?php endif; ?>
 
 
-            <?php if (isModuleEnabled('announcements', $institution) && checkPermission('announcements')): ?>
+            <?php if ($can_see_comm): ?>
               <li class="nav-small-cap">
                 <i class="ti ti-dots nav-small-cap-icon fs-4"></i>
                 <span class="hide-menu">Communication</span>
@@ -390,12 +395,37 @@ $activeSessionName = (string)($institution['active_session'] ?? 'Active');
                   <span class="hide-menu">Announcements</span>
                 </a>
               </li>
+            <?php endif; ?>
+
+            <?php if (isModuleEnabled('communication_logs', $institution) && (checkPermission('announcements') || checkPermission('sms_monitoring'))): ?>
               <li class="sidebar-item">
                 <a class="sidebar-link" href="sms_report.php" data-module="sms_report.php">
                   <span>
                     <i class="ti ti-message-dots"></i>
                   </span>
-                  <span class="hide-menu">SMS Logs & Reports</span>
+                  <span class="hide-menu">Communication Logs</span>
+                </a>
+              </li>
+            <?php endif; ?>
+
+            <?php if (isModuleEnabled('email_center', $institution) && checkPermission('institution_profile')): ?>
+              <li class="sidebar-item">
+                <a class="sidebar-link" href="email_center.php" data-module="email_center.php">
+                  <span>
+                    <i class="ti ti-mail-cog"></i>
+                  </span>
+                  <span class="hide-menu">Email Center</span>
+                </a>
+              </li>
+            <?php endif; ?>
+
+            <?php if (isModuleEnabled('sms_monitoring', $institution) && checkPermission('sms_monitoring')): ?>
+              <li class="sidebar-item">
+                <a class="sidebar-link" href="sms_debug.php" data-module="sms_debug.php">
+                  <span>
+                    <i class="ti ti-message-report"></i>
+                  </span>
+                  <span class="hide-menu">SMS Monitor</span>
                 </a>
               </li>
             <?php endif; ?>
@@ -416,7 +446,7 @@ $activeSessionName = (string)($institution['active_session'] ?? 'Active');
               </li>
             <?php endif; ?>
 
-            <?php if (checkPermission('institution_profile') || checkPermission('staff_management') || checkPermission('module_management') || checkPermission('audit_logs') || checkPermission('sms_monitoring')): ?>
+            <?php if (checkPermission('institution_profile') || checkPermission('staff_management') || checkPermission('module_management') || checkPermission('audit_logs')): ?>
               <li class="nav-small-cap">
                 <i class="ti ti-dots nav-small-cap-icon fs-4"></i>
                 <span class="hide-menu">Settings & Security</span>
@@ -428,14 +458,6 @@ $activeSessionName = (string)($institution['active_session'] ?? 'Active');
                       <i class="ti ti-building"></i>
                     </span>
                     <span class="hide-menu">Institution Profile</span>
-                  </a>
-                </li>
-                <li class="sidebar-item">
-                  <a class="sidebar-link" href="email_center.php" data-module="email_center.php">
-                    <span>
-                      <i class="ti ti-mail-cog"></i>
-                    </span>
-                    <span class="hide-menu">Email Center</span>
                   </a>
                 </li>
               <?php endif; ?>
@@ -491,17 +513,6 @@ $activeSessionName = (string)($institution['active_session'] ?? 'Active');
                   </a>
                 </li>
               <?php endif; /* End Security Lockout */ ?>
-
-              <?php if (checkPermission('sms_monitoring')): ?>
-                <li class="sidebar-item">
-                  <a class="sidebar-link" href="sms_debug.php" data-module="sms_debug.php">
-                    <span>
-                      <i class="ti ti-message-report"></i>
-                    </span>
-                    <span class="hide-menu">SMS Monitoring Console</span>
-                  </a>
-                </li>
-              <?php endif; ?>
 
               <?php if (checkPermission('audit_logs')): ?>
                 <li class="sidebar-item">

@@ -55,7 +55,7 @@
 
 ### 📢 7. Communication Hub
 - **Announcements**: Broadcast campus-wide notices and announcements to students, parents, and staff.
-- **SMS Logs & Reports**: Comprehensive logs of outgoing SMS messages, delivery statuses, and provider responses.
+- **Communication Logs**: Unified SMS and email delivery history with recipient-level timelines.
 
 ### ⚙️ 8. System Settings, Security & Intelligence
 - **Institution Profile**: Customize school logo, address, headers, and contact information.

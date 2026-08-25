@@ -12,6 +12,13 @@ require_once(__DIR__ . '/GoogleDriveAdapter.php');
 EnvLoader::load(__DIR__ . '/../.env');
 
 class BackupEngine {
+    private static function quoteIdentifier(string $identifier): string {
+        if (!preg_match('/^[A-Za-z0-9_]+$/', $identifier)) {
+            throw new Exception("Unsafe SQL identifier encountered.");
+        }
+        return "`{$identifier}`";
+    }
+
     private static function getMasterSecret() {
         if (!defined('APP_ENCRYPTION_KEY') || APP_ENCRYPTION_KEY === '') {
             throw new Exception('Application encryption key is not configured.');
@@ -31,10 +38,19 @@ class BackupEngine {
      * Get Settings Row
      */
     public static function getSettings($conn) {
-        $res = $conn->query("SELECT * FROM backup_settings WHERE id = 1")->fetch_assoc();
+        $stmt = $conn->prepare("SELECT * FROM backup_settings WHERE id = 1");
+        $stmt?->execute();
+        $res = $stmt ? $stmt->get_result()->fetch_assoc() : null;
+        $stmt?->close();
         if (!$res) {
-            $conn->query("INSERT INTO backup_settings (id, enabled, frequency, preferred_time) VALUES (1, 1, 'daily', '02:00')");
-            $res = $conn->query("SELECT * FROM backup_settings WHERE id = 1")->fetch_assoc();
+            $insertStmt = $conn->prepare("INSERT INTO backup_settings (id, enabled, frequency, preferred_time) VALUES (1, 1, 'daily', '02:00')");
+            $insertStmt?->execute();
+            $insertStmt?->close();
+
+            $stmt = $conn->prepare("SELECT * FROM backup_settings WHERE id = 1");
+            $stmt?->execute();
+            $res = $stmt ? $stmt->get_result()->fetch_assoc() : null;
+            $stmt?->close();
         }
         return $res;
     }
@@ -83,8 +99,11 @@ class BackupEngine {
     }
 
     private static function getDatabaseClock($conn): array {
-        $res = $conn->query("SELECT CURDATE() AS current_date, DATE_FORMAT(NOW(), '%H:%i') AS current_time, DATE_FORMAT(NOW(), '%Y%m%d-%H%i%s') AS current_stamp");
+        $stmt = $conn->prepare("SELECT CURDATE() AS current_date, DATE_FORMAT(NOW(), '%H:%i') AS current_time, DATE_FORMAT(NOW(), '%Y%m%d-%H%i%s') AS current_stamp");
+        $stmt?->execute();
+        $res = $stmt ? $stmt->get_result() : null;
         $row = $res ? $res->fetch_assoc() : null;
+        $stmt?->close();
         return [
             'date' => $row['current_date'] ?? date('Y-m-d'),
             'time' => $row['current_time'] ?? date('H:i'),
@@ -257,12 +276,25 @@ class BackupEngine {
     }
 
     private static function updateJob($conn, $jobToken, $params) {
+        $allowedColumns = [
+            'status' => true,
+            'current_stage' => true,
+            'progress' => true,
+            'error_message' => true,
+            'file_path' => true,
+            'file_size' => true,
+            'checksum_sha256' => true,
+            'drive_file_id' => true,
+        ];
         $fields = [];
         $types = "";
         $values = [];
 
         foreach ($params as $col => $val) {
-            $fields[] = "`{$col}` = ?";
+            if (!isset($allowedColumns[$col])) {
+                throw new Exception("Unsafe backup job update column.");
+            }
+            $fields[] = self::quoteIdentifier($col) . " = ?";
             if (is_int($val)) $types .= "i";
             else $types .= "s";
             $values[] = $val;
@@ -304,11 +336,12 @@ class BackupEngine {
 
             $sql = "-- ScholarAIMS Native Database Dump\nSET FOREIGN_KEY_CHECKS=0;\n\n";
             foreach ($tables as $table) {
-                $row2 = $conn->query("SHOW CREATE TABLE `{$table}`")->fetch_row();
+                $quotedTable = self::quoteIdentifier($table);
+                $row2 = $conn->query("SHOW CREATE TABLE {$quotedTable}")->fetch_row();
                 $sql .= "\n\n" . $row2[1] . ";\n\n";
-                $res3 = $conn->query("SELECT * FROM `{$table}`");
+                $res3 = $conn->query("SELECT * FROM {$quotedTable}");
                 while ($row3 = $res3->fetch_assoc()) {
-                    $sql .= "INSERT INTO `{$table}` VALUES(";
+                    $sql .= "INSERT INTO {$quotedTable} VALUES(";
                     $vals = [];
                     foreach ($row3 as $val) {
                         $vals[] = ($val === null) ? "NULL" : "'" . $conn->real_escape_string($val) . "'";
@@ -418,10 +451,12 @@ class BackupEngine {
      */
     public static function enforceRetentionPolicy($conn, $keepCount = 7) {
         $dir = self::getBackupDir();
-        $res = $conn->query("SELECT id, file_path, drive_file_id FROM backup_jobs WHERE status = 'completed' AND file_path IS NOT NULL ORDER BY created_at DESC");
+        $stmt = $conn->prepare("SELECT id, file_path, drive_file_id FROM backup_jobs WHERE status = 'completed' AND file_path IS NOT NULL ORDER BY created_at DESC");
+        $stmt?->execute();
+        $res = $stmt ? $stmt->get_result() : null;
         $count = 0;
         $deleteIds = [];
-        while ($row = $res->fetch_assoc()) {
+        while ($res && $row = $res->fetch_assoc()) {
             $count++;
             if ($count > $keepCount) {
                 $filePath = $dir . '/' . $row['file_path'];
@@ -432,10 +467,16 @@ class BackupEngine {
                 $deleteIds[] = (int)$row['id'];
             }
         }
+        $stmt?->close();
 
         if (!empty($deleteIds)) {
-            $idList = implode(',', $deleteIds);
-            $conn->query("DELETE FROM backup_jobs WHERE id IN ({$idList})");
+            $placeholders = implode(',', array_fill(0, count($deleteIds), '?'));
+            $deleteStmt = $conn->prepare("DELETE FROM backup_jobs WHERE id IN ($placeholders)");
+            if ($deleteStmt) {
+                $deleteStmt->bind_param(str_repeat('i', count($deleteIds)), ...$deleteIds);
+                $deleteStmt->execute();
+                $deleteStmt->close();
+            }
         }
     }
 
@@ -447,8 +488,13 @@ class BackupEngine {
         if (!is_dir($dir)) return;
 
         // Clean up stale interrupted jobs or restored ghost jobs stuck in 'running' state > 2 minutes
-        $conn->query("UPDATE backup_jobs SET status = 'completed', current_stage = 'completed', progress = 100 WHERE status = 'running' AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)");
-        $conn->query("DELETE FROM backup_jobs WHERE status = 'running' AND (file_path IS NULL OR file_path = '') AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)");
+        $staleStmt = $conn->prepare("UPDATE backup_jobs SET status = 'completed', current_stage = 'completed', progress = 100 WHERE status = 'running' AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)");
+        $staleStmt?->execute();
+        $staleStmt?->close();
+
+        $ghostStmt = $conn->prepare("DELETE FROM backup_jobs WHERE status = 'running' AND (file_path IS NULL OR file_path = '') AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)");
+        $ghostStmt?->execute();
+        $ghostStmt?->close();
 
         // Auto-discover and re-link Google Drive File IDs if explicit cloud sync requested
         if ($syncCloud) {
@@ -504,7 +550,9 @@ class BackupEngine {
 
         // Live check Google Drive files ONLY if explicit cloud sync requested
         if ($syncCloud && class_exists('GoogleDriveAdapter') && GoogleDriveAdapter::isConnected($conn)) {
-            $mirroredRes = $conn->query("SELECT id, drive_file_id FROM backup_jobs WHERE drive_file_id IS NOT NULL AND drive_file_id != ''");
+            $mirroredStmt = $conn->prepare("SELECT id, drive_file_id FROM backup_jobs WHERE drive_file_id IS NOT NULL AND drive_file_id != ''");
+            $mirroredStmt?->execute();
+            $mirroredRes = $mirroredStmt ? $mirroredStmt->get_result() : null;
             if ($mirroredRes) {
                 $nullDriveStmt = $conn->prepare("UPDATE backup_jobs SET drive_file_id = NULL WHERE id = ?");
                 while ($row = $mirroredRes->fetch_assoc()) {
@@ -519,6 +567,7 @@ class BackupEngine {
                     $nullDriveStmt->close();
                 }
             }
+            $mirroredStmt?->close();
         }
     }
 
@@ -642,18 +691,24 @@ class BackupEngine {
 
             // Step 4: Restore Database SQL Dump (Preserve active system settings and cloud drive file mappings)
             $currentSettings = null;
-            $resSettings = $conn->query("SELECT * FROM backup_settings WHERE id = 1");
+            $settingsStmt = $conn->prepare("SELECT * FROM backup_settings WHERE id = 1");
+            $settingsStmt?->execute();
+            $resSettings = $settingsStmt ? $settingsStmt->get_result() : null;
             if ($resSettings && $resSettings->num_rows > 0) {
                 $currentSettings = $resSettings->fetch_assoc();
             }
+            $settingsStmt?->close();
 
             $driveFileMappings = [];
-            $resJobs = $conn->query("SELECT file_path, drive_file_id FROM backup_jobs WHERE drive_file_id IS NOT NULL AND drive_file_id != ''");
+            $jobsStmt = $conn->prepare("SELECT file_path, drive_file_id FROM backup_jobs WHERE drive_file_id IS NOT NULL AND drive_file_id != ''");
+            $jobsStmt?->execute();
+            $resJobs = $jobsStmt ? $jobsStmt->get_result() : null;
             if ($resJobs) {
                 while ($row = $resJobs->fetch_assoc()) {
                     $driveFileMappings[basename($row['file_path'])] = $row['drive_file_id'];
                 }
             }
+            $jobsStmt?->close();
 
             $sqlGzFiles = glob("{$tempFolder}/*.sql.gz");
             $sqlFiles = glob("{$tempFolder}/*.sql");
@@ -680,7 +735,9 @@ class BackupEngine {
                 }
 
                 // Mark any ghost running jobs imported from the SQL dump as completed so they don't spin forever
-                $conn->query("UPDATE backup_jobs SET status = 'completed', current_stage = 'completed', progress = 100 WHERE status = 'running'");
+                $ghostStmt = $conn->prepare("UPDATE backup_jobs SET status = 'completed', current_stage = 'completed', progress = 100 WHERE status = 'running'");
+                $ghostStmt?->execute();
+                $ghostStmt?->close();
 
                 // Re-apply preserved drive_file_id mappings so SQL dump restore never wipes cloud file links
                 foreach ($driveFileMappings as $fileNameKey => $dId) {
@@ -871,7 +928,9 @@ class BackupEngine {
         $sql = file_get_contents($sqlFile);
         if (empty($sql)) return false;
 
-        $conn->query("SET FOREIGN_KEY_CHECKS=0;");
+        $fkOffStmt = $conn->prepare("SET FOREIGN_KEY_CHECKS=0");
+        $fkOffStmt?->execute();
+        $fkOffStmt?->close();
         if ($conn->multi_query($sql)) {
             do {
                 if ($result = $conn->store_result()) {
@@ -879,7 +938,9 @@ class BackupEngine {
                 }
             } while ($conn->more_results() && $conn->next_result());
         }
-        $conn->query("SET FOREIGN_KEY_CHECKS=1;");
+        $fkOnStmt = $conn->prepare("SET FOREIGN_KEY_CHECKS=1");
+        $fkOnStmt?->execute();
+        $fkOnStmt?->close();
 
         return true;
     }

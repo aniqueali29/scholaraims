@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     // Fetch Secret
     $userId = $_SESSION['2fa_user_id'];
-    $stmt = $conn->prepare("SELECT two_factor_secret, email, username, name, institution_id, role, is_verified, technology_id, department_id FROM users WHERE id = ?");
+    $stmt = $conn->prepare("SELECT two_factor_secret, email, username, name, institution_id, role, is_verified, technology_id, department_id FROM users WHERE id = ? AND blocked = 0 AND is_verified = 1");
     $stmt->bind_param("i", $userId);
     $stmt->execute();
     $res = $stmt->get_result()->fetch_assoc();
@@ -48,9 +48,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $resolved_student_id = null;
             
             // 1. Try finding in students table by Username
+            $institution_id = (int)$res['institution_id'];
             if (!empty($db_username)) {
-                $stu_q = $conn->prepare("SELECT id FROM students WHERE username = ?");
-                $stu_q->bind_param("s", $db_username);
+                $stu_q = $conn->prepare("SELECT id FROM students WHERE username = ? AND institution_id = ?");
+                $stu_q->bind_param("si", $db_username, $institution_id);
                 $stu_q->execute();
                 $stu_res = $stu_q->get_result();
                 if ($stu_row = $stu_res->fetch_assoc()) {
@@ -62,8 +63,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             // 2. If not found, try by Email
             if (!$is_student && !empty($db_email)) {
-                $stu_q = $conn->prepare("SELECT id FROM students WHERE email = ?");
-                $stu_q->bind_param("s", $db_email);
+                $stu_q = $conn->prepare("SELECT id FROM students WHERE email = ? AND institution_id = ?");
+                $stu_q->bind_param("si", $db_email, $institution_id);
                 $stu_q->execute();
                 $stu_res = $stu_q->get_result();
                 if ($stu_row = $stu_res->fetch_assoc()) {
@@ -73,8 +74,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stu_q->close();
             }
 
-            if ($is_student) {
-                $_SESSION['role'] = 'student';
+            $final_role = $res['role'];
+            if ($is_student && !in_array($res['role'], ['admin', 'institution_admin', 'super_admin', 'teacher', 'staff'], true)) {
+                $final_role = 'student';
+                $_SESSION['role'] = $final_role;
                 $_SESSION['student_id'] = $resolved_student_id;
             }
             
@@ -82,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $helper->logActivity($userId, $res['email'], 'Login 2FA', '2FA Verification Successful');
             
              $base = getAppBaseUrl();
-             if ($res['role'] === 'student') {
+             if ($final_role === 'student') {
                   header("Location: " . $base . "portal");
              } else {
                   header("Location: " . $base . "dashboard");

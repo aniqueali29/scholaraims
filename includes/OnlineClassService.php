@@ -177,10 +177,10 @@ class OnlineClassService {
         // Data Query
         $query = "SELECT oc.*, s.subject_name, d.name as dept_name, t.name as tech_name, u.name as creator_name
                   FROM online_classes oc
-                  LEFT JOIN subjects s ON oc.subject_id = s.id
-                  LEFT JOIN departments d ON oc.department_id = d.id
-                  LEFT JOIN technologies t ON oc.technology_id = t.id
-                  LEFT JOIN users u ON oc.created_by = u.id
+                  LEFT JOIN subjects s ON oc.subject_id = s.id AND s.institution_id = oc.institution_id
+                  LEFT JOIN departments d ON oc.department_id = d.id AND d.institution_id = oc.institution_id
+                  LEFT JOIN technologies t ON oc.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = oc.institution_id)
+                  LEFT JOIN users u ON oc.created_by = u.id AND u.institution_id = oc.institution_id
                   WHERE oc.institution_id = ?";
         $params = [$this->institution_id];
         $types = 'i';
@@ -315,8 +315,8 @@ class OnlineClassService {
         $inst_id = $this->institution_id;
         $sql = "SELECT oc.*, s.subject_name, u.name as teacher_name
                 FROM online_classes oc
-                LEFT JOIN subjects s ON oc.subject_id = s.id
-                LEFT JOIN users u ON oc.created_by = u.id
+                LEFT JOIN subjects s ON oc.subject_id = s.id AND s.institution_id = oc.institution_id
+                LEFT JOIN users u ON oc.created_by = u.id AND u.institution_id = oc.institution_id
                 WHERE oc.institution_id = ?
                 AND (oc.class_name = ? OR oc.class_name = 'All')
                 AND (oc.section = ? OR oc.section IS NULL OR oc.section = '')
@@ -383,9 +383,16 @@ class OnlineClassService {
     public function getUserAssignedTechnologyIds(int $userId): array {
         if ($userId <= 0) return [];
         $tech_ids = [];
-        $stmt = $this->conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
+        $stmt = $this->conn->prepare("
+            SELECT ut.technology_id
+            FROM user_technologies ut
+            JOIN users u ON ut.user_id = u.id
+            JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id)
+            JOIN departments d ON t.dept_id = d.id AND d.institution_id = u.institution_id
+            WHERE ut.user_id = ? AND u.institution_id = ?
+        ");
         if ($stmt) {
-            $stmt->bind_param("i", $userId);
+            $stmt->bind_param("ii", $userId, $this->institution_id);
             $stmt->execute();
             $res = $stmt->get_result();
             while ($row = $res->fetch_assoc()) {
@@ -404,11 +411,11 @@ class OnlineClassService {
             return ['class_name' => '', 'classes' => [], 'stats' => ['live' => 0, 'upcoming' => 0, 'completed' => 0]];
         }
 
-        $stmt = $this->conn->prepare("SELECT class_name, section, session_id, department_id, technology_id FROM students WHERE id = ?");
+        $stmt = $this->conn->prepare("SELECT class_name, section, session_id, department_id, technology_id FROM students WHERE id = ? AND institution_id = ?");
         if (!$stmt) {
             return ['class_name' => '', 'classes' => [], 'stats' => ['live' => 0, 'upcoming' => 0, 'completed' => 0]];
         }
-        $stmt->bind_param("i", $student_id);
+        $stmt->bind_param("ii", $student_id, $this->institution_id);
         $stmt->execute();
         $student = $stmt->get_result()->fetch_assoc() ?: [];
         $stmt->close();

@@ -79,7 +79,9 @@ class RegistrationPortalService {
                 'phone'         => '+92301000000',
                 'profile_photo' => 'N/A',
             ];
-            $instRes = $this->conn->query("SELECT institution_name, address, phone, logo_path FROM institutions LIMIT 1");
+            $instStmt = $this->conn->prepare("SELECT institution_name, address, phone, logo_path FROM institutions LIMIT 1");
+            $instStmt?->execute();
+            $instRes = $instStmt ? $instStmt->get_result() : null;
             if ($instRes && $instRes->num_rows > 0) {
                 $inst = $instRes->fetch_assoc();
                 $data['institution_name'] = $inst['institution_name'];
@@ -87,6 +89,7 @@ class RegistrationPortalService {
                 $data['phone']     = $inst['phone'];
                 $data['logo_path'] = $inst['logo_path'];
             }
+            $instStmt?->close();
             return [
                 'data'      => $data,
                 'fieldData' => $fieldData
@@ -162,10 +165,11 @@ class RegistrationPortalService {
                                             JOIN reg_submissions s ON d.submission_id = s.id 
                                             WHERE d.field_name = 'email' AND d.field_value = ? 
                                               AND s.session_id = ? 
+                                              AND s.inst_id = ?
                                               AND s.status != 'rejected'
                                             LIMIT 1");
                 if ($checkStmt) {
-                    $checkStmt->bind_param("si", $email, $sessionId);
+                    $checkStmt->bind_param("sii", $email, $sessionId, $resolvedInstId);
                     $checkStmt->execute();
                     $dupCheck = $checkStmt->get_result();
                     if ($dupCheck->num_rows > 0) {
@@ -175,9 +179,9 @@ class RegistrationPortalService {
                     $checkStmt->close();
                 }
 
-                $stuStmt = $conn->prepare("SELECT id FROM students WHERE email = ? AND session_id = ? LIMIT 1");
+                $stuStmt = $conn->prepare("SELECT id FROM students WHERE email = ? AND session_id = ? AND institution_id = ? LIMIT 1");
                 if ($stuStmt) {
-                    $stuStmt->bind_param("si", $email, $sessionId);
+                    $stuStmt->bind_param("sii", $email, $sessionId, $resolvedInstId);
                     $stuStmt->execute();
                     if ($stuStmt->get_result()->num_rows > 0) {
                         $stuStmt->close();

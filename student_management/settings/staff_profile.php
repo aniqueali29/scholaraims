@@ -44,6 +44,8 @@ $email_hash = md5($staff['email']);
 $avatar_dir_abs = __DIR__ . '/../../uploads/avatars/';
 $avatarFiles = glob($avatar_dir_abs . $email_hash . '.*');
 $avatarSrc = '';
+$fallbackAvatarSrc = '';
+$hasCustomAvatar = false;
 
 if (!empty($staff['profile_photo'])) {
     $staffPhoto = basename((string)$staff['profile_photo']);
@@ -51,12 +53,29 @@ if (!empty($staff['profile_photo'])) {
     $staffPhotoPath = __DIR__ . '/../../uploads/' . $staffPhoto;
     if (!$isPlaceholderPhoto && is_file($staffPhotoPath)) {
         $avatarSrc = '../api/view_attachment.php?file=' . rawurlencode($staffPhoto) . '&v=' . filemtime($staffPhotoPath);
+        $hasCustomAvatar = true;
     }
 }
 if (empty($avatarSrc) && !empty($avatarFiles)) {
     $avatarSrc = '../api/view_avatar.php?user_id=' . $staff_id . '&v=' . time();
+    $hasCustomAvatar = true;
+}
+foreach (['logo_small_path', 'logo_path'] as $logoKey) {
+    if (!empty($institution[$logoKey])) {
+        $logoRel = ltrim((string)$institution[$logoKey], '/\\');
+        $logoAbs = __DIR__ . '/../../' . $logoRel;
+        if (is_file($logoAbs)) {
+            $fallbackAvatarSrc = '../' . $logoRel . '?v=' . filemtime($logoAbs);
+            break;
+        }
+    }
+}
+if (empty($avatarSrc)) {
+    $avatarSrc = $fallbackAvatarSrc;
 }
 $staff['avatar_url'] = $avatarSrc;
+$staff['fallback_avatar_url'] = $fallbackAvatarSrc;
+$staff['has_custom_photo'] = $hasCustomAvatar;
 
 // CSV Export Logic
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'export_csv') {

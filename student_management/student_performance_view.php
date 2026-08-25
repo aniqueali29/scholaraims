@@ -72,7 +72,7 @@ if ($raw_from === 'performance' || $raw_from === 'performance.php') {
     $back_url    = 'performance.php';
 } elseif ($raw_from === 'sms_report' || $raw_from === 'sms_report.php') {
     $back_module = 'sms_report.php';
-    $back_label  = 'Back to SMS Report';
+    $back_label  = 'Back to Communication Logs';
     $back_url    = 'sms_report.php';
 } elseif ($raw_from === 'students' || $raw_from === 'students.php') {
     $back_module = 'students.php';

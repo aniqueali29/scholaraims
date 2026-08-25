@@ -14,6 +14,7 @@ include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/InstitutionService.php');
 require_once('../includes/AcademicRiskService.php');
+require_once('../includes/SmsService.php');
 
 if (!isset($_SESSION['user_id'])) {
     header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
@@ -62,6 +63,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_mail_action'])) 
     }
 
     echo json_encode(['success' => false, 'message' => 'Unknown mail action.']);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_sms_action'])) {
+    header('Content-Type: application/json');
+    if (!verifyCSRFToken()) {
+        echo json_encode(['success' => false, 'message' => 'Invalid or expired security token.']);
+        exit;
+    }
+
+    $action = $_POST['ajax_sms_action'];
+    if ($action === 'test_message') {
+        $settings = SmsService::getInstitutionSettings($conn, $institution_id) ?? [];
+        $result = SmsService::runLiveTest($conn, $institution_id, $settings, $_POST['test_phone'] ?? '', $institution);
+        $sent = ($result['status'] ?? '') === 'sent';
+        $error = $result['error'] ?? ($result['api_result']['error'] ?? null);
+        $phone = $result['test_phone'] ?? trim((string)($_POST['test_phone'] ?? ''));
+
+        $result['success'] = $sent;
+        $result['message'] = $sent
+            ? 'Test message sent to ' . $phone . '.'
+            : ($error ?: ($result['message'] ?? 'Test message failed. Check gateway settings and delivery logs.'));
+
+        echo json_encode($result);
+        exit;
+    }
+
+    echo json_encode(['success' => false, 'message' => 'Unknown message action.']);
     exit;
 }
 

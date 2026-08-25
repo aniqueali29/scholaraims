@@ -25,10 +25,15 @@ function initializeBackupSchema($conn) {
         return;
     }
 
-    $res = $conn->query("SELECT id FROM backup_settings WHERE id = 1");
+    $stmt = $conn->prepare("SELECT id FROM backup_settings WHERE id = 1");
+    $stmt?->execute();
+    $res = $stmt ? $stmt->get_result() : null;
     if ($res && $res->num_rows === 0) {
-        $conn->query("INSERT INTO backup_settings (id, enabled, frequency, preferred_time) VALUES (1, 1, 'daily', '02:00')");
+        $insertStmt = $conn->prepare("INSERT INTO backup_settings (id, enabled, frequency, preferred_time) VALUES (1, 1, 'daily', '02:00')");
+        $insertStmt?->execute();
+        $insertStmt?->close();
     }
+    $stmt?->close();
 
     $initialized = true;
 }

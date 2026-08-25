@@ -21,18 +21,27 @@ require_once('../includes/SmsService.php');
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
-if (!isset($_SESSION['user_id']) || !checkPermission('sms_monitoring')) {
+if (!isset($_SESSION['user_id'])) {
     if ($isAjax) {
         http_response_code(403);
-        exit(json_encode(['success' => false, 'message' => 'Access Denied: You do not have permission to monitor SMS logs.']));
+        exit(json_encode(['success' => false, 'message' => 'Access Denied: Please sign in again.']));
     }
     http_response_code(403);
-    die("Access Denied: You do not have permission to monitor SMS logs.");
+    die("Access Denied: Please sign in again.");
 }
 
 $institution    = requireInstitutionApproval($conn, 'index.php');
 $institution_id = (int)$institution['id'];
 $user_email     = $_SESSION['email'] ?? 'System';
+
+if (!isModuleEnabled('sms_monitoring', $institution) || !checkPermission('sms_monitoring')) {
+    if ($isAjax) {
+        http_response_code(403);
+        exit(json_encode(['success' => false, 'message' => 'Access Denied: SMS Monitor is unavailable for this institution.']));
+    }
+    http_response_code(403);
+    die("Access Denied: SMS Monitor is unavailable for this institution.");
+}
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -57,9 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         die('<div class="alert alert-danger">' . $msg . '</div>');
     }
 
-    $res = $_POST['action'] === 'run_live_test'
-        ? SmsService::runLiveTest($conn, $institution_id, SmsService::getInstitutionSettings($conn, $institution_id) ?? [], $_POST['test_phone'] ?? '', $institution)
-        : SmsService::executeDebugAction($conn, $institution_id, $_POST['action'], $_POST, $institution, $user_email);
+    $res = SmsService::executeDebugAction($conn, $institution_id, $_POST['action'], $_POST, $institution, $user_email);
 
     if ($isAjax) {
         smsDebugJson($res);

@@ -68,6 +68,7 @@ RewriteRule ^student-performance-view$ student_management/index.php?module=stude
 RewriteRule ^institution-profile$ student_management/index.php?module=institution_profile.php [QSA,L]
 RewriteRule ^email-center$ student_management/index.php?module=email_center.php [QSA,L]
 RewriteRule ^staff-profile$ student_management/index.php?module=staff_profile.php [QSA,L]
+RewriteRule ^communication-history$ student_management/index.php?module=sms_report.php [QSA,L]
 RewriteRule ^sms-report$ student_management/index.php?module=sms_report.php [QSA,L]
 RewriteRule ^sms-debug$ student_management/index.php?module=sms_debug.php [QSA,L]
 RewriteRule ^audit-logs$ student_management/index.php?module=audit_logs.php [QSA,L]

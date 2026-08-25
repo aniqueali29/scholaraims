@@ -14,6 +14,36 @@ require_once(__DIR__ . '/GradingEngine.php');
 
 class PerformanceService {
 
+    private static function getSubjectNamesByIds(mysqli $conn, array $subjectIds, int $institutionId = 0): array {
+        $subjectIds = array_values(array_filter(array_map('intval', $subjectIds), static fn($id) => $id > 0));
+        if (empty($subjectIds)) return [];
+
+        $placeholders = implode(',', array_fill(0, count($subjectIds), '?'));
+        $types = str_repeat('i', count($subjectIds));
+        $params = $subjectIds;
+        $scope = '';
+
+        if ($institutionId > 0) {
+            $scope = ' AND institution_id = ?';
+            $types .= 'i';
+            $params[] = $institutionId;
+        }
+
+        $subjectNames = [];
+        $stmt = $conn->prepare("SELECT id, subject_name FROM subjects WHERE id IN ($placeholders)$scope");
+        if (!$stmt) return $subjectNames;
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $subjectNames[(int)$row['id']] = $row['subject_name'];
+        }
+        $stmt->close();
+
+        return $subjectNames;
+    }
+
     public static function getActiveAssessmentEvents(mysqli $conn, int $institution_id, int $session_id, array $user_tech_ids = []): array {
         $events = [];
         $q = "SELECT e.*, c.name as category_name, c.weight_percentage as category_weight, s.name as scheme_name,
@@ -21,18 +51,25 @@ class PerformanceService {
               FROM assessment_events e
               JOIN grading_categories c ON e.category_id = c.id
               JOIN grading_schemes s ON c.scheme_id = s.id
-              JOIN subjects subj ON e.subject_id = subj.id
+              JOIN subjects subj ON e.subject_id = subj.id AND subj.institution_id = e.institution_id
               WHERE e.institution_id = ? AND e.academic_session_id = ? AND e.status = 'Active'";
+        $types = "ii";
+        $params = [$institution_id, $session_id];
         
         if (!empty($user_tech_ids)) {
-            $ids = implode(',', array_map('intval', $user_tech_ids));
-            $q .= " AND subj.technology_id IN ($ids)";
+            $user_tech_ids = array_values(array_filter(array_map('intval', $user_tech_ids), static fn($id) => $id > 0));
+            if (!empty($user_tech_ids)) {
+                $placeholders = implode(',', array_fill(0, count($user_tech_ids), '?'));
+                $q .= " AND subj.technology_id IN ($placeholders)";
+                $types .= str_repeat('i', count($user_tech_ids));
+                array_push($params, ...$user_tech_ids);
+            }
         }
         
         $q .= " ORDER BY e.created_at DESC";
         $stmt = $conn->prepare($q);
         if (!$stmt) return $events;
-        $stmt->bind_param("ii", $institution_id, $session_id);
+        $stmt->bind_param($types, ...$params);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($row = $res->fetch_assoc()) {
@@ -48,17 +85,24 @@ class PerformanceService {
         // 1. Verify Event and get class/section scope
         $q = "SELECT e.*, subj.class_name, subj.section, subj.technology_id 
               FROM assessment_events e 
-              JOIN subjects subj ON e.subject_id = subj.id 
+              JOIN subjects subj ON e.subject_id = subj.id AND subj.institution_id = e.institution_id
               WHERE e.id = ? AND e.institution_id = ? AND e.academic_session_id = ?";
+        $types = "iii";
+        $params = [$event_id, $institution_id, $session_id];
         
         if (!$isAdmin && !empty($user_tech_ids)) {
-            $ids = implode(',', array_map('intval', $user_tech_ids));
-            $q .= " AND subj.technology_id IN ($ids)";
+            $user_tech_ids = array_values(array_filter(array_map('intval', $user_tech_ids), static fn($id) => $id > 0));
+            if (!empty($user_tech_ids)) {
+                $placeholders = implode(',', array_fill(0, count($user_tech_ids), '?'));
+                $q .= " AND subj.technology_id IN ($placeholders)";
+                $types .= str_repeat('i', count($user_tech_ids));
+                array_push($params, ...$user_tech_ids);
+            }
         }
         
         $stmt = $conn->prepare($q);
         if (!$stmt) return $roster;
-        $stmt->bind_param("iii", $event_id, $institution_id, $session_id);
+        $stmt->bind_param($types, ...$params);
         $stmt->execute();
         $event = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -111,10 +155,12 @@ class PerformanceService {
         if (empty($studentIds)) return $roster;
         
         // 3. Fetch existing marks for these students
-        $idList = implode(',', $studentIds);
-        $qMarks = "SELECT student_id, marks FROM performance WHERE assessment_event_id = ? AND student_id IN ($idList)";
+        $placeholders = implode(',', array_fill(0, count($studentIds), '?'));
+        $qMarks = "SELECT student_id, marks FROM performance WHERE assessment_event_id = ? AND institution_id = ? AND student_id IN ($placeholders)";
         $stmtM = $conn->prepare($qMarks);
-        $stmtM->bind_param("i", $event_id);
+        $markTypes = 'ii' . str_repeat('i', count($studentIds));
+        $markParams = [$event_id, $institution_id, ...$studentIds];
+        $stmtM->bind_param($markTypes, ...$markParams);
         $stmtM->execute();
         $marksRes = $stmtM->get_result();
         while ($row = $marksRes->fetch_assoc()) {
@@ -318,13 +364,7 @@ class PerformanceService {
         $studentSubjMetrics = $subjectMetrics[$student_id] ?? [];
         
         if (!empty($studentSubjMetrics)) {
-            $subjIds = array_keys($studentSubjMetrics);
-            $idList = implode(',', array_map('intval', $subjIds));
-            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE id IN ($idList)");
-            $subjectNames = [];
-            if ($s_res) {
-                while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
-            }
+            $subjectNames = self::getSubjectNamesByIds($conn, array_keys($studentSubjMetrics), $institution_id);
             
             foreach ($studentSubjMetrics as $sub_id => $metrics) {
                 if ($metrics['subject_academic_average'] === null) continue;
@@ -362,13 +402,13 @@ class PerformanceService {
         $recent_performance = [];
         $recent_perf_query = "SELECT p.*, s.subject_name, ae.title as event_title 
                               FROM performance p
-                              JOIN subjects s ON p.subject_id = s.id
+                              JOIN subjects s ON p.subject_id = s.id AND s.institution_id = p.institution_id
                               LEFT JOIN assessment_events ae ON p.assessment_event_id = ae.id
-                              WHERE p.student_id = ?
+                              WHERE p.student_id = ? AND p.institution_id = ? AND s.institution_id = ?
                               ORDER BY p.exam_date DESC, p.created_at DESC
                               LIMIT 10";
         $r_stmt = $conn->prepare($recent_perf_query);
-        $r_stmt->bind_param("i", $student_id);
+        $r_stmt->bind_param("iii", $student_id, $institution_id, $institution_id);
         $r_stmt->execute();
         $r_res = $r_stmt->get_result();
         while ($row = $r_res->fetch_assoc()) {
@@ -380,7 +420,7 @@ class PerformanceService {
         $homework_list = [];
         if ($student_class) {
             $hw_q = "SELECT h.*, s.subject_name FROM homework h 
-                     LEFT JOIN subjects s ON h.subject_id = s.id
+                     LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                      WHERE h.institution_id = ? AND h.class_name = ? 
                      ORDER BY h.due_date DESC LIMIT 5";
             $hw_stmt = $conn->prepare($hw_q);
@@ -396,7 +436,7 @@ class PerformanceService {
         if ($student_class) {
             $quiz_q = "SELECT q.*, s.subject_name 
                        FROM quizzes q 
-                       LEFT JOIN subjects s ON q.subject_id = s.id
+                       LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id
                        WHERE q.institution_id = ? AND q.class_name = ?
                        ORDER BY q.start_time DESC LIMIT 5";
             $q_stmt = $conn->prepare($quiz_q);
@@ -551,36 +591,43 @@ class PerformanceService {
      * Compute Student Portal Performance view metrics (Exams, Quizzes, HW, Weighted index)
      */
     public static function getStudentPortalPerformance(mysqli $conn, int $student_id): array {
+        $student_session = 1;
+        $institution_id = 0;
+        if ($studentStmt = $conn->prepare("SELECT institution_id, session_id FROM students WHERE id = ? LIMIT 1")) {
+            $studentStmt->bind_param("i", $student_id);
+            $studentStmt->execute();
+            $studentRow = $studentStmt->get_result()->fetch_assoc();
+            $studentStmt->close();
+            if (!$studentRow) {
+                return ['exams' => [], 'chart_data' => ['labels' => [], 'data' => []], 'weighted_index' => 0.0, 'exam_avg' => 0.0, 'quiz_avg' => 0.0, 'hw_avg' => 0.0];
+            }
+            $institution_id = (int)$studentRow['institution_id'];
+            $student_session = max(1, (int)($studentRow['session_id'] ?? 1));
+        } else {
+            return ['exams' => [], 'chart_data' => ['labels' => [], 'data' => []], 'weighted_index' => 0.0, 'exam_avg' => 0.0, 'quiz_avg' => 0.0, 'hw_avg' => 0.0];
+        }
+
         // 1. Fetch exam records
         $exams = [];
         $exam_q = "SELECT p.*, s.subject_name 
                    FROM performance p 
-                   JOIN subjects s ON p.subject_id = s.id 
-                   WHERE p.student_id = ? 
+                   JOIN subjects s ON p.subject_id = s.id AND s.institution_id = p.institution_id
+                   WHERE p.student_id = ? AND p.institution_id = ?
                    ORDER BY p.exam_date DESC";
         $stmt = $conn->prepare($exam_q);
-        $stmt->bind_param("i", $student_id);
+        $stmt->bind_param("ii", $student_id, $institution_id);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($row = $res->fetch_assoc()) $exams[] = $row;
         $stmt->close();
 
         // 2. Chart Data (Average per Subject)
-        $student_session = 1; // Fallback for quick portal view
         $chart_data = ['labels' => [], 'data' => []];
-        
-        $institution_id = 0; // Institution ID is omitted from signature, passing 0 for global fallback scheme resolution
         $subjectMetrics = GradingEngine::computeBulkSubjectMetrics($conn, [$student_id], $institution_id, $student_session);
         $studentSubjMetrics = $subjectMetrics[$student_id] ?? [];
         
         if (!empty($studentSubjMetrics)) {
-            $subjIds = array_keys($studentSubjMetrics);
-            $idList = implode(',', array_map('intval', $subjIds));
-            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE id IN ($idList)");
-            $subjectNames = [];
-            if ($s_res) {
-                while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
-            }
+            $subjectNames = self::getSubjectNamesByIds($conn, array_keys($studentSubjMetrics), $institution_id);
             
             foreach ($studentSubjMetrics as $sub_id => $metrics) {
                 if ($metrics['subject_academic_average'] === null) continue;
@@ -589,8 +636,7 @@ class PerformanceService {
             }
         }
 
-        $student_session = 1; // Fallback for quick portal view
-        $metrics = GradingEngine::computeAcademicMetrics($conn, $student_id, 0, $student_session);
+        $metrics = GradingEngine::computeAcademicMetrics($conn, $student_id, $institution_id, $student_session);
         
         $weighted_index = $metrics['academic_average'];
         $exam_raw = $metrics['academic_average']; // for legacy fallback
@@ -839,7 +885,7 @@ class PerformanceService {
         $trend_data = [];
         $trend_q = "SELECT p.exam_date, AVG(p.percentage) as avg_pct 
                     FROM performance p 
-                    JOIN students s ON p.student_id = s.id 
+                    JOIN students s ON p.student_id = s.id AND s.institution_id = p.institution_id
                     WHERE $where AND $perf_where 
                     GROUP BY p.exam_date 
                     ORDER BY p.exam_date ASC";
@@ -1194,7 +1240,7 @@ class PerformanceService {
      */
     public static function getStudentExamHistory(mysqli $conn, int $institutionId, int $studentId): array {
         $exams = [];
-        $stmt = $conn->prepare("SELECT p.*, s.subject_name FROM performance p JOIN subjects s ON p.subject_id = s.id WHERE p.student_id = ? AND p.institution_id = ? ORDER BY p.exam_date DESC");
+        $stmt = $conn->prepare("SELECT p.*, s.subject_name FROM performance p JOIN subjects s ON p.subject_id = s.id AND s.institution_id = p.institution_id WHERE p.student_id = ? AND p.institution_id = ? ORDER BY p.exam_date DESC");
         if ($stmt) {
             $stmt->bind_param("ii", $studentId, $institutionId);
             $stmt->execute();
@@ -1287,15 +1333,17 @@ class PerformanceService {
     /**
      * Get complete student performance overview including exam history, subject averages, and weighted composite KPIs
      */
-    public static function getStudentPerformanceOverview(mysqli $conn, int $student_id): array {
+    public static function getStudentPerformanceOverview(mysqli $conn, int $student_id, int $institution_id): array {
         // 1. Get Student Class for Breadcrumb
         $class_name = 'Class';
-        $stmt = $conn->prepare("SELECT class_name FROM students WHERE id = ?");
+        $student_session = 1; // Default fallback session
+        $stmt = $conn->prepare("SELECT class_name, session_id FROM students WHERE id = ? AND institution_id = ?");
         if ($stmt) {
-            $stmt->bind_param("i", $student_id);
+            $stmt->bind_param("ii", $student_id, $institution_id);
             $stmt->execute();
             $row = $stmt->get_result()->fetch_assoc();
             $class_name = $row['class_name'] ?? 'Class';
+            $student_session = max(1, (int)($row['session_id'] ?? 1));
             $stmt->close();
         }
 
@@ -1303,11 +1351,11 @@ class PerformanceService {
         $exams = [];
         $exam_q = "SELECT p.*, s.subject_name 
                    FROM performance p 
-                   JOIN subjects s ON p.subject_id = s.id 
-                   WHERE p.student_id = ? 
+                   JOIN subjects s ON p.subject_id = s.id AND s.institution_id = p.institution_id
+                   WHERE p.student_id = ? AND p.institution_id = ? AND s.institution_id = ?
                    ORDER BY p.exam_date DESC";
         if ($stmt = $conn->prepare($exam_q)) {
-            $stmt->bind_param("i", $student_id);
+            $stmt->bind_param("iii", $student_id, $institution_id, $institution_id);
             $stmt->execute();
             $res = $stmt->get_result();
             while ($row = $res->fetch_assoc()) {
@@ -1318,20 +1366,12 @@ class PerformanceService {
 
         // 3. Prepare Chart Data (Average per Subject)
         $chart_data = ['labels' => [], 'data' => []];
-        $institution_id = 0; // Global fallback for institution scope
-        $student_session = 1; // Default fallback session
-        
+
         $subjectMetrics = GradingEngine::computeBulkSubjectMetrics($conn, [$student_id], $institution_id, $student_session);
         $studentSubjMetrics = $subjectMetrics[$student_id] ?? [];
         
         if (!empty($studentSubjMetrics)) {
-            $subjIds = array_keys($studentSubjMetrics);
-            $idList = implode(',', array_map('intval', $subjIds));
-            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE id IN ($idList)");
-            $subjectNames = [];
-            if ($s_res) {
-                while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
-            }
+            $subjectNames = self::getSubjectNamesByIds($conn, array_keys($studentSubjMetrics), $institution_id);
             
             foreach ($studentSubjMetrics as $sub_id => $metrics) {
                 if ($metrics['subject_academic_average'] === null) continue;

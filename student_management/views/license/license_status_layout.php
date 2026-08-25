@@ -7,9 +7,6 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
 ?>
-<link rel="stylesheet" href="assets/vendors/bootstrap/css/bootstrap.min.css">
-<link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
-<link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
 <link rel="stylesheet" href="assets/css/license_status.css?v=<?php echo defined('SA_BUILD') ? SA_BUILD : time(); ?>">
 
 <div class="license-container license-status-page">
@@ -219,5 +216,4 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <?php if (file_exists(__DIR__ . '/../../../includes/toast_notifications.php')) {
     include_once __DIR__ . '/../../../includes/toast_notifications.php';
 } ?>
-<script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 <script src="assets/js/license_status.js?v=<?php echo defined('SA_BUILD') ? SA_BUILD : time(); ?>"></script>

@@ -829,7 +829,7 @@ class FeeService {
 
         $stmt = $this->conn->prepare("SELECT s.id, s.name, s.class_name, s.roll_no as roll_number, t.name as tech_name 
                                 FROM students s 
-                                LEFT JOIN technologies t ON s.technology_id = t.id
+                                LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
                                     AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
                                 WHERE s.institution_id = ? AND (s.session_id = ? OR ? = -1) AND s.status = 'active' 
                                 AND (s.name LIKE ? OR s.roll_no LIKE ?) LIMIT 15");
@@ -1415,7 +1415,7 @@ class FeeService {
         $struct_stmt = $this->conn->prepare("SELECT fs.*, d.name as dept_name, t.name as tech_name
                                        FROM fee_structures fs
                                        LEFT JOIN departments d ON fs.department_id = d.id AND d.institution_id = fs.institution_id
-                                       LEFT JOIN technologies t ON fs.technology_id = t.id
+                                       LEFT JOIN technologies t ON fs.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = fs.institution_id)
                                            AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = fs.institution_id)
                                        WHERE fs.institution_id = ? ORDER BY fs.id DESC");
         $struct_stmt->bind_param("i", $inst_id);
@@ -1597,7 +1597,7 @@ class FeeService {
     public function getBulkStudentCount(string $targetClass, ?int $deptId, ?int $techId): int {
         $query = "SELECT COUNT(*) as count FROM students s";
         if ($deptId) {
-            $query .= " JOIN technologies t ON s.technology_id = t.id";
+            $query .= " JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)";
         }
         $query .= " WHERE s.institution_id = ? AND (s.session_id = ? OR ? IS NULL) AND LOWER(s.status) = 'active'";
         $params = [$this->institutionId, $this->activeSessionId, $this->activeSessionId];
@@ -1719,7 +1719,7 @@ class FeeService {
         }
 
         if ($deptId) {
-            $query .= " JOIN technologies t ON s.technology_id = t.id ";
+            $query .= " JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)";
         }
         
         $query .= " WHERE s.institution_id = ? AND (s.session_id = ? OR ? IS NULL) AND LOWER(s.status) = 'active' AND i.id IS NULL";
@@ -2282,7 +2282,7 @@ class FeeService {
                   FROM fee_invoices i
                   JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                   LEFT JOIN academic_sessions sess ON i.session_id = sess.id AND sess.institution_id = i.institution_id
-                  LEFT JOIN technologies t ON s.technology_id = t.id
+                  LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
                       AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = i.institution_id)
                   LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = i.institution_id
                   $where_sql

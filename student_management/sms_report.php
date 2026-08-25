@@ -25,20 +25,22 @@ if (!isset($_SESSION['user_id'])) {
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
 if (!$institution) exit;
 
-if (!checkPermission('announcements') && !checkPermission('sms_monitoring')) {
+if (!isModuleEnabled('communication_logs', $institution) || (!checkPermission('announcements') && !checkPermission('sms_monitoring'))) {
     if ($isAjax) {
         http_response_code(403);
-        exit(json_encode(['status' => 'error', 'message' => 'Access Denied: You do not have permission to view SMS Monitoring reports.']));
+        exit(json_encode(['status' => 'error', 'message' => 'Access Denied: Communication Logs are unavailable for this institution.']));
     }
-    die("<div class='alert alert-danger m-4'>Error 403: You do not have permission to view SMS Monitoring reports.</div>");
+    die("<div class='alert alert-danger m-4'>Error 403: Communication Logs are unavailable for this institution.</div>");
 }
 $institution_id = (int)$institution['id'];
 
 // Filter parameters
 $student_id  = isset($_GET['student_id']) ? (int)$_GET['student_id'] : null;
 $phoneInput  = isset($_GET['phone']) ? trim($_GET['phone']) : null;
+$emailInput  = isset($_GET['email']) ? trim($_GET['email']) : null;
 $searchQuery = isset($_GET['q']) ? trim($_GET['q']) : '';
 $phone       = null;
+$email       = null;
 
 if (!empty($phoneInput)) {
     $cleanPhone = preg_replace('/[^\d+]/', '', $phoneInput);
@@ -47,8 +49,12 @@ if (!empty($phoneInput)) {
     }
 }
 
+if (!empty($emailInput) && filter_var($emailInput, FILTER_VALIDATE_EMAIL)) {
+    $email = $emailInput;
+}
+
 // Pre-fetch Data via Service Layer for Selected Recipient
-$report_data   = ($phone || $student_id) ? SmsService::getSmsReportData($conn, $institution_id, $student_id, $phone, $searchQuery, 1, 200) : [];
+$report_data   = ($phone || $student_id || $email) ? SmsService::getSmsReportData($conn, $institution_id, $student_id, $phone, $searchQuery, 1, 200, $email) : [];
 $person_name   = $report_data['person_name'] ?? 'Recipient';
 $person_meta   = $report_data['person_meta'] ?? '';
 $person_email  = $report_data['person_email'] ?? '';

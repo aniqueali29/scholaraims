@@ -301,8 +301,8 @@ class RegistrationService {
         }
         $stmtV->close();
 
-        $stmt = $conn->prepare("UPDATE reg_form_fields SET field_label = ?, field_name = ?, field_type = ?, placeholder = ?, is_required = ?, field_options = ?, is_conditional = ?, logic_rules = ? WHERE id = ?");
-        $stmt->bind_param("ssssisisi", $label, $name, $type, $placeholder, $required, $options, $is_conditional, $logic_rules, $field_id);
+        $stmt = $conn->prepare("UPDATE reg_form_fields f JOIN reg_form_steps s ON f.step_id = s.id SET f.field_label = ?, f.field_name = ?, f.field_type = ?, f.placeholder = ?, f.is_required = ?, f.field_options = ?, f.is_conditional = ?, f.logic_rules = ? WHERE f.id = ? AND s.inst_id = ?");
+        $stmt->bind_param("ssssisisii", $label, $name, $type, $placeholder, $required, $options, $is_conditional, $logic_rules, $field_id, $inst_id);
         if ($stmt->execute()) {
             $stmt->close();
             logAdminAction($conn, $inst_id, $userEmail, "REG_FIELD_UPDATE", "Updated field '$label' ($name) ID: $field_id");
@@ -330,8 +330,8 @@ class RegistrationService {
         $fLabel = $fInfo['field_label'] ?? 'Unknown';
         $stmtChk->close();
 
-        $stmtDel = $conn->prepare("DELETE FROM reg_form_fields WHERE id = ?");
-        $stmtDel->bind_param("i", $field_id);
+        $stmtDel = $conn->prepare("DELETE f FROM reg_form_fields f JOIN reg_form_steps s ON f.step_id = s.id WHERE f.id = ? AND s.inst_id = ?");
+        $stmtDel->bind_param("ii", $field_id, $inst_id);
         $stmtDel->execute();
         $stmtDel->close();
 
@@ -359,17 +359,21 @@ class RegistrationService {
      * Toggle registration open/closed status for a specific academic session.
      */
     public static function toggleSessionRegistration(mysqli $conn, int $inst_id, int $session_id, int $status, string $userEmail): array {
+        $stmtS = $conn->prepare("SELECT name FROM academic_sessions WHERE id = ? AND institution_id = ?");
+        $stmtS->bind_param("ii", $session_id, $inst_id);
+        $stmtS->execute();
+        $res = $stmtS->get_result();
+        $sess = $res ? $res->fetch_assoc() : null;
+        $stmtS->close();
+        if (!$sess) {
+            return ['success' => false, 'message' => 'Session not found or access denied.'];
+        }
+        $sessName = $sess['name'];
+
         $stmtCfg = $conn->prepare("INSERT INTO reg_session_configs (session_id, is_registration_open) VALUES (?, ?) ON DUPLICATE KEY UPDATE is_registration_open = ?");
         $stmtCfg->bind_param("iii", $session_id, $status, $status);
         $stmtCfg->execute();
         $stmtCfg->close();
-
-        $stmtS = $conn->prepare("SELECT name FROM academic_sessions WHERE id = ?");
-        $stmtS->bind_param("i", $session_id);
-        $stmtS->execute();
-        $res = $stmtS->get_result();
-        $sessName = ($res && $r = $res->fetch_assoc()) ? $r['name'] : "ID: $session_id";
-        $stmtS->close();
 
         logAdminAction($conn, $inst_id, $userEmail, "REG_SESSION_TOGGLE", "Toggled registration " . ($status ? 'ON' : 'OFF') . " for session: $sessName");
         return ['success' => true];

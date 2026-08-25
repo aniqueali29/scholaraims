@@ -29,11 +29,18 @@ function resolveRegistrationInstitution(mysqli $conn): ?array {
         }
     }
 
-    $countRes = $conn->query("SELECT COUNT(*) AS total FROM institutions");
+    $countStmt = $conn->prepare("SELECT COUNT(*) AS total FROM institutions");
+    $countStmt?->execute();
+    $countRes = $countStmt ? $countStmt->get_result() : null;
     $total = (int)(($countRes ? $countRes->fetch_assoc() : [])['total'] ?? 0);
+    $countStmt?->close();
     if ($total === 1) {
-        $res = $conn->query("SELECT * FROM institutions LIMIT 1");
-        return $res ? $res->fetch_assoc() : null;
+        $stmt = $conn->prepare("SELECT * FROM institutions LIMIT 1");
+        $stmt?->execute();
+        $res = $stmt ? $stmt->get_result() : null;
+        $row = $res ? $res->fetch_assoc() : null;
+        $stmt?->close();
+        return $row ?: null;
     }
 
     return null;

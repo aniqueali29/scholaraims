@@ -1,13 +1,13 @@
 <?php
 /**
- * ScholarAIMS - SMS & Communication Timeline Report Presentation Layout Shell
+ * ScholarAIMS - Communication Logs Presentation Layout Shell
  * Extracted View Partial (Step 89)
  */
 if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
 
-if (!$phone && !$student_id) {
+if (!$phone && !$student_id && empty($person_email)) {
     if (!$isAjax): ?>
     <!DOCTYPE html>
     <html lang="en">

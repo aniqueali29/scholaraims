@@ -120,7 +120,9 @@ class InstitutionService {
             $stmt->close();
         }
 
-        $res = $this->conn->query("SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('captcha_provider', 'turnstile_site_key', 'turnstile_secret_key')");
+        $readStmt = $this->conn->prepare("SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('captcha_provider', 'turnstile_site_key', 'turnstile_secret_key')");
+        $readStmt?->execute();
+        $res = $readStmt ? $readStmt->get_result() : null;
         if ($res) {
             while ($row = $res->fetch_assoc()) {
                 $key = $row['setting_key'];
@@ -129,6 +131,7 @@ class InstitutionService {
                 }
             }
         }
+        $readStmt?->close();
 
         return $settings;
     }
@@ -269,6 +272,19 @@ class InstitutionService {
         if ($file['error'] !== UPLOAD_ERR_OK) {
             return ['success' => false, 'message' => 'File upload error code: ' . $file['error']];
         }
+
+        $inst = $this->conn->prepare("SELECT id FROM institutions WHERE id = ?");
+        if (!$inst) {
+            return ['success' => false, 'message' => 'Could not verify institution.'];
+        }
+        $inst->bind_param('i', $institutionId);
+        $inst->execute();
+        $inst->store_result();
+        if ($inst->num_rows === 0) {
+            $inst->close();
+            return ['success' => false, 'message' => 'Institution not found.'];
+        }
+        $inst->close();
 
         if ($type === 'logo') {
             $validation = validateUploadedFile($file, ['image'], 5 * 1024 * 1024);
@@ -468,6 +484,8 @@ class InstitutionService {
      * Update global SMTP mail configuration in .env
      */
     public function updateSmtpSettings(int $institutionId, array $data, string $userEmail): array {
+        require_once __DIR__ . '/Mail/MailTemplate.php';
+
         $smtp_data = [
             'SMTP_ENABLED'    => isset($data['smtp_enabled']) ? 'true' : 'false',
             'SMTP_AUTH_SEC'   => isset($data['smtp_auth_sec']) ? 'true' : 'false',
@@ -497,6 +515,17 @@ class InstitutionService {
                 }
             }
             if (file_put_contents($envPath, $envContent) !== false) {
+                if (isset($data['email_templates']) && is_array($data['email_templates'])) {
+                    if (!MailTemplate::saveOverrides($this->conn, $institutionId, $data['email_templates'], $userEmail)) {
+                        return ['success' => false, 'message' => 'SMTP saved, but email templates could not be saved.'];
+                    }
+                }
+
+                $resetTemplate = trim((string)($data['reset_email_template'] ?? ''));
+                if ($resetTemplate !== '' && !MailTemplate::resetOverride($this->conn, $institutionId, $resetTemplate)) {
+                    return ['success' => false, 'message' => 'SMTP saved, but the selected email template could not be reset.'];
+                }
+
                 $smtp_status = isset($data['smtp_enabled']) ? 'ENABLED' : 'DISABLED';
                 $smtp_host = trim($data['mail_host'] ?? '');
                 logAdminAction($this->conn, $institutionId, $userEmail, "SMTP_CONFIG_UPDATE", "Updated global SMTP settings. Host: $smtp_host | Status: $smtp_status");
@@ -505,7 +534,7 @@ class InstitutionService {
                     if ($k === 'MAIL_PASS' && empty($v)) continue;
                     $_ENV[$k] = $v;
                 }
-                return ['success' => true, 'message' => 'SMTP settings updated successfully!'];
+                return ['success' => true, 'message' => $resetTemplate !== '' ? 'Email template reset to default.' : 'SMTP settings updated successfully!'];
             } else {
                 return ['success' => false, 'message' => 'Failed to update .env file. Check server write permissions.'];
             }

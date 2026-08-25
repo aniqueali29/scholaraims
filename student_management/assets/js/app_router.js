@@ -38,7 +38,7 @@
     'institution_profile': 'institution-profile',
     'email_center': 'email-center',
     'staff_profile': 'staff-profile',
-    'sms_report': 'sms-report',
+    'sms_report': 'communication-history',
     'sms_debug': 'sms-debug',
     'audit_logs': 'audit-logs',
     'system_backups': 'system-backups',
@@ -51,6 +51,7 @@
   for (let key in MODULE_SHORT_NAMES) {
     REVERSE_SHORT_NAMES[MODULE_SHORT_NAMES[key]] = key + '.php';
   }
+  REVERSE_SHORT_NAMES['sms-report'] = 'sms_report.php';
 
   const TRANSIENT_QUERY_KEYS = new Set(['activated', 'sync_license', 'sync']);
 
@@ -180,7 +181,13 @@
       const href = link.href || link.getAttribute('href');
       if (!href) return;
 
-      const alreadyLoaded = Array.from(document.querySelectorAll('head link[rel~="stylesheet"][href]')).some(existing => existing.href === href);
+      // Skip base shell stylesheets already loaded in app_head.php to protect CSS cascade precedence
+      if (href.includes('bootstrap.min.css') || href.includes('bootstrap.css') || href.includes('app_shell.css') || href.includes('student_owner_portal.css')) {
+        link.remove();
+        return;
+      }
+
+      const alreadyLoaded = Array.from(document.querySelectorAll('head link[rel~="stylesheet"][href]')).some(existing => existing.href === href || existing.getAttribute('href') === href);
       link.remove();
 
       if (alreadyLoaded) return;
@@ -323,6 +330,9 @@
           // Restore sidebar scroll position
           if (sidebarScrollContainer) {
             sidebarScrollContainer.scrollTop = savedSidebarScroll;
+          }
+          if (typeof window.scrollActiveSidebarItemIntoView === 'function') {
+            setTimeout(window.scrollActiveSidebarItemIntoView, 80);
           }
 
           // Reset loader state after it fades out

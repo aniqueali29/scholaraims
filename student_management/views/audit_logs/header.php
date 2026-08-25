@@ -3,7 +3,7 @@
  * View Partial: Audit Logs Header
  */
 ?>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center">
     <div>
         <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
             <i class="fas fa-fingerprint text-primary page-title-icon"></i>

@@ -33,6 +33,16 @@ if (!checkPermission('institution_profile')) {
 
 $institution = requireInstitutionApproval($conn, 'index.php');
 $institution_id = (int)$institution['id'];
+
+if (!isModuleEnabled('email_center', $institution)) {
+    if ($isApiRequest || $isModuleRequest) {
+        http_response_code(403);
+        exit(json_encode(['success' => false, 'message' => 'Email Center is disabled for this institution.']));
+    }
+    http_response_code(403);
+    die("<div class='alert alert-danger m-4'>Email Center is disabled for this institution.</div>");
+}
+
 $service = new EmailCenterService($conn, $institution_id);
 
 if ($isApiRequest) {
@@ -53,9 +63,6 @@ if ($isApiRequest) {
             break;
         case 'queue':
             echo json_encode($service->queue($_GET));
-            break;
-        case 'templates':
-            echo json_encode($service->templates());
             break;
         case 'process_queue':
             echo json_encode($service->processQueue((int)($_POST['limit'] ?? 50)));

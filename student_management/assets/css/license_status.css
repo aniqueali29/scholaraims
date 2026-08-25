@@ -4,7 +4,7 @@
  */
 
 :root {
-    --lic-bg: #f8fafc;
+    --lic-bg: #F4F7FE;
     --lic-card-bg: #ffffff;
     --lic-border: #e2e8f0;
     --lic-border-subtle: #f1f5f9;
@@ -19,6 +19,14 @@
     --lic-danger: #ef4444;
     --lic-radius: 14px;
     --lic-shadow: 0 2px 8px -1px rgba(15, 23, 42, 0.03), 0 1px 3px -1px rgba(15, 23, 42, 0.02);
+}
+
+body:has(.license-status-page),
+.body-wrapper:has(.license-status-page),
+.container-fluid:has(.license-status-page),
+#main-wrapper:has(.license-status-page) .body-wrapper,
+.license-status-page {
+    background-color: #F4F7FE !important;
 }
 
 .license-container {

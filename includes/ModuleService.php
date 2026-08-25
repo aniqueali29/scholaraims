@@ -18,8 +18,21 @@ class ModuleService {
         $this->conn = $conn;
     }
 
+    private function institutionExists(int $institutionId): bool {
+        $stmt = $this->conn->prepare("SELECT id FROM institutions WHERE id = ?");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param("i", $institutionId);
+        $stmt->execute();
+        $stmt->store_result();
+        $exists = $stmt->num_rows > 0;
+        $stmt->close();
+        return $exists;
+    }
+
     /**
-     * Get the canonical 13 core modules catalog with icons, descriptions, colors, and sub-modules
+     * Get the canonical core modules catalog with icons, descriptions, colors, and sub-modules
      */
     public static function getModuleCatalog(): array {
         return [
@@ -88,6 +101,24 @@ class ModuleService {
                 'icon'  => 'ti ti-speakerphone',
                 'color' => '#f43f5e'
             ],
+            'communication_logs' => [
+                'name'  => 'Communication Logs',
+                'desc'  => 'View recipient-level SMS and email delivery timelines.',
+                'icon'  => 'ti ti-message-dots',
+                'color' => '#2563eb'
+            ],
+            'email_center' => [
+                'name'  => 'Email Center',
+                'desc'  => 'Monitor SMTP delivery logs, queue status, and email diagnostics.',
+                'icon'  => 'ti ti-mail-cog',
+                'color' => '#0f766e'
+            ],
+            'sms_monitoring' => [
+                'name'  => 'SMS Monitor',
+                'desc'  => 'Track SMS gateway health, queue dispatch, and delivery diagnostics.',
+                'icon'  => 'ti ti-message-report',
+                'color' => '#7c3aed'
+            ],
             'core_setup' => [
                 'name'        => 'Core School Setup',
                 'desc'        => 'Manage Departments, Classes, Sections, and Subjects configuration.',
@@ -145,7 +176,8 @@ class ModuleService {
             'registration_records', 'admit_card_builder', 'id_card_builder', 'departments', 
             'manage_classes', 'subjects', 'sms_pro', 'staff_management', 
             'module_management', 'audit_logs', 'institution_profile', 'email_center', 'fee_invoices',
-            'library', 'library_books', 'library_transactions', 'student_library', 'staff_library'
+            'communication_logs', 'sms_monitoring', 'library', 'library_books', 'library_transactions',
+            'student_library', 'staff_library'
         ];
     }
 
@@ -161,6 +193,10 @@ class ModuleService {
      * Whitelist, resolve dependencies, and persist updated enabled modules for an institution
      */
     public function updateEnabledModules(int $institutionId, string $modulesStr, string $userEmail): array {
+        if (!$this->institutionExists($institutionId)) {
+            return ['success' => false, 'message' => 'Institution not found.'];
+        }
+
         $modulesList = array_filter(array_unique(explode(',', trim($modulesStr))));
         $allowed = self::getAllowedModuleSlugs();
 
@@ -223,6 +259,10 @@ class ModuleService {
      * Remove an addon package, clean files, and reset institution DB flag
      */
     public function removeAddon(int $institutionId, string $addonSlug, string $userEmail): array {
+        if (!$this->institutionExists($institutionId)) {
+            return ['success' => false, 'message' => 'Institution not found.'];
+        }
+
         if ($addonSlug !== 'sms_pro') {
             return ['success' => false, 'message' => 'Invalid addon specified.'];
         }
@@ -255,6 +295,10 @@ class ModuleService {
      * recursive file extraction, database flag activation, and audit logging.
      */
     public function installAddon(int $institutionId, array $file, string $userEmail): array {
+        if (!$this->institutionExists($institutionId)) {
+            return ['success' => false, 'message' => 'Institution not found.', 'code' => 404];
+        }
+
         if (empty($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
             return ['success' => false, 'message' => 'No file uploaded or upload error.', 'code' => 400];
         }

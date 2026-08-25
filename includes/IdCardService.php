@@ -292,7 +292,7 @@ class IdCardService {
      */
     public static function getStudentsForIdCardPrint(mysqli $conn, int $inst_id, array $ids, bool $isSample): array {
         if ($isSample) {
-            $sampleStmt = $conn->prepare("SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name FROM students s LEFT JOIN departments d ON s.department_id = d.id LEFT JOIN technologies t ON s.technology_id = t.id LEFT JOIN academic_sessions asess ON s.session_id = asess.id WHERE s.institution_id = ? LIMIT 1");
+            $sampleStmt = $conn->prepare("SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name FROM students s LEFT JOIN departments d ON s.department_id = d.id AND d.institution_id = s.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id) LEFT JOIN academic_sessions asess ON s.session_id = asess.id AND asess.institution_id = s.institution_id WHERE s.institution_id = ? LIMIT 1");
             if ($sampleStmt) {
                 $sampleStmt->bind_param("i", $inst_id);
                 $sampleStmt->execute();
@@ -319,7 +319,7 @@ class IdCardService {
         if (empty($ids)) return [];
 
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $sql = "SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name FROM students s LEFT JOIN departments d ON s.department_id = d.id LEFT JOIN technologies t ON s.technology_id = t.id LEFT JOIN academic_sessions asess ON s.session_id = asess.id WHERE s.id IN ($placeholders) AND s.institution_id = ?";
+        $sql = "SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name FROM students s LEFT JOIN departments d ON s.department_id = d.id AND d.institution_id = s.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id) LEFT JOIN academic_sessions asess ON s.session_id = asess.id AND asess.institution_id = s.institution_id WHERE s.id IN ($placeholders) AND s.institution_id = ?";
         $stmt = $conn->prepare($sql);
         if (!$stmt) return [];
 

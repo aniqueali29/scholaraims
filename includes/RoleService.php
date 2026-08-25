@@ -33,7 +33,7 @@ class RoleService {
             'manage_classes'        => 'Manage Classes',
             'subjects'              => 'Subjects',
             'timetable'             => 'Timetable',
-            'announcements'         => 'Announcements & SMS Logs',
+            'announcements'         => 'Announcements & Communication Logs',
             'institution_profile'   => 'Institution Profile',
             'staff_management'      => 'Staff Management',
             'module_management'     => 'Module Configuration',
@@ -82,7 +82,7 @@ class RoleService {
         $needsRefresh = false;
 
         $insStmt = $conn->prepare("INSERT INTO roles (institution_id, role_name, role_slug, permissions, is_system) VALUES (?, ?, ?, ?, 1)");
-        $updStmt = $conn->prepare("UPDATE roles SET role_name = ?, permissions = ? WHERE id = ?");
+        $updStmt = $conn->prepare("UPDATE roles SET role_name = ?, permissions = ? WHERE id = ? AND institution_id = ?");
 
         $conn->begin_transaction();
         try {
@@ -106,7 +106,7 @@ class RoleService {
                         if ($r['role_slug'] === $slug && (int)$r['is_system'] === 1) {
                             if ($r['permissions'] !== $data['perms'] || $r['role_name'] !== $data['name']) {
                                 if ($updStmt) {
-                                    $updStmt->bind_param("ssi", $data['name'], $data['perms'], $r['id']);
+                                    $updStmt->bind_param("ssii", $data['name'], $data['perms'], $r['id'], $institutionId);
                                     $updStmt->execute();
                                     $needsRefresh = true;
                                 }

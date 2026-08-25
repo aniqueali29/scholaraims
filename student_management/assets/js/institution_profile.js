@@ -95,6 +95,96 @@
             });
     }
 
+    function sendSmsTest() {
+        const btn = document.getElementById('smsProfileTestBtn');
+        const phoneInput = document.getElementById('smsProfileTestPhone');
+        const resultBox = document.getElementById('smsProfileTestResult');
+        const phone = (phoneInput?.value || '').trim();
+        if (!btn) return;
+
+        if (!phone) {
+            if (typeof showToast === 'function') showToast('Enter a recipient phone number.', 'error');
+            if (phoneInput) phoneInput.focus();
+            return;
+        }
+
+        const original = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
+        if (resultBox) {
+            resultBox.classList.remove('d-none');
+            resultBox.textContent = 'Sending test message...';
+        }
+
+        const fd = new FormData();
+        fd.append('ajax_sms_action', 'test_message');
+        fd.append('test_phone', phone);
+        fd.append('csrf_token', iphCsrfToken());
+
+        fetch('institution_profile.php', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                const message = data.message || (data.success ? 'Test message sent.' : 'Test message failed.');
+                if (resultBox) resultBox.textContent = message;
+                if (typeof showToast === 'function') {
+                    showToast(message, data.success ? 'success' : 'error');
+                }
+            })
+            .catch(function() {
+                if (resultBox) resultBox.textContent = 'Test message request failed.';
+                if (typeof showToast === 'function') showToast('Test message request failed.', 'error');
+            })
+            .finally(function() {
+                btn.disabled = false;
+                btn.innerHTML = original;
+            });
+    }
+
+    function updateSmsTemplateCounter(textarea) {
+        const meta = textarea.closest('.iph-template-card')?.querySelector('.iph-template-meta');
+        if (!meta) return;
+
+        const text = textarea.value || '';
+        const gsmBasic = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
+        const gsmExtended = '^{}\\\\[~]|€';
+        const isGsm = Array.from(text).every(function(ch) {
+            return gsmBasic.indexOf(ch) !== -1 || gsmExtended.indexOf(ch) !== -1;
+        });
+        const chars = Array.from(text).length;
+        const singleLimit = isGsm ? 160 : 70;
+        const partLimit = isGsm ? 153 : 67;
+        const units = isGsm ? Array.from(text).reduce(function(total, ch) {
+            return total + (gsmExtended.indexOf(ch) !== -1 ? 2 : 1);
+        }, 0) : chars;
+        const parts = units === 0 ? 0 : (units <= singleLimit ? 1 : Math.ceil(units / partLimit));
+
+        meta.textContent = chars + ' chars | ' + parts + ' SMS part' + (parts === 1 ? '' : 's') + ' | ' + (isGsm ? 'English/GSM' : 'Unicode');
+        meta.classList.toggle('is-warning', parts > 1 || !isGsm);
+    }
+
+    function initSmsTemplateCounters() {
+        document.querySelectorAll('.js-sms-template-counter').forEach(function(textarea) {
+            updateSmsTemplateCounter(textarea);
+            textarea.addEventListener('input', function() {
+                updateSmsTemplateCounter(textarea);
+            });
+        });
+    }
+
+    function resetEmailTemplateCard(btn) {
+        const card = btn.closest('.iph-email-template-card');
+        if (!card) return;
+
+        card.querySelectorAll('[data-default-value]').forEach(function(field) {
+            field.value = field.dataset.defaultValue || '';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+
+        if (typeof showToast === 'function') {
+            showToast('Template restored to default. Save changes to apply.', 'info');
+        }
+    }
+
     // ── Auto-upload helpers ───────────────────────────────────────
     function ipAutoUpload(type, fileInput, btnEl) {
         if (!fileInput.files || !fileInput.files[0]) return;
@@ -193,6 +283,15 @@
         const wrap = t.closest('.iph-password-wrap');
         const inp = wrap ? wrap.querySelector('input') : null;
         if (!inp) return true;
+        if (inp.classList.contains('iph-secret-input')) {
+            const visible = inp.classList.toggle('is-visible');
+            inp.style.webkitTextSecurity = visible ? 'none' : 'disc';
+            inp.style.textSecurity = visible ? 'none' : 'disc';
+            t.classList.toggle('fa-eye', !visible);
+            t.classList.toggle('fa-eye-slash', visible);
+            t.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+            return true;
+        }
         inp.type = inp.type === 'password' ? 'text' : 'password';
         t.classList.toggle('fa-eye');
         t.classList.toggle('fa-eye-slash');
@@ -226,9 +325,17 @@
             const tabId = tabBtn.dataset.tab;
             if (typeof switchIphTab === 'function') switchIphTab(tabId, tabBtn);
         }
+
+        const defaultBtn = e.target.closest('.js-email-template-default');
+        if (defaultBtn) {
+            e.preventDefault();
+            resetEmailTemplateCard(defaultBtn);
+        }
     });
 
     document.getElementById('smtpTestBtn')?.addEventListener('click', sendSmtpTest);
+    document.getElementById('smsProfileTestBtn')?.addEventListener('click', sendSmsTest);
+    initSmsTemplateCounters();
 
     document.getElementById('ipLogoInput')?.addEventListener('change', function() {
         if (typeof ipPreviewLogo === 'function') ipPreviewLogo(this);

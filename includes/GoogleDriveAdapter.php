@@ -9,11 +9,16 @@ require_once(__DIR__ . '/SecurityHelper.php');
 
 class GoogleDriveAdapter {
     public static function isConnected($conn) {
-        $res = $conn->query("SELECT gdrive_refresh_token FROM backup_settings WHERE id = 1");
+        $stmt = $conn->prepare("SELECT gdrive_refresh_token FROM backup_settings WHERE id = 1");
+        if (!$stmt) return false;
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $connected = false;
         if ($res && $row = $res->fetch_assoc()) {
-            return !empty($row['gdrive_refresh_token']);
+            $connected = !empty($row['gdrive_refresh_token']);
         }
-        return false;
+        $stmt->close();
+        return $connected;
     }
     /**
      * Get Client Credentials from DB, Env, or Constant
@@ -23,7 +28,10 @@ class GoogleDriveAdapter {
         $secret = '';
 
         if ($conn) {
-            $res = $conn->query("SELECT gdrive_client_id, gdrive_client_secret FROM backup_settings WHERE id = 1")->fetch_assoc();
+            $stmt = $conn->prepare("SELECT gdrive_client_id, gdrive_client_secret FROM backup_settings WHERE id = 1");
+            $stmt?->execute();
+            $res = $stmt ? $stmt->get_result()->fetch_assoc() : null;
+            $stmt?->close();
             if (!empty($res['gdrive_client_id'])) {
                 $id = $res['gdrive_client_id'];
                 $rawSecret = $res['gdrive_client_secret'] ?? '';
@@ -149,7 +157,11 @@ class GoogleDriveAdapter {
      * Fetch Fresh Access Token using Encrypted Refresh Token
      */
     public static function getAccessToken($conn) {
-        $res = $conn->query("SELECT gdrive_refresh_token, gdrive_connected FROM backup_settings WHERE id = 1")->fetch_assoc();
+        $stmt = $conn->prepare("SELECT gdrive_refresh_token, gdrive_connected FROM backup_settings WHERE id = 1");
+        if (!$stmt) return null;
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
         if (!$res || !$res['gdrive_connected'] || empty($res['gdrive_refresh_token'])) {
             return null;
         }
@@ -436,7 +448,11 @@ class GoogleDriveAdapter {
      * Disconnect Google Drive
      */
     public static function disconnect($conn) {
-        $conn->query("UPDATE backup_settings SET gdrive_connected = 0, gdrive_email = NULL, gdrive_refresh_token = NULL, gdrive_quota_used = 0, gdrive_quota_total = 0 WHERE id = 1");
+        $stmt = $conn->prepare("UPDATE backup_settings SET gdrive_connected = 0, gdrive_email = NULL, gdrive_refresh_token = NULL, gdrive_quota_used = 0, gdrive_quota_total = 0 WHERE id = 1");
+        if ($stmt) {
+            $stmt->execute();
+            $stmt->close();
+        }
         return true;
     }
 }

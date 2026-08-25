@@ -142,7 +142,7 @@
 html,
 body {
   margin: 0;
-  padding: 10px;
+  padding: 0;
 }
 
 /* Surgical Font Unification: Apply to text elements, skip icons */
@@ -196,9 +196,15 @@ label {
 }
 
 body {
-  background-color: #f4f7fe;
+  background-color: #f4f7fe !important;
   color: #334155 !important;
   overflow-x: hidden !important;
+}
+
+.body-wrapper,
+#main-wrapper,
+#module-content {
+  background-color: #f4f7fe !important;
 }
 
 /* Global Font Lightness Overrides: Soften heavy black/dark text to modern slate tones */

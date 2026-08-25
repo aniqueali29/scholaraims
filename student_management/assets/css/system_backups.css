@@ -79,6 +79,8 @@
 .backup-smart-badge { background: #ede7f6; color: #4b49ac; }
 .backup-form-label { font-size: 0.78rem; color: #64748b; }
 .backup-select { border-radius: 10px; font-size: 0.85rem; border-color: #e2e8f0; }
+.backup-time-input { height: 46px; }
+.backup-time-help { margin-top: 6px; color: #64748b; font-size: 0.72rem; }
 .backup-switch-label { font-size: 0.85rem; }
 .backup-save-btn { border-radius: 10px; background: #4b49ac; color: #fff; border: none; font-size: 0.85rem; font-weight: 600; height: 38px; }
 .backup-console-card { overflow: hidden; max-width: 100%; border-radius: 16px; }

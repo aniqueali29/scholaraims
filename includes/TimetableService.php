@@ -48,8 +48,8 @@ class TimetableService {
         $is_restricted_role = in_array(strtolower($user_role), ['teacher', 'staff', 'hod', 'coordinator']);
         $user_tech_ids = [];
         if (!empty($user_id)) {
-            $tech_stmt = $this->conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
-            $tech_stmt->bind_param("i", $user_id);
+            $tech_stmt = $this->conn->prepare("SELECT ut.technology_id FROM user_technologies ut JOIN users u ON ut.user_id = u.id JOIN technologies t ON ut.technology_id = t.id JOIN departments d ON t.dept_id = d.id AND d.institution_id = u.institution_id WHERE ut.user_id = ? AND u.institution_id = ?");
+            $tech_stmt->bind_param("ii", $user_id, $this->institution_id);
             $tech_stmt->execute();
             $tech_res = $tech_stmt->get_result();
             while ($t_row = $tech_res->fetch_assoc()) {
@@ -158,8 +158,8 @@ class TimetableService {
 
         $sql = "SELECT t.*, s.subject_name, u.name as teacher_name 
                 FROM timetables t 
-                LEFT JOIN subjects s ON t.subject_id = s.id 
-                LEFT JOIN users u ON t.staff_id = u.id 
+                LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
+                LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id
                 WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.class_name = ?";
         
         $params = [$this->institution_id, $this->active_session_id, $this->active_session_id, $class_name];
@@ -206,8 +206,8 @@ class TimetableService {
 
         $sql = "SELECT t.*, s.subject_name, u.name as teacher_name 
                 FROM timetables t 
-                LEFT JOIN subjects s ON t.subject_id = s.id 
-                LEFT JOIN users u ON t.staff_id = u.id 
+                LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
+                LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id
                 WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.staff_id = ?";
         
         $params = [$this->institution_id, $this->active_session_id, $this->active_session_id, $teacher_id];
@@ -246,8 +246,8 @@ class TimetableService {
         $avail_entries = [];
         $sql = "SELECT t.*, s.subject_name, u.name as teacher_name 
                 FROM timetables t 
-                LEFT JOIN subjects s ON t.subject_id = s.id 
-                LEFT JOIN users u ON t.staff_id = u.id 
+                LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
+                LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id
                 WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.day_of_week = ?
                 ORDER BY u.name, t.start_time";
         $stmt = $this->conn->prepare($sql);
@@ -465,7 +465,7 @@ class TimetableService {
             foreach ($all_days as $target_day) {
                 // Check overlaps
                 $ov_sql = "SELECT t.id, t.start_time, t.end_time, t.is_break, t.break_label, s.subject_name FROM timetables t 
-                           LEFT JOIN subjects s ON t.subject_id = s.id 
+                           LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                            WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.class_name = ? AND t.day_of_week = ? 
                            AND t.start_time < ? AND t.end_time > ? AND t.id != ?
                            AND (t.technology_id = ? OR t.technology_id IS NULL OR ? IS NULL)";
@@ -545,8 +545,8 @@ class TimetableService {
                 // Log context
                 $sub_log = $is_break ? ($break_label ?: 'Break') : 'Unknown Subject';
                 if (!$is_break && $subject_id > 0) {
-                    $gs = $this->conn->prepare("SELECT subject_name FROM subjects WHERE id = ?");
-                    $gs->bind_param("i", $subject_id);
+                    $gs = $this->conn->prepare("SELECT subject_name FROM subjects WHERE id = ? AND institution_id = ?");
+                    $gs->bind_param("ii", $subject_id, $this->institution_id);
                     $gs->execute();
                     $sub_log = $gs->get_result()->fetch_assoc()['subject_name'] ?? 'Unknown Subject';
                     $gs->close();
@@ -554,8 +554,8 @@ class TimetableService {
 
                 $tech_log = '';
                 if ($tech_id > 0) {
-                    $gt = $this->conn->prepare("SELECT name FROM technologies WHERE id = ?");
-                    $gt->bind_param("i", $tech_id);
+                    $gt = $this->conn->prepare("SELECT t.name FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
+                    $gt->bind_param("ii", $tech_id, $this->institution_id);
                     $gt->execute();
                     $tech_log = $gt->get_result()->fetch_assoc()['name'] ?? '';
                     $gt->close();
@@ -563,8 +563,8 @@ class TimetableService {
 
                 $staff_log = 'TBA';
                 if ($staff_id > 0) {
-                    $gst = $this->conn->prepare("SELECT name FROM users WHERE id = ?");
-                    $gst->bind_param("i", $staff_id);
+                    $gst = $this->conn->prepare("SELECT name FROM users WHERE id = ? AND institution_id = ?");
+                    $gst->bind_param("ii", $staff_id, $this->institution_id);
                     $gst->execute();
                     $staff_log = $gst->get_result()->fetch_assoc()['name'] ?? 'Unknown Staff';
                     $gst->close();
@@ -607,8 +607,8 @@ class TimetableService {
      * Delete a slot.
      */
     public function deleteSlot(int $slot_id, string $user_email): array {
-        $get_info = $this->conn->prepare("SELECT t.class_name, t.day_of_week, COALESCE(s.subject_name, t.break_label) as subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id WHERE t.id = ?");
-        $get_info->bind_param("i", $slot_id);
+        $get_info = $this->conn->prepare("SELECT t.class_name, t.day_of_week, COALESCE(s.subject_name, t.break_label) as subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id WHERE t.id = ? AND t.institution_id = ?");
+        $get_info->bind_param("ii", $slot_id, $this->institution_id);
         $get_info->execute();
         $slot_info = $get_info->get_result()->fetch_assoc();
         $get_info->close();
@@ -633,7 +633,7 @@ class TimetableService {
      * Duplicate a slot as an unassigned draft.
      */
     public function duplicateSlot(int $slot_id, string $user_email): array {
-        $get = $this->conn->prepare("SELECT t.*, s.subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id WHERE t.id=? AND t.institution_id=? AND (t.session_id = ? OR ? = -1)");
+        $get = $this->conn->prepare("SELECT t.*, s.subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id WHERE t.id=? AND t.institution_id=? AND (t.session_id = ? OR ? = -1)");
         $get->bind_param("iiii", $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
         $get->execute();
         $slot = $get->get_result()->fetch_assoc();
@@ -702,7 +702,7 @@ class TimetableService {
         // Fetch source slots
         $src_sql = "SELECT t.*, s.subject_name 
                     FROM timetables t
-                    LEFT JOIN subjects s ON t.subject_id = s.id
+                    LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                     WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.class_name = ?";
         
         if ($from_section !== '') {
@@ -951,8 +951,8 @@ class TimetableService {
         $stmt->bind_param("sii", $new_day, $slot_id, $this->institution_id);
         
         if ($stmt->execute()) {
-            $get_sub = $this->conn->prepare("SELECT t.class_name, COALESCE(s.subject_name, t.break_label) as subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id WHERE t.id = ?");
-            $get_sub->bind_param("i", $slot_id);
+            $get_sub = $this->conn->prepare("SELECT t.class_name, COALESCE(s.subject_name, t.break_label) as subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id WHERE t.id = ? AND t.institution_id = ?");
+            $get_sub->bind_param("ii", $slot_id, $this->institution_id);
             $get_sub->execute();
             $sub_data = $get_sub->get_result()->fetch_assoc();
             $sub_name = $sub_data['subject_name'] ?? 'Unknown';
@@ -982,8 +982,8 @@ class TimetableService {
 
         $user_tech_ids = [];
         if (!empty($user_id)) {
-            $u_tech_res = $this->conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
-            $u_tech_res->bind_param("i", $user_id);
+            $u_tech_res = $this->conn->prepare("SELECT ut.technology_id FROM user_technologies ut JOIN users u ON ut.user_id = u.id JOIN technologies t ON ut.technology_id = t.id JOIN departments d ON t.dept_id = d.id AND d.institution_id = u.institution_id WHERE ut.user_id = ? AND u.institution_id = ?");
+            $u_tech_res->bind_param("ii", $user_id, $this->institution_id);
             $u_tech_res->execute();
             $ut_raw = $u_tech_res->get_result();
             while ($ut_row = $ut_raw->fetch_assoc()) {
@@ -1092,8 +1092,9 @@ class TimetableService {
         $query = "SELECT s.*, t.name as tech_name, d.name as dept_name,
                   (SELECT COUNT(*) FROM timetables WHERE subject_id = s.id AND institution_id = s.institution_id AND (session_id = ? OR ? = -1)) as is_scheduled
                   FROM subjects s 
-                  LEFT JOIN technologies t ON s.technology_id = t.id 
-                  LEFT JOIN departments d ON t.dept_id = d.id 
+                  LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
+                      AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
+                  LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = s.institution_id
                   WHERE s.institution_id = ?";
 
         $params = [$this->active_session_id, $this->active_session_id, $this->institution_id];
@@ -1217,8 +1218,8 @@ class TimetableService {
 
             $tech_name = '';
             if ($technology_id) {
-                $t_chk = $this->conn->prepare("SELECT name FROM technologies WHERE id = ?");
-                $t_chk->bind_param("i", $technology_id);
+                $t_chk = $this->conn->prepare("SELECT t.name FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
+                $t_chk->bind_param("ii", $technology_id, $this->institution_id);
                 $t_chk->execute();
                 $t_res = $t_chk->get_result()->fetch_assoc();
                 $tech_name = $t_res['name'] ?? '';
@@ -1696,9 +1697,10 @@ class TimetableService {
                        u.name as teacher_name,
                        tech.name as technology_name
                 FROM timetables t
-                LEFT JOIN subjects s ON t.subject_id = s.id
-                LEFT JOIN users u ON t.staff_id = u.id
-                LEFT JOIN technologies tech ON t.technology_id = tech.id
+                LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
+                LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id
+                LEFT JOIN technologies tech ON t.technology_id = tech.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = tech.dept_id AND td.institution_id = t.institution_id)
+                    AND EXISTS (SELECT 1 FROM departments td WHERE td.id = tech.dept_id AND td.institution_id = t.institution_id)
                 WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1)";
 
         $params = [$this->institution_id, $this->active_session_id, $this->active_session_id];
@@ -1911,8 +1913,8 @@ class TimetableService {
 
         $sql = "SELECT t.*, s.subject_name, u.name as teacher_name 
                 FROM timetables t
-                LEFT JOIN subjects s ON t.subject_id = s.id 
-                LEFT JOIN users u ON t.staff_id = u.id 
+                LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
+                LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id
                 WHERE t.institution_id = ? AND (t.session_id = ? OR t.session_id = 0) AND t.class_name = ? 
                 AND (t.section = ? OR t.section = '0' OR t.section = '' OR t.section IS NULL)
                 AND (t.department_id = ? OR t.department_id IS NULL OR t.department_id = 0)

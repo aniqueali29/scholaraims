@@ -81,6 +81,7 @@ class MailService
     {
         $institutionId = self::institutionId($institutionId);
         $data['institution_name'] = $data['institution_name'] ?? self::institutionName();
+        $data['institution_id'] = $data['institution_id'] ?? $institutionId;
 
         try {
             $rendered = MailTemplate::render($templateKey, $data);

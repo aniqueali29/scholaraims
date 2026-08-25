@@ -125,7 +125,7 @@ class HomeworkService {
     public function getAssignedStudents(string $class_name, string $section = '', ?int $tech_id = null, ?int $dept_id = null): array {
         $query = "SELECT s.roll_no, s.name, s.section, s.department_id, s.technology_id, t.name as tech_name 
                   FROM students s 
-                  LEFT JOIN technologies t ON s.technology_id = t.id 
+                  LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments d WHERE d.id = t.dept_id AND d.institution_id = s.institution_id)
                   WHERE s.institution_id = ? AND s.class_name = ? AND s.status = 'active'";
         $params = [$this->institution_id, $class_name];
         $types = "is";
@@ -220,10 +220,10 @@ class HomeworkService {
         // Data Query
         $query = "SELECT h.*, h.token, s.subject_name, u.name as teacher_name, t.name as tech_name, d.name as dept_name
                   FROM homework h
-                  LEFT JOIN subjects s ON h.subject_id = s.id
-                  LEFT JOIN users u ON h.created_by = u.id
-                  LEFT JOIN technologies t ON h.technology_id = t.id
-                  LEFT JOIN departments d ON h.department_id = d.id
+                  LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
+                  LEFT JOIN users u ON h.created_by = u.id AND u.institution_id = h.institution_id
+                  LEFT JOIN technologies t ON h.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = h.institution_id)
+                  LEFT JOIN departments d ON h.department_id = d.id AND d.institution_id = h.institution_id
                   WHERE h.institution_id = ?";
         $params = [$this->institution_id];
         $types = 'i';
@@ -389,7 +389,7 @@ class HomeworkService {
     public function getHomeworkDetails(int $hw_id): ?array {
         $stmt = $this->conn->prepare("SELECT h.*, s.subject_name 
                                 FROM homework h 
-                                LEFT JOIN subjects s ON h.subject_id = s.id 
+                                LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                                 WHERE h.id = ? AND h.institution_id = ?");
         if (!$stmt) return null;
 
@@ -511,7 +511,7 @@ class HomeworkService {
         }
         $verify->close();
 
-        $upd = $this->conn->prepare("UPDATE homework_submissions SET status = ?, grade = ?, feedback = ?, updated_at = NOW() WHERE id = ?");
+        $upd = $this->conn->prepare("UPDATE homework_submissions hs JOIN homework h ON hs.homework_id = h.id SET hs.status = ?, hs.grade = ?, hs.feedback = ?, hs.updated_at = NOW() WHERE hs.id = ? AND h.institution_id = ?");
         $upd->bind_param("sssi", $status, $grade, $feedback, $sub_id);
         if ($upd->execute()) {
             $upd->close();
@@ -573,7 +573,7 @@ class HomeworkService {
     public function getStudentAssignments(int $student_id, int $institution_id, string $class_name, string $section, int $session_id, int $dept_id = 0, int $tech_id = 0): array {
         $sql = "SELECT h.*, h.token, s.subject_name, sub.status as sub_status, sub.id as sub_id, sub.grade, sub.feedback 
                 FROM homework h 
-                LEFT JOIN subjects s ON h.subject_id = s.id 
+                LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                 LEFT JOIN homework_submissions sub ON h.id = sub.homework_id AND sub.student_id = ?
                 WHERE h.institution_id = ? 
                 AND h.class_name = ? 
@@ -600,6 +600,18 @@ class HomeworkService {
     public function submitStudentAssignment(int $student_id, int $institution_id, int $hw_id, ?string $link, ?string $text, ?array $file): array {
         require_once(__DIR__ . '/storage_helper.php');
         require_once(__DIR__ . '/security.php');
+
+        $scopeStmt = $this->conn->prepare("SELECT h.id FROM homework h JOIN students s ON s.id = ? AND s.institution_id = h.institution_id WHERE h.id = ? AND h.institution_id = ? LIMIT 1");
+        if (!$scopeStmt) {
+            return ['success' => false, 'message' => 'Database prepare failed: ' . $this->conn->error];
+        }
+        $scopeStmt->bind_param("iii", $student_id, $hw_id, $institution_id);
+        $scopeStmt->execute();
+        $scopeOk = $scopeStmt->get_result()->num_rows > 0;
+        $scopeStmt->close();
+        if (!$scopeOk) {
+            return ['success' => false, 'message' => 'Assignment not found.'];
+        }
 
         $file_path = null;
         
@@ -635,9 +647,9 @@ class HomeworkService {
 
         // 2. Preserve existing file path if not uploading new one
         if (!$file_path) {
-            $chk = $this->conn->prepare("SELECT file_path FROM homework_submissions WHERE homework_id = ? AND student_id = ?");
+            $chk = $this->conn->prepare("SELECT hs.file_path FROM homework_submissions hs JOIN homework h ON hs.homework_id = h.id WHERE hs.homework_id = ? AND hs.student_id = ? AND h.institution_id = ?");
             if ($chk) {
-                $chk->bind_param("ii", $hw_id, $student_id);
+                $chk->bind_param("iii", $hw_id, $student_id, $institution_id);
                 $chk->execute();
                 $existing = $chk->get_result()->fetch_assoc();
                 $chk->close();
@@ -771,10 +783,10 @@ class HomeworkService {
      * Retrieve student demographic context, assignments, and summary statistics
      */
     public function getStudentPortalAssignmentsData(int $student_id, int $institution_id): array {
-        $stmt = $this->conn->prepare("SELECT class_name, section, session_id, department_id, technology_id FROM students WHERE id = ?");
+        $stmt = $this->conn->prepare("SELECT class_name, section, session_id, department_id, technology_id FROM students WHERE id = ? AND institution_id = ?");
         $student = [];
         if ($stmt) {
-            $stmt->bind_param("i", $student_id);
+            $stmt->bind_param("ii", $student_id, $institution_id);
             $stmt->execute();
             $student = $stmt->get_result()->fetch_assoc() ?: [];
             $stmt->close();

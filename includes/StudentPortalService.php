@@ -30,13 +30,15 @@ class StudentPortalService {
                    u.email as user_email,
                    t.name as technology_name, d.name as department_name
             FROM students s 
-            LEFT JOIN users u ON s.username = u.username
-            LEFT JOIN technologies t ON s.technology_id = t.id 
-            LEFT JOIN departments d ON s.department_id = d.id
-            WHERE s.id = ?");
+            LEFT JOIN users u ON s.username = u.username AND u.institution_id = s.institution_id
+            LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (
+                SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id
+            )
+            LEFT JOIN departments d ON s.department_id = d.id AND d.institution_id = s.institution_id
+            WHERE s.id = ? AND s.institution_id = ?");
         if (!$stmt) return null;
         
-        $stmt->bind_param("i", $student_id);
+        $stmt->bind_param("ii", $student_id, $this->institution_id);
         $stmt->execute();
         $student = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -192,8 +194,8 @@ class StudentPortalService {
         $schedule = [];
         $ts_q = "SELECT t.*, s.subject_name, u.name as teacher_name 
                  FROM timetables t 
-                 LEFT JOIN subjects s ON t.subject_id = s.id 
-                 LEFT JOIN users u ON t.staff_id = u.id 
+                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id 
+                 LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id 
                  WHERE t.institution_id = ? AND t.class_name = ? AND t.day_of_week = ? 
                  AND (t.section = ? OR t.section = '0' OR t.section = '' OR t.section IS NULL)
                  AND (t.department_id = ? OR t.department_id IS NULL OR t.department_id = 0)
@@ -213,8 +215,8 @@ class StudentPortalService {
         $online_classes = [];
         $oc_q = "SELECT oc.*, s.subject_name, u.name as teacher_name 
                  FROM online_classes oc 
-                 LEFT JOIN subjects s ON oc.subject_id = s.id
-                 LEFT JOIN users u ON oc.created_by = u.id
+                 LEFT JOIN subjects s ON oc.subject_id = s.id AND s.institution_id = oc.institution_id
+                 LEFT JOIN users u ON oc.created_by = u.id AND u.institution_id = oc.institution_id
                  WHERE oc.institution_id = ? AND (oc.class_name = ? OR oc.class_name = 'All')
                  AND oc.class_date = CURDATE()
                  AND (oc.section = ? OR oc.section IS NULL OR oc.section = '')
@@ -235,8 +237,8 @@ class StudentPortalService {
         $pending_assignments = [];
         $hw_q = "SELECT h.id, h.title, h.description, h.due_date, h.file_path, s.subject_name, u.name as teacher_name, sub.status as submission_status 
                  FROM homework h 
-                 LEFT JOIN subjects s ON h.subject_id = s.id 
-                 LEFT JOIN users u ON h.created_by = u.id 
+                 LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id 
+                 LEFT JOIN users u ON h.created_by = u.id AND u.institution_id = h.institution_id 
                  LEFT JOIN homework_submissions sub ON h.id = sub.homework_id AND sub.student_id = ?
                  WHERE h.institution_id = ? 
                  AND h.class_name = ? 
@@ -261,7 +263,7 @@ class StudentPortalService {
         $quiz_q = "SELECT q.id, q.title, q.description, q.duration_minutes, q.total_marks, q.start_time, q.end_time, s.subject_name,
                           qa.status as attempt_status, qa.score as attempt_score 
                    FROM quizzes q 
-                   LEFT JOIN subjects s ON q.subject_id = s.id 
+                   LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id 
                    LEFT JOIN quiz_attempts qa ON q.id = qa.quiz_id AND qa.student_id = ?
                    WHERE q.institution_id = ? 
                    AND q.class_name = ? 
@@ -319,9 +321,9 @@ class StudentPortalService {
      */
     public function getUserEmailById(int $userId): ?string {
         if ($userId <= 0) return null;
-        $stmt = $this->conn->prepare("SELECT email FROM users WHERE id = ?");
+        $stmt = $this->conn->prepare("SELECT email FROM users WHERE id = ? AND institution_id = ?");
         if (!$stmt) return null;
-        $stmt->bind_param("i", $userId);
+        $stmt->bind_param("ii", $userId, $this->institution_id);
         $stmt->execute();
         $email = null;
         $stmt->bind_result($email);
@@ -335,9 +337,9 @@ class StudentPortalService {
      */
     public static function getStudentPortalAnnouncements(mysqli $conn, int $student_id, int $institution_id): array {
         $className = 'Class';
-        $stmt = $conn->prepare("SELECT class_name FROM students WHERE id = ?");
+        $stmt = $conn->prepare("SELECT class_name FROM students WHERE id = ? AND institution_id = ?");
         if ($stmt) {
-            $stmt->bind_param("i", $student_id);
+            $stmt->bind_param("ii", $student_id, $institution_id);
             $stmt->execute();
             $className = $stmt->get_result()->fetch_assoc()['class_name'] ?? 'Class';
             $stmt->close();

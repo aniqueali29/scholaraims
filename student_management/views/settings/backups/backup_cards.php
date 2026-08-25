@@ -103,15 +103,11 @@
                     <!-- Fields -->
                     <div class="row g-3 mb-3 flex-grow-1">
                         <div class="col-12 col-sm-6">
-                            <label for="preferredTimeSelect" class="form-label fw-medium backup-form-label">Preferred Run Time</label>
-                            <select id="preferredTimeSelect" name="preferred_time" class="form-select shadow-none backup-select">
-                                <option value="00:00" <?= ($settings['preferred_time'] ?? '') === '00:00' ? 'selected' : '' ?>>12:00 AM (Midnight)</option>
-                                <option value="02:00" <?= ($settings['preferred_time'] ?? '') === '02:00' ? 'selected' : '' ?>>02:00 AM</option>
-                                <option value="04:00" <?= ($settings['preferred_time'] ?? '') === '04:00' ? 'selected' : '' ?>>04:00 AM</option>
-                                <option value="06:00" <?= ($settings['preferred_time'] ?? '') === '06:00' ? 'selected' : '' ?>>06:00 AM</option>
-                                <option value="12:00" <?= ($settings['preferred_time'] ?? '') === '12:00' ? 'selected' : '' ?>>12:00 PM (Noon)</option>
-                                <option value="18:00" <?= ($settings['preferred_time'] ?? '') === '18:00' ? 'selected' : '' ?>>06:00 PM (Evening)</option>
-                            </select>
+                            <label for="preferredTimeInput" class="form-label fw-medium backup-form-label">Preferred Run Time</label>
+                            <input id="preferredTimeInput" name="preferred_time" type="time" class="form-control shadow-none backup-select backup-time-input"
+                                value="<?= htmlspecialchars(preg_match('/^\d{2}:\d{2}$/', (string)($settings['preferred_time'] ?? '')) ? (string)$settings['preferred_time'] : '02:00') ?>"
+                                step="60" required>
+                            <div class="backup-time-help">Runs once daily after this local server time.</div>
                         </div>
                         <div class="col-12 col-sm-6">
                             <label for="retentionSelect" class="form-label fw-medium backup-form-label">Retention Policy</label>
