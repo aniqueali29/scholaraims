@@ -88,10 +88,10 @@ function getEffectiveSessionId($conn, int $institution_id): int {
             }
         } else {
             $u_stmt = $conn->prepare(
-                "SELECT default_session_id FROM users WHERE id = ? LIMIT 1"
+                "SELECT default_session_id FROM users WHERE id = ? AND institution_id = ? LIMIT 1"
             );
             if ($u_stmt) {
-                $u_stmt->bind_param("i", $uid);
+                $u_stmt->bind_param("ii", $uid, $institution_id);
                 $u_stmt->execute();
                 $u_row = $u_stmt->get_result()->fetch_assoc();
                 $u_stmt->close();
@@ -149,7 +149,12 @@ function syncInstitutionTimezone($conn = null, ?string $timezoneName = null): Da
         $hours = intval($offsetSeconds / 3600);
         $minutes = abs(intval(($offsetSeconds % 3600) / 60));
         $offsetFormatted = sprintf('%+03d:%02d', $hours, $minutes);
-        $conn->query("SET time_zone = '$offsetFormatted'");
+        $tzStmt = $conn->prepare("SET time_zone = ?");
+        if ($tzStmt) {
+            $tzStmt->bind_param("s", $offsetFormatted);
+            $tzStmt->execute();
+            $tzStmt->close();
+        }
     }
 
     return $tz;
@@ -181,8 +186,11 @@ function checkInstitutionApproval($conn) {
             isset($_SESSION['institution_cache']['institution_name'])) {
             $institution = $_SESSION['institution_cache'];
         } else {
-            $result = $conn->query("SELECT * FROM institutions ORDER BY id ASC LIMIT 1");
+            $instStmt = $conn->prepare("SELECT * FROM institutions ORDER BY id ASC LIMIT 1");
+            $instStmt?->execute();
+            $result = $instStmt ? $instStmt->get_result() : null;
             if (!$result || $result->num_rows === 0) {
+                $instStmt?->close();
                 return [
                     'approved'    => false,
                     'institution' => null,
@@ -190,6 +198,7 @@ function checkInstitutionApproval($conn) {
                 ];
             }
             $institution = $result->fetch_assoc();
+            $instStmt?->close();
 
             if (session_status() !== PHP_SESSION_NONE) {
                 $_SESSION['institution_cache']      = $institution;
@@ -215,10 +224,10 @@ function checkInstitutionApproval($conn) {
                 $institution['active_session_end']   = $s_row['end_date'];
             } else {
                 $s_stmt = $conn->prepare(
-                    "SELECT name, start_date, end_date FROM academic_sessions WHERE id = ? LIMIT 1"
+                    "SELECT name, start_date, end_date FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1"
                 );
                 if ($s_stmt) {
-                    $s_stmt->bind_param("i", $effective_session_id);
+                    $s_stmt->bind_param("ii", $effective_session_id, $institution_id);
                     $s_stmt->execute();
                     if ($s_row = $s_stmt->get_result()->fetch_assoc()) {
                         $institution['active_session']       = $s_row['name'];
@@ -410,9 +419,10 @@ function checkPermission($module) {
     // Refresh permissions dynamically to reflect live changes (with 60s TTL)
     $should_refresh = !isset($_SESSION['permissions']) || empty($_SESSION['perms_refresh_time']) || (time() - $_SESSION['perms_refresh_time'] > 60);
     if (isset($_SESSION['user_id']) && ($conn instanceof mysqli && !$conn->connect_error) && !isset($GLOBALS['request_perms_refreshed']) && $should_refresh) {
-        $stmt = $conn->prepare("SELECT permissions, role, institution_id FROM users WHERE id = ?");
+        $stmt = $conn->prepare("SELECT permissions, role, institution_id FROM users WHERE id = ? AND institution_id = ?");
         if ($stmt) {
-            $stmt->bind_param("i", $_SESSION['user_id']);
+            $inst_id = $_SESSION['institution_id'] ?? 0;
+            $stmt->bind_param("ii", $_SESSION['user_id'], $inst_id);
             $stmt->execute();
             $res = $stmt->get_result();
             if ($row = $res->fetch_assoc()) {

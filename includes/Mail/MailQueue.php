@@ -8,10 +8,17 @@ class MailQueue
             return false;
         }
 
-        $table = $conn->query("SHOW TABLES LIKE 'email_queue'");
-        if (!$table || $table->num_rows === 0) {
+        $tableStmt = $conn->prepare("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'email_queue' LIMIT 1");
+        if (!$tableStmt) {
             return false;
         }
+        $tableStmt->execute();
+        $table = $tableStmt->get_result();
+        if (!$table || $table->num_rows === 0) {
+            $tableStmt->close();
+            return false;
+        }
+        $tableStmt->close();
 
         $stmt = $conn->prepare(
             "INSERT INTO email_queue
@@ -42,7 +49,7 @@ class MailQueue
         $sent = 0;
         $failed = 0;
 
-        $scopeSql = $institutionId !== null && $institutionId > 0 ? " AND institution_id = " . (int)$institutionId : "";
+        $scopeSql = $institutionId !== null && $institutionId > 0 ? " AND institution_id = ?" : "";
         $sql = "SELECT id, institution_id, recipient, subject, template_key, body_html, attempts
                 FROM email_queue
                 WHERE status IN ('pending', 'failed')
@@ -51,15 +58,27 @@ class MailQueue
                   {$scopeSql}
                 ORDER BY FIELD(priority, 'high', 'normal', 'low'), scheduled_at ASC, id ASC
                 LIMIT {$limit}";
-        $res = $conn->query($sql);
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            return ['processed' => 0, 'sent' => 0, 'failed' => 0, 'error' => $conn->error];
+        }
+        if ($scopeSql !== "") {
+            $stmt->bind_param('i', $institutionId);
+        }
+        $stmt->execute();
+        $res = $stmt->get_result();
         if (!$res) {
+            $stmt->close();
             return ['processed' => 0, 'sent' => 0, 'failed' => 0, 'error' => $conn->error];
         }
 
         while ($row = $res->fetch_assoc()) {
             $processed++;
             $id = (int)$row['id'];
-            $conn->query("UPDATE email_queue SET status = 'processing', attempts = attempts + 1 WHERE id = {$id}");
+            $claimStmt = $conn->prepare("UPDATE email_queue SET status = \x27processing\x27, attempts = attempts + 1 WHERE id = ?");
+            $claimStmt->bind_param('i', $id);
+            $claimStmt->execute();
+            $claimStmt->close();
 
             $ok = false;
             $error = null;
@@ -76,13 +95,13 @@ class MailQueue
 
             if ($ok) {
                 $sent++;
-                $stmt = $conn->prepare("UPDATE email_queue SET status = 'sent', sent_at = NOW(), last_error = NULL WHERE id = ?");
+                $stmt = $conn->prepare("UPDATE email_queue SET status = \x27sent\x27, sent_at = NOW(), last_error = NULL WHERE id = ?");
                 $stmt->bind_param('i', $id);
                 $stmt->execute();
                 $stmt->close();
             } else {
                 $failed++;
-                $stmt = $conn->prepare("UPDATE email_queue SET status = 'failed', last_error = ? WHERE id = ?");
+                $stmt = $conn->prepare("UPDATE email_queue SET status = \x27failed\x27, last_error = ? WHERE id = ?");
                 $stmt->bind_param('si', $error, $id);
                 $stmt->execute();
                 $stmt->close();
@@ -97,6 +116,8 @@ class MailQueue
                 'error_message' => $error,
             ]);
         }
+
+        $stmt->close();
 
         return ['processed' => $processed, 'sent' => $sent, 'failed' => $failed];
     }
