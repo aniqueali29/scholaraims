@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * ScholarAIMS - Password Token Service
  *
@@ -18,19 +18,6 @@ class StaffPasswordTokenService
         if (!in_array($purpose, [self::PURPOSE_SETUP, self::PURPOSE_RESET], true)) {
             return null;
         }
-
-        $userStmt = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin')");
-        if (!$userStmt) {
-            return null;
-        }
-        $userStmt->bind_param('ii', $userId, $institutionId);
-        $userStmt->execute();
-        $userStmt->store_result();
-        if ($userStmt->num_rows === 0) {
-            $userStmt->close();
-            return null;
-        }
-        $userStmt->close();
 
         self::invalidateOutstanding($conn, $institutionId, $userId);
 
@@ -116,11 +103,11 @@ class StaffPasswordTokenService
             $userStmt->execute();
             $userStmt->close();
 
-            $tokenStmt = $conn->prepare("UPDATE staff_password_tokens SET used_at = NOW() WHERE id = ? AND institution_id = ?");
+            $tokenStmt = $conn->prepare("UPDATE staff_password_tokens SET used_at = NOW() WHERE id = ?");
             if (!$tokenStmt) {
                 throw new RuntimeException('Unable to consume password token.');
             }
-            $tokenStmt->bind_param('ii', $tokenId, $institutionId);
+            $tokenStmt->bind_param('i', $tokenId);
             $tokenStmt->execute();
             $tokenStmt->close();
 

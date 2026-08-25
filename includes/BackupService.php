@@ -235,15 +235,13 @@ class BackupService {
     }
 
     /**
-     * Save automated backup schedule and retention settings with strict validation.
+     * Save automated backup schedule and retention settings with whitelist validation.
      */
     public static function saveBackupSettings(mysqli $conn, array $postData): void {
+        $validTimes = ['00:00', '02:00', '04:00', '06:00', '12:00', '18:00'];
         $validRetentions = [7, 14, 30, 60, 90];
 
-        $preferredTime = (string)($postData['preferred_time'] ?? '');
-        if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $preferredTime)) {
-            $preferredTime = '02:00';
-        }
+        $preferredTime = in_array($postData['preferred_time'] ?? '', $validTimes, true) ? $postData['preferred_time'] : '02:00';
         $retentionDaily = in_array(intval($postData['retention_daily'] ?? 7), $validRetentions, true) ? intval($postData['retention_daily']) : 7;
         $enabled = isset($postData['enabled']) ? 1 : 0;
 

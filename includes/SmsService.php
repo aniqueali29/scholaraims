@@ -62,7 +62,7 @@ class SmsService {
         // Load paginated queue items
         $q_stmt = $conn->prepare("SELECT q.id, q.source, q.phone_number, q.message, q.messaging_mode, q.status, q.error_message, q.created_at, q.processed_at, s.name as student_name, s.email as student_email 
             FROM sms_queue q 
-            LEFT JOIN students s ON q.student_id = s.id AND s.institution_id = q.institution_id
+            LEFT JOIN students s ON q.student_id = s.id 
             WHERE q.institution_id=? ORDER BY q.id DESC LIMIT ? OFFSET ?");
         $q_stmt->bind_param("iii", $institution_id, $per_page, $offset);
         $q_stmt->execute();
@@ -262,14 +262,14 @@ class SmsService {
         // DB Updates for non-virtual messages
         if ($test_msg && !empty($test_msg['id'])) {
             if ($res_status === 'sent') {
-                $u_stmt = $conn->prepare("UPDATE sms_queue SET status='sent', error_message=NULL, processed_at=NOW() WHERE id=? AND institution_id=?");
-                $u_stmt->bind_param("ii", $test_msg['id'], $institution_id);
+                $u_stmt = $conn->prepare("UPDATE sms_queue SET status='sent', error_message=NULL, processed_at=NOW() WHERE id=?");
+                $u_stmt->bind_param("i", $test_msg['id']);
                 $u_stmt->execute();
                 $u_stmt->close();
             } else {
                 $err = $res_error ?: 'API Failure during live test';
-                $u_stmt = $conn->prepare("UPDATE sms_queue SET status='failed', error_message=? WHERE id=? AND institution_id=?");
-                $u_stmt->bind_param("sii", $err, $test_msg['id'], $institution_id);
+                $u_stmt = $conn->prepare("UPDATE sms_queue SET status='failed', error_message=? WHERE id=?");
+                $u_stmt->bind_param("si", $err, $test_msg['id']);
                 $u_stmt->execute();
                 $u_stmt->close();
             }
@@ -295,8 +295,7 @@ class SmsService {
         ?string $phone, 
         string $searchQuery, 
         int $page = 1, 
-        int $per_page = 50,
-        ?string $email = null
+        int $per_page = 50
     ): array {
         $person_name = "Unknown Recipient";
         $person_meta = "";
@@ -348,41 +347,6 @@ class SmsService {
                     $person_name = $student['name'] . " (Parent)";
                     $person_meta = "Student: " . $student['name'] . " | Roll: " . ($student['roll_no'] ?? '');
                     $person_icon = "ti ti-users";
-                    if (!empty($student['email'])) $person_email = $student['email'];
-                }
-            }
-        } elseif ($email) {
-            $stmt = $conn->prepare("SELECT name, role, username, email, phone FROM users WHERE email = ? AND institution_id = ? LIMIT 1");
-            $stmt->bind_param("si", $email, $institution_id);
-            $stmt->execute();
-            $staff = $stmt->get_result()->fetch_assoc();
-            $stmt->close();
-
-            if ($staff) {
-                $person_name = $staff['name'];
-                $person_meta = ucfirst($staff['role']) . " | @" . $staff['username'];
-                $person_icon = "ti ti-user-star";
-                $person_email = $staff['email'];
-                if (!empty($staff['phone'])) $phone = preg_replace('/[^\d+]/', '', $staff['phone']);
-            } else {
-                $stmt = $conn->prepare("SELECT id, name, roll_no, class_name, section, parent_phone, email FROM students WHERE email = ? AND institution_id = ? LIMIT 1");
-                $stmt->bind_param("si", $email, $institution_id);
-                $stmt->execute();
-                $student = $stmt->get_result()->fetch_assoc();
-                $stmt->close();
-
-                if ($student) {
-                    $student_id = (int)$student['id'];
-                    $person_name = $student['name'];
-                    $person_meta = "Student | Roll: " . ($student['roll_no'] ?? 'N/A') . " | " . ($student['class_name'] ?? '') . (!empty($student['section']) ? ' (' . $student['section'] . ')' : '');
-                    $person_icon = "ti ti-school";
-                    $person_email = $student['email'];
-                    if (!empty($student['parent_phone'])) $phone = preg_replace('/[^\d+]/', '', $student['parent_phone']);
-                } else {
-                    $person_email = $email;
-                    $person_name = $email;
-                    $person_meta = "Email recipient";
-                    $person_icon = "ti ti-mail";
                 }
             }
         }
@@ -412,93 +376,32 @@ class SmsService {
 
         $where_sql = implode(" AND ", $where_clauses);
 
-        $can_load_sms_logs = !empty($phone) || !empty($student_id);
-        $total_rows = 0;
-        $logs = [];
-
-        if ($can_load_sms_logs) {
-            // Count total
-            $c_stmt = $conn->prepare("SELECT COUNT(*) as total FROM sms_queue WHERE $where_sql");
-            $c_stmt->bind_param($types, ...$params);
-            $c_stmt->execute();
-            $total_rows = (int)($c_stmt->get_result()->fetch_assoc()['total'] ?? 0);
-            $c_stmt->close();
-        }
+        // Count total
+        $c_stmt = $conn->prepare("SELECT COUNT(*) as total FROM sms_queue WHERE $where_sql");
+        $c_stmt->bind_param($types, ...$params);
+        $c_stmt->execute();
+        $total_rows = (int)($c_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $c_stmt->close();
 
         $total_pages = max(1, (int)ceil($total_rows / $per_page));
         $offset = ($page - 1) * $per_page;
 
         // Fetch logs
-        if ($can_load_sms_logs) {
-            $log_sql = "SELECT id, phone_number, message, messaging_mode, status, error_message, created_at, processed_at
-                        FROM sms_queue WHERE $where_sql ORDER BY id DESC LIMIT ? OFFSET ?";
-            $params[] = $per_page;
-            $params[] = $offset;
-            $types .= "ii";
+        $log_sql = "SELECT id, phone_number, message, messaging_mode, status, error_message, created_at, processed_at 
+                    FROM sms_queue WHERE $where_sql ORDER BY id DESC LIMIT ? OFFSET ?";
+        $params[] = $per_page;
+        $params[] = $offset;
+        $types .= "ii";
 
-            $l_stmt = $conn->prepare($log_sql);
-            $l_stmt->bind_param($types, ...$params);
-            $l_stmt->execute();
-            $l_res = $l_stmt->get_result();
-            while ($r = $l_res->fetch_assoc()) {
-                $logs[] = $r;
-            }
-            $l_stmt->close();
+        $l_stmt = $conn->prepare($log_sql);
+        $l_stmt->bind_param($types, ...$params);
+        $l_stmt->execute();
+        $l_res = $l_stmt->get_result();
+        $logs = [];
+        while ($r = $l_res->fetch_assoc()) {
+            $logs[] = $r;
         }
-
-        $email_logs = [];
-        if (!empty($person_email)) {
-            $email_where = ["institution_id = ?", "recipient = ?"];
-            $email_params = [$institution_id, $person_email];
-            $email_types = "is";
-
-            if (!empty($searchQuery)) {
-                $email_where[] = "(recipient LIKE ? OR subject LIKE ? OR template_key LIKE ? OR error_message LIKE ?)";
-                $searchWild = '%' . $searchQuery . '%';
-                array_push($email_params, $searchWild, $searchWild, $searchWild, $searchWild);
-                $email_types .= "ssss";
-            }
-
-            $email_params[] = $per_page;
-            $email_types .= "i";
-            $email_sql = "SELECT id, recipient, subject, template_key, status, error_message, sent_at, created_at
-                          FROM email_logs
-                          WHERE " . implode(" AND ", $email_where) . "
-                          ORDER BY created_at DESC
-                          LIMIT ?";
-            $email_stmt = $conn->prepare($email_sql);
-            if ($email_stmt) {
-                $email_stmt->bind_param($email_types, ...$email_params);
-                $email_stmt->execute();
-                $email_res = $email_stmt->get_result();
-                while ($row = $email_res->fetch_assoc()) {
-                    $template = trim((string)($row['template_key'] ?? ''));
-                    $email_logs[] = [
-                        'id'             => 'email-' . (int)$row['id'],
-                        'phone_number'   => '',
-                        'message'        => $template !== '' ? 'Template: ' . $template : 'Email delivery event',
-                        'messaging_mode' => 'email',
-                        'status'         => strtolower((string)($row['status'] ?? 'unknown')),
-                        'error_message'  => $row['error_message'] ?? null,
-                        'created_at'     => $row['created_at'] ?? $row['sent_at'],
-                        'processed_at'   => $row['sent_at'] ?? null,
-                        'email_to'       => $row['recipient'] ?? $person_email,
-                        'email_subject'  => $row['subject'] ?? '',
-                    ];
-                }
-                $email_stmt->close();
-            }
-        }
-
-        if ($email_logs) {
-            $logs = array_merge($logs, $email_logs);
-            usort($logs, function ($a, $b) {
-                return strtotime($b['created_at'] ?? '1970-01-01') <=> strtotime($a['created_at'] ?? '1970-01-01');
-            });
-            $logs = array_slice($logs, 0, $per_page);
-            $total_rows += count($email_logs);
-            $total_pages = max(1, (int)ceil($total_rows / $per_page));
-        }
+        $l_stmt->close();
 
         return [
             'person_name'   => $person_name,
@@ -574,8 +477,8 @@ class SmsService {
         }
 
         // Prepare Update Statements
-        $stmt_update_sent   = $conn->prepare("UPDATE sms_queue SET status = 'sent', processed_at = NOW(), attempts = attempts + 1 WHERE id = ? AND institution_id = ?");
-        $stmt_update_failed = $conn->prepare("UPDATE sms_queue SET status = 'failed', error_message = ?, attempts = attempts + 1 WHERE id = ? AND institution_id = ?");
+        $stmt_update_sent   = $conn->prepare("UPDATE sms_queue SET status = 'sent', processed_at = NOW(), attempts = attempts + 1 WHERE id = ?");
+        $stmt_update_failed = $conn->prepare("UPDATE sms_queue SET status = 'failed', error_message = ?, attempts = attempts + 1 WHERE id = ?");
         $stmt_log           = $conn->prepare("INSERT INTO global_attendance_sms_logs (institution_id, student_id, check_type, sent_at, phone_number, status) VALUES (?, ?, ?, NOW(), ?, 'sent')");
 
         $processed = 0;
@@ -615,7 +518,7 @@ class SmsService {
             if ($result['status'] === 'sent') {
                 $processed++;
                 if ($stmt_update_sent) {
-                    $stmt_update_sent->bind_param("ii", $msg['id'], $institution_id);
+                    $stmt_update_sent->bind_param("i", $msg['id']);
                     $stmt_update_sent->execute();
                 }
                 
@@ -630,7 +533,7 @@ class SmsService {
                 $failed++;
                 $err_msg = substr($result['error'] ?? 'API Error', 0, 250);
                 if ($stmt_update_failed) {
-                    $stmt_update_failed->bind_param("sii", $err_msg, $msg['id'], $institution_id);
+                    $stmt_update_failed->bind_param("si", $err_msg, $msg['id']);
                     $stmt_update_failed->execute();
                 }
             }
@@ -714,7 +617,6 @@ class SmsService {
         ];
 
         if ($student_id) {
-            $student = null;
             $stmt = $conn->prepare("SELECT name, roll_no, class_name, section FROM students WHERE id = ? AND institution_id = ?");
             if ($stmt) {
                 $stmt->bind_param("ii", $student_id, $institution_id);
@@ -727,9 +629,6 @@ class SmsService {
                     $tags['[Student Class/Year]'] = trim($student['class_name'] . ' ' . ($student['section'] ?? ''));
                     $tags['[Roll No]'] = $student['roll_no'];
                 }
-            }
-            if (!$student) {
-                return ['status' => 'error', 'message' => 'Student not found or access denied'];
             }
         }
 

@@ -35,7 +35,7 @@ class StaffService {
         'manage_classes'       => 'Manage Classes',
         'subjects'             => 'Subjects',
         'timetable'            => 'Timetable',
-        'announcements'        => 'Announcements & Communication Logs',
+        'announcements'        => 'Announcements & SMS Logs',
         'institution_profile'  => 'Institution Profile',
         'staff_management'     => 'Staff Management',
         'module_management'    => 'Module Configuration',
@@ -104,7 +104,7 @@ class StaffService {
             $tId = !empty($parts[1]) ? (int)$parts[1] : 0;
 
             if ($dId > 0 && $tId > 0) {
-                $whereClauses[] = "(u.department_id = ? AND EXISTS (SELECT 1 FROM user_technologies ut_f JOIN technologies t_f ON ut_f.technology_id = t_f.id JOIN departments d_f ON t_f.dept_id = d_f.id WHERE ut_f.user_id = u.id AND ut_f.technology_id = ? AND d_f.institution_id = u.institution_id))";
+                $whereClauses[] = "(u.department_id = ? AND EXISTS (SELECT 1 FROM user_technologies ut_f WHERE ut_f.user_id = u.id AND ut_f.technology_id = ?))";
                 $params[] = $dId;
                 $params[] = $tId;
                 $types .= "ii";
@@ -113,7 +113,7 @@ class StaffService {
                 $params[] = $dId;
                 $types .= "i";
             } elseif ($tId > 0) {
-                $whereClauses[] = "EXISTS (SELECT 1 FROM user_technologies ut_f JOIN technologies t_f ON ut_f.technology_id = t_f.id JOIN departments d_f ON t_f.dept_id = d_f.id WHERE ut_f.user_id = u.id AND ut_f.technology_id = ? AND d_f.institution_id = u.institution_id)";
+                $whereClauses[] = "EXISTS (SELECT 1 FROM user_technologies ut_f WHERE ut_f.user_id = u.id AND ut_f.technology_id = ?)";
                 $params[] = $tId;
                 $types .= "i";
             }
@@ -128,7 +128,7 @@ class StaffService {
         $whereSql = implode(" AND ", $whereClauses);
 
         // Count filtered total
-        $countFilterStmt = $this->conn->prepare("SELECT COUNT(DISTINCT u.id) as c FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id WHERE $whereSql");
+        $countFilterStmt = $this->conn->prepare("SELECT COUNT(DISTINCT u.id) as c FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE $whereSql");
         $countFilterStmt->bind_param($types, ...$params);
         $countFilterStmt->execute();
         $totalRecords = (int)($countFilterStmt->get_result()->fetch_assoc()['c'] ?? 0);
@@ -137,7 +137,7 @@ class StaffService {
         $totalPages = ceil($totalRecords / $limit);
 
         // Fetch staff records
-        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.created_at, u.blocked, u.profile_photo, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id) WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
+        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.created_at, u.blocked, u.profile_photo, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN departments d ON u.department_id = d.id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
         $typesStaff = $types . "ii";
         $paramsStaff = array_merge($params, [$limit, $offset]);
 
@@ -239,16 +239,6 @@ class StaffService {
             $parts = explode('|', $departmentTech);
             $deptId = !empty($parts[0]) ? (int)$parts[0] : null;
         }
-        if ($deptId) {
-            $deptCheck = $this->conn->prepare("SELECT id FROM departments WHERE id = ? AND institution_id = ?");
-            $deptCheck->bind_param("ii", $deptId, $institutionId);
-            $deptCheck->execute();
-            if ($deptCheck->get_result()->num_rows === 0) {
-                $deptCheck->close();
-                return ['success' => false, 'message' => 'Invalid department selected.'];
-            }
-            $deptCheck->close();
-        }
 
         // Store a random placeholder password; staff set their own password through a one-time link.
         $hashedPassword = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
@@ -285,11 +275,11 @@ class StaffService {
             // Technologies
             $techIds = $data['technology_ids'] ?? [];
             if (!empty($techIds) && is_array($techIds)) {
-                $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
+                $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)");
                 foreach ($techIds as $tId) {
                     $tId = (int)$tId;
                     if ($tId > 0 && $techStmt) {
-                        $techStmt->bind_param("iii", $newUserId, $tId, $institutionId);
+                        $techStmt->bind_param("ii", $newUserId, $tId);
                         $techStmt->execute();
                     }
                 }
@@ -384,16 +374,6 @@ class StaffService {
             $parts = explode('|', $departmentTech);
             $deptId = !empty($parts[0]) ? (int)$parts[0] : null;
         }
-        if ($deptId) {
-            $deptCheck = $this->conn->prepare("SELECT id FROM departments WHERE id = ? AND institution_id = ?");
-            $deptCheck->bind_param("ii", $deptId, $institutionId);
-            $deptCheck->execute();
-            if ($deptCheck->get_result()->num_rows === 0) {
-                $deptCheck->close();
-                return ['success' => false, 'message' => 'Invalid department selected.'];
-            }
-            $deptCheck->close();
-        }
 
         $profilePhoto = $currUser['profile_photo'];
         $photoUpdated = false;
@@ -419,18 +399,18 @@ class StaffService {
             $stmt->close();
 
             // Sync technologies
-            $delTech = $this->conn->prepare("DELETE ut FROM user_technologies ut JOIN users u ON ut.user_id = u.id WHERE ut.user_id = ? AND u.institution_id = ?");
-            $delTech->bind_param("ii", $staffId, $institutionId);
+            $delTech = $this->conn->prepare("DELETE FROM user_technologies WHERE user_id = ?");
+            $delTech->bind_param("i", $staffId);
             $delTech->execute();
             $delTech->close();
 
             $techIds = $data['technology_ids'] ?? [];
             if (!empty($techIds) && is_array($techIds)) {
-                $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
+                $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)");
                 foreach ($techIds as $tId) {
                     $tId = (int)$tId;
                     if ($tId > 0 && $insTech) {
-                        $insTech->bind_param("iii", $staffId, $tId, $institutionId);
+                        $insTech->bind_param("ii", $staffId, $tId);
                         $insTech->execute();
                     }
                 }
@@ -462,7 +442,7 @@ class StaffService {
      * Get staff member details including assigned technologies and permissions
      */
     public function getStaffDetails(int $institutionId, int $staffId): array {
-        $stmt = $this->conn->prepare("SELECT u.*, d.name as department_name FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id WHERE u.id = ? AND u.institution_id = ? AND u.role NOT IN ('super_admin', 'institution_admin', 'student')");
+        $stmt = $this->conn->prepare("SELECT u.*, d.name as department_name FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ? AND u.institution_id = ? AND u.role NOT IN ('super_admin', 'institution_admin', 'student')");
         $stmt->bind_param("ii", $staffId, $institutionId);
         $stmt->execute();
         $staff = $stmt->get_result()->fetch_assoc();
@@ -473,8 +453,8 @@ class StaffService {
         }
 
         // Assigned technologies
-        $techStmt = $this->conn->prepare("SELECT ut.technology_id FROM user_technologies ut JOIN users u ON ut.user_id = u.id JOIN technologies t ON ut.technology_id = t.id JOIN departments d ON t.dept_id = d.id AND d.institution_id = u.institution_id WHERE ut.user_id = ? AND u.institution_id = ?");
-        $techStmt->bind_param("ii", $staffId, $institutionId);
+        $techStmt = $this->conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
+        $techStmt->bind_param("i", $staffId);
         $techStmt->execute();
         $techRes = $techStmt->get_result();
         $techIds = [];
@@ -537,8 +517,8 @@ class StaffService {
         }
 
         $newBlocked = $staff['blocked'] ? 0 : 1;
-        $upStmt = $this->conn->prepare("UPDATE users SET blocked = ? WHERE id = ? AND institution_id = ?");
-        $upStmt->bind_param("iii", $newBlocked, $staffId, $institutionId);
+        $upStmt = $this->conn->prepare("UPDATE users SET blocked = ? WHERE id = ?");
+        $upStmt->bind_param("ii", $newBlocked, $staffId);
         $upStmt->execute();
         $upStmt->close();
 
@@ -568,8 +548,8 @@ class StaffService {
 
         $hashed = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
 
-        $upStmt = $this->conn->prepare("UPDATE users SET password = ? WHERE id = ? AND institution_id = ?");
-        $upStmt->bind_param("sii", $hashed, $staffId, $institutionId);
+        $upStmt = $this->conn->prepare("UPDATE users SET password = ? WHERE id = ?");
+        $upStmt->bind_param("si", $hashed, $staffId);
         $upStmt->execute();
         $upStmt->close();
 
@@ -608,8 +588,8 @@ class StaffService {
 
         $this->conn->begin_transaction();
         // Delete relations
-        $d1 = $this->conn->prepare("DELETE ut FROM user_technologies ut JOIN users u ON ut.user_id = u.id WHERE ut.user_id = ? AND u.institution_id = ?");
-        $d1->bind_param("ii", $staffId, $institutionId);
+        $d1 = $this->conn->prepare("DELETE FROM user_technologies WHERE user_id = ?");
+        $d1->bind_param("i", $staffId);
         $d1->execute();
         $d1->close();
 
@@ -667,7 +647,7 @@ class StaffService {
         $treeStmt = $this->conn->prepare("
             SELECT d.id as dept_id, d.name as dept_name, t.id as tech_id, t.name as tech_name
             FROM departments d
-            LEFT JOIN technologies t ON d.id = t.dept_id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = d.institution_id)
+            LEFT JOIN technologies t ON d.id = t.dept_id
             WHERE d.institution_id = ?
             ORDER BY d.name ASC, t.name ASC
         ");
@@ -770,7 +750,7 @@ class StaffService {
     public static function getSalarySlipData(mysqli $conn, int $id, int $institution_id): ?array {
         $stmt = $conn->prepare("SELECT p.*, u.name as staff_name, u.role as staff_role, u.email as staff_email, i.institution_name, i.logo_path, i.address, i.phone as inst_phone
                                 FROM staff_payroll p 
-                                JOIN users u ON p.user_id = u.id AND u.institution_id = p.institution_id
+                                JOIN users u ON p.user_id = u.id 
                                 JOIN institutions i ON p.institution_id = i.id
                                 WHERE p.id = ? AND p.institution_id = ?");
         if (!$stmt) return null;
@@ -787,7 +767,7 @@ class StaffService {
     public static function getPayrollExportData(mysqli $conn, int $institution_id): array {
         $stmt = $conn->prepare("SELECT p.*, u.name as staff_name, u.role as staff_role, u.email as staff_email 
                                 FROM staff_payroll p 
-                                JOIN users u ON p.user_id = u.id AND u.institution_id = p.institution_id
+                                JOIN users u ON p.user_id = u.id 
                                 WHERE p.institution_id = ? 
                                 ORDER BY p.payment_date DESC");
         if (!$stmt) return [];

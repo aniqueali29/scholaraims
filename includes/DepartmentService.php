@@ -37,8 +37,8 @@ class DepartmentService {
             $dept_row['palette'] = $palettes[$pi % count($palettes)];
             $dept_row['hod_name'] = null;
             if (!empty($dept_row['hod_id'])) {
-                $h = $conn->prepare("SELECT name FROM users WHERE id=? AND institution_id=?");
-                $h->bind_param("ii", $dept_row['hod_id'], $institution_id);
+                $h = $conn->prepare("SELECT name FROM users WHERE id=?");
+                $h->bind_param("i", $dept_row['hod_id']);
                 $h->execute();
                 $hr = $h->get_result()->fetch_assoc();
                 if ($hr) $dept_row['hod_name'] = $hr['name'];
@@ -53,11 +53,11 @@ class DepartmentService {
             }
             if ($active_sess_id <= 0) $active_sess_id = -1;
 
-            $ts = $conn->prepare("SELECT t.id, t.name, t.coordinator_id, t.description,
-                (SELECT name FROM users WHERE id=t.coordinator_id AND institution_id = ? LIMIT 1) as coord_name,
-                (SELECT COUNT(id) FROM students WHERE institution_id = ? AND technology_id=t.id AND (? = -1 OR session_id = ?)) as student_count
+            $ts = $conn->prepare("SELECT t.id, t.name, t.coordinator_id, t.description, 
+                (SELECT name FROM users WHERE id=t.coordinator_id LIMIT 1) as coord_name, 
+                (SELECT COUNT(id) FROM students WHERE technology_id=t.id AND (? = -1 OR session_id = ?)) as student_count 
                 FROM technologies t WHERE t.dept_id=? ORDER BY t.name ASC");
-            $ts->bind_param("iiiii", $institution_id, $institution_id, $active_sess_id, $active_sess_id, $dept_row['id']);
+            $ts->bind_param("iii", $active_sess_id, $active_sess_id, $dept_row['id']); 
             $ts->execute(); 
             $tr = $ts->get_result();
             while ($t = $tr->fetch_assoc()) { 
@@ -95,18 +95,6 @@ class DepartmentService {
             return ['status' => 'error', 'message' => 'Department name is required.'];
         }
 
-        if ($hod_id) {
-            $hod = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ?");
-            $hod->bind_param("ii", $hod_id, $institution_id);
-            $hod->execute();
-            $hod->store_result();
-            if ($hod->num_rows === 0) {
-                $hod->close();
-                return ['status' => 'error', 'message' => 'Invalid HoD.'];
-            }
-            $hod->close();
-        }
-
         $dup = $conn->prepare("SELECT id FROM departments WHERE institution_id = ? AND name = ?");
         $dup->bind_param("is", $institution_id, $name);
         $dup->execute();
@@ -122,8 +110,8 @@ class DepartmentService {
         if ($stmt->execute()) {
             $hod_log = 'None';
             if ($hod_id) {
-                $gh = $conn->prepare("SELECT name FROM users WHERE id = ? AND institution_id = ?");
-                $gh->bind_param("ii", $hod_id, $institution_id);
+                $gh = $conn->prepare("SELECT name FROM users WHERE id = ?");
+                $gh->bind_param("i", $hod_id);
                 $gh->execute();
                 $hod_log = $gh->get_result()->fetch_assoc()['name'] ?? 'None';
                 $gh->close();
@@ -145,18 +133,6 @@ class DepartmentService {
             return ['status' => 'error', 'message' => 'Department name is required.'];
         }
 
-        if ($hod_id) {
-            $hod = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ?");
-            $hod->bind_param("ii", $hod_id, $institution_id);
-            $hod->execute();
-            $hod->store_result();
-            if ($hod->num_rows === 0) {
-                $hod->close();
-                return ['status' => 'error', 'message' => 'Invalid HoD.'];
-            }
-            $hod->close();
-        }
-
         $dup = $conn->prepare("SELECT id FROM departments WHERE institution_id = ? AND name = ? AND id != ?");
         $dup->bind_param("isi", $institution_id, $name, $dept_id);
         $dup->execute();
@@ -170,21 +146,10 @@ class DepartmentService {
         $stmt = $conn->prepare("UPDATE departments SET name=?, hod_id=?, description=? WHERE id=? AND institution_id=?");
         $stmt->bind_param("sisii", $name, $hod_id, $description, $dept_id, $institution_id);
         if ($stmt->execute()) {
-            $ctx = $conn->prepare("SELECT id FROM departments WHERE id = ? AND institution_id = ?");
-            $ctx->bind_param("ii", $dept_id, $institution_id);
-            $ctx->execute();
-            $ctx->store_result();
-            if ($ctx->num_rows === 0) {
-                $ctx->close();
-                $stmt->close();
-                return ['status' => 'error', 'message' => 'Invalid department.'];
-            }
-            $ctx->close();
-
             $hod_log = 'None';
             if ($hod_id) {
-                $gh = $conn->prepare("SELECT name FROM users WHERE id = ? AND institution_id = ?");
-                $gh->bind_param("ii", $hod_id, $institution_id);
+                $gh = $conn->prepare("SELECT name FROM users WHERE id = ?");
+                $gh->bind_param("i", $hod_id);
                 $gh->execute();
                 $hod_log = $gh->get_result()->fetch_assoc()['name'] ?? 'None';
                 $gh->close();
@@ -201,13 +166,8 @@ class DepartmentService {
      * Delete a department.
      */
     public static function deleteDepartment(mysqli $conn, int $institution_id, int $dept_id, string $user_email): array {
-        $chk = $conn->prepare("
-            SELECT COUNT(*) as cnt
-            FROM technologies t
-            JOIN departments d ON t.dept_id = d.id
-            WHERE t.dept_id=? AND d.institution_id=?
-        ");
-        $chk->bind_param("ii", $dept_id, $institution_id);
+        $chk = $conn->prepare("SELECT COUNT(*) as cnt FROM technologies WHERE dept_id=?");
+        $chk->bind_param("i", $dept_id);
         $chk->execute();
         $cnt = (int)$chk->get_result()->fetch_assoc()['cnt'];
         $chk->close();
@@ -241,18 +201,6 @@ class DepartmentService {
             return ['status' => 'error', 'message' => 'Technology name and department are required.'];
         }
 
-        if ($coordinator_id) {
-            $coord = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ?");
-            $coord->bind_param("ii", $coordinator_id, $institution_id);
-            $coord->execute();
-            $coord->store_result();
-            if ($coord->num_rows === 0) {
-                $coord->close();
-                return ['status' => 'error', 'message' => 'Invalid coordinator.'];
-            }
-            $coord->close();
-        }
-
         $chk = $conn->prepare("SELECT id FROM departments WHERE id=? AND institution_id=?");
         $chk->bind_param("ii", $dept_id, $institution_id);
         $chk->execute();
@@ -267,16 +215,16 @@ class DepartmentService {
         $stmt->bind_param("isis", $dept_id, $name, $coordinator_id, $description);
         if ($stmt->execute()) {
             $dept_log = 'Unknown Dept';
-            $gd = $conn->prepare("SELECT name FROM departments WHERE id = ? AND institution_id = ?");
-            $gd->bind_param("ii", $dept_id, $institution_id);
+            $gd = $conn->prepare("SELECT name FROM departments WHERE id = ?");
+            $gd->bind_param("i", $dept_id);
             $gd->execute();
             $dept_log = $gd->get_result()->fetch_assoc()['name'] ?? 'Unknown Dept';
             $gd->close();
 
             $coord_log = 'None';
             if ($coordinator_id) {
-                $gc = $conn->prepare("SELECT name FROM users WHERE id = ? AND institution_id = ?");
-                $gc->bind_param("ii", $coordinator_id, $institution_id);
+                $gc = $conn->prepare("SELECT name FROM users WHERE id = ?");
+                $gc->bind_param("i", $coordinator_id);
                 $gc->execute();
                 $coord_log = $gc->get_result()->fetch_assoc()['name'] ?? 'None';
                 $gc->close();
@@ -298,18 +246,6 @@ class DepartmentService {
             return ['status' => 'error', 'message' => 'Technology name is required.'];
         }
 
-        if ($coordinator_id) {
-            $coord = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ?");
-            $coord->bind_param("ii", $coordinator_id, $institution_id);
-            $coord->execute();
-            $coord->store_result();
-            if ($coord->num_rows === 0) {
-                $coord->close();
-                return ['status' => 'error', 'message' => 'Invalid coordinator.'];
-            }
-            $coord->close();
-        }
-
         $stmt = $conn->prepare("
             UPDATE technologies t
             JOIN departments d ON t.dept_id = d.id
@@ -321,18 +257,13 @@ class DepartmentService {
             $get_ctx = $conn->prepare("SELECT d.name as dept_name FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
             $get_ctx->bind_param("ii", $tech_id, $institution_id);
             $get_ctx->execute();
-            $ctx = $get_ctx->get_result()->fetch_assoc();
+            $dept_log = $get_ctx->get_result()->fetch_assoc()['dept_name'] ?? 'Unknown Dept';
             $get_ctx->close();
-            if (!$ctx) {
-                $stmt->close();
-                return ['status' => 'error', 'message' => 'Invalid technology.'];
-            }
-            $dept_log = $ctx['dept_name'];
 
             $coord_log = 'None';
             if ($coordinator_id) {
-                $gc = $conn->prepare("SELECT name FROM users WHERE id = ? AND institution_id = ?");
-                $gc->bind_param("ii", $coordinator_id, $institution_id);
+                $gc = $conn->prepare("SELECT name FROM users WHERE id = ?");
+                $gc->bind_param("i", $coordinator_id);
                 $gc->execute();
                 $coord_log = $gc->get_result()->fetch_assoc()['name'] ?? 'None';
                 $gc->close();
@@ -352,7 +283,7 @@ class DepartmentService {
         $chk = $conn->prepare("
             SELECT COUNT(*) as cnt
             FROM students s
-            JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
+            JOIN technologies t ON s.technology_id = t.id
             JOIN departments d ON t.dept_id = d.id
             WHERE t.id=? AND s.institution_id=? AND d.institution_id=?
         ");
@@ -393,14 +324,7 @@ class DepartmentService {
     public static function getUserTechnologyIds(mysqli $conn, int $userId): array {
         $tech_ids = [];
         if ($userId <= 0) return $tech_ids;
-        $stmt = $conn->prepare("
-            SELECT ut.technology_id
-            FROM user_technologies ut
-            JOIN users u ON ut.user_id = u.id
-            JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id)
-            JOIN departments d ON t.dept_id = d.id AND d.institution_id = u.institution_id
-            WHERE ut.user_id = ?
-        ");
+        $stmt = $conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
         if ($stmt) {
             $stmt->bind_param("i", $userId);
             $stmt->execute();

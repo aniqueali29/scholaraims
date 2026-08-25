@@ -401,33 +401,33 @@ class SessionService {
         $conn->begin_transaction();
         try {
             // Delete related records in dependency order
-            $d1 = $conn->prepare("DELETE FROM performance WHERE institution_id = ? AND student_id IN (SELECT id FROM students WHERE session_id = ? AND institution_id = ?)");
-            $d1->bind_param("iii", $institutionId, $sessionId, $institutionId);
+            $d1 = $conn->prepare("DELETE FROM performance WHERE student_id IN (SELECT id FROM students WHERE session_id = ?)");
+            $d1->bind_param("i", $sessionId);
             $d1->execute();
             $d1->close();
 
-            $d2 = $conn->prepare("DELETE FROM attendance WHERE institution_id = ? AND student_id IN (SELECT id FROM students WHERE session_id = ? AND institution_id = ?)");
-            $d2->bind_param("iii", $institutionId, $sessionId, $institutionId);
+            $d2 = $conn->prepare("DELETE FROM attendance WHERE student_id IN (SELECT id FROM students WHERE session_id = ?)");
+            $d2->bind_param("i", $sessionId);
             $d2->execute();
             $d2->close();
 
-            $d3 = $conn->prepare("DELETE FROM homework WHERE session_id = ? AND institution_id = ?");
-            $d3->bind_param("ii", $sessionId, $institutionId);
+            $d3 = $conn->prepare("DELETE FROM homework WHERE session_id = ?");
+            $d3->bind_param("i", $sessionId);
             $d3->execute();
             $d3->close();
 
-            $d4 = $conn->prepare("DELETE FROM quizzes WHERE session_id = ? AND institution_id = ?");
-            $d4->bind_param("ii", $sessionId, $institutionId);
+            $d4 = $conn->prepare("DELETE FROM quizzes WHERE session_id = ?");
+            $d4->bind_param("i", $sessionId);
             $d4->execute();
             $d4->close();
 
-            $d5 = $conn->prepare("DELETE FROM students WHERE session_id = ? AND institution_id = ?");
-            $d5->bind_param("ii", $sessionId, $institutionId);
+            $d5 = $conn->prepare("DELETE FROM students WHERE session_id = ?");
+            $d5->bind_param("i", $sessionId);
             $d5->execute();
             $d5->close();
 
-            $del = $conn->prepare("DELETE FROM academic_sessions WHERE id = ? AND institution_id = ?");
-            $del->bind_param("ii", $sessionId, $institutionId);
+            $del = $conn->prepare("DELETE FROM academic_sessions WHERE id = ?");
+            $del->bind_param("i", $sessionId);
             $del->execute();
             $del->close();
 

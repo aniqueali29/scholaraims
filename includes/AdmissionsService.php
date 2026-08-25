@@ -24,37 +24,6 @@ class AdmissionsService {
         $this->activeSessionId = $activeSessionId;
     }
 
-    private function buildOverviewWhere(array $filters): array {
-        $whereClauses = ["sess.institution_id = ?"];
-        $types = "i";
-        $params = [$this->institutionId];
-
-        $search = trim($filters['search'] ?? '');
-        if ($search !== '') {
-            $like = '%' . $search . '%';
-            $whereClauses[] = "(s.reference_id LIKE ? OR EXISTS (SELECT 1 FROM reg_submission_data rd WHERE rd.submission_id = s.id AND rd.field_value LIKE ?))";
-            $types .= "ss";
-            $params[] = $like;
-            $params[] = $like;
-        }
-
-        $statusFilter = trim($filters['status'] ?? '');
-        if ($statusFilter !== '') {
-            $whereClauses[] = "s.status = ?";
-            $types .= "s";
-            $params[] = $statusFilter;
-        }
-
-        $sessionFilter = (int)($filters['session_id'] ?? 0);
-        if ($sessionFilter > 0) {
-            $whereClauses[] = "s.session_id = ?";
-            $types .= "i";
-            $params[] = $sessionFilter;
-        }
-
-        return [" WHERE " . implode(" AND ", $whereClauses), $types, $params];
-    }
-
     /**
      * Retrieve paginated admissions submissions with filters and global stats
      */
@@ -63,15 +32,27 @@ class AdmissionsService {
         $status_filter = trim($filters['status'] ?? '');
         $session_filter = trim($filters['session_id'] ?? '');
 
-        [$where_sql, $where_types, $where_params] = $this->buildOverviewWhere($filters);
+        $where_clauses = ["sess.institution_id = " . intval($this->institutionId)];
+
+        if (!empty($search)) {
+            $search_safe = $this->conn->real_escape_string($search);
+            $where_clauses[] = "(s.reference_id LIKE '%$search_safe%' OR EXISTS (SELECT 1 FROM reg_submission_data rd WHERE rd.submission_id = s.id AND rd.field_value LIKE '%$search_safe%'))";
+        }
+
+        if (!empty($status_filter)) {
+            $status_safe = $this->conn->real_escape_string($status_filter);
+            $where_clauses[] = "s.status = '$status_safe'";
+        }
+
+        if (!empty($session_filter)) {
+            $where_clauses[] = "s.session_id = " . intval($session_filter);
+        }
+
+        $where_sql = " WHERE " . implode(" AND ", $where_clauses);
 
         // Count Total
-        $count_stmt = $this->conn->prepare("SELECT COUNT(*) as total FROM reg_submissions s JOIN academic_sessions sess ON s.session_id = sess.id $where_sql");
-        $count_stmt->bind_param($where_types, ...$where_params);
-        $count_stmt->execute();
-        $count_res = $count_stmt->get_result();
+        $count_res = $this->conn->query("SELECT COUNT(*) as total FROM reg_submissions s JOIN academic_sessions sess ON s.session_id = sess.id $where_sql");
         $total_records = intval($count_res->fetch_assoc()['total'] ?? 0);
-        $count_stmt->close();
         $total_pages = max(1, ceil($total_records / $perPage));
         $offset = ($page - 1) * $perPage;
 
@@ -82,19 +63,14 @@ class AdmissionsService {
                 JOIN academic_sessions sess ON s.session_id = sess.id 
                 $where_sql 
                 ORDER BY s.created_at DESC 
-                LIMIT ? OFFSET ?";
+                LIMIT $perPage OFFSET $offset";
 
-        $list_stmt = $this->conn->prepare($sql);
-        $list_types = $where_types . "ii";
-        $list_params = [...$where_params, $perPage, $offset];
-        $list_stmt->bind_param($list_types, ...$list_params);
-        $list_stmt->execute();
-        $res = $list_stmt->get_result();
+        $res = $this->conn->query($sql);
         if ($res) {
-            $nameStmt = $this->conn->prepare("SELECT rd.field_value FROM reg_submission_data rd JOIN reg_submissions s ON rd.submission_id = s.id JOIN academic_sessions sess ON s.session_id = sess.id WHERE rd.submission_id = ? AND sess.institution_id = ? AND (rd.field_name LIKE '%name%' OR rd.field_name LIKE '%full_name%') LIMIT 1");
+            $nameStmt = $this->conn->prepare("SELECT field_value FROM reg_submission_data WHERE submission_id = ? AND (field_name LIKE '%name%' OR field_name LIKE '%full_name%') LIMIT 1");
             while ($row = $res->fetch_assoc()) {
                 $sid = intval($row['id']);
-                $nameStmt->bind_param("ii", $sid, $this->institutionId);
+                $nameStmt->bind_param("i", $sid);
                 $nameStmt->execute();
                 $nameRes = $nameStmt->get_result();
                 $row['applicant_name'] = ($nameRes && $nameRes->num_rows > 0) ? $nameRes->fetch_assoc()['field_value'] : 'Unknown Applicant';
@@ -102,7 +78,6 @@ class AdmissionsService {
             }
             $nameStmt->close();
         }
-        $list_stmt->close();
 
         // Global KPI Stats (unpaginated with current filters)
         $stats_sql = "SELECT 
@@ -113,11 +88,7 @@ class AdmissionsService {
             FROM reg_submissions s 
             JOIN academic_sessions sess ON s.session_id = sess.id
             $where_sql";
-        $stats_stmt = $this->conn->prepare($stats_sql);
-        $stats_stmt->bind_param($where_types, ...$where_params);
-        $stats_stmt->execute();
-        $stats_res = $stats_stmt->get_result()->fetch_assoc();
-        $stats_stmt->close();
+        $stats_res = $this->conn->query($stats_sql)->fetch_assoc();
 
         // Available Academic Sessions
         $available_sessions = [];
@@ -164,8 +135,8 @@ class AdmissionsService {
             }
             $check->close();
 
-            $stmt = $this->conn->prepare("UPDATE reg_submissions s JOIN academic_sessions sess ON s.session_id = sess.id SET s.status = ? WHERE s.id = ? AND sess.institution_id = ?");
-            $stmt->bind_param("sii", $status, $submissionId, $this->institutionId);
+            $stmt = $this->conn->prepare("UPDATE reg_submissions SET status = ? WHERE id = ?");
+            $stmt->bind_param("si", $status, $submissionId);
             if (!$stmt->execute()) {
                 throw new Exception($stmt->error);
             }
@@ -176,8 +147,8 @@ class AdmissionsService {
             $reasonText = $reason ?: 'Not specified';
 
             if ($status === 'rejected') {
-                $q_stmt = $this->conn->prepare("SELECT rd.field_name, rd.field_value FROM reg_submission_data rd JOIN reg_submissions s ON rd.submission_id = s.id JOIN academic_sessions sess ON s.session_id = sess.id WHERE rd.submission_id = ? AND sess.institution_id = ? AND rd.field_name IN ('email', 'full_name', 'name')");
-                $q_stmt->bind_param("ii", $submissionId, $this->institutionId);
+                $q_stmt = $this->conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ? AND field_name IN ('email', 'full_name', 'name')");
+                $q_stmt->bind_param("i", $submissionId);
                 $q_stmt->execute();
                 $q = $q_stmt->get_result();
                 while ($rd = $q->fetch_assoc()) {
@@ -226,13 +197,13 @@ class AdmissionsService {
             $check->close();
 
             // Delete child data rows first
-            $del_data = $this->conn->prepare("DELETE rd FROM reg_submission_data rd JOIN reg_submissions s ON rd.submission_id = s.id JOIN academic_sessions sess ON s.session_id = sess.id WHERE rd.submission_id = ? AND sess.institution_id = ?");
-            $del_data->bind_param("ii", $submissionId, $this->institutionId);
+            $del_data = $this->conn->prepare("DELETE FROM reg_submission_data WHERE submission_id = ?");
+            $del_data->bind_param("i", $submissionId);
             $del_data->execute();
             $del_data->close();
 
-            $del_stmt = $this->conn->prepare("DELETE s FROM reg_submissions s JOIN academic_sessions sess ON s.session_id = sess.id WHERE s.id = ? AND sess.institution_id = ?");
-            $del_stmt->bind_param("ii", $submissionId, $this->institutionId);
+            $del_stmt = $this->conn->prepare("DELETE FROM reg_submissions WHERE id = ?");
+            $del_stmt->bind_param("i", $submissionId);
             if (!$del_stmt->execute()) {
                 throw new Exception($del_stmt->error);
             }
@@ -257,8 +228,8 @@ class AdmissionsService {
         }
 
         $data = [];
-        $stmt = $this->conn->prepare("SELECT d.field_name, d.field_value FROM reg_submission_data d JOIN reg_submissions s ON d.submission_id = s.id JOIN academic_sessions sess ON s.session_id = sess.id WHERE d.submission_id = ? AND sess.institution_id = ?");
-        $stmt->bind_param("ii", $submissionId, $this->institutionId);
+        $stmt = $this->conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ?");
+        $stmt->bind_param("i", $submissionId);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($row = $res->fetch_assoc()) $data[] = $row;
@@ -289,8 +260,8 @@ class AdmissionsService {
 
         // Fetch submission data for prepopulation
         $data = [];
-        $data_stmt = $this->conn->prepare("SELECT d.field_name, d.field_value FROM reg_submission_data d JOIN reg_submissions s ON d.submission_id = s.id JOIN academic_sessions sess ON s.session_id = sess.id WHERE d.submission_id = ? AND sess.institution_id = ?");
-        $data_stmt->bind_param("ii", $submissionId, $this->institutionId);
+        $data_stmt = $this->conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ?");
+        $data_stmt->bind_param("i", $submissionId);
         $data_stmt->execute();
         $res = $data_stmt->get_result();
         while ($r = $res->fetch_assoc()) {
@@ -334,16 +305,10 @@ class AdmissionsService {
         }
 
         if (!empty($tname)) {
-            $all_techs_stmt = $this->conn->prepare("SELECT t.id, t.name, t.dept_id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = ?");
+            $all_techs_res = $this->conn->query("SELECT t.id, t.name, t.dept_id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = {$this->institutionId}");
             $best_match_id = 0;
             $best_match_dept = 0;
             $best_score = 0;
-            $all_techs_res = null;
-            if ($all_techs_stmt) {
-                $all_techs_stmt->bind_param("i", $this->institutionId);
-                $all_techs_stmt->execute();
-                $all_techs_res = $all_techs_stmt->get_result();
-            }
             if ($all_techs_res) {
                 while ($at = $all_techs_res->fetch_assoc()) {
                     if (strtolower($at['name']) === strtolower($tname)) {
@@ -367,9 +332,6 @@ class AdmissionsService {
                         $best_match_dept = $at['dept_id'];
                     }
                 }
-            }
-            if ($all_techs_stmt) {
-                $all_techs_stmt->close();
             }
             if ($best_match_id > 0) {
                 $tech_id = $best_match_id;
@@ -604,23 +566,36 @@ class AdmissionsService {
         $search_tag = !empty($search) ? '_Searched' : '';
         $filename = "Admissions_{$dl_status}{$search_tag}_" . date('Hi') . ".csv";
 
-        [$where_sql, $where_types, $where_params] = $this->buildOverviewWhere($filters);
+        $where_clauses = ["sess.institution_id = " . intval($this->institutionId)];
+
+        if (!empty($search)) {
+            $search_safe = $this->conn->real_escape_string($search);
+            $where_clauses[] = "(s.reference_id LIKE '%$search_safe%' OR EXISTS (SELECT 1 FROM reg_submission_data rd WHERE rd.submission_id = s.id AND rd.field_value LIKE '%$search_safe%'))";
+        }
+
+        if (!empty($status_filter)) {
+            $status_safe = $this->conn->real_escape_string($status_filter);
+            $where_clauses[] = "s.status = '$status_safe'";
+        }
+
+        if (!empty($session_filter)) {
+            $where_clauses[] = "s.session_id = " . intval($session_filter);
+        }
+
+        $where_sql = " WHERE " . implode(" AND ", $where_clauses);
         $sql = "SELECT s.*, sess.name as session_name 
                 FROM reg_submissions s 
                 JOIN academic_sessions sess ON s.session_id = sess.id 
                 $where_sql 
                 ORDER BY s.created_at DESC";
 
+        $res = $this->conn->query($sql);
         $submissions = [];
-        $stmt = $this->conn->prepare($sql);
-        $stmt->bind_param($where_types, ...$where_params);
-        $stmt->execute();
-        $res = $stmt->get_result();
         if ($res) {
-            $nameStmt = $this->conn->prepare("SELECT rd.field_value FROM reg_submission_data rd JOIN reg_submissions s ON rd.submission_id = s.id JOIN academic_sessions sess ON s.session_id = sess.id WHERE rd.submission_id = ? AND sess.institution_id = ? AND (rd.field_name LIKE '%name%' OR rd.field_name LIKE '%full_name%') LIMIT 1");
+            $nameStmt = $this->conn->prepare("SELECT field_value FROM reg_submission_data WHERE submission_id = ? AND (field_name LIKE '%name%' OR field_name LIKE '%full_name%') LIMIT 1");
             while ($row = $res->fetch_assoc()) {
                 $sid = intval($row['id']);
-                $nameStmt->bind_param("ii", $sid, $this->institutionId);
+                $nameStmt->bind_param("i", $sid);
                 $nameStmt->execute();
                 $nameRes = $nameStmt->get_result();
                 $row['applicant_name'] = ($nameRes && $nameRes->num_rows > 0) ? $nameRes->fetch_assoc()['field_value'] : 'Unknown Applicant';
@@ -628,29 +603,22 @@ class AdmissionsService {
             }
             $nameStmt->close();
         }
-        $stmt->close();
 
         $dynamic_fields = [];
         $submission_values = [];
         if (!empty($submissions)) {
-            $sub_ids = array_values(array_filter(array_map('intval', array_column($submissions, 'id')), static fn($id) => $id > 0));
-            if (!empty($sub_ids)) {
-                $placeholders = implode(',', array_fill(0, count($sub_ids), '?'));
-                $data_stmt = $this->conn->prepare("SELECT d.submission_id, d.field_name, d.field_value FROM reg_submission_data d JOIN reg_submissions s ON d.submission_id = s.id JOIN academic_sessions sess ON s.session_id = sess.id WHERE d.submission_id IN ($placeholders) AND sess.institution_id = ?");
-                $data_stmt->bind_param(str_repeat('i', count($sub_ids)) . 'i', ...[...$sub_ids, $this->institutionId]);
-                $data_stmt->execute();
-                $data_res = $data_stmt->get_result();
-                if ($data_res) {
-                    while ($d_row = $data_res->fetch_assoc()) {
-                        $field = trim($d_row['field_name']);
-                        $formatted_field = ucwords(str_replace('_', ' ', $field));
-                        if (!in_array($formatted_field, $dynamic_fields)) {
-                            $dynamic_fields[] = $formatted_field;
-                        }
-                        $submission_values[$d_row['submission_id']][$formatted_field] = $d_row['field_value'];
+            $sub_ids = array_column($submissions, 'id');
+            $ids_str = implode(',', array_map('intval', $sub_ids));
+            $data_res = $this->conn->query("SELECT submission_id, field_name, field_value FROM reg_submission_data WHERE submission_id IN ($ids_str)");
+            if ($data_res) {
+                while ($d_row = $data_res->fetch_assoc()) {
+                    $field = trim($d_row['field_name']);
+                    $formatted_field = ucwords(str_replace('_', ' ', $field));
+                    if (!in_array($formatted_field, $dynamic_fields)) {
+                        $dynamic_fields[] = $formatted_field;
                     }
+                    $submission_values[$d_row['submission_id']][$formatted_field] = $d_row['field_value'];
                 }
-                $data_stmt->close();
             }
         }
 
@@ -737,12 +705,10 @@ class AdmissionsService {
         $stmt = $this->conn->prepare("
             SELECT d.field_name, d.field_value 
             FROM reg_submission_data d 
-            JOIN reg_submissions s ON d.submission_id = s.id
-            JOIN academic_sessions sess ON s.session_id = sess.id
-            WHERE d.submission_id = ? AND sess.institution_id = ?
+            WHERE d.submission_id = ?
         ");
         if ($stmt) {
-            $stmt->bind_param("ii", $submissionId, $this->institutionId);
+            $stmt->bind_param("i", $submissionId);
             $stmt->execute();
             $res = $stmt->get_result();
 

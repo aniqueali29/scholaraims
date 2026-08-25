@@ -40,22 +40,6 @@ class AcademicRiskService {
         ];
     }
 
-    private static function sessionBelongsToInstitution(mysqli $conn, int $institutionId, ?int $sessionId): bool {
-        if ($sessionId === null || $sessionId <= 0) {
-            return true;
-        }
-        $stmt = $conn->prepare("SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ?");
-        if (!$stmt) {
-            return false;
-        }
-        $stmt->bind_param("ii", $sessionId, $institutionId);
-        $stmt->execute();
-        $stmt->store_result();
-        $ok = $stmt->num_rows > 0;
-        $stmt->close();
-        return $ok;
-    }
-
     /**
      * Fetch raw configuration from database or fallback to defaults.
      */
@@ -208,10 +192,6 @@ class AcademicRiskService {
      * Save Academic Risk Settings with Audit Trail.
      */
     public static function saveSettings(mysqli $conn, int $institutionId, array $data, string $userEmail, ?int $sessionId = null): array {
-        if (!self::sessionBelongsToInstitution($conn, $institutionId, $sessionId)) {
-            return ['success' => false, 'message' => 'Session not found or access denied.'];
-        }
-
         $validation = self::validateSettings($data);
         if (!$validation['valid']) {
             return ['success' => false, 'message' => implode(' ', $validation['errors'])];
@@ -267,17 +247,17 @@ class AcademicRiskService {
                         missing_assessments_threshold = ?,
                         trigger_mode = ?,
                         updated_at = NOW()
-                    WHERE id = ? AND institution_id = ?";
+                    WHERE id = ?";
             $stmt = $conn->prepare($sql);
             $stmt->bind_param(
-                "isdiiisdidiisii",
+                "isdiiisdidisi",
                 $enableAvg, $avgSource, $customAvg,
                 $enableFailed, $failedSubj,
                 $enableAtt, $attSource, $customAtt,
                 $enableDecline, $decline,
                 $enableMissing, $missing,
                 $triggerMode,
-                $existing['id'], $institutionId
+                $existing['id']
             );
         } else {
             $sql = "INSERT INTO academic_risk_settings (
@@ -330,10 +310,6 @@ class AcademicRiskService {
      * Reset Academic Risk Settings to baseline defaults.
      */
     public static function resetSettings(mysqli $conn, int $institutionId, string $userEmail, ?int $sessionId = null): array {
-        if (!self::sessionBelongsToInstitution($conn, $institutionId, $sessionId)) {
-            return ['success' => false, 'message' => 'Session not found or access denied.'];
-        }
-
         $sql = "DELETE FROM academic_risk_settings WHERE institution_id = ? AND " .
                ($sessionId !== null && $sessionId > 0 ? "session_id = ?" : "session_id IS NULL");
         $stmt = $conn->prepare($sql);

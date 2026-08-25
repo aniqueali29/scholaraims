@@ -77,7 +77,7 @@ class AuditService {
 
         if ($tab === 'admin') {
             $sql = "FROM admin_logs al 
-                    LEFT JOIN users u ON al.admin_email = u.email AND u.institution_id = al.institution_id
+                    LEFT JOIN users u ON al.admin_email = u.email 
                     WHERE al.institution_id = ?";
             $params = [$institution_id];
             $types = "i";

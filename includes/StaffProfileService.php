@@ -22,9 +22,8 @@ class StaffProfileService {
             u.qualifications, u.subjects,
             d.name AS dept_name, t.name AS tech_name 
         FROM users u 
-        LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id
-        LEFT JOIN technologies t ON u.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id)
-            AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id)
+        LEFT JOIN departments d ON u.department_id = d.id 
+        LEFT JOIN technologies t ON u.technology_id = t.id 
         WHERE u.id = ? AND u.institution_id = ?");
         $stmt->bind_param("ii", $user_id, $institution_id);
         $stmt->execute();
@@ -89,16 +88,6 @@ class StaffProfileService {
         if (!isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
             return ['success' => false, 'message' => 'No file uploaded or upload error.'];
         }
-
-        $user_check = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ?");
-        $user_check->bind_param("ii", $user_id, $institution_id);
-        $user_check->execute();
-        $user_check->store_result();
-        if ($user_check->num_rows === 0) {
-            $user_check->close();
-            return ['success' => false, 'message' => 'Staff profile not found.'];
-        }
-        $user_check->close();
 
         $validation = validateUploadedFile($file, ['image'], 5 * 1024 * 1024);
         if (!$validation['valid']) {
@@ -174,20 +163,9 @@ class StaffProfileService {
         $stmt = $conn->prepare("UPDATE users SET name=?, username=?, phone=?, bio=? WHERE id=? AND institution_id=?");
         $stmt->bind_param("ssssii", $name, $username, $phone, $bio, $user_id, $institution_id);
         $success = $stmt->execute();
-        $affected = $stmt->affected_rows;
         $stmt->close();
 
-        if ($success && $affected >= 0) {
-            $exists = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ?");
-            $exists->bind_param("ii", $user_id, $institution_id);
-            $exists->execute();
-            $exists->store_result();
-            if ($exists->num_rows === 0) {
-                $exists->close();
-                return ['success' => false, 'message' => 'Staff profile not found.'];
-            }
-            $exists->close();
-
+        if ($success) {
             $_SESSION['name'] = $name;
             if (function_exists('logAdminAction')) {
                 logAdminAction($conn, $institution_id, $admin_email, "STAFF_PROFILE_UPDATE", "Updated their own profile information.");
@@ -206,8 +184,8 @@ class StaffProfileService {
         $new_pass     = $data['new_password'] ?? '';
         $confirm_pass = $data['confirm_password'] ?? '';
 
-        $stmt = $conn->prepare("SELECT password FROM users WHERE id = ? AND institution_id = ?");
-        $stmt->bind_param("ii", $user_id, $institution_id);
+        $stmt = $conn->prepare("SELECT password FROM users WHERE id = ?");
+        $stmt->bind_param("i", $user_id);
         $stmt->execute();
         $res = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -225,8 +203,8 @@ class StaffProfileService {
         }
 
         $new_hash = password_hash($new_pass, PASSWORD_DEFAULT);
-        $up = $conn->prepare("UPDATE users SET password=? WHERE id=? AND institution_id=?");
-        $up->bind_param("sii", $new_hash, $user_id, $institution_id);
+        $up = $conn->prepare("UPDATE users SET password=? WHERE id=?");
+        $up->bind_param("si", $new_hash, $user_id);
         $success = $up->execute();
         $up->close();
 

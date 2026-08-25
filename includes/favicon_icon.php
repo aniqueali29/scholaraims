@@ -18,9 +18,7 @@ try {
     require_once __DIR__ . '/../connection/db_config.php';
 
     if (isset($conn) && $conn instanceof mysqli) {
-        $stmt = $conn->prepare("SELECT favicon_path FROM institutions LIMIT 1");
-        $stmt?->execute();
-        $res = $stmt ? $stmt->get_result() : null;
+        $res = $conn->query("SELECT favicon_path FROM institutions LIMIT 1");
         if ($res && $row = $res->fetch_assoc()) {
             if (!empty($row['favicon_path'])) {
                 // favicon_path is relative to system root
@@ -30,7 +28,6 @@ try {
                 }
             }
         }
-        $stmt?->close();
     }
 } catch (Throwable $e) {
     // DB unavailable — fall through to demo icon

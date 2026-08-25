@@ -52,7 +52,7 @@ class EmailCenterService
     {
         $status = trim((string)($filters['status'] ?? ''));
         $search = trim((string)($filters['q'] ?? ''));
-        $limit = max(10, min(500, (int)($filters['limit'] ?? 30)));
+        $limit = max(10, min(100, (int)($filters['limit'] ?? 30)));
 
         $where = ['institution_id = ?'];
         $types = 'i';
@@ -97,7 +97,7 @@ class EmailCenterService
     {
         $status = trim((string)($filters['status'] ?? ''));
         $search = trim((string)($filters['q'] ?? ''));
-        $limit = max(10, min(500, (int)($filters['limit'] ?? 30)));
+        $limit = max(10, min(100, (int)($filters['limit'] ?? 30)));
 
         $where = ['institution_id = ?'];
         $types = 'i';
@@ -167,5 +167,20 @@ class EmailCenterService
         $changed = $stmt->affected_rows;
         $stmt->close();
         return ['success' => $changed > 0, 'message' => $changed > 0 ? 'Queued email canceled.' : 'Only pending emails can be canceled.'];
+    }
+
+    public function templates(): array
+    {
+        $templates = [];
+        foreach (glob(__DIR__ . '/Mail/templates/*.php') ?: [] as $file) {
+            $key = basename($file, '.php');
+            $template = require $file;
+            $templates[] = [
+                'key' => $key,
+                'title' => $template['title'] ?? $key,
+                'subject' => $template['subject'] ?? '',
+            ];
+        }
+        return ['success' => true, 'templates' => $templates];
     }
 }

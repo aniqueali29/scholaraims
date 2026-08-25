@@ -25,21 +25,20 @@ class DashboardService {
      */
     public static function getAppShellData(mysqli $conn, array $session, array $institution): array {
         $uid = (int)($session['user_id'] ?? 0);
-        $institutionId = (int)($institution['id'] ?? ($session['institution_id'] ?? 0));
         $u_email = $session['email'] ?? '';
         $userData = null;
 
         if ($uid > 0) {
             $u_stmt = $conn->prepare("SELECT u.name, u.role, u.email, u.profile_photo,
                                         COALESCE(
-                                          NULLIF((SELECT GROUP_CONCAT(DISTINCT t2.name SEPARATOR ', ') FROM user_technologies ut JOIN technologies t2 ON ut.technology_id = t2.id JOIN departments d2 ON t2.dept_id = d2.id WHERE ut.user_id = u.id AND d2.institution_id = u.institution_id), ''),
+                                          NULLIF((SELECT GROUP_CONCAT(DISTINCT t2.name SEPARATOR ', ') FROM user_technologies ut JOIN technologies t2 ON ut.technology_id = t2.id WHERE ut.user_id = u.id), ''),
                                           t.name
                                         ) as tech_name 
                                         FROM users u 
-                                        LEFT JOIN technologies t ON u.technology_id = t.id AND EXISTS (SELECT 1 FROM departments d WHERE d.id = t.dept_id AND d.institution_id = u.institution_id)
-                                        WHERE u.id = ? AND u.institution_id = ?");
+                                        LEFT JOIN technologies t ON u.technology_id = t.id 
+                                        WHERE u.id = ?");
             if ($u_stmt) {
-                $u_stmt->bind_param("ii", $uid, $institutionId);
+                $u_stmt->bind_param("i", $uid);
                 $u_stmt->execute();
                 $userData = $u_stmt->get_result()->fetch_assoc();
                 $u_stmt->close();
@@ -185,23 +184,23 @@ class DashboardService {
     public static function getActivityPulse(mysqli $conn, int $institution_id, int $active_sess = -1, int $limit = 10): array {
         $pulse_query = "
             (SELECT 'attendance' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('scanned in [', COALESCE(a.status, 'Gate'), ']') as action, CONCAT(a.att_date, ' ', a.checkin_time) as ts 
-            FROM global_attendance a JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments d WHERE d.id = t.dept_id AND d.institution_id = a.institution_id)
+            FROM global_attendance a JOIN students s ON a.student_id = s.id LEFT JOIN technologies t ON s.technology_id = t.id
             WHERE a.institution_id = ? AND a.checkin_time IS NOT NULL AND (? = -1 OR s.session_id = ?))
             UNION ALL
             (SELECT 'attendance' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('marked [', a.status, '] for subject') as action, CONCAT(a.date, ' ', a.check_in_time) as ts 
-            FROM attendance a JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments d WHERE d.id = t.dept_id AND d.institution_id = a.institution_id)
+            FROM attendance a JOIN students s ON a.student_id = s.id LEFT JOIN technologies t ON s.technology_id = t.id
             WHERE a.institution_id = ? AND a.check_in_time IS NOT NULL AND (? = -1 OR s.session_id = ?))
             UNION ALL
             (SELECT 'quiz' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('submitted quiz: ', q.title) as action, qa.end_time as ts 
-            FROM quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id JOIN students s ON qa.student_id = s.id AND s.institution_id = q.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments d WHERE d.id = t.dept_id AND d.institution_id = q.institution_id)
+            FROM quiz_attempts qa JOIN students s ON qa.student_id = s.id LEFT JOIN technologies t ON s.technology_id = t.id JOIN quizzes q ON qa.quiz_id = q.id 
             WHERE qa.status = 'completed' AND q.institution_id = ? AND (? = -1 OR s.session_id = ?))
             UNION ALL
             (SELECT 'fee' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('paid ', FORMAT(fp.amount, 0), ' fee') as action, fp.payment_date as ts 
-            FROM fee_payments fp JOIN students s ON fp.student_id = s.id AND s.institution_id = fp.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments d WHERE d.id = t.dept_id AND d.institution_id = fp.institution_id)
+            FROM fee_payments fp JOIN students s ON fp.student_id = s.id LEFT JOIN technologies t ON s.technology_id = t.id
             WHERE fp.institution_id = ? AND (? = -1 OR s.session_id = ?))
             UNION ALL
             (SELECT 'homework' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('submitted homework: ', h.title) as action, hs.submitted_at as ts 
-            FROM homework_submissions hs JOIN homework h ON hs.homework_id = h.id JOIN students s ON hs.student_id = s.id AND s.institution_id = h.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments d WHERE d.id = t.dept_id AND d.institution_id = h.institution_id)
+            FROM homework_submissions hs JOIN students s ON hs.student_id = s.id LEFT JOIN technologies t ON s.technology_id = t.id JOIN homework h ON hs.homework_id = h.id 
             WHERE h.institution_id = ? AND (? = -1 OR s.session_id = ?))
             ORDER BY ts DESC LIMIT " . (int)$limit;
 
@@ -479,8 +478,8 @@ class DashboardService {
         $abs_stmt = $conn->prepare("
             SELECT s.id, s.name, s.class_name, t.name as tech_name, COUNT(a.id) as absent_count
             FROM global_attendance a
-            JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
-            LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments d WHERE d.id = t.dept_id AND d.institution_id = a.institution_id)
+            JOIN students s ON a.student_id = s.id
+            LEFT JOIN technologies t ON s.technology_id = t.id
             WHERE a.institution_id = ? AND a.status = 'absent' AND a.att_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
             GROUP BY s.id, s.name, s.class_name, t.name
             HAVING absent_count >= 3
@@ -573,7 +572,7 @@ class DashboardService {
         }
 
         $pending_hw = 0;
-        $phw_stmt = $conn->prepare("SELECT COUNT(hs.id) as pending FROM homework_submissions hs JOIN homework h ON hs.homework_id = h.id AND h.institution_id = ? WHERE hs.status = 'submitted'");
+        $phw_stmt = $conn->prepare("SELECT COUNT(hs.id) as pending FROM homework_submissions hs JOIN homework h ON hs.homework_id = h.id WHERE h.institution_id = ? AND hs.status = 'submitted'");
         if ($phw_stmt) {
             $phw_stmt->bind_param("i", $institution_id);
             $phw_stmt->execute();
@@ -636,8 +635,8 @@ class DashboardService {
                    COALESCE(sub.subject_name, 'No Subject') as subject_name, sub.id as subject_id,
                    tech.name as technology_name
             FROM timetables t
-            LEFT JOIN subjects sub ON t.subject_id = sub.id AND sub.institution_id = t.institution_id
-            LEFT JOIN technologies tech ON t.technology_id = tech.id AND EXISTS (SELECT 1 FROM departments d WHERE d.id = tech.dept_id AND d.institution_id = t.institution_id)
+            LEFT JOIN subjects sub ON t.subject_id = sub.id
+            LEFT JOIN technologies tech ON t.technology_id = tech.id
             WHERE t.institution_id = ? 
               AND (t.session_id = ? OR ? = -1) 
               AND t.staff_id = ? 
@@ -682,10 +681,11 @@ class DashboardService {
                    h.id as homework_id, h.title as homework_title, h.due_date,
                    sub.subject_name
             FROM homework_submissions hs
-            JOIN homework h ON hs.homework_id = h.id AND h.institution_id = ?
-            JOIN students s ON hs.student_id = s.id AND s.institution_id = h.institution_id
-            LEFT JOIN subjects sub ON h.subject_id = sub.id AND sub.institution_id = h.institution_id
-            WHERE (h.session_id = ? OR ? = -1)
+            JOIN homework h ON hs.homework_id = h.id
+            JOIN students s ON hs.student_id = s.id
+            LEFT JOIN subjects sub ON h.subject_id = sub.id
+            WHERE h.institution_id = ?
+              AND (h.session_id = ? OR ? = -1)
               AND h.created_by = ?
             ORDER BY (hs.status = 'submitted') DESC, hs.submitted_at DESC
             LIMIT ?
@@ -711,7 +711,7 @@ class DashboardService {
                    COUNT(qa.id) as attempts_count,
                    COALESCE(AVG(qa.score), 0) as avg_score
             FROM quizzes q
-            LEFT JOIN subjects sub ON q.subject_id = sub.id AND sub.institution_id = q.institution_id
+            LEFT JOIN subjects sub ON q.subject_id = sub.id
             LEFT JOIN quiz_attempts qa ON q.id = qa.quiz_id
             WHERE q.institution_id = ?
               AND (q.session_id = ? OR ? = -1)
@@ -792,8 +792,9 @@ class DashboardService {
         $hw_pending_stmt = $conn->prepare("
             SELECT COUNT(hs.id) as pending_count
             FROM homework_submissions hs
-            JOIN homework h ON hs.homework_id = h.id AND h.institution_id = ?
-            WHERE (h.session_id = ? OR ? = -1)
+            JOIN homework h ON hs.homework_id = h.id
+            WHERE h.institution_id = ? 
+              AND (h.session_id = ? OR ? = -1) 
               AND h.created_by = ? 
               AND hs.status = 'submitted'
         ");
@@ -1218,15 +1219,15 @@ class DashboardService {
                     COUNT(CASE WHEN s.status = 'approved' THEN 1 END) as approved_cnt,
                     COUNT(CASE WHEN s.status = 'rejected' THEN 1 END) as rejected_cnt
                 FROM reg_submissions s
-                JOIN academic_sessions sess ON s.session_id = sess.id AND sess.institution_id = ?
+                JOIN academic_sessions sess ON s.session_id = sess.id
                 WHERE sess.institution_id = ?";
         if ($session_id > 0) {
             $sql .= " AND s.session_id = ?";
             $stmt = $conn->prepare($sql);
-            if ($stmt) $stmt->bind_param("iii", $institution_id, $institution_id, $session_id);
+            if ($stmt) $stmt->bind_param("ii", $institution_id, $session_id);
         } else {
             $stmt = $conn->prepare($sql);
-            if ($stmt) $stmt->bind_param("ii", $institution_id, $institution_id);
+            if ($stmt) $stmt->bind_param("i", $institution_id);
         }
 
         $totalApps = 0; $pending = 0; $approved = 0; $rejected = 0;
@@ -1300,16 +1301,16 @@ class DashboardService {
     public static function getAdmissionsReviewQueue(mysqli $conn, int $institution_id, int $session_id = 0, int $limit = 10): array {
         $sql = "SELECT s.id, s.reference_id, s.status, s.payment_status, s.evaluation_score, s.created_at, sess.name as session_name
                 FROM reg_submissions s
-                JOIN academic_sessions sess ON s.session_id = sess.id AND sess.institution_id = ?
+                JOIN academic_sessions sess ON s.session_id = sess.id
                 WHERE sess.institution_id = ? AND s.status = 'pending'";
         if ($session_id > 0) {
             $sql .= " AND s.session_id = ? ORDER BY s.created_at DESC LIMIT ?";
             $stmt = $conn->prepare($sql);
-            if ($stmt) $stmt->bind_param("iiii", $institution_id, $institution_id, $session_id, $limit);
+            if ($stmt) $stmt->bind_param("iii", $institution_id, $session_id, $limit);
         } else {
             $sql .= " ORDER BY s.created_at DESC LIMIT ?";
             $stmt = $conn->prepare($sql);
-            if ($stmt) $stmt->bind_param("iii", $institution_id, $institution_id, $limit);
+            if ($stmt) $stmt->bind_param("ii", $institution_id, $limit);
         }
 
         $items = [];
@@ -1365,17 +1366,17 @@ class DashboardService {
                     COALESCE(NULLIF(TRIM(rd.field_value), ''), 'General Admission') as program_name,
                     COUNT(DISTINCT s.id) as applicant_count
                 FROM reg_submissions s
-                JOIN academic_sessions sess ON s.session_id = sess.id AND sess.institution_id = ?
+                JOIN academic_sessions sess ON s.session_id = sess.id
                 JOIN reg_submission_data rd ON rd.submission_id = s.id
                 WHERE sess.institution_id = ?
                   AND rd.field_name IN ('technology', 'tech', 'program', 'course', 'department', 'major', 'class')";
         if ($session_id > 0) {
             $sql .= " AND s.session_id = ?";
             $stmt = $conn->prepare($sql . " GROUP BY COALESCE(NULLIF(TRIM(rd.field_value), ''), 'General Admission') ORDER BY applicant_count DESC LIMIT 8");
-            if ($stmt) $stmt->bind_param("iii", $institution_id, $institution_id, $session_id);
+            if ($stmt) $stmt->bind_param("ii", $institution_id, $session_id);
         } else {
             $stmt = $conn->prepare($sql . " GROUP BY COALESCE(NULLIF(TRIM(rd.field_value), ''), 'General Admission') ORDER BY applicant_count DESC LIMIT 8");
-            if ($stmt) $stmt->bind_param("ii", $institution_id, $institution_id);
+            if ($stmt) $stmt->bind_param("i", $institution_id);
         }
 
         $programs = [];

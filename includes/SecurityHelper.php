@@ -12,18 +12,11 @@ class SecurityHelper {
     }
 
     public function ensureLoginTable() {
-        $stmt = $this->conn->prepare("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'login_attempts' LIMIT 1");
-        if (!$stmt) {
-            return false;
-        }
-        $stmt->execute();
-        $res = $stmt->get_result();
+        $res = $this->conn->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'login_attempts' LIMIT 1");
         if (!$res || $res->num_rows === 0) {
-            $stmt->close();
             error_log("[SECURITY_SCHEMA_MISSING] login_attempts table missing. Run migrations.");
             return false;
         }
-        $stmt->close();
         return true;
     }
 
@@ -95,40 +88,27 @@ class SecurityHelper {
      * Usage: checkRateLimit('email_change', $ip, 5, 3600) -> Max 5 in 1 hr
      */
     public function checkRateLimit($action_type, $identifier, $limit, $window_seconds) {
-        $tableStmt = $this->conn->prepare("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'rate_limits' LIMIT 1");
-        if (!$tableStmt) {
-            return false;
-        }
-        $tableStmt->execute();
-        $table = $tableStmt->get_result();
+        $table = $this->conn->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'rate_limits' LIMIT 1");
         if (!$table || $table->num_rows === 0) {
-            $tableStmt->close();
             error_log("[SECURITY_SCHEMA_MISSING] rate_limits table missing. Run migrations.");
             return false;
         }
-        $tableStmt->close();
         
         // Global opportunistic cleanup sweep (1% chance per call to clean stale identifiers)
         if (rand(1, 100) === 1) {
-            $cleanupStmt = $this->conn->prepare("DELETE FROM rate_limits WHERE created_at < (NOW() - INTERVAL 86400 SECOND)");
-            if ($cleanupStmt) {
-                $cleanupStmt->execute();
-                $cleanupStmt->close();
-            }
+            $this->conn->query("DELETE FROM rate_limits WHERE created_at < (NOW() - INTERVAL 86400 SECOND)");
         }
 
         // Clean old records for this action/identifier
         $stmt = $this->conn->prepare("DELETE FROM rate_limits WHERE action_type = ? AND identifier = ? AND created_at < (NOW() - INTERVAL ? SECOND)");
         $stmt->bind_param("ssi", $action_type, $identifier, $window_seconds);
         $stmt->execute();
-        $stmt->close();
         
         // Count recent
         $stmt = $this->conn->prepare("SELECT COUNT(*) as count FROM rate_limits WHERE action_type = ? AND identifier = ?");
         $stmt->bind_param("ss", $action_type, $identifier);
         $stmt->execute();
         $count = $stmt->get_result()->fetch_assoc()['count'];
-        $stmt->close();
         
         if ($count >= $limit) {
             return false; // Limit exceeded
@@ -138,7 +118,6 @@ class SecurityHelper {
         $stmt = $this->conn->prepare("INSERT INTO rate_limits (action_type, identifier) VALUES (?, ?)");
         $stmt->bind_param("ss", $action_type, $identifier);
         $stmt->execute();
-        $stmt->close();
         
         return true;
     }

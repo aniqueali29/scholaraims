@@ -25,16 +25,11 @@ class DatabaseRateLimiter {
     private function ensureTable() {
         if (!$this->conn || $this->conn->connect_error) return false;
         
-        $stmt = $this->conn->prepare("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'rate_limit_log' LIMIT 1");
-        if (!$stmt) return false;
-        $stmt->execute();
-        $table = $stmt->get_result();
+        $table = $this->conn->query("SHOW TABLES LIKE 'rate_limit_log'");
         if (!$table || $table->num_rows === 0) {
-            $stmt->close();
             error_log("[SECURITY_SCHEMA_MISSING] rate_limit_log table missing. Run migrations.");
             return false;
         }
-        $stmt->close();
         return true;
     }
     

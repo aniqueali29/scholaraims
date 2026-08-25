@@ -470,9 +470,7 @@ class AttendanceService {
         $is_working_day = in_array($day_of_week, $working_days);
 
         $is_holiday = false;
-        $holidayTableStmt = $this->conn->prepare("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'holidays' LIMIT 1");
-        $holidayTableStmt?->execute();
-        $check_holiday = $holidayTableStmt ? $holidayTableStmt->get_result() : null;
+        $check_holiday = $this->conn->query("SHOW TABLES LIKE 'holidays'");
         if ($check_holiday && $check_holiday->num_rows > 0) {
             $h_stmt = $this->conn->prepare("SELECT id FROM holidays WHERE holiday_date = ? AND (institution_id = ? OR institution_id = 0) LIMIT 1");
             if ($h_stmt) {
@@ -484,7 +482,6 @@ class AttendanceService {
                 $h_stmt->close();
             }
         }
-        $holidayTableStmt?->close();
 
         if ((!$is_working_day || $is_holiday) && !$force) {
             return false;
@@ -614,8 +611,8 @@ class AttendanceService {
             if ($att && $att['checkin_time']) {
                 return ['success' => true, 'already' => true, 'name' => $sName, 'message' => "Already Checked In at {$att['checkin_time']}"];
             } elseif ($att) {
-                $stmt = $this->conn->prepare("UPDATE global_attendance SET checkin_time = ?, status = ? WHERE id = ? AND institution_id = ?");
-                $stmt->bind_param("ssii", $now, $att_status, $att['id'], $this->institution_id);
+                $stmt = $this->conn->prepare("UPDATE global_attendance SET checkin_time = ?, status = ? WHERE id = ?");
+                $stmt->bind_param("ssi", $now, $att_status, $att['id']);
                 $stmt->execute();
                 $stmt->close();
             } else {
@@ -634,8 +631,8 @@ class AttendanceService {
                 return ['success' => false, 'message' => "Checkout DENIED: No Check-in record found for today.", 'roll' => $roll_no];
             }
 
-            $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ? AND institution_id = ?");
-            $stmt->bind_param("sii", $now, $att['id'], $this->institution_id);
+            $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ?");
+            $stmt->bind_param("si", $now, $att['id']);
             $stmt->execute();
             $stmt->close();
 
@@ -649,16 +646,16 @@ class AttendanceService {
         // Overlapping Windows
         if ($is_checkin && $is_checkout) {
             if ($att && $att['checkin_time'] && !$att['checkout_time']) {
-                $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ? AND institution_id = ?");
-                $stmt->bind_param("sii", $now, $att['id'], $this->institution_id);
+                $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ?");
+                $stmt->bind_param("si", $now, $att['id']);
                 $stmt->execute();
                 $stmt->close();
                 $this->triggerSmsQueue('checkout', $student, $settings, $now);
                 return ['success' => true, 'checkout' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED OUT successfully!"];
             } elseif (!$att || !$att['checkin_time']) {
                 if ($att) {
-                    $stmt = $this->conn->prepare("UPDATE global_attendance SET checkin_time = ?, status = ? WHERE id = ? AND institution_id = ?");
-                    $stmt->bind_param("ssii", $now, $att_status, $att['id'], $this->institution_id);
+                    $stmt = $this->conn->prepare("UPDATE global_attendance SET checkin_time = ?, status = ? WHERE id = ?");
+                    $stmt->bind_param("ssi", $now, $att_status, $att['id']);
                     $stmt->execute();
                     $stmt->close();
                 } else {
@@ -670,8 +667,8 @@ class AttendanceService {
                 $this->triggerSmsQueue('checkin', $student, $settings, $now);
                 return ['success' => true, 'checkin' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "CHECKED IN successfully!"];
             } else {
-                $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ? AND institution_id = ?");
-                $stmt->bind_param("sii", $now, $att['id'], $this->institution_id);
+                $stmt = $this->conn->prepare("UPDATE global_attendance SET checkout_time = ? WHERE id = ?");
+                $stmt->bind_param("si", $now, $att['id']);
                 $stmt->execute();
                 $stmt->close();
                 return ['success' => true, 'checkout' => true, 'name' => $sName, 'class' => $sClass, 'time' => $now, 'message' => "Checkout UPDATED"];
@@ -687,11 +684,6 @@ class AttendanceService {
     private function triggerSmsQueue(string $type, array $student, array $settings, string $time_str): void {
         $target_contact = $student['parent_phone'] ?? '';
         if (empty($target_contact)) return;
-
-        $enabled = ($type === 'checkin')
-            ? (int)($settings['enable_sms_checkin'] ?? 1)
-            : (int)($settings['enable_sms_checkout'] ?? 1);
-        if (!$enabled) return;
 
         $template = ($type === 'checkin') ? ($settings['sms_template_checkin'] ?? '') : ($settings['sms_template_checkout'] ?? '');
         if (empty(trim($template))) return;
@@ -756,7 +748,7 @@ class AttendanceService {
             $types .= "ss";
         }
 
-        $count_query = "SELECT COUNT(*) as total FROM global_attendance ga JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id WHERE $where_clause";
+        $count_query = "SELECT COUNT(*) as total FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE $where_clause";
         $c_stmt = $this->conn->prepare($count_query);
         $c_stmt->bind_param($types, ...$params);
         $c_stmt->execute();
@@ -766,9 +758,8 @@ class AttendanceService {
 
         $query = "SELECT ga.id, ga.student_id, ga.att_date, ga.status, ga.checkin_time, ga.checkout_time, s.name, s.roll_no, s.class_name, t.name as program_name
                   FROM global_attendance ga
-                  JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
-                  LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
-                      AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = ga.institution_id)
+                  JOIN students s ON ga.student_id = s.id
+                  LEFT JOIN technologies t ON s.technology_id = t.id
                   WHERE $where_clause
                   ORDER BY GREATEST(IFNULL(ga.checkout_time, '00:00:00'), IFNULL(ga.checkin_time, '00:00:00')) DESC LIMIT ? OFFSET ?";
 
@@ -901,9 +892,9 @@ class AttendanceService {
                     TIME_FORMAT(MIN(a.check_in_time), '%h:%i %p') as time,
                     COALESCE(MAX(u.name), 'System') as creator
                   FROM attendance a
-                  JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
-                  LEFT JOIN subjects sub ON a.subject_id = sub.id AND sub.institution_id = a.institution_id
-                  LEFT JOIN users u ON a.marked_by = u.id AND u.institution_id = a.institution_id
+                  JOIN students s ON a.student_id = s.id
+                  LEFT JOIN subjects sub ON a.subject_id = sub.id
+                  LEFT JOIN users u ON a.marked_by = u.id
                   WHERE $where_clause 
                   GROUP BY a.date, a.class_name, IFNULL(a.section, '')
                   ORDER BY a.date DESC, MIN(a.check_in_time) DESC LIMIT 500";
@@ -968,7 +959,7 @@ class AttendanceService {
                             SUM(CASE WHEN a.status = 'late' THEN 1 ELSE 0 END) as total_late,
                             COUNT(*) as total_records
                         FROM attendance a
-                        JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
+                        JOIN students s ON a.student_id = s.id
                         WHERE $where_clause";
 
         $stmt = $this->conn->prepare($stats_query);
@@ -979,7 +970,7 @@ class AttendanceService {
 
         $sess_query = "SELECT COUNT(*) as total_sessions FROM (
                             SELECT 1 FROM attendance a 
-                            JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
+                            JOIN students s ON a.student_id = s.id
                             WHERE $where_clause GROUP BY a.date, a.class_name, IFNULL(a.section, '')
                         ) as t";
         $stmt = $this->conn->prepare($sess_query);
@@ -1002,7 +993,7 @@ class AttendanceService {
         // At-Risk Count (< 75% attendance)
         $risk_query = "SELECT a.student_id
                        FROM attendance a
-                       JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
+                       JOIN students s ON a.student_id = s.id
                        WHERE $where_clause
                        GROUP BY a.student_id
                        HAVING (SUM(CASE WHEN a.status IN ('present', 'late', 'excused') THEN 1 ELSE 0 END) / COUNT(*)) < 0.75";
@@ -1056,8 +1047,7 @@ class AttendanceService {
                         s.technology_id,
                         COALESCE(t.name, 'General') as tech_name
                     FROM students s
-                    LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
-                        AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
+                    LEFT JOIN technologies t ON s.technology_id = t.id
                     WHERE " . implode(" AND ", $stu_where) . "
                     ORDER BY s.roll_no ASC, s.name ASC";
 
@@ -1106,7 +1096,7 @@ class AttendanceService {
                         TIME_FORMAT(a.check_in_time, '%h:%i %p') as checkin_time,
                         COALESCE(sub.subject_name, 'General Attendance') as subject_name
                     FROM attendance a
-                    LEFT JOIN subjects sub ON a.subject_id = sub.id AND sub.institution_id = a.institution_id
+                    LEFT JOIN subjects sub ON a.subject_id = sub.id
                     WHERE " . implode(" AND ", $att_where) . "
                     ORDER BY a.check_in_time ASC, a.id ASC";
 
@@ -1271,7 +1261,7 @@ class AttendanceService {
                     TIME_FORMAT(MIN(ga.checkin_time), '%h:%i %p') as time,
                     'Kiosk System' as creator
                   FROM global_attendance ga
-                  JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
+                  JOIN students s ON ga.student_id = s.id
                   WHERE $where_clause
                   GROUP BY ga.att_date, s.class_name, IFNULL(s.section, '')
                   ORDER BY ga.att_date DESC, MIN(ga.checkin_time) DESC LIMIT 500";
@@ -1336,7 +1326,7 @@ class AttendanceService {
                             SUM(CASE WHEN ga.status = 'late' THEN 1 ELSE 0 END) as total_late,
                             COUNT(*) as total_records
                         FROM global_attendance ga
-                        JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
+                        JOIN students s ON ga.student_id = s.id
                         WHERE $where_clause";
 
         $stmt = $this->conn->prepare($stats_query);
@@ -1347,7 +1337,7 @@ class AttendanceService {
 
         $sess_query = "SELECT COUNT(*) as total_sessions FROM (
                             SELECT 1 FROM global_attendance ga 
-                            JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
+                            JOIN students s ON ga.student_id = s.id
                             WHERE $where_clause GROUP BY ga.att_date, s.class_name, IFNULL(s.section, '')
                         ) as t";
         $stmt = $this->conn->prepare($sess_query);
@@ -1369,7 +1359,7 @@ class AttendanceService {
 
         $risk_query = "SELECT ga.student_id
                        FROM global_attendance ga
-                       JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
+                       JOIN students s ON ga.student_id = s.id
                        WHERE $where_clause
                        GROUP BY ga.student_id
                        HAVING (SUM(CASE WHEN ga.status IN ('present', 'late', 'excused') THEN 1 ELSE 0 END) / COUNT(*)) < 0.75";
@@ -1424,8 +1414,7 @@ class AttendanceService {
                         s.technology_id,
                         COALESCE(t.name, 'General') as tech_name
                     FROM students s
-                    LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
-                        AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
+                    LEFT JOIN technologies t ON s.technology_id = t.id
                     WHERE " . implode(" AND ", $stu_where) . "
                     ORDER BY s.roll_no ASC, s.name ASC";
 
@@ -1460,7 +1449,7 @@ class AttendanceService {
                         TIME_FORMAT(ga.checkin_time, '%h:%i %p') as checkin_time,
                         TIME_FORMAT(ga.checkout_time, '%h:%i %p') as checkout_time
                     FROM global_attendance ga
-                    JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
+                    JOIN students s ON ga.student_id = s.id
                     WHERE " . implode(" AND ", $ga_where);
 
         $attendance_map = [];
@@ -1587,7 +1576,7 @@ class AttendanceService {
         } else {
             $hist_q = "SELECT a.date, a.status, s.subject_name 
                        FROM attendance a 
-                       LEFT JOIN subjects s ON a.subject_id = s.id AND s.institution_id = a.institution_id
+                       LEFT JOIN subjects s ON a.subject_id = s.id 
                        WHERE a.student_id = ? AND a.institution_id = ?
                        ORDER BY a.date DESC LIMIT ? OFFSET ?";
         }
@@ -1642,11 +1631,8 @@ class AttendanceService {
         }
 
         $token = bin2hex(random_bytes(16));
-        $timeStmt = $this->conn->prepare("SELECT DATE_ADD(NOW(), INTERVAL 30 MINUTE) as exp");
-        $timeStmt?->execute();
-        $time_query = $timeStmt ? $timeStmt->get_result() : null;
+        $time_query = $this->conn->query("SELECT DATE_ADD(NOW(), INTERVAL 30 MINUTE) as exp");
         $time_row = $time_query ? $time_query->fetch_assoc() : ['exp' => date('Y-m-d H:i:s', time() + 1800)];
-        $timeStmt?->close();
         $expires_at = $time_row['exp'];
 
         $stmt = $this->conn->prepare("INSERT INTO attendance_sessions (institution_id, session_id, class_name, section, subject_id, technology_id, token, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -1887,7 +1873,7 @@ class AttendanceService {
         if (!empty($section_filter) && $section_filter !== 'All Sections') {
             $q = "SELECT s.name, s.roll_no, TIME_FORMAT(a.check_in_time, '%h:%i %p') as check_in_time 
                   FROM attendance a 
-                  JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
+                  JOIN students s ON a.student_id = s.id 
                   WHERE a.date = ? 
                   AND a.subject_id = ? 
                   AND a.class_name = ? 
@@ -1900,7 +1886,7 @@ class AttendanceService {
         } else {
             $q = "SELECT s.name, s.roll_no, TIME_FORMAT(a.check_in_time, '%h:%i %p') as check_in_time 
                   FROM attendance a 
-                  JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
+                  JOIN students s ON a.student_id = s.id 
                   WHERE a.date = ? 
                   AND a.subject_id = ? 
                   AND a.class_name = ? 
@@ -1975,8 +1961,8 @@ class AttendanceService {
         $query = "SELECT s.name, s.roll_no, s.technology_id, a.status, TIME_FORMAT(a.check_in_time, '%h:%i %p') as check_in_time,
                          COALESCE(sub.subject_name, 'General Attendance') as subject_name
                   FROM attendance a
-                  JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
-                  LEFT JOIN subjects sub ON a.subject_id = sub.id AND sub.institution_id = a.institution_id
+                  JOIN students s ON a.student_id = s.id
+                  LEFT JOIN subjects sub ON a.subject_id = sub.id
                   WHERE a.date = ? 
                     AND a.class_name = ? 
                     AND a.institution_id = ?";
@@ -2293,7 +2279,7 @@ class AttendanceService {
         $sql1 = "SELECT t.subject_id, COALESCE(s.subject_name, t.break_label, 'Unknown Subject') as subject_name,
                         t.start_time, t.end_time
                  FROM timetables t
-                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
+                 LEFT JOIN subjects s ON t.subject_id = s.id
                  WHERE t.institution_id = ?
                    AND t.class_name     = ?
                    AND t.day_of_week    = ?
@@ -2332,7 +2318,7 @@ class AttendanceService {
         // 2. Next Upcoming Today
         $sql2 = "SELECT t.subject_id, COALESCE(s.subject_name, t.break_label, 'Unknown Subject') as subject_name, t.start_time, t.end_time
                  FROM timetables t
-                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
+                 LEFT JOIN subjects s ON t.subject_id = s.id
                  WHERE t.institution_id = ?
                    AND t.class_name     = ?
                    AND t.day_of_week    = ?
@@ -2371,7 +2357,7 @@ class AttendanceService {
         // 3. Recently Finished Today
         $sql3 = "SELECT t.subject_id, COALESCE(s.subject_name, t.break_label, 'Unknown Subject') as subject_name, t.start_time, t.end_time
                  FROM timetables t
-                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
+                 LEFT JOIN subjects s ON t.subject_id = s.id
                  WHERE t.institution_id = ?
                    AND t.class_name     = ?
                    AND t.day_of_week    = ?
@@ -2463,9 +2449,9 @@ class AttendanceService {
                     u.name as marked_by_name,
                     a.remarks
                   FROM attendance a
-                  JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
-                  LEFT JOIN subjects sub ON a.subject_id = sub.id AND sub.institution_id = a.institution_id
-                  LEFT JOIN users u ON a.marked_by = u.id AND u.institution_id = a.institution_id
+                  JOIN students s ON a.student_id = s.id
+                  LEFT JOIN subjects sub ON a.subject_id = sub.id
+                  LEFT JOIN users u ON a.marked_by = u.id
                   WHERE $where
                   ORDER BY a.date DESC, a.class_name ASC, s.roll_no ASC";
 
@@ -2482,8 +2468,8 @@ class AttendanceService {
 
         $studentInfo = null;
         if ($studentId > 0) {
-            if ($stStmt = $this->conn->prepare("SELECT name, roll_no FROM students WHERE id = ? AND institution_id = ?")) {
-                $stStmt->bind_param("ii", $studentId, $this->institution_id);
+            if ($stStmt = $this->conn->prepare("SELECT name, roll_no FROM students WHERE id = ?")) {
+                $stStmt->bind_param("i", $studentId);
                 $stStmt->execute();
                 $studentInfo = $stStmt->get_result()->fetch_assoc();
                 $stStmt->close();
@@ -2667,16 +2653,12 @@ class AttendanceService {
             throw new Exception('Invalid or expired QR Code.');
         }
 
-        $stu_stmt = $conn->prepare("SELECT class_name, section FROM students WHERE id = ? AND institution_id = ? AND session_id = ?");
+        $stu_stmt = $conn->prepare("SELECT class_name, section FROM students WHERE id = ?");
         if (!$stu_stmt) throw new Exception('Student profile check failed.');
-        $stu_stmt->bind_param("iii", $student_id, $institution_id, $active_session_id);
+        $stu_stmt->bind_param("i", $student_id);
         $stu_stmt->execute();
         $studentVal = $stu_stmt->get_result()->fetch_assoc();
         $stu_stmt->close();
-
-        if (!$studentVal) {
-            throw new Exception('Student profile check failed.');
-        }
 
         if ($studentVal['class_name'] !== $session['class_name']) {
             throw new Exception('Class mismatch. You are in ' . $studentVal['class_name']);
@@ -2691,9 +2673,9 @@ class AttendanceService {
         $status = 'present';
         $remarks = 'Smart QR Mode';
 
-        $chk_att = $conn->prepare("SELECT id, status FROM attendance WHERE student_id = ? AND date = ? AND subject_id = ? AND institution_id = ? AND session_id = ?");
+        $chk_att = $conn->prepare("SELECT id, status FROM attendance WHERE student_id = ? AND date = ? AND subject_id = ?");
         if (!$chk_att) throw new Exception('Attendance query error.');
-        $chk_att->bind_param("isiii", $student_id, $date, $session['subject_id'], $institution_id, $active_session_id);
+        $chk_att->bind_param("iss", $student_id, $date, $session['subject_id']);
         $chk_att->execute();
         $resING = $chk_att->get_result();
 
@@ -2704,8 +2686,8 @@ class AttendanceService {
                 throw new Exception('Attendance already marked as ' . strtoupper($existing['status']));
             }
             if ($existing['status'] === 'absent') {
-                $upd_stmt = $conn->prepare("UPDATE attendance SET status = 'present', check_in_time = ?, remarks = ?, marked_by = ? WHERE id = ? AND institution_id = ? AND session_id = ?");
-                $upd_stmt->bind_param("ssiiii", $time, $remarks, $user_id, $existing['id'], $institution_id, $active_session_id);
+                $upd_stmt = $conn->prepare("UPDATE attendance SET status = 'present', check_in_time = ?, remarks = ?, marked_by = ? WHERE id = ?");
+                $upd_stmt->bind_param("ssii", $time, $remarks, $user_id, $existing['id']);
                 if (!$upd_stmt->execute()) {
                     $upd_stmt->close();
                     throw new Exception("Update failed.");
@@ -2865,7 +2847,7 @@ class AttendanceService {
 
         $stmt_get = $this->conn->prepare("SELECT ga.student_id, ga.att_date, s.name, s.roll_no 
                                     FROM global_attendance ga 
-                                    JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
+                                    JOIN students s ON ga.student_id = s.id 
                                     WHERE ga.id = ? AND ga.institution_id = ?");
         if (!$stmt_get) return ['success' => false, 'message' => 'Database query error.'];
         $stmt_get->bind_param("ii", $logId, $this->institution_id);
@@ -2982,9 +2964,9 @@ class AttendanceService {
         $stmt = $this->conn->prepare("
             SELECT 
                 (SELECT COUNT(*) FROM students WHERE institution_id = ? AND status = 'active' AND (session_id = ? OR ? = -1)) as total,
-                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.status IN ('present', 'late', 'leave') AND (ga.session_id = ? OR ? = -1)) as present,
-                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.checkin_time IS NOT NULL AND ga.checkout_time IS NULL AND ga.status IN ('present', 'late') AND (ga.session_id = ? OR ? = -1)) as in_prem,
-                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.status = 'absent' AND (ga.session_id = ? OR ? = -1)) as absent
+                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.status IN ('present', 'late', 'leave') AND (ga.session_id = ? OR ? = -1)) as present,
+                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.checkin_time IS NOT NULL AND ga.checkout_time IS NULL AND ga.status IN ('present', 'late') AND (ga.session_id = ? OR ? = -1)) as in_prem,
+                (SELECT COUNT(*) FROM global_attendance ga JOIN students s ON ga.student_id = s.id WHERE ga.institution_id = ? AND ga.att_date = ? AND s.status = 'active' AND ga.status = 'absent' AND (ga.session_id = ? OR ? = -1)) as absent
         ");
         
         $total = 0; $present = 0; $in_prem = 0; $absent = 0;

@@ -383,17 +383,14 @@ function getStudentIdForSession($conn) {
         // Optional: Verify if this is an "Active" profile. 
         // If it's graduated/inactive, we might want to re-check if a better one exists
         // to handle cases where a student was promoted or re-enrolled.
-        $sessionInstId = (int)($_SESSION['institution_id'] ?? 0);
-        if ($sessionInstId > 0) {
-            $check = $conn->prepare("SELECT status FROM students WHERE id = ? AND institution_id = ?");
-            $check->bind_param("ii", $sid, $sessionInstId);
-            $check->execute();
-            $st = $check->get_result()->fetch_assoc();
-            $check->close();
-
-            if ($st && $st['status'] === 'active') {
-                 return $sid;
-            }
+        $check = $conn->prepare("SELECT status FROM students WHERE id = ?");
+        $check->bind_param("i", $sid);
+        $check->execute();
+        $st = $check->get_result()->fetch_assoc();
+        $check->close();
+        
+        if ($st && $st['status'] === 'active') {
+             return $sid;
         }
         // If not active, flow down to re-lookup logic
     }

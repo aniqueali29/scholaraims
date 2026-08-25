@@ -31,8 +31,8 @@ class GradingEngine {
 
         // 3. Fetch all marks (Performance table, Quizzes, Homework)
         // A. Performance records
-        $pStmt = $conn->prepare("SELECT assessment_event_id, category_id, marks, max_marks FROM performance WHERE student_id = ? AND institution_id = ? AND category_id IS NOT NULL");
-        $pStmt->bind_param("ii", $studentId, $institutionId);
+        $pStmt = $conn->prepare("SELECT assessment_event_id, category_id, marks, max_marks FROM performance WHERE student_id = ? AND category_id IS NOT NULL");
+        $pStmt->bind_param("i", $studentId);
         $pStmt->execute();
         $pRes = $pStmt->get_result();
         while ($row = $pRes->fetch_assoc()) {
@@ -50,8 +50,8 @@ class GradingEngine {
                                  FROM quiz_attempts qa 
                                  JOIN quizzes q ON qa.quiz_id = q.id 
                                  JOIN assessment_events ae ON q.assessment_event_id = ae.id
-                                 WHERE qa.student_id = ? AND q.institution_id = ? AND ae.institution_id = ? AND q.assessment_event_id IS NOT NULL");
-        $qStmt->bind_param("iii", $studentId, $institutionId, $institutionId);
+                                 WHERE qa.student_id = ? AND q.assessment_event_id IS NOT NULL");
+        $qStmt->bind_param("i", $studentId);
         $qStmt->execute();
         $qRes = $qStmt->get_result();
         while ($row = $qRes->fetch_assoc()) {
@@ -69,8 +69,8 @@ class GradingEngine {
                                  FROM homework_submissions hs 
                                  JOIN homework h ON hs.homework_id = h.id 
                                  JOIN assessment_events ae ON h.assessment_event_id = ae.id
-                                 WHERE hs.student_id = ? AND h.institution_id = ? AND ae.institution_id = ? AND h.assessment_event_id IS NOT NULL AND hs.grade IS NOT NULL");
-        $hStmt->bind_param("iii", $studentId, $institutionId, $institutionId);
+                                 WHERE hs.student_id = ? AND h.assessment_event_id IS NOT NULL AND hs.grade IS NOT NULL");
+        $hStmt->bind_param("i", $studentId);
         $hStmt->execute();
         $hRes = $hStmt->get_result();
         while ($row = $hRes->fetch_assoc()) {
@@ -132,7 +132,6 @@ class GradingEngine {
     }
 
     public static function computeBulkAcademicMetrics(mysqli $conn, array $studentIds, int $institutionId, int $sessionId): array {
-        $studentIds = array_values(array_filter(array_map('intval', $studentIds), static fn($id) => $id > 0));
         if (empty($studentIds)) return [];
         
         $metrics = [];
@@ -141,8 +140,7 @@ class GradingEngine {
         }
         
         // Optimize by fetching all schemes for these students
-        $idPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
-        $studentIdTypes = str_repeat('i', count($studentIds));
+        $idList = implode(',', array_map('intval', $studentIds));
         
         // Simple fallback: one scheme per session for the whole institution for now. 
         $schemeId = self::resolveScheme($conn, 0, $institutionId, $sessionId);
@@ -168,11 +166,8 @@ class GradingEngine {
         }
         
         // Fetch bulk performance
-        $q = "SELECT student_id, assessment_event_id, category_id, marks, max_marks FROM performance WHERE student_id IN ($idPlaceholders) AND institution_id = ? AND category_id IS NOT NULL";
-        $stmt = $conn->prepare($q);
-        $stmt->bind_param($studentIdTypes . 'i', ...[...$studentIds, $institutionId]);
-        $stmt->execute();
-        $res = $stmt->get_result();
+        $q = "SELECT student_id, assessment_event_id, category_id, marks, max_marks FROM performance WHERE student_id IN ($idList) AND category_id IS NOT NULL";
+        $res = $conn->query($q);
         if ($res) {
             while ($row = $res->fetch_assoc()) {
                 $sid = $row['student_id'];
@@ -182,18 +177,14 @@ class GradingEngine {
                 }
             }
         }
-        $stmt->close();
         
         // Fetch bulk quizzes
         $q = "SELECT qa.student_id, q.assessment_event_id, ae.category_id, qa.score as marks, ae.max_marks 
               FROM quiz_attempts qa 
               JOIN quizzes q ON qa.quiz_id = q.id 
               JOIN assessment_events ae ON q.assessment_event_id = ae.id
-              WHERE qa.student_id IN ($idPlaceholders) AND q.institution_id = ? AND ae.institution_id = ? AND q.assessment_event_id IS NOT NULL";
-        $stmt = $conn->prepare($q);
-        $stmt->bind_param($studentIdTypes . 'ii', ...[...$studentIds, $institutionId, $institutionId]);
-        $stmt->execute();
-        $res = $stmt->get_result();
+              WHERE qa.student_id IN ($idList) AND q.assessment_event_id IS NOT NULL";
+        $res = $conn->query($q);
         if ($res) {
             while ($row = $res->fetch_assoc()) {
                 $sid = $row['student_id'];
@@ -203,18 +194,14 @@ class GradingEngine {
                 }
             }
         }
-        $stmt->close();
         
         // Fetch bulk homework
         $q = "SELECT hs.student_id, h.assessment_event_id, ae.category_id, hs.grade as marks, ae.max_marks 
               FROM homework_submissions hs 
               JOIN homework h ON hs.homework_id = h.id 
               JOIN assessment_events ae ON h.assessment_event_id = ae.id
-              WHERE hs.student_id IN ($idPlaceholders) AND h.institution_id = ? AND ae.institution_id = ? AND h.assessment_event_id IS NOT NULL AND hs.grade IS NOT NULL";
-        $stmt = $conn->prepare($q);
-        $stmt->bind_param($studentIdTypes . 'ii', ...[...$studentIds, $institutionId, $institutionId]);
-        $stmt->execute();
-        $res = $stmt->get_result();
+              WHERE hs.student_id IN ($idList) AND h.assessment_event_id IS NOT NULL AND hs.grade IS NOT NULL";
+        $res = $conn->query($q);
         if ($res) {
             while ($row = $res->fetch_assoc()) {
                 $sid = $row['student_id'];
@@ -224,7 +211,6 @@ class GradingEngine {
                 }
             }
         }
-        $stmt->close();
         
         // Compute for each student
         foreach ($studentIds as $sid) {
@@ -271,12 +257,10 @@ class GradingEngine {
     }
 
     public static function computeBulkSubjectMetrics(mysqli $conn, array $studentIds, int $institutionId, int $sessionId): array {
-        $studentIds = array_values(array_filter(array_map('intval', $studentIds), static fn($id) => $id > 0));
         if (empty($studentIds)) return [];
         
         $metrics = [];
-        $idPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
-        $studentIdTypes = str_repeat('i', count($studentIds));
+        $idList = implode(',', array_map('intval', $studentIds));
         
         $schemeId = self::resolveScheme($conn, 0, $institutionId, $sessionId);
         if (!$schemeId) return $metrics;
@@ -296,11 +280,8 @@ class GradingEngine {
         $studentSubjectCategories = [];
         
         // Fetch bulk performance
-        $q = "SELECT student_id, subject_id, assessment_event_id, category_id, marks, max_marks FROM performance WHERE student_id IN ($idPlaceholders) AND institution_id = ? AND category_id IS NOT NULL AND subject_id IS NOT NULL";
-        $stmt = $conn->prepare($q);
-        $stmt->bind_param($studentIdTypes . 'i', ...[...$studentIds, $institutionId]);
-        $stmt->execute();
-        $res = $stmt->get_result();
+        $q = "SELECT student_id, subject_id, assessment_event_id, category_id, marks, max_marks FROM performance WHERE student_id IN ($idList) AND category_id IS NOT NULL AND subject_id IS NOT NULL";
+        $res = $conn->query($q);
         if ($res) {
             while ($row = $res->fetch_assoc()) {
                 $sid = $row['student_id'];
@@ -315,18 +296,14 @@ class GradingEngine {
                 }
             }
         }
-        $stmt->close();
         
         // Fetch bulk quizzes
         $q = "SELECT qa.student_id, q.subject_id, q.assessment_event_id, ae.category_id, qa.score as marks, ae.max_marks 
               FROM quiz_attempts qa 
               JOIN quizzes q ON qa.quiz_id = q.id 
               JOIN assessment_events ae ON q.assessment_event_id = ae.id
-              WHERE qa.student_id IN ($idPlaceholders) AND q.institution_id = ? AND ae.institution_id = ? AND q.assessment_event_id IS NOT NULL AND q.subject_id IS NOT NULL";
-        $stmt = $conn->prepare($q);
-        $stmt->bind_param($studentIdTypes . 'ii', ...[...$studentIds, $institutionId, $institutionId]);
-        $stmt->execute();
-        $res = $stmt->get_result();
+              WHERE qa.student_id IN ($idList) AND q.assessment_event_id IS NOT NULL AND q.subject_id IS NOT NULL";
+        $res = $conn->query($q);
         if ($res) {
             while ($row = $res->fetch_assoc()) {
                 $sid = $row['student_id'];
@@ -341,18 +318,14 @@ class GradingEngine {
                 }
             }
         }
-        $stmt->close();
         
         // Fetch bulk homework
         $q = "SELECT hs.student_id, h.subject_id, h.assessment_event_id, ae.category_id, hs.grade as marks, ae.max_marks 
               FROM homework_submissions hs 
               JOIN homework h ON hs.homework_id = h.id 
               JOIN assessment_events ae ON h.assessment_event_id = ae.id
-              WHERE hs.student_id IN ($idPlaceholders) AND h.institution_id = ? AND ae.institution_id = ? AND h.assessment_event_id IS NOT NULL AND h.subject_id IS NOT NULL AND hs.grade IS NOT NULL";
-        $stmt = $conn->prepare($q);
-        $stmt->bind_param($studentIdTypes . 'ii', ...[...$studentIds, $institutionId, $institutionId]);
-        $stmt->execute();
-        $res = $stmt->get_result();
+              WHERE hs.student_id IN ($idList) AND h.assessment_event_id IS NOT NULL AND h.subject_id IS NOT NULL AND hs.grade IS NOT NULL";
+        $res = $conn->query($q);
         if ($res) {
             while ($row = $res->fetch_assoc()) {
                 $sid = $row['student_id'];
@@ -367,7 +340,6 @@ class GradingEngine {
                 }
             }
         }
-        $stmt->close();
         
         foreach ($studentIds as $sid) {
             $metrics[$sid] = [];

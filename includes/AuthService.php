@@ -25,9 +25,7 @@ class AuthService {
     public static function getAuthLogoPath(mysqli $conn, string $relativePrefix = '../'): string {
         $defaultLogo = 'student_management/assets/img/scholaraims_logo.png';
         $displayLogo = $relativePrefix . $defaultLogo;
-        $stmt = $conn->prepare("SELECT logo_path FROM institutions LIMIT 1");
-        $stmt?->execute();
-        $l_res = $stmt ? $stmt->get_result() : null;
+        $l_res = $conn->query("SELECT logo_path FROM institutions LIMIT 1");
         if ($l_res && $l_row = $l_res->fetch_assoc()) {
             if (!empty($l_row['logo_path'])) {
                 $logoPath = ltrim($l_row['logo_path'], '/');
@@ -37,22 +35,17 @@ class AuthService {
                 }
             }
         }
-        $stmt?->close();
         return $displayLogo;
     }
 
     public static function getAuthBrandName(mysqli $conn): string {
-        $stmt = $conn->prepare("SELECT institution_name FROM institutions LIMIT 1");
-        $stmt?->execute();
-        $result = $stmt ? $stmt->get_result() : null;
+        $result = $conn->query("SELECT institution_name FROM institutions LIMIT 1");
         if ($result && $row = $result->fetch_assoc()) {
             $name = trim((string)($row['institution_name'] ?? ''));
             if ($name !== '') {
-                $stmt?->close();
                 return $name;
             }
         }
-        $stmt?->close();
         return 'ScholarAIMS';
     }
 
@@ -107,9 +100,7 @@ class AuthService {
                 $stmt->close();
             }
 
-            $readStmt = $conn->prepare("SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('captcha_provider', 'turnstile_site_key', 'turnstile_secret_key')");
-            $readStmt?->execute();
-            $res = $readStmt ? $readStmt->get_result() : null;
+            $res = $conn->query("SELECT setting_key, setting_value FROM app_settings WHERE setting_key IN ('captcha_provider', 'turnstile_site_key', 'turnstile_secret_key')");
             if ($res) {
                 while ($row = $res->fetch_assoc()) {
                     $value = trim((string)($row['setting_value'] ?? ''));
@@ -118,7 +109,6 @@ class AuthService {
                     }
                 }
             }
-            $readStmt?->close();
         }
 
         $settings['provider'] = strtolower(trim((string)$settings['provider']));
@@ -216,9 +206,9 @@ class AuthService {
         $is_student = false;
         $resolved_student_id = null;
         if (!empty($db_username)) {
-            $stu_q = $this->conn->prepare("SELECT id FROM students WHERE username = ? AND institution_id = ?");
+            $stu_q = $this->conn->prepare("SELECT id FROM students WHERE username = ?");
             if ($stu_q) {
-                $stu_q->bind_param("si", $db_username, $institution_id);
+                $stu_q->bind_param("s", $db_username);
                 $stu_q->execute();
                 $stu_res = $stu_q->get_result();
                 if ($stu_row = $stu_res->fetch_assoc()) {
@@ -230,9 +220,9 @@ class AuthService {
         }
 
         if (!$is_student && !empty($db_email)) {
-            $stu_q = $this->conn->prepare("SELECT id FROM students WHERE email = ? AND institution_id = ?");
+            $stu_q = $this->conn->prepare("SELECT id FROM students WHERE email = ?");
             if ($stu_q) {
-                $stu_q->bind_param("si", $db_email, $institution_id);
+                $stu_q->bind_param("s", $db_email);
                 $stu_q->execute();
                 $stu_res = $stu_q->get_result();
                 if ($stu_row = $stu_res->fetch_assoc()) {
@@ -311,15 +301,10 @@ class AuthService {
     /**
      * Get 2FA secret and status for user
      */
-    public function get2FAStatus(int $userId, int $institutionId = 0): array {
-        $scope = $institutionId > 0 ? " AND institution_id = ?" : "";
-        $stmt = $this->conn->prepare("SELECT two_factor_enabled, two_factor_secret FROM users WHERE id = ?$scope");
+    public function get2FAStatus(int $userId): array {
+        $stmt = $this->conn->prepare("SELECT two_factor_enabled, two_factor_secret FROM users WHERE id = ?");
         if (!$stmt) return ['enabled' => 0, 'secret' => ''];
-        if ($institutionId > 0) {
-            $stmt->bind_param("ii", $userId, $institutionId);
-        } else {
-            $stmt->bind_param("i", $userId);
-        }
+        $stmt->bind_param("i", $userId);
         $stmt->execute();
         $res = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -332,15 +317,10 @@ class AuthService {
     /**
      * Save 2FA secret
      */
-    public function save2FASecret(int $userId, string $secret, int $institutionId = 0): bool {
-        $scope = $institutionId > 0 ? " AND institution_id = ?" : "";
-        $upd = $this->conn->prepare("UPDATE users SET two_factor_secret = ? WHERE id = ?$scope");
+    public function save2FASecret(int $userId, string $secret): bool {
+        $upd = $this->conn->prepare("UPDATE users SET two_factor_secret = ? WHERE id = ?");
         if (!$upd) return false;
-        if ($institutionId > 0) {
-            $upd->bind_param("sii", $secret, $userId, $institutionId);
-        } else {
-            $upd->bind_param("si", $secret, $userId);
-        }
+        $upd->bind_param("si", $secret, $userId);
         $res = $upd->execute();
         $upd->close();
         return $res;
@@ -349,18 +329,14 @@ class AuthService {
     /**
      * Toggle 2FA state (enable/disable)
      */
-    public function toggle2FA(int $userId, bool $enable, int $institutionId = 0): bool {
-        $scope = $institutionId > 0 ? " AND institution_id = ?" : "";
+    public function toggle2FA(int $userId, bool $enable): bool {
         if ($enable) {
-            $upd = $this->conn->prepare("UPDATE users SET two_factor_enabled = 1 WHERE id = ?$scope");
+            $upd = $this->conn->prepare("UPDATE users SET two_factor_enabled = 1 WHERE id = ?");
             if (!$upd) return false;
+            $upd->bind_param("i", $userId);
         } else {
-            $upd = $this->conn->prepare("UPDATE users SET two_factor_enabled = 0, two_factor_secret = NULL WHERE id = ?$scope");
+            $upd = $this->conn->prepare("UPDATE users SET two_factor_enabled = 0, two_factor_secret = NULL WHERE id = ?");
             if (!$upd) return false;
-        }
-        if ($institutionId > 0) {
-            $upd->bind_param("ii", $userId, $institutionId);
-        } else {
             $upd->bind_param("i", $userId);
         }
         $res = $upd->execute();
@@ -441,13 +417,13 @@ class AuthService {
         }
 
         $new_token = bin2hex(random_bytes(32));
-        $update_sql = "UPDATE users SET verification_token = ? WHERE id = ? AND email = ?";
+        $update_sql = "UPDATE users SET verification_token = ? WHERE id = ?";
         $update_stmt = $this->conn->prepare($update_sql);
         if (!$update_stmt) {
             return ['success' => false, 'message' => "Database error updating token.", 'type' => "danger"];
         }
 
-        $update_stmt->bind_param("sis", $new_token, $id, $email);
+        $update_stmt->bind_param("si", $new_token, $id);
         $exec_res = $update_stmt->execute();
         $update_stmt->close();
 

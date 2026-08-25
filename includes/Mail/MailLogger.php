@@ -8,17 +8,10 @@ class MailLogger
             return;
         }
 
-        $tableStmt = $conn->prepare("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'email_logs' LIMIT 1");
-        if (!$tableStmt) {
-            return;
-        }
-        $tableStmt->execute();
-        $table = $tableStmt->get_result();
+        $table = $conn->query("SHOW TABLES LIKE 'email_logs'");
         if (!$table || $table->num_rows === 0) {
-            $tableStmt->close();
             return;
         }
-        $tableStmt->close();
 
         $stmt = $conn->prepare(
             "INSERT INTO email_logs

@@ -54,16 +54,6 @@ class AdmitCardService {
      * Save admit card designer settings.
      */
     public static function saveConfig(mysqli $conn, int $inst_id, array $post, int $configId, string $userEmail): array {
-        $own = $conn->prepare("SELECT id FROM admit_card_configs WHERE id = ? AND institution_id = ?");
-        $own->bind_param("ii", $configId, $inst_id);
-        $own->execute();
-        $own->store_result();
-        if ($own->num_rows === 0) {
-            $own->close();
-            return ['success' => false, 'message' => 'Admit card configuration not found.'];
-        }
-        $own->close();
-
         $title    = strip_tags($post['card_title'] ?? 'ADMIT CARD');
         $subtitle = strip_tags($post['subtitle'] ?? 'Registration Session');
         $prov     = strip_tags($post['provisional_text'] ?? 'PROVISIONAL');
@@ -124,16 +114,6 @@ class AdmitCardService {
      */
     public static function resetToDefault(mysqli $conn, int $inst_id, int $configId, string $userEmail): array {
         try {
-            $own = $conn->prepare("SELECT id FROM admit_card_configs WHERE id = ? AND institution_id = ?");
-            $own->bind_param("ii", $configId, $inst_id);
-            $own->execute();
-            $own->store_result();
-            if ($own->num_rows === 0) {
-                $own->close();
-                return ['success' => false, 'message' => 'Admit card configuration not found.'];
-            }
-            $own->close();
-
             $stmt = $conn->prepare("UPDATE admit_card_configs SET 
                 card_title='ADMIT CARD',
                 subtitle='Registration Session',

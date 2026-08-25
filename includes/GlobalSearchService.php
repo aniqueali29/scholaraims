@@ -34,13 +34,12 @@ class GlobalSearchService {
         }
 
         // Fetch assigned technologies for technology isolation
-        $user_tech_ids = self::getUserTechnologyIds($conn, $userId, $instId);
+        $user_tech_ids = self::getUserTechnologyIds($conn, $userId);
 
         // 1. Smart Intent Detection (NLP-lite)
         $intentData = self::detectIntent($rawQuery);
         $intent = $intentData['intent'];
         $searchTerm = $intentData['searchTerm'];
-        $dataIntent = ($intent === 'communication' && !isModuleEnabled('communication_logs', $institution)) ? null : $intent;
 
         $results = [];
 
@@ -55,7 +54,7 @@ class GlobalSearchService {
         // 3. Dynamic Data Search
         // A. Students Search
         if ($can_search_students) {
-            $studentResults = self::searchStudents($conn, $instId, $activeSessionId, $searchTerm, $dataIntent, $is_restricted, $user_tech_ids);
+            $studentResults = self::searchStudents($conn, $instId, $activeSessionId, $searchTerm, $intent, $is_restricted, $user_tech_ids);
             if (!empty($studentResults)) {
                 $results = array_merge($results, $studentResults);
             }
@@ -63,7 +62,7 @@ class GlobalSearchService {
 
         // B. Staff Search
         if ($can_search_staff) {
-            $staffResults = self::searchStaff($conn, $instId, $searchTerm, $dataIntent, $is_restricted, $user_tech_ids);
+            $staffResults = self::searchStaff($conn, $instId, $searchTerm, $intent, $is_restricted, $user_tech_ids);
             if (!empty($staffResults)) {
                 $results = array_merge($results, $staffResults);
             }
@@ -78,7 +77,7 @@ class GlobalSearchService {
         }
 
         // D. SMS Messages Search
-        if ($can_search_sms && isModuleEnabled('communication_logs', $institution)) {
+        if ($can_search_sms) {
             $smsResults = self::searchSms($conn, $instId, $searchTerm);
             if (!empty($smsResults)) {
                 $results = array_merge($results, $smsResults);
@@ -103,12 +102,12 @@ class GlobalSearchService {
     /**
      * Resolve assigned technology IDs for restricted roles
      */
-    public static function getUserTechnologyIds(mysqli $conn, int $userId, int $instId): array {
+    public static function getUserTechnologyIds(mysqli $conn, int $userId): array {
         $user_tech_ids = [];
         if ($userId > 0) {
-            $stmt = $conn->prepare("SELECT ut.technology_id FROM user_technologies ut JOIN users u ON ut.user_id = u.id JOIN technologies t ON ut.technology_id = t.id JOIN departments d ON t.dept_id = d.id WHERE ut.user_id = ? AND u.institution_id = ? AND d.institution_id = ?");
+            $stmt = $conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
             if ($stmt) {
-                $stmt->bind_param("iii", $userId, $instId, $instId);
+                $stmt->bind_param("i", $userId);
                 $stmt->execute();
                 $res = $stmt->get_result();
                 while ($ut_row = $res->fetch_assoc()) {
@@ -138,7 +137,7 @@ class GlobalSearchService {
             'attendance' => ['attendance', 'absent', 'present', 'att'],
             'performance' => ['performance', 'marks', 'grades', 'result', 'report'],
             'profile' => ['profile', 'details', 'about', 'student'],
-            'communication' => ['sms', 'message', 'text', 'whatsapp', 'email', 'mail', 'logs', 'communication', 'alert']
+            'communication' => ['sms', 'message', 'text', 'whatsapp', 'logs', 'communication', 'alert']
         ];
 
         foreach ($intentKeys as $key => $synonyms) {
@@ -173,9 +172,7 @@ class GlobalSearchService {
             ['key' => 'builder', 'title' => 'ID & Admit Cards', 'url' => 'admit_card_builder.php', 'icon' => 'ti ti-id-badge', 'tags' => 'exams roll number identity badges cards identity admin', 'permissions' => ['admit_card_builder', 'id_card_builder']],
             ['key' => 'builder', 'title' => 'Bulk QR Generator', 'url' => 'qr_generator.php', 'icon' => 'ti ti-qrcode', 'tags' => 'bulk qr generator scan attendance cards admission students', 'permissions' => ['qr_generator']],
             ['key' => 'communication', 'title' => 'School Announcements', 'url' => 'announcements.php', 'icon' => 'ti ti-speakerphone', 'tags' => 'broadcast notice news general communication', 'permissions' => ['announcements']],
-            ['key' => 'communication_logs', 'title' => 'Communication Logs', 'url' => 'sms_report.php', 'icon' => 'ti ti-message-dots', 'tags' => 'sms email message logs communication history reports', 'permissions' => ['announcements', 'sms_monitoring']],
             ['key' => 'email_center', 'title' => 'Email Center', 'url' => 'email_center.php', 'icon' => 'ti ti-mail-cog', 'tags' => 'email smtp mail logs queue templates delivery communication', 'permissions' => ['institution_profile']],
-            ['key' => 'sms_monitoring', 'title' => 'SMS Monitor', 'url' => 'sms_debug.php', 'icon' => 'ti ti-message-report', 'tags' => 'sms monitoring queue diagnostics gateway delivery', 'permissions' => ['sms_monitoring']],
             ['key' => 'timetable', 'title' => 'Schedules & Timetables', 'url' => 'timetables.php', 'icon' => 'ti ti-calendar', 'tags' => 'slots schedule periods timing classes', 'permissions' => ['timetable', 'subjects']],
             ['key' => 'core_setup', 'title' => 'School Structure (Subjects/Classes)', 'url' => 'departments.php', 'icon' => 'ti ti-settings', 'tags' => 'setup organization departments classes sections subjects', 'permissions' => ['departments', 'manage_classes', 'subjects']],
             ['key' => 'staff_management', 'title' => 'Staff & User Management', 'url' => 'settings/staff_management.php', 'icon' => 'ti ti-users-group', 'tags' => 'teachers employees users password access permissions', 'permissions' => ['staff_management']],
@@ -194,7 +191,7 @@ class GlobalSearchService {
                 continue;
             }
 
-            if (!in_array($mod['key'], ['staff_management', 'institution_profile', 'students', 'module_management', 'fee_invoices'], true) && !isModuleEnabled($mod['key'], $institution)) {
+            if (!in_array($mod['key'], ['staff_management', 'institution_profile', 'email_center', 'students', 'module_management', 'fee_invoices'], true) && !isModuleEnabled($mod['key'], $institution)) {
                 continue;
             }
 
@@ -239,15 +236,8 @@ class GlobalSearchService {
         }
 
         if ($isRestricted && !empty($userTechIds)) {
-            $userTechIds = array_values(array_filter(array_map('intval', $userTechIds), static fn($id) => $id > 0));
-            if (!empty($userTechIds)) {
-                $placeholders = implode(',', array_fill(0, count($userTechIds), '?'));
-                $sql .= " AND technology_id IN ($placeholders)";
-                $types .= str_repeat('i', count($userTechIds));
-                array_push($params, ...$userTechIds);
-            } else {
-                $sql .= " AND 1 = 0";
-            }
+            $safeIds = implode(',', array_map('intval', $userTechIds));
+            $sql .= " AND technology_id IN ($safeIds)";
         } elseif ($isRestricted) {
             $sql .= " AND 1 = 0";
         }
@@ -278,10 +268,10 @@ class GlobalSearchService {
                     $icon = 'ti ti-calendar-event';
                     $typeText = 'ACTION';
                 } elseif ($intent === 'communication' || (preg_match('/^\+?\d+$/', $searchTerm) && stripos($row['parent_phone'] ?? '', $searchTerm) !== false)) {
-                    $title = "Communication History: " . $row['name'];
+                    $title = "SMS History: " . $row['name'];
                     $url = 'sms_report.php?student_id=' . $row['id'];
                     $icon = 'ti ti-message-2-share';
-                    $typeText = 'COMMUNICATION LOGS';
+                    $typeText = 'SMS REPORT';
                 }
 
                 $results[] = [
@@ -321,15 +311,8 @@ class GlobalSearchService {
         $types = "issss";
 
         if ($isRestricted && !empty($userTechIds)) {
-            $userTechIds = array_values(array_filter(array_map('intval', $userTechIds), static fn($id) => $id > 0));
-            if (!empty($userTechIds)) {
-                $placeholders = implode(',', array_fill(0, count($userTechIds), '?'));
-                $sql .= " AND (technology_id IN ($placeholders) OR role IN ('super_admin', 'owner', 'institution_admin'))";
-                $types .= str_repeat('i', count($userTechIds));
-                array_push($params, ...$userTechIds);
-            } else {
-                $sql .= " AND 1 = 0";
-            }
+            $safeIds = implode(',', array_map('intval', $userTechIds));
+            $sql .= " AND (technology_id IN ($safeIds) OR role IN ('super_admin', 'owner', 'institution_admin'))";
         } elseif ($isRestricted) {
             $sql .= " AND 1 = 0";
         }
@@ -351,11 +334,11 @@ class GlobalSearchService {
                 if (!empty($row['phone'])) $meta .= " | Ph: " . $row['phone'];
                 if (!empty($row['email'])) $meta .= " | Email: " . $row['email'];
 
-                if ($intent === 'communication' || (preg_match('/^\+?\d+$/', $searchTerm) && stripos($row['phone'] ?? '', $searchTerm) !== false) || (strpos($searchTerm, '@') !== false && stripos($row['email'] ?? '', $searchTerm) !== false)) {
-                    $title = "Communication History: " . $row['name'];
-                    $url = !empty($row['phone']) ? 'sms_report.php?phone=' . urlencode($row['phone']) : 'sms_report.php?email=' . urlencode($row['email']);
+                if ($intent === 'communication' || (preg_match('/^\+?\d+$/', $searchTerm) && stripos($row['phone'] ?? '', $searchTerm) !== false)) {
+                    $title = "SMS History: " . $row['name'];
+                    $url = 'sms_report.php?phone=' . urlencode($row['phone']);
                     $icon = 'ti ti-message-report';
-                    $typeText = 'COMMUNICATION LOGS';
+                    $typeText = 'SMS REPORT';
                 }
 
                 $results[] = [
@@ -364,8 +347,7 @@ class GlobalSearchService {
                     'title' => $title,
                     'url'   => $url,
                     'icon'  => $icon,
-                    'meta'  => $meta,
-                    'email' => $row['email'] ?? ''
+                    'meta'  => $meta
                 ];
             }
             $stmt->close();
@@ -388,20 +370,13 @@ class GlobalSearchService {
         $results = [];
         $q = "%$searchTerm%";
 
-        $sql = "SELECT i.id, s.name as student_name, i.status FROM fee_invoices i JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id WHERE (s.name LIKE ? OR s.roll_no LIKE ? OR CAST(i.id AS CHAR) LIKE ?) AND i.institution_id = ? AND i.session_id = ?";
+        $sql = "SELECT i.id, s.name as student_name, i.status FROM fee_invoices i JOIN students s ON i.student_id = s.id WHERE (s.name LIKE ? OR s.roll_no LIKE ? OR CAST(i.id AS CHAR) LIKE ?) AND i.institution_id = ? AND i.session_id = ?";
         $params = [$q, $q, $q, $instId, (int)$activeSessionId];
         $types = "sssii";
 
         if ($isRestricted && !empty($userTechIds)) {
-            $userTechIds = array_values(array_filter(array_map('intval', $userTechIds), static fn($id) => $id > 0));
-            if (!empty($userTechIds)) {
-                $placeholders = implode(',', array_fill(0, count($userTechIds), '?'));
-                $sql .= " AND s.technology_id IN ($placeholders)";
-                $types .= str_repeat('i', count($userTechIds));
-                array_push($params, ...$userTechIds);
-            } else {
-                $sql .= " AND 1 = 0";
-            }
+            $safeIds = implode(',', array_map('intval', $userTechIds));
+            $sql .= " AND s.technology_id IN ($safeIds)";
         } elseif ($isRestricted) {
             $sql .= " AND 1 = 0";
         }
@@ -445,14 +420,13 @@ class GlobalSearchService {
                 WHERE institution_id = ? AND message LIKE ?
                 GROUP BY COALESCE(student_id, 0), phone_number
             ) s2 ON s1.id = s2.max_id
-            LEFT JOIN students std ON s1.student_id = std.id AND std.institution_id = s1.institution_id
-            WHERE s1.institution_id = ?
+            LEFT JOIN students std ON s1.student_id = std.id
             ORDER BY s1.created_at DESC
             LIMIT 5
         ");
 
         if ($stmt) {
-            $stmt->bind_param("isi", $instId, $q, $instId);
+            $stmt->bind_param("is", $instId, $q);
             $stmt->execute();
             $res = $stmt->get_result();
             while ($row = $res->fetch_assoc()) {
