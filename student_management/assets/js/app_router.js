@@ -268,14 +268,12 @@
       window.history.pushState({ module: fileUrl }, '', displayUrl);
     }
 
-    // Fetch content with cache-busting timestamp - target physical student_management/ path
+    // Fetch content through the physical student_management path.
     let ajaxTarget = getAjaxTargetUrl(fileUrl);
-    const requestUrl = ajaxTarget + (ajaxTarget.includes('?') ? '&' : '?') + 't=' + new Date().getTime();
     $.ajax({
-      url: requestUrl,
+      url: ajaxTarget,
       type: 'GET',
       data: { ajax: 1 },
-      cache: false,
       success: function (response) {
         // Handle JSON License Errors
         if (typeof response === 'object' && response.status === 'license_error') {

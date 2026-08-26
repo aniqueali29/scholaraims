@@ -159,14 +159,13 @@
           // Show Loading
           contentArea.innerHTML = '<div class="d-flex justify-content-center align-items-center h-100 portal-loading-shell"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div></div>';
 
-          // Fetch Content with Cache Buster - target physical student_management/ path
+          // Fetch content through the physical student_management path.
           let fetchTarget = moduleUrl;
           if (!fetchTarget.startsWith('student_management/') && !fetchTarget.startsWith('/')) {
               fetchTarget = window.SAUrls ? window.SAUrls.studentManagement(fetchTarget) : fetchTarget;
           }
-          const cacheBuster = '&_t=' + Date.now();
           const cspNonce = document.querySelector('script[nonce]')?.nonce || '';
-          fetch(fetchTarget + (fetchTarget.includes('?') ? '&' : '?') + 'ajax=1' + cacheBuster, {
+          fetch(fetchTarget + (fetchTarget.includes('?') ? '&' : '?') + 'ajax=1', {
               method: 'GET',
               headers: cspNonce ? { 'X-CSP-Nonce': cspNonce } : {}
           })
@@ -239,8 +238,10 @@
               const newScript = document.createElement("script");
               if (nonce) newScript.setAttribute('nonce', nonce);
               if (script.src) {
+                  const existingScript = Array.from(document.scripts).some(existing => existing.src === script.src);
+                  if (existingScript) return;
                   newScript.src = script.src;
-                  newScript.async = true;
+                  newScript.async = false;
               } else {
                   // Wrap in IIFE/Block to prevent 'Identifier has already been declared' errors with let/const
                   newScript.textContent = '{' + script.textContent + '}';
