@@ -201,7 +201,7 @@ foreach ($emailTemplateUsage as $key => $meta) {
                     <div class="iph-field">
                         <label class="iph-label">SMTP Password</label>
                         <div class="iph-password-wrap">
-                            <input type="text" name="mail_pass" id="mail_pass" class="iph-input iph-secret-input" 
+                            <input type="password" name="mail_pass" id="mail_pass" class="iph-input iph-secret-input"
                                 placeholder="••••••••••••" value="<?php echo htmlspecialchars($_ENV['MAIL_PASS'] ?? ''); ?>"
                                 autocomplete="off"
                                 autocapitalize="none"

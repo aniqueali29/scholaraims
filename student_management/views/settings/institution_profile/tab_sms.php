@@ -88,7 +88,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                         <div class="iph-field">
                             <label class="iph-label">Auth Token</label>
                             <div class="iph-password-wrap">
-                                <input type="text" name="twilio_token" id="twilio_token" class="iph-input iph-secret-input" placeholder="Enter Twilio Token" value="<?php echo !empty($sms_settings['twilio_token']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['twilio_token'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
+                                <input type="password" name="twilio_token" id="twilio_token" class="iph-input iph-secret-input" placeholder="Enter Twilio Token" value="<?php echo !empty($sms_settings['twilio_token']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['twilio_token'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
                                 <i class="fas fa-eye iph-password-eye" id="toggleSmsToken" role="button" tabindex="0" aria-label="Show password"></i>
                             </div>
                         </div>
@@ -104,7 +104,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     <div class="iph-field">
                         <label class="iph-label">AiSMS API Secret</label>
                         <div class="iph-password-wrap">
-                            <input type="text" name="aisms_secret" id="aisms_secret" class="iph-input iph-secret-input" placeholder="Enter AiSMS Secret" value="<?php echo !empty($sms_settings['aisms_secret']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['aisms_secret'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
+                            <input type="password" name="aisms_secret" id="aisms_secret" class="iph-input iph-secret-input" placeholder="Enter AiSMS Secret" value="<?php echo !empty($sms_settings['aisms_secret']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['aisms_secret'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
                             <i class="fas fa-eye iph-password-eye" id="toggleAiSmsSecret" role="button" tabindex="0" aria-label="Show password"></i>
                         </div>
                     </div>
@@ -132,7 +132,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     <div class="iph-field">
                         <label class="iph-label">Telerivet API Key</label>
                         <div class="iph-password-wrap">
-                            <input type="text" name="telerivet_api_key" id="telerivet_api_key" class="iph-input iph-secret-input" placeholder="Enter Telerivet Key" value="<?php echo !empty($sms_settings['telerivet_api_key']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['telerivet_api_key'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
+                            <input type="password" name="telerivet_api_key" id="telerivet_api_key" class="iph-input iph-secret-input" placeholder="Enter Telerivet Key" value="<?php echo !empty($sms_settings['telerivet_api_key']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['telerivet_api_key'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
                             <i class="fas fa-eye iph-password-eye" id="toggleTelerivetKey" role="button" tabindex="0" aria-label="Show password"></i>
                         </div>
                     </div>
@@ -158,7 +158,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                         <div class="iph-field">
                             <label class="iph-label">Password</label>
                             <div class="iph-password-wrap">
-                                <input type="text" name="smsgate_cloud_password" class="iph-input iph-secret-input" placeholder="Password" value="<?php echo !empty($sms_settings['smsgate_password']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['smsgate_password'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
+                                <input type="password" name="smsgate_cloud_password" class="iph-input iph-secret-input" placeholder="Password" value="<?php echo !empty($sms_settings['smsgate_password']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['smsgate_password'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
                                 <i class="fas fa-eye toggleSmsgatePass iph-password-eye" role="button" tabindex="0" aria-label="Show password"></i>
                             </div>
                         </div>
@@ -185,7 +185,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                         <div class="iph-field">
                             <label class="iph-label">Local Server Password</label>
                             <div class="iph-password-wrap">
-                                <input type="text" name="smsgate_local_password" class="iph-input iph-secret-input" placeholder="Password" value="<?php echo !empty($sms_settings['smsgate_password']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['smsgate_password'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
+                                <input type="password" name="smsgate_local_password" class="iph-input iph-secret-input" placeholder="Password" value="<?php echo !empty($sms_settings['smsgate_password']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['smsgate_password'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
                                 <i class="fas fa-eye toggleSmsgatePass iph-password-eye" role="button" tabindex="0" aria-label="Show password"></i>
                             </div>
                         </div>
@@ -301,7 +301,7 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
     </form>
 
     <div class="iph-mail-admin-grid">
-        <div class="iph-panel iph-smtp-test-panel">
+        <div class="iph-panel iph-message-test-panel">
             <div class="iph-panel-header">
                 <div class="iph-panel-icon iph-panel-icon-sms"><i class="fas fa-vial"></i></div>
                 <div>

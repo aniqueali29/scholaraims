@@ -283,18 +283,9 @@
         const wrap = t.closest('.iph-password-wrap');
         const inp = wrap ? wrap.querySelector('input') : null;
         if (!inp) return true;
-        if (inp.classList.contains('iph-secret-input')) {
-            const visible = inp.classList.toggle('is-visible');
-            inp.style.webkitTextSecurity = visible ? 'none' : 'disc';
-            inp.style.textSecurity = visible ? 'none' : 'disc';
-            t.classList.toggle('fa-eye', !visible);
-            t.classList.toggle('fa-eye-slash', visible);
-            t.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
-            return true;
-        }
         inp.type = inp.type === 'password' ? 'text' : 'password';
-        t.classList.toggle('fa-eye');
-        t.classList.toggle('fa-eye-slash');
+        t.classList.toggle('fa-eye', inp.type === 'password');
+        t.classList.toggle('fa-eye-slash', inp.type === 'text');
         t.setAttribute('aria-label', inp.type === 'password' ? 'Show password' : 'Hide password');
         return true;
     }

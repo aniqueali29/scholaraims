@@ -249,7 +249,8 @@
     line-height: 1.4;
     font-weight: 500;
 }
-.iph-smtp-test-panel {
+.iph-smtp-test-panel,
+.iph-message-test-panel {
     width: 100%;
 }
 .iph-smtp-test-body {
@@ -583,9 +584,6 @@
 .iph-password-eye:hover {
     color: #2563eb;
     background: #eff6ff;
-}
-.iph-secret-input:not(.is-visible) {
-    -webkit-text-security: disc;
 }
 .iph-danger-hint { color: #ef4444; }
 .iph-mode-grid { display: flex; gap: 14px; flex-wrap: wrap; }
