@@ -161,6 +161,27 @@ CREATE TABLE `email_logs` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
+-- Table structure for table `email_template_overrides`
+--
+
+CREATE TABLE `email_template_overrides` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `template_key` varchar(100) NOT NULL,
+  `subject` varchar(255) NOT NULL,
+  `intro` text NOT NULL,
+  `note` text DEFAULT NULL,
+  `button_text` varchar(100) DEFAULT NULL,
+  `button_url` text DEFAULT NULL,
+  `updated_by` varchar(255) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_email_template_institution_key` (`institution_id`,`template_key`),
+  KEY `idx_email_template_institution` (`institution_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
 -- Table structure for table `email_queue`
 --
 
