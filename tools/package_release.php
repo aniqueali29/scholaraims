@@ -51,12 +51,14 @@ if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
 $excludedPatterns = [
     '^\.git',
     '^\.agents',
+    '^\.claude',
     '^\.env$',
     '^\.env\.tmp\.',
     '^config\/license\.key',
     '^install\/install\.lock',
     '^license_server',
     '^graphify-out',
+    '^documentation',
     '^uploads',
     '^registration-portal\/uploads',
     '^storage\/registration_uploads',
@@ -68,6 +70,8 @@ $excludedPatterns = [
     '^scratch',
     '^\.semgrepignore',
     '^skills-lock\.json$',
+    '^package-lock\.json$',
+    '^production\.md$',
     '^(issue|issues|index_issues|session|security|modernization|moderization|walkthrough|implementation_plan|RELEASE_CHECKLIST|AGENTS|POST_OPTIMIZATION_FINAL_AUDIT|features_dashboard)\.md$',
     '^docs',
     '^dist',
@@ -112,7 +116,10 @@ if (file_exists($envExample)) {
     $zip->addFile($envExample, '.env.example');
 }
 
-$zip->close();
+if (!$zip->close()) {
+    fwrite(STDERR, "Error: Unable to finalize {$zipPath}\n");
+    exit(1);
+}
 
 $sizeMB = round(filesize($zipPath) / (1024 * 1024), 2);
 echo "Successfully packaged {$count} files into {$zipName} ({$sizeMB} MB)\n";

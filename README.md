@@ -2,7 +2,7 @@
 
 [![PHP Version](https://img.shields.io/badge/PHP-8.1%2B-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://php.net)
 [![Database](https://img.shields.io/badge/MySQL-MariaDB-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://mysql.com)
-[![License](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](LICENSE)
+[![License](https://img.shields.io/badge/License-Commercial-blue.svg?style=for-the-badge)](#-license)
 
 **ScholarAIMS** is an enterprise-grade, multi-tenant Academic Information & School Management System built with PHP & MySQL. Designed for modern educational institutions, it offers complete administrative control—from attendance scanning and online learning to library management, fee accounting, and real-time security auditing.
 
@@ -130,4 +130,4 @@ scholaraims/
 
 ## 📜 License
 
-Distributed under the MIT License. See `LICENSE` for details.
+ScholarAIMS is commercial software with license-key activation and central license verification. Distribution, resale, modification, and production use are governed by the commercial license terms provided with the customer package or purchase agreement.

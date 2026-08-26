@@ -11,6 +11,11 @@ strix_runs/
 uploads/*
 !uploads/.gitkeep
 
+# Public registration runtime uploads
+registration-portal/uploads/*
+!registration-portal/uploads/.htaccess
+!registration-portal/uploads/.gitkeep
+
 # Backups directory
 storage/backups/*
 !storage/backups/.htaccess
@@ -27,6 +32,12 @@ Thumbs.db
 # Build releases and scratch directories
 dist/
 scratch/
+graphify-out/
+.claude/
+.agents/rules/
+.agents/workflows/
+documentation/
+package-lock.json
 
 # E2E Test artifacts and dependencies
 node_modules/
@@ -41,4 +52,3 @@ tests/e2e/test-results/
 .env.e2e
 tests/.env.e2e
 tests/e2e/.env.e2e
-
