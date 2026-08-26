@@ -2,16 +2,52 @@
 
 class MailTemplate
 {
-    public static function render(string $templateKey, array $data): array
+    public static function loadDefault(string $templateKey): ?array
     {
         $templatePath = __DIR__ . '/templates/' . basename($templateKey) . '.php';
         if (!is_file($templatePath)) {
-            throw new InvalidArgumentException("Mail template not found: {$templateKey}");
+            return null;
         }
 
         $template = require $templatePath;
-        if (!is_array($template)) {
-            throw new RuntimeException("Mail template must return an array: {$templateKey}");
+        return is_array($template) ? $template : null;
+    }
+
+    public static function overrides(mysqli $conn, int $institutionId): array
+    {
+        if ($institutionId <= 0) {
+            return [];
+        }
+
+        $overrides = [];
+        $stmt = $conn->prepare("SELECT template_key, subject, intro, note, button_text, button_url FROM email_template_overrides WHERE institution_id = ?");
+        if ($stmt) {
+            $stmt->bind_param("i", $institutionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            if ($res) {
+                while ($row = $res->fetch_assoc()) {
+                    $overrides[$row['template_key']] = $row;
+                }
+            }
+            $stmt->close();
+        }
+        return $overrides;
+    }
+
+    public static function render(string $templateKey, array $data, ?array $override = null): array
+    {
+        $template = self::loadDefault($templateKey);
+        if (!$template) {
+            throw new InvalidArgumentException("Mail template not found: {$templateKey}");
+        }
+
+        if (is_array($override)) {
+            foreach (['subject', 'intro', 'note', 'button_text', 'button_url'] as $field) {
+                if (isset($override[$field]) && $override[$field] !== '') {
+                    $template[$field] = $override[$field];
+                }
+            }
         }
 
         $subject = self::subject((string)($template['subject'] ?? ''), $data);

@@ -181,7 +181,7 @@
             const rawSubject = row.subject || '';
             const subject = escapeHtml(rawSubject);
             const label = escapeHtml(row.label || '');
-            const typeLabel = row.type === 'queue' ? 'Queue' : (row.type === 'diagnostic' ? 'Diagnostic' : 'Log');
+            const typeLabel = row.type === 'queue' ? 'Queue' : (row.type === 'template' ? 'Template' : (row.type === 'diagnostic' ? 'Diagnostic' : 'Log'));
             const detail = escapeHtml(row.detail || '');
             const error = row.raw_error
                 ? '<button type="button" class="ec-detail-preview ec-error" data-ec-title="Email Delivery Detail" data-ec-detail="' + detail + '">'
@@ -235,6 +235,27 @@
         renderRows('ecRecordsList', filtered);
     }
 
+    function normalizeTemplate(row) {
+        return {
+            id: row.key || '',
+            type: 'template',
+            label: row.key || '',
+            subject: row.title || row.subject || '(No title)',
+            template: row.subject || '',
+            status: 'configured',
+            attempts: '',
+            created_at: 'Template',
+            raw_created_at: '',
+            raw_error: '',
+            detail: [
+                'Type: Template',
+                'Key: ' + (row.key || ''),
+                'Title: ' + (row.title || ''),
+                'Subject: ' + (row.subject || '')
+            ].filter(Boolean).join('\n')
+        };
+    }
+
     function resetAndApplyFilters() {
         currentPage = 1;
         pageSize = parseInt(document.getElementById('ecPageSize')?.value || '10', 10) || 10;
@@ -245,15 +266,18 @@
         loadOverview();
         const logsParams = new URLSearchParams({ ajax: '1', action: 'logs', limit: '500' });
         const queueParams = new URLSearchParams({ ajax: '1', action: 'queue', limit: '500' });
+        const templateParams = new URLSearchParams({ ajax: '1', action: 'templates' });
         Promise.all([
             getJson('email_center.php?' + logsParams.toString()),
-            getJson('email_center.php?' + queueParams.toString())
-        ]).then(([logsData, queueData]) => {
+            getJson('email_center.php?' + queueParams.toString()),
+            getJson('email_center.php?' + templateParams.toString())
+        ]).then(([logsData, queueData, templateData]) => {
             if (!logsData.success) toast(logsData.message || 'Failed to load email logs.', 'error');
             if (!queueData.success) toast(queueData.message || 'Failed to load email queue.', 'error');
             records = [
                 ...(logsData.success ? (logsData.logs || []).map(row => normalizeRecord(row, 'log')) : []),
                 ...(queueData.success ? (queueData.queue || []).map(row => normalizeRecord(row, 'queue')) : []),
+                ...(templateData.success ? (templateData.templates || []).map(normalizeTemplate) : []),
                 ...diagnosticRows()
             ];
             applyFilters();
@@ -282,6 +306,20 @@
         const detailBtn = e.target.closest('.ec-detail-preview');
         if (detailBtn) {
             openDetailModal(detailBtn.dataset.ecTitle || 'Email Detail', detailBtn.dataset.ecDetail || detailBtn.textContent || '');
+            return;
+        }
+
+        const tabBtn = e.target.closest('[data-ec-tab-type]');
+        if (tabBtn) {
+            const type = tabBtn.dataset.ecTabType || '';
+            document.querySelectorAll('[data-ec-tab-type]').forEach(btn => {
+                const active = btn === tabBtn;
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            const typeSelect = document.getElementById('ecRecordType');
+            if (typeSelect) typeSelect.value = type;
+            resetAndApplyFilters();
             return;
         }
 

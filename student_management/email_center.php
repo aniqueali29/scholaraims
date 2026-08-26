@@ -64,6 +64,9 @@ if ($isApiRequest) {
         case 'queue':
             echo json_encode($service->queue($_GET));
             break;
+        case 'templates':
+            echo json_encode($service->templates());
+            break;
         case 'process_queue':
             echo json_encode($service->processQueue((int)($_POST['limit'] ?? 50)));
             break;

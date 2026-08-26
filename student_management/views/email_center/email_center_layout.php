@@ -12,7 +12,7 @@
         <div>
             <h1 class="ec-page-title">
                 <span class="ec-title-icon"><i class="fas fa-envelope-open-text"></i></span>
-                Email Delivery Diagnostics
+                Email Center
             </h1>
             <div class="ec-meta-row">
                 <span class="fw-semibold text-dark"><?php echo htmlspecialchars($institution['institution_name'] ?? 'Institution'); ?></span>
@@ -83,12 +83,18 @@
                     <i class="fas fa-list-check text-primary"></i>
                     Email Records
                 </h6>
+                <div class="ec-tabs" role="tablist" aria-label="Email Center record filters">
+                    <button type="button" class="ec-tab active" id="ecTabLogs" data-ec-tab-type="log" aria-selected="true">Logs</button>
+                    <button type="button" class="ec-tab" id="ecTabQueue" data-ec-tab-type="queue" aria-selected="false">Queue</button>
+                    <button type="button" class="ec-tab" id="ecTabTemplates" data-ec-tab-type="template" aria-selected="false">Templates</button>
+                </div>
             </div>
             <div class="ec-toolbar">
                 <select id="ecRecordType" class="ec-input">
                     <option value="">All types</option>
                     <option value="log">Logs</option>
                     <option value="queue">Queue</option>
+                    <option value="template">Templates</option>
                     <option value="diagnostic">Diagnostics</option>
                 </select>
                 <select id="ecRecordStatus" class="ec-input">

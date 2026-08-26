@@ -59,7 +59,25 @@ class MailQueue
         while ($row = $res->fetch_assoc()) {
             $processed++;
             $id = (int)$row['id'];
-            $conn->query("UPDATE email_queue SET status = 'processing', attempts = attempts + 1 WHERE id = {$id}");
+            $rowInstId = isset($row['institution_id']) && $row['institution_id'] !== null && (int)$row['institution_id'] > 0
+                ? (int)$row['institution_id']
+                : null;
+
+            if ($rowInstId !== null) {
+                $stmtProc = $conn->prepare("UPDATE email_queue SET status = 'processing', attempts = attempts + 1 WHERE id = ? AND institution_id = ?");
+                if ($stmtProc) {
+                    $stmtProc->bind_param('ii', $id, $rowInstId);
+                    $stmtProc->execute();
+                    $stmtProc->close();
+                }
+            } else {
+                $stmtProc = $conn->prepare("UPDATE email_queue SET status = 'processing', attempts = attempts + 1 WHERE id = ?");
+                if ($stmtProc) {
+                    $stmtProc->bind_param('i', $id);
+                    $stmtProc->execute();
+                    $stmtProc->close();
+                }
+            }
 
             $ok = false;
             $error = null;
@@ -76,16 +94,38 @@ class MailQueue
 
             if ($ok) {
                 $sent++;
-                $stmt = $conn->prepare("UPDATE email_queue SET status = 'sent', sent_at = NOW(), last_error = NULL WHERE id = ?");
-                $stmt->bind_param('i', $id);
-                $stmt->execute();
-                $stmt->close();
+                if ($rowInstId !== null) {
+                    $stmt = $conn->prepare("UPDATE email_queue SET status = 'sent', sent_at = NOW(), last_error = NULL WHERE id = ? AND institution_id = ?");
+                    if ($stmt) {
+                        $stmt->bind_param('ii', $id, $rowInstId);
+                        $stmt->execute();
+                        $stmt->close();
+                    }
+                } else {
+                    $stmt = $conn->prepare("UPDATE email_queue SET status = 'sent', sent_at = NOW(), last_error = NULL WHERE id = ?");
+                    if ($stmt) {
+                        $stmt->bind_param('i', $id);
+                        $stmt->execute();
+                        $stmt->close();
+                    }
+                }
             } else {
                 $failed++;
-                $stmt = $conn->prepare("UPDATE email_queue SET status = 'failed', last_error = ? WHERE id = ?");
-                $stmt->bind_param('si', $error, $id);
-                $stmt->execute();
-                $stmt->close();
+                if ($rowInstId !== null) {
+                    $stmt = $conn->prepare("UPDATE email_queue SET status = 'failed', last_error = ? WHERE id = ? AND institution_id = ?");
+                    if ($stmt) {
+                        $stmt->bind_param('sii', $error, $id, $rowInstId);
+                        $stmt->execute();
+                        $stmt->close();
+                    }
+                } else {
+                    $stmt = $conn->prepare("UPDATE email_queue SET status = 'failed', last_error = ? WHERE id = ?");
+                    if ($stmt) {
+                        $stmt->bind_param('si', $error, $id);
+                        $stmt->execute();
+                        $stmt->close();
+                    }
+                }
             }
 
             MailLogger::log($conn, [

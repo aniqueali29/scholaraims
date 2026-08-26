@@ -79,7 +79,7 @@ class QuizService {
         $whereClause = implode(" AND ", $where);
 
         // Count Query
-        $countSql = "SELECT COUNT(*) as total FROM quizzes q LEFT JOIN subjects s ON q.subject_id = s.id WHERE $whereClause";
+        $countSql = "SELECT COUNT(*) as total FROM quizzes q LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id WHERE $whereClause";
         $stmt = $this->conn->prepare($countSql);
         if ($stmt) {
             $stmt->bind_param($types, ...$params);
@@ -96,9 +96,9 @@ class QuizService {
                        (SELECT COUNT(*) FROM quiz_attempts WHERE quiz_id = q.id) as attempt_count,
                        (SELECT COUNT(*) FROM quiz_attempts WHERE quiz_id = q.id AND status = 'completed') as completed_count
                 FROM quizzes q
-                LEFT JOIN subjects s ON q.subject_id = s.id
-                LEFT JOIN departments d ON q.department_id = d.id
-                LEFT JOIN technologies t ON q.technology_id = t.id
+                LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id
+                LEFT JOIN departments d ON q.department_id = d.id AND d.institution_id = q.institution_id
+                LEFT JOIN technologies t ON q.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = q.institution_id)
                 WHERE $whereClause
                 ORDER BY q.created_at DESC
                 LIMIT ? OFFSET ?";
@@ -146,9 +146,9 @@ class QuizService {
     public function getQuizById(int $quiz_id): ?array {
         $stmt = $this->conn->prepare("SELECT q.*, s.subject_name, d.name as department_name, t.name as technology_name
                                       FROM quizzes q
-                                      LEFT JOIN subjects s ON q.subject_id = s.id
-                                      LEFT JOIN departments d ON q.department_id = d.id
-                                      LEFT JOIN technologies t ON q.technology_id = t.id
+                                      LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id
+                                      LEFT JOIN departments d ON q.department_id = d.id AND d.institution_id = q.institution_id
+                                      LEFT JOIN technologies t ON q.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = q.institution_id)
                                       WHERE q.id = ? AND q.institution_id = ?");
         if (!$stmt) return null;
         $stmt->bind_param("ii", $quiz_id, $this->institution_id);
@@ -315,7 +315,7 @@ class QuizService {
                        (SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = q.id) as question_count,
                        (SELECT COUNT(*) FROM quiz_answers WHERE attempt_id = qa.id AND is_correct = 1) as correct_count
                 FROM quizzes q
-                LEFT JOIN subjects s ON q.subject_id = s.id
+                LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id
                 LEFT JOIN quiz_attempts qa ON q.id = qa.quiz_id AND qa.student_id = ?
                 WHERE q.institution_id = ? AND q.class_name = ? AND (q.session_id = ? OR q.session_id = 0 OR q.session_id IS NULL)
                   AND (q.section = ? OR q.section = '' OR q.section = '0' OR q.section IS NULL)
@@ -469,14 +469,14 @@ class QuizService {
      * Record Anti-Cheat tab-switch / window blur violation
      */
     public function recordViolation(int $attempt_id, int $student_id): array {
-        $stmt = $this->conn->prepare("UPDATE quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id SET qa.violations_count = qa.violations_count + 1 WHERE qa.id = ? AND qa.student_id = ?");
-        $stmt->bind_param("ii", $attempt_id, $student_id);
+        $stmt = $this->conn->prepare("UPDATE quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id SET qa.violations_count = qa.violations_count + 1 WHERE qa.id = ? AND qa.student_id = ? AND q.institution_id = ?");
+        $stmt->bind_param("iii", $attempt_id, $student_id, $this->institution_id);
         $stmt->execute();
         $stmt->close();
 
         // Get updated count and violation limit
-        $chk = $this->conn->prepare("SELECT qa.violations_count, q.violation_limit FROM quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id WHERE qa.id = ?");
-        $chk->bind_param("i", $attempt_id);
+        $chk = $this->conn->prepare("SELECT qa.violations_count, q.violation_limit FROM quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id WHERE qa.id = ? AND q.institution_id = ?");
+        $chk->bind_param("ii", $attempt_id, $this->institution_id);
         $chk->execute();
         $row = $chk->get_result()->fetch_assoc();
         $chk->close();
@@ -501,8 +501,8 @@ class QuizService {
      * Toggle flag on question for review
      */
     public function toggleQuestionFlag(int $attempt_id, int $student_id, int $question_id): array {
-        $chk = $this->conn->prepare("SELECT id FROM quiz_attempts WHERE id = ? AND student_id = ?");
-        $chk->bind_param("ii", $attempt_id, $student_id);
+        $chk = $this->conn->prepare("SELECT qa.id FROM quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id WHERE qa.id = ? AND qa.student_id = ? AND q.institution_id = ?");
+        $chk->bind_param("iii", $attempt_id, $student_id, $this->institution_id);
         $chk->execute();
         if (!$chk->get_result()->fetch_assoc()) {
             $chk->close();
@@ -522,8 +522,8 @@ class QuizService {
      * Submit and auto-grade a Quiz Attempt
      */
     public function submitQuizAttempt(int $attempt_id, int $student_id, bool $forced_timeout = false): array {
-        $chk = $this->conn->prepare("SELECT qa.*, q.total_marks, q.passing_percentage FROM quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id WHERE qa.id = ? AND qa.student_id = ?");
-        $chk->bind_param("ii", $attempt_id, $student_id);
+        $chk = $this->conn->prepare("SELECT qa.*, q.total_marks, q.passing_percentage FROM quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id WHERE qa.id = ? AND qa.student_id = ? AND q.institution_id = ?");
+        $chk->bind_param("iii", $attempt_id, $student_id, $this->institution_id);
         $chk->execute();
         $attempt = $chk->get_result()->fetch_assoc();
         $chk->close();
@@ -548,8 +548,8 @@ class QuizService {
         $s_stmt->close();
 
         $submit_time = date('Y-m-d H:i:s');
-        $upd = $this->conn->prepare("UPDATE quiz_attempts SET status = 'completed', score = ?, submit_time = ? WHERE id = ?");
-        $upd->bind_param("dsi", $score, $submit_time, $attempt_id);
+        $upd = $this->conn->prepare("UPDATE quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id SET qa.status = 'completed', qa.score = ?, qa.submit_time = ? WHERE qa.id = ? AND q.institution_id = ?");
+        $upd->bind_param("dsii", $score, $submit_time, $attempt_id, $this->institution_id);
         $upd->execute();
         $upd->close();
 
@@ -574,10 +574,10 @@ class QuizService {
         $stmt = $this->conn->prepare("SELECT qa.*, q.title, q.description, q.total_marks, q.passing_percentage, q.duration_minutes, s.subject_name
                                       FROM quiz_attempts qa
                                       JOIN quizzes q ON qa.quiz_id = q.id
-                                      LEFT JOIN subjects s ON q.subject_id = s.id
-                                      WHERE qa.id = ? AND (qa.student_id = ? OR ? = 0)");
+                                      LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id
+                                      WHERE qa.id = ? AND q.institution_id = ? AND (qa.student_id = ? OR ? = 0)");
         if (!$stmt) return null;
-        $stmt->bind_param("iii", $attempt_id, $student_id, $student_id);
+        $stmt->bind_param("iiii", $attempt_id, $this->institution_id, $student_id, $student_id);
         $stmt->execute();
         $attempt = $stmt->get_result()->fetch_assoc();
         $stmt->close();
