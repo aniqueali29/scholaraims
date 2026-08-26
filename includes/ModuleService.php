@@ -315,7 +315,7 @@ class ModuleService {
             }
         }
 
-        if (!$zip->extractTo($extractTemp . DIRECTORY_SEPARATOR)) {
+        if (!self::extractAddonZipSafely($zip, $extractTemp)) {
             $zip->close();
             self::recursiveRemoveDir($extractTemp);
             return ['success' => false, 'message' => 'Failed to extract addon package.', 'code' => 500];
@@ -404,6 +404,47 @@ class ModuleService {
         }
         $ext = strtolower(pathinfo($normalized, PATHINFO_EXTENSION));
         return !in_array($ext, ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1', 'js'], true);
+    }
+
+    private static function extractAddonZipSafely(ZipArchive $zip, string $extractTemp): bool {
+        $base = realpath($extractTemp);
+        if ($base === false) return false;
+        $base = rtrim($base, DIRECTORY_SEPARATOR . '/\\') . DIRECTORY_SEPARATOR;
+
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $entry = $zip->getNameIndex($i);
+            if (!is_string($entry) || !self::isSafeAddonEntry($entry)) return false;
+
+            $normalized = str_replace('\\', '/', $entry);
+            $relative = str_replace('/', DIRECTORY_SEPARATOR, $normalized);
+            $destination = $extractTemp . DIRECTORY_SEPARATOR . $relative;
+
+            if (str_ends_with($normalized, '/')) {
+                if (!is_dir($destination) && !@mkdir($destination, 0777, true)) return false;
+                $realDir = realpath($destination);
+                if ($realDir === false || strpos(rtrim($realDir, DIRECTORY_SEPARATOR . '/\\') . DIRECTORY_SEPARATOR, $base) !== 0) return false;
+                continue;
+            }
+
+            $parent = dirname($destination);
+            if (!is_dir($parent) && !@mkdir($parent, 0777, true)) return false;
+            $realParent = realpath($parent);
+            if ($realParent === false || strpos(rtrim($realParent, DIRECTORY_SEPARATOR . '/\\') . DIRECTORY_SEPARATOR, $base) !== 0) return false;
+
+            $input = $zip->getStream($entry);
+            if ($input === false) return false;
+            $output = @fopen($destination, 'wb');
+            if ($output === false) {
+                fclose($input);
+                return false;
+            }
+            $ok = stream_copy_to_stream($input, $output) !== false;
+            fclose($input);
+            fclose($output);
+            if (!$ok) return false;
+        }
+
+        return true;
     }
 
     /**

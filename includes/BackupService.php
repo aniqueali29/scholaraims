@@ -19,6 +19,7 @@ require_once(__DIR__ . '/SecurityHelper.php');
 require_once(__DIR__ . '/email_service.php');
 require_once(__DIR__ . '/SeekPaginator.php');
 require_once(__DIR__ . '/version.php');
+require_once(__DIR__ . '/EnvLoader.php');
 
 class BackupService {
 
@@ -156,7 +157,6 @@ class BackupService {
         ];
         $_SESSION['backup_restore_otp_last_sent'] = time();
 
-        $appEnv = strtolower($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: 'production');
         $smtpDisabled = strtolower($_ENV['SMTP_ENABLED'] ?? getenv('SMTP_ENABLED') ?: '') === 'false';
         $sent = false;
         if (!$smtpDisabled && filter_var($userEmail, FILTER_VALIDATE_EMAIL)) {
@@ -170,7 +170,7 @@ class BackupService {
         self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_OTP_SENT', "Restore OTP requested for {$filename}.", $institutionId, $userEmail);
 
         $response = ['success' => $sent, 'message' => $sent ? 'Restore OTP sent to your account email.' : 'Unable to send restore OTP. Check SMTP settings.'];
-        if ($appEnv !== 'production' && $smtpDisabled) {
+        if (!$sent && $smtpDisabled && EnvLoader::allowsDebugOtp()) {
             $response['debug_otp'] = $otp;
             $response['success'] = true;
         }
