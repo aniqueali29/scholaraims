@@ -9,13 +9,13 @@
             <h5 class="fw-bold text-dark mb-0">
                 <?php echo ($selected_date === date('Y-m-d')) ? "Today's" : date('M j, Y', strtotime($selected_date)); ?> Live Scans
             </h5>
-            <div class="d-flex align-items-center gap-2">
-                <div class="position-relative d-flex align-items-center" style="min-width: 180px; max-width: 220px;">
+            <div class="logs-header-actions d-flex align-items-center gap-2">
+                <div class="position-relative d-flex align-items-center logs-search-wrap">
                     <i class="fas fa-search position-absolute text-muted" style="left: 12px; top: 50%; transform: translateY(-50%); font-size: 0.8rem; z-index: 5; pointer-events: none;"></i>
                     <input type="text" id="logSearchInput" class="form-control bg-light border-0 shadow-none search-input-clearable" placeholder="Search logs..." data-global-attendance-keyup="log-search" style="padding-left: 32px; padding-right: 32px; height: 34px; border-radius: 50px; font-size: 0.82rem; width: 100%;">
                     <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                 </div>
-                <button type="button" class="btn btn-sm btn-light text-primary fw-bold rounded-pill" data-global-attendance-action="refresh-logs">
+                <button type="button" class="btn btn-sm btn-light text-primary fw-bold rounded-pill logs-refresh-btn" data-global-attendance-action="refresh-logs">
                     <i class="fas fa-sync-alt me-1"></i> Refresh
                 </button>
             </div>

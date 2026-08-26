@@ -63,12 +63,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         exit;
     }
 
+    if ($_POST['action'] === 'count_students') {
+        $dept_id    = (int)($_POST['dept_id'] ?? 0);
+        $tech_id    = (int)($_POST['tech_id'] ?? 0);
+        $sess_id    = (int)($_POST['sess_id'] ?? 0);
+        $class_name = trim($_POST['class_name'] ?? '');
+        $section    = trim($_POST['section'] ?? '');
+        echo json_encode(IdCardService::countStudents($conn, $inst_id, $dept_id, $tech_id, $sess_id, $class_name, $section));
+        exit;
+    }
+
     if ($_POST['action'] === 'load_students') {
-        $dept_id = (int)($_POST['dept_id'] ?? 0);
-        $tech_id = (int)($_POST['tech_id'] ?? 0);
-        $sess_id = (int)($_POST['sess_id'] ?? 0);
+        $dept_id    = (int)($_POST['dept_id'] ?? 0);
+        $tech_id    = (int)($_POST['tech_id'] ?? 0);
+        $sess_id    = (int)($_POST['sess_id'] ?? 0);
         $fee_filter = $_POST['fee_filter'] ?? '';
-        echo json_encode(IdCardService::loadStudents($conn, $inst_id, $institution, $dept_id, $tech_id, $sess_id, $fee_filter));
+        $class_name = trim($_POST['class_name'] ?? '');
+        $section    = trim($_POST['section'] ?? '');
+        echo json_encode(IdCardService::loadStudents($conn, $inst_id, $institution, $dept_id, $tech_id, $sess_id, $fee_filter, $class_name, $section));
         exit;
     }
 }
@@ -79,6 +91,8 @@ $config       = $data['config'];
 $departments  = $data['departments'];
 $technologies = $data['technologies'];
 $sessions     = $data['sessions'];
+$classes      = $data['classes'];
+$sections     = $data['sections'];
 $fee_structs  = $data['fee_structs'];
 $main_logo    = $data['main_logo'];
 $small_logo   = $data['small_logo'];

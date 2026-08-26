@@ -1,32 +1,56 @@
 <?php
+/**
+ * ScholarAIMS - Registration Portal Application Tracking & Verification
+ */
 require_once('../connection/db_config.php');
+require_once('../includes/session_config.php');
+require_once('../includes/version.php');
 
-$refId = isset($_GET['ref_id']) ? trim($_GET['ref_id']) : (isset($_GET['ref']) ? trim($_GET['ref']) : null);
+$refId = isset($_GET['ref_id']) ? trim($_GET['ref_id']) : (isset($_GET['ref']) ? trim($_GET['ref']) : '');
+$searched = !empty($refId);
 $student = null;
 $studentName = 'Applicant';
+$applicantCourse = '';
 
-if ($refId && preg_match('/^[A-Z0-9\-]+$/i', $refId)) {
-    $stmt = $conn->prepare("SELECT s.*, ses.name as session_name 
-                            FROM reg_submissions s 
-                            LEFT JOIN academic_sessions ses ON s.session_id = ses.id 
+if ($searched && preg_match('/^[A-Z0-9\-]+$/i', $refId)) {
+    $stmt = $conn->prepare("SELECT s.*, ses.name as session_name
+                            FROM reg_submissions s
+                            LEFT JOIN academic_sessions ses ON s.session_id = ses.id
                             WHERE s.reference_id = ?");
-    $stmt->bind_param("s", $refId);
-    $stmt->execute();
-    $student = $stmt->get_result()->fetch_assoc();
+    if ($stmt) {
+        $stmt->bind_param("s", $refId);
+        $stmt->execute();
+        $student = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+    }
 
     if ($student) {
-        $nameStmt = $conn->prepare("SELECT field_value FROM reg_submission_data WHERE submission_id = ? AND (field_name LIKE '%name%') LIMIT 1");
-        $nameStmt->bind_param("i", $student['id']);
-        $nameStmt->execute();
-        $nameRes = $nameStmt->get_result()->fetch_assoc();
-        if ($nameRes && !empty($nameRes['field_value'])) {
-            $studentName = $nameRes['field_value'];
+        $subId = (int)$student['id'];
+        $fieldsStmt = $conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ?");
+        if ($fieldsStmt) {
+            $fieldsStmt->bind_param("i", $subId);
+            $fieldsStmt->execute();
+            $fieldsRes = $fieldsStmt->get_result();
+            if ($fieldsRes) {
+                while ($row = $fieldsRes->fetch_assoc()) {
+                    $fn = strtolower($row['field_name']);
+                    if (in_array($fn, ['fullname', 'full_name', 'name', 'student_name']) && empty($foundName)) {
+                        $studentName = $row['field_value'];
+                        $foundName = true;
+                    }
+                    if (in_array($fn, ['course', 'program', 'technology', 'dept_name']) && empty($foundCourse)) {
+                        $applicantCourse = $row['field_value'];
+                        $foundCourse = true;
+                    }
+                }
+            }
+            $fieldsStmt->close();
         }
     }
 }
 
 // Fetch institution info
-$instRes = $conn->query("SELECT institution_name, logo_path FROM institutions LIMIT 1");
+$instRes = $conn->query("SELECT institution_name, logo_path, phone FROM institutions LIMIT 1");
 $instData = ($instRes && $instRes->num_rows > 0) ? $instRes->fetch_assoc() : [];
 $institutionName = !empty($instData['institution_name']) ? $instData['institution_name'] : 'ScholarAims';
 
@@ -37,9 +61,9 @@ if (!empty($instData['logo_path'])) {
 }
 
 $statusColors = [
-    'pending' => '#f59e0b',
-    'approved' => '#10b981',
-    'rejected' => '#ef4444'
+    'pending'  => ['bg' => '#fef3c7', 'text' => '#d97706', 'border' => '#fde68a', 'icon' => 'fa-clock'],
+    'approved' => ['bg' => '#dcfce7', 'text' => '#16a34a', 'border' => '#bbf7d0', 'icon' => 'fa-circle-check'],
+    'rejected' => ['bg' => '#fee2e2', 'text' => '#dc2626', 'border' => '#fecaca', 'icon' => 'fa-circle-xmark']
 ];
 ?>
 <!DOCTYPE html>
@@ -47,188 +71,244 @@ $statusColors = [
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Verification | ScholarAims</title>
+    <title>Track Application | <?= htmlspecialchars($institutionName) ?></title>
     <link rel="stylesheet" href="../student_management/assets/vendors/font-awesome-6/css/all.min.css">
+    <link rel="stylesheet" href="../student_management/assets/vendors/tabler-icons/tabler-icons.min.css">
     <link rel="stylesheet" href="../student_management/assets/css/app_shell.css">
+    <link rel="stylesheet" href="css/style.css?v=<?= getAssetVersion() ?>">
+    <?php include __DIR__ . '/../includes/favicons.php'; ?>
     <style>
-        :root {
-            --primary: #2563eb;
-            --bg: #f8fafc;
-            --text: #1e293b;
-        }
-        body {
-            font-family: 'Plus Jakarta Sans', sans-serif;
-            background-color: var(--bg);
-            color: var(--text);
-            margin: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-            padding: 20px;
-        }
-        .verify-card {
-            background: white;
+        .track-page-card {
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: var(--shadow-lg);
+            border: 1px solid var(--border);
             width: 100%;
-            max-width: 400px;
-            border-radius: 24px;
-            box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04);
+            max-width: 480px;
             overflow: hidden;
-            border: 1px solid #f1f5f9;
+            position: relative;
+            z-index: 2;
+            animation: portalPopIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
         }
-        .header {
-            background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
-            padding: 30px 20px;
+
+        .track-brand-header {
+            padding: 30px 24px 20px;
             text-align: center;
-            color: white;
+            border-bottom: 1px solid #f1f5f9;
         }
-        .header .logo {
-            font-size: 1.5rem;
-            font-weight: 700;
-            margin-bottom: 5px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
+
+        .track-brand-logo {
+            max-height: 55px;
+            width: auto;
+            margin-bottom: 12px;
+            object-fit: contain;
         }
-        .header p {
-            margin: 0;
-            opacity: 0.8;
-            font-size: 0.85rem;
+
+        .track-brand-title {
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: #0f172a;
+            margin: 0 0 4px;
+        }
+
+        .track-brand-subtitle {
+            font-size: 0.82rem;
+            color: #64748b;
             text-transform: uppercase;
-            letter-spacing: 1px;
+            letter-spacing: 0.06em;
+            margin: 0;
         }
-        .content {
-            padding: 30px 25px;
-            text-align: center;
+
+        .track-content {
+            padding: 24px;
         }
-        .photo-box {
-            width: 120px;
-            height: 120px;
-            border-radius: 50%;
-            margin: -90px auto 20px;
-            border: 5px solid white;
-            background: #e2e8f0;
-            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
-            overflow: hidden;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .photo-box img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-        .photo-box i {
-            font-size: 3rem;
-            color: #94a3b8;
-        }
-        .status-badge {
+
+        .status-chip {
             display: inline-flex;
             align-items: center;
-            gap: 8px;
-            padding: 8px 16px;
-            border-radius: 100px;
+            gap: 6px;
+            padding: 6px 14px;
+            border-radius: 50px;
             font-weight: 700;
             font-size: 0.8rem;
             text-transform: uppercase;
-            margin-bottom: 25px;
+            letter-spacing: 0.04em;
+            margin-bottom: 20px;
+            border: 1px solid transparent;
         }
-        .info-grid {
-            text-align: left;
+
+        .result-grid {
             display: grid;
-            gap: 15px;
+            gap: 10px;
+            margin-bottom: 20px;
+            text-align: left;
         }
-        .info-item {
-            padding-bottom: 12px;
-            border-bottom: 1px solid #f1f5f9;
+
+        .result-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 14px;
+            background: #f8fafc;
+            border-radius: 8px;
+            border: 1px solid #f1f5f9;
         }
-        .info-item .label {
-            font-size: 0.75rem;
+
+        .result-label {
+            font-size: 0.78rem;
+            font-weight: 600;
             color: #64748b;
             text-transform: uppercase;
-            font-weight: 600;
-            margin-bottom: 4px;
-            display: block;
         }
-        .info-item .val {
+
+        .result-val {
+            font-size: 0.92rem;
             font-weight: 700;
-            font-size: 1rem;
-            color: var(--text);
+            color: #0f172a;
         }
-        .error-state {
-            padding: 50px 20px;
-            text-align: center;
+
+        .btn-admit-card {
+            width: 100%;
+            padding: 12px;
+            background: #10b981;
+            color: #ffffff !important;
+            border: none;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 0.92rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            text-decoration: none !important;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+            transition: all 0.2s ease;
+            margin-bottom: 12px;
         }
-        .error-state i {
-            font-size: 4rem;
-            color: #ef4444;
-            margin-bottom: 20px;
+
+        .btn-admit-card:hover {
+            background: #059669;
+            transform: translateY(-1px);
+        }
+
+        .nav-back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: #64748b;
+            text-decoration: none;
+            font-size: 0.88rem;
+            font-weight: 600;
+            transition: color 0.2s;
+        }
+
+        .nav-back-link:hover {
+            color: #1e293b;
         }
     </style>
-    <?php include __DIR__ . '/../includes/favicons.php'; ?>
 </head>
 <body>
-    <div class="verify-card">
-        <?php if ($student): 
-            $status = $student['status'];
-            $color = $statusColors[$status] ?? '#64748b';
-        ?>
-            <div class="header">
-                <div class="logo">
-                    <?php if ($logoPath && file_exists($logoPath)): ?>
-                        <img src="<?= $logoPath ?>" alt="Logo" style="max-height: 40px; width: auto;">
-                    <?php else: ?>
-                        <i class="fas fa-graduation-cap"></i>
-                    <?php endif; ?>
-                    <?= htmlspecialchars($institutionName) ?>
-                </div>
-                <p>Credential Verification</p>
-            </div>
-            <div class="content">
-                <div class="photo-box">
-                    <i class="fas fa-user-circle"></i>
+
+<div class="registration-container">
+    <div class="bg-overlay"></div>
+    <div class="track-page-card">
+        <!-- Brand Header -->
+        <div class="track-brand-header">
+            <?php if (!empty($logoPath)): ?>
+                <img src="<?= htmlspecialchars($logoPath) ?>" alt="Logo" class="track-brand-logo">
+            <?php else: ?>
+                <i class="fa-solid fa-graduation-cap fs-1 text-primary mb-2"></i>
+            <?php endif; ?>
+            <h1 class="track-brand-title"><?= htmlspecialchars($institutionName) ?></h1>
+            <p class="track-brand-subtitle">Application Status Tracking</p>
+        </div>
+
+        <div class="track-content text-center">
+            <?php if ($searched && $student):
+                $statusKey = strtolower($student['status'] ?? 'pending');
+                $st = $statusColors[$statusKey] ?? $statusColors['pending'];
+            ?>
+                <!-- Application Found View -->
+                <div class="status-chip" style="background: <?= $st['bg'] ?>; color: <?= $st['text'] ?>; border-color: <?= $st['border'] ?>;">
+                    <i class="fa-solid <?= $st['icon'] ?>"></i> Application <?= htmlspecialchars(ucfirst($statusKey)) ?>
                 </div>
 
-                <div class="status-badge" style="background: <?php echo $color; ?>20; color: <?php echo $color; ?>;">
-                    <i class="fas fa-check-circle"></i>
-                    <?php echo htmlspecialchars(ucfirst($status)); ?> Application
+                <div class="result-grid">
+                    <div class="result-item">
+                        <span class="result-label">Reference ID</span>
+                        <span class="result-val" style="font-family:monospace; color:#2563eb;"><?= htmlspecialchars($student['reference_id']) ?></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">Applicant Name</span>
+                        <span class="result-val"><?= htmlspecialchars($studentName) ?></span>
+                    </div>
+                    <?php if (!empty($applicantCourse)): ?>
+                    <div class="result-item">
+                        <span class="result-label">Program / Course</span>
+                        <span class="result-val"><?= htmlspecialchars($applicantCourse) ?></span>
+                    </div>
+                    <?php endif; ?>
+                    <div class="result-item">
+                        <span class="result-label">Academic Session</span>
+                        <span class="result-val"><?= htmlspecialchars($student['session_name'] ?? 'Active Session') ?></span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">Submission Date</span>
+                        <span class="result-val"><?= date('d M, Y', strtotime($student['created_at'] ?? 'now')) ?></span>
+                    </div>
                 </div>
 
-                <div class="info-grid">
-                    <?php if ($status === 'approved'): ?>
-                        <div class="info-item">
-                            <span class="label">Applicant Name</span>
-                            <span class="val"><?php echo htmlspecialchars($studentName); ?></span>
-                        </div>
-                        <div class="info-item">
-                            <span class="label">Reference ID</span>
-                            <span class="val" style="font-family: monospace; color: var(--primary);"><?php echo htmlspecialchars($student['reference_id']); ?></span>
-                        </div>
-                        <div class="info-item">
-                            <span class="label">Academic Session</span>
-                            <span class="val"><?php echo htmlspecialchars($student['session_name'] ?? 'Active Session'); ?></span>
-                        </div>
-                    <?php else: ?>
-                        <div class="info-item" style="text-align: center; border-bottom: none;">
-                            <p style="color: #64748b; font-size: 0.9rem; margin: 0;">
-                                This application reference is currently <strong><?php echo htmlspecialchars(strtoupper($status)); ?></strong> and awaiting further verification.
-                            </p>
-                        </div>
-                    <?php endif; ?>
+                <?php if ($statusKey === 'approved'): ?>
+                    <a href="print_admit_card.php?ref_id=<?= urlencode($student['reference_id']) ?>" class="btn-admit-card" target="_blank">
+                        <i class="fa-solid fa-print"></i> View & Print Admit Card
+                    </a>
+                <?php elseif ($statusKey === 'rejected'): ?>
+                    <div style="background:#fef2f2; border:1px solid #fee2e2; color:#b91c1c; padding:12px; border-radius:8px; font-size:0.88rem; text-align:left; margin-bottom:16px;">
+                        <i class="fa-solid fa-circle-exclamation me-1"></i> This application was not approved for the current session.
+                    </div>
+                <?php else: ?>
+                    <p class="text-secondary small mb-3">Your application is currently undergoing departmental review.</p>
+                <?php endif; ?>
+
+                <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
+                    <a href="verify.php" class="nav-back-link">
+                        <i class="fa-solid fa-magnifying-glass"></i> Track Another
+                    </a>
+                    <a href="index.php" class="nav-back-link">
+                        <i class="fa-solid fa-house"></i> Portal Home
+                    </a>
                 </div>
-            </div>
-        <?php else: ?>
-            <div class="error-state">
-                <i class="fas fa-times-circle"></i>
-                <h3 style="margin-top: 0; color: #1e293b; font-weight: 700;">Invalid Record</h3>
-                <p style="color: #64748b; font-size: 0.9rem; margin-bottom: 20px;">The provided reference ID could not be found or verified in our system.</p>
-                <a href="index.php" style="color: var(--primary); text-decoration: none; font-weight: 600; font-size: 0.9rem;">
-                    <i class="fas fa-arrow-left"></i> Return to Portal
-                </a>
-            </div>
-        <?php endif; ?>
+
+            <?php else: ?>
+                <!-- Search Form View -->
+                <?php if ($searched && !$student): ?>
+                    <div style="background:#fef2f2; border:1px solid #fee2e2; color:#b91c1c; padding:12px; border-radius:8px; font-size:0.88rem; text-align:left; margin-bottom:16px; display:flex; align-items:center; gap:8px;">
+                        <i class="fa-solid fa-circle-exclamation fs-5"></i>
+                        <span>No application record found for reference "<strong><?= htmlspecialchars($refId) ?></strong>".</span>
+                    </div>
+                <?php endif; ?>
+
+                <p class="text-secondary small mb-3">Enter your Application Reference ID to check admission review status and print your admit card.</p>
+
+                <form method="GET" action="verify.php">
+                    <div class="track-input-wrap">
+                        <input type="text" name="ref_id" class="track-modal-input" placeholder="e.g. SA-2026-9901" value="<?= htmlspecialchars($refId) ?>" required autofocus>
+                        <button type="submit" class="btn-track-do">
+                            <span>Check Status</span>
+                        </button>
+                    </div>
+                </form>
+
+                <div class="mt-4 pt-3 border-top">
+                    <a href="index.php" class="nav-back-link">
+                        <i class="fa-solid fa-arrow-left"></i> Return to Registration Portal
+                    </a>
+                </div>
+            <?php endif; ?>
+        </div>
     </div>
+</div>
+
 </body>
 </html>

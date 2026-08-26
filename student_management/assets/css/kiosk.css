@@ -3,6 +3,143 @@
  * Hardware RFID, Barcode Laser & Real-time Gate Entry/Exit Dashboard
  */
 
+:root {
+    /* Premium Color Palette */
+    --perf-primary: #4f46e5;
+    --perf-primary-hover: #4338ca;
+    --perf-primary-light: rgba(79, 70, 229, 0.08);
+    --perf-success: #059669;
+    --perf-success-light: rgba(5, 150, 105, 0.08);
+    --perf-danger: #e11d48;
+    --perf-danger-light: rgba(225, 29, 72, 0.08);
+    --perf-warning: #d97706;
+    --perf-warning-light: rgba(217, 119, 6, 0.08);
+    --perf-info: #0284c7;
+    --perf-info-light: rgba(2, 132, 199, 0.08);
+
+    /* Surfaces & Borders */
+    --perf-surface: #ffffff;
+    --perf-surface-muted: #f8fafc;
+    --perf-border: #e2e8f0;
+    --perf-border-light: #f1f5f9;
+
+    /* Text */
+    --perf-text-primary: #0f172a;
+    --perf-text-secondary: #475569;
+    --perf-text-muted: #94a3b8;
+
+    /* Metrics */
+    --perf-radius-sm: 8px;
+    --perf-radius-md: 12px;
+    --perf-radius-lg: 16px;
+    --perf-shadow-soft: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -2px rgba(0, 0, 0, 0.02);
+    --perf-shadow-hover: 0 10px 15px -3px rgba(0, 0, 0, 0.04), 0 4px 6px -4px rgba(0, 0, 0, 0.02);
+    --perf-transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ── Surfaces & Glass Panels ─────────────────────────────────── */
+.glass-panel {
+    background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 24px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.glass-panel:hover {
+    box-shadow: 0 14px 35px rgba(0, 0, 0, 0.08);
+}
+
+/* ── KPI Row & Cards (Identical to Performance Analysis) ─────── */
+.perf-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.perf-kpi-card {
+    background: var(--perf-surface);
+    border: 1px solid var(--perf-border);
+    border-radius: var(--perf-radius-lg);
+    padding: 1.25rem;
+    box-shadow: var(--perf-shadow-soft);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 140px;
+    transition: var(--perf-transition);
+    position: relative;
+    overflow: hidden;
+}
+
+.perf-kpi-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--perf-shadow-hover);
+    border-color: var(--perf-primary-light);
+}
+
+.perf-kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 100%;
+    background: var(--perf-primary);
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+
+.perf-kpi-card:hover::before {
+    opacity: 1;
+}
+
+.perf-kpi-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+}
+
+.perf-kpi-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--perf-text-secondary);
+    margin: 0;
+    line-height: 1.2;
+}
+
+.perf-kpi-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--perf-radius-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.perf-kpi-value {
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    color: var(--perf-text-primary);
+    margin: 0.5rem 0;
+    line-height: 1;
+}
+
+.perf-kpi-context {
+    font-size: 0.75rem;
+    color: var(--perf-text-muted);
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-weight: 500;
+}
+
 /* ── Kiosk Scanner Box & Visual Laser ────────────────────────── */
 .kiosk-scanner-card {
     display: flex;
@@ -103,8 +240,8 @@
     display: none;
 }
 
-.scanner-view.focus-active .pulse-ring { 
-    display: block; 
+.scanner-view.focus-active .pulse-ring {
+    display: block;
 }
 
 @keyframes pulseKiosk {
@@ -839,6 +976,201 @@
 }
 
 .active-window-pill.late {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #1e293b;
+    margin-bottom: 2px;
+}
+
+.cg-setting-desc {
+    font-size: 0.76rem;
+    color: #64748b;
+    line-height: 1.35;
+}
+
+.cg-setting-control {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cg-setting-control .form-check-input:checked {
+    background-color: #0056b3 !important;
+    border-color: #0056b3 !important;
+}
+
+/* ChatGPT Form Controls */
+.cg-select {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 6px 28px 6px 12px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #1e293b;
+    outline: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%230056b3' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.cg-select:focus {
+    border-color: #0056b3;
+    box-shadow: 0 0 0 3px rgba(0, 86, 179, 0.1);
+}
+
+.cg-input-time {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #0f172a;
+    outline: none;
+    transition: all 0.15s;
+}
+
+.cg-input-time:focus {
+    background: #ffffff;
+    border-color: #0056b3;
+    box-shadow: 0 0 0 3px rgba(0, 86, 179, 0.12);
+}
+
+/* Day selector pills in Theme style */
+.cg-day-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.cg-day-pill input[type="checkbox"] {
+    display: none;
+}
+
+.cg-day-pill label {
+    padding: 6px 14px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    user-select: none;
+}
+
+.cg-day-pill label:hover {
+    background: #e2e8f0;
+    color: #0056b3;
+    border-color: #cbd5e1;
+}
+
+.cg-day-pill input[type="checkbox"]:checked + label {
+    background: #0056b3;
+    color: #ffffff;
+    border-color: #0056b3;
+    box-shadow: 0 2px 6px rgba(0, 86, 179, 0.25);
+}
+
+/* Footer / Save Bar */
+.cg-footer {
+    padding: 12px 28px;
+    background: #ffffff;
+    border-top: 1px solid #f1f5f9;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.cg-btn-cancel {
+    background: transparent;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 6px 16px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.cg-btn-cancel:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+
+.cg-btn-save {
+    background: #0056b3;
+    border: 1px solid #0056b3;
+    border-radius: 8px;
+    padding: 6px 18px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #ffffff;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 2px 6px rgba(0, 86, 179, 0.25);
+}
+
+.cg-btn-save:hover {
+    background: #004494;
+    border-color: #004494;
+    transform: translateY(-1px);
+}
+
+/* ── Active Time Windows Badges & Card Layout ────────────────── */
+.kiosk-active-windows-card {
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+}
+
+.kiosk-active-windows-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.active-windows-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.active-window-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px 5px 12px;
+    border-radius: 50px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    transition: all 0.15s ease;
+    border: 1px solid transparent;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.active-window-pill.entry {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #166534;
+}
+
+.active-window-pill.late {
     background: #fffbeb;
     border-color: #fde68a;
     color: #92400e;
@@ -1001,5 +1333,276 @@
     }
 }
 
+/* ── Kiosk Header & Controls Single Row Styling ──────────────── */
+.kiosk-header-controls {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+}
 
+.kiosk-header-actions {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    flex-shrink: 0 !important;
+}
 
+.kiosk-top-action-btn {
+    width: 38px !important;
+    height: 38px !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+/* ── Kiosk Subsystem Responsive Breakpoints ──────────────────── */
+@media (max-width: 1024px) {
+    .perf-kpi-row {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1rem;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .head-header {
+        font-size: 1.25rem !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+    }
+
+    .kiosk-header-controls {
+        width: 100% !important;
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 6px !important;
+    }
+
+    .kiosk-header-controls .attendance-date-stepper {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        height: 36px !important;
+        padding: 2px 4px !important;
+        gap: 2px !important;
+    }
+
+    .kiosk-header-controls .attendance-date-stepper .date-nav-btn {
+        width: 26px !important;
+        height: 26px !important;
+        font-size: 0.72rem !important;
+    }
+
+    .kiosk-header-controls .attendance-date-input {
+        font-size: 0.78rem !important;
+        min-width: 0 !important;
+        padding: 0 !important;
+    }
+
+    .kiosk-header-actions {
+        flex: 0 0 auto !important;
+        gap: 4px !important;
+    }
+
+    .kiosk-top-action-btn {
+        width: 34px !important;
+        height: 34px !important;
+        font-size: 0.8rem !important;
+    }
+
+    .active-windows-container {
+        flex-direction: column !important;
+        align-items: stretch !important;
+    }
+
+    .active-window-pill {
+        display: flex !important;
+        justify-content: space-between !important;
+        width: 100% !important;
+    }
+
+    /* ── Today's Live Scans Table-to-Card Transformation ── */
+    .card-header.bg-white {
+        padding: 1rem 1rem 0.25rem 1rem !important;
+    }
+
+    .logs-header-actions {
+        width: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        margin-top: 6px !important;
+    }
+
+    .logs-search-wrap {
+        flex: 1 1 auto !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        width: 100% !important;
+    }
+
+    .logs-refresh-btn {
+        flex: 0 0 auto !important;
+        height: 34px !important;
+        padding: 0 12px !important;
+        font-size: 0.8rem !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    .scrollable-logs {
+        max-height: none !important;
+        overflow-x: visible !important;
+    }
+
+    #kioskLogsTable {
+        min-width: 0 !important;
+        width: 100% !important;
+        display: block !important;
+    }
+
+    #kioskLogsTable thead {
+        display: none !important;
+    }
+
+    #kioskLogsTable tbody {
+        display: block !important;
+        width: 100% !important;
+    }
+
+    #kioskLogsTable tbody tr {
+        display: grid !important;
+        grid-template-columns: 1fr auto !important;
+        grid-template-areas:
+            "student action"
+            "class action"
+            "time-in time-in"
+            "time-out time-out" !important;
+        gap: 0.2rem 0.5rem !important;
+        padding: 0.75rem 1rem !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+        background-color: #ffffff !important;
+        align-items: center !important;
+        transition: background-color 0.15s ease;
+    }
+
+    #kioskLogsTable tbody tr:hover,
+    #kioskLogsTable tbody tr:active {
+        background-color: #f8fafc !important;
+    }
+
+    #kioskLogsTable.table-hover > tbody > tr:hover > *,
+    #kioskLogsTable tbody tr > td {
+        background-color: transparent !important;
+        --bs-table-accent-bg: transparent !important;
+        --bs-table-bg-type: transparent !important;
+        box-shadow: none !important;
+        display: block !important;
+        padding: 0 !important;
+        border: none !important;
+        min-width: 0 !important;
+    }
+
+    #kioskLogsTable .log-student-col {
+        grid-area: student !important;
+        padding-left: 0 !important;
+    }
+
+    #kioskLogsTable .log-student-col .fw-bold {
+        font-weight: 700 !important;
+        font-size: 0.88rem !important;
+        color: #0f172a !important;
+    }
+
+    #kioskLogsTable .log-class-col {
+        grid-area: class !important;
+        font-size: 0.76rem !important;
+        color: #64748b !important;
+    }
+
+    #kioskLogsTable .log-in-col {
+        grid-area: time-in !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 4px !important;
+        margin-top: 2px !important;
+    }
+
+    #kioskLogsTable .log-out-col {
+        grid-area: time-out !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 4px !important;
+    }
+
+    #kioskLogsTable .log-action-col {
+        grid-area: action !important;
+        text-align: right !important;
+        padding-right: 0 !important;
+        align-self: center !important;
+    }
+
+    #kioskLogsTable tbody tr td[colspan] {
+        display: block !important;
+        grid-column: 1 / -1 !important;
+        width: 100% !important;
+        text-align: center !important;
+        padding: 1.5rem !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .perf-kpi-row {
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+    }
+
+    .kiosk-mode-actions {
+        gap: 6px !important;
+    }
+
+    .kiosk-mode-btn {
+        padding: 0 8px !important;
+        font-size: 0.76rem !important;
+        height: 34px !important;
+    }
+}
+
+@media (max-width: 360px) {
+    .kiosk-header-controls {
+        gap: 3px !important;
+    }
+
+    .kiosk-header-controls .attendance-date-stepper {
+        padding: 1px 2px !important;
+    }
+
+    .kiosk-header-controls .attendance-date-stepper .date-nav-btn {
+        width: 22px !important;
+        height: 22px !important;
+        font-size: 0.68rem !important;
+    }
+
+    .kiosk-header-controls .attendance-date-input {
+        font-size: 0.72rem !important;
+    }
+
+    .kiosk-header-actions {
+        gap: 3px !important;
+    }
+
+    .kiosk-top-action-btn {
+        width: 30px !important;
+        height: 30px !important;
+        font-size: 0.72rem !important;
+    }
+}

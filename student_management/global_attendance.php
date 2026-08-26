@@ -256,4 +256,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
 }
 
 // ── 8. Render Kiosk Presentation Layout ──────────────────────────────────
+$initial_stats = $attendanceService->getKioskDashboardStats($selected_date, $settings);
 require __DIR__ . '/views/attendance/kiosk/kiosk_layout.php';

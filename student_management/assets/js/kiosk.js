@@ -363,14 +363,14 @@
                     }
 
                     html += `<tr>
-                        <td class="ps-4 text-nowrap"><span class='fw-bold'>${escapeHtml(log.name)}</span><br><small class='text-muted'>${escapeHtml(log.roll_no)}</small></td>
-                        <td class="text-nowrap">
+                        <td class="log-student-col ps-4 text-nowrap"><span class='fw-bold'>${escapeHtml(log.name)}</span><br><small class='text-muted'>${escapeHtml(log.roll_no)}</small></td>
+                        <td class="log-class-col text-nowrap">
                             ${escapeHtml(log.class_name)}
                             ${log.program_name ? `<span class="text-muted"> / ${escapeHtml(log.program_name)}</span>` : ''}
                         </td>
-                        <td class="text-nowrap">${checkinBadge}</td>
-                        <td class="text-nowrap">${oTime !== '--' ? `<span class='badge bg-primary bg-opacity-10 text-primary fw-bold p-1 px-2'><i class='fas fa-sign-out-alt me-1'></i> ${oTime}</span>` : `<span class='text-muted'>${oTime}</span>`}</td>
-                        <td class="pe-4 text-end"><button type='button' class='btn btn-sm text-danger border-0 bg-transparent' data-global-attendance-action='delete-entry' data-id='${encodeURIComponent(log.id || '')}'><i class='fas fa-trash-alt'></i></button></td>
+                        <td class="log-in-col text-nowrap">${checkinBadge}</td>
+                        <td class="log-out-col text-nowrap">${oTime !== '--' ? `<span class='badge bg-primary bg-opacity-10 text-primary fw-bold p-1 px-2'><i class='fas fa-sign-out-alt me-1'></i> ${oTime}</span>` : `<span class='text-muted'>${oTime}</span>`}</td>
+                        <td class="log-action-col pe-4 text-end"><button type='button' class='btn btn-sm text-danger border-0 bg-transparent' data-global-attendance-action='delete-entry' data-id='${encodeURIComponent(log.id || '')}'><i class='fas fa-trash-alt'></i></button></td>
                     </tr>`;
                 });
                 if (tbody) tbody.innerHTML = html;

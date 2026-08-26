@@ -60,6 +60,39 @@
         if (sessEl) sessEl.innerText = stats.total_sessions || 0;
         if (lateEl) lateEl.innerText = `${stats.punctuality || 0}%`;
         if (riskEl) riskEl.innerText = stats.at_risk || 0;
+
+        const elAvgSub = document.getElementById('stat-avg-attendance-sub');
+        const elSessSub = document.getElementById('stat-total-sessions-sub');
+        const elLateSub = document.getElementById('stat-avg-late-sub');
+        const elRiskSub = document.getElementById('stat-at-risk-sub');
+
+        const totalSess = stats.total_sessions || 0;
+        const atRisk = stats.at_risk || 0;
+
+        if (elAvgSub) {
+            elAvgSub.innerHTML = totalSess > 0
+                ? `<i class="fas fa-users text-muted"></i> Overall turnout`
+                : `<i class="fas fa-circle-info text-muted"></i> No recorded scans`;
+        }
+        if (elSessSub) {
+            elSessSub.innerHTML = totalSess > 0
+                ? `<i class="fas fa-calendar-day text-muted"></i> Recorded periods`
+                : `<i class="fas fa-calendar-xmark text-muted"></i> No sessions`;
+        }
+        if (elLateSub) {
+            elLateSub.innerHTML = totalSess > 0
+                ? `<i class="fas fa-check-double text-muted"></i> ${stats.punctuality >= 80 ? 'On track' : 'Below par'}`
+                : `<i class="fas fa-clock text-muted"></i> On-time rate`;
+        }
+        if (elRiskSub) {
+            if (atRisk > 0) {
+                elRiskSub.innerHTML = `<i class="fas fa-shield-halved"></i> Intervention needed`;
+                elRiskSub.className = 'perf-kpi-context text-danger';
+            } else {
+                elRiskSub.innerHTML = `<i class="fas fa-shield text-muted"></i> Good standing`;
+                elRiskSub.className = 'perf-kpi-context';
+            }
+        }
     }
 
     function filterGTable(resetPage = true) {
@@ -135,16 +168,16 @@
 
             html += `
                 <tr class="row-hover">
-                    <td class="ps-3 ps-md-4" style="min-width: 120px;">
-                        <div class="fw-bold text-dark">${escapeHtml(formatDate(row.date))}</div>
-                        <div class="small text-muted">Created by ${escapeHtml(row.creator || 'Kiosk System')}</div>
-                        <div class="small text-muted">${escapeHtml(row.time || '')}</div>
+                    <td class="ps-3 ps-md-4 history-date-col">
+                        <div class="fw-bold text-dark date-title">${escapeHtml(formatDate(row.date))}</div>
+                        <div class="small text-muted date-creator">Created by ${escapeHtml(row.creator || 'Kiosk System')}</div>
+                        <div class="small text-muted date-time">${escapeHtml(row.time || '')}</div>
                     </td>
-                    <td>
-                        <div class="fw-bold text-dark">Class ${escapeHtml(row.class_name)} ${escapeHtml(row.section || '')}</div>
-                        <div class="small text-muted">Scanning Logs</div>
+                    <td class="history-class-col">
+                        <div class="fw-bold text-dark class-title">Class ${escapeHtml(row.class_name)} ${escapeHtml(row.section || '')}</div>
+                        <div class="small text-muted history-subject">Scanning Logs</div>
                     </td>
-                    <td class="d-none d-lg-table-cell">
+                    <td class="d-none d-lg-table-cell history-mix-col">
                         <div class="attendance-mix-cell">
                             <div class="attendance-bar">
                                 <div class="bar-present" style="width: ${pPct}%" title="Present: ${present}"></div>
@@ -157,7 +190,7 @@
                             </div>
                         </div>
                     </td>
-                    <td class="text-center align-middle">
+                    <td class="text-center align-middle history-rate-col">
                         <div class="rate-cell-wrap">
                             <span class="rate-badge ${rate >= 75 ? 'bg-success text-white' : (rate >= 50 ? 'bg-warning text-dark' : 'bg-danger text-white')}">${rate}%</span>
                             ${!isComplete && unmarked > 0 ? `
@@ -169,7 +202,7 @@
                                 </span>`}
                         </div>
                     </td>
-                    <td class="text-end pe-3 pe-md-4">
+                    <td class="text-end pe-3 pe-md-4 history-action-col">
                         <button class="btn btn-sm btn-light border rounded-pill" data-global-records-action="view-details" data-index="${i}">
                             View
                         </button>
@@ -451,18 +484,17 @@
 
             html += `
                 <tr class="${rowClass}">
-                    <td class="ps-3 ps-md-4">
-                        <div class="fw-bold text-dark">${studentName}</div>
-                        ${techName !== 'General' ? `<div class="program-subtext d-md-none">${techName}</div>` : ''}
+                    <td class="ps-3 ps-md-4 modal-student-name-col">
+                        <div class="fw-bold text-dark student-name-title">${studentName}</div>
                     </td>
-                    <td class="fw-semibold text-secondary font-monospace" style="font-size:0.82rem;">${rollNo}</td>
-                    <td>
+                    <td class="modal-student-roll-col fw-semibold text-secondary font-monospace" style="font-size:0.82rem;">${rollNo}</td>
+                    <td class="modal-student-subject-col">
                         <div class="fw-medium text-dark">${techName}</div>
                     </td>
-                    <td>
+                    <td class="modal-student-time-col">
                         <span class="${fullTime !== '—' ? 'fw-semibold text-dark font-monospace' : 'text-muted'}" style="font-size:0.82rem;">${fullTime}</span>
                     </td>
-                    <td class="text-end pe-3 pe-md-4">${statusBadge}</td>
+                    <td class="text-end pe-3 pe-md-4 modal-student-status-col">${statusBadge}</td>
                 </tr>`;
         });
         body.innerHTML = html;

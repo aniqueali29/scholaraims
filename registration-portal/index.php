@@ -6,6 +6,7 @@
 
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
+require_once('../includes/version.php');
 require_once('../includes/registration_context.php');
 require_once('../includes/RegistrationPortalService.php');
 

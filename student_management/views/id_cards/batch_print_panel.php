@@ -1,15 +1,19 @@
 <?php
 /**
  * Student ID Card Designer - Batch Printing & Student Roster Partial
- * 
+ *
  * Variables expected:
  * - $departments: array
  * - $technologies: array
  * - $sessions: array
+ * - $classes: array
+ * - $sections: array
  * - $fee_structs: array
  * - $institution: array
  */
 $active_sess_id = $institution['active_session_id'] ?? 0;
+$classes = $classes ?? [];
+$sections = $sections ?? [];
 ?>
 <div class="sp-panel mt-4">
     <div class="sp-panel-header">
@@ -19,9 +23,11 @@ $active_sess_id = $institution['active_session_id'] ?? 0;
     <div class="sp-panel-body">
         <form id="listingForm" action="id_card_builder.php" method="POST" data-ajax-self>
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-            <p class="text-muted small mb-3">Filter by department, program, or session to generate and print official ID cards in bulk.</p>
-            <div class="row g-3 mb-3">
-                <div class="col-md-3">
+            <p class="text-muted small mb-3">Filter by department, program, session, class, or section to calculate and print official ID cards in bulk.</p>
+
+            <!-- Filters Grid: 2 Balanced Rows with 3 equal columns each -->
+            <div class="row g-3 mb-2">
+                <div class="col-lg-4 col-md-4 col-sm-6">
                     <label class="small fw-bold text-muted mb-1">Filter by Department</label>
                     <select id="printDept" class="id-input">
                         <option value="">-- All Departments --</option>
@@ -30,8 +36,8 @@ $active_sess_id = $institution['active_session_id'] ?? 0;
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-3">
-                    <label class="small fw-bold text-muted mb-1">Technology</label>
+                <div class="col-lg-4 col-md-4 col-sm-6">
+                    <label class="small fw-bold text-muted mb-1">Technology / Program</label>
                     <select id="printTech" class="id-input">
                         <option value="">-- All Technologies --</option>
                         <?php foreach($technologies as $t): ?>
@@ -39,8 +45,8 @@ $active_sess_id = $institution['active_session_id'] ?? 0;
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-3">
-                    <label class="small fw-bold text-muted mb-1">Session</label>
+                <div class="col-lg-4 col-md-4 col-sm-6">
+                    <label class="small fw-bold text-muted mb-1">Academic Session</label>
                     <select id="printSess" class="id-input">
                         <option value="">-- All Sessions --</option>
                         <?php foreach($sessions as $s): ?>
@@ -50,7 +56,28 @@ $active_sess_id = $institution['active_session_id'] ?? 0;
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-3" id="feeFilterContainer">
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-lg-4 col-md-4 col-sm-6">
+                    <label class="small fw-bold text-muted mb-1">Class</label>
+                    <select id="printClass" class="id-input">
+                        <option value="">-- All Classes --</option>
+                        <?php foreach($classes as $c): ?>
+                            <option value="<?= htmlspecialchars($c) ?>"><?= htmlspecialchars($c) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-lg-4 col-md-4 col-sm-6">
+                    <label class="small fw-bold text-muted mb-1">Section</label>
+                    <select id="printSection" class="id-input">
+                        <option value="">-- All Sections --</option>
+                        <?php foreach($sections as $sec): ?>
+                            <option value="<?= htmlspecialchars($sec) ?>"><?= htmlspecialchars($sec) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-lg-4 col-md-4 col-sm-6" id="feeFilterContainer">
                     <label class="small fw-bold text-muted mb-1">Display Fee Status For:</label>
                     <select id="feeFilter" class="id-input">
                         <option value="">-- All Fee Categories --</option>
@@ -60,6 +87,25 @@ $active_sess_id = $institution['active_session_id'] ?? 0;
                     </select>
                 </div>
             </div>
+
+            <!-- Action Controls: Count Badge & Button Side by Side -->
+            <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+                <div id="idCohortCountBar" class="d-flex align-items-center gap-2 p-2 px-3 rounded-3 border bg-light" style="font-size: 0.84rem; height: 38px;">
+                    <i class="ti ti-users text-primary"></i>
+                    <span class="text-secondary fw-semibold">Matching Students:</span>
+                    <span id="idCohortCountValue" class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2.5 py-1 fw-bold">
+                        Pending Calculation
+                    </span>
+                </div>
+                <button type="button" class="btn btn-primary fw-bold px-4 d-inline-flex align-items-center gap-2" id="btnCalculateIdStudents" style="font-size: 0.88rem; height: 38px; border-radius: 8px;">
+                    <i class="ti ti-calculator"></i> <span id="btnCalculateIdLabel">Calculate Students</span>
+                </button>
+                <button type="button" class="btn btn-primary fw-bold px-4 is-hidden d-inline-flex align-items-center gap-2" id="btnLoadIdStudents" style="font-size: 0.88rem; height: 38px; border-radius: 8px;">
+                    <i class="ti ti-bolt"></i> <span id="btnLoadIdLabel">Load Active Students</span>
+                </button>
+            </div>
+
+            <!-- Student Roster Listing -->
             <div id="studentListing" class="student-listing is-hidden">
                 <!-- AJAX injection -->
             </div>

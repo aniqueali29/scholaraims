@@ -36,22 +36,31 @@ if (!checkPermission('qr_generator')) {
 }
 $institution_id = (int)$institution['id'];
 
-// AJAX Handler for fetching students
-if (isset($_REQUEST['action']) && $_REQUEST['action'] === 'fetch_db_students') {
-    if (ob_get_length()) ob_clean();
-    header('Content-Type: application/json');
-    echo json_encode(QrService::fetchStudents($conn, $institution_id, $_POST));
-    exit;
+// AJAX Handler for counting / fetching students
+if (isset($_REQUEST['action'])) {
+    if ($_REQUEST['action'] === 'count_db_students') {
+        if (ob_get_length()) ob_clean();
+        header('Content-Type: application/json');
+        echo json_encode(QrService::countStudents($conn, $institution_id, $_POST));
+        exit;
+    }
+    if ($_REQUEST['action'] === 'fetch_db_students') {
+        if (ob_get_length()) ob_clean();
+        header('Content-Type: application/json');
+        echo json_encode(QrService::fetchStudents($conn, $institution_id, $_POST));
+        exit;
+    }
 }
 
 // Fetch Dropdown View Data
-$data         = QrService::getQrGeneratorData($conn, $institution_id, $institution);
-$departments  = $data['departments'];
-$technologies = $data['technologies'];
-$sessions     = $data['sessions'];
-$classes      = $data['classes'];
-$sections     = $data['sections'];
-$active_sess  = $data['active_sess'];
+$data          = QrService::getQrGeneratorData($conn, $institution_id, $institution);
+$departments   = $data['departments'];
+$technologies  = $data['technologies'];
+$sessions      = $data['sessions'];
+$classes       = $data['classes'];
+$sections      = $data['sections'];
+$active_sess   = $data['active_sess'];
+$initial_count = QrService::countStudents($conn, $institution_id, ['session_id' => $active_sess])['count'] ?? 0;
 
 if (!$isAjax): ?>
 <!DOCTYPE html>

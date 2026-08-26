@@ -11,16 +11,16 @@
     <!-- Tab Navigation -->
     <div class="admit-tabs-header">
         <button type="button" class="admit-tab-btn active" data-tab="tab-identity">
-            <i class="ti ti-id-badge-2"></i> Identity
+            <i class="ti ti-id-badge-2"></i> <span>Identity</span>
         </button>
         <button type="button" class="admit-tab-btn" data-tab="tab-theme">
-            <i class="ti ti-palette"></i> Theme
+            <i class="ti ti-palette"></i> <span>Theme</span>
         </button>
         <button type="button" class="admit-tab-btn" data-tab="tab-fields">
-            <i class="ti ti-list-check"></i> Fields
+            <i class="ti ti-list-check"></i> <span>Fields</span>
         </button>
         <button type="button" class="admit-tab-btn" data-tab="tab-rules">
-            <i class="ti ti-file-text"></i> Rules
+            <i class="ti ti-file-text"></i> <span>Rules</span>
         </button>
     </div>
 
@@ -36,11 +36,11 @@
                         <label class="form-label-admit">Card Main Title</label>
                         <input type="text" name="card_title" id="in_card_title" class="form-control-admit live-input" value="<?= htmlspecialchars($config['card_title']) ?>">
                     </div>
-                    <div class="col-6">
+                    <div class="col-12 col-sm-6">
                         <label class="form-label-admit">Subtitle Label</label>
                         <input type="text" name="subtitle" id="in_subtitle" class="form-control-admit live-input" value="<?= htmlspecialchars($config['subtitle']) ?>">
                     </div>
-                    <div class="col-6">
+                    <div class="col-12 col-sm-6">
                         <label class="form-label-admit">Provisional Tag</label>
                         <input type="text" name="provisional_text" id="in_provisional_text" class="form-control-admit live-input" value="<?= htmlspecialchars($config['provisional_text']) ?>">
                     </div>
@@ -168,27 +168,27 @@
 
                 <label class="form-label-admit mt-3 mb-2">Custom Data Row Labels</label>
                 <div class="row g-2">
-                    <div class="col-6">
+                    <div class="col-12 col-sm-6">
                         <label class="form-label-admit">Student Name</label>
                         <input type="text" name="label_name" id="in_label_name" class="form-control-admit live-input" value="<?= htmlspecialchars($config['label_name']) ?>">
                     </div>
-                    <div class="col-6">
+                    <div class="col-12 col-sm-6">
                         <label class="form-label-admit">Father Name</label>
                         <input type="text" name="label_father" id="in_label_father" class="form-control-admit live-input" value="<?= htmlspecialchars($config['label_father']) ?>">
                     </div>
-                    <div class="col-6">
+                    <div class="col-12 col-sm-6">
                         <label class="form-label-admit">Course / Program</label>
                         <input type="text" name="label_course" id="in_label_course" class="form-control-admit live-input" value="<?= htmlspecialchars($config['label_course']) ?>">
                     </div>
-                    <div class="col-6">
+                    <div class="col-12 col-sm-6">
                         <label class="form-label-admit">Contact Number</label>
                         <input type="text" name="label_phone" id="in_label_phone" class="form-control-admit live-input" value="<?= htmlspecialchars($config['label_phone']) ?>">
                     </div>
-                    <div class="col-6">
+                    <div class="col-12 col-sm-6">
                         <label class="form-label-admit">Reference ID</label>
                         <input type="text" name="label_ref" id="in_label_ref" class="form-control-admit live-input" value="<?= htmlspecialchars($config['label_ref']) ?>">
                     </div>
-                    <div class="col-6">
+                    <div class="col-12 col-sm-6">
                         <label class="form-label-admit">Date of Issue</label>
                         <input type="text" name="label_date" id="in_label_date" class="form-control-admit live-input" value="<?= htmlspecialchars($config['label_date']) ?>">
                     </div>
@@ -223,7 +223,7 @@
 
         </div>
 
-        <!-- Sticky Save Dock -->
+        <!-- STICKY SAVE DOCK -->
         <div class="admit-save-dock">
             <div class="admit-dirty-status" id="admitDirtyStatus">
                 <span class="status-indicator status-saved" id="saveStatusBadge">
@@ -231,6 +231,12 @@
                 </span>
             </div>
             <div class="admit-dock-actions">
+                <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex d-xl-none align-items-center justify-content-center gap-1" data-bs-toggle="modal" data-bs-target="#admitCardPreviewModal" id="admitDockPreviewBtn">
+                    <i class="ti ti-eye"></i> Preview
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center gap-1" id="admitDockResetBtn">
+                    <i class="ti ti-arrow-back-up"></i> Discard
+                </button>
                 <button type="submit" name="save_config" class="btn-save-admit" id="btnSaveAdmitCard">
                     <i class="ti ti-device-floppy"></i> Save Card Config
                 </button>
