@@ -28,26 +28,26 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <link rel="stylesheet" href="assets/css/style.css">
       <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
       <link rel="stylesheet" href="assets/css/dashboard_home.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_overview.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_overview.css') ? filemtime(__DIR__ . '/../../assets/css/student_overview.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_timetables.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_timetables.css') ? filemtime(__DIR__ . '/../../assets/css/student_timetables.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_attendance.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_attendance.css') ? filemtime(__DIR__ . '/../../assets/css/student_attendance.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_fees.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_fees.css') ? filemtime(__DIR__ . '/../../assets/css/student_fees.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_homework.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_homework.css') ? filemtime(__DIR__ . '/../../assets/css/student_homework.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_quizzes.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_quizzes.css') ? filemtime(__DIR__ . '/../../assets/css/student_quizzes.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_library.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_library.css') ? filemtime(__DIR__ . '/../../assets/css/student_library.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_online_classes.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_online_classes.css') ? filemtime(__DIR__ . '/../../assets/css/student_online_classes.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_announcements.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_announcements.css') ? filemtime(__DIR__ . '/../../assets/css/student_announcements.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_subjects.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_subjects.css') ? filemtime(__DIR__ . '/../../assets/css/student_subjects.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_profile.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_profile.css') ? filemtime(__DIR__ . '/../../assets/css/student_profile.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_quiz_review.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_quiz_review.css') ? filemtime(__DIR__ . '/../../assets/css/student_quiz_review.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_scan.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_scan.css') ? filemtime(__DIR__ . '/../../assets/css/student_scan.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_performance.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_performance.css') ? filemtime(__DIR__ . '/../../assets/css/student_performance.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_performance_view.css') ? filemtime(__DIR__ . '/../../assets/css/student_performance_view.css') : time(); ?>">
-      <link rel="stylesheet" href="assets/css/student_portal_shell.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/student_portal_shell.css') ? filemtime(__DIR__ . '/../../assets/css/student_portal_shell.css') : time(); ?>">
+      <link rel="stylesheet" href="assets/css/student_overview.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_timetables.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_attendance.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_fees.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_homework.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_quizzes.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_library.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_online_classes.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_announcements.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_subjects.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_profile.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_quiz_review.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_scan.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_performance.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/student_portal_shell.css?v=<?php echo getAssetVersion(); ?>">
       <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
    </head>
    <body data-logout-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'logout', ENT_QUOTES); ?>">
-      <script src="assets/js/student_portal_body_boot.js?v=<?php echo file_exists(__DIR__ . '/../../assets/js/student_portal_body_boot.js') ? filemtime(__DIR__ . '/../../assets/js/student_portal_body_boot.js') : time(); ?>"></script>
+      <script src="assets/js/student_portal_body_boot.js?v=<?php echo getAssetVersion(); ?>"></script>
       <?php include __DIR__ . '/../../../includes/layout/loader.php'; ?>
       <?php include __DIR__ . '/../../../includes/toast_notifications.php'; ?>
 
@@ -79,6 +79,6 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <script src="assets/js/todolist.js"></script>
       <script src="assets/js/jquery.cookie.js" type="text/javascript"></script>
       <script src="assets/js/app_urls.js?v=<?php echo getAssetVersion(); ?>"></script>
-      <script src="assets/js/student_portal_shell.js?v=<?php echo file_exists(__DIR__ . '/../../assets/js/student_portal_shell.js') ? filemtime(__DIR__ . '/../../assets/js/student_portal_shell.js') : time(); ?>"></script>
+      <script src="assets/js/student_portal_shell.js?v=<?php echo getAssetVersion(); ?>"></script>
    </body>
 </html>

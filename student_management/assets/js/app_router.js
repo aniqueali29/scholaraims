@@ -165,7 +165,16 @@
       if (!href) return;
 
       // Skip base shell stylesheets already loaded in app_head.php to protect CSS cascade precedence
-      if (href.includes('bootstrap.min.css') || href.includes('bootstrap.css') || href.includes('app_shell.css') || href.includes('student_owner_portal.css')) {
+      if (
+        href.includes('bootstrap.min.css') ||
+        href.includes('bootstrap.css') ||
+        href.includes('simplebar.min.css') ||
+        href.includes('select2.min.css') ||
+        href.includes('tabler-icons.min.css') ||
+        href.includes('font-awesome-6/css/all.min.css') ||
+        href.includes('app_shell.css') ||
+        href.includes('student_owner_portal.css')
+      ) {
         link.remove();
         return;
       }
