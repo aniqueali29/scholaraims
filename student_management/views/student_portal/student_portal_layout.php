@@ -27,26 +27,10 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <link rel="stylesheet" href="assets/vendors/mdi/css/materialdesignicons.min.css">
       <link rel="stylesheet" href="assets/css/style.css">
       <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/dashboard_home.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_overview.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_timetables.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_attendance.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_fees.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_homework.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_quizzes.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_library.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_online_classes.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_announcements.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_subjects.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_profile.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_quiz_review.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_scan.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_performance.css?v=<?php echo getAssetVersion(); ?>">
-      <link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo getAssetVersion(); ?>">
       <link rel="stylesheet" href="assets/css/student_portal_shell.css?v=<?php echo getAssetVersion(); ?>">
       <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
    </head>
-   <body data-logout-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'logout', ENT_QUOTES); ?>">
+   <body data-logout-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'logout', ENT_QUOTES); ?>" data-asset-version="<?php echo htmlspecialchars(getAssetVersion(), ENT_QUOTES); ?>">
       <script src="assets/js/student_portal_body_boot.js?v=<?php echo getAssetVersion(); ?>"></script>
       <?php include __DIR__ . '/../../../includes/layout/loader.php'; ?>
       <?php include __DIR__ . '/../../../includes/toast_notifications.php'; ?>

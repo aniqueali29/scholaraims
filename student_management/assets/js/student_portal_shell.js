@@ -39,6 +39,44 @@
           'profile': 'student_profile.php'
       };
 
+      const MODULE_STYLES = {
+          'student_overview.php': ['dashboard_home.css', 'student_overview.css'],
+          'student_subjects_view.php': ['student_subjects.css'],
+          'student_timetables.php': ['student_timetables.css'],
+          'student_attendance.php': ['student_attendance.css'],
+          'student_fees_view.php': ['student_fees.css'],
+          'student_scan.php': ['student_scan.css'],
+          'student_performance.php': ['student_performance.css'],
+          'student_homework.php': ['student_homework.css'],
+          'student_quizzes.php': ['student_quizzes.css'],
+          'student_quiz_review.php': ['student_quiz_review.css'],
+          'student_announcements.php': ['student_announcements.css'],
+          'student_online_classes.php': ['student_online_classes.css'],
+          'student_library.php': ['student_library.css'],
+          'student_profile.php': ['student_profile.css']
+      };
+
+      function loadModuleStyles(moduleUrl) {
+          const moduleFile = (moduleUrl || '').split('?')[0];
+          const files = MODULE_STYLES[moduleFile] || [];
+          const version = document.body.dataset.assetVersion || '';
+          return Promise.all(files.map((file) => new Promise((resolve) => {
+              const href = 'assets/css/' + file + (version ? '?v=' + encodeURIComponent(version) : '');
+              const fullHref = new URL(href, document.baseURI).href;
+              const exists = Array.from(document.querySelectorAll('link[rel~="stylesheet"][href]'))
+                  .some(link => link.href === fullHref);
+              if (exists) {
+                  resolve();
+                  return;
+              }
+              const link = document.createElement('link');
+              link.rel = 'stylesheet';
+              link.href = href;
+              link.onload = link.onerror = resolve;
+              document.head.appendChild(link);
+          })));
+      }
+
       // Handle hash-based navigation
       function handleHashChange() {
           let rawHash = window.location.hash.substring(1);
@@ -158,6 +196,7 @@
 
           // Show Loading
           contentArea.innerHTML = '<div class="d-flex justify-content-center align-items-center h-100 portal-loading-shell"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div></div>';
+          const stylesReady = loadModuleStyles(moduleUrl);
 
           // Fetch content through the physical student_management path.
           let fetchTarget = moduleUrl;
@@ -173,7 +212,7 @@
                   if (!response.ok) throw new Error("Network response was not ok");
                   return response.text();
               })
-              .then(html => {
+              .then(async html => {
                   // Safety Check: If response is JSON, we likely got a data response instead of UI
                   if (html.trim().startsWith('{')) {
                       try {
@@ -196,6 +235,7 @@
                       return;
                   }
 
+                  await stylesReady;
                   contentArea.innerHTML = html;
                   // Re-initialize plugins if needed (e.g., DataTables, Charts) here
                   executeScripts(contentArea);
