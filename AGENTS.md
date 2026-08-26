@@ -25,8 +25,8 @@
 - **Status**: ScholarAIMS is an **actively developed product**, not a finished or frozen codebase.
 - **Released Baseline**: **`v4.2.0` at commit `aad3505`**.
 - Passing E2E test suites, modernization audits, and fresh-install tests confirm baseline stability; they do **not** mean the project is complete.
-- **Current Working Tree**: Unreleased development (`SA_VERSION = '4.3.0-dev'`). Uncommitted working-tree changes must never be described as part of HEAD or as a "clean" repository when untracked/modified files exist.
-- **Target Feature Release**: **`v4.3.0`**.
+- **Current Release Candidate**: `v4.3.0` (`SA_VERSION = '4.3.0'`). Uncommitted working-tree changes must never be described as part of HEAD or as a "clean" repository when untracked/modified files exist.
+- **Released Baseline Candidate**: **`v4.3.0`**.
 - **Immutable Release Packaging Rule**: Once a version has been released, changed source code must never be packaged under that same released version number. Packaging tools (`tools/package_release.php`) output development builds as `scholaraims-v{version}.zip` (e.g. `scholaraims-v4.3.0-dev.zip`) and prevent accidental overwrite of immutable historical production packages.
 
 ### 2. Architectural Standard

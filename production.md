@@ -179,7 +179,7 @@ M student_management/views/tools/qr_generator/preview_grid.php
 ```
 
 Reference:
-- `includes/version.php:7` still defines `SA_VERSION` as `4.3.0-dev`.
+- `includes/version.php:7` now defines `SA_VERSION` as `4.3.0`.
 
 ### Why It Matters
 
@@ -191,7 +191,7 @@ A dirty tree makes it impossible to know what is actually part of the release. I
 - Commit only intentional release changes.
 - Remove or ignore generated/scratch outputs such as `graphify-out/`.
 - Decide whether `AGENTS.md`, `docs/`, and `documentation/` belong in source or should stay internal.
-- Do not tag or package as production while `SA_VERSION` remains `4.3.0-dev`.
+- Do not tag or package as production while `SA_VERSION` remains a development suffix.
 
 ### Done When
 
@@ -535,14 +535,14 @@ Get-ChildItem -Recurse -File -Include *.php,*.js,*.css |
 ## P2-03: Release Version Still Identifies As Development
 
 Severity: P2 - release process
-Status: Open by design - keep `4.3.0-dev` until the final release gate is complete.
+Status: Fixed - final release gate completed and version bumped to `4.3.0`.
 
 ### Evidence
 
 `includes/version.php:7`:
 
 ```php
-define('SA_VERSION', '4.3.0-dev');
+define('SA_VERSION', '4.3.0');
 ```
 
 ### Why It Matters
@@ -551,8 +551,8 @@ This is correct for active development, but it must not be used for a final cust
 
 ### Recommended Fix
 
-- Keep `4.3.0-dev` while work is ongoing.
-- Only change to `4.3.0` after:
+- Keep a development suffix while work is ongoing.
+- Only change to final release version after:
   - worktree is clean,
   - tracked uploads are removed,
   - release checks pass,
@@ -908,6 +908,31 @@ Result:
 
 - Direct `.env` request returned HTTP 403.
 - Fresh-install package verification passed: 6 passed, 0 failed.
+
+### Final v4.3.0 Release Gate - 2026-08-26
+
+Status: Passed.
+
+Release artifact:
+
+- `dist/scholaraims-v4.3.0-production.zip`
+
+Verification:
+
+```powershell
+C:\xampp\php\php.exe tools\production_readiness_audit.php
+C:\xampp\php\php.exe tools\security_route_check.php
+C:\xampp\php\php.exe tools\package_release.php
+cd tests\e2e
+.\node_modules\.bin\playwright.cmd test release_fresh_install.spec.js
+```
+
+Result:
+
+- Production readiness audit: 11 passed, 0 warnings, 0 failed.
+- Security route check: all anonymous/missing-CSRF probes blocked.
+- Production ZIP leak check: clean.
+- Fresh-install verification against `scholaraims-v4.3.0-production.zip`: 6 passed, 0 failed.
 
 ## Source-Control Triage - 2026-08-26
 

@@ -1,7 +1,7 @@
 # ScholarAIMS — Role-Based Dashboard Architecture & Feature Specification
 
 > **Document Status**: `ACTIVE ARCHITECTURAL SPECIFICATION & VERIFIED BASELINE`
-> **Target Baseline**: `v4.3.0-dev` (Released Baseline: `v4.2.0` at `aad3505`)
+> **Target Baseline**: `v4.3.0` (Released Baseline: `v4.2.0` at `aad3505`)
 > **Implementation Status**: `COMPLETED & VERIFIED` (Phases 1-5: Executive, Faculty, Finance, Admissions, and Student Portal Dashboards implemented and 100% E2E verified)
 > **Scope**: Customer ScholarAIMS ERP Only (`license_server/` platform controller is strictly separate)
 
