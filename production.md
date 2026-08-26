@@ -575,11 +575,11 @@ C:\xampp\php\php.exe tools\package_release.php
 ## P3-01: Git User Config Warning Should Be Cleaned Up
 
 Severity: P3 - developer environment hygiene
-Status: Open - this is a local Git configuration/permission issue outside application source.
+Status: Fixed - Git can now read the local global ignore file and `git status --short --branch` runs without the permission warning.
 
 ### Evidence
 
-`git status --short` produced:
+Earlier `git status --short` produced:
 
 ```text
 warning: unable to access 'C:\Users\Anique Ali/.config/git/ignore': Permission denied
@@ -603,9 +603,10 @@ This does not affect the application directly, but it creates noise in every git
 ### Verification
 
 ```powershell
-git status --short
-git config --global --get core.excludesfile
+git status --short --branch
 ```
+
+Result: clean output with no global-ignore permission warning.
 
 ---
 
