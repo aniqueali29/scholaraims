@@ -883,6 +883,32 @@ Packaging status:
 unable to access 'C:\Users\Anique Ali/.config/git/ignore': Permission denied
 ```
 
+### Final Fresh-Install Gate - 2026-08-26
+
+Status: Fixed and passed.
+
+Finding:
+
+- Fresh release staging initially served `http://localhost/scholaraims_release_test/.env` with HTTP 200.
+- This exposed environment secrets if Apache allowed direct dotfile access.
+
+Fix:
+
+- Added root `.htaccess` deny rules for `.env`, `.env.*`, Composer manifests, and package manifests.
+
+Verification:
+
+```powershell
+C:\xampp\php\php.exe tools\package_release.php
+cd tests\e2e
+.\node_modules\.bin\playwright.cmd test release_fresh_install.spec.js
+```
+
+Result:
+
+- Direct `.env` request returned HTTP 403.
+- Fresh-install package verification passed: 6 passed, 0 failed.
+
 ## Source-Control Triage - 2026-08-26
 
 Status: In progress. The working tree is intentionally dirty while fixes are being split into reviewable groups.
