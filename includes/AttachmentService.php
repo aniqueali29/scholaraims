@@ -51,6 +51,11 @@ class AttachmentService {
      * Resolve secure physical file path
      */
     public static function resolveFilePath(string $filename, string $basePrefix = ''): ?string {
+        $filename = basename(trim($filename));
+        if ($filename === '' || $filename === '.' || $filename === '..') {
+            return null;
+        }
+
         $root = defined('SCHOLARAIMS_ROOT') ? rtrim(SCHOLARAIMS_ROOT, '/\\') . '/' : realpath(__DIR__ . '/../') . '/';
         
         $candidates = [

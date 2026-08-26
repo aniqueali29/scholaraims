@@ -10,6 +10,7 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
 }
 
 require_once(__DIR__ . '/email_service.php');
+require_once(__DIR__ . '/StaffPasswordTokenService.php');
 require_once(__DIR__ . '/student_security_helpers.php');
 
 class AdmissionsService {
@@ -222,6 +223,10 @@ class AdmissionsService {
      * Get dynamic submission fields for review modal
      */
     public function getSubmissionDetails(int $submissionId): array {
+        if (!$this->submissionBelongsToInstitution($submissionId)) {
+            return ['success' => false, 'message' => 'Application not found or access denied.'];
+        }
+
         $data = [];
         $stmt = $this->conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ?");
         $stmt->bind_param("i", $submissionId);
@@ -238,8 +243,13 @@ class AdmissionsService {
      */
     public function prepareEnrollment(int $submissionId, ?int $activeSessionId = null): array {
         // Fetch submission basic info
-        $sub_stmt = $this->conn->prepare("SELECT * FROM reg_submissions WHERE id = ?");
-        $sub_stmt->bind_param("i", $submissionId);
+        $sub_stmt = $this->conn->prepare("
+            SELECT s.*
+            FROM reg_submissions s
+            JOIN academic_sessions sess ON s.session_id = sess.id
+            WHERE s.id = ? AND sess.institution_id = ?
+        ");
+        $sub_stmt->bind_param("ii", $submissionId, $this->institutionId);
         $sub_stmt->execute();
         $sub = $sub_stmt->get_result()->fetch_assoc();
         $sub_stmt->close();
@@ -446,11 +456,26 @@ class AdmissionsService {
         }
 
         $username = generateUniqueUsername($this->conn, $this->institutionId, $roll_no, $name);
-        $temp_pass = bin2hex(random_bytes(4));
-        $hashed_pass = password_hash($temp_pass, PASSWORD_DEFAULT);
+        $placeholderPass = bin2hex(random_bytes(32));
+        $hashed_pass = password_hash($placeholderPass, PASSWORD_DEFAULT);
 
         $this->conn->begin_transaction();
         try {
+            $check = $this->conn->prepare("
+                SELECT s.id
+                FROM reg_submissions s
+                JOIN academic_sessions sess ON s.session_id = sess.id
+                WHERE s.id = ? AND sess.institution_id = ?
+                FOR UPDATE
+            ");
+            $check->bind_param("ii", $sub_id, $this->institutionId);
+            $check->execute();
+            if ($check->get_result()->num_rows === 0) {
+                $check->close();
+                throw new Exception('Application not found or access denied.');
+            }
+            $check->close();
+
             if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 throw new Exception("Invalid email format provided.");
             }
@@ -473,8 +498,13 @@ class AdmissionsService {
             $s_stmt->close();
 
             // 3. Mark Submission as Approved
-            $appr_stmt = $this->conn->prepare("UPDATE reg_submissions SET status = 'approved' WHERE id = ?");
-            $appr_stmt->bind_param("i", $sub_id);
+            $appr_stmt = $this->conn->prepare("
+                UPDATE reg_submissions s
+                JOIN academic_sessions sess ON s.session_id = sess.id
+                SET s.status = 'approved'
+                WHERE s.id = ? AND sess.institution_id = ?
+            ");
+            $appr_stmt->bind_param("ii", $sub_id, $this->institutionId);
             $appr_stmt->execute();
             $appr_stmt->close();
 
@@ -484,9 +514,10 @@ class AdmissionsService {
             $email_sent = false;
             if (!empty($email)) {
                 try {
-                    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-                    $loginUrl = "http://$host/scholaraims/auth/login.php";
-                    $email_sent = EmailService::sendApplicationApproved($email, $name, $username, $temp_pass, $loginUrl);
+                    $token = StaffPasswordTokenService::issue($this->conn, $this->institutionId, $user_id, StaffPasswordTokenService::PURPOSE_SETUP);
+                    if ($token) {
+                        $email_sent = EmailService::sendApplicationApproved($email, $name, $username, $token['url'], $token['expires_in']);
+                    }
                 } catch (Throwable $e) {
                     error_log("Failed to send approval email: " . $e->getMessage());
                 }
@@ -497,13 +528,28 @@ class AdmissionsService {
             return [
                 'success'    => true, 
                 'username'   => $username, 
-                'password'   => $temp_pass, 
                 'email_sent' => $email_sent
             ];
         } catch (Throwable $e) {
             $this->conn->rollback();
             return ['success' => false, 'message' => "Enrollment Error: " . $e->getMessage()];
         }
+    }
+
+    private function submissionBelongsToInstitution(int $submissionId): bool {
+        $stmt = $this->conn->prepare("
+            SELECT s.id
+            FROM reg_submissions s
+            JOIN academic_sessions sess ON s.session_id = sess.id
+            WHERE s.id = ? AND sess.institution_id = ?
+            LIMIT 1
+        ");
+        if (!$stmt) return false;
+        $stmt->bind_param("ii", $submissionId, $this->institutionId);
+        $stmt->execute();
+        $found = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        return $found;
     }
 
     /**

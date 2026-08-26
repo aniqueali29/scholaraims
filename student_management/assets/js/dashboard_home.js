@@ -11,6 +11,9 @@
 
         const canvas = document.getElementById('attendanceChart');
         if (canvas) {
+            const existingChart = Chart.getChart(canvas);
+            if (existingChart) existingChart.destroy();
+
             const ctx = canvas.getContext('2d');
             const gradient = ctx.createLinearGradient(0, 0, 0, 400);
             gradient.addColorStop(0, 'rgba(13, 110, 253, 0.2)');   
@@ -77,27 +80,46 @@
 
         const pulseCanvas = document.getElementById('attendancePulseChart');
         if (pulseCanvas) {
+            const existingPulse = Chart.getChart(pulseCanvas);
+            if (existingPulse) existingPulse.destroy();
+
             const presentCount = window.dashboardAttPresent || 0;
             const absentCount  = window.dashboardAttAbsent || 0;
             const lateCount    = window.dashboardAttLate || 0;
+            const totalRecorded = presentCount + absentCount + lateCount;
+
+            const pulseData = totalRecorded > 0 
+                ? [presentCount, absentCount, lateCount] 
+                : [1];
+            const pulseColors = totalRecorded > 0 
+                ? ['#22c55e', '#ef4444', '#f59e0b'] 
+                : ['rgba(226, 232, 240, 0.8)'];
 
             new Chart(pulseCanvas.getContext('2d'), {
                 type: 'doughnut',
                 data: {
-                    labels: ['Present', 'Absent', 'Late'],
+                    labels: totalRecorded > 0 ? ['Present', 'Absent', 'Late'] : ['No Attendance Marked Today'],
                     datasets: [{
-                        data: [presentCount, absentCount, lateCount],
-                        backgroundColor: ['#28a745', '#dc3545', '#ffc107'],
+                        data: pulseData,
+                        backgroundColor: pulseColors,
                         borderWidth: 0,
-                        hoverOffset: 4
+                        hoverOffset: totalRecorded > 0 ? 4 : 0
                     }]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    cutout: '70%',
+                    cutout: '72%',
                     plugins: {
-                        legend: { display: false }
+                        legend: { display: false },
+                        tooltip: {
+                            enabled: totalRecorded > 0,
+                            callbacks: {
+                                label: function(ctx) {
+                                    return ' ' + ctx.label + ': ' + ctx.parsed;
+                                }
+                            }
+                        }
                     }
                 }
             });
@@ -114,6 +136,10 @@
 
     function updateDashboardLiveStats() {
         if (typeof currentModule !== 'undefined' && !currentModule.includes('dashboard_home.php')) {
+            if (window.dashboardPoller) {
+                clearInterval(window.dashboardPoller);
+                window.dashboardPoller = null;
+            }
             return;
         }
         
@@ -122,9 +148,9 @@
             
             // Messaging Health
             if ($('#count_pending_sms').length && res.messaging) {
-                $('#count_sent_sms').text(res.messaging.sent.toLocaleString());
-                $('#count_pending_sms').text(res.messaging.pending.toLocaleString());
-                $('#count_failed_sms').text(res.messaging.failed.toLocaleString());
+                $('#count_sent_sms').text(Number(res.messaging.sent || 0).toLocaleString());
+                $('#count_pending_sms').text(Number(res.messaging.pending || 0).toLocaleString());
+                $('#count_failed_sms').text(Number(res.messaging.failed || 0).toLocaleString());
                 
                 const badge = $('#worker_status_badge');
                 if (res.messaging.worker_active) {
@@ -138,13 +164,23 @@
 
             // Attendance & Students
             if ($('#count_total_students').length && res.students && res.attendance) {
-                $('#count_total_students').text(res.students.total.toLocaleString());
-                $('#count_attendance_present').text(res.attendance.present.toLocaleString());
-                $('#count_total_students_attendance').text(res.students.total.toLocaleString());
-                $('#count_absent').text(res.attendance.absent.toLocaleString());
-                $('#count_late').text(res.attendance.late.toLocaleString());
+                const pres = Number(res.attendance.present || 0);
+                const abs = Number(res.attendance.absent || 0);
+                const late = Number(res.attendance.late || 0);
+                const rate = res.attendance.presence_rate || 0;
+
+                $('#count_total_students').text(Number(res.students.total || 0).toLocaleString());
+                $('#count_attendance_present').text(pres.toLocaleString());
+                $('#count_total_students_attendance').text(Number(res.students.total || 0).toLocaleString());
+                $('#count_absent').text(abs.toLocaleString());
+                $('#count_late').text(late.toLocaleString());
+
+                $('#pulse_percentage').text(rate + '%');
+                $('#pulse_pres_count').text(pres.toLocaleString());
+                $('#pulse_abs_count').text(abs.toLocaleString());
+                $('#pulse_late_count').text(late.toLocaleString());
                 
-                if (res.attendance.present > 0) {
+                if (pres > 0) {
                     $('.pulse-dot.attendance').addClass('pulse');
                 }
             }
@@ -155,7 +191,7 @@
                 if (sym) {
                     $('#db_currency_sym, #db_currency_sym2').text(sym);
                 }
-                $('#count_monthly_revenue').text(res.revenue.monthly_formatted || res.revenue.monthly.toLocaleString());
+                $('#count_monthly_revenue').text(res.revenue.monthly_formatted || Number(res.revenue.monthly || 0).toLocaleString());
             }
             
             // Activity Pulse Stream
@@ -203,6 +239,13 @@
         $(document).on('click', '[data-dashboard-module]', function(e) {
             e.preventDefault();
             openDashboardModule($(this).data('dashboard-module'));
+        });
+
+        $(document).on('click', '[data-dashboard-view-switch]', function(e) {
+            e.preventDefault();
+            var targetView = $(this).data('dashboard-view-switch');
+            if (!targetView) return;
+            openDashboardModule('dashboard_home.php?view=' + encodeURIComponent(targetView));
         });
 
         $(document).on('keydown', '[data-dashboard-module]', function(e) {
@@ -272,12 +315,150 @@
         });
     }
 
-    // Auto-run on document ready
+    // Auto-run on document ready or SPA re-entry
+    
+    // Smart Mobile Quick Actions Collapse Handler
+    function initQuickActionToggles() {
+        document.querySelectorAll('.quick-actions-wrap').forEach(wrap => {
+            const grid = wrap.querySelector('.actions-grid');
+            if (!grid) return;
+            const items = grid.querySelectorAll('.action-btn, .quick-action-btn');
+            if (items.length <= 6) return;
+
+            // Remove existing toggle if already attached
+            const existingToggle = wrap.querySelector('.qa-toggle-wrap');
+            if (existingToggle) existingToggle.remove();
+
+            // Mark items beyond the 6th item as collapsible
+            items.forEach((item, index) => {
+                if (index >= 6) {
+                    item.classList.add('qa-collapsible-item');
+                }
+            });
+
+            // Create pill toggle button
+            const toggleWrap = document.createElement('div');
+            toggleWrap.className = 'qa-toggle-wrap text-center mt-2';
+            toggleWrap.innerHTML = `
+                <button type="button" class="btn btn-sm btn-light qa-toggle-btn" style="border: 1px solid var(--border-soft, #e2e8f0); border-radius: 999px; padding: 0.32rem 0.85rem; font-size: 0.74rem; font-weight: 600; color: var(--text-secondary, #475569); box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+                    <span class="qa-toggle-text">View All Actions (${items.length})</span>
+                    <i class="fas fa-chevron-down ms-1 qa-toggle-icon" style="font-size: 0.68rem;"></i>
+                </button>
+            `;
+
+            const btn = toggleWrap.querySelector('.qa-toggle-btn');
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                const isExpanded = wrap.classList.toggle('qa-expanded');
+                const textSpan = toggleWrap.querySelector('.qa-toggle-text');
+                const icon = toggleWrap.querySelector('.qa-toggle-icon');
+                if (isExpanded) {
+                    textSpan.textContent = 'Show Less';
+                    icon.className = 'fas fa-chevron-up ms-1 qa-toggle-icon';
+                } else {
+                    textSpan.textContent = `View All Actions (${items.length})`;
+                    icon.className = 'fas fa-chevron-down ms-1 qa-toggle-icon';
+                }
+            });
+
+            wrap.appendChild(toggleWrap);
+        });
+    }
+
     $(document).ready(function() {
-        initAttendanceCharts();
-        
-        if (window.dashboardPoller) clearInterval(window.dashboardPoller);
-        setTimeout(updateDashboardLiveStats, 600);
-        window.dashboardPoller = setInterval(updateDashboardLiveStats, 10000);
+        initQuickActionToggles();
+        // Detect dashboard view from a server-rendered data attribute
+        const dbWrap = document.querySelector('[data-dashboard-view]');
+        const dashView = dbWrap ? dbWrap.getAttribute('data-dashboard-view') : 'institution_admin';
+
+        // Attendance chart and admin telemetry only on the executive/admin view
+        if (dashView !== 'faculty' && dashView !== 'finance' && dashView !== 'admissions') {
+            initAttendanceCharts();
+
+            // Live telemetry polling — admin view only
+            if (window.dashboardPoller) clearInterval(window.dashboardPoller);
+            setTimeout(updateDashboardLiveStats, 600);
+            window.dashboardPoller = setInterval(updateDashboardLiveStats, 10000);
+        } else {
+            // Faculty, Finance & Admissions views: no admin telemetry polling.
+            window.dashboardPoller = null;
+        }
+
+        // Finance-specific chart initializations
+        if (dashView === 'finance') {
+            initFinanceCharts();
+        }
     });
+
+    // Finance Chart Initializers
+    function initFinanceCharts() {
+        if (typeof Chart === 'undefined') return;
+
+        // 1. Collection Summary Bar Chart (Billed vs Collected vs Outstanding)
+        const collCanvas = document.getElementById('financeCollectionChart');
+        if (collCanvas && window.financeCollectionData) {
+            const existingChart = Chart.getChart(collCanvas);
+            if (existingChart) existingChart.destroy();
+
+            const d = window.financeCollectionData;
+            new Chart(collCanvas.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: ['Billed', 'Collected', 'Outstanding'],
+                    datasets: [{
+                        data: [d.billed, d.collected, d.outstanding],
+                        backgroundColor: ['rgba(33,150,243,0.7)', 'rgba(76,175,80,0.8)', 'rgba(255,152,0,0.8)'],
+                        borderRadius: 6,
+                        borderSkipped: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) {
+                                    return d.currency + ' ' + Number(ctx.parsed.y).toLocaleString();
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { callback: v => d.currency + ' ' + Number(v).toLocaleString() }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 2. Payment Method Doughnut Chart
+        const methCanvas = document.getElementById('financeMethodChart');
+        if (methCanvas && window.financeMethodData && window.financeMethodData.length > 0) {
+            const existingChart = Chart.getChart(methCanvas);
+            if (existingChart) existingChart.destroy();
+
+            const colors = ['#4CAF50','#2196F3','#9C27B0','#FF9800','#00BCD4','#607D8B'];
+            const labels = window.financeMethodData.map(m => m.label);
+            const values = window.financeMethodData.map(m => m.value);
+
+            new Chart(methCanvas.getContext('2d'), {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{ data: values, backgroundColor: colors.slice(0, labels.length), borderWidth: 2 }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '65%',
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+    }
 })();

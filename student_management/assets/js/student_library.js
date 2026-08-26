@@ -24,31 +24,37 @@
     function reserveBook(bookId) {
         const csrfToken = getLibraryPage()?.dataset.csrfToken || '';
 
-        if (!confirm('Are you sure you want to reserve this book? You will receive an email when it is ready to pick up.')) return;
-
-        $.ajax({
-            url: 'student_library.php',
-            type: 'POST',
-            data: {
-                action: 'reserve_book',
-                book_id: bookId,
-                csrf_token: csrfToken
-            },
-            dataType: 'json',
-            success: function(res) {
-                if (res.success) {
-                    window.showToast(res.message, 'success');
-                    setTimeout(function() {
-                        if (typeof loadModule === 'function') loadModule('student_library.php');
-                    }, 600);
-                } else {
-                    window.showToast(res.message, 'error');
+        const doReserve = function() {
+            $.ajax({
+                url: 'student_library.php',
+                type: 'POST',
+                data: {
+                    action: 'reserve_book',
+                    book_id: bookId,
+                    csrf_token: csrfToken
+                },
+                dataType: 'json',
+                success: function(res) {
+                    if (res.success) {
+                        window.showToast(res.message, 'success');
+                        setTimeout(function() {
+                            if (typeof loadModule === 'function') loadModule('student_library.php');
+                        }, 600);
+                    } else {
+                        window.showToast(res.message, 'error');
+                    }
+                },
+                error: function() {
+                    window.showToast('System Error: Unable to reserve book', 'error');
                 }
-            },
-            error: function() {
-                window.showToast('System Error: Unable to reserve book', 'error');
-            }
-        });
+            });
+        };
+
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Reserve Book', 'Reserve this book? You will receive an email when it is ready to pick up.', doReserve);
+        } else if (typeof window.showToast === 'function') {
+            window.showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
+        }
     }
 
     if (window.studentLibraryHandlersBound) return;

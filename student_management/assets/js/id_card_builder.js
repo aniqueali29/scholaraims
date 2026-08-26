@@ -70,6 +70,26 @@
 
     let initialFormSnapshot = null;
 
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function getEndpoint(file) {
+        if (typeof window.getAjaxTargetUrl === 'function') {
+            return window.getAjaxTargetUrl(file);
+        }
+        if (typeof getAjaxTargetUrl === 'function') {
+            return getAjaxTargetUrl(file);
+        }
+        return file;
+    }
+
     function getCsrfToken() {
         const wrap = document.querySelector('.id-builder-wrap') || document.querySelector('[data-csrf-token]');
         if (wrap && wrap.dataset && wrap.dataset.csrfToken) return wrap.dataset.csrfToken;
@@ -118,6 +138,7 @@
             #pvCardFront{background:${values.cardBg};border:${border}}
             #pvCardBack{border:${border}}
             #backHdr{color:${values.headerBg};border-color:${values.headerBg}}
+            .back-contact-phone{color:${values.headerBg}}
             #backFoot{background:${values.backFooterBg}}
             #pvBackFooterText{color:${values.backFooterText}}
             #pvSigImgWrap{height:${values.signatureHeight}px}
@@ -146,7 +167,7 @@
         const isDirty = initialFormSnapshot !== null && current !== initialFormSnapshot;
         const statusContainer = document.getElementById('idDirtyStatus');
         const resetBtn = document.getElementById('idResetBtn');
-        
+
         if (statusContainer) {
             if (isDirty) {
                 statusContainer.innerHTML = `<span class="status-indicator status-dirty"><i class="ti ti-alert-circle"></i> Unsaved changes</span>`;
@@ -163,7 +184,7 @@
         const form = document.getElementById('idCardForm');
         if (!form) return;
         const fd = new FormData(form);
-        
+
         // UI Elements
         const pvCardFront = document.getElementById('pvCardFront');
         const pvCardBack = document.getElementById('pvCardBack');
@@ -178,13 +199,13 @@
         const pvWatermark = document.getElementById('pvWatermark');
         const b_hdr = document.getElementById('backHdr');
         const b_foot = document.getElementById('backFoot');
-        
+
         // Toggles
         setVisible(pvPhotoCol, !!fd.get('show_photo'));
         setVisible(pvQrCol, !!fd.get('show_qr'));
         setVisible(pvLogoBox, !!fd.get('show_logo'));
         setVisible(pvWatermark, !!fd.get('show_logo'));
-        
+
         setVisible(document.getElementById('pvRollRow'), !!fd.get('show_roll'));
         setVisible(document.getElementById('pvDeptRow'), !!fd.get('show_department'));
         setVisible(document.getElementById('pvProgRow'), !!fd.get('show_program'));
@@ -198,44 +219,44 @@
             logoImg.src = newSrc;
             wmImg.src = newSrc;
         }
-        
+
         // Text Front
         if (pvTitle) pvTitle.innerText = fd.get('card_title') || '';
         if (pvValidLabel) pvValidLabel.innerText = fd.get('validity_label') || '';
         if (pvFooter) pvFooter.innerText = fd.get('footer_text') || '';
         if (pvSig) pvSig.innerText = fd.get('signature_label') || '';
-        
+
         // Text Back
         const pvBackTerms = document.getElementById('pvBackTerms');
         if (pvBackTerms) pvBackTerms.innerText = fd.get('back_terms') || '';
         setVisible(document.getElementById('pvBackSessRow'), !!fd.get('show_back_session'));
-        
+
         // Dynamic Expiry Calculation for Preview
         const expMonths = parseInt(fd.get('expiry_months') || 24);
         const issueDate = new Date();
         const expiryDate = new Date();
         expiryDate.setMonth(issueDate.getMonth() + expMonths);
-        
+
         const formatDate = (date) => {
             const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
             return months[date.getMonth()] + ' ' + date.getDate() + ', ' + date.getFullYear();
         };
-        
+
         const pvBackDateRow = document.getElementById('pvBackDateRow');
         if (pvBackDateRow) {
             pvBackDateRow.innerHTML = `Issued: ${formatDate(issueDate)} | Expires: ${formatDate(expiryDate)}`;
         }
-        
+
         setVisible(document.getElementById('pvBackDateRow'), !!fd.get('show_back_dates'));
         setVisible(document.getElementById('pvBackAddrRow'), !!fd.get('show_back_address'));
         setVisible(document.getElementById('pvBackPhone'), !!fd.get('show_back_phone'));
         setVisible(document.getElementById('pvBackFeesRow'), !!fd.get('show_back_fees'));
         const feeFilterCont = document.getElementById('feeFilterContainer');
         setVisible(feeFilterCont, !!fd.get('show_back_fees'));
-        
+
         const pvBackFooterText = document.getElementById('pvBackFooterText');
         if (pvBackFooterText) pvBackFooterText.innerText = fd.get('back_footer_text') || '';
-        
+
         // Colors
         applyPreviewTheme({
             headerBg: safeColor(fd.get('header_bg_color'), '#1e3a8a'),
@@ -330,7 +351,7 @@
                 b.setAttribute('aria-selected', 'false');
             });
             document.querySelectorAll('.id-tab-pane').forEach(p => p.classList.remove('active'));
-            
+
             tabBtn.classList.add('active');
             tabBtn.setAttribute('aria-selected', 'true');
             const pane = document.getElementById(tabTarget);
@@ -381,10 +402,31 @@
             handleIdCardDesignerChange(e.target);
         });
     }
-
     // Initial update & snapshot
     initialFormSnapshot = getFormSnapshot();
     updatePreview();
+
+    let lastIdCohortCount = null;
+
+    function resetIdCalculateState() {
+        lastIdCohortCount = null;
+        const countValEl = document.getElementById('idCohortCountValue');
+        if (countValEl) {
+            countValEl.textContent = 'Pending Calculation';
+            countValEl.className = 'badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2.5 py-1 fw-bold';
+        }
+        const calcBtn = document.getElementById('btnCalculateIdStudents');
+        if (calcBtn) {
+            calcBtn.classList.remove('is-hidden');
+            calcBtn.disabled = false;
+            calcBtn.innerHTML = '<i class="ti ti-calculator me-1"></i> <span id="btnCalculateIdLabel">Calculate Students</span>';
+        }
+        const loadBtn = document.getElementById('btnLoadIdStudents');
+        if (loadBtn) {
+            loadBtn.classList.add('is-hidden');
+        }
+        $('#studentListing').addClass('is-hidden').empty();
+    }
 
     function filterTechsByDept() {
         const deptId = $('#printDept').val();
@@ -399,70 +441,143 @@
         if ($('#printTech option:selected').is(':hidden')) {
             $('#printTech').val('');
         }
+        resetIdCalculateState();
     }
 
-    $('#printDept').on('change', filterTechsByDept);
-    $('#listingForm').on('change', 'select', loadStudents);
-    $(document).on('change', '#selectAllStudents', function() {
-        toggleAllStudents(this);
-    });
-    $(document).on('click', '#printSelectedBtn', printSelected);
+    function calculateIdStudents() {
+        const calcBtn = $('#btnCalculateIdStudents');
+        const countValEl = document.getElementById('idCohortCountValue');
 
-    // AJAX Save Designer
-    $('#idCardForm').on('submit', function(e) {
-        e.preventDefault();
-        const btn = $('#saveIdBtn');
-        btn.prop('disabled', true).html('<i class="ti ti-loader ti-spin"></i> Saving...');
-        
-        const formData = new FormData(this);
-        
+        calcBtn.prop('disabled', true).html('<i class="ti ti-loader ti-spin me-1"></i> Calculating...');
+        if (countValEl) {
+            countValEl.innerHTML = '<i class="ti ti-loader ti-spin me-1"></i>Counting...';
+        }
+
+        const deptId    = $('#printDept').val() || 0;
+        const techId    = $('#printTech').val() || 0;
+        const sessId    = $('#printSess').val() || 0;
+        const className = $('#printClass').val() || '';
+        const section   = $('#printSection').val() || '';
+
         $.ajax({
-            url: 'id_card_builder.php?ajax=1',
+            url: getEndpoint('id_card_builder.php?ajax=1'),
             type: 'POST',
-            data: formData,
-            processData: false,
-            contentType: false,
+            data: {
+                action: 'count_students',
+                dept_id: deptId,
+                tech_id: techId,
+                sess_id: sessId,
+                class_name: className,
+                section: section,
+                csrf_token: getCsrfToken()
+            },
+            dataType: 'json',
+            headers: { 'X-CSRF-Token': getCsrfToken() },
             success: function(resp) {
-                if (resp.success) {
-                    if (typeof showToast === 'function') showToast('Identity Card Design Saved Successfully!', 'success');
-                    initialFormSnapshot = getFormSnapshot();
-                    updateDirtyState();
-                    if (formData.get('signature_img') && formData.get('signature_img').size > 0) {
-                        setTimeout(() => {
-                            if (typeof loadModule === 'function') loadModule('id_card_builder.php');
-                        }, 1200);
+                if (typeof resp === 'string') {
+                    try { resp = JSON.parse(resp); } catch(e) {}
+                }
+                if (resp && resp.success) {
+                    lastIdCohortCount = Number(resp.count) || 0;
+                    if (lastIdCohortCount > 0) {
+                        if (countValEl) {
+                            countValEl.textContent = `${lastIdCohortCount} Student${lastIdCohortCount > 1 ? 's' : ''}`;
+                            countValEl.className = 'badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 fw-bold';
+                        }
+                        const loadLabel = document.getElementById('btnLoadIdLabel');
+                        if (loadLabel) {
+                            loadLabel.textContent = `Load ${lastIdCohortCount} Active Students`;
+                        }
+                        calcBtn.addClass('is-hidden');
+                        $('#btnLoadIdStudents').removeClass('is-hidden');
+                        if (typeof showToast === 'function') {
+                            showToast(`Found ${lastIdCohortCount} active students in cohort!`, 'info');
+                        }
+                    } else {
+                        if (countValEl) {
+                            countValEl.textContent = '0 Students';
+                            countValEl.className = 'badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2.5 py-1 fw-bold';
+                        }
+                        calcBtn.prop('disabled', false).html('<i class="ti ti-calculator me-1"></i> <span id="btnCalculateIdLabel">Calculate Students</span>');
+                        if (typeof showToast === 'function') {
+                            showToast('No active students found matching the selected filters.', 'warning');
+                        }
                     }
                 } else {
-                    if (typeof showToast === 'function') showToast('Error: ' + (resp.message || 'Failed to save'), 'error');
+                    if (countValEl) countValEl.textContent = '0 Students';
+                    calcBtn.prop('disabled', false).html('<i class="ti ti-calculator me-1"></i> <span id="btnCalculateIdLabel">Calculate Students</span>');
                 }
             },
-            error: () => { if (typeof showToast === 'function') showToast('Server unreachable.', 'error'); },
-            complete: () => { btn.prop('disabled', false).html('<i class="ti ti-device-floppy"></i> Save Card Config'); }
+            error: function() {
+                if (countValEl) countValEl.textContent = '--';
+                calcBtn.prop('disabled', false).html('<i class="ti ti-calculator me-1"></i> <span id="btnCalculateIdLabel">Calculate Students</span>');
+                if (typeof showToast === 'function') showToast('Server unreachable.', 'error');
+            }
         });
-    });
+    }
+
+    function fetchIdStudentsWithConfirm() {
+        if (!lastIdCohortCount || lastIdCohortCount <= 0) {
+            if (typeof showToast === 'function') {
+                showToast('Please calculate matching students first.', 'warning');
+            }
+            return;
+        }
+
+        const deptName    = $('#printDept option:selected').text().trim();
+        const techName    = $('#printTech option:selected').text().trim();
+        const className   = $('#printClass').val() || 'All Classes';
+        const sectionName = $('#printSection').val() || 'All Sections';
+
+        const cohortSummary = `<div class="mb-3 text-secondary" style="font-size: 0.88rem;">` +
+            `Found <strong class="text-primary fw-bold">${lastIdCohortCount} active student${lastIdCohortCount > 1 ? 's' : ''}</strong> matching filters:` +
+            `</div>` +
+            `<div class="text-start rounded-3 border mb-3" style="background: #f8fafc; font-size: 0.84rem; padding: 6px 16px;">` +
+            `<div class="d-flex justify-content-between align-items-center border-bottom gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Department:</span> <strong class="text-dark text-end">${escapeHtml(deptName)}</strong></div>` +
+            `<div class="d-flex justify-content-between align-items-center border-bottom gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Program:</span> <strong class="text-dark text-end">${escapeHtml(techName)}</strong></div>` +
+            `<div class="d-flex justify-content-between align-items-center gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Class & Section:</span> <strong class="text-dark text-end">${escapeHtml(className)} (${escapeHtml(sectionName)})</strong></div>` +
+            `</div>` +
+            `<div class="text-muted small">Do you want to load these students to select and print ID cards?</div>`;
+
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Load ID Cards Roster', cohortSummary, function() {
+                loadStudents();
+            });
+        } else {
+            loadStudents();
+        }
+    }
 
     function loadStudents() {
-        const deptId = $('#printDept').val();
-        const techId = $('#printTech').val();
-        const sessId = $('#printSess').val();
-        const feeFilt = $('#feeFilter').val();
-        
+        const deptId    = $('#printDept').val() || 0;
+        const techId    = $('#printTech').val() || 0;
+        const sessId    = $('#printSess').val() || 0;
+        const className = $('#printClass').val() || '';
+        const section   = $('#printSection').val() || '';
+        const feeFilt   = $('#feeFilter').val() || '';
+
         $('#studentListing').removeClass('is-hidden').html('<div class="p-4 text-center text-muted"><i class="ti ti-loader ti-spin ti-lg"></i> Getting students...</div>');
-        
+
         $.ajax({
-            url: 'id_card_builder.php?ajax=1',
+            url: getEndpoint('id_card_builder.php?ajax=1'),
             method: 'POST',
             data: {
                 action: 'load_students',
                 dept_id: deptId,
                 tech_id: techId,
                 sess_id: sessId,
+                class_name: className,
+                section: section,
                 fee_filter: feeFilt,
                 csrf_token: getCsrfToken()
             },
             success: function(resp) {
+                if (typeof resp === 'string') {
+                    try { resp = JSON.parse(resp); } catch(e) {}
+                }
                 if (resp && resp.success) {
                     $('#studentListing').html(resp.html);
+                    if (typeof showToast === 'function') showToast('Loaded students roster!', 'success');
                 } else {
                     const msg = (resp && resp.message) ? resp.message : 'Failed to load students.';
                     $('#studentListing').html('<div class="alert alert-danger p-2 small m-2"><i class="ti ti-alert-circle"></i> ' + msg + '</div>');
@@ -484,16 +599,16 @@
         $('.student-checkbox:checked').each(function() {
             selected.push($(this).val());
         });
-        
+
         if (selected.length === 0) {
             if (typeof showToast === 'function') showToast('Please select at least one student.', 'warning');
             return;
         }
-        
+
         const feeFilt = $('#feeFilter').val();
         const form = document.createElement('form');
         form.method = 'POST';
-        
+
         let base = (typeof getAppBasePath === 'function') ? getAppBasePath() : '';
         if (!base && window.location.pathname.includes('/scholaraims')) {
             base = '/scholaraims';
@@ -524,7 +639,7 @@
             input.value = getCsrfToken();
             form.appendChild(input);
         }
-        
+
         document.body.appendChild(form);
         form.submit();
         form.remove();
@@ -535,19 +650,65 @@
         $('.student-checkbox:visible').prop('checked', $(master).is(':checked'));
     }
 
+    // Filter and Action Event Listeners
+    $(document).off('change', '#printDept').on('change', '#printDept', filterTechsByDept);
+    $(document).off('change', '#printTech, #printSess, #printClass, #printSection, #feeFilter').on('change', '#printTech, #printSess, #printClass, #printSection, #feeFilter', resetIdCalculateState);
+    $(document).off('click', '#btnCalculateIdStudents').on('click', '#btnCalculateIdStudents', calculateIdStudents);
+    $(document).off('click', '#btnLoadIdStudents').on('click', '#btnLoadIdStudents', fetchIdStudentsWithConfirm);
+    $(document).off('change', '#selectAllStudents').on('change', '#selectAllStudents', function() {
+        toggleAllStudents(this);
+    });
+    $(document).off('click', '#printSelectedBtn, #btnGenerateBatch').on('click', '#printSelectedBtn, #btnGenerateBatch', printSelected);
+
+    // AJAX Save Designer
+    $('#idCardForm').on('submit', function(e) {
+        e.preventDefault();
+        const btn = $('#saveIdBtn');
+        btn.prop('disabled', true).html('<i class="ti ti-loader ti-spin"></i> Saving...');
+
+        const formData = new FormData(this);
+
+        $.ajax({
+            url: getEndpoint('id_card_builder.php?ajax=1'),
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function(resp) {
+                if (resp.success) {
+                    if (typeof showToast === 'function') showToast('Identity Card Design Saved Successfully!', 'success');
+                    initialFormSnapshot = getFormSnapshot();
+                    updateDirtyState();
+                    if (formData.get('signature_img') && formData.get('signature_img').size > 0) {
+                        setTimeout(() => {
+                            if (typeof loadModule === 'function') loadModule(getEndpoint('id_card_builder.php'));
+                        }, 1200);
+                    }
+                } else {
+                    if (typeof showToast === 'function') showToast('Error: ' + (resp.message || 'Failed to save'), 'error');
+                }
+            },
+            error: () => { if (typeof showToast === 'function') showToast('Server unreachable.', 'error'); },
+            complete: () => { btn.prop('disabled', false).html('<i class="ti ti-device-floppy"></i> Save Card Config'); }
+        });
+    });
+
     $(document).on('input keyup change', '#studentSearchInput', function() {
         const q = $(this).val().toLowerCase().trim();
         let visibleCount = 0;
         let totalCount = 0;
-        
+
         $('#studentListing .student-row-item').each(function() {
             totalCount++;
             const searchData = ($(this).data('search') || '').toString();
-            if (!q || searchData.indexOf(q) !== -1) {
-                $(this).css('display', 'flex');
+            const isMatch = (!q || searchData.indexOf(q) !== -1);
+            if (isMatch) {
+                this.style.setProperty('display', 'flex', 'important');
+                $(this).removeClass('is-hidden');
                 visibleCount++;
             } else {
-                $(this).css('display', 'none');
+                this.style.setProperty('display', 'none', 'important');
+                $(this).addClass('is-hidden');
             }
         });
 
@@ -571,6 +732,42 @@
             noMatch.hide();
         }
     });
+
+    // Small Screen Preview Modal Teleportation & Resize Sync
+    const previewCardEl = document.getElementById('idPreviewCardElement');
+    const desktopSlotEl = document.getElementById('idPreviewDesktopSlot');
+    const modalBodyEl = document.getElementById('idModalPreviewBody');
+    const previewModalEl = document.getElementById('idCardPreviewModal');
+
+    if (previewModalEl && previewCardEl && desktopSlotEl && modalBodyEl) {
+        previewModalEl.addEventListener('show.bs.modal', function() {
+            if (previewCardEl.parentElement !== modalBodyEl) {
+                modalBodyEl.appendChild(previewCardEl);
+            }
+        });
+
+        previewModalEl.addEventListener('hidden.bs.modal', function() {
+            const stickySlot = desktopSlotEl.querySelector('.id-preview-sticky') || desktopSlotEl;
+            if (previewCardEl.parentElement !== stickySlot) {
+                stickySlot.appendChild(previewCardEl);
+            }
+        });
+
+        window.addEventListener('resize', function() {
+            if (window.innerWidth >= 1200) {
+                const stickySlot = desktopSlotEl.querySelector('.id-preview-sticky') || desktopSlotEl;
+                if (previewCardEl.parentElement !== stickySlot) {
+                    stickySlot.appendChild(previewCardEl);
+                }
+                if (window.bootstrap && window.bootstrap.Modal) {
+                    const modalInstance = window.bootstrap.Modal.getInstance(previewModalEl);
+                    if (modalInstance) {
+                        modalInstance.hide();
+                    }
+                }
+            }
+        });
+    }
 
     document.getElementById('idTopTestPrintBtn')?.addEventListener('click', openSampleIdCardPrint);
     document.getElementById('studioPrintSampleBtn')?.addEventListener('click', openSampleIdCardPrint);

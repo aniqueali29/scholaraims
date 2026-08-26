@@ -11,8 +11,19 @@
     }
 
     function getCsrfToken() {
-        const meta = document.querySelector('[data-csrf-token]');
-        return meta ? meta.dataset.csrfToken : (window.CSRF || '');
+        const meta = document.querySelector('meta[name="csrf-token"], [data-csrf-token]');
+        if (meta) {
+            return meta.getAttribute('content') || meta.dataset.csrfToken || '';
+        }
+        const input = document.querySelector('input[name="csrf_token"]');
+        if (input) {
+            return input.value;
+        }
+        return window.currentCsrfToken || window.CSRF || '';
+    }
+
+    function getEndpoint(scriptName) {
+        return scriptName;
     }
 
     function openAddTech(deptId, deptName) {
@@ -80,17 +91,17 @@
             btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" style="width:14px;height:14px;"></span>Saving…';
         }
 
-        fetch('departments.php', { method: 'POST', body: fd })
+        fetch(getEndpoint('departments.php'), { method: 'POST', body: fd })
             .then(r => r.json())
             .then(d => {
                 if (d.status === 'success') {
                     const el = document.getElementById(modalId);
                     if (el && typeof bootstrap !== 'undefined') {
-                        bootstrap.Modal.getInstance(el)?.hide();
+                        bootstrap.Modal.getOrCreateInstance(el).hide();
                     }
                     notify(d.message, 'success');
                     setTimeout(() => {
-                        if (typeof loadModule === 'function') loadModule('departments.php');
+                        if (typeof loadModule === 'function') loadModule(window.currentModule || 'departments.php');
                         else window.location.reload();
                     }, 280);
                 } else {
@@ -116,9 +127,7 @@
                 () => processDeleteDept(id)
             );
         } else {
-            if (confirm(`Delete department "${name}"?\n\nAll programs must be removed first.`)) {
-                processDeleteDept(id);
-            }
+            notify('Confirmation dialog is unavailable. Please refresh and try again.', 'error');
         }
     }
 
@@ -129,13 +138,13 @@
         fd.append('csrf_token', getCsrfToken());
         fd.append('ajax', '1');
 
-        fetch('departments.php', { method: 'POST', body: fd })
+        fetch(getEndpoint('departments.php'), { method: 'POST', body: fd })
             .then(r => r.json())
             .then(d => {
                 notify(d.message, d.status === 'success' ? 'success' : 'error');
                 if (d.status === 'success') {
                     setTimeout(() => {
-                        if (typeof loadModule === 'function') loadModule('departments.php');
+                        if (typeof loadModule === 'function') loadModule(window.currentModule || 'departments.php');
                         else window.location.reload();
                     }, 280);
                 }
@@ -163,9 +172,7 @@
                 () => processDeleteTech(id)
             );
         } else {
-            if (confirm(`Remove technology/program "${name}"?`)) {
-                processDeleteTech(id);
-            }
+            notify('Confirmation dialog is unavailable. Please refresh and try again.', 'error');
         }
     }
 
@@ -176,13 +183,13 @@
         fd.append('csrf_token', getCsrfToken());
         fd.append('ajax', '1');
 
-        fetch('departments.php', { method: 'POST', body: fd })
+        fetch(getEndpoint('departments.php'), { method: 'POST', body: fd })
             .then(r => r.json())
             .then(d => {
                 notify(d.message, d.status === 'success' ? 'success' : 'error');
                 if (d.status === 'success') {
                     setTimeout(() => {
-                        if (typeof loadModule === 'function') loadModule('departments.php');
+                        if (typeof loadModule === 'function') loadModule(window.currentModule || 'departments.php');
                         else window.location.reload();
                     }, 280);
                 }

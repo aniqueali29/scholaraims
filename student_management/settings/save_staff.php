@@ -72,8 +72,7 @@ try {
 
         case 'reset_password':
             $staffId = (int)($_POST['id'] ?? 0);
-            $customPwd = !empty($_POST['new_password']) ? trim($_POST['new_password']) : null;
-            $res = $staffService->resetPassword($institution_id, $staffId, $userEmail, $institution, $customPwd);
+            $res = $staffService->resetPassword($institution_id, $staffId, $userEmail, $institution);
             sendJson($res);
             break;
 

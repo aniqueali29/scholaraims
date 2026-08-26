@@ -71,6 +71,15 @@
     display: block;
 }
 
+.sp-avatar-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--sp-primary);
+    font-size: 2rem;
+    font-weight: 900;
+}
+
 .sp-avatar-upload-btn {
     position: absolute;
     bottom: -6px;
@@ -104,10 +113,16 @@
 .sp-hero-name {
     font-size: 1.75rem;
     font-weight: 800;
-    color: #ffffff;
+    color: #ffffff !important;
     margin: 0 0 6px;
     letter-spacing: -0.02em;
     line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.sp-hero-card .sp-hero-name,
+.sp-hero-card h1.sp-hero-name {
+    color: #ffffff !important;
 }
 
 .sp-hero-chips {
@@ -129,6 +144,11 @@
     padding: 4px 14px;
     font-size: 0.76rem;
     font-weight: 600;
+    max-width: 260px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .sp-role-chip {
@@ -162,6 +182,40 @@
 @media (max-width: 768px) {
     .sp-studio-grid {
         grid-template-columns: 1fr;
+    }
+    .sp-container {
+        padding: 16px 12px 42px;
+    }
+    .sp-hero-card {
+        padding: 22px 18px;
+        border-radius: 18px;
+    }
+    .sp-hero-inner {
+        align-items: flex-start;
+        gap: 16px;
+    }
+    .sp-avatar-img {
+        width: 78px;
+        height: 78px;
+        border-radius: 18px;
+    }
+    .sp-hero-name {
+        font-size: 1.35rem;
+    }
+    .sp-hero-chip {
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 520px) {
+    .sp-hero-inner {
+        flex-direction: column;
+    }
+    .sp-btn-back,
+    .sp-btn-edit,
+    .sp-btn-export {
+        width: 100% !important;
+        justify-content: center !important;
     }
 }
 

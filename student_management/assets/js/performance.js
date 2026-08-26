@@ -1,6 +1,6 @@
 /**
  * ScholarAIMS - Academic Performance & Gradebook Module Script
- * Handles live analytics charting (Radar, Performance Trends),
+ * Handles live analytics charting (Line Trend), HTML Category Breakdown,
  * cascading filter dropdowns, fast client pagination, search, and secure POST export.
  */
 
@@ -43,11 +43,11 @@
             .replace(/'/g, '&#039;');
     }
 
-    var radarChart = null;
     var trendChart = null;
     var allStudentsData = [];
     var perfCurrentPage = 1;
     var perfPageSize = 10;
+    var debounceTimeout = null;
 
     window.updateFiltersDynamic = function() {
         const sessEl = document.getElementById('filter-session');
@@ -68,7 +68,7 @@
         fd.append('technology_id', tech_id);
         fd.append('class_name', class_name);
         fd.append('section', section);
-        fd.append('csrf_token', getCsrfToken());
+        fd.append('csrf_token', token);
 
         const ajaxUrl = resolveAjaxUrl('performance_ajax.php');
 
@@ -83,13 +83,11 @@
         .then(r => r.json())
         .then(res => {
             if (res.success) {
-                // Update Dates
                 const startEl = document.getElementById('filter-date-start');
                 const endEl = document.getElementById('filter-date-end');
                 if (startEl && !startEl.value && res.dates) startEl.value = res.dates.start;
                 if (endEl && !endEl.value && res.dates) endEl.value = res.dates.end;
 
-                // Update Class
                 if (class_el && res.classes) {
                     let html = '<option value="">All Classes</option>';
                     res.classes.forEach(c => {
@@ -99,7 +97,6 @@
                     class_el.innerHTML = html;
                 }
 
-                // Update Section
                 if (sec_el && res.sections) {
                     let html = '<option value="">All Sections</option>';
                     res.sections.forEach(s => {
@@ -109,7 +106,17 @@
                     sec_el.innerHTML = html;
                 }
 
-                // Update Students
+                const type_el = document.getElementById('filter-exam-type');
+                if (type_el && res.exam_types) {
+                    const current_type = type_el.value || '';
+                    let html = '<option value="">All Categories</option>';
+                    res.exam_types.forEach(t => {
+                        const safeType = escapeHtml(t);
+                        html += `<option value="${safeType}" ${current_type === t ? 'selected' : ''}>${safeType}</option>`;
+                    });
+                    type_el.innerHTML = html;
+                }
+
                 if (stu_el && res.students) {
                     let html = '<option value="0">All Students</option>';
                     res.students.forEach(s => {
@@ -119,26 +126,25 @@
                     stu_el.innerHTML = html;
                 }
                 
-                // Trigger Table Refresh
                 loadPerformanceHistory();
-            } else {
-                console.error('Error updating filters:', res.message);
             }
         })
-        .catch(err => {
-            console.error('Fetch error for session filters:', err);
-        });
+        .catch(err => console.error('Fetch error for session filters:', err));
     };
 
     window.loadPerformanceHistory = function() {
-        const body = document.getElementById('perf-body');
-        if (!body) return;
-        body.innerHTML = '<tr><td colspan="7" class="text-center py-5"><div class="spinner-border text-primary" role="status"></div></td></tr>';
+        const body = document.getElementById('performanceTableBody');
+        if (body) {
+            body.innerHTML = `<tr><td colspan="6" class="text-center py-5">
+                <div class="spinner-border text-primary mb-3" role="status"></div>
+                <p class="text-muted fw-bold mb-0">Analyzing Performance Data...</p>
+            </td></tr>`;
+        }
 
         const token = getCsrfToken();
         const fd = new FormData();
         fd.append('action', 'get_performance_history');
-        fd.append('csrf_token', getCsrfToken());
+        fd.append('csrf_token', token);
         
         const sessEl = document.getElementById('filter-session');
         const startEl = document.getElementById('filter-date-start');
@@ -149,9 +155,9 @@
         const techEl = document.getElementById('filter-technology');
         const stuEl = document.getElementById('filter-student');
 
-        fd.append('session_id', sessEl ? sessEl.value : -1);
-        fd.append('start_date', startEl ? startEl.value : '');
-        fd.append('end_date', endEl ? endEl.value : '');
+        if (sessEl) fd.append('session_id', sessEl.value);
+        if (startEl) fd.append('start_date', startEl.value);
+        if (endEl) fd.append('end_date', endEl.value);
         if (typeEl && typeEl.value) fd.append('exam_type', typeEl.value);
         if (classEl && classEl.value) fd.append('class_name', classEl.value);
         if (secEl && secEl.value) fd.append('section', secEl.value);
@@ -172,46 +178,116 @@
         .then(res => {
             if (res.success) {
                 renderStats(res.stats || {});
+                renderCategoryBreakdown(res.stats.category_breakdown || []);
                 allStudentsData = res.students || [];
                 perfCurrentPage = 1;
                 renderPerformanceView();
-                renderCharts(res.students || [], res.stats || {});
+                renderCharts(res.stats || {});
             } else {
                 allStudentsData = [];
                 renderPerformanceView();
-                renderTableMessage(body, res.message || 'Error loading data', true);
+                if (body) body.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-danger">${escapeHtml(res.message || 'Error loading data')}</td></tr>`;
             }
         })
         .catch(err => {
             console.error('Fetch error:', err);
-            renderTableMessage(body, 'Server Error: ' + err.message, true);
+            if (body) body.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-danger">Server Error: ${escapeHtml(err.message)}</td></tr>`;
         });
     };
 
-    function renderTableMessage(body, message, isError) {
-        if (!body) return;
-        body.innerHTML = '';
-        const row = document.createElement('tr');
-        const cell = document.createElement('td');
-        cell.colSpan = 7;
-        cell.className = 'text-center py-5' + (isError ? ' text-danger' : '');
-        cell.textContent = message;
-        row.appendChild(cell);
-        body.appendChild(row);
+    function fmtPct(val) {
+        if (val === null || val === undefined || val === '') return '\u2014';
+        return Number(val).toFixed(1) + '%';
     }
 
     function renderStats(stats) {
         const elAvg = document.getElementById('stat-avg');
-        const elExam = document.getElementById('stat-exam-avg');
-        const elQuiz = document.getElementById('stat-quiz-avg');
-        const elHw = document.getElementById('stat-hw-avg');
+        const elPassRate = document.getElementById('stat-pass-rate');
+        const elRiskCount = document.getElementById('stat-risk-count');
+        const elCoverage = document.getElementById('stat-coverage');
         const elTop = document.getElementById('stat-top');
 
-        if (elAvg) elAvg.innerText = (stats.avg || 0) + '%';
-        if (elExam) elExam.innerText = (stats.exam_avg || stats.avg || 0) + '%';
-        if (elQuiz) elQuiz.innerText = (stats.quiz_avg || 0) + '%';
-        if (elHw) elHw.innerText = (stats.hw_avg || 0) + '%';
-        if (elTop) elTop.innerText = stats.top_performer || 'N/A';
+        const elAvgSub = document.getElementById('stat-avg-sub');
+        const elPassSub = document.getElementById('stat-pass-sub');
+        const elRiskSub = document.getElementById('stat-risk-sub');
+        const elCoverageSub = document.getElementById('stat-coverage-sub');
+        const elTopSub = document.getElementById('stat-top-sub');
+
+        if (elAvg) elAvg.innerText = fmtPct(stats.avg);
+        if (elPassRate) elPassRate.innerText = fmtPct(stats.pass_rate);
+        if (elRiskCount) elRiskCount.innerText = stats.at_risk_count !== undefined ? stats.at_risk_count : '\u2014';
+        if (elCoverage) elCoverage.innerText = fmtPct(stats.coverage);
+        
+        if (elTop) {
+            const topName = stats.top_performer || '\u2014';
+            elTop.innerText = topName;
+            elTop.setAttribute('title', topName !== '\u2014' ? topName : 'Top Performer');
+        }
+
+        const assessedCount = stats.assessed_count || 0;
+        const totalEnrolled = stats.total_enrolled || 0;
+        
+        if (elAvgSub) elAvgSub.innerHTML = assessedCount > 0 ? `<i class="fas fa-users text-muted"></i> ${assessedCount} assessed` : `<i class="fas fa-circle-info text-muted"></i> No graded assessments`;
+        if (elPassSub) elPassSub.innerHTML = assessedCount > 0 ? `<i class="fas fa-check-double text-muted"></i> ${stats.pass_rate >= 50 ? 'On track' : 'Below par'}` : `<i class="fas fa-users text-muted"></i> No evidence`;
+        
+        if (elRiskSub) {
+            if (stats.at_risk_count > 0) {
+                elRiskSub.innerHTML = `<i class="fas fa-shield-halved"></i> Intervention needed`;
+                elRiskSub.className = 'perf-kpi-context text-danger';
+            } else {
+                elRiskSub.innerHTML = `<i class="fas fa-shield text-muted"></i> Good standing`;
+                elRiskSub.className = 'perf-kpi-context';
+            }
+        }
+        if (elCoverageSub) elCoverageSub.innerHTML = `<i class="fas fa-tasks text-muted"></i> Overall completion`;
+        if (elTopSub) elTopSub.innerHTML = assessedCount > 0 ? `<i class="fas fa-star text-muted"></i> Highest verified score` : `<i class="fas fa-star text-muted"></i> Insufficient evidence`;
+    }
+
+    function renderCategoryBreakdown(categories) {
+        const container = document.getElementById('categoryBreakdownContainer');
+        const emptyState = document.getElementById('categoryEmptyState');
+        if (!container) return;
+        
+        if (!categories || categories.length === 0) {
+            if (emptyState) emptyState.classList.remove('d-none');
+            // Remove existing items
+            container.querySelectorAll('.perf-breakdown-item').forEach(el => el.remove());
+            return;
+        }
+
+        if (emptyState) emptyState.classList.add('d-none');
+        
+        // Remove existing items
+        container.querySelectorAll('.perf-breakdown-item').forEach(el => el.remove());
+
+        let html = '';
+        categories.forEach(cat => {
+            const safeName = escapeHtml(cat.name);
+            const avg = cat.average || 0;
+            const weight = cat.weight || 0;
+            html += `
+                <div class="perf-breakdown-item">
+                    <div class="perf-breakdown-header">
+                        <span class="perf-breakdown-name">${safeName} <span class="badge bg-light text-dark ms-2 fw-normal">${weight}% w.</span></span>
+                        <span class="perf-breakdown-meta fw-bold">${fmtPct(avg)}</span>
+                    </div>
+                    <div class="perf-progress-track">
+                        <div class="perf-progress-fill" style="width: ${avg}%;"></div>
+                    </div>
+                </div>
+            `;
+        });
+        
+        container.insertAdjacentHTML('beforeend', html);
+        
+        // Trigger animations
+        setTimeout(() => {
+            container.querySelectorAll('.perf-progress-fill').forEach(el => {
+                const w = el.style.width;
+                el.style.width = '0%';
+                setTimeout(() => { el.style.width = w; }, 50);
+            });
+        }, 10);
     }
 
     function ensureChartJsLoaded() {
@@ -240,74 +316,86 @@
         return window.__chartJsLoadingPromise;
     }
 
-    function renderCharts(students, stats) {
+    function renderCharts(stats) {
         ensureChartJsLoaded().then(function() {
             if (typeof Chart === 'undefined') return;
 
-            const radarCanvas = document.getElementById('radarChart');
-            if (radarCanvas) {
-                const radarCtx = radarCanvas.getContext('2d');
-                if (radarChart instanceof Chart) {
-                    radarChart.destroy();
-                }
-                radarChart = new Chart(radarCtx, {
-                    type: 'radar',
-                    data: {
-                        labels: ['Exams', 'Quizzes', 'Homework'],
-                        datasets: [{
-                            label: 'Class Strengths',
-                            data: [
-                                Number(stats.exam_avg || stats.avg || 0),
-                                Number(stats.quiz_avg || 0),
-                                Number(stats.hw_avg || 0)
-                            ],
-                            backgroundColor: 'rgba(75, 73, 172, 0.2)',
-                            borderColor: '#4b49ac',
-                            pointBackgroundColor: '#4b49ac',
-                            borderWidth: 2
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        scales: { r: { beginAtZero: true, max: 100 } },
-                        plugins: { legend: { display: false } }
-                    }
-                });
-            }
-
-            const trendCanvas = document.getElementById('trendChart');
+            const trendCanvas = document.getElementById('performanceTrendChart');
+            const emptyState = document.getElementById('trendChartEmptyState');
             if (trendCanvas) {
+                const labels = stats.trend_labels || [];
+                const data = stats.trend_data || [];
+                
+                if (labels.length === 0) {
+                    if (trendChart instanceof Chart) trendChart.destroy();
+                    trendCanvas.classList.add('d-none');
+                    if (emptyState) emptyState.classList.remove('d-none');
+                    return;
+                }
+                
+                trendCanvas.classList.remove('d-none');
+                if (emptyState) emptyState.classList.add('d-none');
+
                 const trendCtx = trendCanvas.getContext('2d');
                 if (trendChart instanceof Chart) {
                     trendChart.destroy();
                 }
                 
-                const ranges = { '90-100': 0, '75-89': 0, '50-74': 0, '<50': 0 };
-                (students || []).forEach(s => {
-                    const sc = Number(s.weighted_score || 0);
-                    if (sc >= 90) ranges['90-100']++;
-                    else if (sc >= 75) ranges['75-89']++;
-                    else if (sc >= 50) ranges['50-74']++;
-                    else ranges['<50']++;
-                });
+                const gradient = trendCtx.createLinearGradient(0, 0, 0, 300);
+                gradient.addColorStop(0, 'rgba(79, 70, 229, 0.2)');
+                gradient.addColorStop(1, 'rgba(79, 70, 229, 0)');
 
                 trendChart = new Chart(trendCtx, {
-                    type: 'bar',
+                    type: 'line',
                     data: {
-                        labels: Object.keys(ranges),
+                        labels: labels,
                         datasets: [{
-                            label: 'Students Count',
-                            data: Object.values(ranges),
-                            backgroundColor: '#4b49ac',
-                            borderRadius: 8
+                            label: 'Average Performance',
+                            data: data,
+                            borderColor: '#4f46e5',
+                            backgroundColor: gradient,
+                            borderWidth: 3,
+                            pointBackgroundColor: '#ffffff',
+                            pointBorderColor: '#4f46e5',
+                            pointBorderWidth: 2,
+                            pointRadius: 4,
+                            pointHoverRadius: 6,
+                            fill: true,
+                            tension: 0.4
                         }]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        plugins: { legend: { display: false } },
-                        scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                                padding: 12,
+                                cornerRadius: 8,
+                                callbacks: {
+                                    label: function(context) {
+                                        return context.parsed.y + '%';
+                                    }
+                                }
+                            }
+                        },
+                        scales: { 
+                            y: { 
+                                beginAtZero: true, 
+                                max: 100,
+                                grid: { color: 'rgba(0,0,0,0.05)', borderDash: [5, 5] },
+                                border: { display: false }
+                            },
+                            x: {
+                                grid: { display: false },
+                                border: { display: false }
+                            }
+                        },
+                        interaction: {
+                            intersect: false,
+                            mode: 'index',
+                        },
                     }
                 });
             }
@@ -317,7 +405,7 @@
     }
 
     function getFilteredStudents() {
-        const query = (document.getElementById('tableSearch')?.value || '').toLowerCase().trim();
+        const query = (document.getElementById('rosterSearch')?.value || '').toLowerCase().trim();
         if (!query) return allStudentsData;
         return allStudentsData.filter(s => {
             const name = (s.name || '').toLowerCase();
@@ -337,87 +425,19 @@
         const pagedData = filtered.slice(offset, offset + perfPageSize);
 
         renderPerformanceTable(pagedData, totalRecords);
-        renderPerformancePagination(totalRecords, totalPages, perfCurrentPage, offset, pagedData.length);
-    }
-
-    window.goToPerfPage = function(page) {
-        perfCurrentPage = page;
-        renderPerformanceView();
-    };
-
-    function renderPerformancePagination(totalRecords, totalPages, page, offset, currentCount) {
-        const container = document.getElementById('perf-pagination');
-        if (!container) return;
-
-        if (totalRecords === 0) {
-            container.innerHTML = '';
-            return;
-        }
-
-        let html = `
-        <div class="px-4 py-3 border-top bg-light d-flex flex-column flex-md-row justify-content-between align-items-center gap-2 rounded-bottom-4">
-            <div class="text-muted small">
-                Showing <b>${offset + 1}</b> to <b>${offset + currentCount}</b> of <b>${totalRecords}</b> ${totalRecords === 1 ? 'student' : 'students'}
-            </div>
-        `;
-
-        if (totalPages > 1) {
-            html += `
-            <nav>
-                <ul class="pagination pagination-sm mb-0 gap-1">
-                    <li class="page-item ${page <= 1 ? 'disabled' : ''}">
-                        <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-perf-page" data-page="${page - 1}"><i class="fas fa-chevron-left small"></i></button>
-                    </li>
-            `;
-
-            const startPage = Math.max(1, page - 2);
-            const endPage = Math.min(totalPages, page + 2);
-
-            if (startPage > 1) {
-                html += `<li class="page-item"><button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-perf-page" data-page="1">1</button></li>`;
-                if (startPage > 2) html += `<li class="page-item disabled"><span class="page-link border-0 bg-transparent text-muted">...</span></li>`;
-            }
-
-            for (let i = startPage; i <= endPage; i++) {
-                const isActive = page === i;
-                html += `
-                    <li class="page-item ${isActive ? 'active' : ''}">
-                        <button type="button" class="page-link rounded-2 border-0 shadow-none js-perf-page ${isActive ? 'text-white' : 'bg-white text-dark'}" style="${isActive ? 'background-color: #4B49AC !important;' : ''}" data-page="${i}">${i}</button>
-                    </li>
-                `;
-            }
-
-            if (endPage < totalPages) {
-                if (endPage < totalPages - 1) html += `<li class="page-item disabled"><span class="page-link border-0 bg-transparent text-muted">...</span></li>`;
-                html += `<li class="page-item"><button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-perf-page" data-page="${totalPages}">${totalPages}</button></li>`;
-            }
-
-            html += `
-                    <li class="page-item ${page >= totalPages ? 'disabled' : ''}">
-                        <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark js-perf-page" data-page="${page + 1}"><i class="fas fa-chevron-right small"></i></button>
-                    </li>
-                </ul>
-            </nav>
-            `;
-        }
-
-        html += `</div>`;
-        container.innerHTML = html;
     }
 
     function renderPerformanceTable(data, totalCount) {
-        const body = document.getElementById('perf-body');
+        const body = document.getElementById('performanceTableBody');
         if (!body) return;
         if (!data || data.length === 0) {
             body.innerHTML = `
                 <tr>
-                    <td colspan="7" class="text-center py-5">
+                    <td colspan="6" class="text-center py-5">
                         <div class="d-flex flex-column align-items-center justify-content-center py-4">
-                            <div class="rounded-circle d-inline-flex align-items-center justify-content-center mb-3 empty-perf-icon">
-                                <i class="fas fa-chart-line"></i>
-                            </div>
-                            <h6 class="fw-bold text-secondary mb-1">${totalCount === 0 ? 'No Performance Data' : 'No Students Match Search'}</h6>
-                            <p class="text-muted small mb-0">${totalCount === 0 ? 'Records will appear here once exams or quizzes are graded.' : 'Try adjusting your search keywords.'}</p>
+                            <i class="fas fa-user-slash text-muted mb-3 fs-1"></i>
+                            <h6 class="fw-bold text-secondary mb-1">${totalCount === 0 ? 'No Data Available' : 'No matches found'}</h6>
+                            <p class="text-muted small mb-0">${totalCount === 0 ? 'Adjust filters to see results.' : 'Try a different search term.'}</p>
                         </div>
                     </td>
                 </tr>
@@ -427,40 +447,55 @@
 
         let html = '';
         data.forEach(s => {
-            const weighted = s.weighted_score || 0;
             const safeName = escapeHtml(s.name || 'Student');
             const safeRoll = escapeHtml(s.roll_no || 'N/A');
             const safeClass = escapeHtml(s.class_name || '');
-            const safeSection = s.section ? `(${escapeHtml(s.section)})` : '';
-            let bg_class = 'bg-secondary bg-opacity-10 text-secondary';
+            const safeSection = s.section ? escapeHtml(s.section) : '-';
+
+            const avg = s.academic_average !== null ? s.academic_average : null;
+            let avgDisplay = fmtPct(avg);
+            let avgColor = 'var(--perf-text-muted)';
+            if (avg !== null) {
+                if (avg >= 80) avgColor = 'var(--perf-success)';
+                else if (avg >= 50) avgColor = 'var(--perf-primary)';
+                else avgColor = 'var(--perf-danger)';
+            }
+
+            const riskStatus = s.risk_status || 'Insufficient Data';
+            let riskBadgeClass = 'perf-badge-muted';
+            if (riskStatus === 'At Risk') riskBadgeClass = 'perf-badge-danger';
+            else if (riskStatus === 'Good Standing') riskBadgeClass = 'perf-badge-success';
             
-            if (weighted >= 90) bg_class = 'bg-success text-white';
-            else if (weighted >= 75) bg_class = 'bg-info text-white';
-            else if (weighted >= 40) bg_class = 'bg-primary text-white';
-            else if (weighted > 0) bg_class = 'bg-danger text-white';
+            const covDisplay = fmtPct(s.assessment_coverage);
 
             html += `
                 <tr>
-                    <td class="ps-4">
-                        <div class="d-flex align-items-center">
-                            <div class="avatar-circle me-3 perf-avatar-sm">${escapeHtml((s.name || 'S').charAt(0).toUpperCase())}</div>
+                    <td class="perf-student-cell" data-label="Student">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="perf-avatar">${safeName.charAt(0)}</div>
                             <div>
-                                <div class="fw-bold text-dark search-name">${safeName}</div>
+                                <div class="fw-bold text-dark">${safeName}</div>
                                 <div class="small text-muted">Roll: ${safeRoll}</div>
                             </div>
                         </div>
                     </td>
-                    <td>
-                        <span class="badge bg-light text-dark border">${safeClass} ${safeSection}</span>
+                    <td data-label="Class">
+                        <span class="badge bg-light text-dark border">${safeClass} (${safeSection})</span>
                     </td>
-                    <td class="text-center">${s.avg_exam_score > 0 ? s.avg_exam_score + '%' : '-'}</td>
-                    <td class="text-center">${s.avg_quiz_score > 0 ? s.avg_quiz_score + '%' : '-'}</td>
-                    <td class="text-center">${s.avg_hw_score > 0 ? s.avg_hw_score + '%' : '-'}</td>
-                    <td class="text-center">
-                        <span class="badge rounded-pill ${bg_class} px-3 weighted-badge">${weighted}%</span>
+                    <td data-label="Average" class="fw-bold" style="color: ${avgColor};">
+                        ${avgDisplay}
                     </td>
-                    <td class="text-end pe-4">
-                        <button type="button" data-module="student_performance_view.php?student_token=${encodeURIComponent(s.student_token || '')}&from=performance.php" class="btn btn-sm btn-outline-primary rounded-circle view-report-btn js-btn-load-module" title="View Individual Report">
+                    <td data-label="Coverage" class="text-muted fw-bold">
+                        ${covDisplay}
+                    </td>
+                    <td data-label="Status">
+                        <span class="perf-badge ${riskBadgeClass}">
+                            ${riskStatus === 'At Risk' ? '<i class="fas fa-triangle-exclamation me-1"></i>' : ''}
+                            ${escapeHtml(riskStatus)}
+                        </span>
+                    </td>
+                    <td class="text-end" data-label="Actions">
+                        <button type="button" data-module="student_performance_view.php?student_token=${encodeURIComponent(s.student_token || '')}&from=performance.php" class="btn btn-sm btn-outline-primary rounded-circle view-report-btn js-btn-load-module" title="View Student Report">
                             <i class="fas fa-arrow-right"></i>
                         </button>
                     </td>
@@ -511,54 +546,61 @@
         }
     };
 
-    window.filterTable = function() {
-        perfCurrentPage = 1;
-        renderPerformanceView();
-    };
+    $(document).on('click', '#btnExportPdf', function(e) { e.preventDefault(); exportPerformance('pdf'); });
+    $(document).on('click', '#btnExportCsv', function(e) { e.preventDefault(); exportPerformance('csv'); });
 
-    // CSP Event Listener Bindings for performance
-    $(document).on('click', '#btnExportPdf', function(e) {
-        e.preventDefault();
-        exportPerformance('pdf');
-    });
-
-    $(document).on('click', '#btnExportCsv', function(e) {
-        e.preventDefault();
-        exportPerformance('csv');
-    });
-
-    $(document).on('change', '#filter-session, #filter-exam-type, #filter-technology, #filter-class, #filter-section', function() {
+    $(document).on('change', '#filter-session, #filter-technology, #filter-class, #filter-section', function() {
         updateFiltersDynamic();
     });
-
-    $(document).on('change', '#filter-student', function() {
-        loadPerformanceHistory();
+    
+    $(document).on('change', '#filter-exam-type', function() {
+        loadPerformanceHistory(); // Exam type doesn't need to cascade other filters
     });
 
     $(document).on('click', '#btnApplyPerfFilters', function() {
+        loadPerformanceHistory();
+        const offcanvas = document.getElementById('performanceFiltersOffcanvas');
+        if (offcanvas && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+            const bsOffcanvas = bootstrap.Offcanvas.getInstance(offcanvas);
+            if (bsOffcanvas) bsOffcanvas.hide();
+        }
+    });
+
+    $(document).on('submit', '#performanceFilterForm', function(e) {
+        e.preventDefault();
         loadPerformanceHistory();
     });
 
     $(document).on('click', '#btnResetPerfFilters', function(e) {
         e.preventDefault();
-        if (typeof loadModule === 'function') {
-            loadModule('performance.php');
-        } else {
-            location.reload();
+        const startEl = document.getElementById('filter-date-start');
+        const endEl = document.getElementById('filter-date-end');
+        if (document.getElementById('filter-session')) document.getElementById('filter-session').value = '-1';
+        if (document.getElementById('filter-exam-type')) document.getElementById('filter-exam-type').value = '';
+        if (document.getElementById('filter-technology')) document.getElementById('filter-technology').value = '0';
+        if (document.getElementById('filter-class')) document.getElementById('filter-class').value = '';
+        if (document.getElementById('filter-section')) document.getElementById('filter-section').value = '';
+        if (startEl) startEl.value = startEl.defaultValue || '';
+        if (endEl) endEl.value = endEl.defaultValue || '';
+        if (document.getElementById('rosterSearch')) document.getElementById('rosterSearch').value = '';
+        updateFiltersDynamic();
+    });
+
+    $(document).on('input', '#rosterSearch', function() {
+        clearTimeout(debounceTimeout);
+        debounceTimeout = setTimeout(() => {
+            perfCurrentPage = 1;
+            renderPerformanceView();
+        }, 300);
+    });
+
+    $(document).on('click', '#kpiCardRisk', function() {
+        const modal = document.getElementById('academicRiskModal');
+        if (modal && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(modal).show();
         }
     });
 
-    $(document).on('input', '#tableSearch', function() {
-        filterTable();
-    });
-
-    $(document).on('click', '.js-perf-page', function(e) {
-        e.preventDefault();
-        if ($(this).closest('.disabled').length) return;
-        goToPerfPage(Number(this.dataset.page) || 1);
-    });
-
-    // Auto load
     $(document).ready(function() {
         loadPerformanceHistory();
     });

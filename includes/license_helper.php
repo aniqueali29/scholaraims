@@ -37,7 +37,47 @@ class LicenseHelper {
         return hash('sha256', 'license_local_key_' . APP_ENCRYPTION_KEY);
     }
 
-    private static function getApiUrl() {
+    public static function resetApiUrl() {
+        self::$api_url = null;
+    }
+
+    /**
+     * Safely validates and normalizes a candidate licensing endpoint URL.
+     * Supports http and https schemes. Appends /api/verify-license.php if not ending in .php.
+     * Returns normalized URL string if valid, or null if invalid/malformed.
+     */
+    public static function validateAndNormalizeUrl($url) {
+        if (!is_string($url) || trim($url) === '') {
+            return null;
+        }
+        $url = trim($url);
+
+        if (!filter_var($url, FILTER_VALIDATE_URL)) {
+            return null;
+        }
+
+        $parts = parse_url($url);
+        if (!$parts || empty($parts['scheme']) || empty($parts['host'])) {
+            return null;
+        }
+
+        $scheme = strtolower($parts['scheme']);
+        if ($scheme !== 'http' && $scheme !== 'https') {
+            return null;
+        }
+
+        $path = $parts['path'] ?? '';
+        if ($path === '' || !preg_match('/\.php$/i', $path)) {
+            $url = rtrim($url, '/') . '/api/verify-license.php';
+            if (!filter_var($url, FILTER_VALIDATE_URL)) {
+                return null;
+            }
+        }
+
+        return $url;
+    }
+
+    public static function getApiUrl() {
         if (self::$api_url !== null) return self::$api_url;
 
         if (file_exists(__DIR__ . '/../includes/EnvLoader.php')) {
@@ -45,19 +85,18 @@ class LicenseHelper {
             EnvLoader::load(__DIR__ . '/../.env');
         }
 
-        $configuredUrl = trim($_ENV['LICENSE_VERIFY_URL'] ?? getenv('LICENSE_VERIFY_URL') ?: ($_ENV['LICENSE_SERVER_URL'] ?? getenv('LICENSE_SERVER_URL') ?: ''));
-        if ($configuredUrl !== '' && filter_var($configuredUrl, FILTER_VALIDATE_URL)) {
-            $path = parse_url($configuredUrl, PHP_URL_PATH) ?? '';
-            if (!preg_match('/\.php$/i', $path)) {
-                $configuredUrl = rtrim($configuredUrl, '/') . '/api/verify-license.php';
+        // 1. Explicit environment override (development/testing)
+        $configuredUrl = trim((string)($_ENV['LICENSE_VERIFY_URL'] ?? getenv('LICENSE_VERIFY_URL') ?: ($_ENV['LICENSE_SERVER_URL'] ?? getenv('LICENSE_SERVER_URL') ?: '')));
+        if ($configuredUrl !== '') {
+            $validatedUrl = self::validateAndNormalizeUrl($configuredUrl);
+            if ($validatedUrl !== null) {
+                self::$api_url = $validatedUrl;
+                return self::$api_url;
             }
-            self::$api_url = $configuredUrl;
-            return self::$api_url;
         }
-        
-        // Point to the live Scholar Aims license server for all checks.
+
+        // 2. Canonical production authority default
         self::$api_url = 'https://scholaraims.pro/api/verify-license.php';
-        
         return self::$api_url;
     }
 
@@ -332,5 +371,20 @@ class LicenseHelper {
 
     public static function getHost() {
         return $_SERVER['HTTP_HOST'] ?? 'localhost';
+    }
+
+    public static function getLicenseActivities(mysqli $conn, int $institutionId, int $limit = 4): array {
+        $activities = [];
+        $limit = max(1, min(20, $limit));
+        $stmt = $conn->prepare("SELECT action, details, created_at FROM admin_logs WHERE institution_id = ? AND (action LIKE '%license%' OR action LIKE '%activation%' OR action LIKE '%entitlement%' OR action LIKE '%domain_lock%') ORDER BY id DESC LIMIT ?");
+        if (!$stmt) return $activities;
+        $stmt->bind_param("ii", $institutionId, $limit);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $activities[] = $row;
+        }
+        $stmt->close();
+        return $activities;
     }
 }

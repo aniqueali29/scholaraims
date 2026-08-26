@@ -14,7 +14,7 @@
         <div class="sticky-header d-flex justify-content-between align-items-center px-2">
             <h5 class="fw-800 m-0 text-slate-800" style="color: #1e293b; letter-spacing: -0.01em;">COMMUNICATION TIMELINE</h5>
             <span class="badge bg-slate-100 text-slate-500 rounded-pill px-3 py-1 fw-bold" style="background: #f1f5f9; color: #64748b; font-size: 0.65rem;">
-                LATEST 200 LOGS
+                LATEST 200 EVENTS
             </span>
         </div>
         
@@ -25,16 +25,16 @@
                         <i class="ti ti-message-dots fs-2"></i>
                     </div>
                     <h5 class="fw-800 text-dark mb-1" style="font-size: 1.1rem;">No History Available</h5>
-                    <p class="text-muted small mb-0">Messages will appear here automatically as they are queued or sent.</p>
+                    <p class="text-muted small mb-0">Messages and emails will appear here automatically as they are queued or sent.</p>
                 </div>
             <?php else: ?>
                 <?php foreach ($logs as $log): 
                     $isEmail     = ($log['messaging_mode'] ?? '') === 'email';
-                    $safeStatus  = in_array($log['status'], ['sent', 'failed', 'pending']) ? $log['status'] : 'unknown';
+                    $safeStatus  = in_array($log['status'], ['sent', 'failed', 'pending', 'queued'], true) ? $log['status'] : 'unknown';
                     
                     $iconClass = 'ti ti-check';
                     if ($safeStatus === 'failed') $iconClass = 'ti ti-x';
-                    if ($safeStatus === 'pending') $iconClass = 'ti ti-loader-2';
+                    if (in_array($safeStatus, ['pending', 'queued'], true)) $iconClass = 'ti ti-loader-2';
                     $nodeColor = $isEmail ? '#2563eb' : '#4f46e5';
                 ?>
                     <div class="timeline-msg-container">
@@ -85,7 +85,7 @@
             <?php if (count($logs) === 200): ?>
                 <div class="text-center mt-4 p-3 bg-slate-50 rounded-4 border border-dashed border-slate-200">
                     <p class="text-slate-500 mb-0 fw-bold small">
-                        <i class="ti ti-info-circle me-1"></i> You are viewing the latest 200 logs. Contact your administrator if older history is required.
+                        <i class="ti ti-info-circle me-1"></i> You are viewing the latest 200 events. Contact your administrator if older history is required.
                     </p>
                 </div>
             <?php endif; ?>

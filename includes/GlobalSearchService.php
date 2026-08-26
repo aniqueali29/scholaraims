@@ -172,6 +172,7 @@ class GlobalSearchService {
             ['key' => 'builder', 'title' => 'ID & Admit Cards', 'url' => 'admit_card_builder.php', 'icon' => 'ti ti-id-badge', 'tags' => 'exams roll number identity badges cards identity admin', 'permissions' => ['admit_card_builder', 'id_card_builder']],
             ['key' => 'builder', 'title' => 'Bulk QR Generator', 'url' => 'qr_generator.php', 'icon' => 'ti ti-qrcode', 'tags' => 'bulk qr generator scan attendance cards admission students', 'permissions' => ['qr_generator']],
             ['key' => 'communication', 'title' => 'School Announcements', 'url' => 'announcements.php', 'icon' => 'ti ti-speakerphone', 'tags' => 'broadcast notice news general communication', 'permissions' => ['announcements']],
+            ['key' => 'email_center', 'title' => 'Email Center', 'url' => 'email_center.php', 'icon' => 'ti ti-mail-cog', 'tags' => 'email smtp mail logs queue templates delivery communication', 'permissions' => ['institution_profile']],
             ['key' => 'timetable', 'title' => 'Schedules & Timetables', 'url' => 'timetables.php', 'icon' => 'ti ti-calendar', 'tags' => 'slots schedule periods timing classes', 'permissions' => ['timetable', 'subjects']],
             ['key' => 'core_setup', 'title' => 'School Structure (Subjects/Classes)', 'url' => 'departments.php', 'icon' => 'ti ti-settings', 'tags' => 'setup organization departments classes sections subjects', 'permissions' => ['departments', 'manage_classes', 'subjects']],
             ['key' => 'staff_management', 'title' => 'Staff & User Management', 'url' => 'settings/staff_management.php', 'icon' => 'ti ti-users-group', 'tags' => 'teachers employees users password access permissions', 'permissions' => ['staff_management']],
@@ -190,7 +191,7 @@ class GlobalSearchService {
                 continue;
             }
 
-            if (!in_array($mod['key'], ['staff_management', 'institution_profile', 'students', 'module_management', 'fee_invoices'], true) && !isModuleEnabled($mod['key'], $institution)) {
+            if (!in_array($mod['key'], ['staff_management', 'institution_profile', 'email_center', 'students', 'module_management', 'fee_invoices'], true) && !isModuleEnabled($mod['key'], $institution)) {
                 continue;
             }
 

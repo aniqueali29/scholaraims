@@ -41,9 +41,7 @@
                 performDelete
             );
         } else {
-            if (confirm('Are you sure you want to archive this announcement? It will no longer be visible to students or other staff.')) {
-                performDelete();
-            }
+            if (typeof showToast === 'function') showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     }
 

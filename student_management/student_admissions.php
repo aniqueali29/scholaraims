@@ -38,6 +38,10 @@ $inst_id = (int)$institution['id'];
 $active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
 $userEmail = $_SESSION['email'] ?? 'Unknown Admin';
 
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
 if (!checkPermission('registration_records')) {
     admissionsDeny('You do not have permission to manage admission records.');
 }
@@ -123,8 +127,8 @@ if (!$isAjax): ?>
 <head>
     <meta charset="UTF-8">
     <title>Student Admissions | Admin</title>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link rel="stylesheet" href="assets/vendors/bootstrap/css/bootstrap.min.css">
+    <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_admissions.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>
@@ -132,7 +136,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/student_admissions.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+<div class="admissions-container" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
     <!-- Header Partial -->
     <?php include(__DIR__ . '/views/admissions/header.php'); ?>
 
@@ -152,7 +156,7 @@ if (!$isAjax): ?>
 <!-- Enrollment Modal Partial -->
 <?php include(__DIR__ . '/views/admissions/enroll_modal.php'); ?>
 
-<script src="assets/js/student_admissions.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script src="assets/js/student_admissions.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
 <?php 
 if (!$isAjax): ?>

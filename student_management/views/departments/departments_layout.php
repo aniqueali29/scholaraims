@@ -14,3 +14,5 @@ include __DIR__ . '/header.php';
 include __DIR__ . '/analytics_kpi.php';
 include __DIR__ . '/department_cards.php';
 include __DIR__ . '/modals.php';
+?>
+<script src="assets/js/departments.js?v=<?= getAssetVersion() ?>" nonce="<?= CSP_NONCE ?>"></script>

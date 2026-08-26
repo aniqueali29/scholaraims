@@ -8,8 +8,8 @@
 <head>
     <meta charset="UTF-8">
     <title>Bulk Print Challans (<?= count($invoices) ?>)</title>
+    <link rel="stylesheet" href="assets/css/app_shell.css?v=<?= function_exists('getAssetVersion') ? getAssetVersion() : time() ?>">
     <style nonce="<?= defined('CSP_NONCE') ? CSP_NONCE : '' ?>">
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
         * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
         body { margin: 0; padding: 0; background: #fff; font-family: 'Inter', -apple-system, sans-serif; font-size: 13px; color: #333; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
         .page-container { width: 325mm; height: 180mm; background: white; margin: 0 auto; padding: 8mm; display: flex; justify-content: space-between; overflow: hidden; }

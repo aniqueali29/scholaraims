@@ -21,6 +21,33 @@
     }
   }, 500);
 
+  function getSidebarScrollContainer() {
+    return document.querySelector('.scroll-sidebar .simplebar-content-wrapper')
+      || document.querySelector('.scroll-sidebar')
+      || document.querySelector('.left-sidebar');
+  }
+
+  function scrollSidebarItemIntoView(item) {
+    const el = item && item.jquery ? item[0] : item;
+    const container = getSidebarScrollContainer();
+    if (!el || !container) return;
+
+    const elRect = el.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    const padding = 24;
+
+    if (elRect.top < containerRect.top + padding || elRect.bottom > containerRect.bottom - padding) {
+      const delta = elRect.top - containerRect.top - padding;
+      container.scrollTop += delta;
+    }
+  }
+
+  function scrollActiveSidebarItemIntoView() {
+    const active = document.querySelector('.sidebar-link.active');
+    if (!active) return;
+    scrollSidebarItemIntoView(active);
+  }
+
   // Helper: Find and highlight active sidebar link item
   function setActiveSidebarItem(url, element) {
     if (typeof jQuery === 'undefined') return null;
@@ -77,6 +104,12 @@
       }
     });
 
+    if (matched) {
+      setTimeout(function () {
+        scrollSidebarItemIntoView(matched);
+      }, 80);
+    }
+
     return matched;
   }
 
@@ -107,9 +140,16 @@
 
   // Expose global navigation helpers
   window.setActiveSidebarItem = setActiveSidebarItem;
+  window.scrollActiveSidebarItemIntoView = scrollActiveSidebarItemIntoView;
   window.toggleSidebar = toggleSidebar;
   window.closeSidebar = closeSidebar;
   window.handleLogout = handleLogout;
+
+  document.addEventListener('DOMContentLoaded', function () {
+    [80, 250, 600].forEach(function (delay) {
+      setTimeout(scrollActiveSidebarItemIntoView, delay);
+    });
+  });
 
   // Global Navigation Click Delegations
   document.addEventListener('click', function (e) {

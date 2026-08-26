@@ -27,8 +27,7 @@ if ($res = $l_conn->query("SELECT COUNT(*) as count FROM licenses WHERE domain I
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard | Scholar Aims License Server</title>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="assets/vendors/font-awesome-6/css/all.min.css" rel="stylesheet">
     <link href="assets/style.css" rel="stylesheet">
 </head>
 <body>
@@ -112,7 +111,7 @@ if ($res = $l_conn->query("SELECT COUNT(*) as count FROM licenses WHERE domain I
     </div>
     <script>
         document.getElementById('btnRefreshIndex')?.addEventListener('click', function() {
-            location.reload();
+            window.location.href = window.location.pathname;
         });
     </script>
 </body>

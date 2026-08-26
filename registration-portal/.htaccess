@@ -19,7 +19,9 @@ RewriteRule ^challan/?$ print_challan.php [QSA,L]
 RewriteRule ^print-challan/([a-zA-Z0-9\-]+)/?$ print_challan.php?ref_id=$1 [QSA,L]
 RewriteRule ^print-challan/?$ print_challan.php [QSA,L]
 
-# Clean Verification URLs:
-# e.g., /registration-portal/verify/SA-05177F or /registration-portal/verify?ref=SA-05177F
+# Clean Verification / Tracking URLs:
+# e.g., /registration-portal/track/SA-05177F or /registration-portal/track
+RewriteRule ^track/([a-zA-Z0-9\-]+)/?$ verify.php?ref_id=$1 [QSA,L]
+RewriteRule ^track/?$ verify.php [QSA,L]
 RewriteRule ^verify/([a-zA-Z0-9\-]+)/?$ verify.php?ref_id=$1 [QSA,L]
 RewriteRule ^verify/?$ verify.php [QSA,L]

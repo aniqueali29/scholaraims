@@ -16,9 +16,13 @@ $student_id = getStudentIdForSession($conn);
 if (!$student_id) {
     die('<div class="alert alert-danger">Access Denied: Student Profile Not Found.</div>');
 }
+$institution_id = (int)($_SESSION['institution_id'] ?? 0);
+if ($institution_id <= 0) {
+    die('<div class="alert alert-danger">Access Denied: Institution Not Found.</div>');
+}
 
 // Fetch Performance Summary via PerformanceService
-$summary = PerformanceService::getStudentPerformanceOverview($conn, $student_id);
+$summary = PerformanceService::getStudentPerformanceOverview($conn, $student_id, $institution_id);
 
 $class_name     = $summary['class_name'];
 $exams          = $summary['exams'];

@@ -44,6 +44,8 @@ $email_hash = md5($staff['email']);
 $avatar_dir_abs = __DIR__ . '/../../uploads/avatars/';
 $avatarFiles = glob($avatar_dir_abs . $email_hash . '.*');
 $avatarSrc = '';
+$fallbackAvatarSrc = '';
+$hasCustomAvatar = false;
 
 if (!empty($staff['profile_photo'])) {
     $staffPhoto = basename((string)$staff['profile_photo']);
@@ -51,12 +53,29 @@ if (!empty($staff['profile_photo'])) {
     $staffPhotoPath = __DIR__ . '/../../uploads/' . $staffPhoto;
     if (!$isPlaceholderPhoto && is_file($staffPhotoPath)) {
         $avatarSrc = '../api/view_attachment.php?file=' . rawurlencode($staffPhoto) . '&v=' . filemtime($staffPhotoPath);
+        $hasCustomAvatar = true;
     }
 }
 if (empty($avatarSrc) && !empty($avatarFiles)) {
     $avatarSrc = '../api/view_avatar.php?user_id=' . $staff_id . '&v=' . time();
+    $hasCustomAvatar = true;
+}
+foreach (['logo_small_path', 'logo_path'] as $logoKey) {
+    if (!empty($institution[$logoKey])) {
+        $logoRel = ltrim((string)$institution[$logoKey], '/\\');
+        $logoAbs = __DIR__ . '/../../' . $logoRel;
+        if (is_file($logoAbs)) {
+            $fallbackAvatarSrc = '../' . $logoRel . '?v=' . filemtime($logoAbs);
+            break;
+        }
+    }
+}
+if (empty($avatarSrc)) {
+    $avatarSrc = $fallbackAvatarSrc;
 }
 $staff['avatar_url'] = $avatarSrc;
+$staff['fallback_avatar_url'] = $fallbackAvatarSrc;
+$staff['has_custom_photo'] = $hasCustomAvatar;
 
 // CSV Export Logic
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'export_csv') {
@@ -132,9 +151,9 @@ if (!$isAjax): ?>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($staff['name']) ?> - HR Dossier - ScholarAims</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="../assets/css/student_owner_portal.css?v=<?= getAssetVersion(); ?>">
+    <link rel="stylesheet" href="../assets/css/app_shell.css?v=<?= getAssetVersion(); ?>">
     <link rel="stylesheet" href="../assets/css/staff_profile.css?v=<?= getAssetVersion(); ?>">
     <link rel="stylesheet" href="../assets/css/audit_logs.css?v=<?= getAssetVersion(); ?>">
 </head>

@@ -56,10 +56,10 @@ if (!defined('CSP_NONCE')) exit;
                                         <button type="button" class="action-btn action-btn-download" data-admissions-action="download-attachments" data-id="<?php echo (int)$sub['id']; ?>" data-ref-id="<?php echo htmlspecialchars($sub['reference_id'], ENT_QUOTES, 'UTF-8'); ?>" title="Download Attachments">
                                             <i class="fas fa-download"></i>
                                         </button>
-                                        <button class="action-btn" data-admissions-action="view-submission" data-id="<?php echo (int)$sub['id']; ?>" data-ref-id="<?php echo htmlspecialchars($sub['reference_id'], ENT_QUOTES, 'UTF-8'); ?>" data-status="<?php echo htmlspecialchars($sub['status'], ENT_QUOTES, 'UTF-8'); ?>" title="Review Application">
+                                        <button type="button" class="action-btn" data-admissions-action="view-submission" data-id="<?php echo (int)$sub['id']; ?>" data-ref-id="<?php echo htmlspecialchars($sub['reference_id'], ENT_QUOTES, 'UTF-8'); ?>" data-status="<?php echo htmlspecialchars($sub['status'], ENT_QUOTES, 'UTF-8'); ?>" title="Review Application">
                                             <i class="fas fa-eye"></i>
                                         </button>
-                                        <button class="action-btn delete" data-admissions-action="delete-submission" data-id="<?php echo (int)$sub['id']; ?>" title="Remove Entry">
+                                        <button type="button" class="action-btn delete" data-admissions-action="delete-submission" data-id="<?php echo (int)$sub['id']; ?>" title="Remove Entry">
                                             <i class="fas fa-trash-alt"></i>
                                         </button>
                                     </div>
@@ -76,10 +76,10 @@ if (!defined('CSP_NONCE')) exit;
                 <span class="admissions-pagination-info">Showing Page <?php echo (int)$page; ?> of <?php echo (int)$total_pages; ?> (<?php echo (int)$total_records; ?> Total)</span>
                 <div class="d-flex gap-2">
                     <?php if ($page > 1): ?>
-                        <a href="?module=student_admissions.php&page=<?php echo $page - 1; ?>&search=<?php echo urlencode($search); ?>&status=<?php echo urlencode($status_filter); ?>&session_id=<?php echo urlencode($session_filter); ?>" class="btn-filter admissions-pagination-prev">&laquo; Prev</a>
+                        <button type="button" data-admissions-page-url="student_admissions.php?page=<?php echo $page - 1; ?>&search=<?php echo urlencode($search); ?>&status=<?php echo urlencode($status_filter); ?>&session_id=<?php echo urlencode($session_filter); ?>" class="btn-filter admissions-pagination-prev">&laquo; Prev</button>
                     <?php endif; ?>
                     <?php if ($page < $total_pages): ?>
-                        <a href="?module=student_admissions.php&page=<?php echo $page + 1; ?>&search=<?php echo urlencode($search); ?>&status=<?php echo urlencode($status_filter); ?>&session_id=<?php echo urlencode($session_filter); ?>" class="btn-filter admissions-pagination-next">Next &raquo;</a>
+                        <button type="button" data-admissions-page-url="student_admissions.php?page=<?php echo $page + 1; ?>&search=<?php echo urlencode($search); ?>&status=<?php echo urlencode($status_filter); ?>&session_id=<?php echo urlencode($session_filter); ?>" class="btn-filter admissions-pagination-next">Next &raquo;</button>
                     <?php endif; ?>
                 </div>
             </div>

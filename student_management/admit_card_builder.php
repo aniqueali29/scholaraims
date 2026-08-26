@@ -13,6 +13,7 @@ require_once('../includes/session_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/security.php');
 require_once('../includes/AdmitCardService.php');
+require_once('../includes/phpqrcode.php');
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
@@ -52,6 +53,22 @@ $instName    = $data['instName'];
 $instAddress = $data['instAddress'];
 $instPhone   = $data['instPhone'];
 $instLogo    = $data['instLogo'];
+$mainLogo    = $data['mainLogo'];
+$smallLogo   = $data['smallLogo'];
+
+// Generate Live Preview QR Code
+if (!function_exists('admitCardQrBase64')) {
+    function admitCardQrBase64(string $data): string {
+        if (empty($data)) return '';
+        ob_start();
+        QRcode::png($data, null, QR_ECLEVEL_L, 4, 1);
+        $imageData = ob_get_clean();
+        if (!$imageData) return '';
+        return 'data:image/png;base64,' . base64_encode($imageData);
+    }
+}
+$sampleVerifyUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . '/scholaraims/registration-portal/track/SA-2026-9901';
+$sampleQrBase64 = admitCardQrBase64($sampleVerifyUrl);
 
 // Handle POST Actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -83,12 +100,12 @@ if (!$isAjax): ?>
 <head>
     <meta charset="UTF-8">
     <title>Admit Card Designer | Admin</title>
-    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/admit_card_builder.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>
 <?php else: ?>
-    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/admit_card_builder.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 

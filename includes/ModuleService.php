@@ -144,7 +144,7 @@ class ModuleService {
             'homework', 'quizzes', 'online_classes', 'registration_form', 
             'registration_records', 'admit_card_builder', 'id_card_builder', 'departments', 
             'manage_classes', 'subjects', 'sms_pro', 'staff_management', 
-            'module_management', 'audit_logs', 'institution_profile', 'fee_invoices',
+            'module_management', 'audit_logs', 'institution_profile', 'email_center', 'fee_invoices',
             'library', 'library_books', 'library_transactions', 'student_library', 'staff_library'
         ];
     }
@@ -259,15 +259,13 @@ class ModuleService {
             return ['success' => false, 'message' => 'No file uploaded or upload error.', 'code' => 400];
         }
 
-        $tempPath = $file['tmp_name'] ?? '';
-        $info = pathinfo($file['name'] ?? '');
-        if (strtolower($info['extension'] ?? '') !== 'zip') {
-            return ['success' => false, 'message' => 'Only .zip files are allowed.', 'code' => 400];
+        require_once(__DIR__ . '/security.php');
+        $validation = validateUploadedFile($file, ['archive'], 10 * 1024 * 1024);
+        if (!$validation['valid']) {
+            return ['success' => false, 'message' => $validation['error'], 'code' => 400];
         }
 
-        if (($file['size'] ?? 0) > 10 * 1024 * 1024) {
-            return ['success' => false, 'message' => 'Addon package exceeds maximum allowed size (10MB).', 'code' => 400];
-        }
+        $tempPath = $file['tmp_name'] ?? '';
 
         if (!class_exists('ZipArchive')) {
             return ['success' => false, 'message' => 'Addon installation requires the PHP Zip extension.', 'code' => 500];
@@ -317,7 +315,7 @@ class ModuleService {
             }
         }
 
-        if (!$zip->extractTo($extractTemp . DIRECTORY_SEPARATOR)) {
+        if (!self::extractAddonZipSafely($zip, $extractTemp)) {
             $zip->close();
             self::recursiveRemoveDir($extractTemp);
             return ['success' => false, 'message' => 'Failed to extract addon package.', 'code' => 500];
@@ -408,6 +406,47 @@ class ModuleService {
         return !in_array($ext, ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1', 'js'], true);
     }
 
+    private static function extractAddonZipSafely(ZipArchive $zip, string $extractTemp): bool {
+        $base = realpath($extractTemp);
+        if ($base === false) return false;
+        $base = rtrim($base, DIRECTORY_SEPARATOR . '/\\') . DIRECTORY_SEPARATOR;
+
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $entry = $zip->getNameIndex($i);
+            if (!is_string($entry) || !self::isSafeAddonEntry($entry)) return false;
+
+            $normalized = str_replace('\\', '/', $entry);
+            $relative = str_replace('/', DIRECTORY_SEPARATOR, $normalized);
+            $destination = $extractTemp . DIRECTORY_SEPARATOR . $relative;
+
+            if (str_ends_with($normalized, '/')) {
+                if (!is_dir($destination) && !@mkdir($destination, 0777, true)) return false;
+                $realDir = realpath($destination);
+                if ($realDir === false || strpos(rtrim($realDir, DIRECTORY_SEPARATOR . '/\\') . DIRECTORY_SEPARATOR, $base) !== 0) return false;
+                continue;
+            }
+
+            $parent = dirname($destination);
+            if (!is_dir($parent) && !@mkdir($parent, 0777, true)) return false;
+            $realParent = realpath($parent);
+            if ($realParent === false || strpos(rtrim($realParent, DIRECTORY_SEPARATOR . '/\\') . DIRECTORY_SEPARATOR, $base) !== 0) return false;
+
+            $input = $zip->getStream($entry);
+            if ($input === false) return false;
+            $output = @fopen($destination, 'wb');
+            if ($output === false) {
+                fclose($input);
+                return false;
+            }
+            $ok = stream_copy_to_stream($input, $output) !== false;
+            fclose($input);
+            fclose($output);
+            if (!$ok) return false;
+        }
+
+        return true;
+    }
+
     /**
      * Recursively purge executable/dangerous file extensions from extracted directory
      */
@@ -476,4 +515,3 @@ class ModuleService {
         @rmdir($dir);
     }
 }
-

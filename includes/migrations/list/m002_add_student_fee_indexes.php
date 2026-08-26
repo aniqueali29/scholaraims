@@ -35,7 +35,7 @@ return function($conn) {
     $indexesToCreate = [
         ['table' => 'fee_invoices', 'name' => 'idx_fee_invoices_student_status_due', 'sql' => 'CREATE INDEX idx_fee_invoices_student_status_due ON fee_invoices(student_id, status, due_date)'],
         ['table' => 'fee_invoices', 'name' => 'idx_fee_invoices_consumer', 'sql' => 'CREATE INDEX idx_fee_invoices_consumer ON fee_invoices(consumer_number)'],
-        ['table' => 'fee_payments', 'name' => 'idx_fee_payments_student_date', 'sql' => 'CREATE INDEX idx_fee_payments_student_date ON fee_payments(student_id, payment_date, status)'],
+        ['table' => 'fee_payments', 'name' => 'idx_fee_payments_inst_date', 'sql' => 'CREATE INDEX idx_fee_payments_inst_date ON fee_payments(institution_id, payment_date)'],
         ['table' => 'fee_payments', 'name' => 'idx_fee_payments_trans_ref', 'sql' => 'CREATE INDEX idx_fee_payments_trans_ref ON fee_payments(transaction_ref)'],
         ['table' => 'students', 'name' => 'idx_students_inst_class_status', 'sql' => 'CREATE INDEX idx_students_inst_class_status ON students(institution_id, class_name, status)'],
         ['table' => 'attendance', 'name' => 'idx_attendance_class_section_date', 'sql' => 'CREATE INDEX idx_attendance_class_section_date ON attendance(class_name, section, date)'],

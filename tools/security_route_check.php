@@ -45,6 +45,7 @@ $cases = [
     // Sensitive Admin Scripts & Schemas
     ['GET',  '/student_management/create_library_schema.php'],
     ['GET',  '/student_management/audit_logs.php'],
+    ['GET',  '/student_management/email_center.php'],
     ['GET',  '/student_management/system_backups.php'],
     ['GET',  '/student_management/sms_debug.php'],
     ['GET',  '/student_management/license_status.php'],
@@ -99,6 +100,7 @@ $cases = [
     ['POST', '/student_management/student_attendance_ajax.php', ['action' => 'mark_qr_attendance', 'qr_token' => 'abc']],
     ['POST', '/student_management/sms_worker.php', ['action' => 'process_sms_queue']],
     ['POST', '/student_management/session_manager_ajax.php', ['action' => 'create_session', 'name' => 'Test']],
+    ['POST', '/student_management/email_center.php', ['ajax' => '1', 'action' => 'process_queue']],
     ['POST', '/student_management/setup_wizard_ajax.php', ['action' => 'create_initial_session', 'session_name' => 'Test']],
     ['POST', '/student_management/staff_profile.php', ['action' => 'upload_avatar']],
     ['POST', '/student_management/settings/install_addon.php', ['action' => 'install']],

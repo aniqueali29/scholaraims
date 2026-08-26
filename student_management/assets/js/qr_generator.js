@@ -15,6 +15,17 @@
     let rawRows = [];
     let selectedQrColor = '#000000';
     let currentZoom = 1.0;
+    let lastCohortCount = null;
+
+    function getEndpoint(file) {
+        if (typeof window.getAjaxTargetUrl === 'function') {
+            return window.getAjaxTargetUrl(file);
+        }
+        if (typeof getAjaxTargetUrl === 'function') {
+            return getAjaxTargetUrl(file);
+        }
+        return file;
+    }
 
     function notify(message, type = 'warning') {
         if (typeof window.showToast === 'function') window.showToast(message, type);
@@ -55,33 +66,11 @@
 
     async function ensureQrLibs() {
         if (typeof QRCode === 'undefined') {
-            await loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js');
+            await loadScript(getEndpoint('assets/vendors/qrcode/qrcode.min.js'));
         }
         if (typeof JSZip === 'undefined') {
-            await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+            await loadScript(getEndpoint('assets/vendors/jszip/jszip.min.js'));
         }
-    }
-
-    function getMockStudents() {
-        const list = [];
-        const names = [
-            'Muhammad Ali', 'Fatima Zahra', 'Ahmed Hassan', 'Ayesha Khan', 'Bilal Ahmed',
-            'Zainab Bibi', 'Hamza Tariq', 'Sara Malik', 'Usman Javed', 'Hira Noor',
-            'Mustafa Raza', 'Maryam Siddiqui', 'Danish Farooq', 'Kiran Shah', 'Omer Saeed',
-            'Sana Tariq', 'Ali Raza', 'Nida Fatima', 'Waqas Munir', 'Iqra Aslam',
-            'Shoaib Akhtar', 'Maham Riaz', 'Farhan Ali', 'Rabia Basri', 'Adeel Abbas',
-            'Bushra Rehman', 'Saad Qasim', 'Laiba Tahir', 'Junaid Khan', 'Mehak Nadeem'
-        ];
-        names.forEach((name, i) => {
-            const roll = `2026-CS-${(i + 101).toString()}`;
-            list.push({
-                serial: i + 1,
-                name: name,
-                roll: roll,
-                dept_name: 'Computer Science'
-            });
-        });
-        return list;
     }
 
     window.switchMode = function(mode) {
@@ -108,9 +97,100 @@
             }
         });
         $('#db-tech').val(0);
+        resetToCalculateState();
     };
 
-    window.fetchStudentsFromDB = function() {
+    window.resetToCalculateState = function() {
+        lastCohortCount = null;
+        const countValEl = document.getElementById('cohortCountValue');
+        if (countValEl) {
+            countValEl.textContent = 'Pending Calculation';
+            countValEl.className = 'badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2.5 py-1 fw-bold';
+        }
+        const calcBtn = document.getElementById('btnCalculateStudents');
+        if (calcBtn) {
+            calcBtn.classList.remove('is-hidden');
+            calcBtn.disabled = false;
+            calcBtn.innerHTML = '<i class="ti ti-calculator"></i> <span id="btnCalculateLabel">Calculate Students</span>';
+        }
+        const fetchBtn = document.getElementById('btnFetchStudents');
+        if (fetchBtn) {
+            fetchBtn.classList.add('is-hidden');
+        }
+        if (students.length === 0) {
+            $('#loadedCountBadge').text('0 Synced').removeClass('bg-primary-subtle text-primary').addClass('bg-secondary-subtle text-secondary');
+        }
+    };
+
+    window.calculateCohortStudents = function() {
+        const calcBtn = $('#btnCalculateStudents');
+        const countValEl = document.getElementById('cohortCountValue');
+
+        calcBtn.prop('disabled', true).html('<i class="ti ti-loader ti-spin me-1"></i> Calculating...');
+        if (countValEl) {
+            countValEl.innerHTML = '<i class="ti ti-loader ti-spin me-1"></i>Counting...';
+        }
+
+        const payload = {
+            action: 'count_db_students',
+            department_id: $('#db-dept').val() || 0,
+            technology_id: $('#db-tech').val() || 0,
+            session_id: $('#db-sess').val() || 0,
+            class_name: $('#db-class').val() || '',
+            section: $('#db-section').val() || '',
+            csrf_token: getCsrfToken()
+        };
+
+        $.ajax({
+            url: getEndpoint('qr_generator.php'),
+            type: 'POST',
+            data: payload,
+            dataType: 'json',
+            headers: { 'X-CSRF-Token': getCsrfToken() },
+            success: function(resp) {
+                if (typeof resp === 'string') {
+                    try { resp = JSON.parse(resp); } catch(e) {}
+                }
+                if (resp && resp.success) {
+                    lastCohortCount = Number(resp.count) || 0;
+                    if (lastCohortCount > 0) {
+                        if (countValEl) {
+                            countValEl.textContent = `${lastCohortCount} Student${lastCohortCount > 1 ? 's' : ''}`;
+                            countValEl.className = 'badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 fw-bold';
+                        }
+                        const btnLabel = document.getElementById('btnFetchLabel');
+                        if (btnLabel) {
+                            btnLabel.textContent = `Load ${lastCohortCount} Active Students`;
+                        }
+                        calcBtn.addClass('is-hidden');
+                        $('#btnFetchStudents').removeClass('is-hidden');
+                        if (typeof showToast === 'function') {
+                            showToast(`Found ${lastCohortCount} active students in cohort!`, 'info');
+                        }
+                    } else {
+                        if (countValEl) {
+                            countValEl.textContent = '0 Students';
+                            countValEl.className = 'badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2.5 py-1 fw-bold';
+                        }
+                        calcBtn.prop('disabled', false).html('<i class="ti ti-calculator"></i> <span id="btnCalculateLabel">Calculate Students</span>');
+                        if (typeof showToast === 'function') {
+                            showToast('No active students found matching the selected filters.', 'warning');
+                        }
+                    }
+                } else {
+                    if (countValEl) countValEl.textContent = '0 Students';
+                    calcBtn.prop('disabled', false).html('<i class="ti ti-calculator"></i> <span id="btnCalculateLabel">Calculate Students</span>');
+                }
+            },
+            error: function() {
+                if (countValEl) countValEl.textContent = '--';
+                calcBtn.prop('disabled', false).html('<i class="ti ti-calculator"></i> <span id="btnCalculateLabel">Calculate Students</span>');
+                if (typeof showToast === 'function') showToast('Server unreachable.', 'error');
+            }
+        });
+    };
+
+    window.executeFetchStudentsFromDB = function() {
         const payload = {
             action: 'fetch_db_students',
             department_id: $('#db-dept').val(),
@@ -125,9 +205,12 @@
         const originalHtml = btn.html();
         btn.prop('disabled', true).html('<i class="ti ti-loader ti-spin me-1"></i>Loading...');
 
-        $.post('qr_generator.php', payload, async function(resp) {
+        $.post(getEndpoint('qr_generator.php'), payload, async function(resp) {
             btn.prop('disabled', false).html(originalHtml);
-            if (resp.success && resp.students.length > 0) {
+            if (typeof resp === 'string') {
+                try { resp = JSON.parse(resp); } catch(e) {}
+            }
+            if (resp && resp.success && resp.students && resp.students.length > 0) {
                 students = resp.students;
                 $('#loadedCountBadge').text(`${students.length} Synced`).removeClass('bg-secondary-subtle text-secondary').addClass('bg-primary-subtle text-primary');
                 if (typeof showToast === 'function') showToast(`Loaded ${students.length} students from database!`, 'success');
@@ -142,6 +225,40 @@
             btn.prop('disabled', false).html(originalHtml);
             if (typeof showToast === 'function') showToast('Server unreachable.', 'error');
         });
+    };
+
+    window.fetchStudentsFromDB = function() {
+        if (!lastCohortCount || lastCohortCount <= 0) {
+            if (typeof showToast === 'function') {
+                showToast('Please calculate matching students first.', 'warning');
+            } else {
+                notify('Please calculate matching students first.', 'warning');
+            }
+            return;
+        }
+
+        const deptName = $('#db-dept option:selected').text().trim();
+        const techName = $('#db-tech option:selected').text().trim();
+        const className = $('#db-class').val() || 'All Classes';
+        const sectionName = $('#db-section').val() || 'All Sections';
+
+        const cohortSummary = `<div class="mb-3 text-secondary" style="font-size: 0.88rem;">` +
+            `Found <strong class="text-primary fw-bold">${lastCohortCount} active student${lastCohortCount > 1 ? 's' : ''}</strong> matching filters:` +
+            `</div>` +
+            `<div class="text-start rounded-3 border mb-3" style="background: #f8fafc; font-size: 0.84rem; padding: 6px 16px;">` +
+            `<div class="d-flex justify-content-between align-items-center border-bottom gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Department:</span> <strong class="text-dark text-end">${escapeHtml(deptName)}</strong></div>` +
+            `<div class="d-flex justify-content-between align-items-center border-bottom gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Program:</span> <strong class="text-dark text-end">${escapeHtml(techName)}</strong></div>` +
+            `<div class="d-flex justify-content-between align-items-center gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Class & Section:</span> <strong class="text-dark text-end">${escapeHtml(className)} (${escapeHtml(sectionName)})</strong></div>` +
+            `</div>` +
+            `<div class="text-muted small">Do you want to load these students and generate their QR codes?</div>`;
+
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Generate QR Codes', cohortSummary, function() {
+                executeFetchStudentsFromDB();
+            });
+        } else {
+            executeFetchStudentsFromDB();
+        }
     };
 
     window.liveUpdate = function(el, outId, suffix = '') {
@@ -364,7 +481,7 @@
                     </div>
                     <h5 style="font-weight:600; color:#1e293b; font-size:1.05rem; margin-bottom:6px;">No QR Codes Generated Yet</h5>
                     <p style="font-size:0.84rem; color:#64748b; margin-bottom:0; line-height:1.45;">
-                        Select your filters and click <strong style="color:#2563eb;">"Load Active Students"</strong> or import a CSV file to generate bulk sticker sheets.
+                        Select your filters, click <strong style="color:#2563eb;">"Calculate Students"</strong>, and then load active students to generate bulk sticker sheets.
                     </p>
                 </div>
             `;
@@ -657,49 +774,56 @@
     loadSettings();
 
     // Event listeners
-    document.getElementById('btnReloadQr')?.addEventListener('click', () => {
+    $(document).off('click', '#btnReloadQr').on('click', '#btnReloadQr', function() {
         localStorage.removeItem(LS_KEY);
-        if (typeof loadModule === 'function') loadModule('qr_generator.php');
-        else location.reload();
+        if (typeof loadModule === 'function') loadModule(getEndpoint('qr_generator.php'));
     });
-    document.getElementById('mode-db-btn')?.addEventListener('click', () => switchMode('db'));
-    document.getElementById('mode-csv-btn')?.addEventListener('click', () => switchMode('csv'));
-    document.getElementById('drop-zone')?.addEventListener('click', (e) => {
-        if (!e.target.closest('#btnDownloadSampleCsv')) {
+    $(document).off('click', '#mode-db-btn').on('click', '#mode-db-btn', function() {
+        switchMode('db');
+    });
+    $(document).off('click', '#mode-csv-btn').on('click', '#mode-csv-btn', function() {
+        switchMode('csv');
+    });
+    $(document).off('click', '#drop-zone').on('click', '#drop-zone', function(e) {
+        if (!$(e.target).closest('#btnDownloadSampleCsv').length) {
             document.getElementById('csv-input')?.click();
         }
     });
-    document.getElementById('btnDownloadSampleCsv')?.addEventListener('click', (e) => {
+    $(document).off('click', '#btnDownloadSampleCsv').on('click', '#btnDownloadSampleCsv', function(e) {
         e.stopPropagation();
         downloadSampleCsv();
     });
 
-    document.getElementById('db-dept')?.addEventListener('change', () => {
-        if (typeof filterTechsByDept === 'function') filterTechsByDept();
+    $(document).off('change', '#db-dept').on('change', '#db-dept', function() {
+        filterTechsByDept();
     });
-    document.getElementById('btnFetchStudents')?.addEventListener('click', () => {
-        if (typeof fetchStudentsFromDB === 'function') fetchStudentsFromDB();
+    $(document).off('change', '#db-tech, #db-sess, #db-class, #db-section').on('change', '#db-tech, #db-sess, #db-class, #db-section', function() {
+        resetToCalculateState();
     });
-    document.getElementById('btnConfirmCols')?.addEventListener('click', () => {
-        if (typeof confirmColumns === 'function') confirmColumns();
+
+    $(document).off('click', '#btnCalculateStudents').on('click', '#btnCalculateStudents', function() {
+        calculateCohortStudents();
+    });
+
+    $(document).off('click', '#btnFetchStudents').on('click', '#btnFetchStudents', function() {
+        fetchStudentsFromDB();
+    });
+    $(document).off('click', '#btnConfirmCols').on('click', '#btnConfirmCols', function() {
+        confirmColumns();
     });
 
     // Preset chips
-    document.querySelectorAll('.preset-chip').forEach(card => {
-        card.addEventListener('click', function() {
-            applyPreset(this.dataset.preset);
-        });
+    $(document).off('click', '.preset-chip').on('click', '.preset-chip', function() {
+        applyPreset($(this).data('preset'));
     });
 
     // Palette buttons
-    document.querySelectorAll('.palette-chip-btn').forEach(btn => {
-        btn.addEventListener('click', function() {
-            selectedQrColor = this.dataset.color;
-            $('.palette-chip-btn').removeClass('active').html('');
-            $(this).addClass('active').html('<i class="ti ti-check"></i>');
-            saveSettings();
-            generateAllQR().then(() => renderPage(currentPageIdx));
-        });
+    $(document).off('click', '.palette-chip-btn').on('click', '.palette-chip-btn', function() {
+        selectedQrColor = $(this).data('color');
+        $('.palette-chip-btn').removeClass('active').html('');
+        $(this).addClass('active').html('<i class="ti ti-check"></i>');
+        saveSettings();
+        generateAllQR().then(() => renderPage(currentPageIdx));
     });
 
     // Range Inputs
@@ -713,56 +837,87 @@
     ];
 
     rangeInputs.forEach(item => {
-        document.getElementById(item.id)?.addEventListener('input', function() {
+        $(document).off('input', '#' + item.id).on('input', '#' + item.id, function() {
             $('.preset-chip').removeClass('active');
             $('.preset-chip[data-preset="custom"]').addClass('active');
-            if (typeof liveUpdate === 'function') liveUpdate(this, item.valId, item.unit);
-            if (typeof qrScheduleRebuild === 'function') qrScheduleRebuild();
+            liveUpdate(this, item.valId, item.unit);
+            qrScheduleRebuild();
         });
     });
 
-    document.getElementById('border-style')?.addEventListener('change', qrScheduleRebuild);
-    document.getElementById('qr-ecc')?.addEventListener('change', () => {
+    $(document).off('change', '#border-style').on('change', '#border-style', qrScheduleRebuild);
+    $(document).off('change', '#qr-ecc').on('change', '#qr-ecc', function() {
         saveSettings();
         generateAllQR().then(() => renderPage(currentPageIdx));
     });
 
-    ['show-name', 'show-roll', 'show-serial', 'show-dept'].forEach(id => {
-        document.getElementById(id)?.addEventListener('change', qrScheduleRebuild);
-    });
+    $(document).off('change', '#show-name, #show-roll, #show-serial, #show-dept').on('change', '#show-name, #show-roll, #show-serial, #show-dept', qrScheduleRebuild);
 
-    document.getElementById('prev-btn')?.addEventListener('click', () => {
-        if (typeof qrChangePage === 'function') qrChangePage(-1);
+    $(document).off('click', '#prev-btn').on('click', '#prev-btn', function() {
+        qrChangePage(-1);
     });
-    document.getElementById('next-btn')?.addEventListener('click', () => {
-        if (typeof qrChangePage === 'function') qrChangePage(1);
+    $(document).off('click', '#next-btn').on('click', '#next-btn', function() {
+        qrChangePage(1);
     });
-    document.getElementById('btnPrintAll')?.addEventListener('click', () => {
-        if (typeof qrPrintAll === 'function') qrPrintAll();
+    $(document).off('click', '#btnPrintAll').on('click', '#btnPrintAll', function() {
+        qrPrintAll();
     });
-    document.getElementById('btnDownloadZip')?.addEventListener('click', () => {
-        if (typeof downloadAllZip === 'function') downloadAllZip();
+    $(document).off('click', '#btnDownloadZip').on('click', '#btnDownloadZip', function() {
+        downloadAllZip();
     });
 
     // Zoom buttons
-    document.getElementById('zoomInBtn')?.addEventListener('click', () => {
+    $(document).off('click', '#zoomInBtn').on('click', '#zoomInBtn', function() {
         currentZoom = Math.min(1.5, currentZoom + 0.1);
         document.getElementById('zoomResetBtn').textContent = Math.round(currentZoom * 100) + '%';
         renderPage(currentPageIdx);
     });
-    document.getElementById('zoomOutBtn')?.addEventListener('click', () => {
+    $(document).off('click', '#zoomOutBtn').on('click', '#zoomOutBtn', function() {
         currentZoom = Math.max(0.6, currentZoom - 0.1);
         document.getElementById('zoomResetBtn').textContent = Math.round(currentZoom * 100) + '%';
         renderPage(currentPageIdx);
     });
-    document.getElementById('zoomResetBtn')?.addEventListener('click', () => {
-        currentZoom = 1.0;
-        document.getElementById('zoomResetBtn').textContent = '100%';
-        renderPage(currentPageIdx);
+    // Responsive Modal Teleportation (< 1200px)
+    const qrModalEl = document.getElementById('qrSheetPreviewModal');
+    const qrModalBody = document.getElementById('qrModalPreviewBody');
+    const qrDesktopSlot = document.getElementById('qrPreviewDesktopSlot');
+    const qrCanvasEl = document.getElementById('qrCanvasElement');
+
+    if (qrModalEl && qrModalBody && qrDesktopSlot && qrCanvasEl) {
+        qrModalEl.addEventListener('show.bs.modal', function () {
+            if (qrCanvasEl.parentElement !== qrModalBody) {
+                qrModalBody.appendChild(qrCanvasEl);
+            }
+        });
+
+        qrModalEl.addEventListener('hidden.bs.modal', function () {
+            if (qrCanvasEl.parentElement !== qrDesktopSlot) {
+                qrDesktopSlot.appendChild(qrCanvasEl);
+            }
+        });
+
+        window.addEventListener('resize', function () {
+            if (window.innerWidth >= 1200) {
+                if (qrCanvasEl.parentElement !== qrDesktopSlot) {
+                    qrDesktopSlot.appendChild(qrCanvasEl);
+                }
+                if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                    const bsModal = bootstrap.Modal.getInstance(qrModalEl);
+                    if (bsModal) {
+                        bsModal.hide();
+                    }
+                }
+            }
+        });
+    }
+
+    $(document).off('click', '#btnModalPrintA4').on('click', '#btnModalPrintA4', function() {
+        qrPrintAll();
     });
 
-    // Initial boot: start with empty list until user fetches students or imports CSV
+    // Initial boot: start with empty list and calculate state
     students = [];
     updateStats();
     renderPage(0);
+    resetToCalculateState();
 })();

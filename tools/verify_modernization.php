@@ -61,8 +61,26 @@ echo "  [PASS] {$jsPass} JS files checked (" . ($jsFail === 0 ? "0 errors" : "{$
 echo "[3. UI & CSS CONSISTENCY AUDIT]\n";
 passthru('C:/xampp/php/php.exe tools/ui_css_consistency_audit.php');
 
+$backupFail = 0;
+$backupArchives = glob(__DIR__ . '/../storage/backups/*.slbackup') ?: [];
+if (!empty($backupArchives) && file_exists(__DIR__ . '/verify_backup_archive.php')) {
+    echo "\n[4. BACKUP ARCHIVE INTEGRITY AUDIT]\n";
+    passthru('C:/xampp/php/php.exe tools/verify_backup_archive.php', $backupAuditCode);
+    $backupFail = $backupAuditCode === 0 ? 0 : 1;
+    if (file_exists(__DIR__ . '/restore_drill.php')) {
+        echo "\n[5. BACKUP RESTORE DRILL]\n";
+        passthru('C:/xampp/php/php.exe tools/restore_drill.php', $restoreDrillCode);
+        $backupFail += $restoreDrillCode === 0 ? 0 : 1;
+    }
+} else {
+    echo "\n[4. BACKUP ARCHIVE INTEGRITY AUDIT]\n";
+    echo "  [SKIP] No .slbackup archive found to inspect.\n";
+    echo "\n[5. BACKUP RESTORE DRILL]\n";
+    echo "  [SKIP] No .slbackup archive found to restore-test.\n";
+}
+
 echo "\n=================================================================\n";
-$totalFail = $phpFail + $jsFail;
+$totalFail = $phpFail + $jsFail + $backupFail;
 if ($totalFail === 0) {
     echo " ALL SYSTEMS VERIFIED: 100% MODERNIZATION PASS RATE\n";
 } else {

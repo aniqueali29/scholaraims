@@ -72,6 +72,8 @@
 .status-sent    { background: #dcfce7; color: #15803d; border: 1px solid rgba(21, 128, 61, 0.1); }
 .status-failed  { background: #fee2e2; color: #b91c1c; border: 1px solid rgba(185, 28, 28, 0.1); }
 .status-pending { background: #fef3c7; color: #92400e; border: 1px solid rgba(146, 64, 14, 0.1); }
+.status-queued  { background: #fffbeb; color: #b45309; border: 1px solid rgba(180, 83, 9, 0.1); }
+.status-unknown { background: #f1f5f9; color: #475569; border: 1px solid rgba(71, 85, 105, 0.1); }
 
 /* ── Timeline Architecture ───────────────────────────────────── */
 .timeline-premium { 

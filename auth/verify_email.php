@@ -20,8 +20,8 @@ if ($token) {
             $stmt->close();
 
             // Update user as verified and clear token
-            $update = $conn->prepare("UPDATE users SET is_verified = 1, verification_token = NULL WHERE id = ?");
-            $update->bind_param("i", $id);
+            $update = $conn->prepare("UPDATE users SET is_verified = 1, verification_token = NULL WHERE id = ? AND verification_token = ?");
+            $update->bind_param("is", $id, $token);
             
             if ($update->execute()) {
                 // Send Welcome Email

@@ -93,7 +93,7 @@
                             <div id="currentAttachmentInfo" class="mt-2" style="display: none;">
                                 <small class="text-muted d-flex align-items-center gap-2">
                                     <i class="fas fa-paperclip text-primary"></i> Current: 
-                                    <a href="#" id="currentAttachmentLink" target="_blank" class="text-primary text-decoration-none fw-bold">View Current File</a>
+                                    <a id="currentAttachmentLink" target="_blank" rel="noopener noreferrer" class="text-primary text-decoration-none fw-bold">View Current File</a>
                                 </small>
                             </div>
                         </div>

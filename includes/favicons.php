@@ -22,7 +22,8 @@ elseif  (stripos($relativePath, '/registration-portal')         !== false) { $as
 // We change it only when the favicon file itself changes.
 $faviconScript = __DIR__ . '/favicon_icon.php';
 $faviconVer    = file_exists($faviconScript) ? filemtime($faviconScript) . '_' . (isset($institution) && !empty($institution['favicon_path']) ? md5($institution['favicon_path']) : '0') : '1';
-$faviconUrl    = $assetPrefix . 'includes/favicon_icon.php?v=' . $faviconVer;
+$faviconBase   = function_exists('getAppBaseUrl') ? getAppBaseUrl() : $assetPrefix;
+$faviconUrl    = $faviconBase . 'includes/favicon_icon.php?v=' . $faviconVer;
 ?>
 <link rel="shortcut icon" href="<?php echo $faviconUrl; ?>">
 <link rel="icon"          href="<?php echo $faviconUrl; ?>">

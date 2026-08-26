@@ -29,19 +29,22 @@ if (!$isStudentRole && !checkPermission('finance')) {
     die("Access Denied: Permission 'finance' required.");
 }
 
-// 2. Validate Request Method & CSRF
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+// 2. Resolve & Validate Secure Token
+$token = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        http_response_code(403);
+        die("Invalid security token.");
+    }
+    $token = trim($_POST['token'] ?? '');
+} elseif ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    $token = trim($_GET['token'] ?? '');
+} else {
     http_response_code(405);
     die("Invalid request method.");
 }
 
-if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
-    http_response_code(403);
-    die("Invalid security token.");
-}
-
-$token = trim($_POST['token'] ?? '');
-if (empty($token) || strlen($token) < 32) {
+if (empty($token) || strlen($token) < 32 || !preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
     http_response_code(400);
     die("Invalid or Missing Secure Token");
 }

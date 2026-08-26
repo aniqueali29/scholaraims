@@ -650,8 +650,14 @@ class StudentService {
      * Import Students from CSV
      */
     public function importCsv(array $fileInfo, ?int $userTechId, bool $isRestrictedRole, string $userEmail, array $allTechs = [], array $allDepts = []): array {
-        if (!isset($fileInfo['tmp_name']) || !file_exists($fileInfo['tmp_name'])) {
-            return ['status' => 'error', 'message' => 'No file uploaded or file not found'];
+        if (empty($fileInfo) || ($fileInfo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            return ['status' => 'error', 'message' => 'No CSV file uploaded.'];
+        }
+
+        require_once(__DIR__ . '/security.php');
+        $val = validateUploadedFile($fileInfo, ['csv', 'txt'], 10 * 1024 * 1024);
+        if (!$val['valid']) {
+            return ['status' => 'error', 'message' => $val['error']];
         }
 
         $handle = fopen($fileInfo['tmp_name'], "r");
@@ -826,33 +832,84 @@ class StudentService {
     /**
      * Save Bulk Performance Marks
      */
-    public function saveBulkPerformance(int $subjectId, string $examDate, string $examType, array $scores, string $userEmail): array {
-        if ($subjectId <= 0 || empty($scores)) {
-            return ['status' => 'error', 'message' => 'Invalid subject or empty scores list'];
+    public function saveBulkPerformanceConfigurable(int $eventId, array $scores, string $userEmail, array $user_tech_ids = [], bool $is_restricted_role = false): array {
+        if ($eventId <= 0 || empty($scores)) {
+            return ['status' => 'error', 'message' => 'Invalid assessment event or empty scores list.'];
         }
 
-        $ins_stmt = $this->conn->prepare("INSERT INTO performance (institution_id, student_id, subject_id, percentage, exam_date, exam_type, marks, max_marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-        $count = 0;
-        $max_marks = 100;
-        if (empty($examType)) $examType = 'Exam';
+        // Fetch event details and verify scope
+        $q = "SELECT e.category_id, e.max_marks, e.date_conducted, e.title, e.subject_id, subj.technology_id
+              FROM assessment_events e
+              JOIN subjects subj ON e.subject_id = subj.id
+              WHERE e.id = ? AND e.institution_id = ? AND e.status = 'Active'";
+        
+        if ($is_restricted_role && !empty($user_tech_ids)) {
+            $ids = implode(',', array_map('intval', $user_tech_ids));
+            $q .= " AND subj.technology_id IN ($ids)";
+        }
+        
+        $evtStmt = $this->conn->prepare($q);
+        if (!$evtStmt) return ['status' => 'error', 'message' => 'Failed to prepare event query.'];
+        
+        $evtStmt->bind_param("ii", $eventId, $this->institutionId);
+        $evtStmt->execute();
+        $evtRes = $evtStmt->get_result();
+        if ($evtRes->num_rows === 0) {
+            $evtStmt->close();
+            return ['status' => 'error', 'message' => 'Assessment event not found, is closed, or you lack permission.'];
+        }
+        $event = $evtRes->fetch_assoc();
+        $evtStmt->close();
+
+        $catId = $event['category_id'];
+        $subjectId = $event['subject_id'];
+        $max_marks = floatval($event['max_marks']);
+        $examDate = $event['date_conducted'] ?: date('Y-m-d');
+        $examType = $event['title']; // Fallback for legacy displays
+
+        $ins_stmt = $this->conn->prepare("INSERT INTO performance (institution_id, student_id, subject_id, percentage, exam_date, exam_type, marks, max_marks, assessment_event_id, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $upd_stmt = $this->conn->prepare("UPDATE performance SET marks = ?, percentage = ?, updated_at = NOW() WHERE assessment_event_id = ? AND student_id = ? AND institution_id = ?");
+        $chk_stmt = $this->conn->prepare("SELECT id FROM performance WHERE assessment_event_id = ? AND student_id = ? AND institution_id = ?");
+        
+        $insertedCount = 0;
+        $updatedCount = 0;
 
         $this->conn->begin_transaction();
         try {
             foreach ($scores as $sid => $score) {
                 $sid = intval($sid);
-                if ($sid <= 0 || $score === '' || !is_numeric($score)) continue;
+                if ($sid <= 0 || trim((string)$score) === '' || !is_numeric($score)) continue;
 
                 $marks = floatval($score);
-                $ins_stmt->bind_param("iiidssdd", $this->institutionId, $sid, $subjectId, $marks, $examDate, $examType, $marks, $max_marks);
-                if ($ins_stmt->execute()) {
-                    $count++;
+                if ($marks > $max_marks || $marks < 0) continue; // Skip invalid scores
+
+                $percentage = ($max_marks > 0) ? ($marks / $max_marks * 100) : 0;
+
+                // Check if result already exists for this event and student
+                $chk_stmt->bind_param("iii", $eventId, $sid, $this->institutionId);
+                $chk_stmt->execute();
+                $exists = $chk_stmt->get_result()->num_rows > 0;
+                
+                if ($exists) {
+                    $upd_stmt->bind_param("ddiii", $marks, $percentage, $eventId, $sid, $this->institutionId);
+                    if ($upd_stmt->execute()) {
+                        $updatedCount++;
+                    }
+                } else {
+                    $ins_stmt->bind_param("iiidssddii", $this->institutionId, $sid, $subjectId, $percentage, $examDate, $examType, $marks, $max_marks, $eventId, $catId);
+                    if ($ins_stmt->execute()) {
+                        $insertedCount++;
+                    }
                 }
             }
             $ins_stmt->close();
+            $upd_stmt->close();
+            $chk_stmt->close();
 
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_PERFORMANCE", "Recorded marks for $count students in Subject ID: $subjectId");
+            $total = $insertedCount + $updatedCount;
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "ASSESSMENT_MARKS_SAVED", "Recorded marks for Assessment Event ID: $eventId (Inserted: $insertedCount, Updated: $updatedCount)");
             $this->conn->commit();
-            return ['status' => 'success', 'message' => "Performance recorded for $count students."];
+            return ['status' => 'success', 'message' => "Performance records saved. New: $insertedCount, Updated: $updatedCount."];
         } catch (Throwable $e) {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Failed to save performance: ' . $e->getMessage()];
@@ -1179,9 +1236,9 @@ class StudentService {
         // 1. Fetch Student Profile with Institution Scoping
         $stmt = $this->conn->prepare("SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name 
                                        FROM students s 
-                                       LEFT JOIN departments d ON s.department_id = d.id 
-                                       LEFT JOIN technologies t ON s.technology_id = t.id 
-                                       LEFT JOIN academic_sessions asess ON s.session_id = asess.id 
+                                       LEFT JOIN departments d ON s.department_id = d.id AND d.institution_id = s.institution_id
+                                       LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
+                                       LEFT JOIN academic_sessions asess ON s.session_id = asess.id AND asess.institution_id = s.institution_id
                                        WHERE s.id = ? AND s.institution_id = ?");
         if (!$stmt) {
             throw new Exception("Failed to prepare student query: " . $this->conn->error);
@@ -1226,41 +1283,68 @@ class StudentService {
         }
         $recAttStmt->close();
 
-        // 4. Performance Statistics
-        $perfStmt = $this->conn->prepare("SELECT 
-            COUNT(*) as total_exams,
-            AVG(percentage) as avg_percentage,
-            MAX(percentage) as max_percentage,
-            MIN(percentage) as min_percentage
-            FROM performance 
-            WHERE student_id = ?");
-        $perfStmt->bind_param("i", $studentId);
-        $perfStmt->execute();
-        $perf_stats = $perfStmt->get_result()->fetch_assoc() ?: [
-            'total_exams' => 0, 'avg_percentage' => 0, 'max_percentage' => 0, 'min_percentage' => 0
+        // 4. Performance Statistics & Subject-Wise Performance
+        $student_session = (int)($student['session_id'] ?? 1);
+        $gradingMetrics = GradingEngine::computeAcademicMetrics($this->conn, $studentId, $this->institutionId, $student_session);
+        
+        $perf_stats = [
+            'total_exams' => 0, // Fallback
+            'avg_percentage' => $gradingMetrics['academic_average'],
+            'max_percentage' => $gradingMetrics['academic_average'], // Fallback max/min to avg
+            'min_percentage' => $gradingMetrics['academic_average']
         ];
-        $perfStmt->close();
 
         // 5. Subject-Wise Performance
         $subject_perf = [];
-        $subjStmt = $this->conn->prepare("SELECT 
-            s.subject_name,
-            AVG(p.percentage) as avg_percentage,
-            COUNT(*) as exam_count,
-            MAX(p.percentage) as max_percentage,
-            MIN(p.percentage) as min_percentage
-            FROM performance p
-            JOIN subjects s ON p.subject_id = s.id
-            WHERE p.student_id = ?
-            GROUP BY s.id, s.subject_name
-            ORDER BY avg_percentage DESC");
-        $subjStmt->bind_param("i", $studentId);
-        $subjStmt->execute();
-        $subjRes = $subjStmt->get_result();
-        while ($row = $subjRes->fetch_assoc()) {
-            $subject_perf[] = $row;
+        $subjectMetrics = GradingEngine::computeBulkSubjectMetrics($this->conn, [$studentId], $this->institutionId, $student_session);
+        $studentSubjMetrics = $subjectMetrics[$studentId] ?? [];
+        
+        if (!empty($studentSubjMetrics)) {
+            $subjIds = array_keys($studentSubjMetrics);
+            $idList = implode(',', array_map('intval', $subjIds));
+            $s_res = $this->conn->query("SELECT id, subject_name FROM subjects WHERE id IN ($idList)");
+            $subjectNames = [];
+            if ($s_res) {
+                while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
+            }
+            
+            foreach ($studentSubjMetrics as $sub_id => $metrics) {
+                if ($metrics['subject_academic_average'] === null) continue;
+                
+                $max_pct = null;
+                $min_pct = null;
+                
+                foreach ($metrics['category_breakdown'] as $cat) {
+                    foreach ($cat['events'] as $ev) {
+                        $pct = ($ev['max'] > 0) ? ($ev['obtained'] / $ev['max']) * 100 : 0;
+                        if ($max_pct === null || $pct > $max_pct) $max_pct = $pct;
+                        if ($min_pct === null || $pct < $min_pct) $min_pct = $pct;
+                    }
+                }
+                
+                $subject_perf[] = [
+                    'subject_name' => $subjectNames[$sub_id] ?? 'Unknown',
+                    'avg_percentage' => $metrics['subject_academic_average'], // Legacy compatibility alias
+                    'subject_academic_average' => $metrics['subject_academic_average'],
+                    'coverage' => $metrics['subject_coverage'],
+                    'evidence_status' => $metrics['evidence_status'],
+                    'category_breakdown' => $metrics['category_breakdown'],
+                    'exam_count' => $metrics['graded_assessment_count'],
+                    'max_percentage' => $max_pct ?? 0,
+                    'min_percentage' => $min_pct ?? 0
+                ];
+            }
+            
+            usort($subject_perf, function($a, $b) {
+                return $b['avg_percentage'] <=> $a['avg_percentage'];
+            });
+            
+            // Re-evaluate global min/max from subject metrics if available
+            if (count($subject_perf) > 0) {
+                $perf_stats['max_percentage'] = max(array_column($subject_perf, 'max_percentage'));
+                $perf_stats['min_percentage'] = min(array_column($subject_perf, 'min_percentage'));
+            }
         }
-        $subjStmt->close();
 
         // 6. Recent Performance Records (Last 10 Exams)
         $recent_performance = [];

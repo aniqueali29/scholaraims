@@ -12,6 +12,17 @@
 require_once(__DIR__ . '/app_context.php');
 
 class RegistrationService {
+    private const FIELD_TYPES = ['text', 'number', 'email', 'tel', 'date', 'textarea', 'dropdown', 'checkbox', 'file'];
+
+    private static function validateFieldConfig(string $label, string $name, string $type): ?string {
+        if ($label === '') {
+            return 'Field label is required.';
+        }
+        if (!preg_match('/^[a-zA-Z][a-zA-Z0-9_]{1,63}$/', $name)) {
+            return 'Field key must start with a letter and use only letters, numbers, and underscores.';
+        }
+        return in_array($type, self::FIELD_TYPES, true) ? null : 'Invalid field type.';
+    }
 
     /**
      * Fetch complete registration builder dataset for an institution.
@@ -160,8 +171,8 @@ class RegistrationService {
         $conn->begin_transaction();
         try {
             // Delete fields
-            $stmtF = $conn->prepare("DELETE FROM reg_form_fields WHERE step_id = ?");
-            $stmtF->bind_param("i", $step_id);
+            $stmtF = $conn->prepare("DELETE f FROM reg_form_fields f JOIN reg_form_steps s ON f.step_id = s.id WHERE s.id = ? AND s.inst_id = ?");
+            $stmtF->bind_param("ii", $step_id, $inst_id);
             $stmtF->execute();
             $stmtF->close();
 
@@ -226,6 +237,11 @@ class RegistrationService {
         $is_conditional = !empty($data['is_conditional']) ? 1 : 0;
         $logic_rules = ($is_conditional && isset($data['logic_rules'])) ? $data['logic_rules'] : null;
 
+        $validationError = self::validateFieldConfig($label, $name, $type);
+        if ($validationError !== null) {
+            return ['success' => false, 'message' => $validationError];
+        }
+
         // Verify step ownership
         $stmtV = $conn->prepare("SELECT id FROM reg_form_steps WHERE id = ? AND inst_id = ?");
         $stmtV->bind_param("ii", $step_id, $inst_id);
@@ -270,6 +286,11 @@ class RegistrationService {
         $is_conditional = !empty($data['is_conditional']) ? 1 : 0;
         $logic_rules = ($is_conditional && isset($data['logic_rules'])) ? $data['logic_rules'] : null;
 
+        $validationError = self::validateFieldConfig($label, $name, $type);
+        if ($validationError !== null) {
+            return ['success' => false, 'message' => $validationError];
+        }
+
         // Verify field ownership via parent step
         $stmtV = $conn->prepare("SELECT f.id FROM reg_form_fields f JOIN reg_form_steps s ON f.step_id = s.id WHERE f.id = ? AND s.inst_id = ?");
         $stmtV->bind_param("ii", $field_id, $inst_id);
@@ -280,8 +301,8 @@ class RegistrationService {
         }
         $stmtV->close();
 
-        $stmt = $conn->prepare("UPDATE reg_form_fields SET field_label = ?, field_name = ?, field_type = ?, placeholder = ?, is_required = ?, field_options = ?, is_conditional = ?, logic_rules = ? WHERE id = ?");
-        $stmt->bind_param("ssssisisi", $label, $name, $type, $placeholder, $required, $options, $is_conditional, $logic_rules, $field_id);
+        $stmt = $conn->prepare("UPDATE reg_form_fields f JOIN reg_form_steps s ON f.step_id = s.id SET f.field_label = ?, f.field_name = ?, f.field_type = ?, f.placeholder = ?, f.is_required = ?, f.field_options = ?, f.is_conditional = ?, f.logic_rules = ? WHERE f.id = ? AND s.inst_id = ?");
+        $stmt->bind_param("ssssisisii", $label, $name, $type, $placeholder, $required, $options, $is_conditional, $logic_rules, $field_id, $inst_id);
         if ($stmt->execute()) {
             $stmt->close();
             logAdminAction($conn, $inst_id, $userEmail, "REG_FIELD_UPDATE", "Updated field '$label' ($name) ID: $field_id");
@@ -309,8 +330,8 @@ class RegistrationService {
         $fLabel = $fInfo['field_label'] ?? 'Unknown';
         $stmtChk->close();
 
-        $stmtDel = $conn->prepare("DELETE FROM reg_form_fields WHERE id = ?");
-        $stmtDel->bind_param("i", $field_id);
+        $stmtDel = $conn->prepare("DELETE f FROM reg_form_fields f JOIN reg_form_steps s ON f.step_id = s.id WHERE f.id = ? AND s.inst_id = ?");
+        $stmtDel->bind_param("ii", $field_id, $inst_id);
         $stmtDel->execute();
         $stmtDel->close();
 

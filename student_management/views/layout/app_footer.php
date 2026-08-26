@@ -16,6 +16,26 @@
     window.currentCsrfToken = '<?php echo $_SESSION['csrf_token']; ?>';
   </script>
   <script src="assets/js/app_router.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <?php if (in_array($_SESSION['role'] ?? '', ['institution_admin', 'super_admin'], true)): ?>
+  <script nonce="<?php echo CSP_NONCE; ?>">
+    document.addEventListener('DOMContentLoaded', function () {
+      const now = new Date();
+      const tickKey = 'sa_backup_scheduler_tick_' + now.toISOString().slice(0, 13);
+      try {
+        if (sessionStorage.getItem(tickKey)) return;
+        sessionStorage.setItem(tickKey, '1');
+      } catch (e) {}
+
+      const formData = new FormData();
+      formData.append('csrf_token', window.currentCsrfToken || '');
+      fetch('system_backups.php?action=scheduler_tick&ajax=1', {
+        method: 'POST',
+        body: formData,
+        credentials: 'same-origin'
+      }).catch(function () {});
+    });
+  </script>
+  <?php endif; ?>
 
   <script nonce="<?php echo CSP_NONCE; ?>">
     window.smsWorkerConfig = {

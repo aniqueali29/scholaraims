@@ -1,52 +1,124 @@
 <?php
 /**
- * View Partial: Global Daily Scan Details Modal (Classic Layout)
+ * View Partial: Global Daily Scan Details Modal (Compact Enterprise Inspector)
  */
 ?>
 <div class="modal fade" id="globalRecordDetailsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-fullscreen-sm-down">
-        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-            <div class="modal-header border-bottom p-4">
+    <div class="modal-dialog modal-dialog-centered modal-session-inspector">
+        <div class="modal-content border-0 shadow-lg modal-inspector-content overflow-hidden">
+            <!-- 1. Compact Modal Header -->
+            <div class="modal-header border-bottom py-2.5 px-3 px-md-4 bg-white flex-shrink-0">
                 <div>
-                    <h5 class="modal-title fw-bold" id="detail-title">Session Details</h5>
-                    <p class="text-muted small mb-0" id="detail-subtitle">--</p>
+                    <div class="d-flex align-items-center gap-2">
+                        <h5 class="modal-title fw-bold text-dark mb-0 fs-5" id="global-detail-title">Session Details</h5>
+                        <span class="session-status-badge status-incomplete" id="global-detail-completion-badge">Incomplete</span>
+                    </div>
+                    <p class="text-muted small mb-0 mt-0.5" id="global-detail-subtitle" style="font-size: 0.8rem;">--</p>
                 </div>
                 <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-0">
-                <div class="p-3 bg-light border-bottom d-flex justify-content-around gap-2 text-center">
-                    <div>
-                        <div class="small text-muted mb-1">Present</div>
-                        <div class="badge bg-success rounded-pill px-3" id="detail-present">0</div>
-                    </div>
-                    <div>
-                        <div class="small text-muted mb-1">Absent</div>
-                        <div class="badge bg-danger rounded-pill px-3" id="detail-absent">0</div>
-                    </div>
-                    <div>
-                        <div class="small text-muted mb-1">Late</div>
-                        <div class="badge bg-warning rounded-pill px-3" id="detail-late">0</div>
+
+            <!-- 2. Fixed Controls Area (KPI Strip + Filter Bar) -->
+            <div class="modal-inspector-controls flex-shrink-0">
+                <!-- Unified KPI Summary Bar -->
+                <div class="session-kpi-bar">
+                    <button type="button" class="kpi-segment active js-global-modal-kpi-filter" data-filter-status="" title="Show all eligible enrolled students">
+                        <span class="kpi-label">TOTAL</span>
+                        <span class="kpi-val text-dark" id="global-detail-total">0</span>
+                    </button>
+                    <div class="kpi-divider"></div>
+                    <button type="button" class="kpi-segment js-global-modal-kpi-filter" data-filter-status="present" title="Filter Present students">
+                        <span class="kpi-label">PRESENT</span>
+                        <span class="kpi-val text-success" id="global-detail-present">0</span>
+                    </button>
+                    <div class="kpi-divider"></div>
+                    <button type="button" class="kpi-segment js-global-modal-kpi-filter" data-filter-status="late" title="Filter Late students">
+                        <span class="kpi-label">LATE</span>
+                        <span class="kpi-val text-warning" id="global-detail-late">0</span>
+                    </button>
+                    <div class="kpi-divider"></div>
+                    <button type="button" class="kpi-segment js-global-modal-kpi-filter" data-filter-status="absent" title="Filter Absent students">
+                        <span class="kpi-label">ABSENT</span>
+                        <span class="kpi-val text-danger" id="global-detail-absent">0</span>
+                    </button>
+                    <div class="kpi-divider"></div>
+                    <button type="button" class="kpi-segment js-global-modal-kpi-filter" data-filter-status="unmarked" title="Filter Unmarked eligible students">
+                        <span class="kpi-label">UNMARKED</span>
+                        <span class="kpi-val text-amber" id="global-detail-unmarked">0</span>
+                    </button>
+                    <div class="kpi-divider"></div>
+                    <div class="kpi-segment kpi-segment-static" title="Turnout Rate = (Present + Late) / Eligible × 100">
+                        <span class="kpi-label">TURNOUT RATE</span>
+                        <span class="kpi-val text-primary fw-bold" id="global-detail-rate">0%</span>
                     </div>
                 </div>
-                <div class="table-responsive attendance-detail-table-wrap">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="bg-white sticky-top">
-                            <tr class="small text-uppercase text-muted">
-                                <th class="ps-4">Student Name</th>
-                                <th>Roll No</th>
-                                <th>Check-in / Check-out</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-                        <tbody id="detail-body">
-                            <!-- Populated dynamically via JS -->
-                        </tbody>
-                    </table>
+
+                <!-- 2. Refined Filter Toolbar Strip -->
+                <div class="session-filter-strip">
+                    <div class="session-filter-search">
+                        <i class="fas fa-search search-icon"></i>
+                        <input type="text" id="global-modal-search" class="session-filter-input js-filter-global-modal-table search-input-clearable" placeholder="Search student name or roll no...">
+                    </div>
+                    <div class="session-filter-selects">
+                        <select id="global-modal-filter-status" class="form-select session-filter-select js-filter-global-modal-table">
+                            <option value="">All Status</option>
+                            <option value="present">Present</option>
+                            <option value="late">Late</option>
+                            <option value="absent">Absent</option>
+                            <option value="unmarked">Unmarked</option>
+                            <option value="leave">Leave</option>
+                        </select>
+                        <select id="global-modal-filter-technology" class="form-select session-filter-select js-filter-global-modal-table">
+                            <option value="0">All Technologies</option>
+                            <?php if (!empty($technologies)): foreach($technologies as $tech): ?>
+                                <option value="<?php echo $tech['id']; ?>">
+                                    <?php echo htmlspecialchars($tech['tech_name'] ?? $tech['name'] ?? ''); ?>
+                                </option>
+                            <?php endforeach; endif; ?>
+                        </select>
+                    </div>
                 </div>
             </div>
-            <div class="modal-footer border-top bg-light p-3">
-                <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Close</button>
+
+            <!-- 3. Scrollable Table Area (Independent Scroll Container) -->
+            <div class="modal-inspector-table-wrap">
+                <table class="table table-hover align-middle mb-0 inspector-table" id="global-detail-table">
+                    <thead class="sticky-top bg-light">
+                        <tr class="text-uppercase text-muted">
+                            <th class="ps-3 ps-md-4" style="width: 32%;">Student Name</th>
+                            <th style="width: 14%;">Roll No</th>
+                            <th style="width: 26%;">Program</th>
+                            <th style="width: 14%;">Check-in / Out</th>
+                            <th class="text-end pe-3 pe-md-4" style="width: 14%;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="global-detail-body">
+                        <!-- Populated dynamically via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- 4. Fixed Footer -->
+            <div class="modal-footer border-top bg-white py-2 px-3 px-md-4 d-flex justify-content-between align-items-center flex-shrink-0">
+                <div class="text-muted small fw-medium" style="font-size: 0.8rem;">
+                    Showing <b id="global-detail-showing-count" class="text-dark">0</b> of <b id="global-detail-total-count" class="text-dark">0</b> students
+                    <span id="global-detail-filter-label" class="badge bg-light text-secondary border ms-1.5 px-2 py-0.5" style="display:none; font-size: 0.72rem;"></span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-outline-primary btn-inspector-action shadow-none js-print-global-modal-session" title="Print session register">
+                        <i class="fas fa-print"></i>
+                        <span>Print Sheet</span>
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-inspector-action shadow-none js-export-global-modal-session-csv" title="Export session roster CSV">
+                        <i class="fas fa-file-csv"></i>
+                        <span>Export CSV</span>
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-inspector-action px-3.5 shadow-none" data-bs-dismiss="modal">
+                        <span>Close</span>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
 </div>
+

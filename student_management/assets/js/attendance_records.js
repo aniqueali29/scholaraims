@@ -43,6 +43,18 @@
         return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
     }
 
+    function formatTime(t) {
+        if (!t || t === '--') return '--';
+        if (t.includes('AM') || t.includes('PM') || t.includes('am') || t.includes('pm')) return t;
+        const parts = t.split(':');
+        if (parts.length < 2) return t;
+        const hour = parseInt(parts[0], 10);
+        const ampm = hour >= 12 ? 'PM' : 'AM';
+        const h12 = hour % 12 || 12;
+        const padHour = String(h12).padStart(2, '0');
+        return `${padHour}:${parts[1]} ${ampm}`;
+    }
+
     function animateNumber(id, val, suffix = '') {
         const el = document.getElementById(id);
         if (!el) return;
@@ -82,6 +94,39 @@
         animateNumber('stat-total-sessions', stats.total_sessions || 0);
         animateNumber('stat-avg-late', stats.punctuality || 0, '%');
         animateNumber('stat-at-risk', stats.at_risk || 0);
+
+        const elAvgSub = document.getElementById('stat-avg-attendance-sub');
+        const elSessSub = document.getElementById('stat-total-sessions-sub');
+        const elLateSub = document.getElementById('stat-avg-late-sub');
+        const elRiskSub = document.getElementById('stat-at-risk-sub');
+
+        const totalSess = stats.total_sessions || 0;
+        const atRisk = stats.at_risk || 0;
+
+        if (elAvgSub) {
+            elAvgSub.innerHTML = totalSess > 0
+                ? `<i class="fas fa-users text-muted"></i> Overall turnout`
+                : `<i class="fas fa-circle-info text-muted"></i> No recorded periods`;
+        }
+        if (elSessSub) {
+            elSessSub.innerHTML = totalSess > 0
+                ? `<i class="fas fa-calendar-day text-muted"></i> Recorded periods`
+                : `<i class="fas fa-calendar-xmark text-muted"></i> No sessions`;
+        }
+        if (elLateSub) {
+            elLateSub.innerHTML = totalSess > 0
+                ? `<i class="fas fa-check-double text-muted"></i> ${stats.punctuality >= 80 ? 'On track' : 'Below par'}`
+                : `<i class="fas fa-clock text-muted"></i> On-time arrivals`;
+        }
+        if (elRiskSub) {
+            if (atRisk > 0) {
+                elRiskSub.innerHTML = `<i class="fas fa-shield-halved"></i> Intervention needed`;
+                elRiskSub.className = 'perf-kpi-context text-danger';
+            } else {
+                elRiskSub.innerHTML = `<i class="fas fa-shield text-muted"></i> Good standing`;
+                elRiskSub.className = 'perf-kpi-context';
+            }
+        }
     }
 
     function applyHistoryFilters(resetPage = true) {
@@ -142,37 +187,59 @@
             const row = state.filteredHistoryData[index];
             if (!row) continue;
 
-            const totalStudents = parseInt(row.present || 0, 10) + parseInt(row.absent || 0, 10) + parseInt(row.late || 0, 10);
-            const rate = totalStudents > 0 ? Math.round((parseInt(row.present || 0, 10) / totalStudents) * 100) : 0;
-            const pPct = percentClass(totalStudents > 0 ? (row.present / totalStudents) * 100 : 0);
-            const aPct = percentClass(totalStudents > 0 ? (row.absent / totalStudents) * 100 : 0);
-            const lPct = percentClass(totalStudents > 0 ? (row.late / totalStudents) * 100 : 0);
+            const present = parseInt(row.present || 0, 10);
+            const absent = parseInt(row.absent || 0, 10);
+            const late = parseInt(row.late || 0, 10);
+            const eligible = parseInt(row.eligible_count || 0, 10);
+            const unmarked = parseInt(row.unmarked_count || 0, 10);
+            const isComplete = row.is_complete !== undefined ? Boolean(row.is_complete) : (unmarked === 0 && eligible > 0);
+
+            const denom = eligible > 0 ? eligible : (present + absent + late);
+            const rate = row.rate !== undefined ? parseFloat(row.rate) : (denom > 0 ? Math.round(((present + late) / denom) * 100) : 0);
+
+            const pPct = percentClass(denom > 0 ? (present / denom) * 100 : 0);
+            const lPct = percentClass(denom > 0 ? (late / denom) * 100 : 0);
+            const aPct = percentClass(denom > 0 ? (absent / denom) * 100 : 0);
 
             html += `
                 <tr class="row-hover">
                     <td class="ps-3 ps-md-4 history-date-col">
-                        <div class="fw-bold text-dark">${escapeHtml(formatDate(row.date))}</div>
-                        <div class="small text-muted">Created by ${escapeHtml(row.creator || 'System')}</div>
-                        <div class="small text-muted">${escapeHtml(row.time || '--')}</div>
+                        <div class="fw-bold text-dark date-title">${escapeHtml(formatDate(row.date))}</div>
+                        <div class="small text-muted date-creator">Created by ${escapeHtml(row.creator || 'System')}</div>
+                        <div class="small text-muted date-time">${escapeHtml(row.time || '--')}</div>
                     </td>
-                    <td>
-                        <div class="fw-bold text-dark">Class ${escapeHtml(row.class_name)} ${escapeHtml(row.section || '')}</div>
+                    <td class="history-class-col">
+                        <div class="fw-bold text-dark class-title">Class ${escapeHtml(row.class_name)} ${escapeHtml(row.section || '')}</div>
                         <div class="small text-muted text-wrap history-subject">${escapeHtml(row.subject_name)}</div>
                     </td>
-                    <td class="d-none d-lg-table-cell">
-                        <div class="attendance-bar">
-                            <div class="bar-present ${pPct}" title="Present: ${row.present}"></div>
-                            <div class="bar-absent ${aPct}" title="Absent: ${row.absent}"></div>
-                            <div class="bar-late ${lPct}" title="Late: ${row.late}"></div>
+                    <td class="d-none d-lg-table-cell history-mix-col">
+                        <div class="attendance-mix-cell">
+                            <div class="attendance-bar">
+                                <div class="bar-present" style="width:${denom > 0 ? (present/denom)*100 : 0}%" title="Present: ${present}"></div>
+                                <div class="bar-late" style="width:${denom > 0 ? (late/denom)*100 : 0}%" title="Late: ${late}"></div>
+                                <div class="bar-absent" style="width:${denom > 0 ? (absent/denom)*100 : 0}%" title="Absent: ${absent}"></div>
+                            </div>
+                            <div class="mix-stats">
+                                <span>${present}P <span class="text-muted opacity-50">/</span> ${late}L <span class="text-muted opacity-50">/</span> ${absent}A</span>
+                                ${!isComplete && unmarked > 0 ? `<span class="unmarked-pill" title="${unmarked} unmarked students out of ${eligible} eligible strength">${unmarked} unrec</span>` : ''}
+                            </div>
                         </div>
-                        <div class="small text-muted">${row.present}P / ${row.absent}A / ${row.late}L</div>
                     </td>
-                    <td class="text-center">
-                        <span class="badge ${rate > 80 ? 'bg-success' : rate > 50 ? 'bg-warning' : 'bg-danger'} px-2 px-md-3 rounded-pill">${rate}%</span>
+                    <td class="text-center align-middle history-rate-col">
+                        <div class="rate-cell-wrap">
+                            <span class="rate-badge ${rate >= 75 ? 'bg-success text-white' : (rate >= 50 ? 'bg-warning text-dark' : 'bg-danger text-white')}">${rate}%</span>
+                            ${!isComplete && unmarked > 0 ? `
+                                <span class="status-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle" title="${parseInt(row.marked_count || 0, 10)} of ${eligible} recorded (${unmarked} unmarked)">
+                                    Incomplete
+                                </span>` : `
+                                <span class="status-pill bg-success-subtle text-success border border-success-subtle">
+                                    Complete
+                                </span>`}
+                        </div>
                     </td>
-                    <td class="text-end pe-3 pe-md-4">
+                    <td class="text-end pe-3 pe-md-4 history-action-col">
                         <button class="btn btn-sm btn-light border rounded-pill js-view-details" data-index="${index}">
-                            <i class="fas fa-eye"></i> View
+                            View
                         </button>
                     </td>
                 </tr>
@@ -288,6 +355,8 @@
         const row = state.filteredHistoryData[index];
         if (!row) return;
 
+        state.currentSessionRow = row;
+
         const modalEl = document.getElementById('recordDetailsModal');
         if (!modalEl) return;
 
@@ -296,14 +365,49 @@
             historyModal = bootstrap.Modal.getOrCreateInstance(modalEl);
         }
 
+        const formattedDate = formatDate(row.date);
+        const formattedTime = row.time ? formatTime(row.time) : '--';
         document.getElementById('detail-title').innerText = `Class ${row.class_name} ${row.section || ''}`;
-        document.getElementById('detail-subtitle').innerText = `${formatDate(row.date)} at ${row.time || '--'}`;
-        document.getElementById('detail-present').innerText = row.present;
-        document.getElementById('detail-absent').innerText = row.absent;
-        document.getElementById('detail-late').innerText = row.late;
+        document.getElementById('detail-subtitle').innerText = `${formattedDate} · ${formattedTime}`;
+
+        // Reset filter inputs
+        const searchInput = document.getElementById('modal-search');
+        if (searchInput) searchInput.value = '';
+        const statusSelect = document.getElementById('modal-filter-status');
+        if (statusSelect) statusSelect.value = '';
+        const techSelect = document.getElementById('modal-filter-technology');
+        if (techSelect) techSelect.value = '0';
+        const subSelect = document.getElementById('modal-filter-subject');
+        if (subSelect) subSelect.value = '';
+
+        // Prepopulate subjects from row
+        const rowSubjects = row.subject_name ? row.subject_name.split(',').map(s => s.trim()).filter(Boolean) : [];
+        populateModalSubjects([], rowSubjects);
+
+        // Reset KPI active state
+        modalEl.querySelectorAll('.js-modal-kpi-filter').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.filterStatus === '');
+        });
+
+        // Set initial KPI values from row while loading
+        const initialEligible = parseInt(row.eligible_strength || row.eligible_total || 0, 10);
+        const initialPresent = parseInt(row.present || 0, 10);
+        const initialLate = parseInt(row.late || 0, 10);
+        const initialAbsent = parseInt(row.absent || 0, 10);
+        const initialUnmarked = parseInt(row.unmarked_count ?? Math.max(0, initialEligible - (initialPresent + initialLate + initialAbsent)), 10);
+        const initialRate = row.attendance_rate !== undefined ? parseFloat(row.attendance_rate).toFixed(1) : '0.0';
+
+        document.getElementById('detail-total').innerText = initialEligible;
+        document.getElementById('detail-present').innerText = initialPresent;
+        document.getElementById('detail-late').innerText = initialLate;
+        document.getElementById('detail-absent').innerText = initialAbsent;
+        document.getElementById('detail-unmarked').innerText = initialUnmarked;
+        document.getElementById('detail-rate').innerText = `${initialRate}%`;
+
+        updateCompletionBadge(document.getElementById('detail-completion-badge'), row.is_complete || initialUnmarked === 0);
 
         const body = document.getElementById('detail-body');
-        body.innerHTML = '<tr><td colspan="5" class="text-center py-4"><div class="spinner-border text-primary spinner-border-sm"></div></td></tr>';
+        body.innerHTML = '<tr><td colspan="5" class="text-center py-5"><div class="spinner-border text-primary spinner-border-sm me-2"></div><span class="text-muted small">Loading enrolled session roster...</span></td></tr>';
 
         if (historyModal) {
             historyModal.show();
@@ -323,10 +427,23 @@
             .then(res => {
                 if (res.success) {
                     state.modalStudentsData = res.students || [];
-                    populateModalSubjects(state.modalStudentsData);
+                    const summary = res.summary || {};
+
+                    // Update with exact backend summary
+                    if (summary.eligible_total !== undefined) {
+                        document.getElementById('detail-total').innerText = summary.eligible_total;
+                        document.getElementById('detail-present').innerText = summary.present ?? 0;
+                        document.getElementById('detail-late').innerText = summary.late ?? 0;
+                        document.getElementById('detail-absent').innerText = summary.absent ?? 0;
+                        document.getElementById('detail-unmarked').innerText = summary.unmarked ?? 0;
+                        document.getElementById('detail-rate').innerText = `${summary.attendance_rate ?? 0}%`;
+                        updateCompletionBadge(document.getElementById('detail-completion-badge'), summary.is_complete);
+                    }
+
+                    populateModalSubjects(state.modalStudentsData, summary.subjects || rowSubjects);
                     renderModalStudents(state.modalStudentsData);
                 } else {
-                    body.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-danger">Error loading details.</td></tr>';
+                    body.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-danger">${escapeHtml(res.message || 'Error loading details.')}</td></tr>`;
                 }
             })
             .catch(err => {
@@ -335,15 +452,41 @@
             });
     }
 
-    function populateModalSubjects(students) {
+    function updateCompletionBadge(badgeEl, isComplete) {
+        if (!badgeEl) return;
+        if (isComplete) {
+            badgeEl.className = 'session-status-badge status-complete';
+            badgeEl.innerText = 'Complete';
+        } else {
+            badgeEl.className = 'session-status-badge status-incomplete';
+            badgeEl.innerText = 'Incomplete';
+        }
+    }
+
+    function populateModalSubjects(students = [], extraSubjects = []) {
         const subSelect = document.getElementById('modal-filter-subject');
         if (!subSelect) return;
+        const currentVal = subSelect.value;
         subSelect.innerHTML = '<option value="">All Subjects</option>';
-        const subjects = [...new Set(students.map(s => s.subject_name).filter(Boolean))];
-        subjects.forEach(sub => {
+        
+        const subjectSet = new Set();
+        (extraSubjects || []).forEach(sub => {
+            if (sub && sub.trim()) subjectSet.add(sub.trim());
+        });
+        (students || []).forEach(s => {
+            if (s.subject_name) {
+                s.subject_name.split(',').forEach(part => {
+                    const clean = part.trim();
+                    if (clean) subjectSet.add(clean);
+                });
+            }
+        });
+
+        subjectSet.forEach(sub => {
             const opt = document.createElement('option');
             opt.value = sub;
             opt.textContent = sub;
+            if (sub === currentVal) opt.selected = true;
             subSelect.appendChild(opt);
         });
     }
@@ -352,16 +495,24 @@
         const body = document.getElementById('detail-body');
         if (!body) return;
 
+        const totalEligible = (state.modalStudentsData || []).length;
+        const showingCount = (students || []).length;
+
+        const countShowingEl = document.getElementById('detail-showing-count');
+        const countTotalEl = document.getElementById('detail-total-count');
+        if (countShowingEl) countShowingEl.innerText = showingCount;
+        if (countTotalEl) countTotalEl.innerText = totalEligible;
+
         if (!students || students.length === 0) {
             body.innerHTML = `
                 <tr>
                     <td colspan="5" class="text-center py-5">
                         <div class="d-flex flex-column align-items-center justify-content-center py-4">
                             <div class="empty-records-icon-sm rounded-circle d-inline-flex align-items-center justify-content-center mb-3">
-                                <i class="fas fa-folder-open"></i>
+                                <i class="fas fa-search text-muted"></i>
                             </div>
-                            <h6 class="fw-bold text-secondary mb-1">No Students Found</h6>
-                            <p class="text-muted small mb-0">No records match the current filter.</p>
+                            <h6 class="fw-bold text-secondary mb-1">No Matching Students</h6>
+                            <p class="text-muted small mb-0">No records found matching current search/filter criteria.</p>
                         </div>
                     </td>
                 </tr>
@@ -371,14 +522,43 @@
 
         let html = '';
         students.forEach(s => {
-            const statusClass = s.status === 'present' ? 'text-success' : s.status === 'absent' ? 'text-danger' : s.status === 'late' ? 'text-warning' : 'text-primary';
+            const status = String(s.status || 'unmarked').toLowerCase();
+            let statusBadge = '';
+            let rowClass = '';
+
+            if (status === 'present') {
+                statusBadge = '<span class="status-indicator status-present"><i class="fas fa-circle status-dot"></i> Present</span>';
+            } else if (status === 'late') {
+                statusBadge = '<span class="status-indicator status-late"><i class="fas fa-circle status-dot"></i> Late</span>';
+            } else if (status === 'absent') {
+                statusBadge = '<span class="status-indicator status-absent"><i class="fas fa-circle status-dot"></i> Absent</span>';
+            } else if (status === 'excused' || status === 'leave') {
+                statusBadge = '<span class="status-indicator status-excused"><i class="fas fa-circle status-dot"></i> Excused</span>';
+            } else {
+                statusBadge = '<span class="status-indicator status-unmarked"><i class="fas fa-circle status-dot"></i> Unmarked</span>';
+                rowClass = 'unmarked-row';
+            }
+
+            const checkInFormatted = s.checkin_time ? formatTime(s.checkin_time) : (s.check_in_time ? formatTime(s.check_in_time) : '—');
+            const studentName = escapeHtml(s.name || s.student_name || 'Unknown');
+            const rollNo = escapeHtml(s.roll_no || '--');
+            const subjectName = escapeHtml(s.subject_name || 'General Attendance');
+            const techName = escapeHtml(s.tech_name || '');
+
             html += `
-                <tr>
-                    <td class="ps-4 fw-bold">${escapeHtml(s.name || s.student_name)}</td>
-                    <td>${escapeHtml(s.roll_no)}</td>
-                    <td><span class="badge bg-light text-dark border">${escapeHtml(s.subject_name || '--')}</span></td>
-                    <td><span class="${statusClass} text-capitalize"><i class="fas fa-circle x-small me-1"></i>${escapeHtml(s.status)}</span></td>
-                    <td><small class="text-muted">${escapeHtml(s.check_in_time || s.checkin_time || '--')}</small></td>
+                <tr class="${rowClass}">
+                    <td class="ps-3 ps-md-4 modal-student-name-col">
+                        <div class="fw-bold text-dark student-name-title">${studentName}</div>
+                    </td>
+                    <td class="modal-student-roll-col fw-semibold text-secondary font-monospace" style="font-size:0.82rem;">${rollNo}</td>
+                    <td class="modal-student-subject-col">
+                        <span class="fw-medium text-dark student-subject-title">${subjectName}</span>
+                        ${techName ? `<span class="program-subtext text-muted">(${techName})</span>` : ''}
+                    </td>
+                    <td class="modal-student-time-col">
+                        <span class="${checkInFormatted !== '—' ? 'fw-semibold text-dark font-monospace' : 'text-muted'}" style="font-size:0.82rem;">${checkInFormatted}</span>
+                    </td>
+                    <td class="text-end pe-3 pe-md-4 modal-student-status-col">${statusBadge}</td>
                 </tr>
             `;
         });
@@ -386,24 +566,166 @@
     }
 
     function filterModalTable() {
-        const search = (document.getElementById('modal-search')?.value || '').toLowerCase();
-        const status = document.getElementById('modal-filter-status')?.value;
+        const search = (document.getElementById('modal-search')?.value || '').toLowerCase().trim();
+        const status = (document.getElementById('modal-filter-status')?.value || '').toLowerCase().trim();
         const tech = document.getElementById('modal-filter-technology')?.value;
-        const sub = document.getElementById('modal-filter-subject')?.value;
+        const subject = (document.getElementById('modal-filter-subject')?.value || '').toLowerCase().trim();
+
+        // Synchronize active KPI segment
+        const modalEl = document.getElementById('recordDetailsModal');
+        if (modalEl) {
+            modalEl.querySelectorAll('.js-modal-kpi-filter').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.filterStatus === status);
+            });
+        }
+
+        const filterLabel = document.getElementById('detail-filter-label');
+        if (filterLabel) {
+            if (search) {
+                filterLabel.style.display = 'inline-block';
+                filterLabel.innerText = `"${search}"`;
+            } else if (status) {
+                filterLabel.style.display = 'inline-block';
+                filterLabel.innerText = status.toUpperCase();
+            } else {
+                filterLabel.style.display = 'none';
+            }
+        }
 
         if (!state.modalStudentsData) return;
 
         const filtered = state.modalStudentsData.filter(s => {
             const mName = (s.name || s.student_name || '').toLowerCase().includes(search);
             const mRoll = (s.roll_no || '').toLowerCase().includes(search);
-            const mStatus = !status || s.status === status;
-            const mTech = tech === '0' || tech === '' || String(s.technology_id) === tech;
-            const mSub = !sub || s.subject_name === sub;
+            const mTechName = (s.tech_name || '').toLowerCase().includes(search);
+            const mStatus = !status || String(s.status || 'unmarked').toLowerCase() === status;
+            const mTech = tech === '0' || tech === '' || !tech || String(s.technology_id) === tech;
+            const mSub = !subject || (s.subject_name || '').toLowerCase().includes(subject);
 
-            return (mName || mRoll) && mStatus && mTech && mSub;
+            return (mName || mRoll || mTechName) && mStatus && mTech && mSub;
         });
 
         renderModalStudents(filtered);
+    }
+
+    function printSessionDetails() {
+        if (!state.modalStudentsData || !state.currentSessionRow) return;
+        const row = state.currentSessionRow;
+        const students = state.modalStudentsData;
+
+        const printWindow = window.open('', '_blank');
+        if (!printWindow) {
+            if (typeof showToast === 'function') showToast('Please allow popups to print attendance sheet.', 'warning');
+            return;
+        }
+
+        const dateStr = formatDate(row.date);
+        const timeStr = row.time ? formatTime(row.time) : '--';
+        const total = students.length;
+        const present = students.filter(s => s.status === 'present').length;
+        const late = students.filter(s => s.status === 'late').length;
+        const absent = students.filter(s => s.status === 'absent').length;
+        const unmarked = students.filter(s => !s.status || s.status === 'unmarked').length;
+        const rate = total > 0 ? (((present + late) / total) * 100).toFixed(1) : '0.0';
+
+        let rowsHtml = '';
+        students.forEach((s, idx) => {
+            const st = s.status || 'unmarked';
+            const time = s.checkin_time || s.check_in_time || '—';
+            rowsHtml += `
+                <tr>
+                    <td style="padding:6px 10px; border:1px solid #ddd; text-align:center;">${idx + 1}</td>
+                    <td style="padding:6px 10px; border:1px solid #ddd; font-weight:bold;">${escapeHtml(s.name || s.student_name)}</td>
+                    <td style="padding:6px 10px; border:1px solid #ddd;">${escapeHtml(s.roll_no)}</td>
+                    <td style="padding:6px 10px; border:1px solid #ddd;">${escapeHtml(s.subject_name || 'General')}</td>
+                    <td style="padding:6px 10px; border:1px solid #ddd; text-align:center;">${time}</td>
+                    <td style="padding:6px 10px; border:1px solid #ddd; text-align:center; font-weight:bold; text-transform:uppercase;">${st}</td>
+                </tr>
+            `;
+        });
+
+        printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Attendance Session Sheet - Class ${escapeHtml(row.class_name)} ${escapeHtml(row.section || '')}</title>
+                <style>
+                    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; padding: 20px; color: #1e293b; }
+                    .header { border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; display:flex; justify-content:space-between; align-items:center; }
+                    .title { font-size: 20px; font-weight: bold; margin: 0; }
+                    .meta { font-size: 13px; color: #64748b; margin-top: 4px; }
+                    .kpi-box { display: flex; gap: 12px; margin-bottom: 16px; background: #f8fafc; padding: 10px 14px; border-radius: 8px; border: 1px solid #e2e8f0; font-size: 13px; }
+                    .kpi-box div { margin-right: 12px; }
+                    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+                    th { background: #f1f5f9; padding: 8px 10px; border: 1px solid #cbd5e1; text-align: left; text-transform: uppercase; font-size: 11px; }
+                    @media print { body { padding: 0; } @page { margin: 15mm; } }
+                </style>
+            </head>
+            <body>
+                <div class="header">
+                    <div>
+                        <h1 class="title">ScholarAIMS Attendance Register</h1>
+                        <div class="meta">Class ${escapeHtml(row.class_name)} ${escapeHtml(row.section || '')} · Date: ${dateStr} · Session Time: ${timeStr}</div>
+                    </div>
+                </div>
+                <div class="kpi-box">
+                    <div><strong>Total Strength:</strong> ${total}</div>
+                    <div><strong>Present:</strong> ${present}</div>
+                    <div><strong>Late:</strong> ${late}</div>
+                    <div><strong>Absent:</strong> ${absent}</div>
+                    <div><strong>Unmarked:</strong> ${unmarked}</div>
+                    <div><strong>Turnout Rate:</strong> ${rate}%</div>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width:40px; text-align:center;">#</th>
+                            <th>Student Name</th>
+                            <th>Roll Number</th>
+                            <th>Subject</th>
+                            <th style="text-align:center;">Check-in</th>
+                            <th style="text-align:center;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+                <script>
+                    window.onload = function() { window.print(); window.close(); }
+                </script>
+            </body>
+            </html>
+        `);
+        printWindow.document.close();
+    }
+
+    function exportSessionCSV() {
+        if (!state.modalStudentsData || !state.currentSessionRow) return;
+        const row = state.currentSessionRow;
+        const students = state.modalStudentsData;
+
+        let csv = 'Student Name,Roll Number,Class,Section,Program,Subject,Check-in Time,Status\n';
+        students.forEach(s => {
+            const name = `"${(s.name || s.student_name || '').replace(/"/g, '""')}"`;
+            const roll = `"${(s.roll_no || '').replace(/"/g, '""')}"`;
+            const cls = `"${(s.class_name || row.class_name || '').replace(/"/g, '""')}"`;
+            const sec = `"${(s.section || row.section || '').replace(/"/g, '""')}"`;
+            const prog = `"${(s.tech_name || '').replace(/"/g, '""')}"`;
+            const sub = `"${(s.subject_name || 'General Attendance').replace(/"/g, '""')}"`;
+            const time = `"${(s.checkin_time || s.check_in_time || '—').replace(/"/g, '""')}"`;
+            const status = `"${(s.status || 'unmarked').toUpperCase()}"`;
+
+            csv += `${name},${roll},${cls},${sec},${prog},${sub},${time},${status}\n`;
+        });
+
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `attendance_session_${row.class_name}_${row.section || 'all'}_${row.date}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
     }
 
     async function exportAttendance(format) {
@@ -525,6 +847,27 @@
         window.attendanceRecordsHandlersBound = true;
 
         document.addEventListener('click', function (e) {
+            const kpiFilterBtn = e.target.closest('.js-modal-kpi-filter');
+            if (kpiFilterBtn) {
+                const status = kpiFilterBtn.dataset.filterStatus || '';
+                const statusSelect = document.getElementById('modal-filter-status');
+                if (statusSelect) statusSelect.value = status;
+                filterModalTable();
+                return;
+            }
+
+            const printModalBtn = e.target.closest('.js-print-modal-session');
+            if (printModalBtn) {
+                printSessionDetails();
+                return;
+            }
+
+            const exportCsvBtn = e.target.closest('.js-export-modal-session-csv');
+            if (exportCsvBtn) {
+                exportSessionCSV();
+                return;
+            }
+
             const loadButton = e.target.closest('.js-load-history');
             if (loadButton) {
                 loadHistory();

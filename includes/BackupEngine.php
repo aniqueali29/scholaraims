@@ -47,8 +47,9 @@ class BackupEngine {
         $settings = self::getSettings($conn);
         if (!$settings['enabled']) return false;
 
-        $todayLock = "scholaraims-daily-lock-" . date('Y-m-d');
-        $currentTime = date('H:i');
+        $clock = self::getDatabaseClock($conn);
+        $todayLock = "scholaraims-daily-lock-" . $clock['date'];
+        $currentTime = $clock['time'];
         $preferredTime = $settings['preferred_time'] ?? '02:00';
 
         // Check if backup has already run today
@@ -60,8 +61,8 @@ class BackupEngine {
 
         if ($alreadyRun) return false;
 
-        // If activity trigger, ensure preferred time has passed
-        if ($triggerType === 'smart_activity' && $currentTime < $preferredTime) {
+        // Ensure the saved run time has passed for every automatic trigger.
+        if ($currentTime < $preferredTime) {
             return false;
         }
 
@@ -81,12 +82,22 @@ class BackupEngine {
         return self::executeJob($jobToken, $conn);
     }
 
+    private static function getDatabaseClock($conn): array {
+        $res = $conn->query("SELECT CURDATE() AS current_date, DATE_FORMAT(NOW(), '%H:%i') AS current_time, DATE_FORMAT(NOW(), '%Y%m%d-%H%i%s') AS current_stamp");
+        $row = $res ? $res->fetch_assoc() : null;
+        return [
+            'date' => $row['current_date'] ?? date('Y-m-d'),
+            'time' => $row['current_time'] ?? date('H:i'),
+            'stamp' => $row['current_stamp'] ?? date('Ymd-His')
+        ];
+    }
+
     /**
      * Execute Backup Job Step-by-Step
      */
     public static function executeJob($jobToken, $conn, $isManual = false, $includeCode = false) {
         $dir = self::getBackupDir();
-        $timestamp = date('Ymd-His');
+        $timestamp = self::getDatabaseClock($conn)['stamp'];
         $settings = self::getSettings($conn);
 
         // Ensure job row exists in backup_jobs table
@@ -138,14 +149,14 @@ class BackupEngine {
             self::updateJob($conn, $jobToken, ['current_stage' => 'packaging_uploads', 'progress' => 35]);
 
             // Step 2: Uploads & Code Inclusion
-            $uploadsDir = realpath(__DIR__ . '/../storage/registration_uploads') ?: realpath(__DIR__ . '/../registration-portal/uploads');
             $uploadsSize = 0;
-            if ($uploadsDir && is_dir($uploadsDir)) {
-                $uploadsTempZip = "{$tempFolder}/uploads.zip";
-                self::zipFolder($uploadsDir, $uploadsTempZip, false, true);
-                if (file_exists($uploadsTempZip)) {
-                    $uploadsSize = filesize($uploadsTempZip);
-                }
+            $uploadsTempZip = "{$tempFolder}/uploads.zip";
+            $uploadSources = [
+                __DIR__ . '/../storage/registration_uploads',
+                __DIR__ . '/../registration-portal/uploads'
+            ];
+            if (self::zipUploadFolders($uploadSources, $uploadsTempZip) && file_exists($uploadsTempZip)) {
+                $uploadsSize = filesize($uploadsTempZip);
             }
 
             // Step 3: Package Manifest JSON
@@ -352,6 +363,40 @@ class BackupEngine {
             }
 
             $zip->addFile($filePath, $relativePath);
+        }
+
+        return $zip->close();
+    }
+
+    private static function zipUploadFolders(array $sourceDirs, string $outZipPath): bool {
+        if (!class_exists('ZipArchive')) return false;
+
+        $zip = new ZipArchive();
+        if ($zip->open($outZipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            return false;
+        }
+
+        $added = [];
+        $blockedExtensions = ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1'];
+        foreach ($sourceDirs as $sourceDir) {
+            $sourceDir = realpath($sourceDir);
+            if (!$sourceDir || !is_dir($sourceDir)) continue;
+
+            $files = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($sourceDir, RecursiveDirectoryIterator::SKIP_DOTS),
+                RecursiveIteratorIterator::LEAVES_ONLY
+            );
+
+            foreach ($files as $file) {
+                $filePath = $file->getRealPath();
+                $relativePath = str_replace('\\', '/', substr($filePath, strlen($sourceDir) + 1));
+                $ext = strtolower(pathinfo($relativePath, PATHINFO_EXTENSION));
+                if (isset($added[$relativePath]) || in_array($ext, $blockedExtensions, true)) {
+                    continue;
+                }
+                $zip->addFile($filePath, $relativePath);
+                $added[$relativePath] = true;
+            }
         }
 
         return $zip->close();
@@ -576,13 +621,13 @@ class BackupEngine {
                 copy($filePath, $zipPath);
             }
 
-            // Step 2: Unzip Master Archive
+            // Step 2: Unzip Master Archive (File-by-file safe extraction)
             $zip = new ZipArchive();
             if ($zip->open($zipPath) !== true) {
                 throw new Exception("Corrupted backup zip container.");
             }
             self::validateZipEntries($zip);
-            $zip->extractTo($tempFolder);
+            self::extractZipSafely($zip, $tempFolder, false);
             $zip->close();
             @unlink($zipPath);
 
@@ -704,15 +749,21 @@ class BackupEngine {
     }
 
     private static function validateZipEntries($zip, $uploadsOnly = false) {
-        $blockedExtensions = ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1'];
+        $blockedExtensions = ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1', 'cgi', 'pl', 'py'];
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $name = $zip->getNameIndex($i);
             $normalized = self::normalizeZipEntryName($name);
 
+            $ext = strtolower(pathinfo($normalized, PATHINFO_EXTENSION));
             if ($uploadsOnly) {
-                $ext = strtolower(pathinfo($normalized, PATHINFO_EXTENSION));
                 if (in_array($ext, $blockedExtensions, true)) {
-                    throw new Exception("Security Alert: Backup uploads archive contains executable content.");
+                    throw new Exception("Security Alert: Backup uploads archive contains executable content: " . $normalized);
+                }
+            } else {
+                $base = basename($normalized);
+                $isAllowedMaster = ($base === 'manifest.json' || $base === 'uploads.zip' || preg_match('/\.sql(\.gz)?$/i', $base));
+                if (!$isAllowedMaster || in_array($ext, $blockedExtensions, true)) {
+                    throw new Exception("Security Alert: Backup container contains unauthorized or unsafe entry: " . $normalized);
                 }
             }
         }
@@ -723,8 +774,8 @@ class BackupEngine {
             throw new Exception("Security Alert: Backup archive contains an invalid path.");
         }
 
-        $normalized = str_replace('\\', '/', $name);
-        if ($normalized[0] === '/' || preg_match('/^[a-zA-Z]:\//', $normalized)) {
+        $normalized = str_replace('\\', '/', (string)$name);
+        if ($normalized[0] === '/' || preg_match('/^[a-zA-Z]:(\/|\\\\|$)/', (string)$name) || preg_match('/^[a-zA-Z]:(\/|\\\\|$)/', $normalized)) {
             throw new Exception("Security Alert: Backup archive contains an absolute path.");
         }
 
@@ -744,7 +795,7 @@ class BackupEngine {
             throw new Exception("Backup restore target directory is unavailable.");
         }
 
-        $blockedExtensions = ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1'];
+        $blockedExtensions = ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1', 'cgi', 'pl', 'py'];
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $rawName = $zip->getNameIndex($i);
             $normalized = self::normalizeZipEntryName($rawName);
@@ -753,20 +804,29 @@ class BackupEngine {
             }
 
             $ext = strtolower(pathinfo($normalized, PATHINFO_EXTENSION));
-            if ($uploadsOnly && in_array($ext, $blockedExtensions, true)) {
-                error_log("Skipped unsafe backup upload entry during restore: " . $normalized);
-                continue;
+            if ($uploadsOnly) {
+                if (in_array($ext, $blockedExtensions, true)) {
+                    error_log("Skipped unsafe backup upload entry during restore: " . $normalized);
+                    continue;
+                }
+            } else {
+                $base = basename($normalized);
+                $isAllowedMaster = ($base === 'manifest.json' || $base === 'uploads.zip' || preg_match('/\.sql(\.gz)?$/i', $base));
+                if (!$isAllowedMaster || in_array($ext, $blockedExtensions, true)) {
+                    error_log("Skipped unauthorized master backup entry during restore: " . $normalized);
+                    continue;
+                }
             }
 
             $destination = $targetBase . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $normalized);
             $destinationDir = dirname($destination);
             if (!is_dir($destinationDir) && !mkdir($destinationDir, 0755, true)) {
-                throw new Exception("Backup restore could not create upload directory.");
+                throw new Exception("Backup restore could not create destination directory.");
             }
 
             $realDestinationDir = realpath($destinationDir);
             if (!$realDestinationDir || strpos($realDestinationDir, $targetBase) !== 0) {
-                throw new Exception("Security Alert: Backup archive extraction escaped the upload directory.");
+                throw new Exception("Security Alert: Backup archive extraction escaped the target directory.");
             }
 
             $in = $zip->getStream($rawName);
@@ -776,7 +836,7 @@ class BackupEngine {
             $out = fopen($destination, 'wb');
             if (!$out) {
                 fclose($in);
-                throw new Exception("Backup restore could not write upload file.");
+                throw new Exception("Backup restore could not write destination file.");
             }
             stream_copy_to_stream($in, $out);
             fclose($out);

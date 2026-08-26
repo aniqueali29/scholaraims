@@ -13,49 +13,48 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body d-flex flex-column">
-                <div class="row g-2 mb-3" id="perfFilterRow">
-                    <div class="col-md-3" id="perfSubjectCol">
-                        <label class="form-label small fw-bold">Select Subject</label>
-                        <select id="perfSubject" class="form-select form-select-sm rounded-pill">
-                            <option value="">Choose Subject...</option>
-                            <?php foreach ($subjects as $s) echo "<option value='{$s['id']}'>" . htmlspecialchars($s['subject_name']) . "</option>"; ?>
+                <div class="row g-2 mb-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-bold">Assessment Event</label>
+                        <select id="perfAssessmentEvent" class="form-select rounded-pill shadow-sm border-0">
+                            <option value="">Select Assessment Event...</option>
                         </select>
-                    </div>
-                     <div class="col-md-3" id="perfClassCol">
-                         <label class="form-label small fw-bold">Filter Class</label>
-                         <select id="perfClass" class="form-select form-select-sm rounded-pill">
-                            <option value="">Select Class...</option>
-                            <?php foreach ($classes as $c) echo "<option value='" . htmlspecialchars($c) . "'>" . htmlspecialchars($c) . "</option>"; ?>
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label small fw-bold">Exam Type</label>
-                        <input type="text" id="perfExamType" class="form-control form-control-sm rounded-pill" list="examTypeList" placeholder="e.g. Midterm">
-                        <datalist id="examTypeList">
-                            <option value="Exam">
-                            <option value="Midterm">
-                            <option value="Final Exam">
-                            <option value="Quiz">
-                            <option value="Weekly Test">
-                        </datalist>
-                    </div>
-                    <div class="col-md-3" id="perfDateCol">
-                        <label class="form-label small fw-bold">Exam Date</label>
-                        <input type="date" id="perfDate" class="form-control form-control-sm rounded-pill" value="<?php echo date('Y-m-d'); ?>">
                     </div>
                 </div>
 
-                <form method="POST" id="bulkPerfForm" class="flex-grow-1 bulk-perf-form">
+                <div id="eventMetadataCard" class="card border-0 shadow-sm mb-3 d-none bg-light">
+                    <div class="card-body p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="mb-0 fw-bold text-primary" id="metaSubject"></h6>
+                            <span class="badge bg-secondary" id="metaClassSection"></span>
+                        </div>
+                        <div class="small text-muted d-flex gap-3 flex-wrap">
+                            <span><i class="fas fa-tag"></i> Category: <strong id="metaCategory"></strong></span>
+                            <span><i class="fas fa-balance-scale"></i> Weight: <strong id="metaWeight"></strong>%</span>
+                            <span><i class="fas fa-file-alt"></i> Scheme: <strong id="metaScheme"></strong></span>
+                            <span class="ms-auto"><i class="fas fa-star text-warning"></i> Max Marks: <strong id="metaMaxMarks"></strong></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="perfSearchRow" class="mb-2 d-none">
+                    <input type="text" id="perfStudentSearch" class="form-control form-control-sm rounded-pill" placeholder="Search student or roll no...">
+                </div>
+
+                <form method="POST" id="bulkPerfForm" class="flex-grow-1 bulk-perf-form d-flex flex-column" style="min-height: 200px; max-height: 50vh; overflow-y: auto;">
                      <input type="hidden" name="action" value="save_bulk_performance">
                      <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
-                     <input type="hidden" name="subject_id" id="hiddenSubjectId">
-                     <input type="hidden" name="exam_date" id="hiddenExamDate">
-                     <input type="hidden" name="exam_type" id="hiddenExamType">
+                     <input type="hidden" name="assessment_event_id" id="hiddenAssessmentEventId">
+                     <input type="hidden" id="hiddenEventMaxMarks">
                      
-                     <div id="perfStudentsContainer" class="p-2">
-                         <p class="text-muted text-center small mt-4">Select a class to load students.</p>
+                     <div id="perfStudentsContainer" class="p-2 flex-grow-1">
+                         <p class="text-muted text-center small mt-4" id="perfEmptyState">Please select an Assessment Event to load the student roster.</p>
                      </div>
                 </form>
+
+                <div id="perfProgressRow" class="d-flex justify-content-between align-items-center mt-2 d-none">
+                    <small class="text-muted fw-bold">Entered: <span id="perfEnteredCount" class="text-primary">0</span> / <span id="perfTotalCount">0</span></small>
+                </div>
             </div>
             <div class="modal-footer border-0 pt-0">
                  <button type="button" id="btnSubmitBulkPerf" class="btn btn-primary rounded-pill w-100">Save Performance Data</button>

@@ -374,6 +374,9 @@
                 <span class="status-indicator status-saved"><i class="ti ti-circle-check"></i> All changes saved</span>
             </div>
             <div class="id-dock-actions">
+                <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex d-xl-none align-items-center justify-content-center gap-1" data-bs-toggle="modal" data-bs-target="#idCardPreviewModal" id="idDockPreviewBtn">
+                    <i class="ti ti-eye"></i> Preview
+                </button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="idResetBtn" disabled>
                     <i class="ti ti-arrow-back-up"></i> Discard
                 </button>

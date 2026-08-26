@@ -83,6 +83,21 @@
         else bar.style.backgroundColor = '#10b981';
     }
 
+    function applyAvatarFallback(img) {
+        if (img.dataset.fallbackSrc && img.src !== img.dataset.fallbackSrc) {
+            img.src = img.dataset.fallbackSrc;
+            img.classList.add('p-2', 'bg-white');
+            img.style.objectFit = 'contain';
+            return;
+        }
+
+        const initial = (img.dataset.initial || 'S').slice(0, 1).toUpperCase();
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="20" fill="#eef2ff"/><text x="48" y="58" text-anchor="middle" font-family="Arial,sans-serif" font-size="34" font-weight="800" fill="#4f46e5">' + initial + '</text></svg>';
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        img.classList.remove('p-2');
+        img.style.objectFit = 'cover';
+    }
+
     if (!window.staffProfileHandlersBound) {
         window.staffProfileHandlersBound = true;
 
@@ -113,5 +128,12 @@
                 updatePasswordStrength(e.target.value);
             }
         });
+
+        document.addEventListener('error', function(e) {
+            if (e.target && e.target.id === 'spAvatarImg' && e.target.tagName === 'IMG' && e.target.dataset.fallbackApplied !== '2') {
+                e.target.dataset.fallbackApplied = e.target.dataset.fallbackApplied === '1' ? '2' : '1';
+                applyAvatarFallback(e.target);
+            }
+        }, true);
     }
 })();

@@ -107,7 +107,7 @@
                             <th class="ps-3 ps-md-4" data-global-records-action="sort" data-column="0" style="min-width: 120px; cursor: pointer;">Date &amp; Time <i class="fas fa-sort sort-icon ms-1"></i></th>
                             <th data-global-records-action="sort" data-column="1" style="cursor: pointer;">Class/Section <i class="fas fa-sort sort-icon ms-1"></i></th>
                             <th class="d-none d-lg-table-cell" data-global-records-action="sort" data-column="2" style="cursor: pointer;">Attendance Mix <i class="fas fa-sort sort-icon ms-1"></i></th>
-                            <th class="text-center" data-global-records-action="sort" data-column="3" style="cursor: pointer;">Rate <i class="fas fa-sort sort-icon ms-1"></i></th>
+                            <th class="text-center" data-global-records-action="sort" data-column="3" style="cursor: pointer;">Attendance Rate <i class="fas fa-sort sort-icon ms-1"></i></th>
                             <th class="text-end pe-3 pe-md-4">Action</th>
                         </tr>
                     </thead>

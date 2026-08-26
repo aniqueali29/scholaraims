@@ -4,6 +4,10 @@ RewriteRule ^(.*)$ https://%1/$1 [R=301,L]
 
 Options -Indexes
 
+<FilesMatch "^(\.env(\..*)?|composer\.(json|lock)|package(-lock)?\.json)$">
+    Require all denied
+</FilesMatch>
+
 # RewriteCond %{THE_REQUEST} ^[A-Z]{3,}\s/+index\.php [NC]
 # RewriteRule ^index\.php$ / [R=301,L]
 
@@ -11,7 +15,7 @@ Options -Indexes
 RewriteRule ^api/verify-license$ license_server/api/verify-license.php [L,NC]
 
 # Block script-like payload execution from user-uploaded/add-on trees.
-RewriteRule ^(uploads|registration-portal/uploads|student_management/addons)/.*\.(php|phtml|php3|php4|php5|php7|php8|phps|phar|pl|py|cgi|sh|bash|exe|bat|cmd|vbs|ps1|html|htm|js)$ - [F,L,NC]
+RewriteRule ^(uploads|registration-portal/uploads|student_management/addons|storage)/.*\.(php|phtml|php3|php4|php5|php7|php8|phps|phar|pl|py|cgi|sh|bash|exe|bat|cmd|vbs|ps1|html|htm|js)$ - [F,L,NC]
 
 # Shortcut clean URL for Student Portal (e.g. /scholaraims/portal#announcements)
 RewriteRule ^portal$ student_management/student_portal.php [QSA,L]
@@ -19,6 +23,7 @@ RewriteRule ^student_portal$ student_management/student_portal.php [QSA,L]
 RewriteRule ^student_management/student_portal$ student_management/student_portal.php [QSA,L]
 RewriteRule ^login$ auth/login.php [QSA,L]
 RewriteRule ^logout$ auth/logout.php [QSA,L]
+RewriteRule ^staff-set-password$ auth/staff_set_password.php [QSA,L]
 RewriteRule ^print-timetable$ student_management/print_timetable.php [QSA,L]
 RewriteRule ^student_management/print-timetable$ student_management/print_timetable.php [QSA,L]
 RewriteRule ^print-challan$ student_management/print_challan.php [QSA,L]
@@ -33,13 +38,20 @@ RewriteRule ^student_management/id-cards/print$ student_management/id_card_print
 # Shortcut clean URLs for Registration Portal & Documents
 RewriteRule ^registration/?$ registration-portal/index.php [QSA,L]
 RewriteRule ^register/?$ registration-portal/index.php [QSA,L]
+RewriteRule ^registration-portal/admit-card/([a-zA-Z0-9\-]+)/?$ registration-portal/print_admit_card.php?ref_id=$1 [QSA,L]
+RewriteRule ^registration-portal/admit-card/?$ registration-portal/print_admit_card.php [QSA,L]
+RewriteRule ^registration-portal/challan/([a-zA-Z0-9\-]+)/?$ registration-portal/print_challan.php?ref_id=$1 [QSA,L]
+RewriteRule ^registration-portal/challan/?$ registration-portal/print_challan.php [QSA,L]
+RewriteRule ^registration-portal/track/([a-zA-Z0-9\-]+)/?$ registration-portal/verify.php?ref_id=$1 [QSA,L]
+RewriteRule ^registration-portal/track/?$ registration-portal/verify.php [QSA,L]
+RewriteRule ^registration-portal/verify/([a-zA-Z0-9\-]+)/?$ registration-portal/verify.php?ref_id=$1 [QSA,L]
+RewriteRule ^registration-portal/verify/?$ registration-portal/verify.php [QSA,L]
 RewriteRule ^admit-card/([a-zA-Z0-9\-]+)/?$ registration-portal/print_admit_card.php?ref_id=$1 [QSA,L]
 RewriteRule ^admit-card/?$ registration-portal/print_admit_card.php [QSA,L]
 RewriteRule ^registration-challan/([a-zA-Z0-9\-]+)/?$ registration-portal/print_challan.php?ref_id=$1 [QSA,L]
 RewriteRule ^registration-challan/?$ registration-portal/print_challan.php [QSA,L]
 RewriteRule ^verify-registration/([a-zA-Z0-9\-]+)/?$ registration-portal/verify.php?ref_id=$1 [QSA,L]
 RewriteRule ^verify-registration/?$ registration-portal/verify.php [QSA,L]
-
 
 # Shortcut clean URLs for Admin Portal modules (hides student_management)
 RewriteRule ^dashboard$ student_management/index.php?module=dashboard_home.php [QSA,L]
@@ -65,10 +77,14 @@ RewriteRule ^performance_ajax\.php$ student_management/performance_ajax.php [QSA
 RewriteRule ^performance_export\.php$ student_management/performance_export.php [QSA,L]
 RewriteRule ^student-performance-view$ student_management/index.php?module=student_performance_view.php [QSA,L]
 RewriteRule ^institution-profile$ student_management/index.php?module=institution_profile.php [QSA,L]
+RewriteRule ^email-center$ student_management/index.php?module=email_center.php [QSA,L]
 RewriteRule ^staff-profile$ student_management/index.php?module=staff_profile.php [QSA,L]
+RewriteRule ^communication-history$ student_management/index.php?module=sms_report.php [QSA,L]
 RewriteRule ^sms-report$ student_management/index.php?module=sms_report.php [QSA,L]
 RewriteRule ^sms-debug$ student_management/index.php?module=sms_debug.php [QSA,L]
 RewriteRule ^audit-logs$ student_management/index.php?module=audit_logs.php [QSA,L]
+RewriteRule ^system-backups/connect-gdrive$ student_management/index.php?action=connect_gdrive [QSA,L]
+RewriteRule ^system-backups/gdrive-callback$ student_management/index.php?action=gdrive_callback [QSA,L]
 RewriteRule ^module-management$ student_management/index.php?module=settings/module_management.php [QSA,L]
 RewriteRule ^staff-management$ student_management/index.php?module=settings/staff_management.php [QSA,L]
 RewriteRule ^role-management$ student_management/index.php?module=settings/role_management.php [QSA,L]
@@ -86,36 +102,8 @@ RewriteRule ^([a-zA-Z0-9_-]+)$ student_management/index.php?module=$1 [QSA,L]
     ExpiresByType image/gif "access plus 1 year"
     ExpiresByType image/png "access plus 1 year"
     ExpiresByType image/webp "access plus 1 year"
-    ExpiresByType text/css "access plus 1 month"
-    ExpiresByType application/pdf "access plus 1 month"
-    ExpiresByType text/javascript "access plus 1 month"
-    ExpiresByType application/javascript "access plus 1 month"
-    ExpiresByType application/x-javascript "access plus 1 month"
+    ExpiresByType image/svg+xml "access plus 1 year"
     ExpiresByType image/x-icon "access plus 1 year"
-    ExpiresDefault "access plus 2 days"
+    ExpiresByType text/css "access plus 1 month"
+    ExpiresByType application/javascript "access plus 1 month"
 </IfModule>
-
-<IfModule mod_deflate.c>
-    AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css text/javascript application/javascript application/x-javascript application/json
-</IfModule>
-
-<IfModule mod_headers.c>
-    Header always set X-Frame-Options "SAMEORIGIN"
-    Header always set X-Content-Type-Options "nosniff"
-    Header always set Referrer-Policy "strict-origin-when-cross-origin"
-</IfModule>
-
-<FilesMatch "^\.">
-    Order allow,deny
-    Deny from all
-</FilesMatch>
-
-<FilesMatch "\.(env|log|sql|md|lock|json|yml|yaml|ini|key|xml)$">
-    <IfModule mod_authz_core.c>
-        Require all denied
-    </IfModule>
-    <IfModule !mod_authz_core.c>
-        Order allow,deny
-        Deny from all
-    </IfModule>
-</FilesMatch>

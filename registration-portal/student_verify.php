@@ -58,8 +58,9 @@ if (empty($token)) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Student Identity Verification | ScholarAims</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../student_management/assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="../student_management/assets/vendors/font-awesome-6/css/all.min.css">
+    <link rel="stylesheet" href="../student_management/assets/css/app_shell.css">
     <style>
         body { font-family: 'Outfit', sans-serif; background: #f4f7fa; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
         .verify-card { 
@@ -161,6 +162,5 @@ if (empty($token)) {
     </div>
 </div>
 
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </body>
 </html>

@@ -1,22 +1,40 @@
 <?php
 /**
- * Academic Performance - Charts Section Partial (Strength Radar & Performance Trend)
+ * Academic Performance - Enterprise Charts & Category Breakdown Partial
  */
 ?>
-<div class="row g-4 mb-4">
-    <div class="col-lg-5">
-        <div class="glass-panel p-4 h-100 d-flex flex-column">
-            <h6 class="fw-bold mb-3"><i class="fas fa-bullseye me-2 text-danger"></i>Strength Radar</h6>
-            <div class="flex-grow-1 position-relative" style="min-height: 260px; height: 260px;">
-                <canvas id="radarChart"></canvas>
+<div class="perf-chart-row">
+    <!-- Performance Trend -->
+    <div class="perf-glass-card p-4">
+        <h3 class="perf-section-title">
+            <i class="fas fa-chart-area text-primary"></i>
+            Performance Trend
+        </h3>
+        <div class="perf-chart-container">
+            <canvas id="performanceTrendChart"></canvas>
+            <div id="trendChartEmptyState" class="d-none position-absolute top-50 start-50 translate-middle text-center w-100">
+                <i class="fas fa-chart-line text-muted mb-2 fs-1"></i>
+                <p class="text-muted fw-bold mb-0">No trend data available</p>
+                <small class="text-muted">Enter assessment marks to generate trends.</small>
             </div>
         </div>
     </div>
-    <div class="col-lg-7">
-        <div class="glass-panel p-4 h-100 d-flex flex-column">
-            <h6 class="fw-bold mb-3"><i class="fas fa-chart-area me-2 text-primary"></i>Performance Trend</h6>
-            <div class="flex-grow-1 position-relative" style="min-height: 260px; height: 260px;">
-                <canvas id="trendChart"></canvas>
+
+    <!-- Category Breakdown -->
+    <div class="perf-glass-card p-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3 class="perf-section-title mb-0">
+                <i class="fas fa-layer-group text-primary"></i>
+                Category Breakdown
+            </h3>
+        </div>
+        
+        <div class="perf-breakdown-list" id="categoryBreakdownContainer">
+            <!-- Dynamic Content Injected Here by JS -->
+            <div class="text-center py-5" id="categoryEmptyState">
+                <i class="fas fa-box-open text-muted mb-2 fs-1"></i>
+                <p class="text-muted fw-bold mb-0">No categories graded</p>
+                <small class="text-muted">Assessments will appear here once graded.</small>
             </div>
         </div>
     </div>

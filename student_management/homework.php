@@ -129,6 +129,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                     if (move_uploaded_file($_FILES['homework_file']['tmp_name'], $upload_dir . $new_name)) {
                         $file_path = 'uploads/homework/' . $new_name;
                         $update_file = true;
+                    } else {
+                        $message = 'Failed to save homework attachment file to disk.';
+                        $messageType = 'error';
+                        $upload_ok = false;
                     }
                 }
             }

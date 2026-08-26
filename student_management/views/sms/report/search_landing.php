@@ -1,6 +1,6 @@
 <?php
 /**
- * View Partial: SMS Report Search Landing Page
+ * View Partial: Communication Logs Search Landing Page
  * 
  * Variables expected:
  * - $searchQuery: string

@@ -14,24 +14,27 @@ if (!defined('SCHOLARAIMS_EXEC')) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Set New Password - Students Portal</title>
   <?php include __DIR__ . '/../../includes/favicons.php'; ?>
-  <link rel="stylesheet" href="../student_management/assets/vendors/bootstrap/css/bootstrap.min.css" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="<?php echo $appBase; ?>student_management/assets/vendors/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="<?php echo $appBase; ?>student_management/assets/vendors/font-awesome-6/css/all.min.css" />
+  <link rel="stylesheet" href="<?php echo $appBase; ?>auth/assets/css/auth_common.css" />
 </head>
 
 <body>
   <!-- Body Wrapper -->
   <div class="page-wrapper" id="main-wrapper" data-layout="vertical" data-navbarbg="skin6" data-sidebartype="full"
     data-sidebar-position="fixed" data-header-position="fixed">
-    <div class="position-relative text-bg-light min-vh-100 d-flex align-items-center justify-content-center">
+    <div class="auth-shell position-relative d-flex align-items-center justify-content-center">
       <div class="d-flex align-items-center justify-content-center w-100">
         <div class="row justify-content-center w-100">
-          <div class="col-md-8 col-lg-6 col-xxl-3">
-            <div class="card mb-0">
+          <div class="col-sm-10 col-md-7 col-lg-5 col-xl-4">
+            <div class="card auth-card mb-0">
               <div class="card-body">
-                <a href="../index.php" class="text-nowrap logo-img text-center d-block py-3 w-100">
-                  <img src="<?php echo htmlspecialchars($displayLogo); ?>" alt="Logo" style="height: 50px; max-width: 100%; object-fit: contain;">
+                <a href="<?php echo $appBase; ?>" class="auth-logo">
+                  <img src="<?php echo htmlspecialchars($displayLogo); ?>" alt="ScholarAIMS">
                 </a>
-                <p class="text-center">Set New Password</p>
+                <div class="auth-brand"><?php echo htmlspecialchars($displayBrandName ?? 'ScholarAIMS'); ?></div>
+                <h1 class="auth-title">Set New Password</h1>
+                <p class="auth-hint">Choose a new password for your account.</p>
                 
                 <?php if (!empty($message)): ?>
                 <div class="alert alert-<?php echo $message_type ?: 'danger'; ?>" role="alert">
@@ -44,21 +47,25 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                   <div class="mb-3">
                     <label for="new_password" class="form-label">New Password</label>
                     <div class="position-relative">
-                      <input type="password" name="new_password" class="form-control pe-5" id="new_password" required minlength="6">
-                      <i class="bi bi-eye-slash position-absolute top-50 end-0 me-3 translate-middle-y cursor-pointer" id="togglePassword1" style="cursor: pointer;"></i>
+                      <input type="password" name="new_password" class="form-control pe-5" id="new_password" autocomplete="new-password" required minlength="6">
+                      <button type="button" class="password-toggle-btn position-absolute top-50 end-0 me-2 translate-middle-y" id="togglePassword1" aria-label="Show new password" aria-pressed="false">
+                        <i class="fa fa-eye-slash" aria-hidden="true"></i>
+                      </button>
                     </div>
                   </div>
                   <div class="mb-4">
                     <label for="confirm_password" class="form-label">Confirm New Password</label>
                     <div class="position-relative">
-                      <input type="password" name="confirm_password" class="form-control pe-5" id="confirm_password" required minlength="6">
-                      <i class="bi bi-eye-slash position-absolute top-50 end-0 me-3 translate-middle-y cursor-pointer" id="togglePassword2" style="cursor: pointer;"></i>
+                      <input type="password" name="confirm_password" class="form-control pe-5" id="confirm_password" autocomplete="new-password" required minlength="6">
+                      <button type="button" class="password-toggle-btn position-absolute top-50 end-0 me-2 translate-middle-y" id="togglePassword2" aria-label="Show confirmation password" aria-pressed="false">
+                        <i class="fa fa-eye-slash" aria-hidden="true"></i>
+                      </button>
                     </div>
                   </div>
 
-                  <button type="submit" name="reset_password" class="btn btn-primary w-100 py-8 fs-4 mb-4 rounded-2">Update Password</button>
+                  <button type="submit" name="reset_password" class="btn btn-primary w-100 fs-5 mb-4">Update Password</button>
                   <div class="d-flex align-items-center justify-content-center">
-                    <a class="text-primary fw-bold ms-2" href="login.php">Back to Login</a>
+                    <a class="text-primary fw-bold" href="login.php">Back to Login</a>
                   </div>
                 </form>
               </div>
@@ -68,8 +75,6 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       </div>
     </div>
   </div>
-  <script src="../student_management/assets/vendors/jquery/jquery.min.js"></script>
-  <script src="../student_management/assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
   <script>
       function setupToggle(toggleId, inputId) {
           const toggle = document.querySelector(toggleId);
@@ -78,13 +83,18 @@ if (!defined('SCHOLARAIMS_EXEC')) {
               toggle.addEventListener('click', function () {
                 const type = input.getAttribute('type') === 'password' ? 'text' : 'password';
                 input.setAttribute('type', type);
-                this.classList.toggle('bi-eye');
-                this.classList.toggle('bi-eye-slash');
+                const isVisible = type === 'text';
+                this.setAttribute('aria-pressed', isVisible ? 'true' : 'false');
+                this.querySelector('i')?.classList.toggle('fa-eye', isVisible);
+                this.querySelector('i')?.classList.toggle('fa-eye-slash', !isVisible);
             });
           }
       }
       setupToggle('#togglePassword1', '#new_password');
       setupToggle('#togglePassword2', '#confirm_password');
+      <?php if (!empty($redirectToLogin)): ?>
+      setTimeout(function(){ window.location.href = 'login.php'; }, 2000);
+      <?php endif; ?>
   </script>
 </body>
 </html>

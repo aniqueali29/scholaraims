@@ -14,7 +14,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mark Attendance - QR Scan</title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo function_exists('getAssetVersion') ? getAssetVersion() : time(); ?>">
     <style>
         body { background: #f8fafc; font-family: 'Inter', system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; }
         .result-card { background: white; border-radius: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.06); max-width: 480px; width: 100%; overflow: hidden; border: 1px solid #f1f5f9; text-align: center; padding: 40px 30px; }

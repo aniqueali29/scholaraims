@@ -246,11 +246,16 @@ class DepartmentService {
             return ['status' => 'error', 'message' => 'Technology name is required.'];
         }
 
-        $stmt = $conn->prepare("UPDATE technologies SET name=?, coordinator_id=?, description=? WHERE id=?");
-        $stmt->bind_param("sisi", $name, $coordinator_id, $description, $tech_id);
+        $stmt = $conn->prepare("
+            UPDATE technologies t
+            JOIN departments d ON t.dept_id = d.id
+            SET t.name=?, t.coordinator_id=?, t.description=?
+            WHERE t.id=? AND d.institution_id=?
+        ");
+        $stmt->bind_param("sisii", $name, $coordinator_id, $description, $tech_id, $institution_id);
         if ($stmt->execute()) {
-            $get_ctx = $conn->prepare("SELECT d.name as dept_name FROM technologies t LEFT JOIN departments d ON t.dept_id = d.id WHERE t.id = ?");
-            $get_ctx->bind_param("i", $tech_id);
+            $get_ctx = $conn->prepare("SELECT d.name as dept_name FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
+            $get_ctx->bind_param("ii", $tech_id, $institution_id);
             $get_ctx->execute();
             $dept_log = $get_ctx->get_result()->fetch_assoc()['dept_name'] ?? 'Unknown Dept';
             $get_ctx->close();
@@ -275,8 +280,14 @@ class DepartmentService {
      * Delete a technology program.
      */
     public static function deleteTechnology(mysqli $conn, int $institution_id, int $tech_id, string $user_email): array {
-        $chk = $conn->prepare("SELECT COUNT(*) as cnt FROM students WHERE technology_id=?");
-        $chk->bind_param("i", $tech_id);
+        $chk = $conn->prepare("
+            SELECT COUNT(*) as cnt
+            FROM students s
+            JOIN technologies t ON s.technology_id = t.id
+            JOIN departments d ON t.dept_id = d.id
+            WHERE t.id=? AND s.institution_id=? AND d.institution_id=?
+        ");
+        $chk->bind_param("iii", $tech_id, $institution_id, $institution_id);
         $chk->execute();
         $cnt = (int)$chk->get_result()->fetch_assoc()['cnt'];
         $chk->close();
@@ -285,15 +296,20 @@ class DepartmentService {
             return ['status' => 'error', 'message' => "$cnt student(s) are enrolled. Reassign them first."];
         }
 
-        $get_name = $conn->prepare("SELECT name FROM technologies WHERE id = ?");
-        $get_name->bind_param("i", $tech_id);
+        $get_name = $conn->prepare("SELECT t.name FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
+        $get_name->bind_param("ii", $tech_id, $institution_id);
         $get_name->execute();
         $t_name = $get_name->get_result()->fetch_assoc()['name'] ?? 'Unknown';
         $get_name->close();
 
-        $stmt = $conn->prepare("DELETE FROM technologies WHERE id=?");
-        $stmt->bind_param("i", $tech_id);
-        if ($stmt->execute()) {
+        $stmt = $conn->prepare("
+            DELETE t
+            FROM technologies t
+            JOIN departments d ON t.dept_id = d.id
+            WHERE t.id=? AND d.institution_id=?
+        ");
+        $stmt->bind_param("ii", $tech_id, $institution_id);
+        if ($stmt->execute() && $stmt->affected_rows > 0) {
             logAdminAction($conn, $institution_id, $user_email, "TECH_DELETE", "Removed technology: $t_name (ID: $tech_id)");
             $stmt->close();
             return ['status' => 'success', 'message' => 'Technology removed.'];

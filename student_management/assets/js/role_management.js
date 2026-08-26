@@ -58,7 +58,7 @@
                 if (typeof loadModule === 'function') {
                     loadModule('settings/role_management.php');
                 } else {
-                    location.reload();
+                    window.location.reload();
                 }
             } else {
                 notify(data.message, 'danger');
@@ -153,7 +153,7 @@
                 if (typeof loadModule === 'function') {
                     loadModule('settings/role_management.php');
                 } else {
-                    location.reload();
+                    window.location.reload();
                 }
             } else {
                 notify(data.message, 'danger');
@@ -190,7 +190,7 @@
                     if (typeof loadModule === 'function') {
                         loadModule('settings/role_management.php');
                     } else {
-                        location.reload();
+                        window.location.reload();
                     }
                 } else {
                     notify(data.message, 'danger');
@@ -205,8 +205,8 @@
         const confirmMsg = `Are you sure you want to delete the custom role "${name}"? Users assigned to this role will need to be re-assigned.`;
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm('Delete Role', confirmMsg, doDelete);
-        } else if (confirm(confirmMsg)) {
-            doDelete();
+        } else {
+            notify('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     }
 

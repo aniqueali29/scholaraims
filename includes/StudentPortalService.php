@@ -4,6 +4,7 @@
  * 
  * ScholarAIMS Enterprise Architecture
  */
+require_once(__DIR__ . '/AttachmentService.php');
 
 class StudentPortalService {
     private $conn;
@@ -29,13 +30,13 @@ class StudentPortalService {
                    u.email as user_email,
                    t.name as technology_name, d.name as department_name
             FROM students s 
-            LEFT JOIN users u ON s.username = u.username
-            LEFT JOIN technologies t ON s.technology_id = t.id 
-            LEFT JOIN departments d ON s.department_id = d.id
-            WHERE s.id = ?");
+            LEFT JOIN users u ON s.username = u.username AND u.institution_id = s.institution_id
+            LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
+            LEFT JOIN departments d ON s.department_id = d.id AND d.institution_id = s.institution_id
+            WHERE s.id = ? AND s.institution_id = ?");
         if (!$stmt) return null;
         
-        $stmt->bind_param("i", $student_id);
+        $stmt->bind_param("ii", $student_id, $this->institution_id);
         $stmt->execute();
         $student = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -87,7 +88,6 @@ class StudentPortalService {
         ];
     }
 
-
     /**
      * Resolve student avatar URL across personal upload, registration photo, and fallback default
      */
@@ -114,8 +114,7 @@ class StudentPortalService {
 
         // 2. Fallback to Student Table Image
         if (empty($profilePic) && !empty($student['student_image']) && $student['student_image'] !== 'placeholder.png') {
-            $candidate = __DIR__ . '/../registration-portal/uploads/' . $student['student_image'];
-            if (file_exists($candidate)) {
+            if (AttachmentService::resolveFilePath(basename($student['student_image']))) {
                 $profilePic = 'api/view_attachment.php?file=' . urlencode($student['student_image']);
             }
         }
@@ -139,38 +138,62 @@ class StudentPortalService {
         $tech_id    = (int)($student['technology_id'] ?? 0);
         $inst_id    = $this->institution_id;
 
-        // 1. Attendance Percentage
+        // 1. Attendance Metrics (Total, Present, Absent, Percentage & Warning)
         $att_q = "SELECT 
             COUNT(*) as total,
             SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
-            SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent
-            FROM attendance WHERE student_id = ?";
+            SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
+            SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late
+            FROM attendance WHERE student_id = ? AND institution_id = ?";
+        $att_total = 0;
+        $att_present = 0;
+        $att_absent = 0;
+        $att_late = 0;
         $att_pct = 0.0;
         if ($stmt = $this->conn->prepare($att_q)) {
-            $stmt->bind_param("i", $student_id);
+            $stmt->bind_param("ii", $student_id, $inst_id);
             $stmt->execute();
             $att = $stmt->get_result()->fetch_assoc();
             $stmt->close();
             if ($att && (int)$att['total'] > 0) {
-                $att_pct = round(((int)$att['present'] / (int)$att['total']) * 100, 1);
+                $att_total = (int)$att['total'];
+                $att_present = (int)$att['present'];
+                $att_absent = (int)$att['absent'];
+                $att_late = (int)$att['late'];
+                $att_pct = round(($att_present / $att_total) * 100, 1);
             }
         }
+        $low_attendance = ($att_total > 0 && $att_pct < 75.0);
 
-        // 2. Outstanding Fee Amount
+        // 2. Outstanding Fee Balance & Latest Invoice Details
         $fee_pending = 0.0;
-        $fee_q = "SELECT SUM(total_amount - paid_amount) as pending FROM fee_invoices WHERE student_id = ? AND status != 'paid'";
+        $latest_invoice = null;
+        $fee_q = "SELECT SUM(total_amount - paid_amount) as pending FROM fee_invoices WHERE student_id = ? AND institution_id = ? AND status != 'paid'";
         if ($stmt = $this->conn->prepare($fee_q)) {
-            $stmt->bind_param("i", $student_id);
+            $stmt->bind_param("ii", $student_id, $inst_id);
             $stmt->execute();
             $fee_pending = (float)($stmt->get_result()->fetch_assoc()['pending'] ?? 0.0);
             $stmt->close();
         }
 
-        // 3. Today's Timetable Schedule
+        $inv_q = "SELECT id, title, due_date, total_amount, paid_amount, status, token, consumer_number 
+                  FROM fee_invoices 
+                  WHERE student_id = ? AND institution_id = ? 
+                  ORDER BY id DESC LIMIT 1";
+        if ($stmt = $this->conn->prepare($inv_q)) {
+            $stmt->bind_param("ii", $student_id, $inst_id);
+            $stmt->execute();
+            $latest_invoice = $stmt->get_result()->fetch_assoc() ?: null;
+            $stmt->close();
+        }
+
+        // 3. Today's Timetable Schedule with Teacher & Room
         $today_day = date('l');
         $schedule = [];
-        $ts_q = "SELECT t.*, s.subject_name FROM timetables t 
+        $ts_q = "SELECT t.*, s.subject_name, u.name as teacher_name 
+                 FROM timetables t 
                  LEFT JOIN subjects s ON t.subject_id = s.id 
+                 LEFT JOIN users u ON t.staff_id = u.id 
                  WHERE t.institution_id = ? AND t.class_name = ? AND t.day_of_week = ? 
                  AND (t.section = ? OR t.section = '0' OR t.section = '' OR t.section IS NULL)
                  AND (t.department_id = ? OR t.department_id IS NULL OR t.department_id = 0)
@@ -188,8 +211,10 @@ class StudentPortalService {
 
         // 4. Today's Online Classes
         $online_classes = [];
-        $oc_q = "SELECT oc.*, s.subject_name FROM online_classes oc 
-                 LEFT JOIN subjects s ON oc.subject_id = s.id
+        $oc_q = "SELECT oc.*, s.subject_name, u.name as teacher_name 
+                 FROM online_classes oc 
+                 LEFT JOIN subjects s ON oc.subject_id = s.id AND s.institution_id = oc.institution_id
+                 LEFT JOIN users u ON oc.created_by = u.id AND u.institution_id = oc.institution_id
                  WHERE oc.institution_id = ? AND (oc.class_name = ? OR oc.class_name = 'All')
                  AND oc.class_date = CURDATE()
                  AND (oc.section = ? OR oc.section IS NULL OR oc.section = '')
@@ -197,7 +222,7 @@ class StudentPortalService {
                  AND (oc.technology_id = ? OR oc.technology_id IS NULL OR oc.technology_id = 0)
                  ORDER BY oc.start_time ASC";
         if ($stmt = $this->conn->prepare($oc_q)) {
-            $stmt->bind_param("isiii", $inst_id, $class_name, $section, $dept_id, $tech_id);
+            $stmt->bind_param("issii", $inst_id, $class_name, $section, $dept_id, $tech_id);
             $stmt->execute();
             $res = $stmt->get_result();
             while ($row = $res->fetch_assoc()) {
@@ -206,21 +231,21 @@ class StudentPortalService {
             $stmt->close();
         }
 
-        // 5. Pending Assignments
+        // 5. Pending & Active Assignments
         $pending_assignments = [];
-        $hw_q = "SELECT h.id, h.title, h.due_date, s.subject_name 
+        $hw_q = "SELECT h.id, h.title, h.description, h.due_date, h.file_path, s.subject_name, u.name as teacher_name, sub.status as submission_status 
                  FROM homework h 
-                 LEFT JOIN subjects s ON h.subject_id = s.id 
+                 LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
+                 LEFT JOIN users u ON h.created_by = u.id AND u.institution_id = h.institution_id
                  LEFT JOIN homework_submissions sub ON h.id = sub.homework_id AND sub.student_id = ?
                  WHERE h.institution_id = ? 
                  AND h.class_name = ? 
                  AND (h.section = ? OR h.section = '0' OR h.section = '' OR h.section IS NULL) 
-                 AND h.session_id = ?
+                 AND (h.session_id = ? OR h.session_id = 0)
                  AND (h.department_id = ? OR h.department_id IS NULL OR h.department_id = 0)
                  AND (h.technology_id = ? OR h.technology_id IS NULL OR h.technology_id = 0)
-                 AND (sub.status IS NULL OR sub.status = 'rejected')
                  ORDER BY h.due_date ASC 
-                 LIMIT 3";
+                 LIMIT 5";
         if ($stmt = $this->conn->prepare($hw_q)) {
             $stmt->bind_param("iissiii", $student_id, $inst_id, $class_name, $section, $session_id, $dept_id, $tech_id);
             $stmt->execute();
@@ -231,12 +256,37 @@ class StudentPortalService {
             $stmt->close();
         }
 
-        // 6. Recent Announcements
+        // 6. Upcoming & Active Quizzes for Student's Class
+        $upcoming_quizzes = [];
+        $quiz_q = "SELECT q.id, q.title, q.description, q.duration_minutes, q.total_marks, q.start_time, q.end_time, s.subject_name,
+                          qa.status as attempt_status, qa.score as attempt_score 
+                   FROM quizzes q 
+                   LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id
+                   LEFT JOIN quiz_attempts qa ON q.id = qa.quiz_id AND qa.student_id = ?
+                   WHERE q.institution_id = ? 
+                   AND q.class_name = ? 
+                   AND (q.section = ? OR q.section = '0' OR q.section = '' OR q.section IS NULL)
+                   AND (q.department_id = ? OR q.department_id IS NULL OR q.department_id = 0)
+                   AND (q.technology_id = ? OR q.technology_id IS NULL OR q.technology_id = 0)
+                   ORDER BY q.id DESC 
+                   LIMIT 5";
+        if ($stmt = $this->conn->prepare($quiz_q)) {
+            $stmt->bind_param("iissii", $student_id, $inst_id, $class_name, $section, $dept_id, $tech_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $upcoming_quizzes[] = $row;
+            }
+            $stmt->close();
+        }
+
+        // 7. Recent Campus Announcements
         $announcements = [];
-        $ann_q = "SELECT title, created_at FROM announcements 
+        $ann_q = "SELECT id, title, message, priority, category, attachment_path, created_at 
+                  FROM announcements 
                   WHERE institution_id = ? AND (audience = 'all' OR audience = 'students') 
                   AND (target_class = 'all' OR target_class = ?) 
-                  ORDER BY created_at DESC LIMIT 3";
+                  ORDER BY created_at DESC LIMIT 5";
         if ($stmt = $this->conn->prepare($ann_q)) {
             $stmt->bind_param("is", $inst_id, $class_name);
             $stmt->execute();
@@ -249,10 +299,17 @@ class StudentPortalService {
 
         return [
             'attendance_percentage' => $att_pct,
+            'attendance_total'      => $att_total,
+            'attendance_present'    => $att_present,
+            'attendance_absent'     => $att_absent,
+            'attendance_late'       => $att_late,
+            'low_attendance'        => $low_attendance,
             'fee_pending'           => $fee_pending,
+            'latest_invoice'        => $latest_invoice,
             'schedule'              => $schedule,
             'online_classes'        => $online_classes,
             'pending_assignments'   => $pending_assignments,
+            'upcoming_quizzes'      => $upcoming_quizzes,
             'announcements'         => $announcements
         ];
     }

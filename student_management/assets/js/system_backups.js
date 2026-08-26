@@ -20,26 +20,38 @@
         }
     }
 
+    function loadBackupPage(url = 'system-backups') {
+        if (typeof window.loadModule === 'function') {
+            window.loadModule(url);
+            return;
+        }
+        window.location.href = url;
+    }
+
     function setBackupProgress(el, pct) {
         if (!el) return;
         const nextPct = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
         el.style.width = nextPct + '%';
     }
 
-    function copyChecksum(hash) {
+    function copyText(value, successMessage) {
         if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(hash).then(() => {
-                notifyUser('SHA-256 Checksum copied to clipboard!', 'success');
+            navigator.clipboard.writeText(value).then(() => {
+                notifyUser(successMessage, 'success');
             });
         } else {
             const input = document.createElement('input');
-            input.value = hash;
+            input.value = value;
             document.body.appendChild(input);
             input.select();
             document.execCommand('copy');
             document.body.removeChild(input);
-            notifyUser('SHA-256 Checksum copied to clipboard!', 'success');
+            notifyUser(successMessage, 'success');
         }
+    }
+
+    function copyChecksum(hash) {
+        copyText(hash, 'SHA-256 Checksum copied to clipboard!');
     }
 
     function filterBackupLogs() {
@@ -124,8 +136,7 @@
                 notifyUser(`Backup created successfully! Archive: ${data.file}`, 'success');
                 setTimeout(() => {
                     if (bsModal) bsModal.hide();
-                    if (typeof loadModule === 'function') loadModule('system-backups');
-                    else window.location.reload();
+                    loadBackupPage('system-backups');
                 }, 1200);
             } else {
                 if (modalEl) {
@@ -162,8 +173,7 @@
             .then(data => {
                 if (data.success) {
                     notifyUser('Backup archive deleted successfully.', 'success');
-                    if (typeof loadModule === 'function') loadModule('system-backups');
-                    else window.location.reload();
+                    loadBackupPage('system-backups');
                 } else {
                     notifyUser(data.message || 'Failed to delete backup file.', 'danger');
                 }
@@ -172,8 +182,8 @@
 
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm('Delete Backup Archive', `Are you sure you want to permanently delete backup archive "${filename}"?`, doDelete);
-        } else if (confirm(`Are you sure you want to permanently delete backup archive "${filename}"?`)) {
-            doDelete();
+        } else {
+            notifyUser('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     }
 
@@ -268,7 +278,7 @@
                     });
 
                     notifyUser('System & Database restored successfully!', 'success');
-                    setTimeout(() => { location.reload(); }, 1400);
+                    setTimeout(() => { loadBackupPage('system-backups?tab=audit'); }, 1400);
                 } else {
                     setBackupProgress(progressBar, 100);
                     $('#restore-progress-bar').attr('class', 'progress-bar bg-danger');
@@ -308,11 +318,25 @@
                     return;
                 }
 
-                const helper = data.debug_otp ? `\n\nDevelopment OTP: ${data.debug_otp}` : '';
-                const otp = prompt((data.message || 'Restore OTP sent to your account email.') + helper + '\n\nEnter the 6-digit restore OTP to continue:');
-                if (!otp) return;
+                if (typeof window.smartPrompt !== 'function') {
+                    notifyUser('Restore OTP dialog is unavailable. Please refresh and try again.', 'danger');
+                    return;
+                }
 
-                doRestore(String(otp).trim());
+                const helper = data.debug_otp ? ` Development OTP: ${data.debug_otp}` : '';
+                window.smartPrompt(
+                    'Restore OTP Required',
+                    (data.message || 'Restore OTP sent to your account email.') + helper + ' Enter the 6-digit restore OTP to continue.',
+                    '',
+                    function(otp) {
+                        const cleanOtp = String(otp || '').trim();
+                        if (!/^\d{6}$/.test(cleanOtp)) {
+                            notifyUser('Please enter a valid 6-digit restore OTP.', 'warning');
+                            return;
+                        }
+                        doRestore(cleanOtp);
+                    }
+                );
             })
             .catch(() => {
                 notifyUser('Unable to request restore OTP.', 'danger');
@@ -321,8 +345,8 @@
 
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm('Restore System Snapshot', `Warning: Restoring "${filename}" will overwrite current database records and uploads with this backup snapshot. Continue?`, requestOtpThenRestore);
-        } else if (confirm(`Restore system snapshot from "${filename}"?`)) {
-            requestOtpThenRestore();
+        } else {
+            notifyUser('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     }
 
@@ -345,12 +369,19 @@
     });
 
     $(document).off('click', '.js-refresh-backups').on('click', '.js-refresh-backups', function() {
-        if (typeof loadModule === 'function') loadModule('system-backups');
-        else window.location.reload();
+        loadBackupPage('system-backups');
+    });
+
+    $(document).off('click', '.js-backup-page').on('click', '.js-backup-page', function() {
+        loadBackupPage($(this).data('backup-url') || 'system-backups');
     });
 
     $(document).off('click', '.js-copy-checksum').on('click', '.js-copy-checksum', function() {
         copyChecksum($(this).data('checksum'));
+    });
+
+    $(document).off('click', '.js-copy-oauth-uri').on('click', '.js-copy-oauth-uri', function() {
+        copyText($(this).data('uri'), 'Google redirect URI copied.');
     });
 
     $(document).off('click', '.js-restore-backup').on('click', '.js-restore-backup', function() {
@@ -364,6 +395,53 @@
     $(document).off('input', '.js-filter-backup-logs').on('input', '.js-filter-backup-logs', filterBackupLogs);
 
     $(document).off('submit', '.js-confirm-disconnect-gdrive').on('submit', '.js-confirm-disconnect-gdrive', function(e) {
-        if (!confirm('Disconnect Google Drive?')) e.preventDefault();
+        const form = this;
+        const button = form.querySelector('button[type="submit"]');
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        if (!form.dataset.confirming) {
+            form.dataset.confirming = '1';
+            if (button) {
+                button.dataset.originalText = button.innerHTML;
+                button.classList.remove('btn-light');
+                button.classList.add('btn-danger');
+                button.innerHTML = 'Confirm';
+            }
+            notifyUser('Click Confirm to disconnect Google Drive.', 'warning');
+            setTimeout(() => {
+                if (form.dataset.confirming === '1') {
+                    delete form.dataset.confirming;
+                    if (button) {
+                        button.classList.add('btn-light');
+                        button.classList.remove('btn-danger');
+                        button.innerHTML = button.dataset.originalText || 'Disconnect';
+                    }
+                }
+            }, 5000);
+            return;
+        }
+
+        if (button) button.disabled = true;
+        const actionUrl = form.getAttribute('action') || 'system_backups.php?action=disconnect_gdrive';
+        const ajaxUrl = actionUrl + (actionUrl.indexOf('?') === -1 ? '?ajax=1' : '&ajax=1');
+        fetch(ajaxUrl, {
+            method: 'POST',
+            body: new FormData(form)
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                notifyUser(data.message || 'Google Drive disconnected.', 'success');
+                loadBackupPage('system-backups');
+                return;
+            }
+            notifyUser(data.message || 'Unable to disconnect Google Drive.', 'danger');
+            if (button) button.disabled = false;
+        })
+        .catch(() => {
+            notifyUser('Unable to disconnect Google Drive.', 'danger');
+            if (button) button.disabled = false;
+        });
     });
 })();

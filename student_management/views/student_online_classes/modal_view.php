@@ -58,8 +58,8 @@
                     </div>
 
                     <!-- Action Button -->
-                    <div class="d-grid" id="modalActionContainer">
-                        <a href="#" id="modalJoinBtn" target="_blank" class="btn btn-primary rounded-pill py-2 fw-bold shadow-sm">
+                    <div class="d-grid d-none" id="modalActionContainer">
+                        <a id="modalJoinBtn" target="_blank" rel="noopener noreferrer" class="btn btn-primary rounded-pill py-2 fw-bold shadow-sm">
                             <i class="fas fa-external-link-alt me-2"></i>Launch Class Link
                         </a>
                     </div>

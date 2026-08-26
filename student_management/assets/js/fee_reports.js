@@ -148,15 +148,15 @@
         } else if (typeof $ !== 'undefined' && (!$.fn.DataTable || !$.fn.dataTable || !$.fn.dataTable.ext || !$.fn.dataTable.ext.buttons || !$.fn.dataTable.ext.buttons.excelHtml5)) {
             if (!window._dtReportsLoading) {
                 window._dtReportsLoading = true;
-                $.getScript('https://cdn.jsdelivr.net/npm/datatables.net@1.13.6/js/jquery.dataTables.min.js', function() {
-                    $.getScript('https://cdn.jsdelivr.net/npm/datatables.net-bs5@1.13.6/js/dataTables.bootstrap5.min.js', function() {
-                        $.getScript('https://cdn.jsdelivr.net/npm/datatables.net-buttons@2.4.2/js/dataTables.buttons.min.js', function() {
-                            $.getScript('https://cdn.jsdelivr.net/npm/datatables.net-buttons-bs5@2.4.2/js/buttons.bootstrap5.min.js', function() {
-                                $.getScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', function() {
-                                    $.getScript('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.8/pdfmake.min.js', function() {
-                                        $.getScript('https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.8/vfs_fonts.js', function() {
-                                            $.getScript('https://cdn.jsdelivr.net/npm/datatables.net-buttons@2.4.2/js/buttons.html5.min.js', function() {
-                                                $.getScript('https://cdn.jsdelivr.net/npm/datatables.net-buttons@2.4.2/js/buttons.print.min.js', function() {
+                $.getScript('assets/vendors/datatables/jquery.dataTables.min.js', function() {
+                    $.getScript('assets/vendors/datatables/dataTables.bootstrap5.min.js', function() {
+                        $.getScript('assets/vendors/datatables/dataTables.buttons.min.js', function() {
+                            $.getScript('assets/vendors/datatables/buttons.bootstrap5.min.js', function() {
+                                $.getScript('assets/vendors/jszip/jszip.min.js', function() {
+                                    $.getScript('assets/vendors/pdfmake/pdfmake.min.js', function() {
+                                        $.getScript('assets/vendors/pdfmake/vfs_fonts.js', function() {
+                                            $.getScript('assets/vendors/datatables/buttons.html5.min.js', function() {
+                                                $.getScript('assets/vendors/datatables/buttons.print.min.js', function() {
                                                     window.initFeeReportsTable();
                                                 });
                                             });

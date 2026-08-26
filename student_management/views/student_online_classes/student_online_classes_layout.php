@@ -15,8 +15,8 @@ if (!$isAjax): ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Online Classes</title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Signika:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/student_online_classes.css">
 </head>
 <body class="bg-light p-4">

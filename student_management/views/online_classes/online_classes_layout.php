@@ -7,7 +7,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
 ?>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+<link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
 <link rel="stylesheet" href="assets/css/online_classes.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/online_classes.css') ? filemtime(__DIR__ . '/../../assets/css/online_classes.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 

@@ -1,0 +1,276 @@
+<?php
+/**
+ * ScholarAIMS - Grading Setup Service
+ */
+require_once(__DIR__ . '/app_context.php');
+
+class GradingSetupService {
+    public static function getSetupOptions(mysqli $conn, int $institution_id): array {
+        $sessions = [];
+        $subjects = [];
+
+        $stmt = $conn->prepare("SELECT id, session_name FROM academic_sessions WHERE institution_id = ? ORDER BY is_active DESC, session_name DESC");
+        if ($stmt) {
+            $stmt->bind_param("i", $institution_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) $sessions[] = $row;
+            $stmt->close();
+        }
+
+        $stmt = $conn->prepare("SELECT id, subject_name FROM subjects WHERE institution_id = ? ORDER BY subject_name");
+        if ($stmt) {
+            $stmt->bind_param("i", $institution_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) $subjects[] = $row;
+            $stmt->close();
+        }
+
+        return ['sessions' => $sessions, 'subjects' => $subjects];
+    }
+
+    public static function getGradingSchemesWithCategories(mysqli $conn, int $institution_id): array {
+        $schemes = self::getGradingSchemes($conn, $institution_id);
+        foreach ($schemes as &$scheme) {
+            $scheme['categories'] = self::getCategories($conn, $institution_id, (int)$scheme['id']);
+            $scheme['total_weight'] = 0;
+            foreach ($scheme['categories'] as $category) {
+                $scheme['total_weight'] += (float)$category['weight_percentage'];
+            }
+        }
+        unset($scheme);
+        return $schemes;
+    }
+    
+    public static function getGradingSchemes(mysqli $conn, int $institution_id): array {
+        $schemes = [];
+        $stmt = $conn->prepare("SELECT * FROM grading_schemes WHERE institution_id = ? ORDER BY created_at DESC");
+        $stmt->bind_param("i", $institution_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $schemes[] = $row;
+        }
+        $stmt->close();
+        return $schemes;
+    }
+    
+    public static function createGradingScheme(mysqli $conn, int $institution_id, string $name, int $user_id): array {
+        if (empty(trim($name))) return ['status' => 'error', 'message' => 'Scheme name is required.'];
+        
+        $stmt = $conn->prepare("INSERT INTO grading_schemes (institution_id, name, status, created_by) VALUES (?, ?, 'Draft', ?)");
+        $stmt->bind_param("isi", $institution_id, $name, $user_id);
+        if ($stmt->execute()) {
+            $id = $conn->insert_id;
+            $stmt->close();
+            return ['status' => 'success', 'message' => 'Grading scheme created.', 'id' => $id];
+        }
+        return ['status' => 'error', 'message' => 'Database error: ' . $conn->error];
+    }
+    
+    public static function updateGradingSchemeStatus(mysqli $conn, int $institution_id, int $scheme_id, string $status): array {
+        $allowed = ['Draft', 'Active', 'Archived'];
+        if (!in_array($status, $allowed)) return ['status' => 'error', 'message' => 'Invalid status.'];
+        
+        // Validation: If Activating, check if total weight is exactly 100%
+        if ($status === 'Active') {
+            $stmt = $conn->prepare("
+                SELECT SUM(c.weight_percentage) as total
+                FROM grading_categories c
+                JOIN grading_schemes s ON c.scheme_id = s.id
+                WHERE c.scheme_id = ? AND s.institution_id = ?
+            ");
+            $stmt->bind_param("ii", $scheme_id, $institution_id);
+            $stmt->execute();
+            $total = $stmt->get_result()->fetch_assoc()['total'] ?? 0;
+            $stmt->close();
+            if (floatval($total) !== 100.00) {
+                return ['status' => 'error', 'message' => 'Total weight of categories must equal exactly 100% to activate. Currently at ' . floatval($total) . '%'];
+            }
+        }
+        
+        $stmt = $conn->prepare("UPDATE grading_schemes SET status = ? WHERE id = ? AND institution_id = ?");
+        $stmt->bind_param("sii", $status, $scheme_id, $institution_id);
+        if ($stmt->execute()) {
+            $stmt->close();
+            return ['status' => 'success', 'message' => 'Status updated to ' . $status];
+        }
+        return ['status' => 'error', 'message' => 'Database error.'];
+    }
+    
+    public static function getCategories(mysqli $conn, int $institution_id, int $scheme_id): array {
+        $categories = [];
+        $stmt = $conn->prepare("
+            SELECT c.*
+            FROM grading_categories c
+            JOIN grading_schemes s ON c.scheme_id = s.id
+            WHERE c.scheme_id = ? AND s.institution_id = ?
+            ORDER BY c.id ASC
+        ");
+        $stmt->bind_param("ii", $scheme_id, $institution_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $categories[] = $row;
+        }
+        $stmt->close();
+        return $categories;
+    }
+    
+    public static function addCategory(mysqli $conn, int $institution_id, int $scheme_id, string $name, float $weight, string $aggMethod): array {
+        if (empty($name) || $weight <= 0) {
+            return ['status' => 'error', 'message' => 'Valid category name and weight are required.'];
+        }
+
+        // Must check if scheme is active or locked
+        $check = $conn->prepare("SELECT status FROM grading_schemes WHERE id = ? AND institution_id = ?");
+        $check->bind_param("ii", $scheme_id, $institution_id);
+        $check->execute();
+        $row = $check->get_result()->fetch_assoc();
+        $status = $row['status'] ?? '';
+        $check->close();
+
+        if (!$row) {
+            return ['status' => 'error', 'message' => 'Grading scheme not found.'];
+        }
+        
+        if ($status !== 'Draft') {
+            return ['status' => 'error', 'message' => 'Categories can only be modified while the scheme is in Draft status.'];
+        }
+        
+        $stmt = $conn->prepare("INSERT INTO grading_categories (scheme_id, name, weight_percentage, aggregation_method) VALUES (?, ?, ?, ?)");
+        $stmt->bind_param("isds", $scheme_id, $name, $weight, $aggMethod);
+        if ($stmt->execute()) {
+            return ['status' => 'success', 'message' => 'Category added.'];
+        }
+        return ['status' => 'error', 'message' => 'Database error.'];
+    }
+
+    public static function deleteCategory(mysqli $conn, int $institution_id, int $category_id): array {
+        $check = $conn->prepare("
+            SELECT COUNT(*) as c
+            FROM assessment_events e
+            JOIN grading_categories c ON e.category_id = c.id
+            JOIN grading_schemes s ON c.scheme_id = s.id
+            WHERE e.category_id = ? AND s.institution_id = ?
+        ");
+        $check->bind_param("ii", $category_id, $institution_id);
+        $check->execute();
+        $count = (int)($check->get_result()->fetch_assoc()['c'] ?? 0);
+        $check->close();
+
+        if ($count > 0) {
+            return ['status' => 'error', 'message' => 'Cannot delete this category. It is referenced by ' . $count . ' assessment events.'];
+        }
+
+        $stmt = $conn->prepare("
+            SELECT s.status
+            FROM grading_schemes s
+            JOIN grading_categories c ON c.scheme_id = s.id
+            WHERE c.id = ? AND s.institution_id = ?
+        ");
+        $stmt->bind_param("ii", $category_id, $institution_id);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$row) {
+            return ['status' => 'error', 'message' => 'Category not found.'];
+        }
+        if ($row['status'] !== 'Draft') {
+            return ['status' => 'error', 'message' => 'Cannot delete category unless the scheme is in Draft status.'];
+        }
+
+        $stmt = $conn->prepare("
+            DELETE c
+            FROM grading_categories c
+            JOIN grading_schemes s ON c.scheme_id = s.id
+            WHERE c.id = ? AND s.institution_id = ?
+        ");
+        $stmt->bind_param("ii", $category_id, $institution_id);
+        if ($stmt->execute() && $stmt->affected_rows > 0) {
+            $stmt->close();
+            return ['status' => 'success', 'message' => 'Category deleted.'];
+        }
+        $stmt->close();
+        return ['status' => 'error', 'message' => 'Database error.'];
+    }
+
+    public static function getAssessmentEvents(mysqli $conn, int $institution_id, int $session_id): array {
+        $events = [];
+        $q = "SELECT e.*, c.name as category_name, s.name as scheme_name 
+              FROM assessment_events e 
+              JOIN grading_categories c ON e.category_id = c.id
+              JOIN grading_schemes s ON c.scheme_id = s.id
+              WHERE e.institution_id = ? AND e.academic_session_id = ?
+              ORDER BY e.created_at DESC";
+        $stmt = $conn->prepare($q);
+        $stmt->bind_param("ii", $institution_id, $session_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $events[] = $row;
+        }
+        $stmt->close();
+        return $events;
+    }
+
+    public static function getAssessmentEventsWithCounts(mysqli $conn, int $institution_id, int $session_id): array {
+        $events = self::getAssessmentEvents($conn, $institution_id, $session_id);
+        if (empty($events)) return $events;
+
+        $ids = array_map('intval', array_column($events, 'id'));
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $types = str_repeat('i', count($ids)) . 'i';
+        $params = array_merge($ids, [$institution_id]);
+        $counts = [];
+
+        $stmt = $conn->prepare("SELECT assessment_event_id, COUNT(*) as c FROM performance WHERE assessment_event_id IN ($placeholders) AND institution_id = ? GROUP BY assessment_event_id");
+        if ($stmt) {
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $counts[(int)$row['assessment_event_id']] = (int)$row['c'];
+            }
+            $stmt->close();
+        }
+
+        foreach ($events as &$event) {
+            $event['records_count'] = $counts[(int)$event['id']] ?? 0;
+        }
+        unset($event);
+        return $events;
+    }
+
+    public static function createAssessmentEvent(mysqli $conn, int $institution_id, int $category_id, string $title, int $session_id, ?int $subject_id, float $max_marks, string $date, int $user_id): array {
+        if (empty($title) || $max_marks <= 0) {
+            return ['status' => 'error', 'message' => 'Title and a valid Maximum Marks (>0) are required.'];
+        }
+
+        $stmt = $conn->prepare("
+            SELECT s.status
+            FROM grading_schemes s
+            JOIN grading_categories c ON c.scheme_id = s.id
+            WHERE c.id = ? AND s.institution_id = ?
+        ");
+        $stmt->bind_param("ii", $category_id, $institution_id);
+        $stmt->execute();
+        $status = $stmt->get_result()->fetch_assoc()['status'] ?? '';
+        $stmt->close();
+
+        if ($status !== 'Active') {
+            return ['status' => 'error', 'message' => 'Cannot create an event. The grading scheme is not Active.'];
+        }
+
+        $stmt = $conn->prepare("INSERT INTO assessment_events (institution_id, category_id, title, academic_session_id, subject_id, max_marks, date_conducted, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'Active', ?)");
+        $stmt->bind_param("iisiidsi", $institution_id, $category_id, $title, $session_id, $subject_id, $max_marks, $date, $user_id);
+        if ($stmt->execute()) {
+            $stmt->close();
+            return ['status' => 'success', 'message' => 'Assessment Event created.'];
+        }
+        $stmt->close();
+        return ['status' => 'error', 'message' => 'Database error.'];
+    }
+}

@@ -13,6 +13,8 @@ require_once('../includes/security.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/InstitutionService.php');
+require_once('../includes/AcademicRiskService.php');
+require_once('../includes/SmsService.php');
 
 if (!isset($_SESSION['user_id'])) {
     header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
@@ -44,6 +46,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_brand_upload']))
         $result = ['success' => false, 'message' => 'No file uploaded.'];
     }
     echo json_encode($result);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_mail_action'])) {
+    header('Content-Type: application/json');
+    if (!verifyCSRFToken()) {
+        echo json_encode(['success' => false, 'message' => 'Invalid or expired security token.']);
+        exit;
+    }
+
+    $action = $_POST['ajax_mail_action'];
+    if ($action === 'test_smtp') {
+        echo json_encode($institutionService->sendSmtpTest($institution_id, $_POST['test_email'] ?? '', $userEmail));
+        exit;
+    }
+
+    echo json_encode(['success' => false, 'message' => 'Unknown mail action.']);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_sms_action'])) {
+    header('Content-Type: application/json');
+    if (!verifyCSRFToken()) {
+        echo json_encode(['success' => false, 'message' => 'Invalid or expired security token.']);
+        exit;
+    }
+
+    $action = $_POST['ajax_sms_action'];
+    if ($action === 'test_message') {
+        $settings = SmsService::getInstitutionSettings($conn, $institution_id) ?? [];
+        $result = SmsService::runLiveTest($conn, $institution_id, $settings, $_POST['test_phone'] ?? '', $institution);
+        $sent = ($result['status'] ?? '') === 'sent';
+        $error = $result['error'] ?? ($result['api_result']['error'] ?? null);
+        $phone = $result['test_phone'] ?? trim((string)($_POST['test_phone'] ?? ''));
+
+        $result['success'] = $sent;
+        $result['message'] = $sent
+            ? 'Test message sent to ' . $phone . '.'
+            : ($error ?: ($result['message'] ?? 'Test message failed. Check gateway settings and delivery logs.'));
+
+        echo json_encode($result);
+        exit;
+    }
+
+    echo json_encode(['success' => false, 'message' => 'Unknown message action.']);
     exit;
 }
 
@@ -87,6 +134,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_smtp'])) {
     }
 }
 
+// Handle CAPTCHA Update
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_captcha'])) {
+    if (!verifyCSRFToken()) {
+        $message = "Invalid or expired security token.";
+        $messageType = 'error';
+    } else {
+        $res = $institutionService->updateCaptchaSettings($institution_id, $_POST, $userEmail);
+        $message = $res['message'];
+        $messageType = $res['success'] ? 'success' : 'error';
+    }
+}
+
 $requestedTab = $_POST['active_tab'] ?? $_GET['tab'] ?? null;
 $profileData = $institutionService->getProfileData($institution_id, $requestedTab);
 
@@ -98,6 +157,7 @@ $dept_count               = $profileData['dept_count'];
 $class_count              = $profileData['class_count'];
 $student_count            = $profileData['student_count'];
 $sms_settings             = $profileData['sms_settings'];
+$captcha_settings         = $profileData['captcha_settings'];
 $active_tab               = $profileData['active_tab'];
 $displayLogo              = $profileData['displayLogo'];
 $displayFavicon           = $profileData['displayFavicon'];
@@ -151,6 +211,9 @@ $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
     <!-- Tab 5: Messaging (SMS & WhatsApp) Configuration Partial -->
     <?php include(__DIR__ . '/views/settings/institution_profile/tab_sms.php'); ?>
+
+    <!-- Tab 6: Login CAPTCHA Configuration Partial -->
+    <?php include(__DIR__ . '/views/settings/institution_profile/tab_captcha.php'); ?>
 </div>
 
 <script src="assets/js/institution_profile.js?v=<?php echo getAssetVersion(); ?>"></script>

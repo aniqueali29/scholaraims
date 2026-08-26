@@ -15,9 +15,10 @@ if (!$isAjax): ?>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Performance Analysis - Students Portal</title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <script src="assets/vendors/chart.js/chart.umd.js"></script>
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/performance.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>
@@ -27,25 +28,27 @@ if (!$isAjax): ?>
 <?php endif; ?>
 
 <div class="performance-page-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-    <!-- Top Header Partial with Export Dropdown -->
     <?php include(__DIR__ . '/header.php'); ?>
 
-    <div class="row">
-        <!-- Filters Sidebar Partial -->
-        <div class="col-xl-3 col-lg-4 mb-4">
-            <?php include(__DIR__ . '/filters_sidebar.php'); ?>
-        </div>
+    <?php include(__DIR__ . '/filters_sidebar.php'); ?>
 
-        <!-- Main Content Area -->
-        <div class="col-xl-9 col-lg-8">
-            <!-- 5-Column Stats KPI Grid Partial -->
-            <?php include(__DIR__ . '/stats_kpi.php'); ?>
+    <?php include(__DIR__ . '/stats_kpi.php'); ?>
 
-            <!-- Radar and Trend Charts Section Partial -->
-            <?php include(__DIR__ . '/charts_section.php'); ?>
+    <?php include(__DIR__ . '/charts_section.php'); ?>
 
-            <!-- Filterable Student Reports Table Partial -->
-            <?php include(__DIR__ . '/table_view.php'); ?>
+    <?php include(__DIR__ . '/table_view.php'); ?>
+</div>
+
+<!-- Academic Risk Policy Configuration Modal (Shared Component) -->
+<div class="modal fade academic-risk-modal" id="academicRiskModal" tabindex="-1" aria-labelledby="academicRiskModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg overflow-hidden">
+            <div class="modal-body p-0">
+                <?php 
+                $is_modal = true;
+                include(__DIR__ . '/../settings/components/academic_risk_policy.php'); 
+                ?>
+            </div>
         </div>
     </div>
 </div>

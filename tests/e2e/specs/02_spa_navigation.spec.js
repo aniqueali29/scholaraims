@@ -1,0 +1,93 @@
+// @ts-check
+const { test, expect } = require('@playwright/test');
+const { ErrorMonitor } = require('../helpers/error-monitor');
+const { AuthHelper, getTestCredentials } = require('../helpers/auth.helper');
+
+test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
+  const credentials = getTestCredentials();
+
+  test.beforeEach(async ({ page }) => {
+    if (!credentials.admin.email || !credentials.admin.password) {
+      test.skip(true, 'SKIPPED: Admin test credentials not configured');
+      return;
+    }
+
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.admin.email, credentials.admin.password);
+  });
+
+  const modulesToTest = [
+    { name: 'Dashboard', file: 'dashboard_home.php', expectedSelector: '#module-content, .dashboard-container, .card' },
+    { name: 'Students', file: 'students.php', expectedSelector: '#module-content, table, .table-responsive, .student-card' },
+    { name: 'Admissions', file: 'student_admissions.php', expectedSelector: '#module-content, form, .admission-form, .card' },
+    { name: 'Fees Management', file: 'fees.php', expectedSelector: '#module-content, .nav-tabs, #feesTab, .card' },
+    { name: 'Fee Invoices', file: 'fee_invoices.php', expectedSelector: '#module-content, table, .invoice-table, .card' },
+    { name: 'Subject Attendance', file: 'attendance.php', expectedSelector: '#module-content, .attendance-wrapper, form, .card' },
+    { name: 'Attendance Records', file: 'attendance_records.php', expectedSelector: '#module-content, table, .card' },
+    { name: 'Timetables', file: 'timetables.php', expectedSelector: '#module-content, .timetable-grid, .card, form' },
+    { name: 'Subjects', file: 'subjects.php', expectedSelector: '#module-content, table, .subject-card, .card' },
+    { name: 'Departments', file: 'departments.php', expectedSelector: '#module-content, .dept-card, .department-grid, .card' },
+    { name: 'Homework', file: 'homework.php', expectedSelector: '#module-content, .homework-card, table, .card' },
+    { name: 'Homework Review', file: 'homework_review.php', expectedSelector: '#module-content, table, .card' },
+    { name: 'Quizzes', file: 'quizzes.php', expectedSelector: '#module-content, .quiz-card, table, .card' },
+    { name: 'Performance', file: 'performance.php', expectedSelector: '#module-content, .performance-container, table, .card' },
+    { name: 'Library', file: 'library_books.php', expectedSelector: '#module-content, table, .book-card, .card' },
+    { name: 'Staff Management', file: 'settings/staff_management.php', expectedSelector: '#module-content, table, .staff-card, .card' },
+    { name: 'Institution Profile', file: 'institution_profile.php', expectedSelector: '#module-content, form, .institution-form, .card' },
+    { name: 'System Backups', file: 'system_backups.php', expectedSelector: '#module-content, .backup-section, table, .card' },
+    { name: 'License Status', file: 'license_status.php', expectedSelector: '#module-content, .license-status, .card' },
+  ];
+
+  for (const mod of modulesToTest) {
+    test(`02.SPA: Navigate to ${mod.name} (${mod.file})`, async ({ page }) => {
+      const auth = new AuthHelper(page);
+      const errorMonitor = new ErrorMonitor(page);
+
+      // Trigger SPA module navigation
+      const navSuccess = await page.evaluate(async (targetModule) => {
+        if (typeof window['loadModule'] === 'function') {
+          await window['loadModule'](targetModule);
+          return true;
+        } else {
+          // Find and click matching sidebar link
+          const link = document.querySelector(`a[data-module="${targetModule}"], a[href*="${targetModule}"]`);
+          if (link) {
+            link.click();
+            return true;
+          }
+          return false;
+        }
+      }, mod.file);
+
+      if (!navSuccess) {
+        // Direct route fallback if not found in current sidebar role
+        await page.goto(`student_management/${mod.file}`, { waitUntil: 'domcontentloaded' });
+      }
+
+      // Wait for module container content to render
+      const container = page.locator('#module-content');
+      await expect(container).toBeVisible({ timeout: 15000 });
+
+      // Wait until loading indicator finishes
+      await page.waitForFunction(() => {
+        const topLoader = document.getElementById('top-loader');
+        return !topLoader || topLoader.style.display === 'none' || !topLoader.classList.contains('active');
+      }, { timeout: 10000 }).catch(() => {});
+
+      // Verify non-blank SPA state: Container must contain text and HTML elements
+      const containerHtml = await container.innerHTML();
+      expect(containerHtml.trim().length).toBeGreaterThan(15);
+      expect(containerHtml).not.toContain('Module Load Error');
+
+      // Verify representative element selector
+      const targetElement = page.locator(mod.expectedSelector);
+      await expect(targetElement.first()).toBeVisible({ timeout: 10000 });
+
+      // Verify zero PHP fatal errors, warnings, notices in DOM
+      await auth.assertNoPhpErrors();
+
+      // Verify zero console errors or failed assets
+      errorMonitor.assertNoErrors(`Module: ${mod.name} (${mod.file})`);
+    });
+  }
+});

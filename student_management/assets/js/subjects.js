@@ -82,10 +82,8 @@
                 if (data.status === 'success') {
                     notify(data.message, 'success');
                     form.reset();
-                    if (isAjaxContext) {
+                    if (isAjaxContext && typeof window.loadModule === 'function') {
                         window.loadModule('subjects.php');
-                    } else {
-                        window.location.reload();
                     }
                 } else {
                     notify(data.message, 'danger');
@@ -153,8 +151,8 @@
 
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm('Delete Subject', 'Are you sure you want to delete this subject? All related attendance and grade records for this subject will stay, but the link will be broken.', executeDelete);
-        } else if (confirm('Delete this subject?')) {
-            executeDelete();
+        } else {
+            notify('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     }
 

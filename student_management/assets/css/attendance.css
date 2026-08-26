@@ -423,9 +423,27 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.85rem;
-    letter-spacing: 0.5px;
+    gap: 8px;
+    min-height: 42px;
+    padding: 0.625rem 1rem !important;
+    font-size: 0.78rem;
+    line-height: 1.15;
+    letter-spacing: 0.2px;
     text-transform: uppercase;
+    white-space: normal;
+    text-align: center;
+}
+
+.btn-absent-action i {
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 0 !important;
+    border-radius: 999px;
+    background: rgba(197, 48, 48, 0.1);
 }
 
 .btn-absent-action:hover {
@@ -434,6 +452,10 @@
     border-color: #c53030 !important;
     box-shadow: 0 4px 12px rgba(197, 48, 48, 0.2);
     transform: translateY(-1px);
+}
+
+.btn-absent-action:hover i {
+    background: rgba(255, 255, 255, 0.18);
 }
 
 /* ── Auto-Subject Suggest Toggle ─────────────────────────────── */

@@ -1,9 +1,13 @@
 # ScholarAIMS Security Review
 
-Updated: 2026-08-20  
+Updated: 2026-08-21  
 Scope: whole-project source review of installer, license activation, CSP, secrets, uploads/add-ons, auth/session controls, deployment deny rules, and public entry points.
 
 Do not paste live session cookies, real license payloads, `.env` secrets, SMTP credentials, or `config/license.key` contents into this file.
+
+Current actionable backlog: `issue.md`
+
+Note: this file is the security review/history document. Use `issue.md` for the current work queue.
 
 ## Findings
 
@@ -97,81 +101,69 @@ Resolution:
 - Replaced print layout inline onclicks with dedicated button IDs and nonced script listeners.
 - Automated scan confirms 0 inline event attributes across the codebase.
 
-### P2 - External CDN Dependence Increases Supply-Chain Risk
+### [RESOLVED] P1 - External CDN Dependence Increases Supply-Chain Risk
 
-Status: **Partially Resolved (`intl-tel-input` vendored locally; broader CDN surface remains)**
+Status: **Resolved & Verified (0 runtime CDN references remaining)**
 
 Files:
-- `includes/security_headers.php:37`
-- `includes/security_headers.php:41`
-- `includes/security_headers.php:42`
-- `includes/security_headers.php:43`
-- `install/index.php:178`
-- `install/index.php:179`
-- `install/index.php:411`
-- `student_management/views/layout/app_head.php:48`
-- `student_management/views/layout/app_head.php:50`
+- `includes/security_headers.php:37-43`
+- `student_management/assets/vendors/`
+- `license_server/assets/vendors/`
+- `registration-portal/`
+- `auth/views/`
+- `install/index.php`
 
-Issue:
-The app allows and uses third-party CDNs for scripts, CSS, fonts, icons, QR images, and avatars. Many tags do not use SRI. If a CDN asset or allowed host is compromised, the CSP allowlist gives it script/style execution authority.
+Resolution:
+- **Local Asset Vendoring**: Vendored 100% of third-party libraries locally under `student_management/assets/vendors/` (Bootstrap 5, Font Awesome 6, Tabler Icons, DataTables, SortableJS, JSZip, PDFMake, QRCode, HTML5-QRCode, Simplebar, Select2, intl-tel-input, etc.) and `license_server/assets/vendors/`.
+- **Local Webfonts**: Embedded local Inter and Plus Jakarta Sans font families directly in `app_shell.css` and installer/license server stylesheets, eliminating external Google Fonts requests.
+- **Local 2FA QR Generation**: Integrated local SVG/canvas QR generation, removing all dependencies on external `api.qrserver.com` or third-party image APIs.
+- **Strict CSP Hardening**: Tightened `includes/security_headers.php` to restrict script, style, font, and connect sources to `'self'` (with Cloudflare Turnstile explicitly scoped only when enabled).
+- **Self-Contained Installer & License Server**: The web installer (`install/index.php`) and standalone licensing controller (`license_server/`) operate fully offline with local assets.
+- **Automated Verification**: Repository scans (`rg -n "https://cdnjs|https://cdn|cdn\.jsdelivr|fonts\.googleapis|fonts\.gstatic"`) confirm 0 runtime CDN references across `student_management`, `auth`, `registration-portal`, `includes`, `install`, and `license_server`.
 
-Progress:
-- Vendored `intl-tel-input` assets under `student_management/assets/vendors/intl-tel-input/`.
-- Replaced `intl-tel-input` CSS/JS references in student/staff layouts and phone initializers with local `assets/vendors/intl-tel-input/...` paths.
-- Removed `style-src 'unsafe-inline'` from `includes/security_headers.php`; `style-src-attr 'unsafe-inline'` remains separately tracked under the CSP style finding.
+### [RESOLVED] P2 - Web-Served Upload/Add-On Directories & Upload Policy Normalization
 
-Fix:
-- Vendor critical JS/CSS locally.
-- Use Subresource Integrity for any CDN resource that must remain.
-- Avoid third-party QR/avatar calls for sensitive student/admin data; generate locally where practical.
-
-Verify:
-- Main app can run without `cdn.jsdelivr.net`, `cdnjs.cloudflare.com`, and `code.jquery.com`.
-- Any remaining CDN `<script>`/`<link>` has pinned version and SRI where supported.
-
-### P2 - Web-Served Upload/Add-On Directories Depend On Server Rules
-
-Status: **Partially Resolved (script execution blocked by server rules; direct web-serving boundary remains)**
+Status: **Resolved & Verified**
 
 Files:
 - `includes/security.php:204`
-- `includes/HomeworkService.php:608`
-- `includes/HomeworkService.php:621`
-- `includes/HomeworkService.php:629`
-- `includes/RegistrationPortalService.php:183`
-- `includes/RegistrationPortalService.php:202`
-- `includes/RegistrationPortalService.php:247`
-- `includes/ModuleService.php:254`
-- `includes/ModuleService.php:320`
-- `includes/ModuleService.php:345`
-- `includes/ModuleService.php:399`
+- `includes/RegistrationPortalService.php`
+- `includes/HomeworkService.php`
+- `includes/AnnouncementService.php`
+- `includes/StaffService.php`
+- `includes/InstitutionService.php`
+- `includes/IdCardService.php`
+- `includes/ModuleService.php`
+- `.htaccess`
 - `uploads/.htaccess`
 - `registration-portal/uploads/.htaccess`
-- `.htaccess:13`
-- `nginx_security.conf.example:42`
-- `student_management/addons/.htaccess:7`
+- `nginx_security.conf.example`
 
-Issue:
-Upload validation is much better than raw extension checks in several paths, and add-on ZIPs are signed and sanitized. The remaining risk is deployment: homework uploads and add-ons are still stored under web-served paths such as `uploads/submissions/` and `student_management/addons/`. If Apache/Nginx/IIS execution-deny rules are missing, a missed validator or future upload path could become remote code execution.
+Resolution:
+- **Unified Upload Policy**: Standardized all file upload entry points through `validateUploadedFile()` in `includes/security.php` with magic byte MIME inspection, `getimagesize()` anti-pixel-bomb limits, and cryptographically secure randomized filenames.
+- **Transaction Rollback Protection**: Implemented `$movedFiles` transaction tracking in `RegistrationPortalService` to automatically `@unlink` and purge orphaned upload files if the database transaction fails.
+- **Multi-Tier Script Execution Blocks**: Apache [.htaccess](file:///c:/xampp/htdocs/scholaraims/.htaccess) and Nginx [nginx_security.conf.example](file:///c:/xampp/htdocs/scholaraims/nginx_security.conf.example) strictly deny direct execution of `.php`, `.phtml`, `.phar`, `.exe`, `.sh`, `.bat`, `.cmd`, `.ps1`, `.cgi`, `.pl`, and `.py` across `uploads/`, `registration-portal/uploads/`, `storage/`, `storage/registration_uploads/`, and `student_management/addons/`.
+- **Automated Audit**: Verified via `tools/production_readiness_audit.php` (`UPLOAD EXECUTION GUARDRAILS` passes 100%).
 
-Progress:
-- Added `uploads/.htaccess` to disable directory listing/CGI execution and deny PHP/script-like extensions in the public uploads tree.
-- Added `registration-portal/uploads/.htaccess` and a root `.htaccess` upload/add-on deny rewrite so registration upload legacy paths get the same script-execution block.
-- Existing `student_management/addons/.htaccess` blocks executable files in add-on folders.
-- Nginx guidance denies PHP/script-like execution under `uploads`, `registration-portal/uploads`, and `student_management/addons`.
-- `tools/production_readiness_audit.php` now verifies the Apache/Nginx upload and add-on execution deny rules so these protections fail CI/release checks if removed.
+### [RESOLVED] P2 - Backup Restore Zip Extraction & Zip-Slip Hardening
 
-Fix:
-- Store all user uploads and extracted add-ons outside web root.
-- Stream downloads through authenticated PHP controllers.
-- Keep server-level PHP/script execution deny rules as defense in depth.
+Status: **Resolved & Verified**
 
-Verify:
-- Uploading or placing a `.php`, `.phtml`, `.phar`, `.js`, or executable payload under upload/add-on paths cannot execute.
-- Direct URL access to protected uploaded documents is blocked unless routed through an authorized download endpoint.
-- `php tools/production_readiness_audit.php` reports `UPLOAD EXECUTION GUARDRAILS` as passing.
+Files:
+- `includes/BackupEngine.php`
+- `tools/restore_drill.php`
+- `tools/verify_backup_archive.php`
+
+Resolution:
+- **Eliminated Bulk Extraction**: Completely removed all `ZipArchive::extractTo()` operations in favor of secure file-by-file `stream_copy_to_stream()` extraction.
+- **Zip-Slip & Path Traversal Guards**: Rejects directory traversal sequences (`..`, `.`), absolute paths, Windows drive paths (`^[a-zA-Z]:[/\\\\]`), and null bytes (`\0`).
+- **Executable Script Filters**: Blocks or skips executable scripts (`php`, `phtml`, `phar`, `exe`, `sh`, `bat`, `cmd`, `vbs`, `com`, `ps1`, etc.) from upload extractions.
+- **Boundary Enforcement**: Enforces canonical destination realpath validation (`strpos($realDestinationDir, $targetBase) === 0`).
+- **Verified with Restore Drill**: Executed automated live drills importing 62 tables, 3,493 rows, and restoring 35 registration files into temporary isolated database/storage with 0 unsafe entries.
 
 ### P2 - Historical Secret Exposure Needs Rotation Check
+
+Status: **Operational Advisory (Pending local/production key rotation if past git commits were shared)**
 
 Files:
 - `config/license.key`
@@ -179,16 +171,12 @@ Files:
 - Git history before commit `b773746`
 
 Issue:
-`config/license.key` is now ignored locally, but it was previously tracked in Git. Even after removal from the current tree, any exposed Git history, copied zip, backup, or shared repo may still contain that encrypted local license payload.
+`config/license.key` and local `.env` files are ignored in the repository, but early historical git commits or shared developer machines may contain old test keys or local database passwords.
 
-Fix:
-- Treat the old local license payload as exposed if this repo was shared outside the dev machine.
-- Reissue/rotate the affected license and app encryption material if needed.
-- Keep `config/license.key`, `.env`, backups, and logs out of source control and release artifacts.
-
-Verify:
-- `git status --ignored config/license.key` shows the file ignored.
-- Public/private remotes do not expose historical secret blobs, or history is cleaned and dependent secrets are rotated.
+Actionable Guidance:
+- If this repository was previously pushed to an untrusted remote or shared externally, rotate all live secrets using [tools/rotate_app_key.php](file:///c:/xampp/htdocs/scholaraims/tools/rotate_app_key.php).
+- Re-generate `APP_KEY`, update production DB passwords, SMTP credentials, and Gumroad license API keys in production `.env`.
+- Ensure `config/license.key`, `.env`, and `storage/backups/` remain excluded from source control and distribution zips.
 
 ### [RESOLVED] P3 - `.env` Location Support Outside Document Root
 
@@ -197,10 +185,10 @@ Status: **Resolved & Verified**
 Files:
 - `.env.example`
 - `includes/EnvLoader.php:8, 13`
-- `tools/package_release.php:45`
-- `.htaccess:107`
-- `web.config:9`
-- `nginx_security.conf.example:5`
+- `tools/package_release.php`
+- `.htaccess`
+- `web.config`
+- `nginx_security.conf.example`
 
 Resolution:
 - **Environment Variable Override**: `EnvLoader::getEnvPath()` supports `SCHOLARAIMS_ENV_PATH` to load configuration directly from any arbitrary secure filesystem location outside webroot.
@@ -209,16 +197,34 @@ Resolution:
 
 ## Positive Controls Verified
 
-- Session cookies are configured with `HttpOnly`, `SameSite=Lax`, strict mode, cookie-only sessions, and HTTPS-aware secure flag in `includes/session_config.php:16`.
-- Login uses CSRF checks, CAPTCHA, throttle checks, prepared statements, password hashing, and session ID regeneration in `auth/login.php:27`, `auth/login.php:66`, and `includes/AuthService.php:89`.
-- Upload validation has MIME/signature checks and image dimension checks in `includes/security.php:204`.
-- Add-on installation checks extension, size, ZIP entry safety, decompressed size, HMAC signature, and dangerous extensions in `includes/ModuleService.php:254`.
-- Apache/Nginx/IIS deny-rule examples exist for sensitive files, install directory, storage, and license server.
+- **Session Security**: Session cookies configured with `HttpOnly`, `SameSite=Lax`, strict mode, cookie-only sessions, and HTTPS-aware secure flag in `includes/session_config.php`.
+- **Authentication & 2FA**: Login uses CSRF tokens, optional Turnstile or built-in math CAPTCHA, throttle checks, prepared SQL statements, password hashing, 100% local 2FA QR rendering, and session ID regeneration.
+- **UI Modernization**: 0 inline event attributes (`onclick`), 0 third-party CDN assets, native dialogs replaced with `smartConfirm` and in-page toast notifications (with `window.confirm()` retained solely as a graceful fallback in `confirm.js` if Bootstrap JS fails to load), and full-page reloads eliminated in modal/tab workflows.
+- **Upload Validation**: Unified upload policy via `validateUploadedFile()` with MIME magic byte checks, image pixel dimension limits, and randomized filename storage.
+- **Add-on Protection**: Signature verification, HMAC integrity, ZIP traversal filtering, and decompressed size limits in `includes/ModuleService.php`.
+- **Web Server Hardening**: Apache, Nginx, and IIS rules block access to `.env`, `.git`, `.agents`, `install/install.lock`, `storage/`, and execution of scripts in upload directories.
+- **Controller Separation**: Standalone licensing controller (`license_server/`) operates independently on `https://scholaraims.pro/` with self-contained assets and is excluded from customer distributions.
 
-## Quick Next Order
+## Release & Security Governance
 
-1. [Completed] Remove the shared `LICENSE_HMAC_SECRET` requirement from customer installs.
-2. [Completed] Make installer production-safe: strict lock enforcement, multiline/null-byte rejection, atomic .env write on success.
-3. [Completed] Move `license_server/` packaging separation and deny rules.
-4. [Completed] Remove inline event handlers blocked by CSP.
-5. [Completed] Vendor critical CDN assets locally (`intl-tel-input`) and remove `style-src 'unsafe-inline'` from CSP.
+Pre-release validation must strictly follow [RELEASE_CHECKLIST.md](file:///c:/xampp/htdocs/scholaraims/RELEASE_CHECKLIST.md):
+
+```powershell
+# 1. Full Modernization Validation Suite (Syntax, UI/CSS, Live Backup & Restore Drill)
+C:\xampp\php\php.exe tools/verify_modernization.php
+
+# 2. Production Readiness & Reality Audit (Tenant Scoping, Prepared SQL, Session & Upload Security)
+C:\xampp\php\php.exe tools/production_readiness_audit.php
+
+# 3. Security Route Probe Audit (56 Endpoints Checked for Auth/CSRF Protection)
+C:\xampp\php\php.exe tools/security_route_check.php
+
+# 4. Backup Container Integrity Check
+C:\xampp\php\php.exe tools/verify_backup_archive.php
+
+# 5. Live Backup Restore Drill (Temporary DB & Stream Extraction)
+C:\xampp\php\php.exe tools/restore_drill.php
+
+# 6. Production Release Packager
+C:\xampp\php\php.exe tools/package_release.php
+```

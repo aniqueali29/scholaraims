@@ -11,6 +11,7 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
 
 require_once(__DIR__ . '/security.php');
 require_once(__DIR__ . '/email_service.php');
+require_once(__DIR__ . '/StaffPasswordTokenService.php');
 
 class StaffService {
     private mysqli $conn;
@@ -127,7 +128,7 @@ class StaffService {
         $whereSql = implode(" AND ", $whereClauses);
 
         // Count filtered total
-        $countFilterStmt = $this->conn->prepare("SELECT COUNT(DISTINCT u.id) as c FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE $whereSql");
+        $countFilterStmt = $this->conn->prepare("SELECT COUNT(DISTINCT u.id) as c FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id WHERE $whereSql");
         $countFilterStmt->bind_param($types, ...$params);
         $countFilterStmt->execute();
         $totalRecords = (int)($countFilterStmt->get_result()->fetch_assoc()['c'] ?? 0);
@@ -136,7 +137,7 @@ class StaffService {
         $totalPages = ceil($totalRecords / $limit);
 
         // Fetch staff records
-        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.created_at, u.blocked, u.profile_photo, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN departments d ON u.department_id = d.id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
+        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.created_at, u.blocked, u.profile_photo, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id) WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
         $typesStaff = $types . "ii";
         $paramsStaff = array_merge($params, [$limit, $offset]);
 
@@ -239,9 +240,8 @@ class StaffService {
             $deptId = !empty($parts[0]) ? (int)$parts[0] : null;
         }
 
-        // Generate temporary password
-        $rawPassword = bin2hex(random_bytes(4)) . '!A1';
-        $hashedPassword = password_hash($rawPassword, PASSWORD_DEFAULT);
+        // Store a random placeholder password; staff set their own password through a one-time link.
+        $hashedPassword = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
 
         // Photo upload processing
         $profilePhoto = null;
@@ -272,14 +272,14 @@ class StaffService {
             $newUserId = $stmt->insert_id;
             $stmt->close();
 
-            // Technologies
+            // Technologies (validate against current institution departments)
             $techIds = $data['technology_ids'] ?? [];
             if (!empty($techIds) && is_array($techIds)) {
-                $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)");
+                $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
                 foreach ($techIds as $tId) {
                     $tId = (int)$tId;
                     if ($tId > 0 && $techStmt) {
-                        $techStmt->bind_param("ii", $newUserId, $tId);
+                        $techStmt->bind_param("iii", $newUserId, $tId, $institutionId);
                         $techStmt->execute();
                     }
                 }
@@ -290,12 +290,12 @@ class StaffService {
 
             $this->conn->commit();
 
-            // Send Welcome Email
+            // Send password setup email without exposing any password in transit.
             $emailSent = false;
             try {
-                if (class_exists('EmailService')) {
-                    $emailService = new EmailService($this->conn);
-                    $emailSent = $emailService->sendStaffWelcome($email, $name, $rawPassword, $institution['institution_name'] ?? 'ScholarAIMS');
+                $token = StaffPasswordTokenService::issue($this->conn, $institutionId, $newUserId, StaffPasswordTokenService::PURPOSE_SETUP);
+                if ($token && class_exists('EmailService')) {
+                    $emailSent = EmailService::sendStaffCredentials($email, $name, $username, $role, $token['url'], $token['expires_in']);
                 }
             } catch (Exception $e) {
                 error_log("Staff creation welcome email failed: " . $e->getMessage());
@@ -307,8 +307,7 @@ class StaffService {
                 'success'    => true,
                 'message'    => 'Staff member added successfully!',
                 'email_sent' => $emailSent,
-                'user_id'    => $newUserId,
-                'password'   => $rawPassword
+                'user_id'    => $newUserId
             ];
         } else {
             $err = $stmt->error;
@@ -399,7 +398,7 @@ class StaffService {
         if ($stmt->execute()) {
             $stmt->close();
 
-            // Sync technologies
+            // Sync technologies (validate against current institution departments)
             $delTech = $this->conn->prepare("DELETE FROM user_technologies WHERE user_id = ?");
             $delTech->bind_param("i", $staffId);
             $delTech->execute();
@@ -407,11 +406,11 @@ class StaffService {
 
             $techIds = $data['technology_ids'] ?? [];
             if (!empty($techIds) && is_array($techIds)) {
-                $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)");
+                $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
                 foreach ($techIds as $tId) {
                     $tId = (int)$tId;
                     if ($tId > 0 && $insTech) {
-                        $insTech->bind_param("ii", $staffId, $tId);
+                        $insTech->bind_param("iii", $staffId, $tId, $institutionId);
                         $insTech->execute();
                     }
                 }
@@ -518,8 +517,8 @@ class StaffService {
         }
 
         $newBlocked = $staff['blocked'] ? 0 : 1;
-        $upStmt = $this->conn->prepare("UPDATE users SET blocked = ? WHERE id = ?");
-        $upStmt->bind_param("ii", $newBlocked, $staffId);
+        $upStmt = $this->conn->prepare("UPDATE users SET blocked = ? WHERE id = ? AND institution_id = ?");
+        $upStmt->bind_param("iii", $newBlocked, $staffId, $institutionId);
         $upStmt->execute();
         $upStmt->close();
 
@@ -547,19 +546,18 @@ class StaffService {
             return ['success' => false, 'message' => 'Staff member not found.'];
         }
 
-        $newPassword = $customPassword ?: (bin2hex(random_bytes(4)) . '!A1');
-        $hashed = password_hash($newPassword, PASSWORD_DEFAULT);
+        $hashed = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
 
-        $upStmt = $this->conn->prepare("UPDATE users SET password = ? WHERE id = ?");
-        $upStmt->bind_param("si", $hashed, $staffId);
+        $upStmt = $this->conn->prepare("UPDATE users SET password = ? WHERE id = ? AND institution_id = ?");
+        $upStmt->bind_param("sii", $hashed, $staffId, $institutionId);
         $upStmt->execute();
         $upStmt->close();
 
         $emailSent = false;
         try {
-            if (class_exists('EmailService')) {
-                $emailService = new EmailService($this->conn);
-                $emailSent = $emailService->sendStaffPasswordReset($staff['email'], $staff['name'], $newPassword, $institution['institution_name'] ?? 'ScholarAIMS');
+            $token = StaffPasswordTokenService::issue($this->conn, $institutionId, $staffId, StaffPasswordTokenService::PURPOSE_RESET);
+            if ($token && class_exists('EmailService')) {
+                $emailSent = EmailService::sendStaffPasswordReset($staff['email'], $staff['name'], $userEmail, $token['url'], $token['expires_in']);
             }
         } catch (Exception $e) {
             error_log("Staff password reset email failed: " . $e->getMessage());
@@ -570,7 +568,6 @@ class StaffService {
         return [
             'success'    => true,
             'message'    => 'Password reset successfully.',
-            'password'   => $newPassword,
             'email_sent' => $emailSent
         ];
     }
@@ -730,32 +727,16 @@ class StaffService {
      * MIME-checked and structured photo upload validation & move
      */
     private function processAvatarUpload(array $file): array {
-        if ($file['size'] > 2 * 1024 * 1024) {
-            return ['valid' => false, 'error' => 'Profile photo exceeds 2MB limit.'];
-        }
-
-        $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
-        $allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        if (!in_array($ext, $allowedExts)) {
-            return ['valid' => false, 'error' => 'Invalid file format. Only JPG, PNG, WEBP, and GIF allowed.'];
-        }
-
-        $finfo = new finfo(FILEINFO_MIME_TYPE);
-        $mime = $finfo->file($file['tmp_name']);
-        if (!in_array($mime, $allowedMimes)) {
-            return ['valid' => false, 'error' => 'File content does not match genuine image signature.'];
-        }
-
-        if (!@getimagesize($file['tmp_name'])) {
-            return ['valid' => false, 'error' => 'Uploaded file is not a valid image format.'];
+        require_once(__DIR__ . '/security.php');
+        $validation = validateUploadedFile($file, ['image'], 2 * 1024 * 1024);
+        if (!$validation['valid']) {
+            return ['valid' => false, 'error' => $validation['error']];
         }
 
         $uploadDir = __DIR__ . '/../uploads/avatars/';
         if (!file_exists($uploadDir)) mkdir($uploadDir, 0755, true);
 
-        $fname = 'avatar_' . uniqid() . '_' . time() . '.' . $ext;
+        $fname = 'avatar_' . bin2hex(random_bytes(16)) . '.' . $validation['ext'];
         if (move_uploaded_file($file['tmp_name'], $uploadDir . $fname)) {
             return ['valid' => true, 'filename' => 'uploads/avatars/' . $fname];
         }
@@ -827,7 +808,7 @@ class StaffService {
 
         // PDF Print Format
         header('Content-Type: text/html; charset=utf-8');
-        echo '<!DOCTYPE html><html><head><title>Payroll Report</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"></head><body class="p-4"><h3 class="mb-4">Staff Payroll Report</h3><table class="table table-bordered"><thead><tr><th>ID</th><th>Staff Name</th><th>Role</th><th>Net Salary</th><th>Date</th><th>Status</th></tr></thead><tbody>';
+        echo '<!DOCTYPE html><html><head><title>Payroll Report</title><link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet"><link rel="stylesheet" href="assets/css/app_shell.css"></head><body class="p-4"><h3 class="mb-4">Staff Payroll Report</h3><table class="table table-bordered"><thead><tr><th>ID</th><th>Staff Name</th><th>Role</th><th>Net Salary</th><th>Date</th><th>Status</th></tr></thead><tbody>';
         foreach ($data as $row) {
             echo '<tr><td>' . htmlspecialchars($row['id']) . '</td><td>' . htmlspecialchars($row['staff_name']) . '</td><td>' . htmlspecialchars($row['staff_role']) . '</td><td>PKR ' . number_format($row['net_salary'], 2) . '</td><td>' . htmlspecialchars($row['payment_date'] ?? $row['created_at']) . '</td><td>' . htmlspecialchars(strtoupper($row['status'])) . '</td></tr>';
         }

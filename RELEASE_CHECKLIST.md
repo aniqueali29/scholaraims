@@ -1,0 +1,83 @@
+# ScholarAIMS Release & Packaging Procedure
+
+This document defines the formal pre-release validation and packaging pipeline for ScholarAIMS production distributions.
+
+---
+
+## 1. Architecture & Distribution Boundary
+
+> [!IMPORTANT]
+> **License Server Isolation**:
+> The `license_server/` directory is an independent, stand-alone controller application hosted centrally at `https://scholaraims.pro/` for license issuance, domain verification, and remote activation.
+> It contains its own self-contained assets in `license_server/assets/vendors/` and is **NEVER** distributed with the customer application package. The packaging script automatically excludes `license_server/`.
+
+---
+
+## 2. Pre-Release Validation Pipeline
+
+Run the following command sequence from the project root prior to tagging or packaging any release:
+
+```powershell
+# 1. Full Modernization Validation Suite (Syntax, UI/CSS Tokens, Live Backup & Restore Drill)
+C:\xampp\php\php.exe tools/verify_modernization.php
+
+# 2. Production Readiness & Reality Audit (Tenant Scoping, Prepared SQL, Session & Upload Security)
+C:\xampp\php\php.exe tools/production_readiness_audit.php
+
+# 3. Security Route Probe Audit (56 Endpoints Checked for Auth/CSRF Protection)
+C:\xampp\php\php.exe tools/security_route_check.php
+
+# 4. Backup Archive Structural Integrity Audit
+C:\xampp\php\php.exe tools/verify_backup_archive.php
+
+# 5. Live Backup Restore Drill (Temporary DB & Stream Extraction Verification)
+C:\xampp\php\php.exe tools/restore_drill.php
+```
+
+All audit suites must exit with code `0` and reporting `0 FAILED` / `0 WARNINGS`.
+
+---
+
+## 3. Production Release Packaging
+
+Once all pre-flight audits pass, execute the packaging script:
+
+```powershell
+C:\xampp\php\php.exe tools/package_release.php
+```
+
+### Packaging Script Behavior
+The packager automatically:
+- Reads the semantic version from `includes/version.php` (`SA_VERSION`).
+- Creates a clean distribution zip in `dist/scholaraims-v{VERSION}-production.zip`.
+- **Excludes Sensitive & Development Artifacts**:
+  - `.git`, `.agents/`, and developer tools
+  - Active `.env` and `.env.tmp.*` local files (retains clean `.env.example`)
+  - `config/license.key` and `install/install.lock`
+  - `license_server/` (central licensing controller)
+  - `storage/backups/*` (customer backups and dumps)
+  - Internal audit notes, test logs, and Markdown documentation (`issue.md`, `walkthrough.md`, `RELEASE_CHECKLIST.md`, etc.)
+  - Internal release and rotation tooling
+
+---
+
+## 4. Production Deployment Checklist (For Customers & System Admins)
+
+1. **Unpack Distribution**:
+   Extract `scholaraims-v{VERSION}-production.zip` into the web server docroot (e.g. `/var/www/html/scholaraims` or `C:\xampp\htdocs\scholaraims`).
+
+2. **Web Server Security Hardening**:
+   - **Apache**: Ensure `AllowOverride All` is enabled so the root [.htaccess](file:///c:/xampp/htdocs/scholaraims/.htaccess) blocks script execution in `storage/` and protects sensitive directories.
+   - **Nginx**: Include the rules from [nginx_security.conf.example](file:///c:/xampp/htdocs/scholaraims/nginx_security.conf.example).
+
+3. **Web Installer Wizard**:
+   - Navigate to `http://your-domain/install/index.php`.
+   - Complete Database connection settings, Admin account setup, and Gumroad license verification.
+   - The wizard creates `install/install.lock` and generates the production `.env` with a 256-bit `APP_KEY`.
+
+4. **Environment Verification (`.env`)**:
+   Verify the following keys in production `.env`:
+   - `APP_ENV=production`
+   - `APP_URL=https://your-domain/scholaraims` (Standardizes outbound links in emails)
+   - `COOKIE_SECURE=true` (When deployed behind HTTPS/TLS)
+   - `APP_KEY=<random-64-char-hex>`

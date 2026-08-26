@@ -1,19 +1,20 @@
 <?php
 /**
  * ScholarAIMS - License Activation & Required Controller
- * Refactored Orchestrator Controller (Step 71)
+ * Refactored Enterprise Licensing Architecture
  */
 
 $includes = [
     '../includes/security_headers.php', 
     '../includes/session_config.php', 
-    '../includes/license_helper.php'
+    '../includes/license_helper.php',
+    '../includes/version.php'
 ];
 foreach($includes as $inc) { if (file_exists($inc)) require_once($inc); }
 
 if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
-$error = $_GET['error'] ?? 'invalid_license';
+$error = $_GET['error'] ?? 'domain_mismatch';
 $activation_error = '';
 
 // Handle Manual Activation
@@ -38,21 +39,102 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['activate_license'])) 
     }
 }
 
-$error_map = [
-    'invalid_license' => 'The license key provided is not registered or has been revoked.',
-    'domain_mismatch' => 'This license is locked to another domain. Please contact support.',
-    'expired' => 'Your subscription or support period has expired.',
-    'server_error' => 'Unable to reach the license verification server.'
+// Enterprise Status & Error Meta Definitions
+$error_meta_map = [
+    'domain_mismatch' => [
+        'title'       => 'Domain Mismatch Detected',
+        'subtitle'    => 'Secure this installation to continue',
+        'heading'     => 'License Registered to Alternate Host',
+        'detail'      => 'This license is currently registered to another domain or hostname. Re-activate below using your license key to migrate and bind this installation to the current host.',
+        'icon'        => 'fa-triangle-exclamation',
+        'theme'       => 'warning',
+        'badge'       => 'Domain Lock'
+    ],
+    'invalid_license' => [
+        'title'       => 'Invalid License Key',
+        'subtitle'    => 'Enter a valid purchase code to activate',
+        'heading'     => 'License Verification Failed',
+        'detail'      => 'The license key provided is unrecognized, invalid, or has been revoked by the license authority. Please verify your purchase code and admin email.',
+        'icon'        => 'fa-circle-xmark',
+        'theme'       => 'danger',
+        'badge'       => 'Unverified'
+    ],
+    'expired' => [
+        'title'       => 'License Subscription Expired',
+        'subtitle'    => 'Renewal or updated key required',
+        'heading'     => 'Maintenance Period Concluded',
+        'detail'      => 'Your ScholarAIMS subscription or support maintenance period has concluded. Please renew your license or enter a valid activation code to resume full access.',
+        'icon'        => 'fa-clock-rotate-left',
+        'theme'       => 'warning',
+        'badge'       => 'Expired'
+    ],
+    'server_error' => [
+        'title'       => 'Licensing Server Unavailable',
+        'subtitle'    => 'Verify connection and re-synchronize',
+        'heading'     => 'Authority Connection Timeout',
+        'detail'      => 'Unable to reach the authoritative licensing verification endpoint. Please verify server internet connectivity or re-enter your license key to sync locally.',
+        'icon'        => 'fa-server',
+        'theme'       => 'secondary',
+        'badge'       => 'Network Issue'
+    ],
+    'missing_license' => [
+        'title'       => 'License Activation Required',
+        'subtitle'    => 'New installation setup',
+        'heading'     => 'Activate Your Installation',
+        'detail'      => 'No active license registration was detected for this installation. Please enter your purchase code and registered admin email to activate ScholarAIMS.',
+        'icon'        => 'fa-key',
+        'theme'       => 'primary',
+        'badge'       => 'Activation Required'
+    ],
+    'suspended' => [
+        'title'       => 'License Suspended',
+        'subtitle'    => 'Administrative account notice',
+        'heading'     => 'Installation Suspended',
+        'detail'      => 'This installation has been suspended by the central license authority. Please contact customer support for resolution.',
+        'icon'        => 'fa-ban',
+        'theme'       => 'danger',
+        'badge'       => 'Suspended'
+    ]
 ];
 
-$error_detail = $error_map[$error] ?? 'Your license could not be verified at this time.';
+$meta = $error_meta_map[$error] ?? $error_meta_map['domain_mismatch'];
+$error_title    = $meta['title'];
+$error_subtitle = $meta['subtitle'];
+$status_heading = $meta['heading'];
+$error_detail   = $meta['detail'];
+$error_icon     = $meta['icon'];
+$error_theme    = $meta['theme'];
+$error_badge    = $meta['badge'];
 
 if (!empty($activation_error)) {
-    $error_detail = $activation_error;
+    $error_detail   = $activation_error;
+    $status_heading = 'Activation Request Failed';
+    $error_theme    = 'danger';
 } elseif (isset($_SESSION['sync_error'])) {
     $error_detail = $_SESSION['sync_error'];
     unset($_SESSION['sync_error']);
 }
+
+// Brand Hierarchy Resolution
+$product_name     = 'ScholarAIMS';
+$product_logo     = 'assets/img/scholaraims_logo.png';
+$institution_name = null;
+
+if (file_exists('../connection/db_config.php')) {
+    @require_once('../connection/db_config.php');
+    if (isset($conn) && $conn instanceof mysqli) {
+        if (file_exists('../includes/AuthService.php')) {
+            require_once('../includes/AuthService.php');
+            $inst = AuthService::getAuthBrandName($conn);
+            if ($inst !== '' && strcasecmp($inst, 'ScholarAIMS') !== 0) {
+                $institution_name = $inst;
+            }
+        }
+    }
+}
+
+$current_host = htmlspecialchars($_SERVER['HTTP_HOST'] ?? 'localhost', ENT_QUOTES, 'UTF-8');
+$app_version  = defined('SA_VERSION') ? SA_VERSION : '4.3.0';
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/license/license_failed_layout.php');

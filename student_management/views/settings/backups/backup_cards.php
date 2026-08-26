@@ -39,6 +39,16 @@
                         </div>
                     <?php else: ?>
                         <p class="text-muted mb-3 backup-copy">Connect your Google Drive account to automatically mirror encrypted backup archives to the cloud with 15 GB free storage.</p>
+                        <div class="backup-oauth-box mb-3">
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                <span class="backup-oauth-label">Authorized redirect URI</span>
+                                <button type="button" class="btn btn-sm btn-light border backup-copy-uri-btn js-copy-oauth-uri" data-uri="<?= htmlspecialchars($gdriveRedirectUri ?? '') ?>">
+                                    <i class="ti ti-copy me-1"></i>Copy
+                                </button>
+                            </div>
+                            <code class="backup-oauth-uri"><?= htmlspecialchars($gdriveRedirectUri ?? '') ?></code>
+                            <div class="backup-oauth-help">Add this exact URI in Google Cloud Console before connecting.</div>
+                        </div>
                     <?php endif; ?>
                 </div>
 
@@ -50,7 +60,7 @@
                             <button type="button" class="btn btn-sm btn-light border px-3 js-open-api-config backup-small-btn">
                                 <i class="ti ti-key me-1"></i>API Keys
                             </button>
-                            <form action="system_backups.php?action=disconnect_gdrive" method="POST" class="d-inline js-confirm-disconnect-gdrive">
+                            <form action="system_backups.php?action=disconnect_gdrive" method="POST" class="d-inline js-confirm-disconnect-gdrive" data-ajax-self>
                                 <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
                                 <button type="submit" class="btn btn-sm btn-light border px-3 backup-small-btn backup-danger-text">Disconnect</button>
                             </form>
@@ -58,7 +68,7 @@
                     </div>
                 <?php else: ?>
                     <div class="d-flex gap-2 mt-auto pt-3 backup-card-footerline">
-                        <a href="system_backups.php?action=connect_gdrive" class="btn flex-grow-1 d-flex align-items-center justify-content-center gap-2 backup-connect-btn">
+                        <a href="<?= htmlspecialchars($gdriveConnectUrl ?? 'system-backups?action=connect_gdrive') ?>" class="btn flex-grow-1 d-flex align-items-center justify-content-center gap-2 backup-connect-btn">
                             <i class="fab fa-google"></i> Connect Google Drive
                         </a>
                         <button type="button" class="btn btn-light border js-open-api-config backup-icon-btn" title="Configure API Credentials">
@@ -85,21 +95,19 @@
                             </div>
                             <span class="fw-bold text-dark backup-section-title">Automatic Configuration</span>
                         </div>
-                        <span class="badge rounded-pill px-3 py-1 backup-smart-badge">Smart Trigger Active</span>
+                        <span class="badge rounded-pill px-3 py-1 <?= !empty($settings['enabled']) ? 'backup-smart-badge' : 'backup-drive-disconnected' ?>">
+                            <?= !empty($settings['enabled']) ? 'Smart Trigger Active' : 'Scheduler Paused' ?>
+                        </span>
                     </div>
 
                     <!-- Fields -->
                     <div class="row g-3 mb-3 flex-grow-1">
                         <div class="col-12 col-sm-6">
-                            <label for="preferredTimeSelect" class="form-label fw-medium backup-form-label">Preferred Run Time</label>
-                            <select id="preferredTimeSelect" name="preferred_time" class="form-select shadow-none backup-select">
-                                <option value="00:00" <?= ($settings['preferred_time'] ?? '') === '00:00' ? 'selected' : '' ?>>12:00 AM (Midnight)</option>
-                                <option value="02:00" <?= ($settings['preferred_time'] ?? '') === '02:00' ? 'selected' : '' ?>>02:00 AM</option>
-                                <option value="04:00" <?= ($settings['preferred_time'] ?? '') === '04:00' ? 'selected' : '' ?>>04:00 AM</option>
-                                <option value="06:00" <?= ($settings['preferred_time'] ?? '') === '06:00' ? 'selected' : '' ?>>06:00 AM</option>
-                                <option value="12:00" <?= ($settings['preferred_time'] ?? '') === '12:00' ? 'selected' : '' ?>>12:00 PM (Noon)</option>
-                                <option value="18:00" <?= ($settings['preferred_time'] ?? '') === '18:00' ? 'selected' : '' ?>>06:00 PM (Evening)</option>
-                            </select>
+                            <label for="preferredTimeInput" class="form-label fw-medium backup-form-label">Preferred Run Time</label>
+                            <input id="preferredTimeInput" name="preferred_time" type="time" class="form-control shadow-none backup-select backup-time-input"
+                                value="<?= htmlspecialchars(preg_match('/^\d{2}:\d{2}$/', (string)($settings['preferred_time'] ?? '')) ? (string)$settings['preferred_time'] : '02:00') ?>"
+                                step="60" required>
+                            <div class="backup-time-help">Runs once daily after this local server time.</div>
                         </div>
                         <div class="col-12 col-sm-6">
                             <label for="retentionSelect" class="form-label fw-medium backup-form-label">Retention Policy</label>

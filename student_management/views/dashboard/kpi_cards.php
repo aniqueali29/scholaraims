@@ -10,12 +10,9 @@
  * - $hw_stats: array
  * - $license_username: string
  * - $license_time: string
- * - $total_students_plan: int
- * - $current_plan_limit: int
- * - $plan_usage_percent: float
  * - $storage_used: int
- * - $storage_limit: int
- * - $storage_percent: float
+ * - $active_modules_count: int
+ * - $app_environment: string
  */
 ?>
 <div class="grid-4">
@@ -71,27 +68,35 @@
     <!-- System Identity Card -->
     <div class="identity-card" data-dashboard-module="license_status.php" role="button" tabindex="0">
         <div class="id-top">
-            <div>
+            <div class="id-title-box">
                 <p class="id-label">System Identity</p>
                 <div class="id-name" title="<?php echo htmlspecialchars($license_username); ?>"><?php echo htmlspecialchars($license_username); ?></div>
             </div>
-            <div class="id-icon"><i class="fas fa-fingerprint"></i></div>
+            <div class="id-icon" title="Institution License Status"><i class="fas fa-fingerprint"></i></div>
         </div>
         <div class="id-badges">
             <span class="id-pill"><i class="fas fa-shield-check"></i> Activated</span>
-            <span class="id-time"><i class="far fa-clock"></i> <?php echo $license_time; ?></span>
+            <?php if (!empty($license_time) && strtolower($license_time) !== 'active' && strtolower($license_time) !== 'activated'): ?>
+                <span class="id-time"><i class="far fa-clock"></i> <?php echo htmlspecialchars($license_time); ?></span>
+            <?php endif; ?>
         </div>
         <div class="id-stats">
             <div class="id-srow">
-                <span class="id-skey">STUDENTS</span>
-                <span class="id-sval"><?php echo $total_students_plan; ?> <span>/ <?php echo ($current_plan_limit >= 999999) ? '∞' : $current_plan_limit; ?></span></span>
+                <span class="id-skey">Students</span>
+                <span class="id-sval"><?php echo number_format($total_students); ?></span>
             </div>
-            <div class="id-prog"><div class="id-prog-bar" style="width:<?php echo $plan_usage_percent; ?>%;background:#f59e0b"></div></div>
             <div class="id-srow">
-                <span class="id-skey">STORAGE</span>
-                <span class="id-sval"><?php echo formatBytes($storage_used); ?> <span>/ <?php echo formatBytes($storage_limit); ?></span></span>
+                <span class="id-skey">Storage Used</span>
+                <span class="id-sval"><?php echo formatBytes($storage_used); ?></span>
             </div>
-            <div class="id-prog"><div class="id-prog-bar" style="width:<?php echo $storage_percent; ?>%;background:#3b82f6"></div></div>
+            <div class="id-srow">
+                <span class="id-skey">Modules</span>
+                <span class="id-sval"><?php echo (int)($active_modules_count ?? 0); ?> Active</span>
+            </div>
+            <div class="id-srow">
+                <span class="id-skey">Environment</span>
+                <span class="id-sval env-tag <?php echo strtolower($app_environment ?? 'production') === 'development' ? 'dev' : 'prod'; ?>"><?php echo htmlspecialchars($app_environment ?? 'Production'); ?></span>
+            </div>
         </div>
         <i class="fas fa-crown id-crown"></i>
     </div>

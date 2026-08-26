@@ -1092,8 +1092,8 @@ class TimetableService {
         $query = "SELECT s.*, t.name as tech_name, d.name as dept_name,
                   (SELECT COUNT(*) FROM timetables WHERE subject_id = s.id AND institution_id = s.institution_id AND (session_id = ? OR ? = -1)) as is_scheduled
                   FROM subjects s 
-                  LEFT JOIN technologies t ON s.technology_id = t.id 
-                  LEFT JOIN departments d ON t.dept_id = d.id 
+                  LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
+                  LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = s.institution_id
                   WHERE s.institution_id = ?";
 
         $params = [$this->active_session_id, $this->active_session_id, $this->institution_id];
@@ -1696,9 +1696,9 @@ class TimetableService {
                        u.name as teacher_name,
                        tech.name as technology_name
                 FROM timetables t
-                LEFT JOIN subjects s ON t.subject_id = s.id
-                LEFT JOIN users u ON t.staff_id = u.id
-                LEFT JOIN technologies tech ON t.technology_id = tech.id
+                LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
+                LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id
+                LEFT JOIN technologies tech ON t.technology_id = tech.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = tech.dept_id AND td.institution_id = t.institution_id)
                 WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1)";
 
         $params = [$this->institution_id, $this->active_session_id, $this->active_session_id];

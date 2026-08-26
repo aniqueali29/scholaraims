@@ -36,22 +36,31 @@ if (!checkPermission('qr_generator')) {
 }
 $institution_id = (int)$institution['id'];
 
-// AJAX Handler for fetching students
-if (isset($_REQUEST['action']) && $_REQUEST['action'] === 'fetch_db_students') {
-    if (ob_get_length()) ob_clean();
-    header('Content-Type: application/json');
-    echo json_encode(QrService::fetchStudents($conn, $institution_id, $_POST));
-    exit;
+// AJAX Handler for counting / fetching students
+if (isset($_REQUEST['action'])) {
+    if ($_REQUEST['action'] === 'count_db_students') {
+        if (ob_get_length()) ob_clean();
+        header('Content-Type: application/json');
+        echo json_encode(QrService::countStudents($conn, $institution_id, $_POST));
+        exit;
+    }
+    if ($_REQUEST['action'] === 'fetch_db_students') {
+        if (ob_get_length()) ob_clean();
+        header('Content-Type: application/json');
+        echo json_encode(QrService::fetchStudents($conn, $institution_id, $_POST));
+        exit;
+    }
 }
 
 // Fetch Dropdown View Data
-$data         = QrService::getQrGeneratorData($conn, $institution_id, $institution);
-$departments  = $data['departments'];
-$technologies = $data['technologies'];
-$sessions     = $data['sessions'];
-$classes      = $data['classes'];
-$sections     = $data['sections'];
-$active_sess  = $data['active_sess'];
+$data          = QrService::getQrGeneratorData($conn, $institution_id, $institution);
+$departments   = $data['departments'];
+$technologies  = $data['technologies'];
+$sessions      = $data['sessions'];
+$classes       = $data['classes'];
+$sections      = $data['sections'];
+$active_sess   = $data['active_sess'];
+$initial_count = QrService::countStudents($conn, $institution_id, ['session_id' => $active_sess])['count'] ?? 0;
 
 if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -59,12 +68,12 @@ if (!$isAjax): ?>
 <head>
     <meta charset="UTF-8">
     <title>Bulk QR & Sticker Studio | Admin</title>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/qr_generator.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>
 <?php else: ?>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/qr_generator.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 

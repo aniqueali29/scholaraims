@@ -464,13 +464,14 @@
     // ── Global API ────────────────────────────────────────────
     window.openSessionModal = function() {
         if (overlay) {
-            overlay.classList.add('active');
             resetSessPanels();
+            overlay.classList.add('active');
             sessMgrLoad();
         }
     };
 
     window.closeSessionModal = function() {
+        resetSessPanels();
         if (overlay)      overlay.classList.remove('active');
         if (optionsList)  optionsList.classList.remove('show');
         if (trigger)      trigger.classList.remove('open');
@@ -534,6 +535,7 @@
     };
 
     window.toggleSessPanel = type => {
+        resetSessDeleteState();
         document.getElementById('sessMainActions').classList.add('d-none-custom');
         if (type === 'create') {
             document.getElementById('sessCreatePanel').classList.remove('d-none-custom');
@@ -547,18 +549,31 @@
         }
     };
 
+    window.resetSessDeleteState = () => {
+        document.getElementById('sessDeleteId').value = '';
+        document.getElementById('sessOtpInput').value = '';
+        document.getElementById('sessOtpRequestDiv').classList.remove('d-none-custom');
+        document.getElementById('sessOtpVerifyDiv').classList.add('d-none-custom');
+
+        const sendBtn = document.querySelector('#sessOtpRequestDiv .sess-primary-btn');
+        if (sendBtn) {
+            sendBtn.textContent = 'Send Verification Code';
+            sendBtn.disabled = false;
+        }
+    };
+
     window.resetSessPanels = () => {
         document.getElementById('sessMainActions').classList.remove('d-none-custom');
         document.getElementById('sessCreatePanel').classList.add('d-none-custom');
         document.getElementById('sessDeletePanel').classList.add('d-none-custom');
         document.getElementById('sessNewName').value = '';
-        document.getElementById('sessOtpInput').value = '';
+        resetSessDeleteState();
     };
 
     window.confirmSessDelete = (e, id) => {
         e.stopPropagation();
-        document.getElementById('sessDeleteId').value = id;
         toggleSessPanel('delete');
+        document.getElementById('sessDeleteId').value = id;
         optionsList.classList.remove('show');
         trigger.classList.remove('open');
     };
@@ -656,8 +671,8 @@
         fetch(AJAX_URL, { method: 'POST', body: fd }).then(r => r.json()).then(res => {
             if (res.success) location.reload();
             else {
-                if (typeof showToast === 'function') showToast(res.message, 'error');
-                else alert(res.message);
+                if (typeof showToast === 'function') showToast(res.message || 'Error switching session.', 'error');
+                else console.error(res.message);
             }
         });
     };
@@ -667,7 +682,6 @@
         const name = document.getElementById('sessNewName').value.trim();
         if (!name) {
             if (typeof showToast === 'function') showToast('Please enter a session name', 'warning');
-            else alert('Enter Name');
             return;
         }
         const fd = new FormData();
@@ -681,8 +695,8 @@
                 resetSessPanels();
                 sessMgrLoad();
             } else {
-                if (typeof showToast === 'function') showToast(res.message, 'error');
-                else alert(res.message);
+                if (typeof showToast === 'function') showToast(res.message || 'Failed to create session.', 'error');
+                else console.error(res.message);
             }
         });
     };
@@ -711,8 +725,8 @@
                 document.getElementById('sessOtpRequestDiv').classList.add('d-none-custom');
                 document.getElementById('sessOtpVerifyDiv').classList.remove('d-none-custom');
             } else {
-                if (typeof showToast === 'function') showToast(res.message, 'error');
-                else alert(res.message);
+                if (typeof showToast === 'function') showToast(res.message || 'Failed to send verification code.', 'error');
+                else console.error(res.message);
             }
         });
     };
@@ -723,7 +737,6 @@
         const otp = document.getElementById('sessOtpInput').value.trim();
         if (!id || !otp) {
             if (typeof showToast === 'function') showToast('Please enter the code', 'error');
-            else alert('Please enter the code');
             return;
         }
         const fd = new FormData();
@@ -735,12 +748,11 @@
         fetch(AJAX_URL, { method: 'POST', body: fd }).then(r => r.json()).then(res => {
             if (res.success) {
                 if (typeof showToast === 'function') showToast('Session deleted successfully', 'success');
-                else alert('Session Deleted Successfully');
                 resetSessPanels();
                 sessMgrLoad();
             } else {
-                if (typeof showToast === 'function') showToast(res.message, 'error');
-                else alert(res.message);
+                if (typeof showToast === 'function') showToast(res.message || 'Failed to delete session.', 'error');
+                else console.error(res.message);
             }
         });
     };
@@ -764,7 +776,7 @@
                     if (typeof showToast === 'function') showToast(res.message, 'success');
                     setTimeout(() => location.reload(), 800);
                 } else {
-                    if (typeof showToast === 'function') showToast(res.message, 'error');
+                    if (typeof showToast === 'function') showToast(res.message || 'Failed to activate session.', 'error');
                     openSessionModal();
                 }
             });
@@ -785,10 +797,8 @@
                 modalEl.addEventListener('hidden.bs.modal', onHidden);
             }
             smartConfirm('Set System Active', confirmMsg, doActivate);
-        } else if (confirm(`Set "${name || 'this session'}" as the System Active session?\n\nThis becomes the permanent default for all users until changed again.`)) {
-            doActivate();
         } else {
-            openSessionModal();
+            doActivate();
         }
     };
 

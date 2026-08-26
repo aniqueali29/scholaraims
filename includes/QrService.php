@@ -81,6 +81,58 @@ class QrService {
     }
 
     /**
+     * Count active students matching the given cohort filters before fetching full data.
+     */
+    public static function countStudents(mysqli $conn, int $inst_id, array $filters): array {
+        $dept_id    = (int)($filters['department_id'] ?? 0);
+        $tech_id    = (int)($filters['technology_id'] ?? 0);
+        $sess_id    = (int)($filters['session_id'] ?? 0);
+        $class_name = trim($filters['class_name'] ?? '');
+        $section    = trim($filters['section'] ?? '');
+
+        $query = "SELECT COUNT(*) as total FROM students s WHERE s.institution_id = ? AND s.status = 'active'";
+        $params = [$inst_id];
+        $types  = "i";
+
+        if ($dept_id > 0) {
+            $query .= " AND s.department_id = ?";
+            $params[] = $dept_id;
+            $types .= "i";
+        }
+        if ($tech_id > 0) {
+            $query .= " AND s.technology_id = ?";
+            $params[] = $tech_id;
+            $types .= "i";
+        }
+        if ($sess_id > 0) {
+            $query .= " AND s.session_id = ?";
+            $params[] = $sess_id;
+            $types .= "i";
+        }
+        if ($class_name !== '') {
+            $query .= " AND s.class_name = ?";
+            $params[] = $class_name;
+            $types .= "s";
+        }
+        if ($section !== '') {
+            $query .= " AND s.section = ?";
+            $params[] = $section;
+            $types .= "s";
+        }
+
+        $stmt = $conn->prepare($query);
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        return [
+            'success' => true,
+            'count'   => (int)($res['total'] ?? 0)
+        ];
+    }
+
+    /**
      * Query active students based on filter parameters for batch QR generation.
      */
     public static function fetchStudents(mysqli $conn, int $inst_id, array $filters): array {
@@ -92,7 +144,7 @@ class QrService {
 
         $query = "SELECT s.roll_no as roll, s.name, s.id as serial, s.class_name, s.section, d.name as dept_name 
                   FROM students s 
-                  LEFT JOIN departments d ON s.department_id = d.id 
+                  LEFT JOIN departments d ON s.department_id = d.id AND d.institution_id = s.institution_id
                   WHERE s.institution_id = ? AND s.status = 'active'";
         $params = [$inst_id];
         $types  = "i";

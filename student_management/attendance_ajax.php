@@ -127,8 +127,17 @@ try {
             break;
 
         case 'get_attendance_details':
-            $students = $attendanceService->getAttendanceDetails($validateDate($_POST['date'] ?? ''), $_POST['class_name'] ?? '', $_POST['section'] ?? '', intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0));
-            ob_clean(); echo json_encode(['success' => true, 'students' => $students]);
+        case 'get_session_details':
+            $date = $validateDate($_POST['date'] ?? '');
+            $className = $_POST['class_name'] ?? $_POST['class'] ?? '';
+            $section = $_POST['section'] ?? '';
+            $subjectId = intval($_POST['subject_id'] ?? 0);
+            $res = $attendanceService->getAttendanceSessionDetails($date, $className, $section, $subjectId);
+            ob_clean(); echo json_encode([
+                'success'  => true,
+                'students' => $res['students'] ?? $res,
+                'summary'  => $res['summary'] ?? []
+            ]);
             break;
 
         case 'mark_remaining_absent':

@@ -3,6 +3,22 @@
  * Extracted & Modularized Component Styles
  */
 
+.fas {
+    font-family: FontAwesome;
+    font-style: normal;
+}
+
+.fa-sliders-h:before { content: "\f1de"; }
+.fa-external-link-alt:before { content: "\f08e"; }
+.fa-folder-plus:before { content: "\f07b"; }
+.fa-undo-alt:before { content: "\f0e2"; }
+.fa-layer-group:before { content: "\f009"; }
+.fa-grip-vertical:before { content: "\f0c9"; }
+.fa-trash-alt:before { content: "\f1f8"; }
+.fa-calendar-alt:before { content: "\f073"; }
+.fa-lightbulb:before { content: "\f0eb"; }
+.fa-file-upload:before { content: "\f093"; }
+
 .builder-header { 
     display: flex; 
     justify-content: space-between; 

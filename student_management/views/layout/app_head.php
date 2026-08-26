@@ -35,19 +35,14 @@
   <meta property="twitter:description" content="Comprehensive student management portal for schools and institutions.">
   <meta name="twitter:image" content="<?php echo $siteRoot; ?>/assets/img/edu.png">
   <?php include '../includes/favicons.php'; ?>
-  <!-- Google Fonts: Plus Jakarta Sans -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap"
-    rel="stylesheet">
   <!-- Bootstrap 5 & Vendor Frameworks -->
   <link rel="stylesheet" href="assets/vendors/bootstrap/css/bootstrap.min.css" />
   <link rel="stylesheet" href="assets/vendors/simplebar/simplebar.min.css" />
   <link rel="stylesheet" href="assets/vendors/select2/select2.min.css" />
   <!-- Tabler Icons -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+  <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
   <!-- Font Awesome -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+  <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
   <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
   <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
 </head>

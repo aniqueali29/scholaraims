@@ -125,7 +125,11 @@
                 var titleEl = document.getElementById('pwdModalTitle');
                 var descEl = document.getElementById('pwdModalDesc');
                 if (titleEl) titleEl.innerText = 'Account Created';
-                if (descEl) descEl.innerText = 'Login credentials have been securely transmitted to ' + (data.email_sent ? email : 'staff email');
+                if (descEl) {
+                    descEl.innerText = data.email_sent
+                        ? 'A secure password setup link has been sent to ' + email
+                        : 'Account created, but the setup email was not delivered. Check Email Center logs and SMTP settings.';
+                }
                 var pwdModal = new bootstrap.Modal(document.getElementById('passwordDisplayModal'));
                 var closeBtn = document.getElementById('pwdModalCloseBtn');
                 if (closeBtn) {
@@ -349,10 +353,8 @@
             smartConfirm('Remove Personnel?', 'Are you sure you want to remove ' + name + '? They will no longer be able to login.', () => {
                 executeDeleteStaff(id);
             });
-        } else {
-            if (confirm('Are you sure you want to remove ' + name + '?')) {
-                executeDeleteStaff(id);
-            }
+        } else if (typeof showToast === 'function') {
+            showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
     }
 
@@ -381,9 +383,7 @@
 
     function resetStaffPassword(id) {
         var staffIdEl = document.getElementById('reset_staff_id');
-        var passEl = document.getElementById('reset_new_password');
         if (staffIdEl) staffIdEl.value = id;
-        if (passEl) passEl.value = '';
         new bootstrap.Modal(document.getElementById('resetPasswordModal')).show();
     }
 
@@ -417,7 +417,11 @@
                 var titleEl = document.getElementById('pwdModalTitle');
                 var descEl = document.getElementById('pwdModalDesc');
                 if (titleEl) titleEl.innerText = 'Password Reset';
-                if (descEl) descEl.innerText = 'Success! A new secure password has been generated and emailed to the staff member.';
+                if (descEl) {
+                    descEl.innerText = data.email_sent
+                        ? 'The old password has been disabled and a secure reset link was emailed to the staff member.'
+                        : 'The old password was disabled, but the reset email was not delivered. Check Email Center logs and SMTP settings.';
+                }
                 new bootstrap.Modal(document.getElementById('passwordDisplayModal')).show();
             } else {
                 if (typeof showToast === 'function') showToast(data.message || "Error resetting password.", "danger");
