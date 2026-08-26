@@ -171,8 +171,8 @@ class RegistrationService {
         $conn->begin_transaction();
         try {
             // Delete fields
-            $stmtF = $conn->prepare("DELETE FROM reg_form_fields WHERE step_id = ?");
-            $stmtF->bind_param("i", $step_id);
+            $stmtF = $conn->prepare("DELETE f FROM reg_form_fields f JOIN reg_form_steps s ON f.step_id = s.id WHERE s.id = ? AND s.inst_id = ?");
+            $stmtF->bind_param("ii", $step_id, $inst_id);
             $stmtF->execute();
             $stmtF->close();
 
@@ -301,8 +301,8 @@ class RegistrationService {
         }
         $stmtV->close();
 
-        $stmt = $conn->prepare("UPDATE reg_form_fields SET field_label = ?, field_name = ?, field_type = ?, placeholder = ?, is_required = ?, field_options = ?, is_conditional = ?, logic_rules = ? WHERE id = ?");
-        $stmt->bind_param("ssssisisi", $label, $name, $type, $placeholder, $required, $options, $is_conditional, $logic_rules, $field_id);
+        $stmt = $conn->prepare("UPDATE reg_form_fields f JOIN reg_form_steps s ON f.step_id = s.id SET f.field_label = ?, f.field_name = ?, f.field_type = ?, f.placeholder = ?, f.is_required = ?, f.field_options = ?, f.is_conditional = ?, f.logic_rules = ? WHERE f.id = ? AND s.inst_id = ?");
+        $stmt->bind_param("ssssisisii", $label, $name, $type, $placeholder, $required, $options, $is_conditional, $logic_rules, $field_id, $inst_id);
         if ($stmt->execute()) {
             $stmt->close();
             logAdminAction($conn, $inst_id, $userEmail, "REG_FIELD_UPDATE", "Updated field '$label' ($name) ID: $field_id");
@@ -330,8 +330,8 @@ class RegistrationService {
         $fLabel = $fInfo['field_label'] ?? 'Unknown';
         $stmtChk->close();
 
-        $stmtDel = $conn->prepare("DELETE FROM reg_form_fields WHERE id = ?");
-        $stmtDel->bind_param("i", $field_id);
+        $stmtDel = $conn->prepare("DELETE f FROM reg_form_fields f JOIN reg_form_steps s ON f.step_id = s.id WHERE f.id = ? AND s.inst_id = ?");
+        $stmtDel->bind_param("ii", $field_id, $inst_id);
         $stmtDel->execute();
         $stmtDel->close();
 

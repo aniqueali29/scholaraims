@@ -39,14 +39,18 @@ class AdmitCardService {
         $instName = $institution['institution_name'] ?? 'ScholarAIMS Institute';
         $instAddress = $institution['address'] ?? '123 Academic St, Education City';
         $instPhone = $institution['phone'] ?? '+92 300 1234567';
-        $instLogo = !empty($institution['logo_path']) ? '../' . ltrim($institution['logo_path'], '/') : '';
+        $mainLogo  = !empty($institution['logo_path']) ? '../' . ltrim($institution['logo_path'], '/') : '';
+        $smallLogo = !empty($institution['logo_small_path']) ? '../' . ltrim($institution['logo_small_path'], '/') : $mainLogo;
+        $instLogo  = (($config['logo_style'] ?? 'normal') === 'small') ? $smallLogo : $mainLogo;
 
         return [
             'config'      => $config,
             'instName'    => $instName,
             'instAddress' => $instAddress,
             'instPhone'   => $instPhone,
-            'instLogo'    => $instLogo
+            'instLogo'    => $instLogo,
+            'mainLogo'    => $mainLogo,
+            'smallLogo'   => $smallLogo,
         ];
     }
 

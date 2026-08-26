@@ -22,8 +22,8 @@ class StaffProfileService {
             u.qualifications, u.subjects,
             d.name AS dept_name, t.name AS tech_name 
         FROM users u 
-        LEFT JOIN departments d ON u.department_id = d.id 
-        LEFT JOIN technologies t ON u.technology_id = t.id 
+        LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id
+        LEFT JOIN technologies t ON u.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id)
         WHERE u.id = ? AND u.institution_id = ?");
         $stmt->bind_param("ii", $user_id, $institution_id);
         $stmt->execute();
@@ -203,8 +203,8 @@ class StaffProfileService {
         }
 
         $new_hash = password_hash($new_pass, PASSWORD_DEFAULT);
-        $up = $conn->prepare("UPDATE users SET password=? WHERE id=?");
-        $up->bind_param("si", $new_hash, $user_id);
+        $up = $conn->prepare("UPDATE users SET password=? WHERE id=? AND institution_id=?");
+        $up->bind_param("sii", $new_hash, $user_id, $institution_id);
         $success = $up->execute();
         $up->close();
 

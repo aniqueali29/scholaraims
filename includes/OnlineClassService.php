@@ -177,10 +177,10 @@ class OnlineClassService {
         // Data Query
         $query = "SELECT oc.*, s.subject_name, d.name as dept_name, t.name as tech_name, u.name as creator_name
                   FROM online_classes oc
-                  LEFT JOIN subjects s ON oc.subject_id = s.id
-                  LEFT JOIN departments d ON oc.department_id = d.id
-                  LEFT JOIN technologies t ON oc.technology_id = t.id
-                  LEFT JOIN users u ON oc.created_by = u.id
+                  LEFT JOIN subjects s ON oc.subject_id = s.id AND s.institution_id = oc.institution_id
+                  LEFT JOIN departments d ON oc.department_id = d.id AND d.institution_id = oc.institution_id
+                  LEFT JOIN technologies t ON oc.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = oc.institution_id)
+                  LEFT JOIN users u ON oc.created_by = u.id AND u.institution_id = oc.institution_id
                   WHERE oc.institution_id = ?";
         $params = [$this->institution_id];
         $types = 'i';
@@ -315,8 +315,8 @@ class OnlineClassService {
         $inst_id = $this->institution_id;
         $sql = "SELECT oc.*, s.subject_name, u.name as teacher_name
                 FROM online_classes oc
-                LEFT JOIN subjects s ON oc.subject_id = s.id
-                LEFT JOIN users u ON oc.created_by = u.id
+                LEFT JOIN subjects s ON oc.subject_id = s.id AND s.institution_id = oc.institution_id
+                LEFT JOIN users u ON oc.created_by = u.id AND u.institution_id = oc.institution_id
                 WHERE oc.institution_id = ?
                 AND (oc.class_name = ? OR oc.class_name = 'All')
                 AND (oc.section = ? OR oc.section IS NULL OR oc.section = '')

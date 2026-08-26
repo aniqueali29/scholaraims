@@ -128,7 +128,7 @@ class StaffService {
         $whereSql = implode(" AND ", $whereClauses);
 
         // Count filtered total
-        $countFilterStmt = $this->conn->prepare("SELECT COUNT(DISTINCT u.id) as c FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE $whereSql");
+        $countFilterStmt = $this->conn->prepare("SELECT COUNT(DISTINCT u.id) as c FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id WHERE $whereSql");
         $countFilterStmt->bind_param($types, ...$params);
         $countFilterStmt->execute();
         $totalRecords = (int)($countFilterStmt->get_result()->fetch_assoc()['c'] ?? 0);
@@ -137,7 +137,7 @@ class StaffService {
         $totalPages = ceil($totalRecords / $limit);
 
         // Fetch staff records
-        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.created_at, u.blocked, u.profile_photo, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN departments d ON u.department_id = d.id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
+        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.created_at, u.blocked, u.profile_photo, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id) WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
         $typesStaff = $types . "ii";
         $paramsStaff = array_merge($params, [$limit, $offset]);
 
@@ -272,14 +272,14 @@ class StaffService {
             $newUserId = $stmt->insert_id;
             $stmt->close();
 
-            // Technologies
+            // Technologies (validate against current institution departments)
             $techIds = $data['technology_ids'] ?? [];
             if (!empty($techIds) && is_array($techIds)) {
-                $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)");
+                $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
                 foreach ($techIds as $tId) {
                     $tId = (int)$tId;
                     if ($tId > 0 && $techStmt) {
-                        $techStmt->bind_param("ii", $newUserId, $tId);
+                        $techStmt->bind_param("iii", $newUserId, $tId, $institutionId);
                         $techStmt->execute();
                     }
                 }
@@ -398,7 +398,7 @@ class StaffService {
         if ($stmt->execute()) {
             $stmt->close();
 
-            // Sync technologies
+            // Sync technologies (validate against current institution departments)
             $delTech = $this->conn->prepare("DELETE FROM user_technologies WHERE user_id = ?");
             $delTech->bind_param("i", $staffId);
             $delTech->execute();
@@ -406,11 +406,11 @@ class StaffService {
 
             $techIds = $data['technology_ids'] ?? [];
             if (!empty($techIds) && is_array($techIds)) {
-                $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)");
+                $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
                 foreach ($techIds as $tId) {
                     $tId = (int)$tId;
                     if ($tId > 0 && $insTech) {
-                        $insTech->bind_param("ii", $staffId, $tId);
+                        $insTech->bind_param("iii", $staffId, $tId, $institutionId);
                         $insTech->execute();
                     }
                 }
@@ -517,8 +517,8 @@ class StaffService {
         }
 
         $newBlocked = $staff['blocked'] ? 0 : 1;
-        $upStmt = $this->conn->prepare("UPDATE users SET blocked = ? WHERE id = ?");
-        $upStmt->bind_param("ii", $newBlocked, $staffId);
+        $upStmt = $this->conn->prepare("UPDATE users SET blocked = ? WHERE id = ? AND institution_id = ?");
+        $upStmt->bind_param("iii", $newBlocked, $staffId, $institutionId);
         $upStmt->execute();
         $upStmt->close();
 
@@ -548,8 +548,8 @@ class StaffService {
 
         $hashed = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
 
-        $upStmt = $this->conn->prepare("UPDATE users SET password = ? WHERE id = ?");
-        $upStmt->bind_param("si", $hashed, $staffId);
+        $upStmt = $this->conn->prepare("UPDATE users SET password = ? WHERE id = ? AND institution_id = ?");
+        $upStmt->bind_param("sii", $hashed, $staffId, $institutionId);
         $upStmt->execute();
         $upStmt->close();
 

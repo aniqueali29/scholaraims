@@ -758,8 +758,8 @@ class AttendanceService {
 
         $query = "SELECT ga.id, ga.student_id, ga.att_date, ga.status, ga.checkin_time, ga.checkout_time, s.name, s.roll_no, s.class_name, t.name as program_name
                   FROM global_attendance ga
-                  JOIN students s ON ga.student_id = s.id
-                  LEFT JOIN technologies t ON s.technology_id = t.id
+                  JOIN students s ON ga.student_id = s.id AND s.institution_id = ga.institution_id
+                  LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
                   WHERE $where_clause
                   ORDER BY GREATEST(IFNULL(ga.checkout_time, '00:00:00'), IFNULL(ga.checkin_time, '00:00:00')) DESC LIMIT ? OFFSET ?";
 
@@ -1047,7 +1047,7 @@ class AttendanceService {
                         s.technology_id,
                         COALESCE(t.name, 'General') as tech_name
                     FROM students s
-                    LEFT JOIN technologies t ON s.technology_id = t.id
+                    LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
                     WHERE " . implode(" AND ", $stu_where) . "
                     ORDER BY s.roll_no ASC, s.name ASC";
 
@@ -1414,7 +1414,7 @@ class AttendanceService {
                         s.technology_id,
                         COALESCE(t.name, 'General') as tech_name
                     FROM students s
-                    LEFT JOIN technologies t ON s.technology_id = t.id
+                    LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
                     WHERE " . implode(" AND ", $stu_where) . "
                     ORDER BY s.roll_no ASC, s.name ASC";
 

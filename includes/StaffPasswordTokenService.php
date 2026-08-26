@@ -103,11 +103,11 @@ class StaffPasswordTokenService
             $userStmt->execute();
             $userStmt->close();
 
-            $tokenStmt = $conn->prepare("UPDATE staff_password_tokens SET used_at = NOW() WHERE id = ?");
+            $tokenStmt = $conn->prepare("UPDATE staff_password_tokens SET used_at = NOW() WHERE id = ? AND institution_id = ?");
             if (!$tokenStmt) {
                 throw new RuntimeException('Unable to consume password token.');
             }
-            $tokenStmt->bind_param('i', $tokenId);
+            $tokenStmt->bind_param('ii', $tokenId, $institutionId);
             $tokenStmt->execute();
             $tokenStmt->close();
 

@@ -167,7 +167,14 @@ window.smartConfirm = function(title, message, onConfirm) {
     modalEl.setAttribute('aria-modal', 'true');
     modalEl.setAttribute('role', 'dialog');
     document.getElementById('smartConfirmTitle').innerText = title;
-    document.getElementById('smartConfirmMessage').textContent = message;
+    const confirmMsgEl = document.getElementById('smartConfirmMessage');
+    if (confirmMsgEl) {
+        if (typeof message === 'string' && message.includes('<') && message.includes('>')) {
+            confirmMsgEl.innerHTML = message;
+        } else {
+            confirmMsgEl.textContent = message;
+        }
+    }
     
     const confirmBtn = document.getElementById('smartConfirmBtn');
     const cancelBtn = modalEl.querySelector('[data-smart-confirm-cancel]');
@@ -302,7 +309,12 @@ if (!window._toast_style_applied) {
         .toast-container-high { z-index: 10600; }
         .smart-confirm-modal { z-index: 11050; display: none; }
         .smart-confirm-modal.is-open { display: block; }
-        .smart-confirm-dialog { z-index: 11051; }
+        .smart-confirm-dialog {
+            z-index: 11051;
+            max-width: 420px;
+            width: calc(100% - 2rem);
+            margin: 1.75rem auto;
+        }
         .smart-confirm-backdrop { z-index: 11040; }
         .smart-confirm-cancel,
         .smart-confirm-btn {

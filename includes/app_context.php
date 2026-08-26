@@ -88,18 +88,30 @@ function getEffectiveSessionId($conn, int $institution_id): int {
             }
         } else {
             $u_stmt = $conn->prepare(
-                "SELECT default_session_id FROM users WHERE id = ? LIMIT 1"
+                "SELECT default_session_id FROM users WHERE id = ? AND institution_id = ? LIMIT 1"
             );
             if ($u_stmt) {
-                $u_stmt->bind_param("i", $uid);
+                $u_stmt->bind_param("ii", $uid, $institution_id);
                 $u_stmt->execute();
                 $u_row = $u_stmt->get_result()->fetch_assoc();
                 $u_stmt->close();
                 $personal = !empty($u_row['default_session_id']) ? intval($u_row['default_session_id']) : null;
-                $_SESSION['user_default_session_id'] = $personal;
                 if ($personal !== null && $personal > 0) {
-                    return $personal;
+                    // Verify the personal default session belongs to this institution
+                    $chk_sess = $conn->prepare("SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
+                    if ($chk_sess) {
+                        $chk_sess->bind_param("ii", $personal, $institution_id);
+                        $chk_sess->execute();
+                        $sess_valid = $chk_sess->get_result()->num_rows > 0;
+                        $chk_sess->close();
+                        if ($sess_valid) {
+                            $_SESSION['user_default_session_id'] = $personal;
+                            return $personal;
+                        }
+                    }
+                    $personal = null;
                 }
+                $_SESSION['user_default_session_id'] = null;
             }
         }
     }
@@ -215,10 +227,10 @@ function checkInstitutionApproval($conn) {
                 $institution['active_session_end']   = $s_row['end_date'];
             } else {
                 $s_stmt = $conn->prepare(
-                    "SELECT name, start_date, end_date FROM academic_sessions WHERE id = ? LIMIT 1"
+                    "SELECT name, start_date, end_date FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1"
                 );
                 if ($s_stmt) {
-                    $s_stmt->bind_param("i", $effective_session_id);
+                    $s_stmt->bind_param("ii", $effective_session_id, $inst_id_for_sess);
                     $s_stmt->execute();
                     if ($s_row = $s_stmt->get_result()->fetch_assoc()) {
                         $institution['active_session']       = $s_row['name'];
@@ -410,11 +422,23 @@ function checkPermission($module) {
     // Refresh permissions dynamically to reflect live changes (with 60s TTL)
     $should_refresh = !isset($_SESSION['permissions']) || empty($_SESSION['perms_refresh_time']) || (time() - $_SESSION['perms_refresh_time'] > 60);
     if (isset($_SESSION['user_id']) && ($conn instanceof mysqli && !$conn->connect_error) && !isset($GLOBALS['request_perms_refreshed']) && $should_refresh) {
-        $stmt = $conn->prepare("SELECT permissions, role, institution_id FROM users WHERE id = ?");
-        if ($stmt) {
-            $stmt->bind_param("i", $_SESSION['user_id']);
-            $stmt->execute();
-            $res = $stmt->get_result();
+        $sessInstId = !empty($_SESSION['institution_id']) ? (int)$_SESSION['institution_id'] : 0;
+        if ($sessInstId > 0) {
+            $stmt = $conn->prepare("SELECT permissions, role, institution_id FROM users WHERE id = ? AND institution_id = ?");
+            if ($stmt) {
+                $stmt->bind_param("ii", $_SESSION['user_id'], $sessInstId);
+                $stmt->execute();
+                $res = $stmt->get_result();
+            }
+        } else {
+            $stmt = $conn->prepare("SELECT permissions, role, institution_id FROM users WHERE id = ?");
+            if ($stmt) {
+                $stmt->bind_param("i", $_SESSION['user_id']);
+                $stmt->execute();
+                $res = $stmt->get_result();
+            }
+        }
+        if (isset($stmt) && $stmt && isset($res)) {
             if ($row = $res->fetch_assoc()) {
                 $_SESSION['role'] = !empty($row['role']) ? $row['role'] : 'staff';
                 $inst_id = $row['institution_id'];

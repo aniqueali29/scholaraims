@@ -126,6 +126,11 @@ class HomeworkService {
         $query = "SELECT s.roll_no, s.name, s.section, s.department_id, s.technology_id, t.name as tech_name 
                   FROM students s 
                   LEFT JOIN technologies t ON s.technology_id = t.id 
+                    AND EXISTS (
+                        SELECT 1 FROM departments td
+                        WHERE td.id = t.dept_id
+                          AND td.institution_id = s.institution_id
+                    )
                   WHERE s.institution_id = ? AND s.class_name = ? AND s.status = 'active'";
         $params = [$this->institution_id, $class_name];
         $types = "is";
@@ -220,10 +225,15 @@ class HomeworkService {
         // Data Query
         $query = "SELECT h.*, h.token, s.subject_name, u.name as teacher_name, t.name as tech_name, d.name as dept_name
                   FROM homework h
-                  LEFT JOIN subjects s ON h.subject_id = s.id
-                  LEFT JOIN users u ON h.created_by = u.id
+                  LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
+                  LEFT JOIN users u ON h.created_by = u.id AND u.institution_id = h.institution_id
                   LEFT JOIN technologies t ON h.technology_id = t.id
-                  LEFT JOIN departments d ON h.department_id = d.id
+                    AND EXISTS (
+                        SELECT 1 FROM departments td
+                        WHERE td.id = t.dept_id
+                          AND td.institution_id = h.institution_id
+                    )
+                  LEFT JOIN departments d ON h.department_id = d.id AND d.institution_id = h.institution_id
                   WHERE h.institution_id = ?";
         $params = [$this->institution_id];
         $types = 'i';
@@ -511,8 +521,8 @@ class HomeworkService {
         }
         $verify->close();
 
-        $upd = $this->conn->prepare("UPDATE homework_submissions SET status = ?, grade = ?, feedback = ?, updated_at = NOW() WHERE id = ?");
-        $upd->bind_param("sssi", $status, $grade, $feedback, $sub_id);
+        $upd = $this->conn->prepare("UPDATE homework_submissions hs JOIN homework h ON hs.homework_id = h.id SET hs.status = ?, hs.grade = ?, hs.feedback = ?, hs.updated_at = NOW() WHERE hs.id = ? AND h.institution_id = ?");
+        $upd->bind_param("sssii", $status, $grade, $feedback, $sub_id, $this->institution_id);
         if ($upd->execute()) {
             $upd->close();
             return ['success' => true, 'message' => 'Grade and feedback updated successfully!'];
@@ -530,6 +540,15 @@ class HomeworkService {
         if (empty($student_ids)) {
             return ['success' => false, 'error' => 'No students selected'];
         }
+
+        $verify = $this->conn->prepare("SELECT id FROM homework WHERE id = ? AND institution_id = ?");
+        $verify->bind_param("ii", $hw_id, $this->institution_id);
+        $verify->execute();
+        if (!$verify->get_result()->num_rows) {
+            $verify->close();
+            return ['success' => false, 'error' => 'Unauthorized or invalid homework assignment.'];
+        }
+        $verify->close();
 
         $sql = "INSERT INTO homework_submissions (homework_id, student_id, status, grade, feedback, submitted_at, updated_at) 
                 SELECT ?, s.id, ?, ?, ?, NOW(), NOW()
@@ -601,6 +620,15 @@ class HomeworkService {
         require_once(__DIR__ . '/storage_helper.php');
         require_once(__DIR__ . '/security.php');
 
+        $verify = $this->conn->prepare("SELECT h.id FROM homework h JOIN students s ON s.id = ? WHERE h.id = ? AND h.institution_id = ? AND s.institution_id = ?");
+        $verify->bind_param("iiii", $student_id, $hw_id, $institution_id, $institution_id);
+        $verify->execute();
+        if (!$verify->get_result()->num_rows) {
+            $verify->close();
+            return ['success' => false, 'message' => 'Unauthorized submission request.'];
+        }
+        $verify->close();
+
         $file_path = null;
         
         // 1. File Upload Processing
@@ -635,9 +663,9 @@ class HomeworkService {
 
         // 2. Preserve existing file path if not uploading new one
         if (!$file_path) {
-            $chk = $this->conn->prepare("SELECT file_path FROM homework_submissions WHERE homework_id = ? AND student_id = ?");
+            $chk = $this->conn->prepare("SELECT hs.file_path FROM homework_submissions hs JOIN homework h ON hs.homework_id = h.id WHERE hs.homework_id = ? AND hs.student_id = ? AND h.institution_id = ?");
             if ($chk) {
-                $chk->bind_param("ii", $hw_id, $student_id);
+                $chk->bind_param("iii", $hw_id, $student_id, $institution_id);
                 $chk->execute();
                 $existing = $chk->get_result()->fetch_assoc();
                 $chk->close();
@@ -771,10 +799,10 @@ class HomeworkService {
      * Retrieve student demographic context, assignments, and summary statistics
      */
     public function getStudentPortalAssignmentsData(int $student_id, int $institution_id): array {
-        $stmt = $this->conn->prepare("SELECT class_name, section, session_id, department_id, technology_id FROM students WHERE id = ?");
+        $stmt = $this->conn->prepare("SELECT class_name, section, session_id, department_id, technology_id FROM students WHERE id = ? AND institution_id = ?");
         $student = [];
         if ($stmt) {
-            $stmt->bind_param("i", $student_id);
+            $stmt->bind_param("ii", $student_id, $institution_id);
             $stmt->execute();
             $student = $stmt->get_result()->fetch_assoc() ?: [];
             $stmt->close();

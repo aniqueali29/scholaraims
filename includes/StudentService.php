@@ -1236,9 +1236,9 @@ class StudentService {
         // 1. Fetch Student Profile with Institution Scoping
         $stmt = $this->conn->prepare("SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name 
                                        FROM students s 
-                                       LEFT JOIN departments d ON s.department_id = d.id 
-                                       LEFT JOIN technologies t ON s.technology_id = t.id 
-                                       LEFT JOIN academic_sessions asess ON s.session_id = asess.id 
+                                       LEFT JOIN departments d ON s.department_id = d.id AND d.institution_id = s.institution_id
+                                       LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
+                                       LEFT JOIN academic_sessions asess ON s.session_id = asess.id AND asess.institution_id = s.institution_id
                                        WHERE s.id = ? AND s.institution_id = ?");
         if (!$stmt) {
             throw new Exception("Failed to prepare student query: " . $this->conn->error);

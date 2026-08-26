@@ -705,12 +705,13 @@ class LibraryService {
 
             $recipient_email = '';
             $recipient_name = '';
+            $tx_inst_id = (int)($tx['institution_id'] ?? 0);
 
             if ($tx['borrower_type'] === 'student' && !empty($tx['student_id'])) {
-                $sq = $conn->prepare("SELECT name, email FROM students WHERE id = ? LIMIT 1");
+                $sq = $conn->prepare("SELECT name, email FROM students WHERE id = ? AND institution_id = ? LIMIT 1");
                 if ($sq) {
                     $stu_id = (int)$tx['student_id'];
-                    $sq->bind_param("i", $stu_id);
+                    $sq->bind_param("ii", $stu_id, $tx_inst_id);
                     $sq->execute();
                     $s = $sq->get_result()->fetch_assoc();
                     $sq->close();
@@ -720,10 +721,10 @@ class LibraryService {
                     }
                 }
             } else if ($tx['borrower_type'] === 'staff' && !empty($tx['staff_id'])) {
-                $uq = $conn->prepare("SELECT name, email FROM users WHERE id = ? LIMIT 1");
+                $uq = $conn->prepare("SELECT name, email FROM users WHERE id = ? AND institution_id = ? LIMIT 1");
                 if ($uq) {
                     $stf_id = (int)$tx['staff_id'];
-                    $uq->bind_param("i", $stf_id);
+                    $uq->bind_param("ii", $stf_id, $tx_inst_id);
                     $uq->execute();
                     $u = $uq->get_result()->fetch_assoc();
                     $uq->close();
@@ -755,10 +756,10 @@ class LibraryService {
             }
 
             if (EmailService::sendCustomEmail($recipient_email, $subject, $body, $inst_name)) {
-                $upd = $conn->prepare("UPDATE library_transactions SET last_reminder_sent = NOW() WHERE id = ?");
+                $upd = $conn->prepare("UPDATE library_transactions SET last_reminder_sent = NOW() WHERE id = ? AND institution_id = ?");
                 if ($upd) {
                     $tx_id = (int)$tx['id'];
-                    $upd->bind_param("i", $tx_id);
+                    $upd->bind_param("ii", $tx_id, $tx_inst_id);
                     $upd->execute();
                     $upd->close();
                 }
@@ -855,9 +856,9 @@ class LibraryService {
                        ELSE 'Unknown' 
                    END as borrower_name
             FROM library_transactions t
-            JOIN library_books b ON t.book_id = b.id
-            LEFT JOIN students s ON (t.borrower_type = 'student' AND t.student_id = s.id)
-            LEFT JOIN users u ON (t.borrower_type = 'staff' AND t.staff_id = u.id)
+            JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
+            LEFT JOIN students s ON (t.borrower_type = 'student' AND t.student_id = s.id AND s.institution_id = t.institution_id)
+            LEFT JOIN users u ON (t.borrower_type = 'staff' AND t.staff_id = u.id AND u.institution_id = t.institution_id)
             WHERE t.institution_id = ? AND t.status = 'issued' AND t.due_date < ?
             ORDER BY t.due_date ASC
             LIMIT 50
@@ -938,9 +939,9 @@ class LibraryService {
             SELECT t.*, b.title,
                    CASE WHEN t.borrower_type = 'student' THEN s.name WHEN t.borrower_type = 'staff' THEN u.name ELSE 'Unknown' END as borrower_name
             FROM library_transactions t
-            JOIN library_books b ON t.book_id = b.id
-            LEFT JOIN students s ON (t.borrower_type = 'student' AND t.student_id = s.id)
-            LEFT JOIN users u ON (t.borrower_type = 'staff' AND t.staff_id = u.id)
+            JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
+            LEFT JOIN students s ON (t.borrower_type = 'student' AND t.student_id = s.id AND s.institution_id = t.institution_id)
+            LEFT JOIN users u ON (t.borrower_type = 'staff' AND t.staff_id = u.id AND u.institution_id = t.institution_id)
             WHERE t.institution_id = ? AND t.status = 'issued' AND t.due_date < ?
             ORDER BY t.due_date ASC LIMIT 50
         ");
@@ -957,9 +958,9 @@ class LibraryService {
             SELECT t.*, b.title,
                    CASE WHEN t.borrower_type = 'student' THEN s.name WHEN t.borrower_type = 'staff' THEN u.name ELSE 'Unknown' END as borrower_name
             FROM library_transactions t
-            JOIN library_books b ON t.book_id = b.id
-            LEFT JOIN students s ON (t.borrower_type = 'student' AND t.student_id = s.id)
-            LEFT JOIN users u ON (t.borrower_type = 'staff' AND t.staff_id = u.id)
+            JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
+            LEFT JOIN students s ON (t.borrower_type = 'student' AND t.student_id = s.id AND s.institution_id = t.institution_id)
+            LEFT JOIN users u ON (t.borrower_type = 'staff' AND t.staff_id = u.id AND u.institution_id = t.institution_id)
             WHERE t.institution_id = ? AND t.status = 'issued' AND t.due_date >= ?
             ORDER BY t.due_date ASC LIMIT 50
         ");
@@ -976,9 +977,9 @@ class LibraryService {
             SELECT t.*, b.title,
                    CASE WHEN t.borrower_type = 'student' THEN s.name WHEN t.borrower_type = 'staff' THEN u.name ELSE 'Unknown' END as borrower_name
             FROM library_transactions t
-            JOIN library_books b ON t.book_id = b.id
-            LEFT JOIN students s ON (t.borrower_type = 'student' AND t.student_id = s.id)
-            LEFT JOIN users u ON (t.borrower_type = 'staff' AND t.staff_id = u.id)
+            JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
+            LEFT JOIN students s ON (t.borrower_type = 'student' AND t.student_id = s.id AND s.institution_id = t.institution_id)
+            LEFT JOIN users u ON (t.borrower_type = 'staff' AND t.staff_id = u.id AND u.institution_id = t.institution_id)
             WHERE t.institution_id = ?
             ORDER BY t.id DESC LIMIT 25
         ");

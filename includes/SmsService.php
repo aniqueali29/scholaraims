@@ -262,14 +262,14 @@ class SmsService {
         // DB Updates for non-virtual messages
         if ($test_msg && !empty($test_msg['id'])) {
             if ($res_status === 'sent') {
-                $u_stmt = $conn->prepare("UPDATE sms_queue SET status='sent', error_message=NULL, processed_at=NOW() WHERE id=?");
-                $u_stmt->bind_param("i", $test_msg['id']);
+                $u_stmt = $conn->prepare("UPDATE sms_queue SET status='sent', error_message=NULL, processed_at=NOW() WHERE id=? AND institution_id=?");
+                $u_stmt->bind_param("ii", $test_msg['id'], $institution_id);
                 $u_stmt->execute();
                 $u_stmt->close();
             } else {
                 $err = $res_error ?: 'API Failure during live test';
-                $u_stmt = $conn->prepare("UPDATE sms_queue SET status='failed', error_message=? WHERE id=?");
-                $u_stmt->bind_param("si", $err, $test_msg['id']);
+                $u_stmt = $conn->prepare("UPDATE sms_queue SET status='failed', error_message=? WHERE id=? AND institution_id=?");
+                $u_stmt->bind_param("sii", $err, $test_msg['id'], $institution_id);
                 $u_stmt->execute();
                 $u_stmt->close();
             }
@@ -477,8 +477,8 @@ class SmsService {
         }
 
         // Prepare Update Statements
-        $stmt_update_sent   = $conn->prepare("UPDATE sms_queue SET status = 'sent', processed_at = NOW(), attempts = attempts + 1 WHERE id = ?");
-        $stmt_update_failed = $conn->prepare("UPDATE sms_queue SET status = 'failed', error_message = ?, attempts = attempts + 1 WHERE id = ?");
+        $stmt_update_sent   = $conn->prepare("UPDATE sms_queue SET status = 'sent', processed_at = NOW(), attempts = attempts + 1 WHERE id = ? AND institution_id = ?");
+        $stmt_update_failed = $conn->prepare("UPDATE sms_queue SET status = 'failed', error_message = ?, attempts = attempts + 1 WHERE id = ? AND institution_id = ?");
         $stmt_log           = $conn->prepare("INSERT INTO global_attendance_sms_logs (institution_id, student_id, check_type, sent_at, phone_number, status) VALUES (?, ?, ?, NOW(), ?, 'sent')");
 
         $processed = 0;
@@ -511,14 +511,14 @@ class SmsService {
                     $url = ($m_service === 'smsgate_cloud') ? ($settings['smsgate_cloud_url'] ?? 'api.sms-gate.app:443') : (($settings['smsgate_local_ip'] ?? '') . ':' . ($settings['smsgate_local_port'] ?? '8080'));
                     $result = sendSmsGateApp($url, $settings['smsgate_username'] ?? '', $decrypted_pass, $msg['phone_number'], $msg['message'], $settings['smsgate_device_id'] ?? '');
                 }
-            } catch (Exception $e) {
+            } catch (Throwable $e) {
                 $result = ['status' => 'failed', 'error' => $e->getMessage()];
             }
 
             if ($result['status'] === 'sent') {
                 $processed++;
                 if ($stmt_update_sent) {
-                    $stmt_update_sent->bind_param("i", $msg['id']);
+                    $stmt_update_sent->bind_param("ii", $msg['id'], $institution_id);
                     $stmt_update_sent->execute();
                 }
                 
@@ -533,7 +533,7 @@ class SmsService {
                 $failed++;
                 $err_msg = substr($result['error'] ?? 'API Error', 0, 250);
                 if ($stmt_update_failed) {
-                    $stmt_update_failed->bind_param("si", $err_msg, $msg['id']);
+                    $stmt_update_failed->bind_param("sii", $err_msg, $msg['id'], $institution_id);
                     $stmt_update_failed->execute();
                 }
             }

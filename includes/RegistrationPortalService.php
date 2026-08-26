@@ -79,13 +79,15 @@ class RegistrationPortalService {
                 'phone'         => '+92301000000',
                 'profile_photo' => 'N/A',
             ];
-            $instRes = $this->conn->query("SELECT institution_name, address, phone, logo_path FROM institutions LIMIT 1");
+            $instRes = $this->conn->query("SELECT id, institution_name, address, phone, logo_path, logo_small_path FROM institutions LIMIT 1");
             if ($instRes && $instRes->num_rows > 0) {
                 $inst = $instRes->fetch_assoc();
+                $data['institution_id']   = (int)($inst['id'] ?? 1);
                 $data['institution_name'] = $inst['institution_name'];
                 $data['address']   = $inst['address'];
                 $data['phone']     = $inst['phone'];
                 $data['logo_path'] = $inst['logo_path'];
+                $data['logo_small_path'] = $inst['logo_small_path'];
             }
             return [
                 'data'      => $data,
@@ -93,7 +95,7 @@ class RegistrationPortalService {
             ];
         }
 
-        $stmt = $this->conn->prepare("SELECT s.*, inst.institution_name, inst.address, inst.phone, inst.logo_path, ses.name as session_name
+        $stmt = $this->conn->prepare("SELECT s.*, inst.id as institution_id, inst.institution_name, inst.address, inst.phone, inst.logo_path, inst.logo_small_path, ses.name as session_name
                               FROM reg_submissions s
                               LEFT JOIN academic_sessions ses ON s.session_id = ses.id
                               LEFT JOIN institutions inst ON ses.institution_id = inst.id
