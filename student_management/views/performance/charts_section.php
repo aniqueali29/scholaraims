@@ -5,7 +5,7 @@
 ?>
 <div class="perf-chart-row">
     <!-- Performance Trend -->
-    <div class="perf-glass-card p-4">
+    <div class="perf-glass-card p-3 p-md-4">
         <h3 class="perf-section-title">
             <i class="fas fa-chart-area text-primary"></i>
             Performance Trend
@@ -21,8 +21,8 @@
     </div>
 
     <!-- Category Breakdown -->
-    <div class="perf-glass-card p-4">
-        <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="perf-glass-card p-3 p-md-4">
+        <div class="d-flex justify-content-between align-items-center mb-3 mb-md-4">
             <h3 class="perf-section-title mb-0">
                 <i class="fas fa-layer-group text-primary"></i>
                 Category Breakdown

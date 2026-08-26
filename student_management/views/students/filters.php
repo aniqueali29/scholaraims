@@ -47,57 +47,67 @@
 
     <!-- Collapsible Add Form -->
     <div class="collapse mb-4" id="addStudentCollapse">
-        <div class="glass-panel border-primary border-opacity-25">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="text-primary fw-bold"><i class="fas fa-user-plus me-2"></i>New Registration</h5>
-                <button type="button" class="btn-close" data-bs-toggle="collapse" data-bs-target="#addStudentCollapse"></button>
+        <div class="glass-panel border-primary border-opacity-25 registration-card">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-light-subtle">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <div class="avatar-icon-sm bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px;">
+                        <i class="fas fa-user-plus"></i>
+                    </div>
+                    <div>
+                        <h5 class="text-primary fw-bold mb-0 text-truncate" style="font-size: 1.1rem;">New Registration</h5>
+                        <p class="text-muted small mb-0 d-none d-sm-block">Enter student credentials and admission information</p>
+                    </div>
+                </div>
+                <button type="button" class="btn-close shadow-none" data-bs-toggle="collapse" data-bs-target="#addStudentCollapse" aria-label="Close"></button>
             </div>
             <form method="POST" id="addStudentForm" enctype="multipart/form-data">
                 <input type="hidden" name="action" value="add_student">
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
-                <div class="row g-3">
-                    <div class="col-12 col-md-4 d-flex align-items-center mb-3">
-                        <div class="position-relative me-3">
-                            <img id="add_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm student-photo-preview">
-                            <label for="add_image_input" class="btn btn-xs btn-primary position-absolute bottom-0 end-0 rounded-circle p-1 student-photo-btn">
-                                <i class="fas fa-camera"></i>
-                            </label>
-                        </div>
-                        <div class="flex-grow-1">
-                            <label class="form-label small text-muted fw-bold">Student Photograph</label>
-                            <input type="file" name="student_image" id="add_image_input" class="form-control form-control-sm rounded-pill" accept="image/*">
-                            <div class="form-text x-small">Professional JPG/PNG up to 2MB</div>
+                <div class="row g-2 g-sm-3">
+                    <div class="col-12 col-lg-4">
+                        <div class="student-photo-upload-box d-flex align-items-center gap-3 p-2 rounded-3 border bg-white bg-opacity-50">
+                            <div class="position-relative flex-shrink-0">
+                                <img id="add_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm student-photo-preview" alt="Student Preview">
+                                <label for="add_image_input" class="btn btn-primary position-absolute bottom-0 end-0 rounded-circle p-0 d-flex align-items-center justify-content-center student-photo-btn" title="Upload Photo">
+                                    <i class="fas fa-camera"></i>
+                                </label>
+                            </div>
+                            <div class="flex-grow-1 min-w-0">
+                                <label class="form-label small text-muted fw-bold mb-1 d-block text-truncate">Student Photograph</label>
+                                <input type="file" name="student_image" id="add_image_input" class="form-control form-control-sm rounded-pill student-photo-input" accept="image/*">
+                                <div class="form-text x-small text-muted mt-1">Professional JPG/PNG up to 2MB</div>
+                            </div>
                         </div>
                     </div>
 
-                    <div class="col-12 col-md-4">
-                        <label class="form-label small text-muted fw-bold">Registration / Roll No</label>
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <label class="form-label small text-muted fw-bold mb-1">Registration / Roll No <span class="text-danger">*</span></label>
                         <input type="text" class="form-control rounded-pill" name="roll_no" required placeholder="e.g. 202604">
                     </div>
-                    <div class="col-12 col-md-4">
-                        <label class="form-label small text-muted fw-bold">Student Full Name</label>
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <label class="form-label small text-muted fw-bold mb-1">Student Full Name <span class="text-danger">*</span></label>
                         <input type="text" class="form-control rounded-pill" name="name" required placeholder="John Doe">
                     </div>
-                    <div class="col-12 col-sm-6 col-md-3">
-                        <label class="form-label small text-muted fw-bold">Father Name</label>
-                        <input type="text" class="form-control rounded-pill" name="father_name">
+                    <div class="col-12 col-sm-6 col-lg-3">
+                        <label class="form-label small text-muted fw-bold mb-1">Father Name</label>
+                        <input type="text" class="form-control rounded-pill" name="father_name" placeholder="Father's Full Name">
                     </div>
-                    <div class="col-12 col-sm-6 col-md-3">
-                        <label class="form-label small text-muted fw-bold">Class</label>
+                    <div class="col-12 col-sm-6 col-lg-3">
+                        <label class="form-label small text-muted fw-bold mb-1">Class</label>
                         <input type="text" class="form-control rounded-pill" name="class_name" placeholder="e.g. 10th" list="classList">
                         <datalist id="classList">
                             <?php foreach ($classes as $c) echo "<option value='" . htmlspecialchars($c) . "'>"; ?>
                         </datalist>
                     </div>
-                    <div class="col-12 col-sm-6 col-md-3">
-                        <label class="form-label small text-muted fw-bold">Section</label>
+                    <div class="col-12 col-sm-6 col-lg-3">
+                        <label class="form-label small text-muted fw-bold mb-1">Section</label>
                         <input type="text" class="form-control rounded-pill" name="section" placeholder="e.g. A" list="sectionList">
                         <datalist id="sectionList">
                             <?php foreach ($sections as $s) echo "<option value='" . htmlspecialchars($s) . "'>"; ?>
                         </datalist>
                     </div>
-                    <div class="col-12 col-sm-6 col-md-3<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
-                        <label class="form-label small text-muted fw-bold">Department</label>
+                    <div class="col-12 col-sm-6 col-lg-3<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
+                        <label class="form-label small text-muted fw-bold mb-1">Department</label>
                         <select class="form-select rounded-pill" name="department_id" id="add_department_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
                             <option value="">-- Select Department --</option>
                             <?php foreach ($all_departments as $dept): ?>
@@ -105,8 +115,8 @@
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-12 col-sm-6 col-md-3<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
-                        <label class="form-label small text-muted fw-bold">Technology / Program</label>
+                    <div class="col-12 col-sm-6 col-lg-3<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
+                        <label class="form-label small text-muted fw-bold mb-1">Technology / Program</label>
                         <select class="form-select rounded-pill" name="technology_id" id="add_technology_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
                             <option value="">-- Select Technology --</option>
                             <?php foreach ($all_technologies as $tech): ?>
@@ -118,8 +128,8 @@
                         <input type="hidden" name="department_id" value="<?php echo htmlspecialchars($_SESSION['department_id'] ?? ''); ?>">
                         <input type="hidden" name="technology_id" value="<?php echo htmlspecialchars($user_tech_id); ?>">
                     <?php endif; ?>
-                    <div class="col-12 col-sm-6 col-md-3">
-                        <label class="form-label small text-muted fw-bold">Assigned Fee Plan</label>
+                    <div class="col-12 col-sm-6 col-lg-3">
+                        <label class="form-label small text-muted fw-bold mb-1">Assigned Fee Plan</label>
                         <select class="form-select rounded-pill border-primary" name="fee_plan_id">
                             <option value="">-- No Plan Assigned --</option>
                             <?php foreach ($all_fee_plans as $plan): ?>
@@ -127,21 +137,21 @@
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-12 col-md-4">
-                        <label class="form-label small text-muted fw-bold">Email</label>
-                        <input type="email" class="form-control rounded-pill" name="email">
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <label class="form-label small text-muted fw-bold mb-1">Email Address</label>
+                        <input type="email" class="form-control rounded-pill" name="email" placeholder="student@example.com">
                     </div>
-                    <div class="col-12 col-sm-6 col-md-4">
-                        <label class="form-label small text-muted fw-bold">Student Phone</label>
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <label class="form-label small text-muted fw-bold mb-1">Student Phone</label>
                         <input type="tel" class="form-control rounded-pill phone-input" name="phone" id="add_phone">
                     </div>
-                    <div class="col-12 col-sm-6 col-md-4">
-                        <label class="form-label small text-muted fw-bold">Parent Phone</label>
+                    <div class="col-12 col-sm-6 col-lg-4">
+                        <label class="form-label small text-muted fw-bold mb-1">Parent Phone</label>
                         <input type="tel" class="form-control rounded-pill phone-input" name="parent_phone" id="add_parent_phone" placeholder="Twilio Alert Number">
                     </div>
                     
-                    <div class="col-12 col-sm-4 col-md-2">
-                         <label class="form-label small text-muted fw-bold">Gender</label>
+                    <div class="col-12 col-sm-6 col-md-4 col-lg-2">
+                         <label class="form-label small text-muted fw-bold mb-1">Gender</label>
                          <select class="form-select rounded-pill" name="gender">
                              <option value="">Select...</option>
                              <option value="Male">Male</option>
@@ -149,25 +159,28 @@
                              <option value="Other">Other</option>
                          </select>
                     </div>
-                    <div class="col-12 col-sm-4 col-md-3">
-                         <label class="form-label small text-muted fw-bold">Date of Birth</label>
+                    <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+                         <label class="form-label small text-muted fw-bold mb-1">Date of Birth</label>
                          <input type="date" class="form-control rounded-pill" name="dob">
                     </div>
-                    <div class="col-12 col-sm-4 col-md-3">
-                         <label class="form-label small text-muted fw-bold">CNIC / ID Card</label>
+                    <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+                         <label class="form-label small text-muted fw-bold mb-1">CNIC / ID Card</label>
                          <input type="text" class="form-control rounded-pill" name="cnic" placeholder="00000-0000000-0">
                     </div>
-                    <div class="col-12 col-md-4">
-                         <label class="form-label small text-muted fw-bold">Residential Address</label>
+                    <div class="col-12 col-lg-4">
+                         <label class="form-label small text-muted fw-bold mb-1">Residential Address</label>
                          <input type="text" class="form-control rounded-pill" name="address" placeholder="Main St, City...">
                     </div>
 
-                    <div class="col-12 col-sm-6 col-md-3">
-                        <label class="form-label small text-muted fw-bold">Enrollment Date</label>
+                    <div class="col-12 col-sm-6 col-lg-3">
+                        <label class="form-label small text-muted fw-bold mb-1">Enrollment Date</label>
                         <input type="date" class="form-control rounded-pill" name="enrollment_date" value="<?php echo date('Y-m-d'); ?>">
                     </div>
-                    <div class="col-12 mt-4 d-flex justify-content-end">
-                        <button type="submit" class="btn btn-primary rounded-pill px-4 shadow-sm w-100 w-sm-auto">
+                    <div class="col-12 mt-3 pt-2 border-top border-light-subtle d-flex flex-column-reverse flex-sm-row justify-content-end align-items-stretch align-items-sm-center gap-2">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4 shadow-sm" data-bs-toggle="collapse" data-bs-target="#addStudentCollapse">
+                            <i class="fas fa-times me-2"></i>Cancel
+                        </button>
+                        <button type="submit" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold">
                             <i class="fas fa-save me-2"></i>Save Student
                         </button>
                     </div>

@@ -85,22 +85,6 @@
     border-color: var(--perf-primary-light);
 }
 
-.perf-kpi-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 4px;
-    height: 100%;
-    background: var(--perf-primary);
-    opacity: 0;
-    transition: opacity 0.2s;
-}
-
-.perf-kpi-card:hover::before {
-    opacity: 1;
-}
-
 .perf-kpi-header {
     display: flex;
     justify-content: space-between;
@@ -108,8 +92,8 @@
 }
 
 .perf-kpi-title {
-    font-size: 0.8rem;
-    font-weight: 700;
+    font-size: 0.82rem;
+    font-weight: 600;
     color: var(--perf-text-secondary);
     margin: 0;
     line-height: 1.2;
@@ -127,12 +111,12 @@
 }
 
 .perf-kpi-value {
-    font-size: 2rem;
-    font-weight: 800;
-    letter-spacing: -0.04em;
+    font-size: 1.85rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
     color: var(--perf-text-primary);
-    margin: 0.5rem 0;
-    line-height: 1;
+    margin: 0.4rem 0;
+    line-height: 1.1;
 }
 
 .perf-kpi-context {

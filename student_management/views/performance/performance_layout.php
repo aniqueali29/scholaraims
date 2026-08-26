@@ -30,9 +30,9 @@ if (!$isAjax): ?>
 <div class="performance-page-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
     <?php include(__DIR__ . '/header.php'); ?>
 
-    <?php include(__DIR__ . '/filters_sidebar.php'); ?>
-
     <?php include(__DIR__ . '/stats_kpi.php'); ?>
+
+    <?php include(__DIR__ . '/filters_sidebar.php'); ?>
 
     <?php include(__DIR__ . '/charts_section.php'); ?>
 
@@ -42,13 +42,11 @@ if (!$isAjax): ?>
 <!-- Academic Risk Policy Configuration Modal (Shared Component) -->
 <div class="modal fade academic-risk-modal" id="academicRiskModal" tabindex="-1" aria-labelledby="academicRiskModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg overflow-hidden">
-            <div class="modal-body p-0">
-                <?php 
-                $is_modal = true;
-                include(__DIR__ . '/../settings/components/academic_risk_policy.php'); 
-                ?>
-            </div>
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <?php
+            $is_modal = true;
+            include(__DIR__ . '/../settings/components/academic_risk_policy.php');
+            ?>
         </div>
     </div>
 </div>

@@ -5,13 +5,18 @@
 ?>
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
     <div>
-        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
+        <h2 class="head-header d-flex align-items-center gap-2 mb-1 flex-wrap">
             <i class="fas fa-chart-pie text-primary page-title-icon"></i>
             Performance Analysis
         </h2>
         <p class="text-secondary mb-0">Track academic progress, strength radars, attendance patterns, and grade insights.</p>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
+        <!-- Mobile Filter Drawer Button -->
+        <button class="btn btn-outline-primary rounded-pill px-3 py-2 d-lg-none header-action-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#filterSidebar" aria-controls="filterSidebar">
+            <i class="fas fa-filter me-1"></i>Filters
+        </button>
+
         <div class="dropdown">
             <button class="btn btn-outline-primary rounded-pill px-3 py-2 dropdown-toggle d-inline-flex align-items-center gap-2 shadow-sm performance-export-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                 <i class="fas fa-file-export"></i>

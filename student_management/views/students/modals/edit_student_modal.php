@@ -19,17 +19,19 @@
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                     
                     <div class="row g-3">
-                        <div class="col-12 d-flex align-items-center mb-2">
-                            <div class="position-relative me-3">
-                                <img id="edit_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm student-photo-preview">
-                                <label for="edit_image_input" class="btn btn-xs btn-primary position-absolute bottom-0 end-0 rounded-circle p-1 student-photo-btn">
-                                    <i class="fas fa-camera"></i>
-                                </label>
-                            </div>
-                            <div class="flex-grow-1">
-                                <label class="form-label-pro">Update Photograph</label>
-                                <input type="file" name="student_image" id="edit_image_input" class="form-control-pro form-control-sm" accept="image/*">
-                                <div class="form-text x-small">JPG/PNG/WEBP • Max 2MB</div>
+                        <div class="col-12 mb-2">
+                            <div class="student-photo-upload-box d-flex align-items-center gap-3 p-2 rounded-3 border bg-light">
+                                <div class="position-relative flex-shrink-0">
+                                    <img id="edit_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm student-photo-preview" alt="Student Photo">
+                                    <label for="edit_image_input" class="btn btn-primary position-absolute bottom-0 end-0 rounded-circle p-0 d-flex align-items-center justify-content-center student-photo-btn" title="Update Photo">
+                                        <i class="fas fa-camera"></i>
+                                    </label>
+                                </div>
+                                <div class="flex-grow-1 min-w-0">
+                                    <label class="form-label-pro mb-1 d-block text-truncate">Update Photograph</label>
+                                    <input type="file" name="student_image" id="edit_image_input" class="form-control-pro form-control-sm student-photo-input" accept="image/*">
+                                    <div class="form-text x-small text-muted mt-1">JPG/PNG/WEBP • Max 2MB</div>
+                                </div>
                             </div>
                         </div>
                         <div class="col-md-4">

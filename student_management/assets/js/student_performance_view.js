@@ -16,15 +16,28 @@
     }
 
     function initAttendanceChart() {
-        const canvas = document.getElementById('attendanceChart_v2');
+        const canvas = document.getElementById('attendanceDoughnutChart') || document.getElementById('attendanceChart_v2');
         if (!canvas || typeof Chart === 'undefined') return;
+
+        let dataValues = [0, 0, 0, 0];
+        const rawChart = parseJsonData(canvas, 'chart', null);
+        if (rawChart) {
+            dataValues = [
+                parseInt(rawChart.present || 0, 10),
+                parseInt(rawChart.absent || 0, 10),
+                parseInt(rawChart.late || 0, 10),
+                parseInt(rawChart.excused || 0, 10)
+            ];
+        } else {
+            dataValues = parseJsonData(canvas, 'values', [0, 0, 0, 0]);
+        }
 
         new Chart(canvas.getContext('2d'), {
             type: 'doughnut',
             data: {
                 labels: ['Present', 'Absent', 'Late', 'Excused'],
                 datasets: [{
-                    data: parseJsonData(canvas, 'values', []),
+                    data: dataValues,
                     backgroundColor: ['#10B981', '#EF4444', '#F59E0B', '#3B82F6'],
                     borderWidth: 2,
                     borderColor: '#ffffff',
@@ -37,27 +50,41 @@
                 plugins: {
                     legend: {
                         position: 'bottom',
-                        labels: { padding: 20, usePointStyle: true, font: { weight: 'bold' } }
+                        labels: { padding: 15, usePointStyle: true, font: { weight: 'bold', size: 11 } }
                     }
-                }
+                },
+                cutout: '65%'
             }
         });
     }
 
     function initPerformanceChart() {
-        const canvas = document.getElementById('performanceChart_v2');
+        const canvas = document.getElementById('subjectPerformanceChart') || document.getElementById('performanceChart_v2');
         if (!canvas || typeof Chart === 'undefined') return;
+
+        let labels = [];
+        let values = [];
+        const rawChart = parseJsonData(canvas, 'chart', null);
+        if (Array.isArray(rawChart)) {
+            rawChart.forEach(item => {
+                labels.push(item.subject_name || 'Subject');
+                values.push(parseFloat(item.avg_percentage || 0));
+            });
+        } else {
+            labels = parseJsonData(canvas, 'labels', []);
+            values = parseJsonData(canvas, 'values', []);
+        }
 
         new Chart(canvas.getContext('2d'), {
             type: 'bar',
             data: {
-                labels: parseJsonData(canvas, 'labels', []),
+                labels: labels,
                 datasets: [{
-                    label: 'Average Score (%)',
-                    data: parseJsonData(canvas, 'values', []),
-                    backgroundColor: 'rgba(59, 130, 246, 0.8)',
-                    borderRadius: 6,
-                    barThickness: 25
+                    label: 'Subject Average (%)',
+                    data: values,
+                    backgroundColor: 'rgba(59, 130, 246, 0.85)',
+                    borderRadius: 8,
+                    barThickness: 24
                 }]
             },
             options: {
@@ -73,22 +100,25 @@
     }
 
     function initTrendChart() {
-        const canvas = document.getElementById('trendChart');
+        const canvas = document.getElementById('performanceTrendChart') || document.getElementById('trendChart');
         if (!canvas || typeof Chart === 'undefined') return;
 
         const ctx = canvas.getContext('2d');
-        const gradient = ctx.createLinearGradient(0, 0, 0, 400);
-        gradient.addColorStop(0, 'rgba(59, 130, 246, 0.4)');
+        const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+        gradient.addColorStop(0, 'rgba(59, 130, 246, 0.35)');
         gradient.addColorStop(1, 'rgba(59, 130, 246, 0.0)');
+
+        const labels = parseJsonData(canvas, 'labels', []);
+        const scores = parseJsonData(canvas, 'scores', parseJsonData(canvas, 'values', []));
         const names = parseJsonData(canvas, 'names', []);
 
         new Chart(ctx, {
             type: 'line',
             data: {
-                labels: parseJsonData(canvas, 'labels', []),
+                labels: labels,
                 datasets: [{
                     label: 'Exam Score (%)',
-                    data: parseJsonData(canvas, 'values', []),
+                    data: scores,
                     borderColor: '#3b82f6',
                     backgroundColor: gradient,
                     borderWidth: 3,

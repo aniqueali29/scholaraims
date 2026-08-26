@@ -1370,6 +1370,12 @@
         if (e.target && ['classFilter', 'sectionFilter', 'statusFilter', 'techFilter', 'studentLimitFilter'].includes(e.target.id)) {
             window.filterStudents(1);
         }
+        if (e.target && e.target.id === 'add_image_input') {
+            window.previewImage(e.target, 'add_img_preview');
+        }
+        if (e.target && e.target.id === 'edit_image_input') {
+            window.previewImage(e.target, 'edit_img_preview');
+        }
         if (e.target && e.target.name === 'promote_type') {
             window.togglePromoteFields();
         }
@@ -1379,5 +1385,27 @@
     const addDeptSelect = document.querySelector('#addStudentForm select[name="department_id"]');
     if (addDeptSelect && addDeptSelect.value !== "") {
         window.filterTechByDept(addDeptSelect.value, 'addStudentForm');
+    }
+
+    // Floating Add Button State Sync with New Registration Collapse
+    const addStudentCollapseEl = document.getElementById('addStudentCollapse');
+    const floatingAddBtn = document.querySelector('.floating-add-btn');
+    if (addStudentCollapseEl && floatingAddBtn) {
+        addStudentCollapseEl.addEventListener('show.bs.collapse', function() {
+            floatingAddBtn.classList.add('is-open');
+        });
+        addStudentCollapseEl.addEventListener('shown.bs.collapse', function() {
+            floatingAddBtn.classList.add('is-open');
+        });
+        addStudentCollapseEl.addEventListener('hide.bs.collapse', function() {
+            floatingAddBtn.classList.remove('is-open');
+        });
+        addStudentCollapseEl.addEventListener('hidden.bs.collapse', function() {
+            floatingAddBtn.classList.remove('is-open');
+        });
+
+        if (addStudentCollapseEl.classList.contains('show')) {
+            floatingAddBtn.classList.add('is-open');
+        }
     }
 })();

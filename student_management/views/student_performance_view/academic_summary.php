@@ -50,13 +50,23 @@
     <div class="col-lg-6">
         <div class="card border-0 shadow-sm rounded-4 p-4 h-100 bg-white">
             <h5 class="fw-bold text-dark mb-3">Academic Timeline Trend</h5>
-            <div class="chart-container flex-grow-1 position-relative" style="min-height: 250px;">
-                <canvas id="performanceTrendChart" 
-                        data-labels="<?php echo htmlspecialchars(json_encode($dossier['trend_labels']), ENT_QUOTES, 'UTF-8'); ?>"
-                        data-scores="<?php echo htmlspecialchars(json_encode($dossier['trend_data']), ENT_QUOTES, 'UTF-8'); ?>"
-                        data-names="<?php echo htmlspecialchars(json_encode($dossier['trend_names']), ENT_QUOTES, 'UTF-8'); ?>">
-                </canvas>
-            </div>
+            <?php if (empty($dossier['trend_data'])): ?>
+                <div class="student-empty-state">
+                    <div class="empty-icon-circle">
+                        <i class="fas fa-chart-line"></i>
+                    </div>
+                    <div class="empty-title">No Timeline History</div>
+                    <p class="empty-desc">Chronological assessment trends will map out here as exams are completed over time.</p>
+                </div>
+            <?php else: ?>
+                <div class="chart-container flex-grow-1 position-relative" style="min-height: 250px;">
+                    <canvas id="performanceTrendChart"
+                            data-labels="<?php echo htmlspecialchars(json_encode($dossier['trend_labels']), ENT_QUOTES, 'UTF-8'); ?>"
+                            data-scores="<?php echo htmlspecialchars(json_encode($dossier['trend_data']), ENT_QUOTES, 'UTF-8'); ?>"
+                            data-names="<?php echo htmlspecialchars(json_encode($dossier['trend_names']), ENT_QUOTES, 'UTF-8'); ?>">
+                    </canvas>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
 </div>

@@ -81,22 +81,6 @@
     border-color: var(--perf-primary-light);
 }
 
-.perf-kpi-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 4px;
-    height: 100%;
-    background: var(--perf-primary);
-    opacity: 0;
-    transition: opacity 0.2s;
-}
-
-.perf-kpi-card:hover::before {
-    opacity: 1;
-}
-
 .perf-kpi-header {
     display: flex;
     justify-content: space-between;

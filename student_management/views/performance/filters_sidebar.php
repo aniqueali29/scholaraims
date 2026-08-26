@@ -1,30 +1,30 @@
 <?php
 /**
- * Academic Performance - Responsive Enterprise Filter Toolbar Partial
+ * Academic Performance - Responsive Enterprise Filter Sidebar & Drawer Partial
+ * (Inline Glass Panel on Desktop, Slide-Out Offcanvas Drawer on Mobile/Tablet)
  */
+$def_start = !empty($institution['active_session_start']) ? $institution['active_session_start'] : date('Y-01-01');
+$def_end = !empty($institution['active_session_end']) ? $institution['active_session_end'] : date('Y-12-31');
 ?>
-<!-- Mobile Filter Toggle Button -->
-<div class="d-flex justify-content-between align-items-center mb-3 perf-mobile-filter-btn">
-    <h5 class="fw-bold mb-0 text-dark">Filters</h5>
-    <button class="btn btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#performanceFiltersOffcanvas" aria-controls="performanceFiltersOffcanvas">
-        <i class="fas fa-sliders me-2"></i> Show Filters
-    </button>
-</div>
 
-<!-- Responsive Filter Container (Toolbar on Desktop, Drawer on Mobile) -->
-<div class="offcanvas-md offcanvas-end" tabindex="-1" id="performanceFiltersOffcanvas" aria-labelledby="performanceFiltersOffcanvasLabel">
-    <div class="offcanvas-header border-bottom">
-        <h5 class="offcanvas-title fw-bold" id="performanceFiltersOffcanvasLabel"><i class="fas fa-sliders text-primary me-2"></i>Filters &amp; Scope</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#performanceFiltersOffcanvas" aria-label="Close"></button>
-    </div>
-    
-    <div class="offcanvas-body p-3 p-md-0">
-        <div class="perf-filter-toolbar w-100 perf-header-sticky">
-            <form id="performanceFilterForm" class="w-100 d-flex flex-column flex-md-row flex-wrap align-items-md-center gap-3" data-ajax-self="true" onsubmit="return false;">
+<!-- Responsive Filters Container (Slide-out Offcanvas on Mobile, Inline Card on Desktop) -->
+<div class="offcanvas-lg offcanvas-start filter-sidebar-offcanvas mb-4" tabindex="-1" id="filterSidebar" aria-labelledby="filterSidebarLabel">
+    <div class="glass-panel p-4 w-100">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="fw-bold mb-0 text-dark" id="filterSidebarLabel">
+                <i class="fas fa-filter me-2 text-primary"></i>Filters
+            </h5>
+            <!-- Close button for Mobile Offcanvas -->
+            <button type="button" class="btn-close d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#filterSidebar" aria-label="Close"></button>
+        </div>
+
+        <form id="performanceFilterForm" class="w-100" data-ajax-self="true" onsubmit="return false;">
+            <div class="row g-3 align-items-end">
                 
-                <div class="perf-filter-group">
-                    <span class="perf-filter-label">Session</span>
-                    <select id="filter-session" class="perf-filter-select w-100">
+                <!-- Session -->
+                <div class="col-12 col-md-6 col-lg-2">
+                    <label class="form-label small fw-bold text-dark mb-1">Session</label>
+                    <select id="filter-session" class="filter-select-input">
                         <option value="-1">All Sessions</option>
                         <?php foreach($sessions_list as $s): ?>
                             <option value="<?php echo (int)$s['id']; ?>" <?php echo !empty($s['is_active']) ? 'selected' : ''; ?>>
@@ -34,9 +34,10 @@
                     </select>
                 </div>
 
-                <div class="perf-filter-group">
-                    <span class="perf-filter-label">Program</span>
-                    <select id="filter-technology" class="perf-filter-select w-100">
+                <!-- Program / Technology -->
+                <div class="col-12 col-md-6 col-lg-2">
+                    <label class="form-label small fw-bold text-dark mb-1">Technology / Program</label>
+                    <select id="filter-technology" class="filter-select-input">
                         <option value="0">All Programs</option>
                         <?php foreach($technologies as $tech): ?>
                             <option value="<?php echo (int)$tech['id']; ?>">
@@ -46,33 +47,36 @@
                     </select>
                 </div>
 
-                <div class="perf-filter-group">
-                    <span class="perf-filter-label">Class</span>
-                    <select id="filter-class" class="perf-filter-select w-100">
+                <!-- Class -->
+                <div class="col-12 col-md-6 col-lg-2">
+                    <label class="form-label small fw-bold text-dark mb-1">Class</label>
+                    <select id="filter-class" class="filter-select-input">
                         <option value="">All Classes</option>
                         <?php foreach($classes as $c): ?>
                             <option value="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>">
-                                <?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>
+                                Class <?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
                 </div>
 
-                <div class="perf-filter-group">
-                    <span class="perf-filter-label">Sec</span>
-                    <select id="filter-section" class="perf-filter-select w-100">
+                <!-- Section -->
+                <div class="col-12 col-md-6 col-lg-1">
+                    <label class="form-label small fw-bold text-dark mb-1">Section</label>
+                    <select id="filter-section" class="filter-select-input">
                         <option value="">All</option>
                         <?php foreach($sections as $sec): ?>
                             <option value="<?php echo htmlspecialchars($sec, ENT_QUOTES, 'UTF-8'); ?>">
-                                <?php echo htmlspecialchars($sec, ENT_QUOTES, 'UTF-8'); ?>
+                                Section <?php echo htmlspecialchars($sec, ENT_QUOTES, 'UTF-8'); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
                 </div>
 
-                <div class="perf-filter-group">
-                    <span class="perf-filter-label">Category</span>
-                    <select id="filter-exam-type" class="perf-filter-select w-100">
+                <!-- Category / Exam Type -->
+                <div class="col-12 col-md-6 col-lg-2">
+                    <label class="form-label small fw-bold text-dark mb-1">Category</label>
+                    <select id="filter-exam-type" class="filter-select-input">
                         <option value="">All Categories</option>
                         <?php foreach($exam_types as $type): ?>
                             <option value="<?php echo htmlspecialchars($type, ENT_QUOTES, 'UTF-8'); ?>">
@@ -83,37 +87,46 @@
                 </div>
 
                 <!-- Date Range -->
-                <div class="perf-filter-group ms-md-auto d-flex flex-column flex-md-row align-items-start align-items-md-center">
-                    <span class="perf-filter-label d-none d-lg-inline">Date</span>
-                    <div class="d-flex align-items-center gap-2 w-100">
-                        <input type="date" id="filter-date-start" class="perf-filter-select flex-grow-1"
-                               value="<?php echo htmlspecialchars(!empty($institution['active_session_start']) ? $institution['active_session_start'] : date('Y-m-01'), ENT_QUOTES, 'UTF-8'); ?>">
-                        <span class="text-muted fw-bold">&rarr;</span>
-                        <input type="date" id="filter-date-end" class="perf-filter-select flex-grow-1"
-                               value="<?php echo htmlspecialchars(!empty($institution['active_session_end']) ? $institution['active_session_end'] : date('Y-12-31'), ENT_QUOTES, 'UTF-8'); ?>">
+                <div class="col-12 col-md-12 col-lg-3">
+                    <label class="form-label small fw-bold text-dark mb-1">Date Range</label>
+                    <div class="d-flex flex-column flex-sm-row align-items-center gap-2">
+                        <div class="filter-date-input-wrap w-100">
+                            <i class="fas fa-calendar-alt filter-date-icon"></i>
+                            <input type="date" id="filter-date-start" class="filter-date-input"
+                                   value="<?php echo htmlspecialchars($def_start, ENT_QUOTES, 'UTF-8'); ?>">
+                        </div>
+                        <span class="text-muted small fw-semibold d-none d-sm-inline">&rarr;</span>
+                        <div class="text-center small text-muted d-sm-none">to</div>
+                        <div class="filter-date-input-wrap w-100">
+                            <i class="fas fa-calendar-check filter-date-icon"></i>
+                            <input type="date" id="filter-date-end" class="filter-date-input"
+                                   value="<?php echo htmlspecialchars($def_end, ENT_QUOTES, 'UTF-8'); ?>">
+                        </div>
                     </div>
                 </div>
 
                 <!-- Actions -->
-                <div class="perf-filter-group d-flex justify-content-end mt-3 mt-md-0">
-                    <button type="button" class="perf-export-btn" id="btnResetPerfFilters" title="Reset All Filters">
-                        <i class="fas fa-rotate-left"></i>
+                <div class="col-12 col-lg-auto ms-lg-auto d-flex align-items-center gap-2 mt-3 mt-lg-0 justify-content-end">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3 py-2" id="btnResetPerfFilters" title="Reset All Filters">
+                        <i class="fas fa-rotate-left me-1"></i>Reset
                     </button>
-                    <button type="button" class="perf-export-btn" id="btnApplyPerfFilters" style="background: var(--perf-primary); color: white; border: none;">
-                        <i class="fas fa-filter"></i> Apply
+                    <button type="button" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm d-inline-flex align-items-center gap-2" id="btnApplyPerfFilters">
+                        <i class="fas fa-filter"></i>
+                        <span>Apply</span>
                     </button>
                 </div>
-                
-                <!-- Hidden Student Dropdown for backward compatibility -->
-                <select id="filter-student" class="d-none">
-                    <option value="0">All Students</option>
-                    <?php foreach($all_students as $st): ?>
-                        <option value="<?php echo (int)$st['id']; ?>">
-                            <?php echo htmlspecialchars($st['name'], ENT_QUOTES, 'UTF-8'); ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </form>
-        </div>
+
+            </div>
+
+            <!-- Hidden Student Dropdown for backward compatibility -->
+            <select id="filter-student" class="d-none">
+                <option value="0">All Students</option>
+                <?php foreach($all_students as $st): ?>
+                    <option value="<?php echo (int)$st['id']; ?>">
+                        <?php echo htmlspecialchars($st['name'], ENT_QUOTES, 'UTF-8'); ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </form>
     </div>
 </div>

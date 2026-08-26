@@ -26,7 +26,7 @@
                                     <div class="fw-bold text-truncate small"><?php echo htmlspecialchars($att['field_label'] ?? $att['field_name']); ?></div>
                                 </div>
                                 <div>
-                                    <a href="../api/view_attachment.php?file=<?php echo urlencode($att['field_value']); ?>" target="_blank" class="btn btn-sm btn-light border rounded-pill px-3 w-100">
+                                    <a href="attachment/<?php echo urlencode($att['field_value']); ?>" target="_blank" class="btn btn-sm btn-light border rounded-pill px-3 w-100">
                                         <i class="fas fa-eye me-1"></i> View
                                     </a>
                                 </div>

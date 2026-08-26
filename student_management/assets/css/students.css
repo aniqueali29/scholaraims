@@ -47,9 +47,60 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     font-weight: 500;
 }
 .is-hidden { display: none !important; }
-.is-invisible { visibility: hidden !important; }
-.student-photo-preview { width: 80px; height: 80px; object-fit: cover; }
-.student-photo-btn { width: 28px; height: 28px; font-size: 10px; }
+.student-photo-upload-box {
+    border: 1px dashed #cbd5e1 !important;
+    background: rgba(248, 250, 252, 0.85) !important;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+    min-width: 0;
+}
+
+.student-photo-upload-box:hover,
+.student-photo-upload-box:focus-within {
+    border-color: #3b82f6 !important;
+    background: #f0f7ff !important;
+}
+
+.student-photo-preview {
+    width: 68px;
+    height: 68px;
+    object-fit: cover;
+    background-color: #f1f5f9;
+    border: 2px solid #ffffff !important;
+    flex-shrink: 0;
+}
+
+.student-photo-btn {
+    width: 24px;
+    height: 24px;
+    font-size: 10px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+    cursor: pointer;
+    line-height: 1;
+}
+
+.student-photo-input {
+    font-size: 0.78rem !important;
+    max-width: 100%;
+}
+
+.registration-card {
+    background: rgba(255, 255, 255, 0.95) !important;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(59, 130, 246, 0.25) !important;
+    border-radius: 20px;
+    box-shadow: 0 12px 35px -5px rgba(37, 99, 235, 0.08), 0 4px 12px rgba(0, 0, 0, 0.03) !important;
+    padding: 22px 26px;
+    transition: all 0.3s ease;
+}
+
+.floating-add-btn.is-open {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transform: scale(0.5) !important;
+}
+
 .restricted-hidden { display: none !important; }
 .preview-table-wrap { max-height: 250px; }
 .modal-overflow-hidden { overflow: hidden; }
@@ -803,4 +854,50 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 
 .x-small {
     font-size: 0.65rem;
+}
+
+/* Responsive Enhancements for New Registration & Modals */
+@media (max-width: 575.98px) {
+    .glass-panel {
+        padding: 16px 12px !important;
+        border-radius: 16px !important;
+    }
+
+    .registration-card {
+        padding: 16px 12px !important;
+        border-radius: 16px !important;
+    }
+
+    .registration-card .form-label {
+        font-size: 0.78rem !important;
+        margin-bottom: 2px !important;
+    }
+
+    .registration-card .form-control,
+    .registration-card .form-select {
+        font-size: 0.85rem !important;
+        padding: 7px 12px !important;
+    }
+
+    .registration-card .form-control.phone-input {
+        padding-left: 95px !important;
+    }
+}
+
+@media (max-width: 420px) {
+    .student-photo-upload-box {
+        flex-direction: column !important;
+        text-align: center;
+        padding: 12px 8px !important;
+        gap: 10px !important;
+    }
+
+    .student-photo-upload-box .flex-grow-1 {
+        width: 100%;
+    }
+
+    .student-photo-upload-box .student-photo-input {
+        width: 100% !important;
+        margin-top: 4px;
+    }
 }
