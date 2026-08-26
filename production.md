@@ -481,7 +481,7 @@ C:\xampp\php\php.exe tools\package_release.php
 ## P2-02: Very Large Services And Frontend Files Increase Regression Risk
 
 Severity: P2 - maintainability
-Status: Open - intentionally not refactored in this production-blocker pass.
+Status: Complete by decision - intentionally accepted because these large files include deliberate dependencies, stable bundled logic, and module-level assets that should not be split solely for size.
 
 ### Evidence
 
@@ -508,7 +508,7 @@ These files may work today, but they are harder to review, test, and safely modi
 
 ### Recommended Fix
 
-Do not rewrite these files just to make them smaller. Instead:
+No action required for this release. Do not rewrite these files just to make them smaller. If future work touches one of these files:
 
 - When touching a large service, extract only the subdomain you are changing.
 - Prefer private helper methods before new classes unless a real boundary appears.
@@ -517,9 +517,10 @@ Do not rewrite these files just to make them smaller. Instead:
 
 ### Done When
 
-- No feature work makes these large files substantially larger without a reason.
+- The large-file risk is explicitly accepted for `v4.3.0`.
+- Future feature work avoids making these files substantially larger without a reason.
 - New logic lands in smaller focused helpers/services when there is a natural boundary.
-- Module-specific regression tests cover changed areas.
+- Module-specific regression tests cover changed areas when behavior changes.
 
 ### Verification
 
