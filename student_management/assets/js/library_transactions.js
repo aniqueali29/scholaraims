@@ -3,11 +3,35 @@
  */
 
 (function() {
+    function getEndpoint(file) {
+        if (typeof window.getAjaxTargetUrl === 'function') {
+            return window.getAjaxTargetUrl(file);
+        }
+        if (typeof getAjaxTargetUrl === 'function') {
+            return getAjaxTargetUrl(file);
+        }
+        return file;
+    }
+
     function notify(message, type = 'danger') {
         if (typeof window.showToast === 'function') window.showToast(message, type);
     }
 
-    // 1. Status Filter Tabs
+    function getActiveStatus() {
+        if ($('#txStatusSelect').length) {
+            return $('#txStatusSelect').val() || '';
+        }
+        return $('.lib-cat-pill.active').data('status') || '';
+    }
+
+    // 1. Status Filter Dropdown & Tabs
+    $(document).off('change', '#txStatusSelect').on('change', '#txStatusSelect', function() {
+        const status = $(this).val();
+        const search = $('#txSearchInput').val();
+        const perPage = $('#txPerPageSelect').val();
+        loadTxList(1, status, search, perPage);
+    });
+
     $(document).off('click', '.lib-category-pills [data-status]').on('click', '.lib-category-pills [data-status]', function(e) {
         e.preventDefault();
         const status = $(this).data('status');
@@ -21,7 +45,7 @@
     $(document).off('input', '#txSearchInput').on('input', '#txSearchInput', function() {
         clearTimeout(txSearchTimer);
         const search = $(this).val();
-        const status = $('.lib-cat-pill.active').data('status') || '';
+        const status = getActiveStatus();
         const perPage = $('#txPerPageSelect').val();
         txSearchTimer = setTimeout(() => {
             loadTxList(1, status, search, perPage);
@@ -29,7 +53,7 @@
     });
 
     $(document).off('click', '#clearTxSearchBtn').on('click', '#clearTxSearchBtn', function() {
-        const status = $('.lib-cat-pill.active').data('status') || '';
+        const status = getActiveStatus();
         const perPage = $('#txPerPageSelect').val();
         loadTxList(1, status, '', perPage);
     });
@@ -37,7 +61,7 @@
     // 3. Per Page
     $(document).off('change', '#txPerPageSelect').on('change', '#txPerPageSelect', function() {
         const search = $('#txSearchInput').val();
-        const status = $('.lib-cat-pill.active').data('status') || '';
+        const status = getActiveStatus();
         loadTxList(1, status, search, $(this).val());
     });
 
@@ -47,33 +71,63 @@
         const page = $(this).data('page');
         if (!page) return;
         const search = $('#txSearchInput').val();
-        const status = $('.lib-cat-pill.active').data('status') || '';
+        const status = getActiveStatus();
         const perPage = $('#txPerPageSelect').val();
         loadTxList(page, status, search, perPage);
     });
 
     function loadTxList(page, status, search, perPage) {
-        const url = `library_transactions.php?page=${page}&status=${encodeURIComponent(status || '')}&search=${encodeURIComponent(search || '')}&per_page=${perPage || 10}`;
+        const query = `page=${page}&status=${encodeURIComponent(status || '')}&search=${encodeURIComponent(search || '')}&per_page=${perPage || 10}`;
+        const target = getEndpoint(`library_transactions.php?${query}`);
         if (typeof loadModule === 'function') {
-            loadModule(url);
+            loadModule(`library_transactions.php?${query}`);
         } else {
-            window.location.href = url;
+            window.location.href = target;
         }
     }
 
-    // 5. Borrower Type Toggle in Issue Modal
+    // 5. Select2 Initialization in Issue Modal
+    function initIssueModalSelect2() {
+        if (typeof $.fn.select2 !== 'function') return;
+        $('#issueBookModal .js-select2-library').each(function() {
+            const $el = $(this);
+            const placeholder = $el.data('placeholder') || 'Type to search...';
+            if ($el.hasClass('select2-hidden-accessible')) {
+                $el.select2('destroy');
+            }
+            $el.select2({
+                dropdownParent: $('#issueBookModal'),
+                width: '100%',
+                placeholder: placeholder,
+                allowClear: true
+            });
+        });
+    }
+
+    $(document).off('shown.bs.modal', '#issueBookModal').on('shown.bs.modal', '#issueBookModal', function() {
+        initIssueModalSelect2();
+    });
+
+    $(document).off('hidden.bs.modal', '#issueBookModal').on('hidden.bs.modal', '#issueBookModal', function() {
+        $('#issueBookForm')[0].reset();
+        $('#issue_book_id, #issue_student_id, #issue_staff_id').val('').trigger('change');
+        $('#issue_borrower_type').val('student').trigger('change');
+    });
+
+    // 6. Borrower Type Toggle in Issue Modal
     $(document).off('change', '#issue_borrower_type').on('change', '#issue_borrower_type', function() {
         if ($(this).val() === 'staff') {
             $('.js-borrower-student-box').hide();
             $('.js-borrower-staff-box').show();
-            $('#issue_student_id').prop('required', false);
+            $('#issue_student_id').prop('required', false).val('').trigger('change');
             $('#issue_staff_id').prop('required', true);
         } else {
             $('.js-borrower-staff-box').hide();
             $('.js-borrower-student-box').show();
-            $('#issue_staff_id').prop('required', false);
+            $('#issue_staff_id').prop('required', false).val('').trigger('change');
             $('#issue_student_id').prop('required', true);
         }
+        initIssueModalSelect2();
     });
 
     // 6. Return Book Modal Populate
@@ -117,12 +171,13 @@
         e.preventDefault();
         const btn = $('#saveIssueBookBtn');
         const orig = btn.html();
-        btn.prop('disabled', true).html('<i class="ti ti-loader ti-spin me-1"></i> Processing...');
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Processing...');
 
-        $.post('library_transactions.php', $(this).serialize(), function(resp) {
+        $.post(getEndpoint('library_transactions.php'), $(this).serialize(), function(resp) {
             btn.prop('disabled', false).html(orig);
             if (resp.success) {
-                const modal = bootstrap.Modal.getInstance(document.getElementById('issueBookModal'));
+                const modalEl = document.getElementById('issueBookModal');
+                const modal = bootstrap.Modal.getInstance(modalEl);
                 if (modal) modal.hide();
                 notify(resp.message, 'success');
                 if (typeof loadModule === 'function') loadModule('library_transactions.php');
@@ -141,12 +196,13 @@
         e.preventDefault();
         const btn = $('#saveReturnBookBtn');
         const orig = btn.html();
-        btn.prop('disabled', true).html('<i class="ti ti-loader ti-spin me-1"></i> Processing...');
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Processing...');
 
-        $.post('library_transactions.php', $(this).serialize(), function(resp) {
+        $.post(getEndpoint('library_transactions.php'), $(this).serialize(), function(resp) {
             btn.prop('disabled', false).html(orig);
             if (resp.success) {
-                const modal = bootstrap.Modal.getInstance(document.getElementById('returnBookModal'));
+                const modalEl = document.getElementById('returnBookModal');
+                const modal = bootstrap.Modal.getInstance(modalEl);
                 if (modal) modal.hide();
                 notify(resp.message, 'success');
                 if (typeof loadModule === 'function') loadModule('library_transactions.php');
@@ -165,12 +221,13 @@
         e.preventDefault();
         const btn = $('#saveMarkLostBtn');
         const orig = btn.html();
-        btn.prop('disabled', true).html('<i class="ti ti-loader ti-spin me-1"></i> Updating...');
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Updating...');
 
-        $.post('library_transactions.php', $(this).serialize(), function(resp) {
+        $.post(getEndpoint('library_transactions.php'), $(this).serialize(), function(resp) {
             btn.prop('disabled', false).html(orig);
             if (resp.success) {
-                const modal = bootstrap.Modal.getInstance(document.getElementById('markLostModal'));
+                const modalEl = document.getElementById('markLostModal');
+                const modal = bootstrap.Modal.getInstance(modalEl);
                 if (modal) modal.hide();
                 notify(resp.message, 'success');
                 if (typeof loadModule === 'function') loadModule('library_transactions.php');

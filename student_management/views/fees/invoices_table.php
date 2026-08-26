@@ -72,10 +72,10 @@ if (!defined('CSP_NONCE')) exit;
 
                         <!-- More Actions Dropdown -->
                         <div class="dropdown d-inline-block">
-                            <button class="btn btn-sm btn-white text-secondary border rounded-circle shadow-sm btn-action-sm dropdown-toggle no-caret" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="More Options">
+                            <button class="btn btn-sm btn-white text-secondary border rounded-circle shadow-sm btn-action-sm dropdown-toggle no-caret" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="More Options">
                                 <i class="fas fa-ellipsis-v"></i>
                             </button>
-                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 py-2 invoice-action-dropdown" style="font-size: 0.85rem; min-width: 190px; z-index: 1050;">
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 py-2 invoice-action-dropdown" style="font-size: 0.85rem; min-width: 190px; z-index: 1070;">
                                 <li>
                                     <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="open-ledger" data-student-id="<?php echo (int)$inv['student_id']; ?>">
                                         <i class="fas fa-list-ul text-primary" style="width: 18px;"></i> Student Ledger

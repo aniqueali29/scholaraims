@@ -9,10 +9,10 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
 
 <!-- Responsive Filters Container (Slide-out Offcanvas on Mobile, Inline Card on Desktop) -->
 <div class="offcanvas-lg offcanvas-start filter-sidebar-offcanvas mb-4" tabindex="-1" id="filterSidebar" aria-labelledby="filterSidebarLabel">
-    <div class="glass-panel p-4 w-100">
+    <div class="glass-panel p-3 p-md-4 w-100">
         <div class="d-flex justify-content-between align-items-center mb-3">
-            <h5 class="fw-bold mb-0 text-dark" id="filterSidebarLabel">
-                <i class="fas fa-filter me-2 text-primary"></i>Filters
+            <h5 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2" id="filterSidebarLabel">
+                <i class="fas fa-filter text-primary"></i>Filters
             </h5>
             <!-- Close button for Mobile Offcanvas -->
             <button type="button" class="btn-close d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#filterSidebar" aria-label="Close"></button>
@@ -21,8 +21,8 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
         <form id="performanceFilterForm" class="w-100" data-ajax-self="true" onsubmit="return false;">
             <div class="row g-3 align-items-end">
                 
-                <!-- Session -->
-                <div class="col-12 col-md-6 col-lg-2">
+                <!-- Row 1: Session & Academic Dimensions -->
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label small fw-bold text-dark mb-1">Session</label>
                     <select id="filter-session" class="filter-select-input">
                         <option value="-1">All Sessions</option>
@@ -34,8 +34,7 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
                     </select>
                 </div>
 
-                <!-- Program / Technology -->
-                <div class="col-12 col-md-6 col-lg-2">
+                <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label small fw-bold text-dark mb-1">Technology / Program</label>
                     <select id="filter-technology" class="filter-select-input">
                         <option value="0">All Programs</option>
@@ -47,8 +46,7 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
                     </select>
                 </div>
 
-                <!-- Class -->
-                <div class="col-12 col-md-6 col-lg-2">
+                <div class="col-12 col-md-4 col-lg-2">
                     <label class="form-label small fw-bold text-dark mb-1">Class</label>
                     <select id="filter-class" class="filter-select-input">
                         <option value="">All Classes</option>
@@ -60,8 +58,7 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
                     </select>
                 </div>
 
-                <!-- Section -->
-                <div class="col-12 col-md-6 col-lg-1">
+                <div class="col-12 col-md-4 col-lg-2">
                     <label class="form-label small fw-bold text-dark mb-1">Section</label>
                     <select id="filter-section" class="filter-select-input">
                         <option value="">All</option>
@@ -73,8 +70,7 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
                     </select>
                 </div>
 
-                <!-- Category / Exam Type -->
-                <div class="col-12 col-md-6 col-lg-2">
+                <div class="col-12 col-md-4 col-lg-2">
                     <label class="form-label small fw-bold text-dark mb-1">Category</label>
                     <select id="filter-exam-type" class="filter-select-input">
                         <option value="">All Categories</option>
@@ -86,8 +82,8 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
                     </select>
                 </div>
 
-                <!-- Date Range -->
-                <div class="col-12 col-md-12 col-lg-3">
+                <!-- Row 2: Date Range & Action Buttons -->
+                <div class="col-12 col-lg-6">
                     <label class="form-label small fw-bold text-dark mb-1">Date Range</label>
                     <div class="d-flex flex-column flex-sm-row align-items-center gap-2">
                         <div class="filter-date-input-wrap w-100">
@@ -105,14 +101,13 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
                     </div>
                 </div>
 
-                <!-- Actions -->
-                <div class="col-12 col-lg-auto ms-lg-auto d-flex align-items-center gap-2 mt-3 mt-lg-0 justify-content-end">
-                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3 py-2" id="btnResetPerfFilters" title="Reset All Filters">
-                        <i class="fas fa-rotate-left me-1"></i>Reset
-                    </button>
-                    <button type="button" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm d-inline-flex align-items-center gap-2" id="btnApplyPerfFilters">
+                <div class="col-12 col-lg-6 d-flex flex-column flex-sm-row align-items-stretch align-items-lg-center justify-content-lg-end gap-2 pt-2 pt-lg-0">
+                    <button type="button" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm d-inline-flex align-items-center justify-content-center gap-2 order-1 order-sm-2 text-nowrap" id="btnApplyPerfFilters">
                         <i class="fas fa-filter"></i>
-                        <span>Apply</span>
+                        <span>Apply Filters</span>
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4 py-2 order-2 order-sm-1 text-nowrap text-center" id="btnResetPerfFilters" title="Reset All Filters">
+                        <i class="fas fa-rotate-left me-1"></i>Reset
                     </button>
                 </div>
 

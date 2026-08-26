@@ -1,31 +1,30 @@
 <?php
 /**
  * View Partial: Library Transactions Table & Pagination
+ * Unified 1:1 with Admissions & Global Records Design System
  */
 ?>
 <div class="lib-table-card">
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
+        <table class="lib-table">
+            <thead>
                 <tr>
-                    <th class="ps-4">Book Details</th>
-                    <th>Borrower Information</th>
-                    <th>Borrower Type</th>
-                    <th>Issue Date</th>
-                    <th>Due Date</th>
-                    <th>Status / Settlement</th>
-                    <th class="text-end pe-4">Actions</th>
+                    <th class="ps-3 ps-md-4" style="min-width: 180px;">Book Details</th>
+                    <th style="min-width: 170px;">Borrower Information</th>
+                    <th style="width: 110px;">Borrower</th>
+                    <th style="width: 105px;">Issue Date</th>
+                    <th style="width: 105px;">Due Date</th>
+                    <th style="width: 125px;">Status / Settlement</th>
+                    <th class="text-end pe-3 pe-md-4" style="width: 115px;">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($transactions)): ?>
                     <tr>
-                        <td colspan="7" class="text-center lib-empty-state">
-                            <div class="lib-empty-icon">
-                                <i class="ti ti-arrows-exchange"></i>
-                            </div>
-                            <h5 class="fw-bold text-dark mb-1">No Transactions Found</h5>
-                            <p class="text-muted small mb-0">No lending records match the selected status or search filter.</p>
+                        <td colspan="7" class="lib-empty-state">
+                            <i class="fas fa-exchange-alt"></i>
+                            <h5>No Transactions Found</h5>
+                            <p>No lending records match the selected status or search filter.</p>
                         </td>
                     </tr>
                 <?php else: ?>
@@ -43,71 +42,73 @@
                         }
                     ?>
                         <tr>
-                            <td class="ps-4">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="lib-avatar-badge"><i class="ti ti-book"></i></div>
+                            <td class="ps-3 ps-md-4">
+                                <div class="d-flex align-items-center gap-2.5">
+                                    <div class="lib-avatar-badge flex-shrink-0"><i class="fas fa-book"></i></div>
                                     <div>
-                                        <div class="fw-bold text-dark"><?= htmlspecialchars($t['book_title']) ?></div>
-                                        <div class="text-muted small">ISBN: <?= htmlspecialchars($t['isbn'] ?: 'N/A') ?> <?= !empty($t['location_rack']) ? '• Rack ' . htmlspecialchars($t['location_rack']) : '' ?></div>
+                                        <div class="fw-bold text-dark text-truncate" style="max-width: 220px;" title="<?= htmlspecialchars($t['book_title'] ?? $t['title'] ?? '') ?>"><?= htmlspecialchars($t['book_title'] ?? $t['title'] ?? 'Untitled Book') ?></div>
+                                        <div class="text-muted small">ISBN: <?= htmlspecialchars($t['isbn'] ?? 'N/A') ?> <?= !empty($t['location_rack']) ? '• Rack ' . htmlspecialchars($t['location_rack']) : '' ?></div>
                                     </div>
                                 </div>
                             </td>
                             <td>
-                                <div class="fw-bold text-dark"><?= htmlspecialchars($t['borrower_name'] ?: 'Unknown') ?></div>
+                                <div class="fw-bold text-dark text-truncate" style="max-width: 200px;" title="<?= htmlspecialchars($t['borrower_name'] ?? 'Unknown') ?>"><?= htmlspecialchars($t['borrower_name'] ?? 'Unknown') ?></div>
                                 <div class="text-muted small">
                                     <?php if (!empty($t['student_roll'])): ?>
                                         Roll: <code><?= htmlspecialchars($t['student_roll']) ?></code>
                                     <?php elseif (!empty($t['borrower_email'])): ?>
-                                        <?= htmlspecialchars($t['borrower_email']) ?>
+                                        <span class="text-truncate d-inline-block" style="max-width: 170px;" title="<?= htmlspecialchars($t['borrower_email']) ?>"><?= htmlspecialchars($t['borrower_email']) ?></span>
                                     <?php endif; ?>
                                 </div>
                             </td>
                             <td>
-                                <span class="badge bg-light text-dark border">
-                                    <i class="<?= ($t['borrower_type'] === 'student') ? 'ti ti-school' : 'ti ti-user' ?> me-1"></i>
-                                    <?= ucfirst(htmlspecialchars($t['borrower_type'])) ?>
+                                <span class="badge bg-light text-dark border text-nowrap">
+                                    <?= ucfirst(htmlspecialchars($t['borrower_type'] ?? 'student')) ?>
                                 </span>
                             </td>
                             <td>
-                                <span class="small fw-semibold"><?= date('M d, Y', strtotime($t['issue_date'])) ?></span>
+                                <span class="small fw-semibold text-muted text-nowrap"><?= !empty($t['issue_date']) ? date('M d, Y', strtotime($t['issue_date'])) : '—' ?></span>
                             </td>
                             <td>
-                                <span class="small fw-bold <?= $isOverdue ? 'text-danger' : 'text-dark' ?>">
-                                    <?= date('M d, Y', strtotime($t['due_date'])) ?>
+                                <span class="small fw-bold text-nowrap <?= $isOverdue ? 'text-danger' : 'text-dark' ?>">
+                                    <?= !empty($t['due_date']) ? date('M d, Y', strtotime($t['due_date'])) : '—' ?>
                                 </span>
                             </td>
                             <td>
-                                <div>
-                                    <span class="badge-tx <?= $statusClass ?>"><?= $statusLabel ?></span>
+                                <div class="text-nowrap">
+                                    <span class="status-badge <?= $statusClass ?>"><?= $statusLabel ?></span>
                                 </div>
-                                <?php if ((float)$t['fine_amount'] > 0): ?>
-                                    <div class="text-danger fw-bold small mt-1">Fine: Rs. <?= number_format($t['fine_amount'], 2) ?></div>
+                                <?php if ((float)($t['fine_amount'] ?? 0) > 0): ?>
+                                    <div class="text-danger fw-bold small mt-1 text-nowrap">Fine: Rs. <?= number_format($t['fine_amount'], 2) ?></div>
                                 <?php endif; ?>
-                                <?php if ((float)$t['lost_penalty_fee'] > 0): ?>
-                                    <div class="text-danger fw-bold small mt-1">Penalty: Rs. <?= number_format($t['lost_penalty_fee'], 2) ?></div>
+                                <?php if ((float)($t['lost_penalty_fee'] ?? 0) > 0): ?>
+                                    <div class="text-danger fw-bold small mt-1 text-nowrap">Penalty: Rs. <?= number_format($t['lost_penalty_fee'], 2) ?></div>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end pe-4">
-                                <?php if ($t['status'] === 'issued'): ?>
-                                    <button type="button" class="btn btn-sm btn-outline-success fw-bold me-1 js-btn-return-book"
-                                            data-id="<?= $t['id'] ?>"
-                                            data-title="<?= htmlspecialchars($t['book_title']) ?>"
-                                            data-borrower="<?= htmlspecialchars($t['borrower_name']) ?>"
-                                            data-due="<?= $t['due_date'] ?>"
-                                            data-is-overdue="<?= $isOverdue ? '1' : '0' ?>"
-                                            data-overdue-days="<?= $isOverdue ? $daysLate : 0 ?>">
-                                        <i class="ti ti-check me-1"></i> Return
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-light border text-danger js-btn-mark-lost"
-                                            data-id="<?= $t['id'] ?>"
-                                            data-title="<?= htmlspecialchars($t['book_title']) ?>"
-                                            data-borrower="<?= htmlspecialchars($t['borrower_name']) ?>"
-                                            title="Mark as Lost / Damaged">
-                                        <i class="ti ti-ban"></i>
-                                    </button>
-                                <?php else: ?>
-                                    <span class="text-muted small"><i class="ti ti-check-double text-success me-1"></i> Closed</span>
-                                <?php endif; ?>
+                            <td class="text-end pe-3 pe-md-4">
+                                <div class="d-flex gap-2 justify-content-end align-items-center text-nowrap">
+                                    <?php if (($t['status'] ?? '') === 'issued'): ?>
+                                        <button type="button" class="btn-action-return js-btn-return-book"
+                                                data-id="<?= $t['id'] ?>"
+                                                data-title="<?= htmlspecialchars($t['book_title'] ?? $t['title'] ?? '') ?>"
+                                                data-borrower="<?= htmlspecialchars($t['borrower_name'] ?? '') ?>"
+                                                data-due="<?= $t['due_date'] ?? '' ?>"
+                                                data-is-overdue="<?= $isOverdue ? '1' : '0' ?>"
+                                                data-overdue-days="<?= $isOverdue ? $daysLate : 0 ?>"
+                                                title="Process Return">
+                                            <i class="ti ti-arrow-back-up"></i> Return
+                                        </button>
+                                        <button type="button" class="action-btn delete js-btn-mark-lost"
+                                                data-id="<?= $t['id'] ?>"
+                                                data-title="<?= htmlspecialchars($t['book_title'] ?? $t['title'] ?? '') ?>"
+                                                data-borrower="<?= htmlspecialchars($t['borrower_name'] ?? '') ?>"
+                                                title="Mark as Lost / Damaged">
+                                            <i class="ti ti-ban"></i>
+                                        </button>
+                                    <?php else: ?>
+                                        <span class="closed-badge"><i class="ti ti-check-double text-success"></i> Closed</span>
+                                    <?php endif; ?>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -116,25 +117,20 @@
         </table>
     </div>
 
-    <!-- Pagination Footer -->
+    <!-- Pagination Footer (Matches Admissions) -->
     <?php if ($total_pages > 1): ?>
-        <div class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <span class="small text-muted">
+        <div class="d-flex justify-content-between align-items-center p-3 border-top flex-wrap gap-2">
+            <span class="admissions-pagination-info">
                 Showing page <strong><?= $current_page ?></strong> of <strong><?= $total_pages ?></strong> (<?= $total_records ?> total records)
             </span>
-            <ul class="pagination pagination-sm mb-0">
-                <li class="page-item <?= ($current_page <= 1) ? 'disabled' : '' ?>">
-                    <button type="button" class="page-link js-tx-page-btn" data-page="<?= $current_page - 1 ?>"><i class="ti ti-chevron-left"></i></button>
-                </li>
-                <?php for ($p = max(1, $current_page - 2); $p <= min($total_pages, $current_page + 2); $p++): ?>
-                    <li class="page-item <?= ($p === $current_page) ? 'active' : '' ?>">
-                        <button type="button" class="page-link js-tx-page-btn" data-page="<?= $p ?>"><?= $p ?></button>
-                    </li>
-                <?php endfor; ?>
-                <li class="page-item <?= ($current_page >= $total_pages) ? 'disabled' : '' ?>">
-                    <button type="button" class="page-link js-tx-page-btn" data-page="<?= $current_page + 1 ?>"><i class="ti ti-chevron-right"></i></button>
-                </li>
-            </ul>
+            <div class="d-flex gap-2">
+                <?php if ($current_page > 1): ?>
+                    <button type="button" class="btn-filter js-tx-page-btn admissions-pagination-prev" data-page="<?= $current_page - 1 ?>">&laquo; Prev</button>
+                <?php endif; ?>
+                <?php if ($current_page < $total_pages): ?>
+                    <button type="button" class="btn-filter js-tx-page-btn admissions-pagination-next" data-page="<?= $current_page + 1 ?>">Next &raquo;</button>
+                <?php endif; ?>
+            </div>
         </div>
     <?php endif; ?>
 </div>

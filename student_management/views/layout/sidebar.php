@@ -168,19 +168,19 @@ $activeSessionName = (string)($institution['active_session'] ?? 'Active');
 
               <?php if ($can_see_reg): ?>
                 <li class="sidebar-item">
-                  <a class="sidebar-link" href="registration_builder.php" data-module="registration_builder.php">
-                    <span>
-                      <i class="ti ti-user-plus"></i>
-                    </span>
-                    <span class="hide-menu">Registration Form</span>
-                  </a>
-                </li>
-                <li class="sidebar-item">
                   <a class="sidebar-link" href="student_admissions.php" data-module="student_admissions.php">
                     <span>
                       <i class="ti ti-history"></i>
                     </span>
                     <span class="hide-menu">Registration Records</span>
+                  </a>
+                </li>
+                <li class="sidebar-item">
+                  <a class="sidebar-link" href="registration_builder.php" data-module="registration_builder.php">
+                    <span>
+                      <i class="ti ti-user-plus"></i>
+                    </span>
+                    <span class="hide-menu">Registration Form</span>
                   </a>
                 </li>
               <?php endif; ?>

@@ -46,6 +46,10 @@ $active_tab = trim($_GET['tab'] ?? 'structures');
 $userEmail = $_SESSION['email'] ?? '';
 $userId = (int)($_SESSION['user_id'] ?? 0);
 
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
 // ==========================================
 // AJAX ACTION DISPATCHER (POST)
 // ==========================================
@@ -54,8 +58,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     // CSRF Verification
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         header('Content-Type: application/json');
-        die(json_encode(['status' => 'error', 'message' => 'Invalid or expired security token. Please refresh.']));
+        die(json_encode([
+            'status' => 'error',
+            'message' => 'Invalid or expired security token. Please try again.',
+            'new_csrf' => $_SESSION['csrf_token'],
+        ]));
     }
 
     // Rate Limiting on search & lookup
@@ -328,11 +337,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     header('Content-Type: application/json');
     echo json_encode($response);
     exit;
-}
-
-// CSRF Token Initialization
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
 // ==========================================

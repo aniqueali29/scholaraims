@@ -73,7 +73,7 @@ class LibraryService {
         if ($action === 'mark_returned') {
             $today = date('Y-m-d');
             $stmt  = $this->conn->prepare("
-                UPDATE library_transactions 
+                UPDATE library_transactions
                 SET status = 'returned', return_date = ?
                 WHERE id = ? AND institution_id = ? AND status = 'issued'
             ");
@@ -158,10 +158,10 @@ class LibraryService {
             $types .= "ssss";
         }
 
-        $cnt_sql = "SELECT COUNT(*) as total FROM library_transactions t 
-                    JOIN library_books b ON t.book_id = b.id 
-                    LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student' 
-                    LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff' 
+        $cnt_sql = "SELECT COUNT(*) as total FROM library_transactions t
+                    JOIN library_books b ON t.book_id = b.id
+                    LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student'
+                    LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff'
                     $where";
         $stmt_cnt = $conn->prepare($cnt_sql);
         $stmt_cnt->bind_param($types, ...$params);
@@ -171,14 +171,20 @@ class LibraryService {
 
         $total_pages = max(1, (int)ceil($total_records / $per_page));
 
-        $sql = "SELECT t.*, b.title, b.isbn, 
+        $sql = "SELECT t.*,
+                       b.title as book_title,
+                       b.title,
+                       b.isbn,
+                       b.location_rack,
                        COALESCE(s.name, u.name) as borrower_name,
-                       COALESCE(s.roll_no, u.role) as borrower_identifier
-                FROM library_transactions t 
-                JOIN library_books b ON t.book_id = b.id 
-                LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student' 
-                LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff' 
-                $where 
+                       COALESCE(s.roll_no, u.role) as borrower_identifier,
+                       s.roll_no as student_roll,
+                       u.email as borrower_email
+                FROM library_transactions t
+                JOIN library_books b ON t.book_id = b.id
+                LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student'
+                LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff'
+                $where
                 ORDER BY t.id DESC LIMIT ? OFFSET ?";
         $stmt = $conn->prepare($sql);
         $types .= "ii";
@@ -200,7 +206,7 @@ class LibraryService {
      * Get available books for dropdown
      */
     public static function getAvailableBooksDropdown(mysqli $conn, int $inst_id): array {
-        $stmt = $conn->prepare("SELECT id, title, available_qty FROM library_books WHERE institution_id = ? AND available_qty > 0 ORDER BY title ASC");
+        $stmt = $conn->prepare("SELECT id, title, author, available_qty, location_rack FROM library_books WHERE institution_id = ? AND available_qty > 0 ORDER BY title ASC");
         if (!$stmt) return [];
         $stmt->bind_param("i", $inst_id);
         $stmt->execute();
@@ -214,7 +220,13 @@ class LibraryService {
      */
     public static function getBorrowersDropdown(mysqli $conn, int $inst_id): array {
         $students = [];
-        $s_stmt = $conn->prepare("SELECT id, name, roll_no FROM students WHERE institution_id = ? AND status = 'active' ORDER BY name ASC");
+        $s_stmt = $conn->prepare("
+            SELECT s.id, s.name, s.roll_no, COALESCE(d.name, '') as dept_name
+            FROM students s
+            LEFT JOIN departments d ON d.id = s.department_id AND d.institution_id = s.institution_id
+            WHERE s.institution_id = ? AND s.status = 'active'
+            ORDER BY s.name ASC
+        ");
         if ($s_stmt) {
             $s_stmt->bind_param("i", $inst_id);
             $s_stmt->execute();
@@ -223,7 +235,7 @@ class LibraryService {
         }
 
         $staff = [];
-        $u_stmt = $conn->prepare("SELECT id, name, role FROM users WHERE institution_id = ? AND status = 'active' ORDER BY name ASC");
+        $u_stmt = $conn->prepare("SELECT id, name, role, email FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'student', 'parent') AND blocked = 0 ORDER BY name ASC");
         if ($u_stmt) {
             $u_stmt->bind_param("i", $inst_id);
             $u_stmt->execute();
@@ -240,7 +252,7 @@ class LibraryService {
     public static function issueBook(mysqli $conn, int $inst_id, array $post, string $admin_email, string $inst_name): array {
         $book_id = (int)($post['book_id'] ?? 0);
         $borrower_type = $post['borrower_type'] ?? 'student';
-        $borrower_id = (int)($post['borrower_id'] ?? 0);
+        $borrower_id = (int)($post['borrower_id'] ?? ($borrower_type === 'student' ? ($post['student_id'] ?? 0) : ($post['staff_id'] ?? 0)));
         $due_date = $post['due_date'] ?? date('Y-m-d', strtotime('+14 days'));
         $issue_date = date('Y-m-d');
 
@@ -285,7 +297,7 @@ class LibraryService {
      * Return book transaction
      */
     public static function returnBook(mysqli $conn, int $inst_id, array $post, string $admin_email, string $inst_name): array {
-        $tx_id = (int)($post['transaction_id'] ?? 0);
+        $tx_id = (int)($post['transaction_id'] ?? $post['id'] ?? 0);
         $fine_amount = floatval($post['fine_amount'] ?? 0);
         $today = date('Y-m-d');
 
@@ -329,21 +341,75 @@ class LibraryService {
      * Mark book lost transaction
      */
     public static function markBookLost(mysqli $conn, int $inst_id, array $post, string $admin_email): array {
-        $tx_id = (int)($post['transaction_id'] ?? 0);
+        $tx_id = (int)($post['transaction_id'] ?? $post['id'] ?? 0);
         $penalty = floatval($post['lost_penalty_fee'] ?? 0);
 
         if ($tx_id <= 0) {
             return ['success' => false, 'message' => 'Invalid transaction ID.'];
         }
 
-        $stmt = $conn->prepare("UPDATE library_transactions SET status = 'lost', lost_penalty_fee = ? WHERE id = ? AND institution_id = ? AND status = 'issued'");
-        if (!$stmt) return ['success' => false, 'message' => 'Database error.'];
-        $stmt->bind_param("dii", $penalty, $tx_id, $inst_id);
-        $stmt->execute();
-        $affected = $stmt->affected_rows;
-        $stmt->close();
+        $conn->begin_transaction();
+        try {
+            $tx_stmt = $conn->prepare("
+                SELECT t.id, t.status, t.borrower_type, t.student_id, b.title AS book_title, s.session_id
+                FROM library_transactions t
+                JOIN library_books b ON b.id = t.book_id AND b.institution_id = t.institution_id
+                LEFT JOIN students s ON s.id = t.student_id AND s.institution_id = t.institution_id
+                WHERE t.id = ? AND t.institution_id = ?
+                FOR UPDATE
+            ");
+            $tx_stmt->bind_param("ii", $tx_id, $inst_id);
+            $tx_stmt->execute();
+            $tx = $tx_stmt->get_result()->fetch_assoc();
+            $tx_stmt->close();
 
-        return ['success' => $affected > 0, 'message' => $affected > 0 ? 'Book marked as lost.' : 'Unable to mark book as lost.'];
+            if (!$tx || $tx['status'] !== 'issued') {
+                throw new Exception('Unable to mark book as lost.');
+            }
+
+            $stmt = $conn->prepare("UPDATE library_transactions SET status = 'lost', lost_penalty_fee = ? WHERE id = ? AND institution_id = ?");
+            $stmt->bind_param("dii", $penalty, $tx_id, $inst_id);
+            $stmt->execute();
+            $stmt->close();
+
+            $invoiceCreated = false;
+            $studentId = (int)($tx['student_id'] ?? 0);
+            if ($tx['borrower_type'] === 'student' && $studentId > 0 && $penalty > 0) {
+                $sessionId = (int)($tx['session_id'] ?? 0);
+                $feePlanId = null;
+                $dueDate = date('Y-m-d');
+                $title = substr('Library Lost Book Penalty #' . $tx_id . ' - ' . ($tx['book_title'] ?? 'Book'), 0, 255);
+                $consumerNumber = date('ym') . str_pad((string)$studentId, 6, '0', STR_PAD_LEFT) . bin2hex(random_bytes(3));
+                $token = bin2hex(random_bytes(32));
+
+                $inv = $conn->prepare("
+                    INSERT INTO fee_invoices
+                        (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, token, email_sent)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, 0)
+                ");
+                $inv->bind_param("iiiissdss", $inst_id, $sessionId, $studentId, $feePlanId, $title, $dueDate, $penalty, $consumerNumber, $token);
+                $inv->execute();
+                $invoiceId = $conn->insert_id;
+                $inv->close();
+                $invoiceCreated = true;
+
+                if (function_exists('logAdminAction')) {
+                    logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_LOST_PENALTY_INVOICE', "Created invoice #$invoiceId for lost book transaction #$tx_id (Amount: $penalty)");
+                }
+            }
+
+            $conn->commit();
+            return [
+                'success' => true,
+                'message' => $invoiceCreated ? 'Book marked as lost and penalty invoice created.' : 'Book marked as lost.',
+            ];
+        } catch (Throwable $e) {
+            $conn->rollback();
+            if ($e->getCode() === 1062 || strpos($e->getMessage(), 'Duplicate entry') !== false) {
+                return ['success' => false, 'message' => 'A penalty invoice already exists for this lost book.'];
+            }
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
     }
 
     /**
@@ -420,17 +486,22 @@ class LibraryService {
         $title = trim($post['title'] ?? '');
         $author = trim($post['author'] ?? '');
         $isbn = trim($post['isbn'] ?? '');
+        $publisher = trim($post['publisher'] ?? '');
+        $publish_year = trim($post['publish_year'] ?? '');
         $category = trim($post['category'] ?? '');
-        $quantity = max(1, intval($post['quantity'] ?? 1));
-        $shelf_no = trim($post['shelf_no'] ?? '');
+        $location_rack = trim($post['location_rack'] ?? '');
+        $quantity = max(1, intval($post['total_qty'] ?? $post['quantity'] ?? 1));
+        $price = max(0, (float)($post['price'] ?? 0));
+        $book_source = trim($post['book_source'] ?? '');
+        $source_detail = trim($post['source_detail'] ?? '');
 
         if (empty($title) || empty($author)) {
             return ['success' => false, 'message' => 'Title and Author are required fields.'];
         }
 
-        $stmt = $conn->prepare("INSERT INTO library_books (institution_id, title, author, isbn, category, total_qty, available_qty, shelf_no) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt = $conn->prepare("INSERT INTO library_books (institution_id, title, author, isbn, publisher, publish_year, category, location_rack, total_qty, available_qty, price, book_source, source_detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if (!$stmt) return ['success' => false, 'message' => 'Database error.'];
-        $stmt->bind_param("issssiis", $inst_id, $title, $author, $isbn, $category, $quantity, $quantity, $shelf_no);
+        $stmt->bind_param("isssssssiidss", $inst_id, $title, $author, $isbn, $publisher, $publish_year, $category, $location_rack, $quantity, $quantity, $price, $book_source, $source_detail);
         $res = $stmt->execute();
         $stmt->close();
 
@@ -445,9 +516,14 @@ class LibraryService {
         $title = trim($post['title'] ?? '');
         $author = trim($post['author'] ?? '');
         $isbn = trim($post['isbn'] ?? '');
+        $publisher = trim($post['publisher'] ?? '');
+        $publish_year = trim($post['publish_year'] ?? '');
         $category = trim($post['category'] ?? '');
         $total_qty = max(1, intval($post['total_qty'] ?? 1));
-        $shelf_no = trim($post['shelf_no'] ?? '');
+        $location_rack = trim($post['location_rack'] ?? '');
+        $price = max(0, (float)($post['price'] ?? 0));
+        $book_source = trim($post['book_source'] ?? '');
+        $source_detail = trim($post['source_detail'] ?? '');
 
         if ($id <= 0 || empty($title) || empty($author)) {
             return ['success' => false, 'message' => 'Invalid book details provided.'];
@@ -468,9 +544,9 @@ class LibraryService {
 
         $new_available = $total_qty - $borrowed;
 
-        $stmt = $conn->prepare("UPDATE library_books SET title = ?, author = ?, isbn = ?, category = ?, total_qty = ?, available_qty = ?, shelf_no = ? WHERE id = ? AND institution_id = ?");
+        $stmt = $conn->prepare("UPDATE library_books SET title = ?, author = ?, isbn = ?, publisher = ?, publish_year = ?, category = ?, location_rack = ?, total_qty = ?, available_qty = ?, price = ?, book_source = ?, source_detail = ? WHERE id = ? AND institution_id = ?");
         if (!$stmt) return ['success' => false, 'message' => 'Database error.'];
-        $stmt->bind_param("ssssiisii", $title, $author, $isbn, $category, $total_qty, $new_available, $shelf_no, $id, $inst_id);
+        $stmt->bind_param("sssssssiidssii", $title, $author, $isbn, $publisher, $publish_year, $category, $location_rack, $total_qty, $new_available, $price, $book_source, $source_detail, $id, $inst_id);
         $res = $stmt->execute();
         $stmt->close();
 
@@ -546,12 +622,12 @@ class LibraryService {
 
         // 1. Fetch KPI metrics
         $kpi_stmt = $conn->prepare("
-            SELECT 
+            SELECT
                 SUM(CASE WHEN status = 'issued' THEN 1 ELSE 0 END) as active_borrowed,
                 SUM(CASE WHEN status = 'returned' THEN 1 ELSE 0 END) as returned_books,
                 SUM(CASE WHEN status = 'issued' AND due_date < CURDATE() THEN 1 ELSE 0 END) as overdue_books,
                 SUM(COALESCE(fine_amount, 0) + COALESCE(lost_penalty_fee, 0)) as total_fines
-            FROM library_transactions 
+            FROM library_transactions
             WHERE student_id = ? AND institution_id = ?
         ");
         $kpis = ['active_borrowed' => 0, 'returned_books' => 0, 'overdue_books' => 0, 'total_fines' => 0];
@@ -612,11 +688,11 @@ class LibraryService {
 
         // 1. Fetch KPI metrics for staff
         $kpi_stmt = $conn->prepare("
-            SELECT 
+            SELECT
                 COUNT(*) as total_borrowed,
                 SUM(CASE WHEN status = 'issued' THEN 1 ELSE 0 END) as currently_held,
                 SUM(COALESCE(fine_amount, 0) + COALESCE(lost_penalty_fee, 0)) as total_fines
-            FROM library_transactions 
+            FROM library_transactions
             WHERE staff_id = ? AND institution_id = ?
         ");
         $total_borrowed = 0;
@@ -645,7 +721,7 @@ class LibraryService {
 
         // 3. Fetch Staff Borrowing History
         $hist_stmt = $conn->prepare("
-            SELECT t.*, b.title, b.author, b.isbn, b.category, b.shelf_no
+            SELECT t.*, b.title, b.author, b.isbn, b.category, b.location_rack
             FROM library_transactions t
             JOIN library_books b ON t.book_id = b.id
             WHERE t.staff_id = ? AND t.institution_id = ?
@@ -681,11 +757,11 @@ class LibraryService {
         $tomorrow = date('Y-m-d', strtotime('+1 day'));
 
         $stmt = $conn->prepare("
-            SELECT t.*, b.title, i.institution_name 
+            SELECT t.*, b.title, i.institution_name
             FROM library_transactions t
             JOIN library_books b ON t.book_id = b.id
             JOIN institutions i ON t.institution_id = i.id
-            WHERE t.status = 'issued' 
+            WHERE t.status = 'issued'
               AND (DATE(t.last_reminder_sent) != ? OR t.last_reminder_sent IS NULL)
         ");
         if (!$stmt) return 0;
@@ -779,8 +855,8 @@ class LibraryService {
 
         // 1. KPIs
         $kpi_stmt = $conn->prepare("
-            SELECT 
-                (SELECT COALESCE(SUM(total_copies), 0) FROM library_books WHERE institution_id = ?) as total_books,
+            SELECT
+                (SELECT COALESCE(SUM(total_qty), 0) FROM library_books WHERE institution_id = ?) as total_books,
                 (SELECT COUNT(*) FROM library_transactions WHERE institution_id = ? AND status = 'issued') as active_loans,
                 (SELECT COUNT(*) FROM library_transactions WHERE institution_id = ? AND status = 'issued' AND due_date < ?) as overdue_count,
                 (SELECT COALESCE(SUM(COALESCE(fine_amount, 0) + COALESCE(lost_penalty_fee, 0)), 0) FROM library_transactions WHERE institution_id = ?) as total_fines
@@ -829,7 +905,7 @@ class LibraryService {
 
         // 3. Category Distribution
         $cat_stmt = $conn->prepare("
-            SELECT category, COUNT(*) as book_count, COALESCE(SUM(total_copies), 0) as total_copies
+            SELECT category, COUNT(*) as book_count, COALESCE(SUM(total_qty), 0) as total_copies
             FROM library_books
             WHERE institution_id = ?
             GROUP BY category
@@ -850,10 +926,10 @@ class LibraryService {
         // 4. Overdue Books List
         $overdue_stmt = $conn->prepare("
             SELECT t.*, b.title, b.author, b.isbn,
-                   CASE 
-                       WHEN t.borrower_type = 'student' THEN s.name 
-                       WHEN t.borrower_type = 'staff' THEN u.name 
-                       ELSE 'Unknown' 
+                   CASE
+                       WHEN t.borrower_type = 'student' THEN s.name
+                       WHEN t.borrower_type = 'staff' THEN u.name
+                       ELSE 'Unknown'
                    END as borrower_name
             FROM library_transactions t
             JOIN library_books b ON t.book_id = b.id AND b.institution_id = t.institution_id
@@ -912,15 +988,15 @@ class LibraryService {
 
         // KPIs
         $kpi_stmt = $conn->prepare("
-            SELECT 
-                (SELECT COALESCE(SUM(total_copies), 0) FROM library_books WHERE institution_id = ?) as total_books,
+            SELECT
+                (SELECT COALESCE(SUM(total_qty), 0) FROM library_books WHERE institution_id = ?) as total_books,
                 (SELECT COUNT(*) FROM library_transactions WHERE institution_id = ? AND status = 'issued' AND due_date >= ?) as active_loans,
                 (SELECT COUNT(*) FROM library_transactions WHERE institution_id = ? AND status = 'issued' AND due_date < ?) as overdue_books,
                 (SELECT COALESCE(SUM(COALESCE(fine_amount, 0) + COALESCE(lost_penalty_fee, 0)), 0) FROM library_transactions WHERE institution_id = ?) as total_fines
         ");
         $kpi = ['total_books' => 0, 'active_loans' => 0, 'overdue_books' => 0, 'total_fines' => 0.00];
         if ($kpi_stmt) {
-            $kpi_stmt->bind_param("iisis", $inst_id, $inst_id, $today, $inst_id, $today, $inst_id);
+            $kpi_stmt->bind_param("iisisi", $inst_id, $inst_id, $today, $inst_id, $today, $inst_id);
             $kpi_stmt->execute();
             $res = $kpi_stmt->get_result()->fetch_assoc();
             $kpi_stmt->close();

@@ -251,7 +251,7 @@ class MailService
             'amount' => 'PKR ' . number_format((float)$amount, 2),
             'due_date' => date('F j, Y', strtotime((string)$dueDate)),
             'login_url' => self::getAppBaseUrl('auth/login.php'),
-        ], 'FINANCE');
+        ], 'FINANCE', 'high');
     }
 
     public static function sendPaymentConfirmation($email, $studentName, $invoiceTitle, $amountPaid, $newStatus, $invoiceId, $institutionName = null): bool
@@ -264,7 +264,7 @@ class MailService
             'amount_paid' => 'PKR ' . number_format((float)$amountPaid, 2),
             'status' => ucfirst((string)$newStatus),
             'payment_date' => date('F j, Y'),
-        ], 'FINANCE');
+        ], 'FINANCE', 'high');
     }
 
     public static function sendCustomEmail($to, $subject, $messageContent, $institutionName = null): bool

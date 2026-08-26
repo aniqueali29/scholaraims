@@ -24,6 +24,10 @@ function escapeHtml(value) {
         .replace(/'/g, '&#039;');
 }
 
+function isCsrfError(data) {
+    return data && data.status === 'error' && /security token/i.test(data.message || '');
+}
+
 window.FinanceModule = window.FinanceModule || {};
 
 (function(fm) {
@@ -244,7 +248,7 @@ window.FinanceModule = window.FinanceModule || {};
         }
     };
 
-    window.findInvoiceByRef = function(e) {
+    window.findInvoiceByRef = function(e, retried) {
         e.preventDefault();
         const ref = document.getElementById('voucherRefInput').value.trim();
         const btn = document.getElementById('findVoucherBtn');
@@ -257,6 +261,10 @@ window.FinanceModule = window.FinanceModule || {};
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
         .then(r => r.json())
         .then(d => {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+            if (isCsrfError(d) && !retried) {
+                return window.findInvoiceByRef(e, true);
+            }
             btn.disabled = false; btn.innerText = 'Find & Collect';
             if (d.status === 'success') {
                 if (fm.vRefModal) fm.vRefModal.hide();
@@ -812,7 +820,7 @@ window.FinanceModule = window.FinanceModule || {};
     };
 
     // --- Student Ledger ---
-    window.openLedger = function(studentId) {
+    window.openLedger = function(studentId, retried) {
         const modal = new bootstrap.Modal(document.getElementById('ledgerModal'));
         modal.show();
         const body = document.getElementById('ledgerTableBody');
@@ -824,6 +832,10 @@ window.FinanceModule = window.FinanceModule || {};
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
         .then(r => r.json())
         .then(d => {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+            if (isCsrfError(d) && !retried) {
+                return window.openLedger(studentId, true);
+            }
             if (d.status === 'success') {
                 document.getElementById('ledgerStudentName').innerText = d.student.name;
                 document.getElementById('ledgerStudentMeta').innerText = `${d.student.class_name} Class | Roll No: ${d.student.roll_no}`;
@@ -871,6 +883,7 @@ window.FinanceModule = window.FinanceModule || {};
             fetch(window.ACTION_HUB, { method: 'POST', body: fd })
             .then(r => r.json())
             .then(d => {
+                if (d.new_csrf) window.updateCsrfState(d.new_csrf);
                 if (d.status === 'success') {
                     if (typeof showToast === 'function') showToast(d.message, 'success');
                     const modalEl = document.getElementById('ledgerModal');
@@ -884,16 +897,16 @@ window.FinanceModule = window.FinanceModule || {};
 
     window.printLedger = function() {
         const escapeHtml = (unsafe) => {
-            return unsafe.replace(/[&<"'>]/g, function (m) {
+            return String(unsafe || '').replace(/[&<"'>]/g, function (m) {
                 return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m];
             });
         };
         
-        const student = escapeHtml(document.getElementById('ledgerStudentName').innerText);
-        const meta = escapeHtml(document.getElementById('ledgerStudentMeta').innerText);
-        const totalBilled = escapeHtml(document.getElementById('lgTotalBilled').innerText);
-        const totalPaid = escapeHtml(document.getElementById('lgTotalPaid').innerText);
-        const balance = escapeHtml(document.getElementById('lgBalance').innerText);
+        const student = escapeHtml(document.getElementById('ledgerStudentName')?.innerText || 'Student');
+        const meta = escapeHtml(document.getElementById('ledgerStudentMeta')?.innerText || 'Student Financial Ledger');
+        const totalBilled = escapeHtml(document.getElementById('lgTotalBilled')?.innerText || 'PKR 0');
+        const totalPaid = escapeHtml(document.getElementById('lgTotalPaid')?.innerText || 'PKR 0');
+        const balance = escapeHtml(document.getElementById('lgBalance')?.innerText || 'PKR 0');
 
         const win = window.open('', '_blank');
         if (!win) {
@@ -901,97 +914,135 @@ window.FinanceModule = window.FinanceModule || {};
             return;
         }
 
-        const invoicesTable = document.getElementById('ledgerTable').cloneNode(true);
-        const paymentsTable = document.getElementById('ledgerPaymentTable').cloneNode(true);
+        const invoicesTable = document.getElementById('ledgerTable')?.cloneNode(true);
+        const paymentsTable = document.getElementById('ledgerPaymentTable')?.cloneNode(true);
         
-        invoicesTable.querySelectorAll('.no-print, button, .btn-link').forEach(el => el.remove());
-        paymentsTable.querySelectorAll('.no-print, button, .btn-link').forEach(el => el.remove());
+        if (invoicesTable) {
+            invoicesTable.querySelectorAll('.no-print, button, .btn-link').forEach(el => el.remove());
+        }
+        if (paymentsTable) {
+            paymentsTable.querySelectorAll('.no-print, button, .btn-link').forEach(el => el.remove());
+        }
 
         const instName = escapeHtml(window.institutionName || 'ScholarAIMS');
         const instAddr = escapeHtml(window.institutionAddress || 'Official Student Statement');
-        const instLogo = window.institutionLogo ? `<img src="${window.institutionLogo}" class="institution-logo">` : `<div style="font-weight: 800; color: #0d6efd; font-size: 1.5rem; text-transform: uppercase;">${instName}</div>`;
+        const logoUrl = window.institutionLogo ? (window.institutionLogo.startsWith('http') ? window.institutionLogo : (window.location.origin + '/' + window.institutionLogo.replace(/^\.\.\//, ''))) : '';
+        const instLogo = logoUrl ? `<img src="${escapeHtml(logoUrl)}" class="inst-logo" alt="" onerror="this.style.display='none'">` : `<div class="inst-brand-text" style="font-size: 18px; font-weight: 800; color: #4338ca; text-transform: uppercase;">${instName}</div>`;
+        const cspNonce = document.querySelector('script[nonce]')?.nonce || document.querySelector('style[nonce]')?.nonce || '';
 
-        let htmlPayload = '<!DOCTYPE html><html><head><title>Account Statement - ' + student + '</title>';
-        htmlPayload += '<link rel="stylesheet" href="assets/vendors/bootstrap/css/bootstrap.min.css">';
-        htmlPayload += '<style>';
-        htmlPayload += `
-            @media print { .no-print { display: none; } body { padding: 0; } }
-            body { font-family: "Inter", sans-serif; color: #1e1e1e; padding: 40px; }
-            .header-section { border-bottom: 2px solid #f1f5f9; padding-bottom: 20px; margin-bottom: 30px; display: flex; justify-content: space-between; align-items: start; }
-            .institution-logo { height: 60px; object-fit: contain; }
-            .summary-box { background: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 30px; border: 1px solid #e2e8f0; }
-            .summary-item { text-align: center; }
-            .summary-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; font-weight: 700; margin-bottom: 5px; }
-            .summary-value { font-size: 1.25rem; font-weight: 800; color: #1e293b; }
-            .section-title { font-size: 0.85rem; font-weight: 800; text-transform: uppercase; color: #475569; letter-spacing: 1px; border-left: 4px solid #0d6efd; padding-left: 12px; margin-bottom: 20px; margin-top: 30px; }
-            .table thead th { background: #f8fafc !important; color: #64748b; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1.5px solid #e2e8f0; padding: 12px; }
-            .table tbody td { font-size: 0.82rem; padding: 12px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
-            .footer-note { font-size: 0.75rem; color: #94a3b8; text-align: center; margin-top: 50px; border-top: 1px solid #f1f5f9; padding-top: 20px; }
-        `;
-        htmlPayload += '</style></head><body>';
-
-        htmlPayload += `
-            <div class="header-section">
-                <div>
-                    <h1 style="font-size: 1.75rem; font-weight: 800; color: #0f172a; margin: 0;">Account Statement</h1>
-                    <p style="color: #64748b; font-size: 0.88rem; margin-top: 5px;">Report generated on ${new Date().toLocaleDateString('en-US', { dateStyle: 'long' })}</p>
-                </div>
+        const htmlPayload = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Account Statement - ${student}</title>
+    <style nonce="${cspNonce}">
+        @page { size: A4 portrait; margin: 12mm 15mm; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #1e293b; background: #ffffff; padding: 32px 36px; font-size: 13px; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .statement-wrap { max-width: 820px; margin: 0 auto; }
+        .header-section { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 18px; margin-bottom: 22px; }
+        .doc-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; margin-bottom: 4px; }
+        .doc-subtitle { color: #64748b; font-size: 12px; }
+        .inst-info-box { text-align: right; }
+        .inst-brand-text { font-size: 18px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: -0.3px; }
+        .inst-logo { max-height: 55px; max-width: 180px; object-fit: contain; }
+        .inst-addr { font-size: 11px; color: #64748b; margin-top: 3px; }
+        .info-grid { display: flex; gap: 16px; margin-bottom: 22px; width: 100%; }
+        .info-card { flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; }
+        .info-card.inst { text-align: right; }
+        .info-label { font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; margin-bottom: 3px; }
+        .info-value { font-size: 15px; font-weight: 700; color: #0f172a; }
+        .info-sub { font-size: 12px; color: #475569; margin-top: 2px; }
+        .summary-box { display: flex; gap: 14px; margin-bottom: 24px; width: 100%; }
+        .summary-card { flex: 1; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; }
+        .summary-card.billed { background: #f8fafc; }
+        .summary-card.paid { background: #f0fdf4; border-color: #bbf7d0; }
+        .summary-card.balance { background: #fef2f2; border-color: #fecaca; }
+        .summary-card .s-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px; }
+        .summary-card .s-val { font-size: 19px; font-weight: 800; color: #0f172a; }
+        .summary-card.paid .s-val { color: #059669; }
+        .summary-card.balance .s-val { color: #dc2626; }
+        .section-title { font-size: 12.5px; font-weight: 800; text-transform: uppercase; color: #1e293b; letter-spacing: 0.5px; margin-top: 22px; margin-bottom: 10px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 12px; }
+        th { background: #f8fafc !important; color: #475569; font-weight: 700; text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; padding: 9px 12px; border: 1px solid #e2e8f0; text-align: left; }
+        td { padding: 9px 12px; border: 1px solid #e2e8f0; color: #1e293b; vertical-align: middle; }
+        tr:nth-child(even) td { background: #fcfdfe; }
+        .text-end, th.text-end, td.text-end { text-align: right !important; }
+        .text-center, th.text-center, td.text-center { text-align: center !important; }
+        .text-muted { color: #64748b; }
+        .fw-bold { font-weight: 700; }
+        .badge, .inv-status, [class*="bg-danger"], [class*="bg-success"], [class*="bg-warning"], [class*="bg-light"] { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+        .text-danger, [class*="bg-danger"], [class*="status-unpaid"] { background: #fee2e2 !important; color: #b91c1c !important; }
+        .text-success, [class*="bg-success"], [class*="status-paid"] { background: #dcfce7 !important; color: #15803d !important; }
+        .text-warning, [class*="bg-warning"], [class*="status-partial"] { background: #fef3c7 !important; color: #b45309 !important; }
+        .border { border: 1px solid #cbd5e1; }
+        .footer-note { font-size: 11px; color: #94a3b8; text-align: center; margin-top: 36px; border-top: 1px solid #e2e8f0; padding-top: 16px; line-height: 1.6; }
+        @media print { body { padding: 0; } .no-print { display: none !important; } }
+    </style>
+</head>
+<body>
+    <div class="statement-wrap" style="max-width: 820px; margin: 0 auto;">
+        <div class="header-section" style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 18px; margin-bottom: 22px;">
+            <div>
+                <h1 class="doc-title" style="font-size: 24px; font-weight: 800; color: #0f172a; margin-bottom: 4px;">Account Statement</h1>
+                <p class="doc-subtitle" style="color: #64748b; font-size: 12px;">Report generated on ${new Date().toLocaleDateString('en-US', { dateStyle: 'long' })}</p>
+            </div>
+            <div class="inst-info-box" style="text-align: right;">
                 ${instLogo}
+                <div class="inst-addr" style="font-size: 11px; color: #64748b; margin-top: 3px;">${instAddr}</div>
             </div>
+        </div>
 
-            <div class="row g-4 mb-4">
-                <div class="col-6">
-                    <div class="small text-muted text-uppercase fw-bold mb-1" style="font-size: 0.65rem;">Prepared For</div>
-                    <div class="fw-bold h5 mb-0" style="color: #0f172a;">${student}</div>
-                    <div class="text-muted small">${meta}</div>
-                </div>
-                <div class="col-6 text-end">
-                    <div class="small text-muted text-uppercase fw-bold mb-1" style="font-size: 0.65rem;">Institution</div>
-                    <div class="fw-bold h5 mb-0" style="color: #0f172a;">${instName}</div>
-                    <div class="text-muted small">${instAddr}</div>
-                </div>
+        <div class="info-grid" style="display: flex; gap: 16px; margin-bottom: 22px; width: 100%;">
+            <div class="info-card" style="flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px;">
+                <div class="info-label" style="font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; margin-bottom: 3px;">Prepared For</div>
+                <div class="info-value" style="font-size: 15px; font-weight: 700; color: #0f172a;">${student}</div>
+                <div class="info-sub" style="font-size: 12px; color: #475569; margin-top: 2px;">${meta}</div>
             </div>
-
-            <div class="summary-box">
-                <div class="row">
-                    <div class="col-4 summary-item border-end">
-                        <div class="summary-label">Total Billed</div>
-                        <div class="summary-value">${totalBilled}</div>
-                    </div>
-                    <div class="col-4 summary-item border-end">
-                        <div class="summary-label">Paid Amount</div>
-                        <div class="summary-value text-success">${totalPaid}</div>
-                    </div>
-                    <div class="col-4 summary-item">
-                        <div class="summary-label">Outstanding Balance</div>
-                        <div class="summary-value text-danger">${balance}</div>
-                    </div>
-                </div>
+            <div class="info-card inst" style="flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: right;">
+                <div class="info-label" style="font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; margin-bottom: 3px;">Issuing Authority</div>
+                <div class="info-value" style="font-size: 15px; font-weight: 700; color: #0f172a;">${instName}</div>
+                <div class="info-sub" style="font-size: 12px; color: #475569; margin-top: 2px;">Student Financial Records</div>
             </div>
+        </div>
 
-            <div class="section-title">Invoice History</div>
-            ${invoicesTable.outerHTML}
-
-            <div class="section-title">Transaction Receipts</div>
-            ${paymentsTable.outerHTML}
-
-            <div class="footer-note">
-                This is a computer-generated account statement and does not require a physical signature.<br>
-                <strong>ScholarAims Finance Management System</strong> | Generated on ${new Date().toLocaleString()}
+        <div class="summary-box" style="display: flex; gap: 14px; margin-bottom: 24px; width: 100%;">
+            <div class="summary-card billed" style="flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px;">
+                <div class="s-label" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px;">Total Billed</div>
+                <div class="s-val" style="font-size: 19px; font-weight: 800; color: #0f172a;">${totalBilled}</div>
             </div>
-        `;
+            <div class="summary-card paid" style="flex: 1; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px 16px;">
+                <div class="s-label" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px;">Total Paid</div>
+                <div class="s-val" style="font-size: 19px; font-weight: 800; color: #059669;">${totalPaid}</div>
+            </div>
+            <div class="summary-card balance" style="flex: 1; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 14px 16px;">
+                <div class="s-label" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px;">Outstanding Balance</div>
+                <div class="s-val" style="font-size: 19px; font-weight: 800; color: #dc2626;">${balance}</div>
+            </div>
+        </div>
 
-        htmlPayload += '</body></html>';
+        <div class="section-title" style="font-size: 12.5px; font-weight: 800; text-transform: uppercase; color: #1e293b; margin-top: 22px; margin-bottom: 10px;">Invoice History</div>
+        ${invoicesTable ? invoicesTable.outerHTML : '<p style="color: #64748b;">No invoices recorded.</p>'}
 
-        const blob = new Blob([htmlPayload], { type: 'text/html' });
-        const blobUrl = URL.createObjectURL(blob);
-        win.location.href = blobUrl;
+        <div class="section-title" style="font-size: 12.5px; font-weight: 800; text-transform: uppercase; color: #1e293b; margin-top: 22px; margin-bottom: 10px;">Transaction Receipts</div>
+        ${paymentsTable ? paymentsTable.outerHTML : '<p style="color: #64748b;">No payment records found.</p>'}
+
+        <div class="footer-note" style="font-size: 11px; color: #94a3b8; text-align: center; margin-top: 36px; border-top: 1px solid #e2e8f0; padding-top: 16px;">
+            This is a computer-generated account statement and does not require a physical signature.<br>
+            <strong>ScholarAIMS Finance Management System</strong> | Generated on ${new Date().toLocaleString()}
+        </div>
+    </div>
+</body>
+</html>`;
+
+        win.document.open();
+        win.document.write(htmlPayload);
+        win.document.close();
         
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
         setTimeout(() => { 
+            win.focus();
             win.print(); 
-            win.onfocus = function() { win.close(); };
-        }, 500);
+        }, 300);
     };
 
     // --- Print Challan ---

@@ -337,8 +337,8 @@ if (!defined('CSP_NONCE')) exit;
                         <label class="form-label small fw-bold text-muted text-start d-block">Reason</label>
                         <input type="text" name="discount_reason" class="form-control" placeholder="e.g. Scholarship, Staff Child" required>
                     </div>
-                    <button type="submit" class="btn btn-warning w-100 rounded-pill text-dark fw-bold">Apply Discount</button>
-                    <button type="button" class="btn btn-light w-100 rounded-pill mt-2 text-muted" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary w-100 rounded-pill text-white fw-bold">Apply Discount</button>
+                    <button type="button" class="btn btn-outline-secondary w-100 rounded-pill mt-2 fw-bold" data-bs-dismiss="modal">Cancel</button>
                 </form>
             </div>
         </div>

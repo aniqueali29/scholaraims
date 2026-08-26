@@ -205,7 +205,7 @@
 
 <!-- 4. FEE PLAN MODAL -->
 <div class="modal fade" id="planModal">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-header border-0 bg-light py-3">
                 <h5 class="modal-title fw-bold" id="planModalTitle"><i class="fas fa-layer-group me-2 text-primary"></i>Create Fee Plan</h5>

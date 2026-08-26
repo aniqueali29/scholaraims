@@ -1,4 +1,38 @@
-:host, .admissions-container, .modal-content, body {
+:root {
+    /* Premium Color Palette */
+    --perf-primary: #4f46e5;
+    --perf-primary-hover: #4338ca;
+    --perf-primary-light: rgba(79, 70, 229, 0.08);
+    --perf-success: #059669;
+    --perf-success-light: rgba(5, 150, 105, 0.08);
+    --perf-danger: #e11d48;
+    --perf-danger-light: rgba(225, 29, 72, 0.08);
+    --perf-warning: #d97706;
+    --perf-warning-light: rgba(217, 119, 6, 0.08);
+    --perf-info: #0284c7;
+    --perf-info-light: rgba(2, 132, 199, 0.08);
+
+    /* Surfaces & Borders */
+    --perf-surface: #ffffff;
+    --perf-surface-muted: #f8fafc;
+    --perf-border: #e2e8f0;
+    --perf-border-light: #f1f5f9;
+
+    /* Text */
+    --perf-text-primary: #0f172a;
+    --perf-text-secondary: #475569;
+    --perf-text-muted: #94a3b8;
+
+    /* Metrics */
+    --perf-radius-sm: 8px;
+    --perf-radius-md: 12px;
+    --perf-radius-lg: 16px;
+    --perf-shadow-soft: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -2px rgba(0, 0, 0, 0.02);
+    --perf-shadow-hover: 0 10px 15px -3px rgba(0, 0, 0, 0.04), 0 4px 6px -4px rgba(0, 0, 0, 0.02);
+    --perf-transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+:host, .admissions-container, .modal-content {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
 }
 
@@ -16,6 +50,104 @@
     color: #64748b;
     font-weight: 600;
     font-size: 0.95rem;
+}
+
+/* ────────────────────────────────────────────────────────────────
+   KPI Row (Matches Global Records & Performance Analysis)
+   ──────────────────────────────────────────────────────────────── */
+.perf-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.perf-kpi-card {
+    background: var(--perf-surface);
+    border: 1px solid var(--perf-border);
+    border-radius: var(--perf-radius-lg);
+    padding: 1.25rem;
+    box-shadow: var(--perf-shadow-soft);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 140px;
+    transition: var(--perf-transition);
+    position: relative;
+    overflow: hidden;
+    min-width: 0;
+}
+
+.perf-kpi-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--perf-shadow-hover);
+    border-color: var(--perf-primary-light);
+}
+
+.perf-kpi-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+}
+
+.perf-kpi-title {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--perf-text-secondary);
+    margin: 0;
+    line-height: 1.2;
+}
+
+.perf-kpi-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--perf-radius-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.perf-kpi-value {
+    font-size: 1.85rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--perf-text-primary);
+    margin: 0.4rem 0;
+    line-height: 1.1;
+}
+
+.perf-kpi-context {
+    font-size: 0.75rem;
+    color: var(--perf-text-muted);
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-weight: 500;
+}
+
+@media (max-width: 991.98px) {
+    .perf-kpi-row {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1rem;
+    }
+}
+
+@media (max-width: 576px) {
+    .perf-kpi-row {
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+    }
+
+    .perf-kpi-card {
+        padding: 1rem;
+        min-height: auto;
+    }
+
+    .perf-kpi-value {
+        font-size: 1.55rem;
+    }
 }
 
 /* ── Glassmorphism Core ───── */
@@ -78,8 +210,8 @@
 .status-rejected { background: #fef2f2; color: #dc2626; }
 
 .admissions-table { width: 100%; border-collapse: collapse; }
-.admissions-table th { text-align: left; padding: 18px 20px; background: #f8fafc; color: #64748b; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #e2e8f0; }
-.admissions-table td { padding: 18px 20px; border-bottom: 1px solid #f1f5f9; font-size: 0.9rem; color: #1e293b; font-weight: 500; }
+.admissions-table th { text-align: left; padding: 18px 20px; background: #f8fafc; color: #64748b; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+.admissions-table td { padding: 18px 20px; border-bottom: 1px solid #f1f5f9; font-size: 0.9rem; color: #1e293b; font-weight: 500; white-space: nowrap; vertical-align: middle; }
 .admissions-table tr:hover { background: #f8fbff; }
 
 .action-btn { 

@@ -14,7 +14,7 @@
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="addBookForm">
+            <form id="addBookForm" method="POST" data-ajax-self onsubmit="return false;">
                 <input type="hidden" name="action" value="add_book">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                 
@@ -97,7 +97,7 @@
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="editBookForm">
+            <form id="editBookForm" method="POST" data-ajax-self onsubmit="return false;">
                 <input type="hidden" name="action" value="edit_book">
                 <input type="hidden" name="id" id="edit_book_id">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">

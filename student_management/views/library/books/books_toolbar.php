@@ -7,16 +7,18 @@
     <div class="card-body p-3 p-md-3.5">
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
             
-            <!-- Category Pills -->
-            <div class="lib-category-pills">
-                <button type="button" class="lib-cat-pill <?= empty($active_category) ? 'active' : '' ?>" data-category="">
-                    <i class="ti ti-grid-dots"></i> All (<?= $total_records ?>)
-                </button>
-                <?php foreach ($categories as $cat): ?>
-                    <button type="button" class="lib-cat-pill <?= ($active_category === $cat) ? 'active' : '' ?>" data-category="<?= htmlspecialchars($cat) ?>">
-                        <?= htmlspecialchars($cat) ?>
-                    </button>
-                <?php endforeach; ?>
+            <!-- Category Filter Dropdown -->
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="position-relative" style="min-width: 200px;">
+                    <select id="bookCategorySelect" class="form-select rounded-pill lib-filter-select">
+                        <option value="">All Categories (<?= (int)$total_records ?>)</option>
+                        <?php foreach ($categories as $cat): ?>
+                            <option value="<?= htmlspecialchars($cat) ?>" <?= ($active_category === $cat) ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($cat) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
             </div>
 
             <!-- Search & Controls: Anchored to Right Side -->

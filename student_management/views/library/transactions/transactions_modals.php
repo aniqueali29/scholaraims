@@ -14,7 +14,7 @@
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="issueBookForm">
+            <form id="issueBookForm" method="POST" data-ajax-self onsubmit="return false;">
                 <input type="hidden" name="action" value="issue_book">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                 
@@ -22,11 +22,11 @@
                     <div class="row g-3">
                         <div class="col-12">
                             <label class="form-label small fw-bold text-dark">Select Book to Issue *</label>
-                            <select name="book_id" class="form-select" required>
-                                <option value="">-- Choose Book from Inventory --</option>
+                            <select name="book_id" id="issue_book_id" class="form-select js-select2-library" data-placeholder="Type to search book by title, author, rack..." required>
+                                <option value=""></option>
                                 <?php foreach ($available_books as $bk): ?>
                                     <option value="<?= $bk['id'] ?>" <?= ($bk['available_qty'] <= 0) ? 'disabled' : '' ?>>
-                                        <?= htmlspecialchars($bk['title']) ?> (<?= htmlspecialchars($bk['author']) ?>) - <?= $bk['available_qty'] ?> in stock <?= !empty($bk['location_rack']) ? '[' . htmlspecialchars($bk['location_rack']) . ']' : '' ?>
+                                        <?= htmlspecialchars($bk['title'] ?? '') ?> (<?= htmlspecialchars($bk['author'] ?: 'Unknown Author') ?>) - <?= $bk['available_qty'] ?> in stock <?= !empty($bk['location_rack']) ? '[' . htmlspecialchars($bk['location_rack']) . ']' : '' ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -43,11 +43,11 @@
                         <!-- Student Selector -->
                         <div class="col-md-8 js-borrower-student-box">
                             <label class="form-label small fw-bold text-dark">Select Student *</label>
-                            <select name="student_id" id="issue_student_id" class="form-select">
-                                <option value="">-- Select Active Student --</option>
+                            <select name="student_id" id="issue_student_id" class="form-select js-select2-library" data-placeholder="Type to search student by name, roll no, department...">
+                                <option value=""></option>
                                 <?php foreach ($borrowers['students'] as $st): ?>
                                     <option value="<?= $st['id'] ?>">
-                                        <?= htmlspecialchars($st['name']) ?> (Roll: <?= htmlspecialchars($st['roll_no']) ?>) <?= !empty($st['dept_name']) ? ' - ' . htmlspecialchars($st['dept_name']) : '' ?>
+                                        <?= htmlspecialchars($st['name'] ?? '') ?> (Roll: <?= htmlspecialchars($st['roll_no'] ?? '') ?>) <?= !empty($st['dept_name']) ? ' - ' . htmlspecialchars($st['dept_name']) : '' ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -56,11 +56,11 @@
                         <!-- Staff Selector -->
                         <div class="col-md-8 js-borrower-staff-box" style="display: none;">
                             <label class="form-label small fw-bold text-dark">Select Staff Member *</label>
-                            <select name="staff_id" id="issue_staff_id" class="form-select">
-                                <option value="">-- Select Staff Member --</option>
+                            <select name="staff_id" id="issue_staff_id" class="form-select js-select2-library" data-placeholder="Type to search staff by name, role, email...">
+                                <option value=""></option>
                                 <?php foreach ($borrowers['staff'] as $sf): ?>
                                     <option value="<?= $sf['id'] ?>">
-                                        <?= htmlspecialchars($sf['name']) ?> (<?= htmlspecialchars(ucfirst($sf['role'])) ?>) - <?= htmlspecialchars($sf['email']) ?>
+                                        <?= htmlspecialchars($sf['name'] ?? '') ?> (<?= htmlspecialchars(ucfirst($sf['role'] ?? 'staff')) ?>) - <?= htmlspecialchars($sf['email'] ?? '') ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -99,7 +99,7 @@
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="returnBookForm">
+            <form id="returnBookForm" method="POST" data-ajax-self onsubmit="return false;">
                 <input type="hidden" name="action" value="return_book">
                 <input type="hidden" name="id" id="return_tx_id">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
@@ -147,7 +147,7 @@
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="markLostForm">
+            <form id="markLostForm" method="POST" data-ajax-self onsubmit="return false;">
                 <input type="hidden" name="action" value="mark_lost">
                 <input type="hidden" name="id" id="lost_tx_id">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">

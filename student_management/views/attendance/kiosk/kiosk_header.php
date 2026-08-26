@@ -3,7 +3,7 @@
  * View Partial: Kiosk Header & Single-Row Action Controls
  */
 ?>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+<div class="page-header-row d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3 w-100">
     <div>
         <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
             <i class="fas fa-id-card text-primary page-title-icon"></i>
@@ -11,7 +11,7 @@
         </h2>
         <p class="text-secondary mb-0">Automated gate check-in and check-out via RFID cards, barcodes, and camera scanner.</p>
     </div>
-    <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
+    <div class="kiosk-header-controls page-header-actions d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
         <!-- Date Changer -->
         <div class="attendance-date-stepper">
             <button type="button" class="date-nav-btn" data-global-attendance-action="nav-date" data-days="-1" title="Previous Day"><i class="fas fa-chevron-left"></i></button>

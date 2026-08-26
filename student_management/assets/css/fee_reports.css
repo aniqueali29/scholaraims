@@ -21,3 +21,61 @@
 .fee-report-title-icon { font-size: 1.8rem; }
 .fee-report-stat-label { letter-spacing: 0.5px; font-size: 0.8rem; }
 .fee-report-stat-icon { width: 48px; height: 48px; }
+
+.fee-report-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    flex-wrap: nowrap;
+}
+.fee-report-quick-filters {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+.fee-report-quick-filters .filter-btn {
+    padding: 6px 14px;
+    font-size: 0.81rem;
+    font-weight: 600;
+}
+.fee-report-custom-dates {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.fee-report-custom-dates .date-input {
+    width: 125px;
+    height: 32px;
+    font-size: 0.8rem;
+    padding: 3px 8px;
+    border-color: #cbd5e1;
+}
+.fee-report-submit-wrap {
+    margin-left: auto;
+    flex-shrink: 0;
+}
+.fee-report-gen-btn {
+    height: 32px;
+    padding: 0 16px;
+    font-size: 0.82rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+@media (max-width: 991.98px) {
+    .fee-report-filter-bar {
+        flex-wrap: wrap;
+    }
+    .fee-report-submit-wrap {
+        margin-left: 0;
+        width: 100%;
+    }
+    .fee-report-gen-btn {
+        width: 100%;
+        justify-content: center;
+    }
+}

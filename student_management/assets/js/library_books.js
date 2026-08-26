@@ -3,11 +3,35 @@
  */
 
 (function() {
+    function getEndpoint(file) {
+        if (typeof window.getAjaxTargetUrl === 'function') {
+            return window.getAjaxTargetUrl(file);
+        }
+        if (typeof getAjaxTargetUrl === 'function') {
+            return getAjaxTargetUrl(file);
+        }
+        return file;
+    }
+
     function notify(message, type = 'danger') {
         if (typeof window.showToast === 'function') window.showToast(message, type);
     }
 
-    // 1. Category Filter Click
+    function getActiveCategory() {
+        if ($('#bookCategorySelect').length) {
+            return $('#bookCategorySelect').val() || '';
+        }
+        return $('.lib-cat-pill.active').data('category') || '';
+    }
+
+    // 1. Category Filter Dropdown & Pills
+    $(document).off('change', '#bookCategorySelect').on('change', '#bookCategorySelect', function() {
+        const cat = $(this).val();
+        const search = $('#bookSearchInput').val();
+        const perPage = $('#bookPerPageSelect').val();
+        loadBookCatalog(1, search, cat, perPage);
+    });
+
     $(document).off('click', '.lib-cat-pill').on('click', '.lib-cat-pill', function(e) {
         e.preventDefault();
         const cat = $(this).data('category');
@@ -21,7 +45,7 @@
     $(document).off('input', '#bookSearchInput').on('input', '#bookSearchInput', function() {
         clearTimeout(searchTimer);
         const search = $(this).val();
-        const cat = $('.lib-cat-pill.active').data('category') || '';
+        const cat = getActiveCategory();
         const perPage = $('#bookPerPageSelect').val();
         searchTimer = setTimeout(() => {
             loadBookCatalog(1, search, cat, perPage);
@@ -29,7 +53,7 @@
     });
 
     $(document).off('click', '#clearSearchBtn').on('click', '#clearSearchBtn', function() {
-        const cat = $('.lib-cat-pill.active').data('category') || '';
+        const cat = getActiveCategory();
         const perPage = $('#bookPerPageSelect').val();
         loadBookCatalog(1, '', cat, perPage);
     });
@@ -37,7 +61,7 @@
     // 3. Per Page Selector
     $(document).off('change', '#bookPerPageSelect').on('change', '#bookPerPageSelect', function() {
         const search = $('#bookSearchInput').val();
-        const cat = $('.lib-cat-pill.active').data('category') || '';
+        const cat = getActiveCategory();
         loadBookCatalog(1, search, cat, $(this).val());
     });
 
@@ -47,17 +71,18 @@
         const page = $(this).data('page');
         if (!page) return;
         const search = $('#bookSearchInput').val();
-        const cat = $('.lib-cat-pill.active').data('category') || '';
+        const cat = getActiveCategory();
         const perPage = $('#bookPerPageSelect').val();
         loadBookCatalog(page, search, cat, perPage);
     });
 
     function loadBookCatalog(page, search, cat, perPage) {
-        const url = `library_books.php?page=${page}&search=${encodeURIComponent(search || '')}&category=${encodeURIComponent(cat || '')}&per_page=${perPage || 10}`;
+        const query = `page=${page}&search=${encodeURIComponent(search || '')}&category=${encodeURIComponent(cat || '')}&per_page=${perPage || 10}`;
+        const target = getEndpoint(`library_books.php?${query}`);
         if (typeof loadModule === 'function') {
-            loadModule(url);
+            loadModule(`library_books.php?${query}`);
         } else {
-            window.location.href = url;
+            window.location.href = target;
         }
     }
 
@@ -100,7 +125,7 @@
         const csrf = $('input[name="csrf_token"]').first().val();
 
         const doDelete = function() {
-            $.post('library_books.php', {
+            $.post(getEndpoint('library_books.php'), {
                 action: 'delete_book',
                 id: bookId,
                 csrf_token: csrf
@@ -129,12 +154,13 @@
         e.preventDefault();
         const btn = $('#saveAddBookBtn');
         const orig = btn.html();
-        btn.prop('disabled', true).html('<i class="ti ti-loader ti-spin me-1"></i> Saving...');
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...');
 
-        $.post('library_books.php', $(this).serialize(), function(resp) {
+        $.post(getEndpoint('library_books.php'), $(this).serialize(), function(resp) {
             btn.prop('disabled', false).html(orig);
             if (resp.success) {
-                const modal = bootstrap.Modal.getInstance(document.getElementById('addBookModal'));
+                const modalEl = document.getElementById('addBookModal');
+                const modal = bootstrap.Modal.getInstance(modalEl);
                 if (modal) modal.hide();
                 notify(resp.message, 'success');
                 if (typeof loadModule === 'function') loadModule('library_books.php');
@@ -153,12 +179,13 @@
         e.preventDefault();
         const btn = $('#saveEditBookBtn');
         const orig = btn.html();
-        btn.prop('disabled', true).html('<i class="ti ti-loader ti-spin me-1"></i> Updating...');
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Updating...');
 
-        $.post('library_books.php', $(this).serialize(), function(resp) {
+        $.post(getEndpoint('library_books.php'), $(this).serialize(), function(resp) {
             btn.prop('disabled', false).html(orig);
             if (resp.success) {
-                const modal = bootstrap.Modal.getInstance(document.getElementById('editBookModal'));
+                const modalEl = document.getElementById('editBookModal');
+                const modal = bootstrap.Modal.getInstance(modalEl);
                 if (modal) modal.hide();
                 notify(resp.message, 'success');
                 if (typeof loadModule === 'function') loadModule('library_books.php');

@@ -1323,7 +1323,9 @@
     flex-direction: row !important;
     flex-wrap: nowrap !important;
     align-items: center !important;
+    justify-content: flex-end !important;
     gap: 8px !important;
+    margin-left: auto !important;
 }
 
 .kiosk-header-actions {
@@ -1369,6 +1371,7 @@
         align-items: center !important;
         justify-content: space-between !important;
         gap: 6px !important;
+        margin-left: 0 !important;
     }
 
     .kiosk-header-controls .attendance-date-stepper {
