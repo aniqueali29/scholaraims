@@ -62,10 +62,7 @@ class BackupService {
         } elseif (preg_match('#/student_management/system_backups\.php$#', $path)) {
             $path = preg_replace('#/student_management/system_backups\.php$#', '/system-backups', $path);
         } else {
-            $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
-            $studentManagementPos = strpos($scriptName, '/student_management/');
-            $basePath = $studentManagementPos !== false ? substr($scriptName, 0, $studentManagementPos) : rtrim(dirname($path), '/');
-            $path = rtrim($basePath, '/') . '/system-backups';
+            $path = rtrim(getAppBaseUrl(), '/') . '/system-backups';
         }
 
         return $scheme . '://' . $host . $path . '/gdrive-callback';

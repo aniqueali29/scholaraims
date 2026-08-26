@@ -132,7 +132,7 @@ if ($refId === 'PREVIEW') {
         $instName = !empty($data['institution_name']) ? $data['institution_name'] : 'ScholarAims Institute';
         $instPhone = !empty($data['phone']) ? $data['phone'] : '';
         $sessionTitle = !empty($data['session_name']) ? $data['session_name'] : 'Active Session';
-        $portalHome = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/') . '/';
+        $portalHome = getAppBaseUrl() . 'registration-portal/';
 
         $raw_logo = !empty($data['voucher_logo_url']) ? $data['voucher_logo_url'] : ($data['logo_path'] ?? '');
         $logoSrc = '';

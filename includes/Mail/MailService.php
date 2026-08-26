@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../SmtpClient.php';
+require_once __DIR__ . '/../url_helpers.php';
 require_once __DIR__ . '/MailConfig.php';
 require_once __DIR__ . '/MailLogger.php';
 require_once __DIR__ . '/MailQueue.php';
@@ -60,21 +61,7 @@ class MailService
     public static function getAppBaseUrl(string $path = ''): string
     {
         $configured = MailConfig::value('APP_URL', MailConfig::value('PUBLIC_APP_URL'));
-        if ($configured !== '') {
-            $base = rtrim($configured, '/');
-        } else {
-            $isHttps = (
-                (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ||
-                (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) ||
-                (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https') ||
-                (!empty($_SERVER['HTTP_X_FORWARDED_SSL']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_SSL']) === 'on')
-            );
-            $scheme = $isHttps ? 'https' : 'http';
-            $host = $_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? 'localhost';
-            $base = "{$scheme}://{$host}/scholaraims";
-        }
-
-        return $path === '' ? $base : $base . '/' . ltrim($path, '/');
+        return getAbsoluteAppBaseUrl($path, $configured);
     }
 
     public static function sendTemplate(?int $institutionId, string $to, string $templateKey, array $data = [], ?string $channel = null, string $priority = 'normal'): bool

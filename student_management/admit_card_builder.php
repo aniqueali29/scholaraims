@@ -67,7 +67,7 @@ if (!function_exists('admitCardQrBase64')) {
         return 'data:image/png;base64,' . base64_encode($imageData);
     }
 }
-$sampleVerifyUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . '/scholaraims/registration-portal/track/SA-2026-9901';
+$sampleVerifyUrl = rtrim(getAppBaseUrl(), '/') . '/registration-portal/track/SA-2026-9901';
 $sampleQrBase64 = admitCardQrBase64($sampleVerifyUrl);
 
 // Handle POST Actions

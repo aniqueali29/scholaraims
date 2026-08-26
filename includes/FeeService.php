@@ -6,6 +6,7 @@
 
 require_once(__DIR__ . '/email_service.php');
 require_once(__DIR__ . '/sms_helper.php');
+require_once(__DIR__ . '/url_helpers.php');
 require_once(__DIR__ . '/student_security_helpers.php');
 
 class FeeService {
@@ -1336,8 +1337,7 @@ class FeeService {
         $logo_src  = !empty($logo_src) ? $logo_src : '';
 
         if (!empty($logo_src) && strpos($logo_src, 'http') === false) {
-            $script_path = $_SERVER['SCRIPT_NAME'] ?? '';
-            $app_root_url = str_replace('/student_management/print_challan.php', '', $script_path);
+            $app_root_url = rtrim(getAppBaseUrl(), '/');
             $logo_src = rtrim($app_root_url, '/') . '/' . ltrim($logo_src, '/');
         }
 
@@ -2497,8 +2497,7 @@ class FeeService {
 
             $logo_src = !empty($data['voucher_logo_url']) ? $data['voucher_logo_url'] : ($data['logo_path'] ?? '');
             if (!empty($logo_src) && strpos($logo_src, 'http') === false) {
-                $script_path = $_SERVER['SCRIPT_NAME'] ?? '';
-                $app_root_url = str_replace('/student_management/print_bulk_challans.php', '', $script_path);
+                $app_root_url = rtrim(getAppBaseUrl(), '/');
                 $logo_src = $app_root_url . '/' . ltrim($logo_src, '/');
             }
             $data['resolved_logo_src'] = $logo_src;

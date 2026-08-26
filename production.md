@@ -1128,3 +1128,33 @@ Ignored after triage:
 - `.agents/rules/`
 - `.agents/workflows/`
 - `documentation/`
+
+## URL Routing and Base Path Centralization - 2026-08-26
+
+Status: Fixed in working tree.
+
+Finding:
+
+- Runtime URL cleaning and base-path detection had drifted across multiple files. The highest-risk examples were the admin SPA router, student portal hash router, Performance AJAX fallback, print URL builders, email links, OAuth gateway fallback, and print/attachment canonical URLs.
+- This made production installs fragile when the app was deployed somewhere other than `/scholaraims`.
+
+Fix:
+
+- Added a shared browser URL helper: `student_management/assets/js/app_urls.js`.
+- Centralized JS URL construction through `window.SAUrls` for app base paths, `student_management` AJAX targets, clean module URLs, and student portal hash URLs.
+- Loaded the shared helper before both the admin SPA router and student portal shell.
+- Added shared PHP URL helpers in `includes/url_helpers.php` and routed PHP base URL generation through `getAppBaseUrl()` / `getAbsoluteAppBaseUrl()`.
+- Migrated duplicated URL logic in admin/student portal shells, Performance AJAX, ID card printing, challan printing, timetable/dossier/attachment canonical URLs, MailService, Google Drive OAuth gateway, and student portal branding paths.
+
+Verification:
+
+- Repo scan found no remaining runtime hardcoded `/scholaraims/...` URL builders.
+- Remaining `localhost` / `127.0.0.1` references are intentional loopback/dev/security checks or product asset filenames, not install-folder routing.
+- PHP syntax checks passed for all touched PHP files.
+- JS syntax checks passed for all touched JS files.
+- `git diff --check` passed.
+- `C:\xampp\php\php.exe tools\security_route_check.php` passed.
+- `C:\xampp\php\php.exe tools\verify_modernization.php` passed with 100% modernization pass rate.
+- Browser route regression passed:
+  - `02_spa_navigation.spec.js`, `14_student_dashboard_mvp.spec.js`, and `test_print_challan.spec.js`: 32 passed, 0 failed.
+  - Focused clean-route probe passed for `/dashboard`, `/performance`, `/student-performance-view?student_token=std202625et01`, `/id-cards`, `/invoices`, `/print-challan`, `/print-id-cards`, `/print-dossier/std202625et01`, POST `/print-timetable`, `/portal#overview`, `/portal#attendance`, and `/portal#fees`.

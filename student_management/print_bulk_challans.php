@@ -45,6 +45,6 @@ $invoices = FeeService::getBulkVoucherData($conn, $institution_id, $tokens, $ins
 if (empty($invoices)) die("No valid invoices found for the provided tokens.");
 
 $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Customer Copy'];
-$cleanBulkVoucherPath = rtrim(str_replace('/student_management', '', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/') . '/bank-vouchers/' . count($invoices) . '-items';
+$cleanBulkVoucherPath = rtrim(getAppBaseUrl(), '/') . '/bank-vouchers/' . count($invoices) . '-items';
 
 include(__DIR__ . '/views/fees/bulk_challans_print_layout.php');

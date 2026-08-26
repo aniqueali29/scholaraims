@@ -46,6 +46,9 @@
     'settings/staff_management': 'staff-management',
     'settings/role_management': 'role-management'
   };
+  if (window.SAUrls) {
+    window.SAUrls.moduleShortNames = MODULE_SHORT_NAMES;
+  }
 
   const REVERSE_SHORT_NAMES = {};
   for (let key in MODULE_SHORT_NAMES) {
@@ -76,54 +79,34 @@
     return file + '.php' + query;
   }
 
-  // Helper: Format clean URL path for address bar display (hides student_management)
-  // Helper: Dynamic App Base Path
   function getAppBasePath() {
-    let pathname = window.location.pathname;
-    let appBase = '/scholaraims';
-    let smIdx = pathname.indexOf('/student_management');
-    if (smIdx !== -1) {
-      appBase = pathname.substring(0, smIdx);
-    } else {
-      let pParts = pathname.split('/').filter(Boolean);
-      if (pParts.length > 0) appBase = '/' + pParts[0];
-    }
-    if (appBase === '/' || !appBase) appBase = '';
-    return appBase;
+    return window.SAUrls ? window.SAUrls.appBasePath() : '';
   }
 
-  // Helper: Dynamic AJAX target URL
   function getAjaxTargetUrl(fileUrl) {
-    let base = getAppBasePath();
-    let cleanFile = (fileUrl || '').replace(/^\/+/, '');
-    if (cleanFile.startsWith('student_management/')) {
-      return (base ? base + '/' : '/') + cleanFile;
-    }
-    return (base ? base + '/student_management/' : '/student_management/') + cleanFile;
+    return window.SAUrls ? window.SAUrls.studentManagement(fileUrl) : fileUrl;
   }
   window.getAjaxTargetUrl = getAjaxTargetUrl;
   window.getAppBasePath = getAppBasePath;
 
-  // Helper: Format clean URL path for address bar display (hides student_management)
-  function getCleanDisplayUrl(u) {
-    if (!u) u = 'dashboard';
-    let parts = u.split('?');
-    let file = parts[0].replace(/\.php$/, '');
-    file = MODULE_SHORT_NAMES[file] || MODULE_SHORT_NAMES[file.split('/').pop()] || file.split('/').pop().replace(/_/g, '-');
-    let query = parts.length > 1 ? '?' + parts.slice(1).join('?') : '';
-
-    let pathname = window.location.pathname;
-    let appBase = '/scholaraims';
-    let smIdx = pathname.indexOf('/student_management');
-    if (smIdx !== -1) {
-      appBase = pathname.substring(0, smIdx);
-    } else {
-      let pParts = pathname.split('/').filter(Boolean);
-      if (pParts.length > 0) appBase = '/' + pParts[0];
+  function getModuleNameFromPath(pathname) {
+    let appBase = getAppBasePath();
+    let normalized = pathname || '';
+    if (appBase && normalized.startsWith(appBase + '/')) {
+      normalized = normalized.substring(appBase.length);
+    } else if (appBase && normalized === appBase) {
+      normalized = '/';
     }
-    if (appBase === '/' || !appBase) appBase = '';
+    let pParts = normalized.split('/').filter(Boolean);
+    let lastPart = pParts.pop() || '';
+    if (lastPart && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
+      return lastPart;
+    }
+    return '';
+  }
 
-    return appBase + '/' + file + query;
+  function getCleanDisplayUrl(u) {
+    return window.SAUrls ? window.SAUrls.cleanModuleUrl(u, MODULE_SHORT_NAMES) : (u || 'dashboard');
   }
 
   // --- Global CSRF Synchronization ---
@@ -369,12 +352,7 @@
       const urlParams = new URLSearchParams(window.location.search);
       let rawModule = urlParams.get('module');
       if (!rawModule) {
-        let pathname = window.location.pathname;
-        let pParts = pathname.split('/').filter(Boolean);
-        let lastPart = pParts.pop() || '';
-        if (lastPart && lastPart !== 'scholaraims' && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
-          rawModule = lastPart;
-        }
+        rawModule = getModuleNameFromPath(window.location.pathname);
       }
       if (!rawModule) rawModule = 'dashboard';
       let fileToLoad = getModuleFile(rawModule);
@@ -485,12 +463,7 @@
     let rawModule = urlParams.get('module');
 
     if (!rawModule) {
-      let pathname = window.location.pathname;
-      let pParts = pathname.split('/').filter(Boolean);
-      let lastPart = pParts.pop() || '';
-      if (lastPart && lastPart !== 'scholaraims' && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
-        rawModule = lastPart;
-      }
+      rawModule = getModuleNameFromPath(window.location.pathname);
     }
 
     // Check localStorage if no specific module in URL

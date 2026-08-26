@@ -55,7 +55,7 @@ if (!$u_email && isset($_SESSION['user_id'])) {
 $profilePic = $portalService->getStudentAvatarUrl($student, $u_email, (int)$_SESSION['user_id']);
 
 // 6. Resolve Branding Logos
-$base_url = str_replace('/student_management/student_portal.php', '', $_SERVER['SCRIPT_NAME']);
+$base_url = rtrim(getAppBaseUrl(), '/');
 $logoPath = $base_url . '/student_management/assets/img/scholaraims_logo.png';
 $miniLogoPath = $base_url . '/student_management/assets/img/scholaraims_favicon.png';
 

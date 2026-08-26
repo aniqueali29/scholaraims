@@ -4,7 +4,7 @@
   <title>Student Management System - Dashboard | Students Portal</title>
   <meta name="description"
     content="Comprehensive student management portal for schools and institutions. Manage attendance, grades, fees, and more.">
-  <base href="<?php echo htmlspecialchars(rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/'); ?>">
+  <base href="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/'); ?>">
   <meta name="keywords"
     content="student management system, school portal, Students Portal, education dashboard, attendance tracker, gradebook">
   <meta name="author" content="Students Portal">
@@ -12,11 +12,8 @@
 
   <!-- Dynamic Base URL -->
   <?php
-  $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http";
-  $host = $_SERVER['HTTP_HOST'];
-  $scriptDir = dirname($_SERVER['SCRIPT_NAME']);
-  $portalUrl = rtrim($protocol . "://" . $host . $scriptDir, '/\\');
-  $siteRoot = rtrim($protocol . "://" . $host . dirname(dirname(dirname($_SERVER['SCRIPT_NAME']))), '/\\');
+  $portalUrl = getAbsoluteAppBaseUrl('student_management');
+  $siteRoot = getAbsoluteAppBaseUrl();
   ?>
   <link rel="canonical" href="<?php echo $portalUrl; ?>/index.php">
 

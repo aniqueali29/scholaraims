@@ -6,6 +6,7 @@ ob_start();
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/EnvLoader.php';
+require_once __DIR__ . '/url_helpers.php';
 EnvLoader::load(__DIR__ . '/../.env');
 
 // GLOBAL TIMEZONE (Asia/Karachi +05:00)
@@ -59,21 +60,6 @@ if (!isset($_SESSION['user_agent'])) {
 
 
 
-
-/**
- * Helper to get base application web root path (e.g. /scholaraims/ or /)
- */
-function getAppBaseUrl() {
-    $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
-    $parts = array_values(array_filter(explode('/', $scriptName)));
-    $known_dirs = ['student_management', 'auth', 'connection', 'includes', 'uploads', 'license_server', 'api'];
-    
-    $base = '/';
-    if (!empty($parts[0]) && !in_array($parts[0], $known_dirs) && strpos($parts[0], '.php') === false) {
-        $base = '/' . $parts[0] . '/';
-    }
-    return $base;
-}
 
 /**
  * Helper to get the clean login URL

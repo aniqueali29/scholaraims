@@ -1,58 +1,107 @@
+<?php
+// Compute overall standing & GPA badge
+$hero_avg_pct = (float)($dossier['perf_stats']['avg_percentage'] ?? 0);
+$hero_has_exams = !empty($dossier['subject_perf']);
+$hero_gpa_text = 'Pending Evaluation';
+$hero_badge_class = 'badge-glass';
+$hero_icon = 'fa-clock';
+
+if ($hero_has_exams && $hero_avg_pct > 0) {
+    if ($hero_avg_pct >= 90) {
+        $hero_gpa_text = 'GPA 4.0 • A+';
+        $hero_badge_class = 'bg-success text-white border-0';
+        $hero_icon = 'fa-star';
+    } elseif ($hero_avg_pct >= 80) {
+        $hero_gpa_text = 'GPA 3.7 • A';
+        $hero_badge_class = 'bg-success bg-opacity-75 text-white border-0';
+        $hero_icon = 'fa-award';
+    } elseif ($hero_avg_pct >= 70) {
+        $hero_gpa_text = 'GPA 3.0 • B';
+        $hero_badge_class = 'bg-primary text-white border-0';
+        $hero_icon = 'fa-certificate';
+    } elseif ($hero_avg_pct >= 60) {
+        $hero_gpa_text = 'GPA 2.0 • C';
+        $hero_badge_class = 'bg-info text-dark border-0';
+        $hero_icon = 'fa-check';
+    } elseif ($hero_avg_pct >= 50) {
+        $hero_gpa_text = 'GPA 1.0 • D';
+        $hero_badge_class = 'bg-warning text-dark border-0';
+        $hero_icon = 'fa-info-circle';
+    } else {
+        $hero_gpa_text = 'GPA 0.0 • F';
+        $hero_badge_class = 'bg-danger text-white border-0';
+        $hero_icon = 'fa-exclamation-triangle';
+    }
+}
+
+$student_tok = !empty($dossier['student']['username']) ? $dossier['student']['username'] : (!empty($dossier['student']['student_token']) ? $dossier['student']['student_token'] : '');
+if (!empty($student_tok)) {
+    $print_dossier_url = 'print-dossier/' . urlencode($student_tok);
+} else {
+    $print_dossier_url = 'print-dossier?student_id=' . (int)$student_id;
+}
+?>
 <div class="row mb-4">
     <div class="col-12">
         <div class="card border-0 shadow-lg rounded-4 p-3 p-md-4 profile-card">
-            <div class="d-flex flex-column flex-lg-row align-items-center align-items-lg-start gap-3 gap-lg-4 position-relative z-1">
-                <div class="position-relative flex-shrink-0 mb-2 mb-lg-0">
-                    <img src="<?php echo htmlspecialchars($avatar); ?>" class="rounded-circle shadow-sm profile-img" alt="<?php echo htmlspecialchars($dossier['student']['name']); ?>">
-                    <span class="status-indicator bg-success"></span>
+            <div class="d-flex flex-column flex-md-row align-items-center align-items-md-start gap-3 gap-md-4 position-relative z-1">
+                <div class="position-relative flex-shrink-0 mb-2 mb-md-0">
+                    <img src="<?php echo htmlspecialchars($avatar); ?>" class="rounded-circle shadow-sm profile-img" style="width: 110px; height: 110px; min-width: 110px; min-height: 110px; object-fit: cover;" alt="<?php echo htmlspecialchars($dossier['student']['name']); ?>">
+                    <span class="profile-status-indicator bg-success" title="Active"></span>
                 </div>
-                <div class="flex-grow-1 text-center text-lg-start w-100 min-w-0">
-                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center align-items-sm-start gap-3">
-                        <div class="min-w-0 text-center text-lg-start">
-                            <h2 class="fw-bold mb-2 text-white profile-name text-break"><?php echo htmlspecialchars($dossier['student']['name']); ?></h2>
-                            <div class="d-flex flex-wrap align-items-center justify-content-center justify-content-lg-start gap-2 mb-2">
-                                <span class="badge badge-glass px-2.5 py-2 rounded-pill fs-7">
+                <div class="flex-grow-1 min-w-0 text-center text-md-start">
+                    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-center align-items-lg-start gap-3 mb-4 pb-1">
+                        <div class="min-w-0">
+                            <h2 class="fw-bold mb-2 text-white profile-name"><?php echo htmlspecialchars($dossier['student']['name']); ?></h2>
+                            <div class="d-flex flex-wrap align-items-center justify-content-center justify-content-md-start gap-2 mb-1">
+                                <span class="badge badge-glass px-3 py-2 rounded-pill text-nowrap">
                                     <i class="fas fa-id-card me-1 opacity-75"></i> Roll: <strong><?php echo htmlspecialchars($dossier['student']['roll_no']); ?></strong>
                                 </span>
-                                <span class="badge badge-glass px-2.5 py-2 rounded-pill fs-7">
+                                <span class="badge badge-glass px-3 py-2 rounded-pill text-nowrap">
                                     <i class="fas fa-graduation-cap me-1 opacity-75"></i> Class: <strong><?php echo htmlspecialchars($dossier['student']['class_name']); ?></strong>
                                 </span>
                                 <?php if (!empty($dossier['student']['section'])): ?>
-                                    <span class="badge badge-glass px-2.5 py-2 rounded-pill fs-7">
+                                    <span class="badge badge-glass px-3 py-2 rounded-pill text-nowrap">
                                         <i class="fas fa-layer-group me-1 opacity-75"></i> Sec: <strong><?php echo htmlspecialchars($dossier['student']['section']); ?></strong>
                                     </span>
                                 <?php endif; ?>
+                                <span class="badge <?php echo $hero_badge_class; ?> px-3 py-2 rounded-pill text-nowrap shadow-sm">
+                                    <i class="fas <?php echo $hero_icon; ?> me-1"></i> <?php echo htmlspecialchars($hero_gpa_text); ?>
+                                </span>
                             </div>
                         </div>
-                        <div class="d-flex flex-wrap justify-content-center justify-content-sm-end gap-2 flex-shrink-0 w-100 w-sm-auto">
-                            <button type="button" class="btn btn-success btn-sm rounded-pill px-3 py-2 shadow-sm border-0 fw-semibold" id="btnExportPerfData" data-student-id="<?php echo (int)$student_id; ?>">
+                        <div class="d-flex flex-wrap justify-content-center justify-content-md-end gap-2 flex-shrink-0 pt-1">
+                            <a href="<?php echo htmlspecialchars($print_dossier_url); ?>" target="_blank" class="btn btn-primary btn-sm rounded-pill px-3 py-2 shadow-sm border-0 fw-semibold text-nowrap" id="btnPrintDossierHeader" title="Print Official Academic Dossier / Report Card">
+                                <i class="fas fa-print me-1"></i> Print Dossier
+                            </a>
+                            <button type="button" class="btn btn-success btn-sm rounded-pill px-3 py-2 shadow-sm border-0 fw-semibold text-nowrap" id="btnExportPerfData" data-student-id="<?php echo (int)$student_id; ?>">
                                 <i class="fas fa-file-excel me-1"></i> Export Data
                             </button>
-                            <a href="<?php echo htmlspecialchars($back_url); ?>" class="btn btn-light btn-sm rounded-pill px-3 py-2 shadow-sm border-0 fw-bold text-dark js-btn-load-module" data-module="<?php echo htmlspecialchars($back_module); ?>">
+                            <a href="<?php echo htmlspecialchars($back_url); ?>" class="btn btn-light btn-sm rounded-pill px-3 py-2 shadow-sm border-0 fw-bold text-dark text-nowrap js-btn-load-module" data-module="<?php echo htmlspecialchars($back_module); ?>">
                                 <i class="fas fa-arrow-left me-1"></i> <?php echo htmlspecialchars($back_label); ?>
                             </a>
                         </div>
                     </div>
-                    <div class="row g-3 mt-2 pt-3 border-top border-white border-opacity-10">
-                        <div class="col-6 col-sm-6 col-xl-3">
+                    <div class="row g-3 pt-3 border-top border-white border-opacity-10 text-start">
+                        <div class="col-6 col-sm-6 col-md-3">
                             <small class="info-label d-block text-uppercase fw-semibold mb-1" style="color: #94a3b8;">Father's Name</small>
                             <span class="info-value fw-bold text-white fs-6 d-block text-truncate" title="<?php echo htmlspecialchars($dossier['student']['father_name'] ?? ''); ?>">
                                 <?php echo !empty($dossier['student']['father_name']) ? htmlspecialchars($dossier['student']['father_name']) : 'N/A'; ?>
                             </span>
                         </div>
-                        <div class="col-6 col-sm-6 col-xl-3">
+                        <div class="col-6 col-sm-6 col-md-3">
                             <small class="info-label d-block text-uppercase fw-semibold mb-1" style="color: #94a3b8;">Gender</small>
                             <span class="info-value fw-bold text-white fs-6 d-block text-truncate">
                                 <?php echo !empty($dossier['student']['gender']) ? ucfirst(htmlspecialchars($dossier['student']['gender'])) : 'N/A'; ?>
                             </span>
                         </div>
-                        <div class="col-6 col-sm-6 col-xl-3">
+                        <div class="col-6 col-sm-6 col-md-3">
                             <small class="info-label d-block text-uppercase fw-semibold mb-1" style="color: #94a3b8;">Email Address</small>
                             <span class="info-value fw-bold text-white fs-6 d-block text-truncate" title="<?php echo htmlspecialchars($dossier['student']['email'] ?? ''); ?>">
                                 <?php echo !empty($dossier['student']['email']) ? htmlspecialchars($dossier['student']['email']) : 'N/A'; ?>
                             </span>
                         </div>
-                        <div class="col-6 col-sm-6 col-xl-3">
+                        <div class="col-6 col-sm-6 col-md-3">
                             <small class="info-label d-block text-uppercase fw-semibold mb-1" style="color: #94a3b8;">Phone / Mobile</small>
                             <span class="info-value fw-bold text-white fs-6 d-block text-truncate" title="<?php echo htmlspecialchars($dossier['student']['phone'] ?? ''); ?>">
                                 <?php 

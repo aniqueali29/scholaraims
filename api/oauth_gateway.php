@@ -57,8 +57,7 @@ if ($action === 'authorize') {
     $signature = hash_hmac('sha256', $payload, $secretKey);
     $state = base64_encode(json_encode(['payload' => $payload, 'sig' => $signature]));
 
-    $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
-    $gatewayCallback = $protocol . '://' . $_SERVER['HTTP_HOST'] . dirname($_SERVER['SCRIPT_NAME']) . '/oauth_gateway.php?action=callback';
+    $gatewayCallback = getAbsoluteAppBaseUrl('api/oauth_gateway.php?action=callback');
 
     $creds = GoogleDriveAdapter::getCredentials();
     if (empty($creds['client_id']) || $creds['client_id'] === 'YOUR_MASTER_GOOGLE_CLIENT_ID') {

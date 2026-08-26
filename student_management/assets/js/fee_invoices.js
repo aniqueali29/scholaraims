@@ -998,12 +998,8 @@ window.FinanceModule = window.FinanceModule || {};
     function postPrintChallan(token) {
         const form = document.createElement('form');
         form.method = 'POST';
-        
-        let base = (typeof getAppBasePath === 'function') ? getAppBasePath() : '';
-        if (!base && window.location.pathname.includes('/scholaraims')) {
-            base = '/scholaraims';
-        }
-        const targetUrl = (base ? base + '/' : '/') + 'print-challan';
+
+        const targetUrl = window.SAUrls ? window.SAUrls.appPath('print-challan') : 'print-challan';
 
         form.action = targetUrl;
         form.target = '_blank';

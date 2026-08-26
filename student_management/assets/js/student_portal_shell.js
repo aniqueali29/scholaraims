@@ -65,22 +65,9 @@
           if (ALLOWED_MODULES.includes(moduleOnly)) {
               const moduleLink = document.querySelector(`a[href="#${hashName}"]`) || document.querySelector(`a[href="#student_${hashName}"]`);
               
-              // Clean URL in browser address bar: /scholaraims/portal#announcements
-              let pathname = window.location.pathname;
-              let appBase = '/scholaraims';
-              let smIdx = pathname.indexOf('/student_management');
-              if (smIdx !== -1) {
-                  appBase = pathname.substring(0, smIdx);
-              } else {
-                  let pParts = pathname.split('/').filter(Boolean);
-                  if (pParts.length > 0) {
-                      appBase = '/' + pParts[0];
-                  }
-              }
-              if (appBase === '/' || !appBase) appBase = '';
-              let cleanBasePath = appBase + '/portal';
-              
-              history.replaceState(null, '', cleanBasePath + '#' + hashName + queryStr);
+              // Clean URL in browser address bar: /portal#announcements or /app/portal#announcements
+              const cleanPortalUrl = window.SAUrls ? window.SAUrls.portalUrl(hashName + queryStr) : '#'+ hashName + queryStr;
+              history.replaceState(null, '', cleanPortalUrl);
               loadModuleContent(targetFile + queryStr, moduleLink);
           } else {
               console.warn('Blocked unauthorized module load attempt:', rawHash);
@@ -174,8 +161,8 @@
 
           // Fetch Content with Cache Buster - target physical student_management/ path
           let fetchTarget = moduleUrl;
-          if (!fetchTarget.startsWith('student_management/') && !fetchTarget.startsWith('/scholaraims/student_management/')) {
-              fetchTarget = '/scholaraims/student_management/' + fetchTarget;
+          if (!fetchTarget.startsWith('student_management/') && !fetchTarget.startsWith('/')) {
+              fetchTarget = window.SAUrls ? window.SAUrls.studentManagement(fetchTarget) : fetchTarget;
           }
           const cacheBuster = '&_t=' + Date.now();
           const cspNonce = document.querySelector('script[nonce]')?.nonce || '';

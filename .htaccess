@@ -17,7 +17,7 @@ RewriteRule ^api/verify-license$ license_server/api/verify-license.php [L,NC]
 # Block script-like payload execution from user-uploaded/add-on trees.
 RewriteRule ^(uploads|registration-portal/uploads|student_management/addons|storage)/.*\.(php|phtml|php3|php4|php5|php7|php8|phps|phar|pl|py|cgi|sh|bash|exe|bat|cmd|vbs|ps1|html|htm|js)$ - [F,L,NC]
 
-# Shortcut clean URL for Student Portal (e.g. /scholaraims/portal#announcements)
+# Shortcut clean URL for Student Portal (e.g. /portal#announcements or /app/portal#announcements)
 RewriteRule ^portal$ student_management/student_portal.php [QSA,L]
 RewriteRule ^student_portal$ student_management/student_portal.php [QSA,L]
 RewriteRule ^student_management/student_portal$ student_management/student_portal.php [QSA,L]
@@ -34,6 +34,22 @@ RewriteRule ^print-id-card$ student_management/id_card_print.php [QSA,L]
 RewriteRule ^student_management/print-id-card$ student_management/id_card_print.php [QSA,L]
 RewriteRule ^id-cards/print$ student_management/id_card_print.php [QSA,L]
 RewriteRule ^student_management/id-cards/print$ student_management/id_card_print.php [QSA,L]
+RewriteRule ^print-dossier/([a-zA-Z0-9_\-]+)/?$ student_management/print_student_dossier.php?student_token=$1 [QSA,L]
+RewriteRule ^print-dossier/?$ student_management/print_student_dossier.php [QSA,L]
+RewriteRule ^student_management/print-dossier/([a-zA-Z0-9_\-]+)/?$ student_management/print_student_dossier.php?student_token=$1 [QSA,L]
+RewriteRule ^student_management/print-dossier/?$ student_management/print_student_dossier.php [QSA,L]
+RewriteRule ^print-student-dossier/?$ student_management/print_student_dossier.php [QSA,L]
+RewriteRule ^student_management/print-student-dossier/?$ student_management/print_student_dossier.php [QSA,L]
+RewriteRule ^student-dossier/print/?$ student_management/print_student_dossier.php [QSA,L]
+RewriteRule ^student_management/student-dossier/print/?$ student_management/print_student_dossier.php [QSA,L]
+
+# Clean URLs for Secure File Attachments & Avatars
+RewriteRule ^attachment/([a-zA-Z0-9_\-\.]+)$ api/view_attachment.php?file=$1 [QSA,L]
+RewriteRule ^attachments/([a-zA-Z0-9_\-\.]+)$ api/view_attachment.php?file=$1 [QSA,L]
+RewriteRule ^api/attachment/([a-zA-Z0-9_\-\.]+)$ api/view_attachment.php?file=$1 [QSA,L]
+RewriteRule ^api/view-attachment/([a-zA-Z0-9_\-\.]+)$ api/view_attachment.php?file=$1 [QSA,L]
+RewriteRule ^avatar/([0-9]+)$ api/view_avatar.php?user_id=$1 [QSA,L]
+RewriteRule ^api/avatar/([0-9]+)$ api/view_avatar.php?user_id=$1 [QSA,L]
 
 # Shortcut clean URLs for Registration Portal & Documents
 RewriteRule ^registration/?$ registration-portal/index.php [QSA,L]
@@ -92,7 +108,7 @@ RewriteRule ^role-management$ student_management/index.php?module=settings/role_
 # General clean URL fallback to student_management
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
-RewriteCond %{REQUEST_URI} !^/scholaraims/student_management/
+RewriteCond %{REQUEST_URI} !/student_management/
 RewriteRule ^([a-zA-Z0-9_-]+)$ student_management/index.php?module=$1 [QSA,L]
 
 <IfModule mod_expires.c>

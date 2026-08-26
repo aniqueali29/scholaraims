@@ -333,11 +333,7 @@
     };
 
     window.openSampleIdCardPrint = function() {
-        let base = (typeof getAppBasePath === 'function') ? getAppBasePath() : '';
-        if (!base && window.location.pathname.includes('/scholaraims')) {
-            base = '/scholaraims';
-        }
-        const printUrl = (base ? base + '/' : '/') + 'print-id-cards?sample=1';
+        const printUrl = window.SAUrls ? window.SAUrls.appPath('print-id-cards?sample=1') : 'print-id-cards?sample=1';
         window.open(printUrl, '_blank');
     };
 
@@ -609,11 +605,7 @@
         const form = document.createElement('form');
         form.method = 'POST';
 
-        let base = (typeof getAppBasePath === 'function') ? getAppBasePath() : '';
-        if (!base && window.location.pathname.includes('/scholaraims')) {
-            base = '/scholaraims';
-        }
-        form.action = (base ? base + '/' : '/') + 'print-id-cards';
+        form.action = window.SAUrls ? window.SAUrls.appPath('print-id-cards') : 'print-id-cards';
         form.target = '_blank';
 
         {

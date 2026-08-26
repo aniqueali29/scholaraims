@@ -61,7 +61,7 @@ $target_label        = $printData['target_label'];
 $target_value        = $printData['target_value'];
 $sub_details         = $printData['sub_details'];
 $logo_src            = $printData['logo_src'];
-$portalBaseUrl       = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/';
+$portalBaseUrl       = getAppBaseUrl() . 'student_management/';
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/timetables/print_timetable_layout.php');

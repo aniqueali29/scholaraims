@@ -38,5 +38,13 @@ if (!AttachmentService::verifyAttachmentAccess($conn, $inst_id, $filename)) {
     exit('Unauthorized access to this file');
 }
 
+// Canonical clean URL redirect if accessed directly via script filename in browser navigation
+$reqUri = $_SERVER['REQUEST_URI'] ?? '';
+if (strpos($reqUri, 'view_attachment.php') !== false) {
+    $cleanUrl = getAppBaseUrl() . 'attachment/' . rawurlencode($filename);
+    header("Location: " . $cleanUrl, true, 302);
+    exit;
+}
+
 // Send secure MIME headers and stream output
 AttachmentService::serveAttachment($filepath, $filename);

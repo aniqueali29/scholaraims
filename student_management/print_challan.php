@@ -70,7 +70,7 @@ $logo_src        = $challanData['logo_src'];
 $amount_in_words = $challanData['amount_in_words'];
 $copies          = $challanData['copies'];
 
-$portalBaseUrl   = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/';
+$portalBaseUrl   = getAppBaseUrl() . 'student_management/';
 ?>
 <!DOCTYPE html>
 <html lang="en">

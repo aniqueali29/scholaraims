@@ -18,20 +18,7 @@
         if (typeof window.getAjaxTargetUrl === 'function') {
             return window.getAjaxTargetUrl(endpoint);
         }
-        if (typeof getAjaxTargetUrl === 'function') {
-            return getAjaxTargetUrl(endpoint);
-        }
-        let pathname = window.location.pathname;
-        let base = '/scholaraims';
-        let smIdx = pathname.indexOf('/student_management');
-        if (smIdx !== -1) {
-            base = pathname.substring(0, smIdx);
-        } else {
-            let pParts = pathname.split('/').filter(Boolean);
-            if (pParts.length > 0) base = '/' + pParts[0];
-        }
-        if (base === '/' || !base) base = '';
-        return base + '/student_management/' + (endpoint || '').replace(/^\/+/, '');
+        return endpoint;
     }
 
     function escapeHtml(value) {
@@ -559,7 +546,7 @@
 
     $(document).on('click', '#btnApplyPerfFilters', function() {
         loadPerformanceHistory();
-        const offcanvas = document.getElementById('performanceFiltersOffcanvas');
+        const offcanvas = document.getElementById('filterSidebar') || document.getElementById('performanceFiltersOffcanvas');
         if (offcanvas && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
             const bsOffcanvas = bootstrap.Offcanvas.getInstance(offcanvas);
             if (bsOffcanvas) bsOffcanvas.hide();
@@ -594,11 +581,172 @@
         }, 300);
     });
 
-    $(document).on('click', '#kpiCardRisk', function() {
+    $(document).on('click', '#kpiCardRisk, #btnOpenRiskPolicyModal', function(e) {
+        e.preventDefault();
         const modal = document.getElementById('academicRiskModal');
         if (modal && typeof bootstrap !== 'undefined') {
             bootstrap.Modal.getOrCreateInstance(modal).show();
         }
+    });
+
+    // Toggle rule sub-options state
+    $(document).on('change', '.risk-toggle', function() {
+        const card = $(this).closest('.risk-rule-card');
+        const subOptions = card.find('.risk-sub-options');
+        if (this.checked) {
+            subOptions.removeClass('risk-disabled');
+        } else {
+            subOptions.addClass('risk-disabled');
+        }
+    });
+
+    // Auto-focus input when custom radio is checked
+    $(document).on('change', 'input[name="min_average_source"]', function() {
+        if (this.value === 'custom') {
+            $('#custom_min_average').focus();
+        }
+    });
+
+    $(document).on('change', 'input[name="min_attendance_source"]', function() {
+        if (this.value === 'custom') {
+            $('#custom_min_attendance').focus();
+        }
+    });
+
+    // Save Academic Risk Policy
+    $(document).on('submit', '#academicRiskSettingsForm', function(e) {
+        e.preventDefault();
+        const form = this;
+        const $form = $(form);
+        const $btn = $('#btnSaveRiskPolicy');
+        const origBtnHtml = $btn.html();
+
+        const formData = new FormData(form);
+        formData.append('action', 'save_risk_settings');
+
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...');
+
+        const ajaxUrl = resolveAjaxUrl('performance_ajax.php');
+        fetch(ajaxUrl, {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(res => res.json())
+        .then(data => {
+            $btn.prop('disabled', false).html(origBtnHtml);
+            if (data.success) {
+                if (typeof window.showToast === 'function') {
+                    window.showToast(data.message || 'Academic Risk Policy saved successfully.', 'success');
+                }
+                const modal = document.getElementById('academicRiskModal');
+                if (modal && typeof bootstrap !== 'undefined') {
+                    const inst = bootstrap.Modal.getInstance(modal);
+                    if (inst) inst.hide();
+                }
+                loadPerformanceHistory();
+            } else {
+                if (typeof window.showToast === 'function') {
+                    window.showToast(data.message || 'Failed to save Academic Risk Policy.', 'danger');
+                }
+            }
+        })
+        .catch(err => {
+            $btn.prop('disabled', false).html(origBtnHtml);
+            if (typeof window.showToast === 'function') {
+                window.showToast('Network error while saving settings.', 'danger');
+            }
+        });
+    });
+
+    // Reset to Defaults
+    $(document).on('click', '#btnResetRiskDefaults', function() {
+        const doReset = function() {
+            const formData = new FormData();
+            formData.append('action', 'reset_risk_settings');
+            formData.append('csrf_token', $('[data-csrf-token]').data('csrf-token') || '');
+
+            const ajaxUrl = resolveAjaxUrl('performance_ajax.php');
+            fetch(ajaxUrl, {
+                method: 'POST',
+                body: formData,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    if (typeof window.showToast === 'function') {
+                        window.showToast('Academic Risk Policy reset to defaults.', 'success');
+                    }
+                    const modal = document.getElementById('academicRiskModal');
+                    if (modal && typeof bootstrap !== 'undefined') {
+                        const inst = bootstrap.Modal.getInstance(modal);
+                        if (inst) inst.hide();
+                    }
+                    loadPerformanceHistory();
+                } else {
+                    if (typeof window.showToast === 'function') {
+                        window.showToast(data.message || 'Failed to reset settings.', 'danger');
+                    }
+                }
+            })
+            .catch(() => {
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Network error while resetting policy.', 'danger');
+                }
+            });
+        };
+
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Reset Policy', 'Are you sure you want to reset all Academic Risk thresholds to system defaults?', doReset);
+        } else {
+            doReset();
+        }
+    });
+
+    // Preview Impact
+    $(document).on('click', '#btnPreviewRiskImpact', function() {
+        const $btn = $(this);
+        const origHtml = $btn.html();
+        const form = document.getElementById('academicRiskSettingsForm');
+        if (!form) return;
+
+        const formData = new FormData(form);
+        formData.append('action', 'preview_risk_impact');
+
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Evaluating...');
+
+        const ajaxUrl = resolveAjaxUrl('performance_ajax.php');
+        fetch(ajaxUrl, {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(res => res.json())
+        .then(data => {
+            $btn.prop('disabled', false).html(origHtml);
+            if (data.success) {
+                const diff = data.difference;
+                const diffSign = diff > 0 ? `+${diff}` : `${diff}`;
+                const diffBadge = diff > 0
+                    ? `<span class="badge bg-danger ms-1">${diffSign} more</span>`
+                    : (diff < 0 ? `<span class="badge bg-success ms-1">${diffSign} fewer</span>` : `<span class="badge bg-secondary ms-1">no change</span>`);
+
+                $('#riskImpactPreviewText').html(
+                    `Current: <strong>${data.current_risk_count}</strong> &rarr; Proposed: <strong>${data.proposed_risk_count}</strong> ${diffBadge}`
+                );
+            } else {
+                if (typeof window.showToast === 'function') {
+                    window.showToast(data.message || 'Failed to evaluate impact.', 'warning');
+                }
+            }
+        })
+        .catch(() => {
+            $btn.prop('disabled', false).html(origHtml);
+            if (typeof window.showToast === 'function') {
+                window.showToast('Network error evaluating policy preview.', 'danger');
+            }
+        });
     });
 
     $(document).ready(function() {

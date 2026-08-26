@@ -14,7 +14,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ID Cards | ScholarAims</title>
 <?php
-$base_uri = (strpos($_SERVER['REQUEST_URI'] ?? '', '/scholaraims') !== false) ? '/scholaraims/student_management/' : '/student_management/';
+$base_uri = (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/') . 'student_management/';
 ?>
 <base href="<?= htmlspecialchars($base_uri, ENT_QUOTES, 'UTF-8') ?>">
 <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">

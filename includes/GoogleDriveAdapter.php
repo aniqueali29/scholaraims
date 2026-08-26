@@ -6,6 +6,7 @@
  */
 
 require_once(__DIR__ . '/SecurityHelper.php');
+require_once(__DIR__ . '/url_helpers.php');
 
 class GoogleDriveAdapter {
     public static function isConnected($conn) {
@@ -86,8 +87,7 @@ class GoogleDriveAdapter {
         }
 
         // Zero-Setup Fallback: Route via Centralized ScholarAIMS OAuth Gateway
-        $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
-        $gatewayUrl = $protocol . '://' . $_SERVER['HTTP_HOST'] . '/scholaraims/api/oauth_gateway.php?action=authorize&return_url=' . urlencode($redirectUri);
+        $gatewayUrl = getAbsoluteAppBaseUrl('api/oauth_gateway.php?action=authorize&return_url=' . urlencode($redirectUri));
         return $gatewayUrl;
     }
 

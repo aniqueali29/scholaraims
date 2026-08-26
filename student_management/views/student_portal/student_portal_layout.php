@@ -10,7 +10,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <!DOCTYPE html>
 <html lang="en">
    <head>
-      <base href="<?php echo htmlspecialchars(rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/'); ?>">
+      <base href="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/'); ?>">
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
       <title>Student Portal - <?php echo htmlspecialchars($institution['institution_name'] ?? 'ScholarAIMS'); ?></title>
@@ -78,6 +78,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <script src="assets/js/settings.js"></script>
       <script src="assets/js/todolist.js"></script>
       <script src="assets/js/jquery.cookie.js" type="text/javascript"></script>
+      <script src="assets/js/app_urls.js?v=<?php echo getAssetVersion(); ?>"></script>
       <script src="assets/js/student_portal_shell.js?v=<?php echo file_exists(__DIR__ . '/../../assets/js/student_portal_shell.js') ? filemtime(__DIR__ . '/../../assets/js/student_portal_shell.js') : time(); ?>"></script>
    </body>
 </html>
