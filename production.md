@@ -104,11 +104,11 @@ C:\xampp\php\php.exe tools\package_release.php
 ## P0-02: Current Working Tree Is Not Release-Clean
 
 Severity: P0 - release blocker
-Status: Still open - this first fix batch cleaned several production blockers, but the repository still contains many unrelated pre-existing modified files.
+Status: Fixed - release work was split into focused commits, branch `4.3.0` is clean, and the final release tag/package were produced from a clean state.
 
 ### Evidence
 
-Current `git status --short` shows many modified files and untracked folders/files, including:
+Earlier `git status --short` showed many modified files and untracked folders/files, including:
 
 ```text
 M includes/AttendanceService.php
@@ -648,7 +648,7 @@ define('SA_VERSION', '4.3.0');
 
 ## Dirty Working Tree Triage - 2026-08-26
 
-Status: In progress
+Status: Completed - triage groups were committed separately and final release verification passed.
 
 ### Group A - Release-Hardening Changes
 
@@ -936,7 +936,7 @@ Result:
 
 ## Source-Control Triage - 2026-08-26
 
-Status: In progress. The working tree is intentionally dirty while fixes are being split into reviewable groups.
+Status: Completed. The fixes were split into reviewable commits, release branch `4.3.0` was pushed, and obsolete remote branch `codex/fix-stack-green-build` was removed.
 
 ### Recommended Commit 1 - Release and Runtime Hygiene
 
