@@ -325,6 +325,7 @@
     background-color: #94a3b8;
 }
 
+#globalAttendanceTable,
 #globalHistoryTable {
     min-width: 680px;
     width: 100%;
@@ -693,21 +694,25 @@
         overflow-x: visible !important;
     }
 
+    #globalAttendanceTable,
     #globalHistoryTable {
         min-width: 0 !important;
         width: 100% !important;
         display: block !important;
     }
 
+    #globalAttendanceTable thead,
     #globalHistoryTable thead {
         display: none !important;
     }
 
+    #globalAttendanceTable tbody,
     #globalHistoryTable tbody {
         display: block !important;
         width: 100% !important;
     }
 
+    #globalAttendanceTable tbody tr,
     #globalHistoryTable tbody tr {
         display: grid !important;
         grid-template-columns: 1fr auto !important;
@@ -724,12 +729,17 @@
         transition: background-color 0.15s ease;
     }
 
+    #globalAttendanceTable tbody tr:hover,
+    #globalAttendanceTable tbody tr:active,
+    #globalAttendanceTable tbody tr:focus-within,
     #globalHistoryTable tbody tr:hover,
     #globalHistoryTable tbody tr:active,
     #globalHistoryTable tbody tr:focus-within {
         background-color: #f8fafc !important;
     }
 
+    #globalAttendanceTable.table-hover > tbody > tr:hover > *,
+    #globalAttendanceTable tbody tr > td,
     #globalHistoryTable.table-hover > tbody > tr:hover > *,
     #globalHistoryTable tbody tr > td {
         background-color: transparent !important;
