@@ -66,7 +66,10 @@ $cases = [
     ['GET',  '/student_management/create_quiz.php?action=download_template'],
     ['GET',  '/student_management/fees.php?action=download_csv_template'],
 
-    // Export Endpoints (Direct GET checks)
+    // Export & Preview Endpoints (Direct GET checks)
+    ['GET',  '/student_management/preview.php'],
+    ['GET',  '/student_management/preview.php?source=invoices&doc_type=pdf'],
+    ['GET',  '/student_management/preview.php?source=invoices&doc_type=csv'],
     ['GET',  '/student_management/performance_export.php'],
     ['GET',  '/student_management/attendance_export.php'],
     ['GET',  '/student_management/library_analytics.php'],

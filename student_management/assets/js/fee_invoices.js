@@ -641,7 +641,7 @@ window.FinanceModule = window.FinanceModule || {};
         }
     };
 
-    // --- CSV Export ---
+    // --- CSV Export (Opens in Preview) ---
     window.exportToCsv = function() {
         const input = document.getElementById('invoiceSearch');
         const sessFilter = document.getElementById('filterSession');
@@ -652,21 +652,81 @@ window.FinanceModule = window.FinanceModule || {};
         const fs = sessFilter ? sessFilter.value : "all";
         const dt = dtFilter ? dtFilter.value : "";
         const stat = statusFilter ? statusFilter.value : "all";
-        
-        document.getElementById('export_q_inv').value = q;
-        document.getElementById('export_f_sess').value = fs;
-        document.getElementById('export_filter_dt').value = dt;
-        document.getElementById('export_f_status').value = stat;
-        
-        document.getElementById('export_page').value = window.currentPage || 1;
-        document.getElementById('export_limit').value = window.currentLimit || 25;
-        
-        const csrfInput = document.querySelector('#exportCsvForm input[name="csrf_token"]');
-        if (csrfInput && window.currentCsrfToken) {
-            csrfInput.value = window.currentCsrfToken;
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'preview.php';
+        form.target = 'scholaraims_invoice_preview';
+
+        const fields = {
+            source: 'invoices',
+            doc_type: 'csv',
+            csrf_token: window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value || '',
+            q_inv: q,
+            f_sess: fs,
+            filter_dt: dt,
+            f_status: stat
+        };
+
+        for (const [key, val] of Object.entries(fields)) {
+            const inputEl = document.createElement('input');
+            inputEl.type = 'hidden';
+            inputEl.name = key;
+            inputEl.value = val;
+            form.appendChild(inputEl);
         }
+
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+
+        if (typeof window.showToast === 'function') {
+            window.showToast('Opening CSV preview in new tab...', 'success');
+        }
+    };
+
+    // --- PDF Export (Opens in Preview) ---
+    window.exportToPdf = function() {
+        const input = document.getElementById('invoiceSearch');
+        const sessFilter = document.getElementById('filterSession');
+        const dtFilter = document.getElementById('filterDeptTech');
+        const statusFilter = document.getElementById('filterStatus');
         
-        document.getElementById('exportCsvForm').submit();
+        const q = input ? input.value.trim() : "";
+        const fs = sessFilter ? sessFilter.value : "all";
+        const dt = dtFilter ? dtFilter.value : "";
+        const stat = statusFilter ? statusFilter.value : "all";
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'preview.php';
+        form.target = 'scholaraims_invoice_preview';
+
+        const fields = {
+            source: 'invoices',
+            doc_type: 'pdf',
+            csrf_token: window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value || '',
+            q_inv: q,
+            f_sess: fs,
+            filter_dt: dt,
+            f_status: stat
+        };
+
+        for (const [key, val] of Object.entries(fields)) {
+            const inputEl = document.createElement('input');
+            inputEl.type = 'hidden';
+            inputEl.name = key;
+            inputEl.value = val;
+            form.appendChild(inputEl);
+        }
+
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+
+        if (typeof window.showToast === 'function') {
+            window.showToast('Opening PDF document preview in new tab...', 'success');
+        }
     };
 
     // --- Discount ---
@@ -1092,6 +1152,7 @@ window.FinanceModule = window.FinanceModule || {};
             case 'open-scanner-modal': return window.openScannerModal();
             case 'start-scanner-scan': return window.startScannerScan();
             case 'export-csv': return window.exportToCsv();
+            case 'export-pdf': return window.exportToPdf();
             case 'refresh-module': return (typeof loadModule === 'function') ? loadModule(window.MODULE_SELF || 'fee_invoices.php') : null;
             case 'sort-table': return window.sortFeeInvoicesTable(Number(trigger.dataset.column), trigger);
             case 'open-payment-modal':

@@ -542,7 +542,7 @@ class FeeService {
         try {
             $inv_stmt = $this->conn->prepare("SELECT i.total_amount, i.paid_amount, i.title, i.student_id, s.name as student_name, COALESCE(u.email, s.email) as student_email
                                         FROM fee_invoices i
-                                        JOIN students s ON i.student_id = s.id
+                                        JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                                         LEFT JOIN users u ON (s.username = u.username OR s.roll_no = u.username)
                                         WHERE i.id = ? AND i.institution_id = ? FOR UPDATE");
             $inv_stmt->bind_param("ii", $invoiceId, $this->institutionId);
@@ -635,7 +635,7 @@ class FeeService {
             $upd_p->execute();
             $upd_p->close();
 
-            $get_meta = $this->conn->prepare("SELECT s.name FROM fee_invoices i JOIN students s ON i.student_id = s.id WHERE i.id = ? AND i.institution_id = ?");
+            $get_meta = $this->conn->prepare("SELECT s.name FROM fee_invoices i JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id WHERE i.id = ? AND i.institution_id = ?");
             $get_meta->bind_param("ii", $invoice_id, $this->institutionId);
             $get_meta->execute();
             $inv_meta = $get_meta->get_result()->fetch_assoc();
@@ -862,7 +862,7 @@ class FeeService {
         $searchId = intval(str_replace('#', '', $ref));
         $stmt = $this->conn->prepare("SELECT i.id, i.student_id, i.title, i.due_date, i.total_amount, i.paid_amount, i.status, i.consumer_number, s.name as student_name, s.class_name, s.roll_no
                 FROM fee_invoices i
-                JOIN students s ON i.student_id = s.id
+                JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                 WHERE i.institution_id = ? AND (i.id = ? OR i.consumer_number = ?)");
         $stmt->bind_param("iis", $this->institutionId, $searchId, $ref);
         $stmt->execute();
@@ -1000,7 +1000,7 @@ class FeeService {
         // Billed
         $q1_sql = "SELECT DATE_FORMAT(i.due_date, '%b %Y') as m, SUM(i.total_amount) as total
                    FROM fee_invoices i
-                   JOIN students s ON i.student_id = s.id
+                   JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                    WHERE i.institution_id = ? AND i.due_date BETWEEN ? AND ?
                    GROUP BY DATE_FORMAT(i.due_date, '%Y-%m')";
         $q1 = $this->conn->prepare($q1_sql);
@@ -1018,7 +1018,7 @@ class FeeService {
         // Collected
         $q2_sql = "SELECT DATE_FORMAT(i.due_date, '%b %Y') as m, SUM(i.paid_amount) as total
                    FROM fee_invoices i
-                   JOIN students s ON i.student_id = s.id
+                   JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                    WHERE i.institution_id = ? AND i.due_date BETWEEN ? AND ?
                    GROUP BY DATE_FORMAT(i.due_date, '%Y-%m')";
         $q2 = $this->conn->prepare($q2_sql);
@@ -1256,7 +1256,7 @@ class FeeService {
                     inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url,
                     inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions
                 FROM fee_invoices i
-                LEFT JOIN students s ON i.student_id = s.id
+                LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                 LEFT JOIN institutions inst ON i.institution_id = inst.id
                 WHERE i.token = ? AND i.student_id = ?";
             $stmt = $this->conn->prepare($sql);
@@ -1270,7 +1270,7 @@ class FeeService {
                     inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url,
                     inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions
                 FROM fee_invoices i
-                LEFT JOIN students s ON i.student_id = s.id
+                LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                 LEFT JOIN institutions inst ON i.institution_id = inst.id
                 WHERE i.token = ? AND i.institution_id = ?";
             $stmt = $this->conn->prepare($sql);
@@ -1559,7 +1559,7 @@ class FeeService {
         $where_sql = " WHERE " . implode(" AND ", $where_clauses);
 
         // Count total
-        $count_query = "SELECT COUNT(*) FROM fee_invoices i JOIN students s ON i.student_id = s.id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)" . $where_sql;
+        $count_query = "SELECT COUNT(*) FROM fee_invoices i JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)" . $where_sql;
         $count_stmt = $this->conn->prepare($count_query);
         $count_stmt->bind_param($types, ...$params);
         $count_stmt->execute();
@@ -1571,7 +1571,7 @@ class FeeService {
         $invoices = [];
         $query = "SELECT i.*, s.name as student_name, s.class_name, s.roll_no, s.section, t.name as tech_name, d.name as dept_name
                   FROM fee_invoices i
-                  JOIN students s ON i.student_id = s.id
+                  JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                   LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (
                       SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id
                   )
@@ -2294,7 +2294,7 @@ class FeeService {
         $query = "SELECT i.id, i.consumer_number, sess.name as session_name, i.title, s.name as student_name, s.class_name,
                          COALESCE(t.name, d.name, 'N/A') as prog_name, i.total_amount, i.paid_amount, i.status, i.due_date, i.created_at
                   FROM fee_invoices i
-                  JOIN students s ON i.student_id = s.id
+                  JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                   LEFT JOIN academic_sessions sess ON i.session_id = sess.id AND sess.institution_id = i.institution_id
                   LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (
                       SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id
@@ -2339,6 +2339,84 @@ class FeeService {
         $stmt->close();
         fclose($output);
         exit;
+    }
+
+    /**
+     * Fetch filtered Invoices list for export / preview
+     */
+    public function getInvoicesForExport(array $filters, int $limit = 2000): array {
+        $q_inv = trim($filters['q_inv'] ?? '');
+        $filter_dt = $filters['filter_dt'] ?? '';
+        $dt_parts = explode('_', $filter_dt);
+        $f_dept = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
+        $f_tech = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
+        $f_sess = $filters['f_sess'] ?? 'all';
+        $f_status = $filters['f_status'] ?? 'all';
+
+        $where_clauses = ["i.institution_id = ?"];
+        $params = [$this->institutionId];
+        $types = "i";
+
+        if (!empty($f_sess) && $f_sess !== 'all') {
+            $where_clauses[] = "i.session_id = ?";
+            $params[] = intval($f_sess);
+            $types .= "i";
+        }
+
+        if ($q_inv !== '') {
+            $q_inv_escaped = str_replace(['%', '_'], ['\\%', '\\_'], $q_inv);
+            $search_val = "%" . $q_inv_escaped . "%";
+            $where_clauses[] = "(i.consumer_number LIKE ? OR s.name LIKE ? OR CAST(i.id AS CHAR) LIKE ? OR s.roll_no LIKE ?)";
+            $params[] = $search_val;
+            $params[] = $search_val;
+            $params[] = $search_val;
+            $params[] = $search_val;
+            $types .= "ssss";
+        }
+
+        if ($f_tech) {
+            $where_clauses[] = "s.technology_id = ?";
+            $params[] = $f_tech;
+            $types .= "i";
+        } elseif ($f_dept) {
+            $where_clauses[] = "t.dept_id = ?";
+            $params[] = $f_dept;
+            $types .= "i";
+        }
+
+        if (!empty($f_status) && $f_status !== 'all') {
+            $where_clauses[] = "i.status = ?";
+            $params[] = $f_status;
+            $types .= "s";
+        }
+
+        $where_sql = " WHERE " . implode(" AND ", $where_clauses);
+
+        $query = "SELECT i.id, i.consumer_number, sess.name as session_name, i.title, s.name as student_name, s.class_name,
+                         COALESCE(t.name, d.name, 'N/A') as prog_name, i.total_amount, i.paid_amount, i.status, i.due_date, i.created_at
+                  FROM fee_invoices i
+                  JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
+                  LEFT JOIN academic_sessions sess ON i.session_id = sess.id AND sess.institution_id = i.institution_id
+                  LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (
+                      SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id
+                  )
+                  LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = s.institution_id
+                  $where_sql
+                  ORDER BY i.id DESC LIMIT ?";
+
+        $params[] = $limit;
+        $types .= "i";
+
+        $stmt = $this->conn->prepare($query);
+        $invoices = [];
+        if ($stmt) {
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $invoices = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+        }
+
+        return $invoices;
     }
 
     /**

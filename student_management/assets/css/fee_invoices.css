@@ -195,13 +195,13 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     width: 100% !important;
     flex: 1 1 100%;
     padding-bottom: 6px;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    overflow: visible !important;
+    position: relative;
+    z-index: 10;
 }
 .invoice-filter-toolbar::-webkit-scrollbar {
     display: none;
@@ -218,6 +218,15 @@
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
+    position: relative;
+    z-index: 20;
+}
+.invoice-filter-actions .dropdown {
+    position: relative;
+}
+.invoice-filter-actions .dropdown-menu {
+    position: absolute !important;
+    z-index: 1060 !important;
 }
 
 .table-responsive-invoices {

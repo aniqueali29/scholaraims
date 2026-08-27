@@ -54,9 +54,24 @@ if (!defined('CSP_NONCE')) exit;
             <input type="hidden" name="page" id="export_page">
             <input type="hidden" name="limit" id="export_limit">
         </form>
-        <button type="button" class="btn btn-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" data-fee-action="export-csv">
-            <i class="fas fa-file-excel me-1.5"></i> Export CSV
-        </button>
+        <div class="dropdown">
+            <button class="btn btn-outline-primary rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="true" aria-expanded="false" style="min-width: 110px;">
+                <i class="fas fa-file-export me-1.5"></i> Export
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2" style="min-width: 220px;">
+                <li>
+                    <button type="button" class="dropdown-item py-2" data-fee-action="export-pdf" data-format="pdf">
+                        <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)
+                    </button>
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <button type="button" class="dropdown-item py-2" data-fee-action="export-csv" data-format="csv">
+                        <i class="fas fa-file-csv me-2 text-success"></i>Raw Records (CSV)
+                    </button>
+                </li>
+            </ul>
+        </div>
         <button class="btn btn-white rounded-circle shadow-sm flex-shrink-0" style="width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center;" title="Refresh" data-fee-action="refresh-module">
             <i class="fas fa-sync-alt text-primary"></i>
         </button>
