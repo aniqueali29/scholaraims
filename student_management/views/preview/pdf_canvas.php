@@ -20,6 +20,10 @@ $statusClass = static function ($status): string {
     $status = strtolower((string)($status ?: 'unpaid'));
     return preg_replace('/[^a-z0-9_-]/', '', $status) ?: 'unpaid';
 };
+$columnClass = static function (array $column): string {
+    $key = preg_replace('/[^a-z0-9_-]/', '', strtolower((string)($column['key'] ?? '')));
+    return $key !== '' ? ' col-' . $key : '';
+};
 $formatCell = static function (array $row, array $column) use ($e, $money, $statusClass): string {
     $key = $column['key'] ?? '';
     $type = $column['type'] ?? 'text';
@@ -91,7 +95,7 @@ $reportColumns = !empty($pdf_columns) ? $pdf_columns : $columns;
                     <tr>
                         <th class="col-narrow">#</th>
                         <?php foreach ($reportColumns as $column): ?>
-                            <th class="<?= (($column['type'] ?? '') === 'currency') ? 'num' : '' ?>"><?= $e($column['label'] ?? '') ?></th>
+                            <th class="<?= (($column['type'] ?? '') === 'currency') ? 'num' : '' ?><?= $e($columnClass($column)) ?>"><?= $e($column['label'] ?? '') ?></th>
                         <?php endforeach; ?>
                     </tr>
                 </thead>
@@ -105,7 +109,7 @@ $reportColumns = !empty($pdf_columns) ? $pdf_columns : $columns;
                             <tr>
                                 <td class="col-narrow"><?= $index + 1 ?></td>
                                 <?php foreach ($reportColumns as $column): ?>
-                                    <td class="<?= (($column['type'] ?? '') === 'currency') ? 'num' : '' ?>"><?= $formatCell($inv, $column) ?></td>
+                                    <td class="<?= (($column['type'] ?? '') === 'currency') ? 'num' : '' ?><?= $e($columnClass($column)) ?>"><?= $formatCell($inv, $column) ?></td>
                                 <?php endforeach; ?>
                             </tr>
                         <?php endforeach; ?>

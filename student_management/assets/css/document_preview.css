@@ -292,8 +292,11 @@ body.doc-preview-body {
 .invoice-report-table th,
 .invoice-report-table td {
     border-bottom: 1px solid #e5ebf2;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
     padding: 9px 8px;
     vertical-align: top;
+    white-space: normal;
 }
 
 .invoice-report-table th {
@@ -331,6 +334,17 @@ body.doc-preview-body {
 .invoice-report-table .num {
     text-align: right;
     white-space: nowrap;
+}
+
+.invoice-report-table .col-student_name,
+.invoice-report-table .col-invoice_title,
+.invoice-report-table .col-title {
+    width: 18%;
+}
+
+.invoice-report-table .col-payment_method,
+.invoice-report-table .col-status {
+    width: 9%;
 }
 
 .invoice-report-table .mono {
