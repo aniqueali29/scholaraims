@@ -17,7 +17,6 @@
 .table-compact th { padding: 10px !important; font-size: 0.85rem; font-weight: 700; background: #f8fafc; color: #475569; text-transform: uppercase; border: none; }
 .table-compact td { padding: 10px !important; font-size: 0.85rem; vertical-align: middle; border-bottom: 1px solid #f8fafc; }
 .table-compact tfoot th { border: none; }
-.fee-report-export-btn { font-weight: 500; }
 .fee-report-search-input { padding-left: 15px; }
 .fee-report-title-icon { font-size: 1.8rem; }
 .fee-report-stat-label { letter-spacing: 0.5px; font-size: 0.8rem; }

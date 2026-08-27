@@ -15,18 +15,19 @@
         <p class="text-secondary mb-0"><i class="fas fa-calendar-alt me-1"></i> Generate detailed collection reports</p>
     </div>
     <div class="dropdown">
-        <button type="button" class="btn btn-success rounded-pill shadow-sm px-4 py-2 text-nowrap dropdown-toggle fee-report-export-btn" data-bs-toggle="dropdown" aria-expanded="false">
-            <i class="fas fa-file-export me-2"></i><span>Export</span>
+        <button type="button" class="btn btn-outline-primary rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap dropdown-toggle" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="true" aria-expanded="false" style="min-width: 110px;">
+            <i class="fas fa-file-export me-1.5"></i> Export
         </button>
-        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+        <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2" style="min-width: 220px;">
             <li>
-                <button type="button" class="dropdown-item" data-fee-reports-action="export-pdf">
-                    <i class="fas fa-file-pdf text-danger me-2"></i> PDF Preview
+                <button type="button" class="dropdown-item py-2" data-fee-reports-action="export-pdf">
+                    <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)
                 </button>
             </li>
+            <li><hr class="dropdown-divider"></li>
             <li>
-                <button type="button" class="dropdown-item" data-fee-reports-action="export-csv">
-                    <i class="fas fa-file-csv text-success me-2"></i> CSV Preview
+                <button type="button" class="dropdown-item py-2" data-fee-reports-action="export-csv">
+                    <i class="fas fa-file-csv me-2 text-success"></i>Raw Records (CSV)
                 </button>
             </li>
         </ul>
