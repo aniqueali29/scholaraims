@@ -137,13 +137,12 @@
             $('#reportsTable').DataTable({
                 "pageLength": 50,
                 "ordering": false,
-                "dom": '<"d-flex justify-content-end align-items-center mb-3"f>rt<"d-flex justify-content-between align-items-center mt-3"ip>',
+                "dom": 'rt<"d-flex justify-content-between align-items-center mt-3"ip>',
                 "language": {
                     "search": "",
                     "searchPlaceholder": "Search records..."
                 }
             });
-            $('.dataTables_filter input').addClass('form-control rounded-pill border-0 shadow-sm fee-report-search-input');
         } else if (typeof $ !== 'undefined' && !$.fn.DataTable) {
             if (!window._dtReportsLoading) {
                 window._dtReportsLoading = true;

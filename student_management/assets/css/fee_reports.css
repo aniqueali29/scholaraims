@@ -13,11 +13,55 @@
 .filter-btn { transition: all 0.2s; }
 .filter-btn:hover { background-color: #e2e8f0 !important; color: #1e293b !important; }
 .filter-btn.active { background-color: #4B49AC !important; color: white !important; }
-.dt-buttons .btn { margin-right: 5px; border-radius: 20px; font-size: 0.85rem; font-weight: 500; border: none; }
-.table-compact th { padding: 10px !important; font-size: 0.85rem; font-weight: 700; background: #f8fafc; color: #475569; text-transform: uppercase; border: none; }
-.table-compact td { padding: 10px !important; font-size: 0.85rem; vertical-align: middle; border-bottom: 1px solid #f8fafc; }
-.table-compact tfoot th { border: none; }
-.fee-report-search-input { padding-left: 15px; }
+.fee-report-table-heading { margin: 0 0 16px; }
+.fee-report-table-card {
+    background: #ffffff;
+    border: 1px solid #f1f5f9;
+    border-radius: 18px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
+    margin-bottom: 24px;
+    overflow: hidden;
+}
+.fee-report-table-card .table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+.fee-report-table {
+    border-collapse: collapse;
+    margin-bottom: 0 !important;
+    width: 100%;
+}
+.fee-report-table th {
+    background: #f8fafc !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    color: #0f172a;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 13px 14px !important;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.fee-report-table td {
+    border-bottom: 1px solid #f1f5f9 !important;
+    color: #1e293b;
+    font-size: 0.87rem;
+    font-weight: 500;
+    padding: 13px 14px !important;
+    vertical-align: middle;
+}
+.fee-report-table tbody tr:hover {
+    background: #f8fbff;
+}
+.fee-report-table tfoot th {
+    background: #f8fafc !important;
+    border-bottom: 0 !important;
+    color: #0f172a;
+}
+.fee-report-table-card .dataTables_info,
+.fee-report-table-card .dataTables_paginate {
+    padding: 12px 16px;
+}
 .fee-report-title-icon { font-size: 1.8rem; }
 .fee-report-stat-label { letter-spacing: 0.5px; font-size: 0.8rem; }
 .fee-report-stat-icon { width: 48px; height: 48px; }
