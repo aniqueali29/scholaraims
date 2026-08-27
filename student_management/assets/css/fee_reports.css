@@ -14,7 +14,7 @@
 .filter-btn:hover { background-color: #e2e8f0 !important; color: #1e293b !important; }
 .filter-btn.active { background-color: #4B49AC !important; color: white !important; }
 .dt-buttons .btn { margin-right: 5px; border-radius: 20px; font-size: 0.85rem; font-weight: 500; border: none; }
-.table-compact th { padding: 10px !important; font-size: 0.85rem; font-weight: 500; background: #f8fafc; color: #475569; text-transform: uppercase; border: none; }
+.table-compact th { padding: 10px !important; font-size: 0.85rem; font-weight: 700; background: #f8fafc; color: #475569; text-transform: uppercase; border: none; }
 .table-compact td { padding: 10px !important; font-size: 0.85rem; vertical-align: middle; border-bottom: 1px solid #f8fafc; }
 .table-compact tfoot th { border: none; }
 .fee-report-export-btn { font-weight: 500; }

@@ -8,7 +8,7 @@
 <!-- Detailed Table -->
 <div class="card border-0 shadow-sm rounded-4 mb-4">
     <div class="card-body p-4">
-        <h5 class="fw-normal text-dark mb-4 pb-3">
+        <h5 class="fw-bold text-dark mb-4 pb-3">
             <i class="fas fa-list-ol text-primary me-2"></i>Detailed Collection Records
         </h5>
         <div class="table-responsive">
