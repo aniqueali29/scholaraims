@@ -70,6 +70,8 @@ $cases = [
     ['GET',  '/student_management/preview.php'],
     ['GET',  '/student_management/preview.php?source=invoices&doc_type=pdf'],
     ['GET',  '/student_management/preview.php?source=invoices&doc_type=csv'],
+    ['GET',  '/student_management/preview.php?source=fee_reports&doc_type=pdf'],
+    ['GET',  '/student_management/preview.php?source=fee_reports&doc_type=csv'],
     ['GET',  '/student_management/performance_export.php'],
     ['GET',  '/student_management/attendance_export.php'],
     ['GET',  '/student_management/library_analytics.php'],

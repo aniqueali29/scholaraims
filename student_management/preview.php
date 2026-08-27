@@ -30,6 +30,8 @@ if (!$institution) {
 }
 $institution_id = (int)$institution['id'];
 $institution_name = $institution['institution_name'] ?? 'ScholarAIMS';
+$active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
+$inst_tz = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
 $institution_logo = '';
 foreach (['logo_small_path', 'logo_path'] as $logoKey) {
     $logoPath = trim((string)($institution[$logoKey] ?? ''));
@@ -62,9 +64,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $source = strtolower(trim($_POST['source'] ?? $_GET['source'] ?? 'invoices'));
 $doc_type = strtolower(trim($_POST['doc_type'] ?? $_GET['doc_type'] ?? 'pdf'));
 
-// Whitelist checks for Phase 1 (Invoices only)
+// Whitelist checks for supported preview sources.
 $allowedSources = [
-    'invoices' => ['permission' => 'fee_invoices']
+    'invoices' => ['permission' => 'fee_invoices'],
+    'fee_reports' => ['permission' => null]
 ];
 
 if (!isset($allowedSources[$source])) {
@@ -72,8 +75,10 @@ if (!isset($allowedSources[$source])) {
     die("<div class='container py-5 text-center'><div class='alert alert-warning shadow-sm fw-bold'>Invalid preview source requested.</div></div>");
 }
 
-$requiredPerm = $allowedSources[$source]['permission'];
-if (!checkPermission($requiredPerm)) {
+$hasPreviewPermission = $source === 'fee_reports'
+    ? (checkPermission('finance') || checkPermission('fee_invoices'))
+    : checkPermission($allowedSources[$source]['permission']);
+if (!$hasPreviewPermission) {
     http_response_code(403);
     die("<div class='container py-5 text-center'><div class='alert alert-danger shadow-sm fw-bold'>Access Denied: You do not have permission to view or export {$source} records.</div></div>");
 }
@@ -86,7 +91,7 @@ if (!in_array($doc_type, ['pdf', 'csv'], true)) {
 $params = array_merge($_GET, $_POST);
 
 // 5. Fetch Preview Payload via Service Layer
-$previewService = new PreviewService($conn, $institution_id);
+$previewService = new PreviewService($conn, $institution_id, $active_session_id, $inst_tz);
 $previewData = $previewService->resolvePreviewData($source, $doc_type, $params, $institution_name);
 
 if (!$previewData) {
@@ -102,6 +107,8 @@ $columns         = $previewData['columns'];
 $rows            = $previewData['rows'];
 $total_records   = $previewData['total_records'];
 $metrics         = $previewData['metrics'];
+$summary_cards   = $previewData['summary_cards'] ?? [];
+$pdf_columns     = $previewData['pdf_columns'] ?? $columns;
 $filters         = $previewData['filters'];
 
 // Render Presentation Layout Shell

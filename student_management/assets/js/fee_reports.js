@@ -1,8 +1,7 @@
 /**
  * fee_reports.js
  * Fee Reports & Analytics module JavaScript controller.
- * Extracted verbatim from fee_reports.php inline <script> blocks (Step 24).
- * Preserves all public window.* contracts exactly.
+ * Preserves the public window.* contracts used by the SPA loader.
  *
  * Public API (must not be renamed):
  *   window.setFilter(type)
@@ -39,10 +38,21 @@
     if (!window.feeReportsDelegatedEventsBound) {
         window.feeReportsDelegatedEventsBound = true;
         document.addEventListener('click', function(event) {
-            const button = event.target.closest('[data-fee-reports-filter]');
-            if (!button) return;
+            const filterButton = event.target.closest('[data-fee-reports-filter]');
+            if (filterButton) {
+                event.preventDefault();
+                window.setFilter(filterButton.dataset.feeReportsFilter);
+                return;
+            }
+
+            const actionButton = event.target.closest('[data-fee-reports-action]');
+            if (!actionButton) return;
             event.preventDefault();
-            window.setFilter(button.dataset.feeReportsFilter);
+            if (actionButton.dataset.feeReportsAction === 'export-pdf') {
+                window.openFeeReportPreview('pdf');
+            } else if (actionButton.dataset.feeReportsAction === 'export-csv') {
+                window.openFeeReportPreview('csv');
+            }
         });
         document.addEventListener('submit', function(event) {
             if (!event.target.closest('[data-fee-reports-submit="filter"]')) return;
@@ -71,100 +81,75 @@
         }
     };
 
+    function getCsrfToken() {
+        const csrfInput = document.querySelector('#reportFilterForm input[name="csrf_token"]');
+        return window.currentCsrfToken || (csrfInput ? csrfInput.value : '');
+    }
+
+    function getCurrentFilters() {
+        const filterInput = document.getElementById('filterType');
+        const rawType = filterInput ? filterInput.value : 'this_month';
+        const type = feeReportFilters.includes(rawType) ? rawType : 'this_month';
+        const filters = { filter: type };
+
+        if (type === 'custom') {
+            const startInput = document.getElementById('startDate');
+            const endInput = document.getElementById('endDate');
+            filters.start_date = startInput ? startInput.value : '';
+            filters.end_date = endInput ? endInput.value : '';
+        }
+
+        return filters;
+    }
+
+    window.openFeeReportPreview = function(docType) {
+        const form = document.createElement('form');
+        const fields = Object.assign({
+            source: 'fee_reports',
+            doc_type: docType === 'csv' ? 'csv' : 'pdf',
+            csrf_token: getCsrfToken()
+        }, getCurrentFilters());
+
+        form.method = 'POST';
+        form.action = 'preview.php';
+        form.target = 'scholaraims_fee_reports_preview';
+        form.style.display = 'none';
+
+        Object.keys(fields).forEach(function(key) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = key;
+            input.value = fields[key] || '';
+            form.appendChild(input);
+        });
+
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+
+        if (typeof window.showToast === 'function') {
+            window.showToast('Opening fee report preview...', 'info');
+        }
+    };
+
     window.initFeeReportsTable = function() {
         if (typeof $ !== 'undefined' && $.fn.DataTable && !$.fn.DataTable.isDataTable('#reportsTable')) {
             $('#reportsTable').DataTable({
                 "pageLength": 50,
                 "ordering": false,
-                "dom": '<"d-flex justify-content-between align-items-center mb-3"<"d-flex gap-2"B><"d-flex gap-2"f>rt<"d-flex justify-content-between align-items-center mt-3"ip>',
-                "buttons": [
-                    {
-                        extend: 'excelHtml5',
-                        text: '<i class="fas fa-file-excel"></i> Excel',
-                        className: 'btn btn-success shadow-sm border-0',
-                        title: 'Fee Collection Report'
-                    },
-                    {
-                        extend: 'pdfHtml5',
-                        text: '<i class="fas fa-file-pdf"></i> PDF',
-                        className: 'btn btn-danger shadow-sm border-0',
-                        title: 'Fee Collection Report',
-                        orientation: 'landscape',
-                        pageSize: 'A4',
-                        exportOptions: {
-                            columns: ':visible'
-                        },
-                        customize: function (doc) {
-                            doc.styles.title = {
-                                alignment: 'center',
-                                fontSize: 16,
-                                bold: true,
-                                color: '#0f172a',
-                                margin: [0, 10, 0, 15]
-                            };
-
-                            for (var i = 0; i < doc.content.length; i++) {
-                                if (doc.content[i].table) {
-                                    var tbl = doc.content[i].table;
-                                    var colCount = (tbl.body && tbl.body[0]) ? tbl.body[0].length : 8;
-                                    var widths = [];
-                                    for (var w = 0; w < colCount; w++) {
-                                        widths.push('*');
-                                    }
-                                    tbl.widths = widths;
-
-                                    if (tbl.body && tbl.body.length > 0) {
-                                        for (var r = 0; r < tbl.body.length; r++) {
-                                            for (var c = 0; c < tbl.body[r].length; c++) {
-                                                tbl.body[r][c].alignment = 'center';
-                                            }
-                                        }
-                                    }
-                                    doc.content[i].alignment = 'center';
-                                    break;
-                                }
-                            }
-
-                            if (doc.styles.tableHeader) {
-                                doc.styles.tableHeader.alignment = 'center';
-                                doc.styles.tableHeader.bold = true;
-                                doc.styles.tableHeader.fontSize = 10;
-                            }
-                        }
-                    },
-                    {
-                        extend: 'print',
-                        text: '<i class="fas fa-print"></i> Print',
-                        className: 'btn btn-dark shadow-sm border-0',
-                        title: 'Fee Collection Report'
-                    }
-                ],
+                "dom": '<"d-flex justify-content-end align-items-center mb-3"f>rt<"d-flex justify-content-between align-items-center mt-3"ip>',
                 "language": {
                     "search": "",
                     "searchPlaceholder": "Search records..."
                 }
             });
             $('.dataTables_filter input').addClass('form-control rounded-pill border-0 shadow-sm fee-report-search-input');
-        } else if (typeof $ !== 'undefined' && (!$.fn.DataTable || !$.fn.dataTable || !$.fn.dataTable.ext || !$.fn.dataTable.ext.buttons || !$.fn.dataTable.ext.buttons.excelHtml5)) {
+        } else if (typeof $ !== 'undefined' && !$.fn.DataTable) {
             if (!window._dtReportsLoading) {
                 window._dtReportsLoading = true;
                 $.getScript('assets/vendors/datatables/jquery.dataTables.min.js', function() {
                     $.getScript('assets/vendors/datatables/dataTables.bootstrap5.min.js', function() {
-                        $.getScript('assets/vendors/datatables/dataTables.buttons.min.js', function() {
-                            $.getScript('assets/vendors/datatables/buttons.bootstrap5.min.js', function() {
-                                $.getScript('assets/vendors/jszip/jszip.min.js', function() {
-                                    $.getScript('assets/vendors/pdfmake/pdfmake.min.js', function() {
-                                        $.getScript('assets/vendors/pdfmake/vfs_fonts.js', function() {
-                                            $.getScript('assets/vendors/datatables/buttons.html5.min.js', function() {
-                                                $.getScript('assets/vendors/datatables/buttons.print.min.js', function() {
-                                                    window.initFeeReportsTable();
-                                                });
-                                            });
-                                        });
-                                    });
-                                });
-                            });
-                        });
+                        window.initFeeReportsTable();
                     });
                 });
             }

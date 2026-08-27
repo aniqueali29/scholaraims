@@ -1219,9 +1219,9 @@ class FeeService {
                 s.class_name,
                 sess.name       AS session_name
             FROM fee_payments p
-            JOIN  fee_invoices     i    ON p.invoice_id  = i.id
-            JOIN  students         s    ON i.student_id  = s.id
-            LEFT JOIN academic_sessions sess ON p.session_id = sess.id
+            JOIN  fee_invoices     i    ON p.invoice_id  = i.id AND i.institution_id = p.institution_id
+            JOIN  students         s    ON i.student_id  = s.id AND s.institution_id = p.institution_id
+            LEFT JOIN academic_sessions sess ON p.session_id = sess.id AND sess.institution_id = p.institution_id
             WHERE p.institution_id = ?
               AND DATE(p.created_at) BETWEEN ? AND ?
             ORDER BY p.created_at DESC

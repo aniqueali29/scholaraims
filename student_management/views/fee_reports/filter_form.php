@@ -9,6 +9,7 @@
 <div class="card border-0 shadow-sm rounded-4 mb-4">
     <div class="card-body px-3 py-2.5 px-md-4 py-md-3">
         <form id="reportFilterForm" class="fee-report-filter-bar" data-fee-reports-submit="filter">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
 
             <!-- Quick Filter Pills -->
             <div class="fee-report-quick-filters">

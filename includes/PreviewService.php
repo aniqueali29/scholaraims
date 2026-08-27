@@ -9,18 +9,22 @@ require_once(__DIR__ . '/FeeService.php');
 class PreviewService {
     private mysqli $conn;
     private int $institutionId;
+    private ?int $activeSessionId;
+    private DateTimeZone $timezone;
 
-    public function __construct(mysqli $conn, int $institutionId) {
+    public function __construct(mysqli $conn, int $institutionId, ?int $activeSessionId = null, ?DateTimeZone $timezone = null) {
         $this->conn = $conn;
         $this->institutionId = $institutionId;
+        $this->activeSessionId = $activeSessionId;
+        $this->timezone = $timezone ?? new DateTimeZone('Asia/Karachi');
     }
 
     /**
      * Resolve Preview Payload for Whitelisted Sources
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
-        // Whitelist allowed sources (scoped to invoices for phase 1)
-        $allowedSources = ['invoices'];
+        // Whitelist preview sources explicitly; unknown modules fail closed.
+        $allowedSources = ['invoices', 'fee_reports'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -33,6 +37,8 @@ class PreviewService {
         switch ($source) {
             case 'invoices':
                 return $this->resolveInvoicesData($docType, $params, $institutionName);
+            case 'fee_reports':
+                return $this->resolveFeeReportsData($docType, $params, $institutionName);
             default:
                 return null;
         }
@@ -84,6 +90,78 @@ class PreviewService {
                 'total_paid' => $totalPaid,
                 'total_balance' => $totalBalance
             ],
+            'summary_cards' => [
+                ['label' => 'Total Invoices', 'value' => (string)count($invoices)],
+                ['label' => 'Total Billed', 'value' => INST_CURRENCY_SYMBOL . ' ' . number_format($totalAmount, 2)],
+                ['label' => 'Total Collected', 'value' => INST_CURRENCY_SYMBOL . ' ' . number_format($totalPaid, 2), 'class' => 'text-positive'],
+                ['label' => 'Balance Due', 'value' => INST_CURRENCY_SYMBOL . ' ' . number_format($totalBalance, 2), 'class' => 'text-danger'],
+            ],
+            'pdf_columns' => [
+                ['key' => 'id', 'label' => 'Ref'],
+                ['key' => 'consumer_number', 'label' => 'Consumer #'],
+                ['key' => 'student_name', 'label' => 'Student'],
+                ['key' => 'title', 'label' => 'Fee Title'],
+                ['key' => 'due_date', 'label' => 'Due Date', 'type' => 'date'],
+                ['key' => 'total_amount', 'label' => 'Amount', 'type' => 'currency'],
+                ['key' => 'paid_amount', 'label' => 'Paid', 'type' => 'currency'],
+                ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
+            ],
+            'filters' => $params
+        ];
+    }
+
+    /**
+     * Resolve Fee Reports Preview Payload
+     */
+    private function resolveFeeReportsData(string $docType, array $params, string $institutionName): array {
+        $filter = (string)($params['filter'] ?? 'this_month');
+        $startDate = (string)($params['start_date'] ?? '');
+        $endDate = (string)($params['end_date'] ?? '');
+        $report = FeeService::getPaymentReport(
+            $this->conn,
+            $this->institutionId,
+            $this->activeSessionId,
+            $filter,
+            $startDate,
+            $endDate,
+            $this->timezone
+        );
+
+        $payments = $report['payments'] ?? [];
+        $columns = [
+            ['key' => 'payment_date', 'label' => 'Payment Date', 'type' => 'datetime'],
+            ['key' => 'receipt_id', 'label' => 'Receipt #'],
+            ['key' => 'student_name', 'label' => 'Student Name'],
+            ['key' => 'roll_no', 'label' => 'Roll No'],
+            ['key' => 'class_name', 'label' => 'Class'],
+            ['key' => 'session_name', 'label' => 'Session'],
+            ['key' => 'invoice_title', 'label' => 'Invoice'],
+            ['key' => 'payment_method', 'label' => 'Method'],
+            ['key' => 'amount', 'label' => 'Amount', 'type' => 'currency'],
+        ];
+
+        return [
+            'source' => 'fee_reports',
+            'doc_type' => $docType,
+            'title' => 'Fee Collection Report',
+            'subtitle' => $report['display_range'] ?? 'Payment Analytics',
+            'institution_name' => $institutionName,
+            'filename' => 'fee_collection_report_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $payments,
+            'total_records' => count($payments),
+            'metrics' => [
+                'total_collected' => (float)($report['total_collected'] ?? 0),
+                'total_discount' => (float)($report['total_discount'] ?? 0),
+                'total_pending' => (float)($report['total_pending'] ?? 0),
+            ],
+            'summary_cards' => [
+                ['label' => 'Payments', 'value' => (string)count($payments)],
+                ['label' => 'Collected', 'value' => INST_CURRENCY_SYMBOL . ' ' . number_format((float)($report['total_collected'] ?? 0), 2), 'class' => 'text-positive'],
+                ['label' => 'Discounts', 'value' => INST_CURRENCY_SYMBOL . ' ' . number_format((float)($report['total_discount'] ?? 0), 2)],
+                ['label' => 'Pending', 'value' => INST_CURRENCY_SYMBOL . ' ' . number_format((float)($report['total_pending'] ?? 0), 2), 'class' => 'text-danger'],
+            ],
+            'pdf_columns' => $columns,
             'filters' => $params
         ];
     }

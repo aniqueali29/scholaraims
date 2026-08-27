@@ -7,6 +7,8 @@
  * - $doc_title (string)
  * - $doc_subtitle (string)
  * - $institution_logo (string)
+ * - $pdf_columns (array)
+ * - $summary_cards (array)
  * - $rows (array)
  * - $metrics (array)
  * - $filters (array)
@@ -18,6 +20,34 @@ $statusClass = static function ($status): string {
     $status = strtolower((string)($status ?: 'unpaid'));
     return preg_replace('/[^a-z0-9_-]/', '', $status) ?: 'unpaid';
 };
+$formatCell = static function (array $row, array $column) use ($e, $money, $statusClass): string {
+    $key = $column['key'] ?? '';
+    $type = $column['type'] ?? 'text';
+    $value = $row[$key] ?? '';
+
+    if ($type === 'currency') {
+        return $e($money($value));
+    }
+    if ($type === 'date') {
+        return $e(!empty($value) ? date('M d, Y', strtotime((string)$value)) : 'N/A');
+    }
+    if ($type === 'datetime') {
+        return $e(!empty($value) ? date('M d, Y h:i A', strtotime((string)$value)) : 'N/A');
+    }
+    if ($type === 'status') {
+        $status = strtolower((string)($value ?: 'unpaid'));
+        $class = $e($statusClass($status));
+        return '<span class="preview-status-pill status-' . $class . '">' . $e(strtoupper($status)) . '</span>';
+    }
+    if ($key === 'payment_method') {
+        return $e(ucwords(str_replace('_', ' ', (string)$value)));
+    }
+    if ($key === 'id' && $value !== '') {
+        return '#' . $e($value);
+    }
+    return $e($value !== '' ? $value : 'N/A');
+};
+$reportColumns = !empty($pdf_columns) ? $pdf_columns : $columns;
 ?>
 <div class="doc-scale-wrapper" id="docScaleWrapper">
     <article class="doc-paper-sheet invoice-report-sheet">
@@ -46,23 +76,13 @@ $statusClass = static function ($status): string {
             </div>
         </header>
 
-        <section class="report-summary-grid" aria-label="Invoice summary">
-            <div>
-                <span>Total Invoices</span>
-                <strong><?= count($rows) ?></strong>
-            </div>
-            <div>
-                <span>Total Billed</span>
-                <strong><?= $money($metrics['total_amount'] ?? 0) ?></strong>
-            </div>
-            <div>
-                <span>Total Collected</span>
-                <strong class="text-positive"><?= $money($metrics['total_paid'] ?? 0) ?></strong>
-            </div>
-            <div>
-                <span>Balance Due</span>
-                <strong class="text-danger"><?= $money($metrics['total_balance'] ?? 0) ?></strong>
-            </div>
+        <section class="report-summary-grid" aria-label="Report summary">
+            <?php foreach ($summary_cards as $card): ?>
+                <div>
+                    <span><?= $e($card['label'] ?? '') ?></span>
+                    <strong class="<?= $e($card['class'] ?? '') ?>"><?= $e($card['value'] ?? '') ?></strong>
+                </div>
+            <?php endforeach; ?>
         </section>
 
         <section class="report-table-card">
@@ -70,57 +90,27 @@ $statusClass = static function ($status): string {
                 <thead>
                     <tr>
                         <th class="col-narrow">#</th>
-                        <th>Ref</th>
-                        <th>Consumer</th>
-                        <th>Student</th>
-                        <th>Fee Title</th>
-                        <th>Due Date</th>
-                        <th class="num">Amount</th>
-                        <th class="num">Paid</th>
-                        <th>Status</th>
+                        <?php foreach ($reportColumns as $column): ?>
+                            <th class="<?= (($column['type'] ?? '') === 'currency') ? 'num' : '' ?>"><?= $e($column['label'] ?? '') ?></th>
+                        <?php endforeach; ?>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($rows)): ?>
                         <tr>
-                            <td colspan="9" class="report-empty">No fee invoice records found for these filters.</td>
+                            <td colspan="<?= count($reportColumns) + 1 ?>" class="report-empty">No records found for these filters.</td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($rows as $index => $inv): ?>
-                            <?php
-                                $status = strtolower((string)($inv['status'] ?? 'unpaid'));
-                                $dueDate = !empty($inv['due_date']) ? date('M d, Y', strtotime((string)$inv['due_date'])) : 'N/A';
-                                $program = (string)($inv['prog_name'] ?? '');
-                            ?>
                             <tr>
                                 <td class="col-narrow"><?= $index + 1 ?></td>
-                                <td class="mono">#<?= $e($inv['id'] ?? '') ?></td>
-                                <td class="mono"><?= $e($inv['consumer_number'] ?: 'N/A') ?></td>
-                                <td>
-                                    <strong><?= $e($inv['student_name'] ?? 'N/A') ?></strong>
-                                    <small><?= $e(trim(($inv['class_name'] ?? '') . ($program && $program !== 'N/A' ? ' - ' . $program : ''))) ?></small>
-                                </td>
-                                <td><?= $e($inv['title'] ?? 'N/A') ?></td>
-                                <td><?= $e($dueDate) ?></td>
-                                <td class="num"><?= $money($inv['total_amount'] ?? 0) ?></td>
-                                <td class="num"><?= $money($inv['paid_amount'] ?? 0) ?></td>
-                                <td>
-                                    <span class="preview-status-pill status-<?= $e($statusClass($status)) ?>"><?= $e(strtoupper($status)) ?></span>
-                                </td>
+                                <?php foreach ($reportColumns as $column): ?>
+                                    <td class="<?= (($column['type'] ?? '') === 'currency') ? 'num' : '' ?>"><?= $formatCell($inv, $column) ?></td>
+                                <?php endforeach; ?>
                             </tr>
                         <?php endforeach; ?>
                     <?php endif; ?>
                 </tbody>
-                <?php if (!empty($rows)): ?>
-                    <tfoot>
-                        <tr>
-                            <td colspan="6">Summary Totals</td>
-                            <td class="num"><?= $money($metrics['total_amount'] ?? 0) ?></td>
-                            <td class="num"><?= $money($metrics['total_paid'] ?? 0) ?></td>
-                            <td><?= count($rows) ?> records</td>
-                        </tr>
-                    </tfoot>
-                <?php endif; ?>
             </table>
         </section>
 
