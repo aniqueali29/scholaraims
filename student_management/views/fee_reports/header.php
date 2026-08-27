@@ -15,8 +15,8 @@
         <p class="text-secondary mb-0"><i class="fas fa-calendar-alt me-1"></i> Generate detailed collection reports</p>
     </div>
     <div class="dropdown">
-        <button type="button" class="btn btn-primary rounded-pill shadow-sm fw-bold px-3 py-2 dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-            <i class="fas fa-download me-1"></i> Export
+        <button type="button" class="btn btn-success rounded-pill shadow-sm px-4 py-2 text-nowrap dropdown-toggle fee-report-export-btn" data-bs-toggle="dropdown" aria-expanded="false">
+            <i class="fas fa-file-export me-2"></i><span>Export</span>
         </button>
         <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
             <li>
