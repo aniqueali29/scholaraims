@@ -109,10 +109,25 @@
                         <i class="fas fa-print"></i>
                         <span>Print Sheet</span>
                     </button>
-                    <button type="button" class="btn btn-outline-secondary btn-inspector-action shadow-none js-export-global-modal-session-csv" title="Export session roster CSV">
-                        <i class="fas fa-file-csv"></i>
-                        <span>Export CSV</span>
+                <div class="dropdown">
+                    <button class="btn btn-outline-secondary btn-inspector-action shadow-none dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Export session roster">
+                        <i class="fas fa-download"></i>
+                        <span>Export</span>
                     </button>
+                    <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu">
+                        <li>
+                            <button type="button" class="dropdown-item py-2 js-export-global-modal-session-pdf" data-format="pdf">
+                                <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <button type="button" class="dropdown-item py-2 js-export-global-modal-session-csv" data-format="csv">
+                                <i class="fas fa-file-csv me-2 text-success"></i>Raw Records (CSV)
+                            </button>
+                        </li>
+                    </ul>
+                </div>
                     <button type="button" class="btn btn-secondary btn-inspector-action px-3.5 shadow-none" data-bs-dismiss="modal">
                         <span>Close</span>
                     </button>

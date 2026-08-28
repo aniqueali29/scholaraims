@@ -22,6 +22,10 @@
                 <i class="fas fa-file-export me-2"></i>Export
             </button>
             <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu" style="min-width: 220px;">
+                <li><button type="button" class="dropdown-item py-2" data-global-records-action="export" data-format="pdf">
+                    <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)
+                </button></li>
+                <li><hr class="dropdown-divider"></li>
                 <li><button type="button" class="dropdown-item py-2" data-global-records-action="export" data-format="csv">
                     <i class="fas fa-file-csv me-2 text-success"></i>Raw Records (CSV)
                 </button></li>

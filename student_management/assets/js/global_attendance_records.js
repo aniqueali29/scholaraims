@@ -633,34 +633,77 @@
         printWindow.document.close();
     }
 
-    function exportGlobalSessionCSV() {
+    function exportGlobalSessionRecords(format) {
         if (!state.globalModalStudents || !state.currentSessionRow) return;
         const row = state.currentSessionRow;
-        const students = state.globalModalStudents;
 
-        let csv = 'Student Name,Roll Number,Class,Section,Program,Check-in,Check-out,Status\n';
-        students.forEach(s => {
-            const name = `"${(s.name || s.student_name || '').replace(/"/g, '""')}"`;
-            const roll = `"${(s.roll_no || '').replace(/"/g, '""')}"`;
-            const cls = `"${(s.class_name || row.class_name || '').replace(/"/g, '""')}"`;
-            const sec = `"${(s.section || row.section || '').replace(/"/g, '""')}"`;
-            const prog = `"${(s.tech_name || '').replace(/"/g, '""')}"`;
-            const inTime = `"${(s.checkin_time || s.time || '—').replace(/"/g, '""')}"`;
-            const outTime = `"${(s.checkout_time || '—').replace(/"/g, '""')}"`;
-            const status = `"${(s.status || 'unmarked').toUpperCase()}"`;
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'preview.php';
+        form.target = 'scholaraims_global_attendance_preview';
 
-            csv += `${name},${roll},${cls},${sec},${prog},${inTime},${outTime},${status}\n`;
-        });
+        const addInput = (name, value) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            form.appendChild(input);
+        };
 
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `gate_attendance_${row.class_name}_${row.section || 'all'}_${row.date}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        addInput('source', 'global_session_details');
+        addInput('doc_type', format);
+        addInput('csrf_token', getCsrfToken());
+        addInput('date', row.date || '');
+        addInput('class_name', row.class_name || '');
+        addInput('section', row.section || '');
+
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+
+        if (typeof showToast === 'function') {
+            const msg = format === 'pdf'
+                ? 'Opening PDF document preview in new tab...'
+                : 'Opening CSV preview in new tab...';
+            showToast(msg, 'success');
+        }
+    }
+
+    function exportGlobalRecords(format) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'preview.php';
+        form.target = 'scholaraims_global_attendance_preview';
+
+        const addInput = (name, value) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            form.appendChild(input);
+        };
+
+        addInput('source', 'global_attendance');
+        addInput('doc_type', format);
+        addInput('csrf_token', getCsrfToken());
+        addInput('start_date', document.getElementById('g-filter-start')?.value || '');
+        addInput('end_date', document.getElementById('g-filter-end')?.value || '');
+        addInput('technology_id', document.getElementById('g-filter-tech')?.value || '');
+        addInput('class_name', document.getElementById('g-filter-class')?.value || '');
+        addInput('section', document.getElementById('g-filter-section')?.value || '');
+        addInput('student_id', document.getElementById('g-filter-student')?.value || '');
+        addInput('status', document.getElementById('g-filter-status')?.value || '');
+
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+
+        if (typeof showToast === 'function') {
+            const msg = format === 'pdf'
+                ? 'Opening PDF document preview in new tab...'
+                : 'Opening CSV preview in new tab...';
+            showToast(msg, 'success');
+        }
     }
 
     function initGlobalRecords() {
@@ -699,9 +742,14 @@
             printGlobalSessionDetails();
         });
 
-        $(document).off('click.globalExportCsv').on('click.globalExportCsv', '.js-export-global-modal-session-csv', function (e) {
+        $(document).off('click.globalExportCsv').on('click.globalExportCsv', '.js-export-global-modal-session-csv, .js-export-global-modal-session-pdf', function (e) {
             e.preventDefault();
-            exportGlobalSessionCSV();
+            exportGlobalSessionRecords(this.dataset.format || 'csv');
+        });
+
+        $(document).off('click.globalAttExport').on('click.globalAttExport', '[data-global-records-action="export"]', function (e) {
+            e.preventDefault();
+            exportGlobalRecords(this.dataset.format || 'csv');
         });
 
         $(document).off('click.globalAttPage').on('click.globalAttPage', '.js-g-page-btn', function (e) {

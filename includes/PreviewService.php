@@ -24,7 +24,7 @@ class PreviewService {
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
         // Whitelist preview sources explicitly; unknown modules fail closed.
-        $allowedSources = ['invoices', 'fee_reports', 'performance', 'attendance_records'];
+        $allowedSources = ['invoices', 'fee_reports', 'performance', 'attendance_records', 'global_attendance', 'global_session_details'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -43,6 +43,10 @@ class PreviewService {
                 return $this->resolvePerformanceData($docType, $params, $institutionName);
             case 'attendance_records':
                 return $this->resolveAttendanceRecordsData($docType, $params, $institutionName);
+            case 'global_attendance':
+                return $this->resolveGlobalAttendanceData($docType, $params, $institutionName);
+            case 'global_session_details':
+                return $this->resolveGlobalSessionDetailsData($docType, $params, $institutionName);
             default:
                 return null;
         }
@@ -249,6 +253,100 @@ class PreviewService {
             'total_records' => count($rows),
             'summary_cards' => [
                 ['label' => 'Total Records', 'value' => (string)count($rows)],
+            ],
+            'pdf_columns' => $columns,
+            'filters' => $params
+        ];
+    }
+
+    /**
+     * Resolve Global Attendance Preview Payload
+     */
+    private function resolveGlobalAttendanceData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/AttendanceService.php');
+        $attendanceService = new AttendanceService($this->conn, $this->institutionId, $params['session_id'] ?? -1, $this->userId);
+
+        $filters = [
+            'start_date' => $params['start_date'] ?? date('Y-m-d', strtotime('-30 days')),
+            'end_date' => $params['end_date'] ?? date('Y-m-d'),
+            'class_name' => $params['class_name'] ?? '',
+            'section' => $params['section'] ?? '',
+            'status' => $params['status'] ?? '',
+            'technology_id' => (int)($params['technology_id'] ?? 0),
+            'student_id' => (int)($params['student_id'] ?? 0)
+        ];
+
+        $res = $attendanceService->getGlobalAttendanceHistory($filters);
+        $rows = $res['history'] ?? [];
+
+        $columns = [
+            ['key' => 'date', 'label' => 'Date', 'type' => 'date'],
+            ['key' => 'class_name', 'label' => 'Class'],
+            ['key' => 'section', 'label' => 'Section'],
+            ['key' => 'eligible_count', 'label' => 'Eligible'],
+            ['key' => 'present', 'label' => 'Present'],
+            ['key' => 'late', 'label' => 'Late'],
+            ['key' => 'absent', 'label' => 'Absent'],
+            ['key' => 'unmarked_count', 'label' => 'Unmarked'],
+            ['key' => 'rate', 'label' => 'Attendance %']
+        ];
+
+        return [
+            'source' => 'global_attendance',
+            'doc_type' => $docType,
+            'title' => 'Global Attendance Records',
+            'subtitle' => 'Gate Scanner Export',
+            'institution_name' => $institutionName,
+            'filename' => 'global_attendance_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Avg Attendance', 'value' => ($res['stats']['avg_attendance'] ?? '0') . '%'],
+                ['label' => 'Total Sessions', 'value' => (string)($res['stats']['total_sessions'] ?? 0)]
+            ],
+            'pdf_columns' => $columns,
+            'filters' => $filters
+        ];
+    }
+
+    /**
+     * Resolve Global Session Details Preview Payload
+     */
+    private function resolveGlobalSessionDetailsData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/AttendanceService.php');
+        $attendanceService = new AttendanceService($this->conn, $this->institutionId, $params['session_id'] ?? -1, $this->userId);
+
+        $date = $params['date'] ?? date('Y-m-d');
+        $className = $params['class_name'] ?? '';
+        $section = $params['section'] ?? '';
+
+        $res = $attendanceService->getGlobalAttendanceDetails($date, $className, $section);
+        $rows = $res['students'] ?? [];
+
+        $columns = [
+            ['key' => 'name', 'label' => 'Student Name'],
+            ['key' => 'roll_no', 'label' => 'Roll No'],
+            ['key' => 'tech_name', 'label' => 'Program'],
+            ['key' => 'checkin_time', 'label' => 'Check-in Time'],
+            ['key' => 'checkout_time', 'label' => 'Check-out Time'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'status']
+        ];
+
+        return [
+            'source' => 'global_session_details',
+            'doc_type' => $docType,
+            'title' => 'Gate Scanner Session Details',
+            'subtitle' => "Class $className $section - " . date('M d, Y', strtotime($date)),
+            'institution_name' => $institutionName,
+            'filename' => 'gate_attendance_' . preg_replace('/[^a-zA-Z0-9]/', '_', $className . '_' . $section . '_' . $date),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Present', 'value' => (string)($res['summary']['present'] ?? 0)],
+                ['label' => 'Absent', 'value' => (string)($res['summary']['absent'] ?? 0)],
+                ['label' => 'Rate', 'value' => ($res['summary']['attendance_rate'] ?? '0') . '%']
             ],
             'pdf_columns' => $columns,
             'filters' => $params

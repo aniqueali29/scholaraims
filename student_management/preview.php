@@ -69,7 +69,9 @@ $allowedSources = [
     'invoices' => ['permission' => 'fee_invoices'],
     'fee_reports' => ['permission' => null],
     'performance' => ['permission' => 'performance'],
-    'attendance_records' => ['permission' => 'attendance']
+    'attendance_records' => ['permission' => 'attendance'],
+    'global_attendance' => ['permission' => 'attendance'],
+    'global_session_details' => ['permission' => 'attendance']
 ];
 
 if (!isset($allowedSources[$source])) {
