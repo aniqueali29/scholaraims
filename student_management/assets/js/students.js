@@ -223,31 +223,42 @@
         cb.addEventListener('change', window.updateBulkBtn);
     });
 
-    // Export to CSV
-    window.exportTableToCSV = function(filename) {
-        const csv = [];
-        const rows = document.querySelectorAll("#studentsGrid .student-item");
-        
-        // Header
-        csv.push(['Roll No', 'Name', 'Father Name', 'Class', 'Section', 'Email', 'Phone'].join(","));
+    // Export to PDF/CSV
+    window.exportStudentsDirectory = function(format) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'preview.php';
+        form.target = 'scholaraims_students_preview';
 
-        // Data
-        rows.forEach(row => {
-            const editBtn = row.querySelector('.js-btn-edit-student') || row.querySelector('button[onclick^="editStudent"]');
-            if (editBtn) {
-                const data = editBtn.dataset;
-                csv.push([
-                    `"${data.roll}"`,
-                    `"${data.name}"`,
-                    `"${data.father || ''}"`,
-                    `"${data.class}"`,
-                    `"${data.section}"`,
-                    `"${data.email || ''}"`,
-                    `"${data.phone || ''}"`
-                ].join(","));
-            }
-        });
-        window.downloadCSV(csv.join("\n"), filename);
+        const addInput = (name, value) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            form.appendChild(input);
+        };
+
+        const params = new URLSearchParams(window.location.search);
+
+        addInput('source', 'students_directory');
+        addInput('doc_type', format);
+        addInput('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+        addInput('class', params.get('class') || document.getElementById('filterClass')?.value || '');
+        addInput('section', params.get('section') || document.getElementById('filterSection')?.value || '');
+        addInput('status', params.get('status') || document.getElementById('filterStatus')?.value || 'active');
+        addInput('technology', params.get('technology') || document.getElementById('filterTech')?.value || '');
+        addInput('search_roll', params.get('search_roll') || document.getElementById('searchRoll')?.value || '');
+
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+
+        if (typeof showToast === 'function') {
+            const msg = format === 'pdf'
+                ? 'Opening PDF document preview in new tab...'
+                : 'Opening CSV preview in new tab...';
+            showToast(msg, 'success');
+        }
     };
 
     window.downloadCSV = function(csv, filename) {
@@ -1315,8 +1326,11 @@
         if (e.target && e.target.id === 'btnApplyGlobalScore') {
             window.applyGlobalScore();
         }
-        if (e.target && e.target.id === 'exportBtn') {
-            window.exportTableToCSV('students.csv');
+
+        const exportBtn = e.target.closest('[data-students-action="export"]');
+        if (exportBtn) {
+            window.exportStudentsDirectory(exportBtn.dataset.format || 'csv');
+            return;
         }
         if (e.target && e.target.id === 'downloadTemplateBtn') {
             window.downloadStudentTemplate();

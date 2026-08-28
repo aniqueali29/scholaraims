@@ -24,9 +24,20 @@
             </p>
         </div>
         <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
-            <button type="button" id="exportBtn" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" style="min-width: 120px;">
+        <div class="dropdown">
+            <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
                 <i class="fas fa-file-export me-2"></i>Export
             </button>
+            <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu" style="min-width: 220px;">
+                <li><button type="button" class="dropdown-item py-2" data-students-action="export" data-format="pdf">
+                    <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)
+                </button></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><button type="button" class="dropdown-item py-2" data-students-action="export" data-format="csv">
+                    <i class="fas fa-file-csv me-2 text-success"></i>Raw Records (CSV)
+                </button></li>
+            </ul>
+        </div>
             <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-bs-toggle="modal" data-bs-target="#importModal" style="min-width: 120px;">
                 <i class="fas fa-file-import me-2"></i>Import
             </button>

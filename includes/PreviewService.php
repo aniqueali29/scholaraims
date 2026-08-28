@@ -24,7 +24,7 @@ class PreviewService {
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
         // Whitelist preview sources explicitly; unknown modules fail closed.
-        $allowedSources = ['invoices', 'fee_reports', 'performance', 'attendance_records', 'global_attendance', 'global_session_details'];
+        $allowedSources = ['invoices', 'fee_reports', 'performance', 'attendance_records', 'global_attendance', 'global_session_details', 'students_directory'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -47,6 +47,8 @@ class PreviewService {
                 return $this->resolveGlobalAttendanceData($docType, $params, $institutionName);
             case 'global_session_details':
                 return $this->resolveGlobalSessionDetailsData($docType, $params, $institutionName);
+            case 'students_directory':
+                return $this->resolveStudentsDirectoryData($docType, $params, $institutionName);
             default:
                 return null;
         }
@@ -352,4 +354,60 @@ class PreviewService {
             'filters' => $params
         ];
     }
+
+    /**
+     * Resolve Students Directory Preview Payload
+     */
+    private function resolveStudentsDirectoryData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/StudentService.php');
+        require_once(__DIR__ . '/DepartmentService.php');
+
+        $inst_tz = new DateTimeZone('Asia/Karachi'); // StudentService fallback
+        $studentService = new StudentService($this->conn, $this->institutionId, $params['session_id'] ?? null, $inst_tz);
+
+        $user_role = strtolower($_SESSION['role'] ?? '');
+        $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
+        $user_tech_ids = DepartmentService::getUserTechnologyIds($this->conn, $this->userId);
+
+        $filterData = $studentService->getStudentsPaginated([
+            'class' => $params['class'] ?? '',
+            'section' => $params['section'] ?? '',
+            'status' => $params['status'] ?? 'active',
+            'technology' => !empty($params['technology']) ? (int)$params['technology'] : '',
+            'search_roll' => $params['search_roll'] ?? '',
+            'page' => 1,
+            'limit' => 999999
+        ], $user_tech_ids, $is_restricted_role);
+
+        $rows = $filterData['students'] ?? [];
+
+        $columns = [
+            ['key' => 'roll_no', 'label' => 'Roll No'],
+            ['key' => 'name', 'label' => 'Name'],
+            ['key' => 'father_name', 'label' => 'Father Name'],
+            ['key' => 'class_name', 'label' => 'Class'],
+            ['key' => 'section', 'label' => 'Section'],
+            ['key' => 'email', 'label' => 'Email'],
+            ['key' => 'phone', 'label' => 'Phone'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'status']
+        ];
+
+        return [
+            'source' => 'students_directory',
+            'doc_type' => $docType,
+            'title' => 'Students Directory',
+            'subtitle' => 'Export Data',
+            'institution_name' => $institutionName,
+            'filename' => 'students_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Total Students', 'value' => (string)count($rows)],
+            ],
+            'pdf_columns' => $columns,
+            'filters' => $params
+        ];
+    }
 }
+

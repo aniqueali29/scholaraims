@@ -71,7 +71,8 @@ $allowedSources = [
     'performance' => ['permission' => 'performance'],
     'attendance_records' => ['permission' => 'attendance'],
     'global_attendance' => ['permission' => 'attendance'],
-    'global_session_details' => ['permission' => 'attendance']
+    'global_session_details' => ['permission' => 'attendance'],
+    'students_directory' => ['permission' => 'students']
 ];
 
 if (!isset($allowedSources[$source])) {
