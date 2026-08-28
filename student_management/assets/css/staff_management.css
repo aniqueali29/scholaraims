@@ -301,19 +301,19 @@ button.staff-action-btn i {
     width: 50px; 
     height: 50px; 
     border-radius: 16px; 
-    background: #2563eb; 
+    background: var(--sa-primary);
     color: #fff; 
     display: flex; 
     align-items: center; 
     justify-content: center; 
-    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35); 
+    box-shadow: var(--sa-shadow-action);
     border: none; 
     cursor: pointer; 
     transition: all 0.25s ease; 
     z-index: 1000; 
     font-size: 1.3rem; 
 }
-.floating-add-btn:hover { transform: scale(1.08); background: #1d4ed8; }
+.floating-add-btn:hover { transform: scale(1.08); background: var(--sa-primary-hover); }
 
 /* Responsive adjustments */
 @media (max-width: 991px) {

@@ -66,11 +66,11 @@
 .individual-mode-select {
     border-radius: 50px !important;
     background-color: #ffffff !important;
-    border: 1px solid #e2e8f0 !important;
+    border: 1px solid var(--sa-control-border) !important;
     color: #475569 !important;
-    font-size: 0.88rem !important;
+    font-size: var(--sa-text-sm) !important;
     font-weight: 500 !important;
-    height: 44px !important;
+    height: var(--sa-input-height) !important;
     padding-left: 18px !important;
     padding-right: 36px !important;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02) !important;
@@ -78,8 +78,8 @@
 }
 
 .individual-mode-select:focus {
-    border-color: #1e5ed4 !important;
-    box-shadow: 0 0 0 3px rgba(30, 94, 212, 0.12) !important;
+    border-color: var(--sa-primary) !important;
+    box-shadow: var(--sa-focus-ring) !important;
     outline: none !important;
 }
 
@@ -92,10 +92,10 @@
 .individual-mode-search-input {
     border-radius: 50px !important;
     background-color: #ffffff !important;
-    border: 1px solid #e2e8f0 !important;
+    border: 1px solid var(--sa-control-border) !important;
     color: #334155 !important;
-    font-size: 0.92rem !important;
-    height: 48px !important;
+    font-size: var(--sa-text-sm) !important;
+    height: var(--sa-input-height) !important;
     padding-left: 48px !important;
     padding-right: 20px !important;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.02) !important;
@@ -108,8 +108,8 @@
 }
 
 .individual-mode-search-input:focus {
-    border-color: #1e5ed4 !important;
-    box-shadow: 0 0 0 3px rgba(30, 94, 212, 0.12) !important;
+    border-color: var(--sa-primary) !important;
+    box-shadow: var(--sa-focus-ring) !important;
     outline: none !important;
 }
 
@@ -127,8 +127,8 @@
 /* ── Single-Row Responsive Filter & Header Toolbar ───────────── */
 .attendance-filter-bar {
     background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 16px;
+    border: 1px solid var(--sa-card-border);
+    border-radius: var(--sa-card-radius);
     padding: 12px 18px;
     margin-bottom: 18px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
@@ -150,9 +150,9 @@
 
 .attendance-filter-select {
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--sa-text-sm);
     font-weight: 600;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--sa-control-border);
     border-radius: 50px;
     color: #334155;
     background: #f8fafc;
@@ -163,15 +163,15 @@
 }
 
 .attendance-filter-select:focus {
-    border-color: #1e5ed4;
+    border-color: var(--sa-primary);
     background: #ffffff;
-    box-shadow: 0 0 0 3px rgba(30, 94, 212, 0.1);
+    box-shadow: var(--sa-focus-ring);
 }
 
 /* ── Individual Mode Search Input ────────────────────────────── */
 #studentSearch:focus {
-    border-color: #1e5ed4 !important;
-    box-shadow: 0 0 0 3px rgba(30, 94, 212, 0.12) !important;
+    border-color: var(--sa-primary) !important;
+    box-shadow: var(--sa-focus-ring) !important;
     outline: none !important;
 }
 

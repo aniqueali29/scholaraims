@@ -156,17 +156,18 @@
 
 .id-input {
     width: 100%;
-    padding: 10px 14px;
-    border: 1.5px solid #e2e8f0;
-    border-radius: 10px;
-    font-size: 0.9rem;
+    padding: 0.58rem var(--sa-input-padding-x);
+    border: 1px solid var(--sa-control-border);
+    border-radius: var(--sa-input-radius);
+    font-size: var(--sa-text-sm);
+    min-height: var(--sa-input-height);
     transition: all 0.2s;
 }
 
 .id-input:focus {
     outline: none;
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    border-color: var(--sa-primary);
+    box-shadow: var(--sa-focus-ring);
 }
 
 /* 1-Click Preset Palettes */
@@ -341,28 +342,27 @@
 }
 
 .btn-save-id {
-    background: #2563eb;
+    background: var(--sa-primary);
     color: #fff;
-    border: none;
-    height: 40px;
+    border: 1px solid var(--sa-primary);
+    min-height: 40px;
     padding: 0 18px;
-    border-radius: 10px;
-    font-weight: 700;
-    font-size: 0.88rem;
+    border-radius: var(--sa-input-radius);
+    font-weight: var(--sa-weight-semibold);
+    font-size: var(--sa-text-sm);
     cursor: pointer;
     transition: all 0.2s;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+    box-shadow: var(--sa-shadow-action);
     white-space: nowrap;
 }
 
 .btn-save-id:hover:not(:disabled) {
-    background: #1d4ed8;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 8px rgba(37, 99, 235, 0.3);
+    background: var(--sa-primary-hover);
+    border-color: var(--sa-primary-hover);
 }
 
 .btn-save-id:disabled {
@@ -958,17 +958,17 @@
 }
 
 .student-listing #studentSearchInput {
-    border: 1.5px solid #e2e8f0 !important;
+    border: 1px solid var(--sa-control-border) !important;
     background: #ffffff !important;
     color: #1e293b;
-    font-size: 0.84rem;
+    font-size: var(--sa-text-sm);
     transition: all 0.2s ease;
 }
 
 .student-listing #studentSearchInput:focus {
-    border-color: #3b82f6 !important;
+    border-color: var(--sa-primary) !important;
     background: #ffffff !important;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12) !important;
+    box-shadow: var(--sa-focus-ring) !important;
 }
 
 .student-row-item {
@@ -1114,8 +1114,8 @@
 }
 
 .id-header-actions .btn-primary:hover {
-    background: #1d4ed8;
-    border-color: #1d4ed8;
+    background: var(--sa-primary-hover);
+    border-color: var(--sa-primary-hover);
     transform: translateY(-1px);
     box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
 }

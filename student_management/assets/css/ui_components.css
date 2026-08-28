@@ -416,7 +416,12 @@
 #expenseModal .modal-content,
 #issueBookModal .modal-content,
 #returnBookModal .modal-content,
-#markLostModal .modal-content {
+#markLostModal .modal-content,
+#addHomeworkModal .modal-content,
+#viewStudentsModal .modal-content,
+#bulkGradeModal .modal-content,
+#reviewSubmissionModal .modal-content,
+#addClassModal .modal-content {
   border: 0 !important;
   border-radius: var(--sa-modal-radius) !important;
   box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18) !important;
@@ -440,7 +445,12 @@
 #expenseModal .modal-header,
 #issueBookModal .modal-header,
 #returnBookModal .modal-header,
-#markLostModal .modal-header {
+#markLostModal .modal-header,
+#addHomeworkModal .modal-header,
+#viewStudentsModal .modal-header,
+#bulkGradeModal .modal-header,
+#reviewSubmissionModal .modal-header,
+#addClassModal .modal-header {
   background: #ffffff !important;
   border-bottom: 1px solid var(--sa-table-row-border) !important;
   padding: var(--sa-modal-header-y) var(--sa-modal-header-x) !important;
@@ -463,7 +473,12 @@
 #expenseModal .modal-body,
 #issueBookModal .modal-body,
 #returnBookModal .modal-body,
-#markLostModal .modal-body {
+#markLostModal .modal-body,
+#addHomeworkModal .modal-body,
+#viewStudentsModal .modal-body,
+#bulkGradeModal .modal-body,
+#reviewSubmissionModal .modal-body,
+#addClassModal .modal-body {
   background: #ffffff !important;
   padding: var(--sa-modal-body-y) var(--sa-modal-body-x) !important;
 }
@@ -485,7 +500,12 @@
 #expenseModal .modal-footer,
 #issueBookModal .modal-footer,
 #returnBookModal .modal-footer,
-#markLostModal .modal-footer {
+#markLostModal .modal-footer,
+#addHomeworkModal .modal-footer,
+#viewStudentsModal .modal-footer,
+#bulkGradeModal .modal-footer,
+#reviewSubmissionModal .modal-footer,
+#addClassModal .modal-footer {
   background: var(--sa-control-bg-soft) !important;
   border-top: 1px solid var(--sa-table-row-border) !important;
   padding: var(--sa-modal-footer-y) var(--sa-modal-footer-x) !important;
