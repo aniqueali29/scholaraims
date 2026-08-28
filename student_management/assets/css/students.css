@@ -499,15 +499,15 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 
 .modal-pro .modal-content {
     border: none;
-    border-radius: 20px;
-    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+    border-radius: var(--sa-modal-radius);
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18);
     overflow: hidden;
 }
 
 .modal-pro .modal-header {
     background-color: #ffffff;
-    border-bottom: 1px solid #f1f5f9;
-    padding: 20px 24px;
+    border-bottom: 1px solid var(--sa-table-row-border);
+    padding: var(--sa-modal-header-y) var(--sa-modal-header-x);
 }
 
 .modal-pro .modal-title {
@@ -518,14 +518,14 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 }
 
 .modal-pro .modal-body {
-    padding: 24px;
+    padding: var(--sa-modal-body-y) var(--sa-modal-body-x);
     background-color: #ffffff;
 }
 
 .modal-pro .modal-footer {
-    background-color: #f8fafc;
-    border-top: 1px solid #f1f5f9;
-    padding: 16px 24px;
+    background-color: var(--sa-control-bg-soft);
+    border-top: 1px solid var(--sa-table-row-border);
+    padding: var(--sa-modal-footer-y) var(--sa-modal-footer-x);
 }
 
 .form-label-pro {
@@ -539,23 +539,24 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 .form-control-pro {
     display: block;
     width: 100%;
-    padding: 8px 14px;
-    font-size: 0.95rem;
+    padding: 8px var(--sa-input-padding-x);
+    font-size: var(--sa-text-sm);
     line-height: 1.5;
     color: #1e293b;
-    background-color: #fff;
+    background-color: var(--sa-control-bg);
     background-clip: padding-box;
-    border: 1px solid #cbd5e1;
-    border-radius: 10px;
+    border: 1px solid var(--sa-control-border);
+    border-radius: var(--sa-input-radius);
+    min-height: var(--sa-input-height);
     transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
 }
 
 .form-control-pro:focus {
     color: #1e293b;
     background-color: #fff;
-    border-color: #3b82f6;
+    border-color: var(--sa-primary);
     outline: 0;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+    box-shadow: var(--sa-focus-ring);
 }
 
 .form-control-pro::placeholder {
@@ -565,10 +566,10 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 .btn-modal-cancel {
     background-color: white;
     color: #64748b;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--sa-control-border);
     font-weight: 600;
-    padding: 10px 20px;
-    border-radius: 10px;
+    padding: 0.55rem 1rem;
+    border-radius: var(--sa-input-radius);
     transition: all 0.2s;
 }
 
@@ -579,54 +580,51 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 }
 
 .btn-modal-save {
-    background-color: #2563eb;
+    background-color: var(--sa-primary);
     color: white;
     font-weight: 600;
-    padding: 10px 24px;
-    border-radius: 10px;
-    border: none;
-    box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);
+    padding: 0.55rem 1.2rem;
+    border-radius: var(--sa-input-radius);
+    border: 1px solid var(--sa-primary);
+    box-shadow: var(--sa-shadow-action);
     transition: all 0.2s;
 }
 
 .btn-modal-save:hover {
-    background-color: #1d4ed8;
-    transform: translateY(-1px);
-    box-shadow: 0 6px 10px -2px rgba(37, 99, 235, 0.3);
+    background-color: var(--sa-primary-hover);
+    border-color: var(--sa-primary-hover);
 }
 
 .btn-modal-danger {
-    background-color: #ef4444;
+    background-color: var(--sa-danger);
     color: white;
     font-weight: 600;
-    padding: 10px 24px;
-    border-radius: 10px;
-    border: none;
-    box-shadow: 0 4px 6px -1px rgba(239, 68, 68, 0.2);
+    padding: 0.55rem 1.2rem;
+    border-radius: var(--sa-input-radius);
+    border: 1px solid var(--sa-danger);
+    box-shadow: var(--sa-shadow-action);
     transition: all 0.2s;
 }
 
 .btn-modal-danger:hover {
-    background-color: #dc2626;
-    transform: translateY(-1px);
-    box-shadow: 0 6px 10px -2px rgba(239, 68, 68, 0.3);
+    background-color: var(--sa-danger-hover);
+    border-color: var(--sa-danger-hover);
 }
 
 .btn-modal-success {
-    background-color: #22c55e;
+    background-color: var(--sa-primary);
     color: white;
     font-weight: 600;
-    padding: 10px 24px;
-    border-radius: 10px;
-    border: none;
-    box-shadow: 0 4px 6px -1px rgba(34, 197, 94, 0.2);
+    padding: 0.55rem 1.2rem;
+    border-radius: var(--sa-input-radius);
+    border: 1px solid var(--sa-primary);
+    box-shadow: var(--sa-shadow-action);
     transition: all 0.2s;
 }
 
 .btn-modal-success:hover {
-    background-color: #16a34a;
-    transform: translateY(-1px);
-    box-shadow: 0 6px 10px -2px rgba(34, 197, 94, 0.3);
+    background-color: var(--sa-primary-hover);
+    border-color: var(--sa-primary-hover);
 }
 
 /* Header Buttons */

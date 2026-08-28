@@ -22,6 +22,19 @@
   --sa-table-hover-bg: #f8fbff;
   --sa-table-cell-x: 14px;
   --sa-table-cell-y: 13px;
+  --sa-input-height: 42px;
+  --sa-input-radius: 10px;
+  --sa-input-padding-x: 0.85rem;
+  --sa-focus-ring: 0 0 0 3px rgba(13, 110, 253, 0.14);
+  --sa-modal-radius: 16px;
+  --sa-modal-header-x: 24px;
+  --sa-modal-header-y: 18px;
+  --sa-modal-body-x: 24px;
+  --sa-modal-body-y: 22px;
+  --sa-modal-footer-x: 24px;
+  --sa-modal-footer-y: 16px;
+  --sa-danger: #dc2626;
+  --sa-danger-hover: #b91c1c;
   --sa-shadow-action: 0 8px 18px rgba(15, 23, 42, 0.08);
 }
 
@@ -116,12 +129,51 @@
 #main-wrapper .fee-report-filter-bar .form-control,
 #main-wrapper .fee-report-filter-bar .form-select,
 #main-wrapper .lib-filter-card .form-control,
-#main-wrapper .lib-filter-card .form-select {
+#main-wrapper .lib-filter-card .form-select,
+#main-wrapper .sa-modal .form-control,
+#main-wrapper .sa-modal .form-select,
+#main-wrapper .modal .form-control,
+#main-wrapper .modal .form-select,
+#main-wrapper .form-control-pro,
+#main-wrapper .form-select-pro,
+#main-wrapper #issueBookModal .form-control,
+#main-wrapper #issueBookModal .form-select,
+#main-wrapper .plan-item-row .form-control {
   background: var(--sa-control-bg) !important;
   border: 1px solid var(--sa-control-border) !important;
-  border-radius: var(--sa-radius-pill) !important;
+  border-radius: var(--sa-input-radius) !important;
   box-shadow: none !important;
-  min-height: 38px;
+  color: #1e293b;
+  font-size: var(--sa-text-sm);
+  min-height: var(--sa-input-height);
+}
+
+#main-wrapper .invoice-filter-toolbar .form-control,
+#main-wrapper .invoice-filter-toolbar .form-select,
+#main-wrapper .fee-report-filter-bar .form-control,
+#main-wrapper .fee-report-filter-bar .form-select,
+#main-wrapper .lib-filter-card .form-control,
+#main-wrapper .lib-filter-card .form-select {
+  border-radius: var(--sa-radius-pill) !important;
+}
+
+#main-wrapper .sa-modal .form-control:focus,
+#main-wrapper .sa-modal .form-select:focus,
+#main-wrapper .modal .form-control:focus,
+#main-wrapper .modal .form-select:focus,
+#main-wrapper .form-control-pro:focus,
+#main-wrapper .form-select-pro:focus,
+#main-wrapper #issueBookModal .form-control:focus,
+#main-wrapper #issueBookModal .form-select:focus {
+  background: #ffffff !important;
+  border-color: var(--sa-primary) !important;
+  box-shadow: var(--sa-focus-ring) !important;
+  outline: 0 !important;
+}
+
+#main-wrapper .form-control-pro::placeholder,
+#main-wrapper .modal .form-control::placeholder {
+  color: #94a3b8;
 }
 
 #main-wrapper .sa-card,
@@ -176,4 +228,167 @@
   border: 1px solid var(--sa-card-border) !important;
   border-radius: var(--sa-card-radius) !important;
   box-shadow: var(--sa-card-shadow) !important;
+}
+
+#main-wrapper .btn-modal-cancel {
+  background: #ffffff !important;
+  border: 1px solid var(--sa-control-border) !important;
+  border-radius: var(--sa-input-radius) !important;
+  color: #64748b !important;
+  font-weight: var(--sa-weight-semibold);
+  padding: 0.55rem 1rem;
+}
+
+#main-wrapper .btn-modal-cancel:hover {
+  background: var(--sa-control-bg-soft) !important;
+  border-color: #cbd5e1 !important;
+  color: #475569 !important;
+}
+
+#main-wrapper .btn-modal-save,
+#main-wrapper .btn-modal-success {
+  background: var(--sa-primary) !important;
+  border: 1px solid var(--sa-primary) !important;
+  border-radius: var(--sa-input-radius) !important;
+  box-shadow: var(--sa-shadow-action);
+  color: #ffffff !important;
+  font-weight: var(--sa-weight-semibold);
+  padding: 0.55rem 1.2rem;
+}
+
+#main-wrapper .btn-modal-save:hover,
+#main-wrapper .btn-modal-success:hover {
+  background: var(--sa-primary-hover) !important;
+  border-color: var(--sa-primary-hover) !important;
+}
+
+#main-wrapper .btn-modal-danger {
+  background: var(--sa-danger) !important;
+  border: 1px solid var(--sa-danger) !important;
+  border-radius: var(--sa-input-radius) !important;
+  box-shadow: var(--sa-shadow-action);
+  color: #ffffff !important;
+  font-weight: var(--sa-weight-semibold);
+  padding: 0.55rem 1.2rem;
+}
+
+#main-wrapper .btn-modal-danger:hover {
+  background: var(--sa-danger-hover) !important;
+  border-color: var(--sa-danger-hover) !important;
+}
+
+.modal .form-control,
+.modal .form-select,
+.modal .form-control-lg,
+.modal .form-select-lg,
+.modal .form-control-sm,
+.modal .form-select-sm,
+.plan-item-row .form-control {
+  background: var(--sa-control-bg) !important;
+  border: 1px solid var(--sa-control-border) !important;
+  border-radius: var(--sa-input-radius) !important;
+  box-shadow: none !important;
+  color: #1e293b;
+  font-size: var(--sa-text-sm) !important;
+  min-height: var(--sa-input-height);
+}
+
+.modal .form-control:focus,
+.modal .form-select:focus {
+  background: #ffffff !important;
+  border-color: var(--sa-primary) !important;
+  box-shadow: var(--sa-focus-ring) !important;
+  outline: 0 !important;
+}
+
+.sa-modal .modal-content,
+.modal-pro .modal-content,
+.student-action-modal .modal-content,
+#payModal .modal-content,
+#structModal .modal-content,
+#editStructModal .modal-content,
+#planModal .modal-content,
+#bulkModal .modal-content,
+#createInvoiceModal .modal-content,
+#voucherRefModal .modal-content,
+#clonePlanModal .modal-content,
+#splitModal .modal-content,
+#discountModal .modal-content,
+#ledgerModal .modal-content,
+#expenseModal .modal-content,
+#issueBookModal .modal-content,
+#returnBookModal .modal-content,
+#markLostModal .modal-content {
+  border: 0 !important;
+  border-radius: var(--sa-modal-radius) !important;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18) !important;
+  overflow: hidden;
+}
+
+.sa-modal .modal-header,
+.modal-pro .modal-header,
+.student-action-modal .modal-header,
+#payModal .modal-header,
+#structModal .modal-header,
+#editStructModal .modal-header,
+#planModal .modal-header,
+#bulkModal .modal-header,
+#createInvoiceModal .modal-header,
+#voucherRefModal .modal-header,
+#clonePlanModal .modal-header,
+#splitModal .modal-header,
+#discountModal .modal-header,
+#ledgerModal .modal-header,
+#expenseModal .modal-header,
+#issueBookModal .modal-header,
+#returnBookModal .modal-header,
+#markLostModal .modal-header {
+  background: #ffffff !important;
+  border-bottom: 1px solid var(--sa-table-row-border) !important;
+  padding: var(--sa-modal-header-y) var(--sa-modal-header-x) !important;
+}
+
+.sa-modal .modal-body,
+.modal-pro .modal-body,
+.student-action-modal .modal-body,
+#payModal .modal-body,
+#structModal .modal-body,
+#editStructModal .modal-body,
+#planModal .modal-body,
+#bulkModal .modal-body,
+#createInvoiceModal .modal-body,
+#voucherRefModal .modal-body,
+#clonePlanModal .modal-body,
+#splitModal .modal-body,
+#discountModal .modal-body,
+#ledgerModal .modal-body,
+#expenseModal .modal-body,
+#issueBookModal .modal-body,
+#returnBookModal .modal-body,
+#markLostModal .modal-body {
+  background: #ffffff !important;
+  padding: var(--sa-modal-body-y) var(--sa-modal-body-x) !important;
+}
+
+.sa-modal .modal-footer,
+.modal-pro .modal-footer,
+.student-action-modal .modal-footer,
+#payModal .modal-footer,
+#structModal .modal-footer,
+#editStructModal .modal-footer,
+#planModal .modal-footer,
+#bulkModal .modal-footer,
+#createInvoiceModal .modal-footer,
+#voucherRefModal .modal-footer,
+#clonePlanModal .modal-footer,
+#splitModal .modal-footer,
+#discountModal .modal-footer,
+#ledgerModal .modal-footer,
+#expenseModal .modal-footer,
+#issueBookModal .modal-footer,
+#returnBookModal .modal-footer,
+#markLostModal .modal-footer {
+  background: var(--sa-control-bg-soft) !important;
+  border-top: 1px solid var(--sa-table-row-border) !important;
+  padding: var(--sa-modal-footer-y) var(--sa-modal-footer-x) !important;
 }

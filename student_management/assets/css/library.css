@@ -623,21 +623,21 @@
 
 #issueBookModal .form-select,
 #issueBookModal .form-control {
-    height: 44px;
-    border: 1.5px solid #e2e8f0 !important;
-    border-radius: 10px !important;
-    font-size: 0.88rem !important;
-    background-color: #f8fafc;
+    height: var(--sa-input-height);
+    border: 1px solid var(--sa-control-border) !important;
+    border-radius: var(--sa-input-radius) !important;
+    font-size: var(--sa-text-sm) !important;
+    background-color: var(--sa-control-bg-soft);
     color: #1e293b;
-    padding: 0.5rem 0.85rem;
+    padding: 0.5rem var(--sa-input-padding-x);
     transition: all 0.2s ease;
 }
 
 #issueBookModal .form-select:focus,
 #issueBookModal .form-control:focus {
-    border-color: #4f46e5 !important;
+    border-color: var(--sa-primary) !important;
     background-color: #ffffff !important;
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12) !important;
+    box-shadow: var(--sa-focus-ring) !important;
 }
 
 /* Select2 Trigger Box */
@@ -646,10 +646,10 @@
 }
 
 #issueBookModal .select2-container .select2-selection--single {
-    height: 44px !important;
-    border: 1.5px solid #e2e8f0 !important;
-    border-radius: 10px !important;
-    background-color: #f8fafc !important;
+    height: var(--sa-input-height) !important;
+    border: 1px solid var(--sa-control-border) !important;
+    border-radius: var(--sa-input-radius) !important;
+    background-color: var(--sa-control-bg-soft) !important;
     display: flex !important;
     align-items: center !important;
     padding: 0 12px !important;
@@ -659,29 +659,29 @@
 
 #issueBookModal .select2-container--open .select2-selection--single,
 #issueBookModal .select2-container--focus .select2-selection--single {
-    border-color: #4f46e5 !important;
+    border-color: var(--sa-primary) !important;
     background-color: #ffffff !important;
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12) !important;
+    box-shadow: var(--sa-focus-ring) !important;
 }
 
 #issueBookModal .select2-container .select2-selection--single .select2-selection__rendered {
     color: #1e293b !important;
-    font-size: 0.88rem !important;
+    font-size: var(--sa-text-sm) !important;
     font-weight: 500 !important;
     padding: 0 !important;
-    line-height: 42px !important;
+    line-height: var(--sa-input-height) !important;
     width: 100% !important;
     padding-right: 28px !important;
 }
 
 #issueBookModal .select2-container .select2-selection--single .select2-selection__placeholder {
     color: #94a3b8 !important;
-    font-size: 0.88rem !important;
+    font-size: var(--sa-text-sm) !important;
     font-weight: 400 !important;
 }
 
 #issueBookModal .select2-container .select2-selection--single .select2-selection__arrow {
-    height: 42px !important;
+    height: var(--sa-input-height) !important;
     right: 10px !important;
     top: 0 !important;
     display: flex !important;
@@ -695,7 +695,7 @@
 }
 
 #issueBookModal .select2-container--open .select2-selection--single .select2-selection__arrow b {
-    border-color: transparent transparent #4f46e5 transparent !important;
+    border-color: transparent transparent var(--sa-primary) transparent !important;
     border-width: 0 4px 5px 4px !important;
 }
 
