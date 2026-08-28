@@ -7,7 +7,6 @@
 
 .finance-container { background-color: #F4F6FA !important; min-height: calc(100vh - 100px); margin: -24px; padding: 24px; }
 @media (max-width: 767.98px) { .finance-container { margin: 0px !important; padding: 16px 8px !important; } }
-.head-header { font-weight: 800; letter-spacing: 0; color: #1e293b; }
 .stat-card { border-radius: 16px; transition: transform 0.2s, box-shadow 0.2s; border: none; overflow: hidden; position: relative; }
 .stat-card:hover { transform: translateY(-3px); box-shadow: 0 10px 20px rgba(0,0,0,0.05); }
 .filter-btn { transition: all 0.2s; }

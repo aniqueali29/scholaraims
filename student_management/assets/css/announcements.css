@@ -20,12 +20,6 @@ body {
     min-height: 100vh;
 }
 
-.head-header {
-    font-weight: 800;
-    letter-spacing: 0;
-    color: var(--text-main);
-}
-
 /* ── Announcement Card Styling ───────────────────────────────── */
 .announcement-card {
     border: none !important;

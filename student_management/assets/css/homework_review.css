@@ -3,12 +3,6 @@
  * High-Performance, Unified Analytics Dashboard matching Quiz Results UI
  */
 
-.head-header {
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    color: #111827;
-}
-
 .results-dashboard-wrapper {
     width: 100%;
     max-width: 100%;

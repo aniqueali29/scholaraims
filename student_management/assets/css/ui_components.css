@@ -130,6 +130,18 @@
 #main-wrapper .fee-report-filter-bar .form-select,
 #main-wrapper .lib-filter-card .form-control,
 #main-wrapper .lib-filter-card .form-select,
+#main-wrapper .filter-select,
+#main-wrapper .filter-date-input,
+#main-wrapper .filter-select-input,
+#main-wrapper .search-wrap .search-input,
+#main-wrapper .search-box .search-input,
+#main-wrapper .perf-filter-select,
+#main-wrapper .perf-search-input,
+#main-wrapper .audit-input-control,
+#main-wrapper .audit-select-control,
+#main-wrapper .backup-select,
+#main-wrapper .backup-time-input,
+#main-wrapper .backup-search-input,
 #main-wrapper .sa-modal .form-control,
 #main-wrapper .sa-modal .form-select,
 #main-wrapper .modal .form-control,
@@ -153,8 +165,21 @@
 #main-wrapper .fee-report-filter-bar .form-control,
 #main-wrapper .fee-report-filter-bar .form-select,
 #main-wrapper .lib-filter-card .form-control,
-#main-wrapper .lib-filter-card .form-select {
+#main-wrapper .lib-filter-card .form-select,
+#main-wrapper .filter-select,
+#main-wrapper .filter-date-input,
+#main-wrapper .filter-select-input,
+#main-wrapper .perf-filter-select,
+#main-wrapper .perf-search-input {
   border-radius: var(--sa-radius-pill) !important;
+}
+
+#main-wrapper .search-input.search-input-clearable {
+  border-radius: var(--sa-radius-pill) !important;
+}
+
+#main-wrapper .backup-time-input {
+  height: var(--sa-input-height) !important;
 }
 
 #main-wrapper .sa-modal .form-control:focus,
@@ -163,6 +188,18 @@
 #main-wrapper .modal .form-select:focus,
 #main-wrapper .form-control-pro:focus,
 #main-wrapper .form-select-pro:focus,
+#main-wrapper .filter-select:focus,
+#main-wrapper .filter-date-input:focus,
+#main-wrapper .filter-select-input:focus,
+#main-wrapper .search-wrap .search-input:focus,
+#main-wrapper .search-box .search-input:focus,
+#main-wrapper .perf-filter-select:focus,
+#main-wrapper .perf-search-input:focus,
+#main-wrapper .audit-input-control:focus,
+#main-wrapper .audit-select-control:focus,
+#main-wrapper .backup-select:focus,
+#main-wrapper .backup-time-input:focus,
+#main-wrapper .backup-search-input:focus,
 #main-wrapper #issueBookModal .form-control:focus,
 #main-wrapper #issueBookModal .form-select:focus {
   background: #ffffff !important;

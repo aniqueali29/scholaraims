@@ -7,12 +7,6 @@
     font-family: var(--sa-font-sans) !important;
 }
 
-.head-header {
-    font-weight: 800;
-    letter-spacing: 0;
-    color: #1e293b;
-}
-
 /* ── Glassmorphism Core ──────────────────────────────────────── */
 .glass-panel {
     background: rgba(255, 255, 255, 0.7);
