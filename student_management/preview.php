@@ -68,7 +68,8 @@ $doc_type = strtolower(trim($_POST['doc_type'] ?? $_GET['doc_type'] ?? 'pdf'));
 $allowedSources = [
     'invoices' => ['permission' => 'fee_invoices'],
     'fee_reports' => ['permission' => null],
-    'performance' => ['permission' => 'performance']
+    'performance' => ['permission' => 'performance'],
+    'attendance_records' => ['permission' => 'attendance']
 ];
 
 if (!isset($allowedSources[$source])) {

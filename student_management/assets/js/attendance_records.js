@@ -728,7 +728,7 @@
         URL.revokeObjectURL(url);
     }
 
-    async function exportAttendance(format) {
+    function exportAttendance(format) {
         const start = document.getElementById('filter-date-start')?.value || '';
         const end = document.getElementById('filter-date-end')?.value || '';
         const subject = document.getElementById('filter-subject')?.value || '';
@@ -737,57 +737,39 @@
         const studentId = document.getElementById('filter-student')?.value || '';
         const technology = document.getElementById('filter-technology')?.value || '';
 
-        const fd = new FormData();
-        fd.append('format', format);
-        fd.append('start_date', start);
-        fd.append('end_date', end);
-        fd.append('subject_id', subject);
-        fd.append('class_name', className);
-        fd.append('section', section);
-        fd.append('student_id', studentId);
-        if (technology > 0) fd.append('technology_id', technology);
-        fd.append('csrf_token', getCsrfToken());
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'preview.php';
+        form.target = 'scholaraims_attendance_preview';
 
-        try {
-            const exportUrl = typeof getAjaxTargetUrl === 'function'
-                ? getAjaxTargetUrl('attendance_export.php')
-                : 'student_management/attendance_export.php';
-            const response = await fetch(exportUrl, {
-                method: 'POST',
-                body: fd,
-                credentials: 'same-origin'
-            });
+        const addInput = (name, value) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            form.appendChild(input);
+        };
 
-            if (!response.ok) {
-                if (typeof showToast === 'function') showToast('Attendance export failed.', 'danger');
-                return;
-            }
+        addInput('source', 'attendance_records');
+        addInput('doc_type', format);
+        addInput('csrf_token', getCsrfToken());
+        addInput('start_date', start);
+        addInput('end_date', end);
+        addInput('subject_id', subject);
+        addInput('class_name', className);
+        addInput('section', section);
+        addInput('student_id', studentId);
+        if (technology > 0) addInput('technology_id', technology);
 
-            const blob = await response.blob();
-            const url = URL.createObjectURL(blob);
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
 
-            if (format === 'pdf') {
-                const preview = window.open(url, '_blank', 'noopener');
-                if (!preview && typeof showToast === 'function') {
-                    showToast('Popup blocked. Please allow popups to view the report.', 'warning');
-                }
-                setTimeout(() => URL.revokeObjectURL(url), 60000);
-            } else {
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = `attendance_raw_${new Date().toISOString().slice(0, 10)}.csv`;
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                URL.revokeObjectURL(url);
-            }
-
-            if (typeof showToast === 'function') {
-                showToast(format === 'pdf' ? 'Opening print report...' : 'Exported to CSV.', 'success');
-            }
-        } catch (err) {
-            console.error('Export failed:', err);
-            if (typeof showToast === 'function') showToast('Export failed. Please try again.', 'danger');
+        if (typeof showToast === 'function') {
+            const msg = format === 'pdf'
+                ? 'Opening PDF document preview in new tab...'
+                : 'Opening CSV preview in new tab...';
+            showToast(msg, 'success');
         }
     }
 

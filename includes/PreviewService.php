@@ -24,7 +24,7 @@ class PreviewService {
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
         // Whitelist preview sources explicitly; unknown modules fail closed.
-        $allowedSources = ['invoices', 'fee_reports', 'performance'];
+        $allowedSources = ['invoices', 'fee_reports', 'performance', 'attendance_records'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -41,6 +41,8 @@ class PreviewService {
                 return $this->resolveFeeReportsData($docType, $params, $institutionName);
             case 'performance':
                 return $this->resolvePerformanceData($docType, $params, $institutionName);
+            case 'attendance_records':
+                return $this->resolveAttendanceRecordsData($docType, $params, $institutionName);
             default:
                 return null;
         }
@@ -208,6 +210,45 @@ class PreviewService {
             'metrics' => [],
             'summary_cards' => [
                 ['label' => 'Total Students', 'value' => (string)count($rows)],
+            ],
+            'pdf_columns' => $columns,
+            'filters' => $params
+        ];
+    }
+
+    /**
+     * Resolve Attendance Records Preview Payload
+     */
+    private function resolveAttendanceRecordsData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/AttendanceService.php');
+        $attendanceService = new AttendanceService($this->conn, $this->institutionId, $params['session_id'] ?? -1, $this->userId);
+        $export = $attendanceService->getAttendanceExportData($params);
+        $rows = $export['rows'] ?? [];
+
+        $columns = [
+            ['key' => 'date', 'label' => 'Date', 'type' => 'date'],
+            ['key' => 'student_name', 'label' => 'Student Name'],
+            ['key' => 'roll_no', 'label' => 'Roll No'],
+            ['key' => 'class_name', 'label' => 'Class'],
+            ['key' => 'section', 'label' => 'Section'],
+            ['key' => 'subject_name', 'label' => 'Subject'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
+            ['key' => 'check_in_time', 'label' => 'Time'],
+            ['key' => 'remarks', 'label' => 'Remarks'],
+        ];
+
+        return [
+            'source' => 'attendance_records',
+            'doc_type' => $docType,
+            'title' => 'Subject Attendance Records',
+            'subtitle' => 'Raw Export Data',
+            'institution_name' => $institutionName,
+            'filename' => 'attendance_records_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Total Records', 'value' => (string)count($rows)],
             ],
             'pdf_columns' => $columns,
             'filters' => $params
