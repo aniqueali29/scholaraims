@@ -173,6 +173,7 @@
         href.includes('tabler-icons.min.css') ||
         href.includes('font-awesome-6/css/all.min.css') ||
         href.includes('app_shell.css') ||
+        href.includes('ui_typography.css') ||
         href.includes('student_owner_portal.css')
       ) {
         link.remove();

@@ -2,8 +2,8 @@
  * ScholarAIMS - SMS & Communication Timeline Report Stylesheet
  */
 
-.sms-report-container { 
-    font-family: 'Inter', system-ui, -apple-system, sans-serif !important; 
+.sms-report-container {
+    font-family: var(--sa-font-sans) !important;
     color: #1e293b;
     background: #f8fafc;
     min-height: 100vh;

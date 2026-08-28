@@ -1,5 +1,5 @@
 .student-performance-page {
-    font-family: 'Inter', sans-serif;
+    font-family: var(--sa-font-sans);
 }
 
 .student-performance-page .stat-card {

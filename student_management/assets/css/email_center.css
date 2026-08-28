@@ -31,7 +31,7 @@
 }
 
 .email-center {
-    font-family: 'Inter', 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--sa-font-sans);
     color: var(--ec-text-primary);
     max-width: 1600px;
     margin: 0 auto;

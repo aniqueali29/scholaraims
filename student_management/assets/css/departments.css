@@ -4,12 +4,12 @@
 
 /* ── Typography and Base ─────────────────────────────────────── */
 :host, .container-fluid, .modal-content {
-    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-family: var(--sa-font-sans) !important;
 }
 
 .head-header {
     font-weight: 800;
-    letter-spacing: -0.5px;
+    letter-spacing: 0;
     color: #1e293b;
 }
 

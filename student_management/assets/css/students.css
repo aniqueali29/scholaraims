@@ -8,7 +8,7 @@
 }
 
 h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"]), button, input, select, textarea, label {
-    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-family: var(--sa-font-sans) !important;
 }
 
 [class^="ti-"], [class*=" ti-"], .ti { font-family: 'tabler-icons' !important; }
@@ -241,7 +241,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     text-transform: capitalize;
     line-height: 1.4;
     margin-bottom: 4px;
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: var(--sa-font-sans);
     padding-right: 30px;
 }
 

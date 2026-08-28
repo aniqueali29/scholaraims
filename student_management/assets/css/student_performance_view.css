@@ -1,7 +1,7 @@
 body.student-performance-view-standalone {
     background-color: #f8fafc;
     min-height: 100vh;
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: var(--sa-font-sans);
 }
 
 .student-performance-view-page {

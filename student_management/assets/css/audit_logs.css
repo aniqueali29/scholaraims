@@ -22,7 +22,7 @@
     padding: 24px 20px 60px;
     max-width: 1440px;
     margin: 0 auto;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: var(--sa-font-sans);
 }
 
 /* ── Header ─────────────────────────────────────────────────── */

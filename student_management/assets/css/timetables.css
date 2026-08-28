@@ -4,7 +4,7 @@
  */
 
 :host, .container-fluid, .modal-content {
-    font-family: 'Plus Jakarta Sans', sans-serif !important;
+    font-family: var(--sa-font-sans) !important;
 }
 
 .glass-panel {

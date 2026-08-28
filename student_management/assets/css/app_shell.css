@@ -130,6 +130,18 @@
 
 /* ── 2. Reset & Typography Unification ── */
 :root {
+  --sa-font-sans: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --sa-text-xs: 0.72rem;
+  --sa-text-sm: 0.82rem;
+  --sa-text-base: 0.9rem;
+  --sa-text-md: 1rem;
+  --sa-text-lg: 1.15rem;
+  --sa-text-xl: 1.45rem;
+  --sa-weight-regular: 400;
+  --sa-weight-medium: 500;
+  --sa-weight-semibold: 600;
+  --sa-weight-bold: 700;
+  --bs-body-font-family: var(--sa-font-sans);
   --bs-body-color: #334155;
   --bs-emphasis-color: #1e293b;
   --bs-secondary-color: #64748b;
@@ -165,7 +177,7 @@ input,
 select,
 textarea,
 label {
-  font-family: 'Plus Jakarta Sans', sans-serif !important;
+  font-family: var(--sa-font-sans) !important;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -198,6 +210,8 @@ label {
 body {
   background-color: #f4f7fe !important;
   color: #334155 !important;
+  font-size: var(--sa-text-base);
+  line-height: 1.5;
   overflow-x: hidden !important;
 }
 

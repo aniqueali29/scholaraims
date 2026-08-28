@@ -1,8 +1,8 @@
 /* ── Reset inside module ── */
 .iprofile-wrap, .iprofile-wrap * { box-sizing: border-box; }
-.iprofile-wrap { 
-    font-family: 'Inter', system-ui, -apple-system, sans-serif; 
-    overflow-x: hidden !important; 
+.iprofile-wrap {
+    font-family: var(--sa-font-sans);
+    overflow-x: hidden !important;
     width: 100% !important;
     max-width: 100% !important;
     position: relative;
@@ -68,7 +68,7 @@
     background:#fff; color:#1e40af;
     border:none; border-radius:12px;
     padding:10px 20px; font-weight:700; font-size:0.85rem;
-    cursor:pointer; font-family:'Inter',sans-serif;
+    cursor:pointer; font-family:var(--sa-font-sans);
     box-shadow:0 4px 16px rgba(0,0,0,0.12);
     transition:all .2s ease;
     flex-shrink:0;
@@ -214,7 +214,7 @@
     border:1.5px solid #dee3ed;
     border-radius:10px;
     padding:11px 15px;
-    font-size:0.92rem; font-family:'Inter',sans-serif;
+    font-size:0.92rem; font-family:var(--sa-font-sans);
     color:#111827; background:#fff;
     outline:none; transition:all .2s ease;
 }
@@ -451,7 +451,7 @@
     display:flex; align-items:center; justify-content:center; gap:8px;
     width:100%; padding:10px 16px;
     border:1.5px solid #2563eb; color:#2563eb;
-    background:none; font-family:'Inter',sans-serif;
+    background:none; font-family:var(--sa-font-sans);
     font-weight:600; font-size:0.82rem;
     border-radius:10px; cursor:pointer;
     transition:all .2s ease;

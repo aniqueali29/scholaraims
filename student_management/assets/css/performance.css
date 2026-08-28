@@ -41,7 +41,7 @@
 }
 
 .performance-page-wrap {
-    font-family: 'Inter', 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--sa-font-sans);
     color: var(--perf-text-primary);
     max-width: 100%;
     margin: 0 auto;

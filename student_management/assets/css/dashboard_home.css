@@ -18,7 +18,7 @@
     --radius-lg: 20px;
     --shadow: 0 10px 30px rgba(0,0,0,0.06);
     --shadow-hover: 0 16px 40px rgba(0,0,0,0.11);
-    --font: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font: var(--sa-font-sans);
     --t: all .25s ease;
 }
 
@@ -49,7 +49,7 @@
 .db-wrap select,
 .db-wrap textarea,
 .db-wrap label {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+    font-family: var(--sa-font-sans) !important;
 }
 
 /* Welcome Banner */

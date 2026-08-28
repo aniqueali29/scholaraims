@@ -49,7 +49,7 @@
 }
 
 .sms-debug-wrapper {
-    font-family: 'Inter', 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--sa-font-sans);
     color: var(--sms-text-primary);
     max-width: 1600px;
     margin: 0 auto;
