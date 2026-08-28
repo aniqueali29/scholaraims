@@ -12,10 +12,10 @@
         <p class="text-secondary mb-0">Manage library catalog, rack locations, stock availability, and acquisition sources.</p>
     </div>
     <div class="page-header-actions d-flex gap-3 justify-content-md-end flex-wrap align-items-center ms-md-auto">
-        <a href="library_report_export.php" class="btn-add-main btn-export-csv" target="_blank">
+        <a href="library_report_export.php" class="btn-add-main btn-export-csv sa-btn-success" target="_blank">
             <i class="fas fa-file-csv"></i> Export CSV
         </a>
-        <button type="button" class="btn-add-main" data-bs-toggle="modal" data-bs-target="#addBookModal">
+        <button type="button" class="btn-add-main sa-btn-primary" data-bs-toggle="modal" data-bs-target="#addBookModal">
             <i class="ti ti-plus"></i> Add Book
         </button>
     </div>

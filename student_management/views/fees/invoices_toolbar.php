@@ -55,10 +55,10 @@ if (!defined('CSP_NONCE')) exit;
             <input type="hidden" name="limit" id="export_limit">
         </form>
         <div class="dropdown">
-            <button class="btn btn-outline-primary rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="true" aria-expanded="false" style="min-width: 110px;">
+            <button class="btn btn-outline-primary rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap dropdown-toggle sa-btn-export" type="button" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="true" aria-expanded="false" style="min-width: 110px;">
                 <i class="fas fa-file-export me-1.5"></i> Export
             </button>
-            <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2" style="min-width: 220px;">
+            <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu" style="min-width: 220px;">
                 <li>
                     <button type="button" class="dropdown-item py-2" data-fee-action="export-pdf" data-format="pdf">
                         <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)

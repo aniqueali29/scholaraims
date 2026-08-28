@@ -19,10 +19,10 @@
 
         <!-- Export Dropdown -->
         <div class="dropdown header-action-flex">
-            <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle w-100 text-nowrap header-action-btn" type="button" data-bs-toggle="dropdown">
+            <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle w-100 text-nowrap header-action-btn sa-btn-export" type="button" data-bs-toggle="dropdown">
                 <i class="fas fa-file-export me-2"></i>Export
             </button>
-            <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 export-menu">
+            <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 export-menu sa-export-menu">
                 <li>
                     <button type="button" class="dropdown-item py-2 js-export-attendance" data-format="pdf">
                         <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)
@@ -38,7 +38,7 @@
         </div>
 
         <!-- Refresh Button -->
-        <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap w-100 js-load-history header-action-flex header-action-btn">
+        <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap w-100 js-load-history header-action-flex header-action-btn sa-btn-primary">
             <i class="fas fa-sync-alt me-2"></i>Refresh
         </button>
     </div>

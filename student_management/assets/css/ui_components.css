@@ -1,0 +1,115 @@
+/**
+ * ScholarAIMS Admin UI Components
+ * Shared button, export dropdown, and form control polish for admin modules.
+ */
+
+:root {
+  --sa-primary: #0d6efd;
+  --sa-primary-hover: #0b5ed7;
+  --sa-success: #059669;
+  --sa-success-hover: #047857;
+  --sa-control-border: #dbe5f0;
+  --sa-control-bg: #ffffff;
+  --sa-control-bg-soft: #f8fafc;
+  --sa-radius-pill: 999px;
+  --sa-shadow-action: 0 8px 18px rgba(15, 23, 42, 0.08);
+}
+
+#main-wrapper .sa-btn,
+#main-wrapper .sa-btn-primary,
+#main-wrapper .sa-btn-success,
+#main-wrapper .sa-btn-outline,
+#main-wrapper .sa-btn-export,
+#main-wrapper .btn-add-main,
+#main-wrapper .btn-header-nav {
+  align-items: center;
+  border-radius: var(--sa-radius-pill);
+  display: inline-flex;
+  font-weight: var(--sa-weight-semibold);
+  gap: 0.45rem;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0.52rem 1.05rem;
+  text-decoration: none !important;
+  white-space: nowrap;
+}
+
+#main-wrapper .sa-btn-primary,
+#main-wrapper .btn-add-main {
+  background: var(--sa-primary) !important;
+  border: 1px solid var(--sa-primary) !important;
+  color: #ffffff !important;
+  box-shadow: var(--sa-shadow-action);
+}
+
+#main-wrapper .sa-btn-primary:hover,
+#main-wrapper .btn-add-main:hover {
+  background: var(--sa-primary-hover) !important;
+  border-color: var(--sa-primary-hover) !important;
+  color: #ffffff !important;
+}
+
+#main-wrapper .sa-btn-success,
+#main-wrapper .btn-export-csv {
+  background: var(--sa-success) !important;
+  border: 1px solid var(--sa-success) !important;
+  color: #ffffff !important;
+  box-shadow: var(--sa-shadow-action);
+}
+
+#main-wrapper .sa-btn-success:hover,
+#main-wrapper .btn-export-csv:hover {
+  background: var(--sa-success-hover) !important;
+  border-color: var(--sa-success-hover) !important;
+  color: #ffffff !important;
+}
+
+#main-wrapper .sa-btn-outline,
+#main-wrapper .sa-btn-export,
+#main-wrapper .btn-header-nav {
+  background: #ffffff !important;
+  border: 1px solid var(--sa-primary) !important;
+  color: var(--sa-primary) !important;
+  box-shadow: var(--sa-shadow-action);
+}
+
+#main-wrapper .sa-btn-outline:hover,
+#main-wrapper .sa-btn-export:hover,
+#main-wrapper .btn-header-nav:hover {
+  background: #f8fbff !important;
+  color: var(--sa-primary-hover) !important;
+}
+
+#main-wrapper .sa-export-menu,
+#main-wrapper .export-menu {
+  border: 0 !important;
+  border-radius: 14px !important;
+  box-shadow: 0 16px 34px rgba(15, 23, 42, 0.14) !important;
+  min-width: 220px;
+  overflow: hidden;
+  padding: 0.45rem;
+}
+
+#main-wrapper .sa-export-menu .dropdown-item,
+#main-wrapper .export-menu .dropdown-item {
+  align-items: center;
+  border-radius: 10px;
+  display: flex;
+  gap: 0.55rem;
+  padding: 0.65rem 0.75rem;
+}
+
+#main-wrapper .sa-control,
+#main-wrapper .sa-select,
+#main-wrapper .invoice-filter-toolbar .form-control,
+#main-wrapper .invoice-filter-toolbar .form-select,
+#main-wrapper .fee-report-filter-bar .form-control,
+#main-wrapper .fee-report-filter-bar .form-select,
+#main-wrapper .lib-filter-card .form-control,
+#main-wrapper .lib-filter-card .form-select {
+  background: var(--sa-control-bg) !important;
+  border: 1px solid var(--sa-control-border) !important;
+  border-radius: var(--sa-radius-pill) !important;
+  box-shadow: none !important;
+  min-height: 38px;
+}

@@ -14,10 +14,10 @@ if (!defined('CSP_NONCE')) exit;
         <p class="text-secondary mb-0"><i class="fas fa-info-circle me-1"></i> Reviewing applications from the online registration portal</p>
     </div>
     <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
-        <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-admissions-action="export-csv" style="min-width: 120px;">
+        <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm sa-btn-export" data-admissions-action="export-csv" style="min-width: 120px;">
             <i class="fas fa-file-csv me-2"></i>Export CSV
         </button>
-        <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-admissions-action="refresh" style="min-width: 120px;">
+        <button class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm sa-btn-primary" data-admissions-action="refresh" style="min-width: 120px;">
             <i class="fas fa-sync-alt me-2"></i>Refresh
         </button>
     </div>

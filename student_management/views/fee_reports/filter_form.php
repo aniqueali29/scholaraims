@@ -13,10 +13,10 @@
 
             <!-- Quick Filter Pills -->
             <div class="fee-report-quick-filters">
-                <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn <?php echo $filter == 'this_week' ? 'active' : ''; ?>" data-fee-reports-filter="this_week">This Week</button>
-                <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn <?php echo $filter == 'this_month' ? 'active' : ''; ?>" data-fee-reports-filter="this_month">This Month</button>
-                <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn <?php echo $filter == 'this_year' ? 'active' : ''; ?>" data-fee-reports-filter="this_year">This Year</button>
-                <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn <?php echo $filter == 'custom' ? 'active' : ''; ?>" data-fee-reports-filter="custom">Custom Range</button>
+                <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn sa-btn <?php echo $filter == 'this_week' ? 'active' : ''; ?>" data-fee-reports-filter="this_week">This Week</button>
+                <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn sa-btn <?php echo $filter == 'this_month' ? 'active' : ''; ?>" data-fee-reports-filter="this_month">This Month</button>
+                <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn sa-btn <?php echo $filter == 'this_year' ? 'active' : ''; ?>" data-fee-reports-filter="this_year">This Year</button>
+                <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn sa-btn <?php echo $filter == 'custom' ? 'active' : ''; ?>" data-fee-reports-filter="custom">Custom Range</button>
                 <input type="hidden" name="filter" id="filterType" value="<?php echo htmlspecialchars($filter); ?>">
             </div>
 
@@ -34,7 +34,7 @@
 
             <!-- Submit Action -->
             <div class="fee-report-submit-wrap">
-                <button type="submit" class="btn btn-primary rounded-pill shadow-sm fw-bold fee-report-gen-btn">
+                <button type="submit" class="btn btn-primary rounded-pill shadow-sm fw-bold fee-report-gen-btn sa-btn-primary">
                     <i class="fas fa-sync-alt me-1"></i><span>Generate</span>
                 </button>
             </div>

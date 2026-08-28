@@ -18,11 +18,11 @@
         </button>
 
         <div class="dropdown">
-            <button class="btn btn-outline-primary rounded-pill px-3 py-2 dropdown-toggle d-inline-flex align-items-center gap-2 shadow-sm performance-export-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+            <button class="btn btn-outline-primary rounded-pill px-3 py-2 dropdown-toggle d-inline-flex align-items-center gap-2 shadow-sm performance-export-btn sa-btn-export" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                 <i class="fas fa-file-export"></i>
                 <span class="fw-semibold">Export</span>
             </button>
-            <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-3 mt-2 export-menu">
+            <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-3 mt-2 export-menu sa-export-menu">
                 <li>
                     <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" id="btnExportPdf">
                         <i class="fas fa-file-pdf text-danger"></i>
