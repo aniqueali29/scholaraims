@@ -406,10 +406,10 @@
    Library Unified Tables (1:1 with Admissions & Global Records Table)
    ──────────────────────────────────────────────────────────────── */
 .lib-table-card {
-    background: #ffffff;
-    border: 1px solid #f1f5f9;
-    border-radius: 18px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
+    background: var(--sa-card-bg);
+    border: 1px solid var(--sa-card-border);
+    border-radius: var(--sa-card-radius);
+    box-shadow: var(--sa-card-shadow);
     overflow: hidden;
     margin-bottom: 24px;
 }
@@ -427,28 +427,28 @@
 
 .lib-table th, .lib-table-card table th {
     text-align: left;
-    padding: 13px 14px;
-    background: #f8fafc;
-    color: #64748b;
-    font-size: 0.74rem;
-    font-weight: 700;
+    padding: var(--sa-table-cell-y) var(--sa-table-cell-x);
+    background: var(--sa-table-head-bg);
+    color: #0f172a;
+    font-size: var(--sa-text-xs);
+    font-weight: var(--sa-weight-bold);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    border-bottom: 1px solid #e2e8f0;
+    letter-spacing: 0.035em;
+    border-bottom: 1px solid var(--sa-table-border);
     white-space: nowrap;
 }
 
 .lib-table td, .lib-table-card table td {
-    padding: 13px 14px;
-    border-bottom: 1px solid #f1f5f9;
-    font-size: 0.87rem;
+    padding: var(--sa-table-cell-y) var(--sa-table-cell-x);
+    border-bottom: 1px solid var(--sa-table-row-border);
+    font-size: var(--sa-text-sm);
     color: #1e293b;
     font-weight: 500;
     vertical-align: middle;
 }
 
 .lib-table tr:hover, .lib-table-card table tbody tr:hover {
-    background: #f8fbff;
+    background: var(--sa-table-hover-bg);
 }
 
 /* Action Buttons (1:1 with Admissions & Records Design System) */

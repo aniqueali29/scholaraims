@@ -12,6 +12,16 @@
   --sa-control-bg: #ffffff;
   --sa-control-bg-soft: #f8fafc;
   --sa-radius-pill: 999px;
+  --sa-card-bg: #ffffff;
+  --sa-card-border: #f1f5f9;
+  --sa-card-radius: 18px;
+  --sa-card-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
+  --sa-table-head-bg: #f8fafc;
+  --sa-table-border: #e2e8f0;
+  --sa-table-row-border: #f1f5f9;
+  --sa-table-hover-bg: #f8fbff;
+  --sa-table-cell-x: 14px;
+  --sa-table-cell-y: 13px;
   --sa-shadow-action: 0 8px 18px rgba(15, 23, 42, 0.08);
 }
 
@@ -112,4 +122,58 @@
   border-radius: var(--sa-radius-pill) !important;
   box-shadow: none !important;
   min-height: 38px;
+}
+
+#main-wrapper .sa-card,
+#main-wrapper .lib-table-card,
+#main-wrapper .fee-report-table-card {
+  background: var(--sa-card-bg);
+  border: 1px solid var(--sa-card-border);
+  border-radius: var(--sa-card-radius);
+  box-shadow: var(--sa-card-shadow);
+  overflow: hidden;
+}
+
+#main-wrapper .sa-table,
+#main-wrapper .lib-table,
+#main-wrapper .fee-report-table {
+  border-collapse: collapse;
+  margin-bottom: 0 !important;
+  width: 100%;
+}
+
+#main-wrapper .sa-table th,
+#main-wrapper .lib-table th,
+#main-wrapper .lib-table-card table th,
+#main-wrapper .fee-report-table th {
+  background: var(--sa-table-head-bg) !important;
+  border-bottom: 1px solid var(--sa-table-border) !important;
+  color: #0f172a;
+  padding: var(--sa-table-cell-y) var(--sa-table-cell-x) !important;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+#main-wrapper .sa-table td,
+#main-wrapper .lib-table td,
+#main-wrapper .lib-table-card table td,
+#main-wrapper .fee-report-table td {
+  border-bottom: 1px solid var(--sa-table-row-border) !important;
+  color: #1e293b;
+  padding: var(--sa-table-cell-y) var(--sa-table-cell-x) !important;
+  vertical-align: middle;
+}
+
+#main-wrapper .sa-table tbody tr:hover,
+#main-wrapper .lib-table tr:hover,
+#main-wrapper .lib-table-card table tbody tr:hover,
+#main-wrapper .fee-report-table tbody tr:hover {
+  background: var(--sa-table-hover-bg);
+}
+
+#main-wrapper .sa-filter-card,
+#main-wrapper .lib-filter-card {
+  border: 1px solid var(--sa-card-border) !important;
+  border-radius: var(--sa-card-radius) !important;
+  box-shadow: var(--sa-card-shadow) !important;
 }

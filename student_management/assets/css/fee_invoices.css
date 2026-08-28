@@ -17,7 +17,7 @@
 
 .head-header {
     font-weight: 800;
-    letter-spacing: -0.5px;
+    letter-spacing: 0;
     color: #1e293b;
 }
 
@@ -172,6 +172,23 @@
 }
 .table-responsive-invoices .table {
     min-width: 820px;
+}
+
+.table-responsive-invoices .table th {
+    background: var(--sa-table-head-bg) !important;
+    border-bottom: 1px solid var(--sa-table-border) !important;
+    color: #0f172a;
+    padding: var(--sa-table-cell-y) var(--sa-table-cell-x) !important;
+}
+
+.table-responsive-invoices .table td {
+    border-bottom: 1px solid var(--sa-table-row-border) !important;
+    color: #1e293b;
+    padding: var(--sa-table-cell-y) var(--sa-table-cell-x) !important;
+}
+
+.table-responsive-invoices .table tbody tr:hover {
+    background: var(--sa-table-hover-bg);
 }
 
 .invoice-action-dropdown {
