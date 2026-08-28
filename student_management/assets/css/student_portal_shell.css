@@ -260,3 +260,48 @@
 .portal-loading-shell {
     min-height: 400px;
 }
+
+/* Shared student portal controls */
+.content-wrapper [class^="student-"],
+.content-wrapper [class*=" student-"],
+.content-wrapper .form-control-saas,
+.content-wrapper .form-select-saas,
+.content-wrapper .pro-filter-select,
+.content-wrapper .pro-search-input {
+    font-family: var(--sa-font-sans) !important;
+}
+
+.content-wrapper .form-control-saas,
+.content-wrapper .form-select-saas,
+.content-wrapper .pro-filter-select,
+.content-wrapper .pro-search-input,
+.content-wrapper .student-homework-page .form-control,
+.content-wrapper .student-online-classes-page .form-control,
+.content-wrapper .student-online-classes-page .form-select {
+    background: #ffffff !important;
+    border: 1px solid var(--sa-control-border) !important;
+    border-radius: var(--sa-input-radius) !important;
+    box-shadow: none !important;
+    color: #1e293b !important;
+    font-size: var(--sa-text-sm) !important;
+    min-height: var(--sa-input-height);
+}
+
+.content-wrapper .pro-filter-select,
+.content-wrapper .pro-search-input,
+.content-wrapper .search-input-clearable {
+    border-radius: var(--sa-radius-pill) !important;
+}
+
+.content-wrapper .form-control-saas:focus,
+.content-wrapper .form-select-saas:focus,
+.content-wrapper .pro-filter-select:focus,
+.content-wrapper .pro-search-input:focus,
+.content-wrapper .student-homework-page .form-control:focus,
+.content-wrapper .student-online-classes-page .form-control:focus,
+.content-wrapper .student-online-classes-page .form-select:focus {
+    background: #ffffff !important;
+    border-color: var(--sa-primary) !important;
+    box-shadow: var(--sa-focus-ring) !important;
+    outline: 0 !important;
+}
