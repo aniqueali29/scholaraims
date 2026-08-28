@@ -623,6 +623,7 @@ class LibraryService {
         // 1. Fetch KPI metrics
         $kpi_stmt = $conn->prepare("
             SELECT
+                COUNT(*) as total_borrowed,
                 SUM(CASE WHEN status = 'issued' THEN 1 ELSE 0 END) as active_borrowed,
                 SUM(CASE WHEN status = 'returned' THEN 1 ELSE 0 END) as returned_books,
                 SUM(CASE WHEN status = 'issued' AND due_date < CURDATE() THEN 1 ELSE 0 END) as overdue_books,
@@ -630,7 +631,7 @@ class LibraryService {
             FROM library_transactions
             WHERE student_id = ? AND institution_id = ?
         ");
-        $kpis = ['active_borrowed' => 0, 'returned_books' => 0, 'overdue_books' => 0, 'total_fines' => 0];
+        $kpis = ['total_borrowed' => 0, 'active_borrowed' => 0, 'returned_books' => 0, 'overdue_books' => 0, 'total_fines' => 0];
         if ($kpi_stmt) {
             $kpi_stmt->bind_param("ii", $student_id, $inst_id);
             $kpi_stmt->execute();
@@ -638,6 +639,7 @@ class LibraryService {
             $kpi_stmt->close();
             if ($kpi_res) {
                 $kpis = [
+                    'total_borrowed'  => (int)($kpi_res['total_borrowed'] ?? 0),
                     'active_borrowed' => (int)($kpi_res['active_borrowed'] ?? 0),
                     'returned_books'  => (int)($kpi_res['returned_books'] ?? 0),
                     'overdue_books'   => (int)($kpi_res['overdue_books'] ?? 0),
@@ -671,11 +673,34 @@ class LibraryService {
             $hist_stmt->close();
         }
 
+        $active_reservations = [];
+        $reservation_stmt = $conn->prepare("
+            SELECT book_id
+            FROM library_transactions
+            WHERE student_id = ? AND institution_id = ? AND status = 'reserved'
+        ");
+        if ($reservation_stmt) {
+            $reservation_stmt->bind_param("ii", $student_id, $inst_id);
+            $reservation_stmt->execute();
+            $reservation_result = $reservation_stmt->get_result();
+            while ($row = $reservation_result->fetch_assoc()) {
+                $active_reservations[] = (int)$row['book_id'];
+            }
+            $reservation_stmt->close();
+        }
+
         return [
-            'kpis'       => $kpis,
-            'catalog'    => $catalogData['books'],
-            'categories' => $categories,
-            'history'    => $history
+            'total_borrowed'      => $kpis['total_borrowed'],
+            'currently_held'      => $kpis['active_borrowed'],
+            'total_fines'         => $kpis['total_fines'],
+            'kpis'                => $kpis,
+            'books'               => $catalogData['books'] ?? [],
+            'catalog'             => $catalogData['books'] ?? [],
+            'categories'          => $categories,
+            'history'             => $history,
+            'active_reservations' => $active_reservations,
+            'search'              => $search,
+            'category_filter'     => $category
         ];
     }
 
