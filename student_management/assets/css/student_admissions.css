@@ -36,12 +36,6 @@
     font-family: var(--sa-font-sans) !important;
 }
 
-.head-header {
-    font-weight: 600;
-    letter-spacing: 0;
-    color: #1e293b;
-}
-
 .admissions-header-icon {
     font-size: 1.8rem;
 }

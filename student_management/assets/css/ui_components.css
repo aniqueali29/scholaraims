@@ -142,6 +142,17 @@
 #main-wrapper .backup-select,
 #main-wrapper .backup-time-input,
 #main-wrapper .backup-search-input,
+#main-wrapper .builder-input,
+#main-wrapper .builder-select,
+#main-wrapper .quiz-controls-row .pro-search-box input,
+#main-wrapper .quiz-controls-row .pro-filter-select,
+#main-wrapper .page-size-select,
+#main-wrapper .cg-select,
+#main-wrapper .cg-input-time,
+#main-wrapper .simple-search-logs input,
+#main-wrapper .filter-input,
+#main-wrapper .enroll-input,
+#main-wrapper .rejection-reason-select,
 #main-wrapper .sa-modal .form-control,
 #main-wrapper .sa-modal .form-select,
 #main-wrapper .modal .form-control,
@@ -156,7 +167,7 @@
   border-radius: var(--sa-input-radius) !important;
   box-shadow: none !important;
   color: #1e293b;
-  font-size: var(--sa-text-sm);
+  font-size: var(--sa-text-sm) !important;
   min-height: var(--sa-input-height);
 }
 
@@ -170,7 +181,11 @@
 #main-wrapper .filter-date-input,
 #main-wrapper .filter-select-input,
 #main-wrapper .perf-filter-select,
-#main-wrapper .perf-search-input {
+#main-wrapper .perf-search-input,
+#main-wrapper .quiz-controls-row .pro-search-box input,
+#main-wrapper .quiz-controls-row .pro-filter-select,
+#main-wrapper .simple-search-logs input,
+#main-wrapper .filter-input {
   border-radius: var(--sa-radius-pill) !important;
 }
 
@@ -179,6 +194,10 @@
 }
 
 #main-wrapper .backup-time-input {
+  height: var(--sa-input-height) !important;
+}
+
+#main-wrapper .filter-input {
   height: var(--sa-input-height) !important;
 }
 
@@ -200,6 +219,17 @@
 #main-wrapper .backup-select:focus,
 #main-wrapper .backup-time-input:focus,
 #main-wrapper .backup-search-input:focus,
+#main-wrapper .builder-input:focus,
+#main-wrapper .builder-select:focus,
+#main-wrapper .quiz-controls-row .pro-search-box input:focus,
+#main-wrapper .quiz-controls-row .pro-filter-select:focus,
+#main-wrapper .page-size-select:focus,
+#main-wrapper .cg-select:focus,
+#main-wrapper .cg-input-time:focus,
+#main-wrapper .simple-search-logs input:focus,
+#main-wrapper .filter-input:focus,
+#main-wrapper .enroll-input:focus,
+#main-wrapper .rejection-reason-select:focus,
 #main-wrapper #issueBookModal .form-control:focus,
 #main-wrapper #issueBookModal .form-select:focus {
   background: #ffffff !important;
