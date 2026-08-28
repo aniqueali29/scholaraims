@@ -277,6 +277,104 @@
   border-color: var(--sa-danger-hover) !important;
 }
 
+.modal-card {
+  border: 0 !important;
+  border-radius: var(--sa-modal-radius) !important;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18) !important;
+  overflow: hidden;
+}
+
+.modal-header-clean {
+  align-items: center;
+  background: #ffffff !important;
+  border-bottom: 1px solid var(--sa-table-row-border) !important;
+  display: flex;
+  justify-content: space-between;
+  padding: var(--sa-modal-header-y) var(--sa-modal-header-x) !important;
+}
+
+.modal-header-clean h5 {
+  color: #1e293b;
+  font-size: var(--sa-text-xl);
+  font-weight: var(--sa-weight-bold);
+  letter-spacing: 0;
+  margin: 0;
+}
+
+.modal-body-clean {
+  background: #ffffff;
+  padding: var(--sa-modal-body-y) var(--sa-modal-body-x) !important;
+}
+
+.modal-footer-clean {
+  background: var(--sa-control-bg-soft) !important;
+  border-top: 1px solid var(--sa-table-row-border) !important;
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  padding: var(--sa-modal-footer-y) var(--sa-modal-footer-x) !important;
+}
+
+.form-control-clean,
+.form-select-clean,
+.iph-input,
+.iph-textarea {
+  background: var(--sa-control-bg-soft) !important;
+  border: 1px solid var(--sa-control-border) !important;
+  border-radius: var(--sa-input-radius) !important;
+  box-shadow: none !important;
+  color: #1e293b;
+  font-size: var(--sa-text-sm) !important;
+  min-height: var(--sa-input-height);
+  padding: 0.58rem var(--sa-input-padding-x) !important;
+  width: 100%;
+}
+
+.form-control-clean:focus,
+.form-select-clean:focus,
+.iph-input:focus,
+.iph-textarea:focus {
+  background: #ffffff !important;
+  border-color: var(--sa-primary) !important;
+  box-shadow: var(--sa-focus-ring) !important;
+  outline: 0 !important;
+}
+
+.btn-modal-primary {
+  background: var(--sa-primary) !important;
+  border: 1px solid var(--sa-primary) !important;
+  border-radius: var(--sa-input-radius) !important;
+  box-shadow: var(--sa-shadow-action);
+  color: #ffffff !important;
+  cursor: pointer;
+  font-size: var(--sa-text-sm);
+  font-weight: var(--sa-weight-semibold);
+  padding: 0.55rem 1.2rem;
+}
+
+.btn-modal-primary:hover {
+  background: var(--sa-primary-hover) !important;
+  border-color: var(--sa-primary-hover) !important;
+  color: #ffffff !important;
+}
+
+.btn-modal-cancel {
+  background: #ffffff !important;
+  border: 1px solid var(--sa-control-border) !important;
+  border-radius: var(--sa-input-radius) !important;
+  color: #64748b !important;
+  cursor: pointer;
+  font-size: var(--sa-text-sm);
+  font-weight: var(--sa-weight-semibold);
+  padding: 0.55rem 1rem;
+}
+
+.btn-modal-cancel:hover {
+  background: var(--sa-control-bg-soft) !important;
+  border-color: #cbd5e1 !important;
+  color: #475569 !important;
+}
+
 .modal .form-control,
 .modal .form-select,
 .modal .form-control-lg,

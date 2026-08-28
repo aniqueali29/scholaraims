@@ -6,7 +6,7 @@
     width: 100% !important;
     max-width: 100% !important;
     position: relative;
-    margin: 0; 
+    margin: 0;
     padding: 24px 0 40px;
 }
 
@@ -211,16 +211,17 @@
 }
 .iph-input, .iph-textarea {
     width:100%;
-    border:1.5px solid #dee3ed;
-    border-radius:10px;
-    padding:11px 15px;
-    font-size:0.92rem; font-family:var(--sa-font-sans);
-    color:#111827; background:#fff;
+    border:1px solid var(--sa-control-border);
+    border-radius:var(--sa-input-radius);
+    padding:0.58rem var(--sa-input-padding-x);
+    font-size:var(--sa-text-sm); font-family:var(--sa-font-sans);
+    color:#111827; background:var(--sa-control-bg);
+    min-height:var(--sa-input-height);
     outline:none; transition:all .2s ease;
 }
 .iph-input:focus, .iph-textarea:focus {
-    border-color:#2563eb;
-    box-shadow:0 0 0 4px rgba(37,99,235,0.09);
+    border-color:var(--sa-primary);
+    box-shadow:var(--sa-focus-ring);
 }
 .iph-input.iph-readonly {
     background:#f9fafb; color:#9ca3af; cursor:not-allowed;
