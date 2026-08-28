@@ -67,7 +67,8 @@ $doc_type = strtolower(trim($_POST['doc_type'] ?? $_GET['doc_type'] ?? 'pdf'));
 // Whitelist checks for supported preview sources.
 $allowedSources = [
     'invoices' => ['permission' => 'fee_invoices'],
-    'fee_reports' => ['permission' => null]
+    'fee_reports' => ['permission' => null],
+    'performance' => ['permission' => 'performance']
 ];
 
 if (!isset($allowedSources[$source])) {

@@ -495,8 +495,8 @@
     window.exportPerformance = function(format) {
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = resolveAjaxUrl('performance_export.php');
-        form.target = '_blank';
+        form.action = 'preview.php';
+        form.target = 'scholaraims_performance_preview';
 
         const addInput = (name, value) => {
             const input = document.createElement('input');
@@ -511,7 +511,8 @@
             return el ? el.value : '';
         };
 
-        addInput('format', format);
+        addInput('source', 'performance');
+        addInput('doc_type', format);
         addInput('csrf_token', getCsrfToken());
         addInput('session_id', getVal('filter-session') || -1);
         addInput('start_date', getVal('filter-date-start'));
@@ -527,8 +528,8 @@
         
         if (typeof showToast === 'function') {
             const msg = format === 'pdf' 
-                ? 'Report generated! Check the new tab to print.' 
-                : 'Success! Your CSV export is ready.';
+                ? 'Opening PDF document preview in new tab...'
+                : 'Opening CSV preview in new tab...';
             showToast(msg, 'success');
         }
     };

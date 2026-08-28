@@ -24,7 +24,7 @@ class PreviewService {
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
         // Whitelist preview sources explicitly; unknown modules fail closed.
-        $allowedSources = ['invoices', 'fee_reports'];
+        $allowedSources = ['invoices', 'fee_reports', 'performance'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -39,6 +39,8 @@ class PreviewService {
                 return $this->resolveInvoicesData($docType, $params, $institutionName);
             case 'fee_reports':
                 return $this->resolveFeeReportsData($docType, $params, $institutionName);
+            case 'performance':
+                return $this->resolvePerformanceData($docType, $params, $institutionName);
             default:
                 return null;
         }
@@ -160,6 +162,52 @@ class PreviewService {
                 ['label' => 'Collected', 'value' => INST_CURRENCY_SYMBOL . ' ' . number_format((float)($report['total_collected'] ?? 0), 2), 'class' => 'text-positive'],
                 ['label' => 'Discounts', 'value' => INST_CURRENCY_SYMBOL . ' ' . number_format((float)($report['total_discount'] ?? 0), 2)],
                 ['label' => 'Pending', 'value' => INST_CURRENCY_SYMBOL . ' ' . number_format((float)($report['total_pending'] ?? 0), 2), 'class' => 'text-danger'],
+            ],
+            'pdf_columns' => $columns,
+            'filters' => $params
+        ];
+    }
+
+    /**
+     * Resolve Performance Preview Payload
+     */
+    private function resolvePerformanceData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/PerformanceService.php');
+        $export = PerformanceService::getPerformanceExportData($this->conn, $this->institutionId, $params);
+        $rows = $export['rows'] ?? [];
+
+        // Format percentages
+        foreach ($rows as &$row) {
+            $row['weighted_index'] = $row['weighted_index'] !== null ? round(floatval($row['weighted_index']), 1) . '%' : '—';
+            $row['assessment_coverage'] = round(floatval($row['assessment_coverage'] ?? 0), 1) . '%';
+            $row['att_percentage'] = round(floatval($row['att_percentage'] ?? 0), 1) . '%';
+        }
+        unset($row);
+
+        $columns = [
+            ['key' => 'student_name', 'label' => 'Student Name'],
+            ['key' => 'roll_no', 'label' => 'Roll No'],
+            ['key' => 'class_name', 'label' => 'Class'],
+            ['key' => 'section', 'label' => 'Section'],
+            ['key' => 'weighted_index', 'label' => 'Academic Avg'],
+            ['key' => 'assessment_coverage', 'label' => 'Coverage'],
+            ['key' => 'att_percentage', 'label' => 'Attendance'],
+            ['key' => 'fee_balance', 'label' => 'Fee Balance', 'type' => 'currency'],
+        ];
+
+        return [
+            'source' => 'performance',
+            'doc_type' => $docType,
+            'title' => 'Performance Analysis Report',
+            'subtitle' => 'Academic Standing & Metrics',
+            'institution_name' => $institutionName,
+            'filename' => 'performance_export_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'metrics' => [],
+            'summary_cards' => [
+                ['label' => 'Total Students', 'value' => (string)count($rows)],
             ],
             'pdf_columns' => $columns,
             'filters' => $params
