@@ -94,11 +94,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         echo json_encode($result);
         exit;
     }
-
-    if ($action === 'export_csv') {
-        $admissionsService->exportCsv($_POST, $userEmail);
-        exit;
-    }
 }
 
 // Pagination & Query Overview

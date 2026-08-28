@@ -50,7 +50,7 @@
         }
     };
 
-    window.exportCSV = function() {
+    window.exportCSV = function(format = 'csv') {
         const form = document.getElementById('filterForm');
         const formData = new FormData(form);
         
@@ -60,38 +60,43 @@
 
         confirmAction(
             'Confirm Data Export',
-            `You are requesting a CSV export with the following filters explicitly applied:<br><br>
+            `You are requesting an export with the following filters explicitly applied:<br><br>
             <div class="export-confirm-box">
                 <b>Name/Ref ID:</b> ${searchStr}<br>
                 <b>Status Filter:</b> ${statusStr}<br>
                 <b>Session ID:</b> ${sessStr}
             </div><br>
             <i>Note: If you expected a filter but it says 'None' above, please type it into the Search box first!</i>`,
-            async function() {
-                showToastMsg("Generating secure CSV... Please wait.", "success");
-                formData.set('action', 'export_csv');
-                attachAdmissionsCsrf(formData);
+            function() {
+                const previewForm = document.createElement('form');
+                previewForm.method = 'POST';
+                previewForm.action = 'preview.php';
+                previewForm.target = 'scholaraims_admissions_preview';
 
-                try {
-                    const response = await fetch('student_admissions.php', {
-                        method: 'POST',
-                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                        body: formData
-                    });
+                const addInput = (name, value) => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = name;
+                    input.value = value;
+                    previewForm.appendChild(input);
+                };
 
-                    if (!response.ok) {
-                        throw new Error('CSV export failed.');
-                    }
+                addInput('source', 'admissions');
+                addInput('doc_type', format);
+                addInput('csrf_token', getCsrfToken());
+                addInput('status', formData.get('status') || '');
+                addInput('search', formData.get('search') || '');
+                addInput('session_id', formData.get('session_id') || '');
 
-                    const blob = await response.blob();
-                    let filename = 'Admissions.csv';
-                    const disposition = response.headers.get('content-disposition') || '';
-                    const match = disposition.match(/filename="?([^"]+)"?/);
-                    if (match && match[1]) filename = match[1];
+                document.body.appendChild(previewForm);
+                previewForm.submit();
+                document.body.removeChild(previewForm);
 
-                    downloadBlob(blob, filename);
-                } catch (err) {
-                    showToastMsg(err.message, 'error');
+                if (typeof showToast === 'function') {
+                    const msg = format === 'pdf'
+                        ? 'Opening PDF document preview in new tab...'
+                        : 'Opening CSV preview in new tab...';
+                    showToast(msg, 'success');
                 }
             }
         );
@@ -584,7 +589,7 @@
         const action = actionEl.dataset.admissionsAction;
 
         if (action === 'download-attachments') window.downloadAttachments(actionEl.dataset.id, actionEl.dataset.refId, actionEl);
-        else if (action === 'export-csv') window.exportCSV();
+        else if (action === 'export') window.exportCSV(actionEl.dataset.format || 'csv');
         else if (action === 'refresh') window.refreshAdmissions();
         else if (action === 'reset-filters') window.resetFilters();
         else if (action === 'view-submission') window.viewSubmissionDetails(actionEl.dataset.id, actionEl.dataset.refId, actionEl.dataset.status);
