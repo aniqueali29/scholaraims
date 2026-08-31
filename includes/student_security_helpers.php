@@ -376,15 +376,17 @@ function getStudentIdForSession($conn) {
         return null;
     }
 
-    // 1. Try session first
-    if (isset($_SESSION['student_id']) && !empty($_SESSION['student_id'])) {
+    $sessionInstitutionId = (int)($_SESSION['institution_id'] ?? 0);
+
+    // 1. Try session first, but only when it belongs to the session institution.
+    if ($sessionInstitutionId > 0 && isset($_SESSION['student_id']) && !empty($_SESSION['student_id'])) {
         $sid = (int)$_SESSION['student_id'];
         
         // Optional: Verify if this is an "Active" profile. 
         // If it's graduated/inactive, we might want to re-check if a better one exists
         // to handle cases where a student was promoted or re-enrolled.
-        $check = $conn->prepare("SELECT status FROM students WHERE id = ?");
-        $check->bind_param("i", $sid);
+        $check = $conn->prepare("SELECT status FROM students WHERE id = ? AND institution_id = ?");
+        $check->bind_param("ii", $sid, $sessionInstitutionId);
         $check->execute();
         $st = $check->get_result()->fetch_assoc();
         $check->close();

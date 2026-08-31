@@ -493,9 +493,6 @@
 }
 
 @media (max-width: 768px) {
-    .head-header {
-        font-size: 1.4rem !important;
-    }
     .btn-add-main {
         padding: 8px 16px;
         font-size: 0.8rem;

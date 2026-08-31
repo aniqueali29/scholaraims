@@ -1,10 +1,12 @@
 <?php
 require_once __DIR__ . '/config.php';
 check_admin_auth();
+license_server_require_role(['owner', 'admin']);
 
 // ---- Management actions ---------------------------------------------------
-$message = '';
-$message_type = 'success';
+$flash = license_server_take_flash('licenses.php');
+$message = (string)($flash['message'] ?? '');
+$message_type = (string)($flash['type'] ?? 'success');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     verify_csrf_or_die();
@@ -44,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
     } else {
         $id = (int)($_POST['id'] ?? 0);
-        $allowed_actions = ['block', 'active', 'unflag', 'delete'];
+        $allowed_actions = ['block', 'active', 'unflag', 'reset', 'delete'];
 
         if ($id > 0 && in_array($_POST['action'], $allowed_actions, true)) {
             switch ($_POST['action']) {
@@ -69,12 +71,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     log_admin_activity($l_conn, 'license_unflagged', "License id $id");
                     $message = "Collision flag cleared.";
                     break;
-                case 'delete':
-                    $stmt = $l_conn->prepare("DELETE FROM licenses WHERE id = ?");
+                case 'reset':
+                    $stmt = $l_conn->prepare("UPDATE licenses SET domain = NULL, instance_id = NULL, ip_address = NULL, activation_date = NULL, last_check = NULL, institution_name = NULL, is_flagged = 0, collision_count = 0 WHERE id = ?");
                     $stmt->bind_param("i", $id);
                     $stmt->execute();
-                    log_admin_activity($l_conn, 'license_deleted', "License id $id");
-                    $message = "License record deleted.";
+                    log_admin_activity($l_conn, 'license_assignment_reset', "License id $id assignment cleared");
+                    $message = "License assignment cleared. It can now be activated on a new portal.";
+                    break;
+                case 'delete':
+                    $stmt = $l_conn->prepare("DELETE FROM licenses WHERE id = ? AND (domain IS NULL OR domain = '' OR email LIKE 'DEV_TEST_%')");
+                    $stmt->bind_param("i", $id);
+                    $stmt->execute();
+                    if ($stmt->affected_rows === 1) {
+                        log_admin_activity($l_conn, 'license_deleted', "License id $id");
+                        $message = "License record deleted.";
+                    } else {
+                        $message = "Only unassigned or test licenses can be deleted.";
+                        $message_type = 'error';
+                    }
                     break;
             }
             if (isset($stmt)) $stmt->close();
@@ -83,6 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $message_type = 'error';
         }
     }
+    license_server_redirect_with_flash('licenses.php', $message ?: 'Invalid license request.', $message_type);
 }
 
 // ---- Search, filter & pagination ------------------------------------------
@@ -142,6 +157,7 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>License Manager | Scholar Aims License Server</title>
+    <link rel="icon" type="image/png" href="assets/favicon.png">
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link href="assets/style.css" rel="stylesheet">
@@ -165,7 +181,7 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
                 <div class="toast-msg <?php echo $message_type === 'error' ? 'error' : ''; ?>" id="msgToast">
                     <i class="fas <?php echo $message_type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'; ?>"></i><?php echo $message; ?>
                 </div>
-                <script>setTimeout(() => document.getElementById('msgToast')?.remove(), 5000);</script>
+                <script nonce="<?php echo htmlspecialchars(LICENSE_SERVER_CSP_NONCE); ?>">setTimeout(() => document.getElementById('msgToast')?.remove(), 5000);</script>
             <?php endif; ?>
 
             <div class="card">
@@ -232,6 +248,9 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
                                                 <button data-id="<?php echo (int)$row['id']; ?>" data-action="block" class="action-btn danger js-btn-license-action" title="Block"><i class="fas fa-ban"></i></button>
                                             <?php else: ?>
                                                 <button data-id="<?php echo (int)$row['id']; ?>" data-action="active" class="action-btn success js-btn-license-action" title="Restore"><i class="fas fa-check"></i></button>
+                                            <?php endif; ?>
+                                            <?php if (!empty($row['domain'])): ?>
+                                                <button data-id="<?php echo (int)$row['id']; ?>" data-action="reset" class="action-btn js-btn-license-action" title="Reset assignment"><i class="fas fa-rotate-left"></i></button>
                                             <?php endif; ?>
                                             <button data-id="<?php echo (int)$row['id']; ?>" data-action="delete" class="action-btn danger js-btn-license-action" title="Delete"><i class="fas fa-trash"></i></button>
                                         </div>
@@ -305,13 +324,14 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
 
     <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
     <script src="assets/confirm.js"></script>
-    <script>
+    <script nonce="<?php echo htmlspecialchars(LICENSE_SERVER_CSP_NONCE); ?>">
         const CSRF_TOKEN = <?php echo json_encode($_SESSION['csrf_token']); ?>;
         function licenseAction(id, action) {
             const actionLabels = {
                 'block': { msg: 'Are you sure you want to suspend this license key? The client instance will lose access on its next check.', title: 'Suspend License', btn: 'Suspend Key', danger: true },
                 'active': { msg: 'Are you sure you want to reactivate this license key?', title: 'Reactivate License', btn: 'Activate Key', danger: false },
                 'unflag': { msg: 'Clear the domain mismatch flag for this license key?', title: 'Clear Flag', btn: 'Clear Flag', danger: false },
+                'reset': { msg: 'Clear this license assignment? The customer will need to activate the key again on the new portal.', title: 'Reset Assignment', btn: 'Clear Assignment', danger: true },
                 'delete': { msg: 'Are you sure you want to permanently delete this license record? This cannot be undone.', title: 'Delete License', btn: 'Delete Permanently', danger: true }
             };
             const config = actionLabels[action] || { msg: 'Are you sure you want to perform this action?', title: 'Confirm Action', btn: 'Confirm', danger: true };

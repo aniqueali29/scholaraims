@@ -12,10 +12,32 @@ class AttachmentService {
     /**
      * Verify if a requested attachment file belongs to the tenant institution
      */
-    public static function verifyAttachmentAccess(mysqli $conn, int $inst_id, string $filename): bool {
+    public static function verifyAttachmentAccess(mysqli $conn, int $inst_id, string $filename, int $userId = 0, string $role = ''): bool {
         $whitelist = ['default_staff.png', 'placeholder.png', 'student_default.png'];
         if (in_array($filename, $whitelist, true)) {
             return true;
+        }
+
+        if (strtolower($role) === 'student') {
+            if ($userId <= 0) {
+                return false;
+            }
+
+            $studentStmt = $conn->prepare(
+                "SELECT 1
+                 FROM students s
+                 JOIN users u ON s.username = u.username AND u.institution_id = s.institution_id
+                 WHERE s.institution_id = ? AND s.student_image = ? AND u.id = ?
+                 LIMIT 1"
+            );
+            if (!$studentStmt) {
+                return false;
+            }
+            $studentStmt->bind_param('isi', $inst_id, $filename, $userId);
+            $studentStmt->execute();
+            $hasAccess = $studentStmt->get_result()->num_rows === 1;
+            $studentStmt->close();
+            return $hasAccess;
         }
 
         $stmt = $conn->prepare("
@@ -59,6 +81,9 @@ class AttachmentService {
         $root = defined('SCHOLARAIMS_ROOT') ? rtrim(SCHOLARAIMS_ROOT, '/\\') . '/' : realpath(__DIR__ . '/../') . '/';
         
         $candidates = [
+            $root . "uploads/registration/payment_proofs/" . $filename,
+            $root . "uploads/registration/legacy/" . $filename,
+            $root . "uploads/registration/" . $filename,
             $root . "storage/registration_uploads/" . $filename,
             $root . "uploads/" . $filename,
             $root . "registration-portal/uploads/" . $filename
@@ -73,7 +98,7 @@ class AttachmentService {
         // Fallback for custom relative base prefixes if provided
         if (!empty($basePrefix) && $basePrefix !== '../../') {
             $prefix = rtrim($basePrefix, '/\\') . '/';
-            foreach (['storage/registration_uploads/', 'uploads/', 'registration-portal/uploads/'] as $dir) {
+            foreach (['uploads/registration/payment_proofs/', 'uploads/registration/legacy/', 'uploads/registration/', 'storage/registration_uploads/', 'uploads/', 'registration-portal/uploads/'] as $dir) {
                 if (file_exists($prefix . $dir . $filename)) {
                     return $prefix . $dir . $filename;
                 }

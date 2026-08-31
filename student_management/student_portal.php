@@ -10,6 +10,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/license_helper.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/StudentPortalService.php');
+require_once('../includes/StudentNotificationService.php');
 
 // 1. Enforce License & Login
 LicenseHelper::enforce();
@@ -53,6 +54,9 @@ if (!$u_email && isset($_SESSION['user_id'])) {
     }
 }
 $profilePic = $portalService->getStudentAvatarUrl($student, $u_email, (int)$_SESSION['user_id']);
+$notificationService = new StudentNotificationService($conn, $institution_id);
+$studentNotifications = $student_id ? $notificationService->getForStudent((int)$student_id) : [];
+$studentNotificationUnreadCount = $student_id ? $notificationService->getUnreadCount((int)$student_id) : 0;
 
 // 6. Resolve Branding Logos
 $base_url = rtrim(getAppBaseUrl(), '/');

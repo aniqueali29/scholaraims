@@ -196,6 +196,7 @@
         var fd = new FormData();
         fd.append('ajax_brand_upload', type);
         fd.append(type, fileInput.files[0]);
+        fd.append('csrf_token', iphCsrfToken());
 
         fetch('institution_profile.php', { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })

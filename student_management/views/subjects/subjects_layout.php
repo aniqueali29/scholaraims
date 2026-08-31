@@ -5,6 +5,7 @@
  * ScholarAIMS Enterprise Architecture
  * Preserves all document wrappers, navbar inclusions, stylesheets, toast scripts, form/list sub-partials, and JS script tags.
  */
+require_once __DIR__ . '/../layout/page_header.php';
 ?>
 <?php if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -15,7 +16,8 @@
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
-<link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
+    <link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>
     <?php include('../includes/layout/nav.php'); ?>
@@ -23,19 +25,16 @@
 
 <?php if ($isAjax): ?>
 <!-- External Module Stylesheets -->
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
 <div class="subjects-page-wrap">
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-        <div>
-            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-                <i class="fas fa-book text-primary page-title-icon"></i>
-                Academic Subjects
-            </h2>
-            <p class="text-secondary mb-0"><i class="fas fa-globe me-1"></i> Global Configuration: Applies to all academic sessions</p>
-        </div>
-    </div>
+    <?php renderPageHeader([
+        'icon' => 'fas fa-book',
+        'title' => 'Academic Subjects',
+        'subtitle' => 'Global Configuration: Applies to all academic sessions',
+    ]); ?>
 
     <?php if (!empty($message)): ?>
         <script nonce="<?php echo CSP_NONCE; ?>">

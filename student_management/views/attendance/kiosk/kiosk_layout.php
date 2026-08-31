@@ -7,6 +7,7 @@
  * and all partial inclusions (stats_header, scanner_panel, live_logs_table, settings_modal, scanner_modals) and kiosk.js import.
  */
 ?>
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/kiosk.css?v=<?php echo file_exists('assets/css/kiosk.css') ? filemtime('assets/css/kiosk.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 

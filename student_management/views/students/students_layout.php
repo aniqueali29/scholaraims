@@ -7,6 +7,10 @@
  * (filters.php, student_table.php, modals.php), script tags, window CSRF & tech ID variables,
  * toast notification scripts, CSV auto-download scripts, and students.js import.
  */
+$studentsCssFile = __DIR__ . '/../../assets/css/students.css';
+$studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ? filemtime($studentsCssFile) : '1');
+$pageHeaderCssFile = __DIR__ . '/../../assets/css/page_header.css';
+$pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFile) ? filemtime($pageHeaderCssFile) : '1');
 ?>
 <?php if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -21,7 +25,8 @@
     <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/students.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo $pageHeaderCssVersion; ?>">
+    <link rel="stylesheet" href="assets/css/students.css?v=<?php echo $studentsCssVersion; ?>">
 </head>
 <body class="bg-light">
 <?php endif; ?>
@@ -29,7 +34,8 @@
 <?php if ($isAjax): ?>
 <!-- External Module Stylesheets -->
 <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
-<link rel="stylesheet" href="assets/css/students.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo $pageHeaderCssVersion; ?>">
+<link rel="stylesheet" href="assets/css/students.css?v=<?php echo $studentsCssVersion; ?>">
 <?php endif; ?>
 
 <?php

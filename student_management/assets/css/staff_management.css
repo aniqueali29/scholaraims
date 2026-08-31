@@ -6,8 +6,6 @@
 }
 
 .staff-header-icon { font-size: 1.35rem; }
-.staff-page-title { font-size: 1.6rem; letter-spacing: -0.02em; white-space: nowrap; }
-.staff-page-subtitle { color: #4482F6; font-size: 0.88rem; font-weight: 500; }
 .staff-role-filter { width: 120px; flex-shrink: 0; }
 .staff-dept-filter { width: 160px; flex-shrink: 0; }
 .staff-search-input { width: 180px; }

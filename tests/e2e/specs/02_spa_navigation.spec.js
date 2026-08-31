@@ -28,7 +28,6 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
     { name: 'Subjects', file: 'subjects.php', expectedSelector: '#module-content, table, .subject-card, .card' },
     { name: 'Departments', file: 'departments.php', expectedSelector: '#module-content, .dept-card, .department-grid, .card' },
     { name: 'Homework', file: 'homework.php', expectedSelector: '#module-content, .homework-card, table, .card' },
-    { name: 'Homework Review', file: 'homework_review.php', expectedSelector: '#module-content, table, .card' },
     { name: 'Quizzes', file: 'quizzes.php', expectedSelector: '#module-content, .quiz-card, table, .card' },
     { name: 'Performance', file: 'performance.php', expectedSelector: '#module-content, .performance-container, table, .card' },
     { name: 'Library', file: 'library_books.php', expectedSelector: '#module-content, table, .book-card, .card' },

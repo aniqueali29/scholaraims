@@ -19,11 +19,13 @@ if (!$isAjax): ?>
     <script src="assets/vendors/chart.js/chart.umd.js"></script>
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
     <link rel="stylesheet" href="assets/css/performance.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>
     <?php include('../includes/layout/nav.php'); ?>
 <?php else: ?>
+    <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
     <link rel="stylesheet" href="assets/css/performance.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 

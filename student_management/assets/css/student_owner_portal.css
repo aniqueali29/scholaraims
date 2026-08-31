@@ -610,9 +610,6 @@
         white-space: nowrap;
     }
     
-    .head-header {
-        font-size: 1.2rem !important;
-    }
     
     .builder-card-header {
         flex-direction: column;

@@ -27,6 +27,8 @@ if ($res = $l_conn->query("SELECT COUNT(*) as count FROM licenses WHERE domain I
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard | Scholar Aims License Server</title>
+    <link rel="icon" type="image/png" href="assets/favicon.png">
+    <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendors/font-awesome-6/css/all.min.css" rel="stylesheet">
     <link href="assets/style.css" rel="stylesheet">
 </head>
@@ -109,10 +111,11 @@ if ($res = $l_conn->query("SELECT COUNT(*) as count FROM licenses WHERE domain I
             </div>
         </main>
     </div>
-    <script>
+    <script nonce="<?php echo htmlspecialchars(LICENSE_SERVER_CSP_NONCE); ?>">
         document.getElementById('btnRefreshIndex')?.addEventListener('click', function() {
             window.location.href = window.location.pathname;
         });
     </script>
+    <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@
  */
 
 require_once(__DIR__ . '/student_security_helpers.php');
+require_once(__DIR__ . '/audit_helpers.php');
 
 class StudentService {
     private mysqli $conn;
@@ -111,7 +112,7 @@ class StudentService {
             $types .= "i";
             $params[] = $data['blocked'];
         }
-        if (isset($data['email'])) {
+        if (array_key_exists('email', $data)) {
             $update_fields[] = "email = ?";
             $types .= "s";
             $params[] = $data['email'];
@@ -147,15 +148,15 @@ class StudentService {
      * Add New Student
      */
     public function addStudent(array $postData, array $fileData, ?int $userTechId, bool $isRestrictedRole, string $userEmail): array {
-        $roll_no = substr(trim($postData['roll_no'] ?? ''), 0, 50);
-        $student_name = substr(trim($postData['name'] ?? ''), 0, 255);
+        $roll_no = trim($postData['roll_no'] ?? '');
+        $student_name = trim($postData['name'] ?? '');
         $father_name = substr(trim($postData['father_name'] ?? ''), 0, 255);
-        $student_email = substr(trim($postData['email'] ?? ''), 0, 255);
+        $student_email = trim($postData['email'] ?? '');
         $phone = substr(trim($postData['phone'] ?? ''), 0, 20);
         $parent_phone = substr(trim($postData['parent_phone'] ?? ''), 0, 20);
         $class_name = substr(trim($postData['class_name'] ?? ''), 0, 50);
-        $section = substr(trim($postData['section'] ?? ''), 0, 50);
-        $gender = $postData['gender'] ?? null;
+        $section = trim($postData['section'] ?? '');
+        $gender = trim($postData['gender'] ?? '');
         $dob = !empty($postData['dob']) ? $postData['dob'] : null;
         $address = trim($postData['address'] ?? '');
         $cnic = substr(trim($postData['cnic'] ?? ''), 0, 20);
@@ -170,11 +171,19 @@ class StudentService {
         $student_image = 'student_default.png';
 
         // Validate Roll Number
-        if (empty($roll_no) || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
+        if (empty($roll_no) || strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
             return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only).'];
         }
-        if (empty($student_name) || !preg_match('/^[a-zA-Z\s\.\'\-]+$/', $student_name)) {
+        if (empty($student_name) || mb_strlen($student_name) > 100 || !preg_match('/^[a-zA-Z\s\.\'\-]+$/', $student_name)) {
             return ['status' => 'error', 'message' => 'Valid Student Name required (letters, spaces, dots, hyphens only).'];
+        }
+        if (strlen($student_email) > 100 || strlen($section) > 10) {
+            return ['status' => 'error', 'message' => 'Student email or section exceeds the allowed length.'];
+        }
+        if ($gender === '') {
+            $gender = null;
+        } elseif (!in_array($gender, ['Male', 'Female', 'Other'], true)) {
+            return ['status' => 'error', 'message' => 'Invalid gender selected.'];
         }
 
         // Image Upload
@@ -200,14 +209,14 @@ class StudentService {
         $random_password = substr(bin2hex(random_bytes(8)), 0, 12);
         $hashed_password = password_hash($random_password, PASSWORD_DEFAULT);
         
-        $user_created = $this->createStudentUserAccount($student_name, $student_email, $hashed_password, $roll_no, true);
-        if (isset($user_created['error'])) {
-            return ['status' => 'error', 'message' => "Account creation failed: " . ($user_created['message'] ?? 'Error')];
-        }
-        $gen_username = $user_created['username'];
-
         $this->conn->begin_transaction();
         try {
+            $user_created = $this->createStudentUserAccount($student_name, $student_email, $hashed_password, $roll_no, true);
+            if (isset($user_created['error'])) {
+                throw new Exception('Account creation failed: ' . ($user_created['message'] ?? 'Error'));
+            }
+            $gen_username = $user_created['username'];
+
             $sql = "INSERT INTO students (institution_id, session_id, name, father_name, email, phone, parent_phone, class_name, section, roll_no, gender, dob, address, cnic, technology_id, fee_plan_id, enrollment_date, student_image, status, username) 
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)";
             $stmt = $this->conn->prepare($sql);
@@ -254,15 +263,15 @@ class StudentService {
         $student_id = intval($postData['student_id'] ?? 0);
         if ($student_id <= 0) return ['status' => 'error', 'message' => 'Invalid student record.'];
 
-        $roll_no = substr(trim($postData['roll_no'] ?? ''), 0, 50);
-        $student_name = substr(trim($postData['name'] ?? ''), 0, 255);
+        $roll_no = trim($postData['roll_no'] ?? '');
+        $student_name = trim($postData['name'] ?? '');
         $father_name = substr(trim($postData['father_name'] ?? ''), 0, 255);
-        $student_email = substr(trim($postData['email'] ?? ''), 0, 255);
+        $student_email = trim($postData['email'] ?? '');
         $phone = substr(trim($postData['phone'] ?? ''), 0, 20);
         $parent_phone = substr(trim($postData['parent_phone'] ?? ''), 0, 20);
         $class_name = substr(trim($postData['class_name'] ?? ''), 0, 50);
-        $section = substr(trim($postData['section'] ?? ''), 0, 50);
-        $gender = $postData['gender'] ?? null;
+        $section = trim($postData['section'] ?? '');
+        $gender = trim($postData['gender'] ?? '');
         $dob = !empty($postData['dob']) ? $postData['dob'] : null;
         $address = trim($postData['address'] ?? '');
         $cnic = substr(trim($postData['cnic'] ?? ''), 0, 20);
@@ -272,6 +281,21 @@ class StudentService {
             $technology_id = $userTechId;
         }
         $fee_plan_id = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
+
+        if (empty($roll_no) || strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
+            return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only).'];
+        }
+        if (empty($student_name) || mb_strlen($student_name) > 100 || !preg_match('/^[a-zA-Z\s\.\'\-]+$/', $student_name)) {
+            return ['status' => 'error', 'message' => 'Valid Student Name required (letters, spaces, dots, hyphens only).'];
+        }
+        if (strlen($student_email) > 100 || strlen($section) > 10) {
+            return ['status' => 'error', 'message' => 'Student email or section exceeds the allowed length.'];
+        }
+        if ($gender === '') {
+            $gender = null;
+        } elseif (!in_array($gender, ['Male', 'Female', 'Other'], true)) {
+            return ['status' => 'error', 'message' => 'Invalid gender selected.'];
+        }
 
         // Check duplicate roll
         $chk = $this->conn->prepare("SELECT id, student_image, username FROM students WHERE roll_no = ? AND institution_id = ? AND id != ?");
@@ -315,7 +339,9 @@ class StudentService {
             }
             $stmt->close();
 
-            $this->syncUserAccountInfo($username, $roll_no, ['name' => $student_name, 'email' => $student_email]);
+            if (!$this->syncUserAccountInfo($username, $roll_no, ['name' => $student_name, 'email' => $student_email !== '' ? $student_email : null])) {
+                throw new Exception('Unable to synchronize the student login account.');
+            }
 
             logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_UPDATE", "Updated student ID $student_id: $student_name ($roll_no)");
             $this->conn->commit();
@@ -838,9 +864,10 @@ class StudentService {
         }
 
         // Fetch event details and verify scope
-        $q = "SELECT e.category_id, e.max_marks, e.date_conducted, e.title, e.subject_id, subj.technology_id
+        $q = "SELECT e.category_id, e.max_marks, e.date_conducted, e.title, e.subject_id, e.academic_session_id,
+                     subj.technology_id, subj.class_name, subj.section
               FROM assessment_events e
-              JOIN subjects subj ON e.subject_id = subj.id
+              JOIN subjects subj ON e.subject_id = subj.id AND subj.institution_id = e.institution_id
               WHERE e.id = ? AND e.institution_id = ? AND e.status = 'Active'";
         
         if ($is_restricted_role && !empty($user_tech_ids)) {
@@ -866,10 +893,25 @@ class StudentService {
         $max_marks = floatval($event['max_marks']);
         $examDate = $event['date_conducted'] ?: date('Y-m-d');
         $examType = $event['title']; // Fallback for legacy displays
+        $eventSessionId = (int)$event['academic_session_id'];
+        $eventClass = (string)($event['class_name'] ?? '');
+        $eventSection = (string)($event['section'] ?? '');
+        $eventTechnologyId = (int)($event['technology_id'] ?? 0);
 
         $ins_stmt = $this->conn->prepare("INSERT INTO performance (institution_id, student_id, subject_id, percentage, exam_date, exam_type, marks, max_marks, assessment_event_id, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $upd_stmt = $this->conn->prepare("UPDATE performance SET marks = ?, percentage = ?, updated_at = NOW() WHERE assessment_event_id = ? AND student_id = ? AND institution_id = ?");
         $chk_stmt = $this->conn->prepare("SELECT id FROM performance WHERE assessment_event_id = ? AND student_id = ? AND institution_id = ?");
+        $studentScopeStmt = $this->conn->prepare("SELECT id FROM students
+            WHERE id = ? AND institution_id = ? AND status = 'active' AND session_id = ?
+              AND (? = '' OR class_name = ?)
+              AND (? = '' OR section = ?)
+              AND (? = 0 OR technology_id = ?)");
+        if (!$ins_stmt || !$upd_stmt || !$chk_stmt || !$studentScopeStmt) {
+            foreach ([$ins_stmt, $upd_stmt, $chk_stmt, $studentScopeStmt] as $stmt) {
+                if ($stmt) $stmt->close();
+            }
+            return ['status' => 'error', 'message' => 'Failed to prepare performance queries.'];
+        }
         
         $insertedCount = 0;
         $updatedCount = 0;
@@ -882,6 +924,11 @@ class StudentService {
 
                 $marks = floatval($score);
                 if ($marks > $max_marks || $marks < 0) continue; // Skip invalid scores
+
+                $studentScopeStmt->bind_param('iiissssii', $sid, $this->institutionId, $eventSessionId,
+                    $eventClass, $eventClass, $eventSection, $eventSection, $eventTechnologyId, $eventTechnologyId);
+                $studentScopeStmt->execute();
+                if (!$studentScopeStmt->get_result()->fetch_assoc()) continue;
 
                 $percentage = ($max_marks > 0) ? ($marks / $max_marks * 100) : 0;
 
@@ -905,6 +952,7 @@ class StudentService {
             $ins_stmt->close();
             $upd_stmt->close();
             $chk_stmt->close();
+            $studentScopeStmt->close();
 
             $total = $insertedCount + $updatedCount;
             logAdminAction($this->conn, $this->institutionId, $userEmail, "ASSESSMENT_MARKS_SAVED", "Recorded marks for Assessment Event ID: $eventId (Inserted: $insertedCount, Updated: $updatedCount)");

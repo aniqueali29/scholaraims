@@ -192,8 +192,8 @@ class StudentPortalService {
         $schedule = [];
         $ts_q = "SELECT t.*, s.subject_name, u.name as teacher_name 
                  FROM timetables t 
-                 LEFT JOIN subjects s ON t.subject_id = s.id 
-                 LEFT JOIN users u ON t.staff_id = u.id 
+                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
+                 LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id
                  WHERE t.institution_id = ? AND t.class_name = ? AND t.day_of_week = ? 
                  AND (t.section = ? OR t.section = '0' OR t.section = '' OR t.section IS NULL)
                  AND (t.department_id = ? OR t.department_id IS NULL OR t.department_id = 0)
@@ -319,9 +319,9 @@ class StudentPortalService {
      */
     public function getUserEmailById(int $userId): ?string {
         if ($userId <= 0) return null;
-        $stmt = $this->conn->prepare("SELECT email FROM users WHERE id = ?");
+        $stmt = $this->conn->prepare("SELECT email FROM users WHERE id = ? AND institution_id = ?");
         if (!$stmt) return null;
-        $stmt->bind_param("i", $userId);
+        $stmt->bind_param("ii", $userId, $this->institution_id);
         $stmt->execute();
         $email = null;
         $stmt->bind_result($email);
@@ -335,9 +335,9 @@ class StudentPortalService {
      */
     public static function getStudentPortalAnnouncements(mysqli $conn, int $student_id, int $institution_id): array {
         $className = 'Class';
-        $stmt = $conn->prepare("SELECT class_name FROM students WHERE id = ?");
+        $stmt = $conn->prepare("SELECT class_name FROM students WHERE id = ? AND institution_id = ?");
         if ($stmt) {
-            $stmt->bind_param("i", $student_id);
+            $stmt->bind_param("ii", $student_id, $institution_id);
             $stmt->execute();
             $className = $stmt->get_result()->fetch_assoc()['class_name'] ?? 'Class';
             $stmt->close();

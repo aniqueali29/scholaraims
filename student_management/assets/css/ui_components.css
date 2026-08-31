@@ -485,7 +485,6 @@
 #returnBookModal .modal-content,
 #markLostModal .modal-content,
 #addHomeworkModal .modal-content,
-#viewStudentsModal .modal-content,
 #bulkGradeModal .modal-content,
 #reviewSubmissionModal .modal-content,
 #addClassModal .modal-content {
@@ -514,7 +513,6 @@
 #returnBookModal .modal-header,
 #markLostModal .modal-header,
 #addHomeworkModal .modal-header,
-#viewStudentsModal .modal-header,
 #bulkGradeModal .modal-header,
 #reviewSubmissionModal .modal-header,
 #addClassModal .modal-header {
@@ -542,7 +540,6 @@
 #returnBookModal .modal-body,
 #markLostModal .modal-body,
 #addHomeworkModal .modal-body,
-#viewStudentsModal .modal-body,
 #bulkGradeModal .modal-body,
 #reviewSubmissionModal .modal-body,
 #addClassModal .modal-body {
@@ -569,7 +566,6 @@
 #returnBookModal .modal-footer,
 #markLostModal .modal-footer,
 #addHomeworkModal .modal-footer,
-#viewStudentsModal .modal-footer,
 #bulkGradeModal .modal-footer,
 #reviewSubmissionModal .modal-footer,
 #addClassModal .modal-footer {

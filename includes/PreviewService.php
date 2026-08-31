@@ -5,6 +5,7 @@
  */
 
 require_once(__DIR__ . '/FeeService.php');
+require_once(__DIR__ . '/HomeworkService.php');
 
 class PreviewService {
     private mysqli $conn;
@@ -24,7 +25,7 @@ class PreviewService {
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
         // Whitelist preview sources explicitly; unknown modules fail closed.
-        $allowedSources = ['invoices', 'fee_reports', 'performance', 'attendance_records', 'global_attendance', 'global_session_details', 'students_directory'];
+        $allowedSources = ['invoices', 'fee_reports', 'performance', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -47,8 +48,22 @@ class PreviewService {
                 return $this->resolveGlobalAttendanceData($docType, $params, $institutionName);
             case 'global_session_details':
                 return $this->resolveGlobalSessionDetailsData($docType, $params, $institutionName);
+            case 'homework_submissions':
+                return $this->resolveHomeworkSubmissionsData($docType, $params, $institutionName);
+            case 'quiz_results':
+                return $this->resolveQuizResultsData($docType, $params, $institutionName);
             case 'students_directory':
                 return $this->resolveStudentsDirectoryData($docType, $params, $institutionName);
+            case 'admissions':
+                return $this->resolveAdmissionsData($docType, $params, $institutionName);
+            case 'library_books':
+                return $this->resolveLibraryBooksData($docType, $params, $institutionName);
+            case 'library_transactions':
+                return $this->resolveLibraryTransactionsData($docType, $params, $institutionName);
+            case 'library_analytics':
+                return $this->resolveLibraryAnalyticsData($docType, $params, $institutionName);
+            case 'staff_payroll':
+                return $this->resolveStaffPayrollData($docType, $params, $institutionName);
             default:
                 return null;
         }
@@ -227,7 +242,7 @@ class PreviewService {
      */
     private function resolveAttendanceRecordsData(string $docType, array $params, string $institutionName): array {
         require_once(__DIR__ . '/AttendanceService.php');
-        $attendanceService = new AttendanceService($this->conn, $this->institutionId, $params['session_id'] ?? -1, $this->userId);
+        $attendanceService = new AttendanceService($this->conn, $this->institutionId, $params['session_id'] ?? -1, $_SESSION['user_id'] ?? null);
         $export = $attendanceService->getAttendanceExportData($params);
         $rows = $export['rows'] ?? [];
 
@@ -266,7 +281,7 @@ class PreviewService {
      */
     private function resolveGlobalAttendanceData(string $docType, array $params, string $institutionName): array {
         require_once(__DIR__ . '/AttendanceService.php');
-        $attendanceService = new AttendanceService($this->conn, $this->institutionId, $params['session_id'] ?? -1, $this->userId);
+        $attendanceService = new AttendanceService($this->conn, $this->institutionId, $params['session_id'] ?? -1, $_SESSION['user_id'] ?? null);
 
         $filters = [
             'start_date' => $params['start_date'] ?? date('Y-m-d', strtotime('-30 days')),
@@ -317,7 +332,7 @@ class PreviewService {
      */
     private function resolveGlobalSessionDetailsData(string $docType, array $params, string $institutionName): array {
         require_once(__DIR__ . '/AttendanceService.php');
-        $attendanceService = new AttendanceService($this->conn, $this->institutionId, $params['session_id'] ?? -1, $this->userId);
+        $attendanceService = new AttendanceService($this->conn, $this->institutionId, $params['session_id'] ?? -1, $_SESSION['user_id'] ?? null);
 
         $date = $params['date'] ?? date('Y-m-d');
         $className = $params['class_name'] ?? '';
@@ -356,6 +371,92 @@ class PreviewService {
     }
 
     /**
+     * Resolve Homework Submissions Preview Payload
+     */
+    private function resolveHomeworkSubmissionsData(string $docType, array $params, string $institutionName): ?array {
+        $homeworkId = (int)($params['homework_id'] ?? $params['id'] ?? 0);
+        if ($homeworkId <= 0) {
+            return null;
+        }
+
+        $homeworkService = new HomeworkService($this->conn, $this->institutionId, $this->activeSessionId ?: -1, (int)($_SESSION['user_id'] ?? 0));
+        $homework = $homeworkService->getHomeworkDetails($homeworkId);
+        if (!$homework) {
+            return null;
+        }
+
+        $submissionsData = $homeworkService->getHomeworkSubmissions(
+            $homeworkId,
+            $homework['class_name'] ?? '',
+            $homework['section'] ?? '',
+            $homework['due_date'] ?? null,
+            !empty($homework['technology_id']) ? (int)$homework['technology_id'] : null,
+            !empty($homework['department_id']) ? (int)$homework['department_id'] : null,
+            !empty($homework['session_id']) ? (int)$homework['session_id'] : null
+        );
+
+        $rows = [];
+        foreach ($submissionsData['submissions'] ?? [] as $submission) {
+            $hasSubmission = !empty($submission['submission_id']);
+            $status = $hasSubmission ? ucfirst((string)($submission['status'] ?? 'submitted')) : 'Waiting';
+            if (!empty($submission['is_late'])) {
+                $status .= ' (Late)';
+            }
+
+            $grade = ($submission['grade'] !== null && $submission['grade'] !== '')
+                ? $submission['grade'] . '/' . ($homework['total_marks'] ?? '100')
+                : '-';
+
+            $rows[] = [
+                'student_name' => $submission['name'] ?? '',
+                'roll_no' => $submission['roll_no'] ?? '',
+                'class_section' => trim(($submission['class_name'] ?? '') . ' ' . ($submission['student_section'] ?? '')),
+                'status' => $status,
+                'submitted_at' => !empty($submission['submitted_at']) ? date('Y-m-d h:i A', strtotime($submission['submitted_at'])) : '-',
+                'grade' => $grade,
+                'feedback' => $submission['feedback'] ?: '-'
+            ];
+        }
+
+        $stats = $submissionsData['stats'] ?? [];
+        $columns = [
+            ['key' => 'student_name', 'label' => 'Student Name'],
+            ['key' => 'roll_no', 'label' => 'Roll No'],
+            ['key' => 'class_section', 'label' => 'Class / Section'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
+            ['key' => 'submitted_at', 'label' => 'Submitted At'],
+            ['key' => 'grade', 'label' => 'Grade'],
+            ['key' => 'feedback', 'label' => 'Feedback']
+        ];
+
+        return [
+            'source' => 'homework_submissions',
+            'doc_type' => $docType,
+            'title' => 'Homework Submissions',
+            'subtitle' => (string)($homework['title'] ?? 'Homework Review'),
+            'institution_name' => $institutionName,
+            'filename' => 'homework_submissions_' . $homeworkId . '_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Total Students', 'value' => (string)($stats['total_students'] ?? count($rows))],
+                ['label' => 'Submitted', 'value' => (string)($stats['submitted_count'] ?? 0), 'class' => 'text-positive'],
+                ['label' => 'Late', 'value' => (string)($stats['late_count'] ?? 0), 'class' => 'text-danger'],
+                ['label' => 'Pending Review', 'value' => (string)($stats['pending_count'] ?? 0)]
+            ],
+            'pdf_columns' => [
+                ['key' => 'student_name', 'label' => 'Student'],
+                ['key' => 'roll_no', 'label' => 'Roll No'],
+                ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
+                ['key' => 'submitted_at', 'label' => 'Submitted'],
+                ['key' => 'grade', 'label' => 'Grade']
+            ],
+            'filters' => $params
+        ];
+    }
+
+    /**
      * Resolve Students Directory Preview Payload
      */
     private function resolveStudentsDirectoryData(string $docType, array $params, string $institutionName): array {
@@ -367,7 +468,7 @@ class PreviewService {
 
         $user_role = strtolower($_SESSION['role'] ?? '');
         $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
-        $user_tech_ids = DepartmentService::getUserTechnologyIds($this->conn, $this->userId);
+        $user_tech_ids = DepartmentService::getUserTechnologyIds($this->conn, $_SESSION['user_id'] ?? null);
 
         $filterData = $studentService->getStudentsPaginated([
             'class' => $params['class'] ?? '',
@@ -376,7 +477,7 @@ class PreviewService {
             'technology' => !empty($params['technology']) ? (int)$params['technology'] : '',
             'search_roll' => $params['search_roll'] ?? '',
             'page' => 1,
-            'limit' => 999999
+            'limit' => 2000
         ], $user_tech_ids, $is_restricted_role);
 
         $rows = $filterData['students'] ?? [];
@@ -387,9 +488,13 @@ class PreviewService {
             ['key' => 'father_name', 'label' => 'Father Name'],
             ['key' => 'class_name', 'label' => 'Class'],
             ['key' => 'section', 'label' => 'Section'],
+            ['key' => 'gender', 'label' => 'Gender'],
+            ['key' => 'dob', 'label' => 'DOB', 'type' => 'date'],
             ['key' => 'email', 'label' => 'Email'],
             ['key' => 'phone', 'label' => 'Phone'],
-            ['key' => 'status', 'label' => 'Status', 'type' => 'status']
+            ['key' => 'parent_phone', 'label' => 'Parent Phone'],
+            ['key' => 'enrollment_date', 'label' => 'Enroll Date', 'type' => 'date'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
         ];
 
         return [
@@ -409,5 +514,380 @@ class PreviewService {
             'filters' => $params
         ];
     }
-}
 
+    private function resolveQuizResultsData(string $docType, array $params, string $institutionName): ?array {
+        require_once(__DIR__ . '/QuizService.php');
+
+        $quizId = (int)($params['quiz_id'] ?? $params['id'] ?? 0);
+        if ($quizId <= 0) {
+            return null;
+        }
+
+        $quizService = new QuizService($this->conn, $this->institutionId, $this->activeSessionId ?? -1, (int)($_SESSION['user_id'] ?? 0));
+        $quiz = $quizService->getQuizById($quizId);
+        if (!$quiz) {
+            return null;
+        }
+
+        $totalMarks = max(1, (int)($quiz['total_marks'] ?? 1));
+        $passingPct = (int)($quiz['passing_percentage'] ?? 50);
+        $analytics = $quizService->getQuizAnalytics($quizId);
+        $attemptsData = $quizService->getStudentAttempts($quizId, [], 1, 5000);
+
+        $rows = [];
+        foreach ($attemptsData['attempts'] ?? [] as $idx => $attempt) {
+            $score = (float)($attempt['score'] ?? 0);
+            $percentage = round(($score / $totalMarks) * 100, 1);
+            $completed = ($attempt['status'] ?? '') === 'completed';
+            $rows[] = [
+                'rank' => $idx + 1,
+                'student_name' => $attempt['student_name'] ?? '',
+                'roll_no' => $attempt['roll_no'] ?? '',
+                'class_section' => trim(($attempt['class_name'] ?? '') . ' ' . ($attempt['section'] ?? '')),
+                'score' => $completed ? $score . '/' . $totalMarks : '-',
+                'accuracy' => $completed ? $percentage . '%' : '-',
+                'status' => $completed ? ($percentage >= $passingPct ? 'Passed' : 'Failed') : 'In Progress',
+                'date_taken' => !empty($attempt['submit_time']) ? date('Y-m-d h:i A', strtotime($attempt['submit_time'])) : (!empty($attempt['start_time']) ? date('Y-m-d h:i A', strtotime($attempt['start_time'])) : '-'),
+                'violations' => (string)(int)($attempt['violations_count'] ?? 0)
+            ];
+        }
+
+        $columns = [
+            ['key' => 'rank', 'label' => 'Rank'],
+            ['key' => 'student_name', 'label' => 'Student Name'],
+            ['key' => 'roll_no', 'label' => 'Roll No'],
+            ['key' => 'class_section', 'label' => 'Class / Section'],
+            ['key' => 'score', 'label' => 'Score'],
+            ['key' => 'accuracy', 'label' => 'Accuracy'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
+            ['key' => 'date_taken', 'label' => 'Date Taken'],
+            ['key' => 'violations', 'label' => 'Violations']
+        ];
+
+        return [
+            'source' => 'quiz_results',
+            'doc_type' => $docType,
+            'title' => 'Quiz Results',
+            'subtitle' => (string)($quiz['title'] ?? 'Quiz Analytics'),
+            'institution_name' => $institutionName,
+            'filename' => 'quiz_results_' . $quizId . '_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Submissions', 'value' => (string)($analytics['completed'] ?? 0)],
+                ['label' => 'Average Score', 'value' => (string)($analytics['avg_score'] ?? 0) . '/' . $totalMarks],
+                ['label' => 'Pass Rate', 'value' => (string)($analytics['pass_rate'] ?? 0) . '%'],
+                ['label' => 'Top Score', 'value' => (string)($analytics['highest_score'] ?? 0) . '/' . $totalMarks],
+            ],
+            'pdf_columns' => [
+                ['key' => 'student_name', 'label' => 'Student'],
+                ['key' => 'roll_no', 'label' => 'Roll No'],
+                ['key' => 'score', 'label' => 'Score'],
+                ['key' => 'accuracy', 'label' => 'Accuracy'],
+                ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
+                ['key' => 'date_taken', 'label' => 'Date Taken']
+            ],
+            'filters' => $params
+        ];
+    }
+
+    private function resolveAdmissionsData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/AdmissionsService.php');
+        
+        $search = trim($params['search'] ?? '');
+        $status_filter = trim($params['status'] ?? '');
+        $session_filter = trim($params['session_id'] ?? '');
+
+        // Fetch submissions using the logic from exportCsv
+        $where_clauses = ["sess.institution_id = ?"];
+        $bind_types = "i";
+        $bind_values = [$this->institutionId];
+
+        if (!empty($search)) {
+            $where_clauses[] = "(s.reference_id LIKE ? OR EXISTS (SELECT 1 FROM reg_submission_data rd WHERE rd.submission_id = s.id AND rd.field_value LIKE ?))";
+            $search_param = "%" . $search . "%";
+            $bind_types .= "ss";
+            $bind_values[] = $search_param;
+            $bind_values[] = $search_param;
+        }
+
+        if (!empty($status_filter)) {
+            $where_clauses[] = "s.status = ?";
+            $bind_types .= "s";
+            $bind_values[] = $status_filter;
+        }
+
+        if (!empty($session_filter)) {
+            $where_clauses[] = "s.session_id = ?";
+            $bind_types .= "i";
+            $bind_values[] = intval($session_filter);
+        }
+
+        $where_sql = " WHERE " . implode(" AND ", $where_clauses);
+        $sql = "SELECT s.*, sess.name as session_name 
+                FROM reg_submissions s 
+                JOIN academic_sessions sess ON s.session_id = sess.id 
+                $where_sql 
+                ORDER BY s.created_at DESC";
+
+        $submissions = [];
+        $stmt = $this->conn->prepare($sql);
+        if ($stmt) {
+            $stmt->bind_param($bind_types, ...$bind_values);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            if ($res) $submissions = $res->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+        }
+
+        if (!empty($submissions)) {
+            $nameStmt = $this->conn->prepare("SELECT field_value FROM reg_submission_data WHERE submission_id = ? AND (field_name LIKE '%name%' OR field_name LIKE '%full_name%') LIMIT 1");
+            foreach ($submissions as &$row) {
+                $sid = intval($row['id']);
+                $nameStmt->bind_param("i", $sid);
+                $nameStmt->execute();
+                $nameRes = $nameStmt->get_result();
+                $row['applicant_name'] = ($nameRes && $nameRes->num_rows > 0) ? $nameRes->fetch_assoc()['field_value'] : 'Unknown Applicant';
+            }
+            $nameStmt->close();
+        }
+
+        $dynamic_fields = [];
+        $submission_values = [];
+        if (!empty($submissions)) {
+            $sub_ids = array_column($submissions, 'id');
+            $placeholders = implode(',', array_fill(0, count($sub_ids), '?'));
+            $types = str_repeat('i', count($sub_ids));
+            
+            $dataStmt = $this->conn->prepare("SELECT submission_id, field_name, field_value FROM reg_submission_data WHERE submission_id IN ($placeholders)");
+            if ($dataStmt) {
+                $dataStmt->bind_param($types, ...$sub_ids);
+                $dataStmt->execute();
+                $data_res = $dataStmt->get_result();
+                while ($d_row = $data_res->fetch_assoc()) {
+                    $field = trim($d_row['field_name']);
+                    $formatted_field = ucwords(str_replace('_', ' ', $field));
+                    if (!in_array($formatted_field, $dynamic_fields)) {
+                        $dynamic_fields[] = $formatted_field;
+                    }
+                    $submission_values[$d_row['submission_id']][$formatted_field] = $d_row['field_value'];
+                }
+                $dataStmt->close();
+            }
+        }
+
+        // Build columns array
+        $columns = [
+            ['key' => 'reference_id', 'label' => 'Reference ID'],
+            ['key' => 'applicant_name', 'label' => 'Applicant Name'],
+            ['key' => 'evaluation_score', 'label' => 'Evaluation Score'],
+            ['key' => 'session_name', 'label' => 'Session Name'],
+            ['key' => 'created_at', 'label' => 'Submission Date'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'status']
+        ];
+        
+        foreach ($dynamic_fields as $df) {
+            $columns[] = ['key' => 'df_' . md5($df), 'label' => $df]; // Unique key for dynamic fields
+        }
+
+        // Build rows
+        $rows = [];
+        foreach ($submissions as $sub) {
+            $row = [
+                'reference_id' => $sub['reference_id'],
+                'applicant_name' => $sub['applicant_name'],
+                'evaluation_score' => number_format((float)$sub['evaluation_score'], 1) . '%',
+                'session_name' => $sub['session_name'],
+                'created_at' => date('Y-m-d H:i:s', strtotime($sub['created_at'])),
+                'status' => $sub['status']
+            ];
+            
+            foreach ($dynamic_fields as $df) {
+                $val = $submission_values[$sub['id']][$df] ?? 'N/A';
+                $row['df_' . md5($df)] = $val;
+            }
+            $rows[] = $row;
+        }
+
+        $dl_status = !empty($status_filter) ? ucfirst(preg_replace('/[^a-zA-Z0-9]/', '', $status_filter)) : 'AllStatuses';
+        $search_tag = !empty($search) ? '_Searched' : '';
+        
+        // Return structured data
+        return [
+            'source' => 'admissions',
+            'doc_type' => $docType,
+            'title' => 'Admissions Registration Records',
+            'subtitle' => 'Detailed Export',
+            'institution_name' => $institutionName,
+            'filename' => "Admissions_{$dl_status}{$search_tag}_" . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Total Submissions', 'value' => (string)count($rows)],
+            ],
+            'pdf_columns' => array_slice($columns, 0, 8), // Only show first 8 columns for PDF so it fits
+            'filters' => $params
+        ];
+    }
+
+    private function resolveLibraryBooksData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/LibraryService.php');
+        $filters = [
+            'search' => $params['search'] ?? '',
+            'category' => $params['category'] ?? '',
+            'page' => 1,
+            'per_page' => 2000
+        ];
+        $catalog = LibraryService::getBooksList($this->conn, $this->institutionId, $filters);
+        $rows = $catalog['books'] ?? [];
+
+        $columns = [
+            ['key' => 'accession_no', 'label' => 'Acc No'],
+            ['key' => 'title', 'label' => 'Title'],
+            ['key' => 'author', 'label' => 'Author'],
+            ['key' => 'isbn', 'label' => 'ISBN'],
+            ['key' => 'category', 'label' => 'Category'],
+            ['key' => 'location_rack', 'label' => 'Location'],
+            ['key' => 'total_qty', 'label' => 'Total Qty'],
+            ['key' => 'available_qty', 'label' => 'Available']
+        ];
+
+        return [
+            'source' => 'library_books',
+            'doc_type' => $docType,
+            'title' => 'Library Book Inventory',
+            'subtitle' => 'Export Data',
+            'institution_name' => $institutionName,
+            'filename' => 'library_books_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Total Titles', 'value' => (string)count($rows)],
+            ],
+            'pdf_columns' => $columns,
+            'filters' => $params
+        ];
+    }
+
+    private function resolveLibraryTransactionsData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/LibraryService.php');
+        $filters = [
+            'search' => $params['search'] ?? '',
+            'status' => $params['status'] ?? '',
+            'page' => 1,
+            'per_page' => 2000
+        ];
+        $catalog = LibraryService::getTransactionsList($this->conn, $this->institutionId, $filters);
+        $rows = $catalog['transactions'] ?? [];
+
+        $columns = [
+            ['key' => 'id', 'label' => 'Txn ID'],
+            ['key' => 'book_title', 'label' => 'Book Title'],
+            ['key' => 'borrower_name', 'label' => 'Borrower Name'],
+            ['key' => 'borrower_type', 'label' => 'Borrower Type'],
+            ['key' => 'issue_date', 'label' => 'Issue Date'],
+            ['key' => 'due_date', 'label' => 'Due Date'],
+            ['key' => 'fine_amount', 'label' => 'Fines'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'status']
+        ];
+
+        return [
+            'source' => 'library_transactions',
+            'doc_type' => $docType,
+            'title' => 'Library Transactions',
+            'subtitle' => 'Export Data',
+            'institution_name' => $institutionName,
+            'filename' => 'library_transactions_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Total Transactions', 'value' => (string)count($rows)],
+            ],
+            'pdf_columns' => $columns,
+            'filters' => $params
+        ];
+    }
+
+    private function resolveLibraryAnalyticsData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/LibraryService.php');
+        $reportData = LibraryService::getAnalyticalReportData($this->conn, $this->institutionId);
+        $kpi = $reportData['kpi'] ?? [];
+        $rows = $reportData['recent_tx'] ?? []; // Export recent transactions for analytics export
+
+        // Map 'title' to 'book_title'
+        foreach ($rows as &$row) {
+            $row['book_title'] = $row['title'] ?? '';
+        }
+
+        $columns = [
+            ['key' => 'id', 'label' => 'Txn ID'],
+            ['key' => 'book_title', 'label' => 'Book Title'],
+            ['key' => 'borrower_name', 'label' => 'Borrower Name'],
+            ['key' => 'borrower_type', 'label' => 'Borrower Type'],
+            ['key' => 'issue_date', 'label' => 'Issue Date'],
+            ['key' => 'due_date', 'label' => 'Due Date'],
+            ['key' => 'fine_amount', 'label' => 'Fines'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'status']
+        ];
+
+        return [
+            'source' => 'library_analytics',
+            'doc_type' => $docType,
+            'title' => 'Library Analytical Report',
+            'subtitle' => 'Recent Transactions Export',
+            'institution_name' => $institutionName,
+            'filename' => 'library_analytics_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Total Books', 'value' => (string)($kpi['total_books'] ?? 0)],
+                ['label' => 'Active Loans', 'value' => (string)($kpi['active_loans'] ?? 0)],
+                ['label' => 'Overdue', 'value' => (string)($kpi['overdue_books'] ?? 0)]
+            ],
+            'pdf_columns' => $columns,
+            'filters' => $params
+        ];
+    }
+
+    private function resolveStaffPayrollData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/StaffService.php');
+        $rows = StaffService::getPayrollExportData($this->conn, $this->institutionId);
+
+        $columns = [
+            ['key' => 'id', 'label' => 'ID'],
+            ['key' => 'staff_name', 'label' => 'Staff Name'],
+            ['key' => 'staff_role', 'label' => 'Role'],
+            ['key' => 'payment_date', 'label' => 'Date'],
+            ['key' => 'net_salary', 'label' => 'Net Salary'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'status']
+        ];
+
+        // Format dates and numbers
+        foreach ($rows as &$row) {
+            $row['payment_date'] = date('Y-m-d', strtotime($row['payment_date'] ?? $row['created_at']));
+            $row['net_salary'] = number_format((float)$row['net_salary'], 2);
+        }
+
+        return [
+            'source' => 'staff_payroll',
+            'doc_type' => $docType,
+            'title' => 'Staff Payroll Report',
+            'subtitle' => 'Export Data',
+            'institution_name' => $institutionName,
+            'filename' => 'staff_payroll_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Total Records', 'value' => (string)count($rows)],
+            ],
+            'pdf_columns' => $columns,
+            'filters' => $params
+        ];
+    }
+}

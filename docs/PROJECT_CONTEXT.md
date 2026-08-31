@@ -10,7 +10,7 @@ ScholarAIMS is an **actively developed PHP/MySQL web application** with a verifi
   - **Released Baseline**: `v4.2.0` at commit `aad3505` (immutable historical baseline release).
   - **Current Release Candidate**: `v4.3.0` (`SA_VERSION = '4.3.0'`). Uncommitted working-tree changes must not be described as part of HEAD or as a "clean" repository when untracked/modified files exist.
   - **Feature Release**: `v4.3.0` (Multi-Role Dashboard suite and operational improvements).
-  - **Packaging Rule**: Once a version has been released, changed source code must never be packaged under that same released version number. `tools/package_release.php` outputs development archives as `scholaraims-v{version}.zip` (e.g. `scholaraims-v4.3.0-dev.zip`) and refuses to overwrite existing production archives without explicit flags.
+  - **Packaging Rule**: Once a version has been released, changed source code must never be packaged under that same released version number. `tools/build_release_package.php` outputs development archives as `scholaraims-v{version}.zip` (e.g. `scholaraims-v4.3.0-dev.zip`) and refuses to overwrite existing production archives without explicit flags.
 
 ---
 
@@ -52,7 +52,7 @@ View Partials & UI Components (student_management/views/*, auth/views/*)
    - Super-admin and customer-admin roles are partitioned from cross-tenant data.
 5. **Database Schema & Migrations**:
    - Canonical fresh-install schema: `install/schema.sql`.
-   - Upgrade migration pipeline: `includes/migrations/list/m*.php` managed via `tools/migrate.php`.
+   - Upgrade migration pipeline: `includes/migrations/list/m*.php` managed via `tools/run_database_migrations.php`.
    - All migrations are deterministic and idempotent.
 
 *For complete modularization details and service layer mappings, refer to [optimized.md](file:///c:/xampp/htdocs/scholaraims/optimized.md).*
@@ -68,8 +68,8 @@ ScholarAIMS implements comprehensive enterprise-grade application security:
 - **Session & Cookie Hardening**: Enforces `HttpOnly`, `SameSite=Lax`, strict session regeneration, and structured session timeouts (`includes/session_config.php`).
 - **Strict Content Security Policy (CSP)**: Nonced scripts and restricted script/style sources (`includes/security_headers.php`).
 - **Centralized Upload Validation**: Validates file MIME types, extensions, and magic bytes via `includes/SecurityHelper.php`.
-- **Upload Execution Protection**: PHP script execution is blocked inside `uploads/`, `storage/`, and `registration-portal/` directories via Apache `.htaccess` and Nginx configurations.
-- **Cryptographic Backups**: Backups utilize the `SA_ENC_V1` format with AES-256-CBC payload encryption and HMAC-SHA256 integrity verification.
+- **Upload Execution Protection**: PHP script execution is blocked inside `uploads/`, `storage/`, and add-on directories via Apache `.htaccess` and Nginx configurations.
+- **Cryptographic Backups**: Backups utilize the `SA_ENC_V1` format with AES-256-CBC payload encryption and HMAC-SHA256 integrity verification. Current backup archives contain the SQL dump, consolidated `uploads/` tree, and local license cache metadata needed for disaster recovery.
 - **Fail-Closed Permissions**: `checkPermission()` and `isModuleEnabled()` fail closed if session or institution contexts are missing.
 
 *For detailed security controls, threat models, and audit records, refer to [security.md](file:///c:/xampp/htdocs/scholaraims/security.md).*
@@ -101,18 +101,18 @@ Customer Node C ──┘
 
 The repository includes a multi-tiered validation suite:
 
-1. **Modernization Validation Suite** (`tools/verify_modernization.php`):
+1. **Modernization Validation Suite** (`tools/audit_modernization.php`):
    - PHP and JavaScript syntax integrity.
    - UI and CSS consistency audit (geometry, tokens, header normalization).
    - Backup archive HMAC integrity and full SQL restore drill.
-2. **Production Readiness Audit** (`tools/production_readiness_audit.php`):
+2. **Production Readiness Audit** (`tools/audit_production_readiness.php`):
    - Direct database query elimination in controllers/views.
    - Multi-tenant isolation boundary checks.
    - N+1 query elimination and composite index verification.
    - Session hardening, prepared SQL standards, and upload execution deny rules.
-3. **Security Route Probes** (`tools/security_route_check.php`):
+3. **Security Route Probes** (`tools/audit_route_security.php`):
    - Verifies unauthenticated and missing-CSRF requests to sensitive endpoints return 401, 403, or safe 302 redirects.
-4. **License Resolution Test Suite** (`tools/test_license_resolution.php`):
+4. **License Resolution Test Suite** (`tools/test_license_endpoint_resolution.php`):
    - Unit verification of URL validation, normalization, and endpoint resolution rules across all environment scenarios.
 5. **Real-Browser Playwright E2E Suite** (`tests/e2e/`):
    - Authentication gateway, CSRF validation, CAPTCHA flows.
@@ -135,5 +135,5 @@ ScholarAIMS maintains three distinct environment tiers:
 2. **Testing / Staging Environment** (`C:\xampp\htdocs\scholaraims_release_test`):
    - Isolated webroot and database used exclusively for verifying package extraction, installer execution, and customer deployment behavior.
 3. **Production Distribution Package** (`dist/scholaraims-v{VERSION}-production.zip`):
-   - Clean, customer-ready distribution archive generated by `tools/package_release.php`.
+   - Clean, customer-ready distribution archive generated by `tools/build_release_package.php`.
    - Excludes all development, test, controller, and internal artifacts (`license_server/`, `tests/`, `node_modules/`, `.env`, reports, scratch scripts).

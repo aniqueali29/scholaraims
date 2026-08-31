@@ -51,7 +51,7 @@ scholaraims/
   - Security and utility helpers (`SecurityHelper.php`, `AttachmentService.php`, `license_helper.php`, `session_config.php`, `security_headers.php`, `version.php`).
   - **Runtime Migration Subsystem** (`includes/migrations/` and `MigrationRunner.php`): Programmatic, idempotent PHP migration files (`list/m001_...php` through `list/m009_...php`) executed automatically at runtime on-demand and tracked in table `schema_version`.
 - **`migrations/`**:
-  - **CLI SQL Migration Repository**: Raw `.sql` migration files applied via the CLI tool `tools/migrate.php` and tracked in table `schema_migrations`.
+  - **CLI SQL Migration Repository**: Raw `.sql` migration files applied via the CLI tool `tools/run_database_migrations.php` and tracked in table `schema_migrations`.
 - **`plugin/`**:
   - **Installable Add-on Package Repository**: Storage for official distributable add-on ZIP archives (e.g., `OFFICIAL_Pro_SMS_Addon.zip`) ready for institutional deployment.
 - **`student_management/addons/`**:
@@ -67,15 +67,15 @@ scholaraims/
   - Central MySQL connection loader (`db_config.php`) with environment-driven credentials.
 - **`storage/`**:
   - `storage/backups/`: Encrypted `SA_ENC_V1` backup containers.
-  - `storage/registration_uploads/`: Private applicant document storage.
 - **`uploads/`**:
-  - Customer runtime upload directories (`homework/`, `institutions/`, `voucher_logos/`).
+  - Customer runtime upload directories (`homework/`, `institutions/`, `voucher_logos/`, `registration/`).
   - Hardened with `.htaccess` execution denial rules preventing script execution.
 
 ### Verification, Tooling & Testing
 - **`tools/`**:
-  - CLI test and audit runners (`verify_modernization.php`, `production_readiness_audit.php`, `security_route_check.php`, `test_license_resolution.php`, `verify_backup_archive.php`, `restore_drill.php`, `ui_css_consistency_audit.php`).
-  - Maintenance utilities (`migrate.php`, `package_release.php`, `rotate_app_key.php`, `vendor_assets_downloader.php`).
+  - CLI test and audit runners (`audit_csp_nonces.php`, `audit_modernization.php`, `audit_performance.php`, `audit_production_readiness.php`, `audit_route_security.php`, `audit_ui_consistency.php`, `test_backup_restore.php`, `test_license_endpoint_resolution.php`, `verify_backup_integrity.php`).
+  - Maintenance utilities (`build_release_package.php`, `download_vendor_assets.php`, `rotate_application_key.php`, `run_database_migrations.php`, `run_email_queue_worker.php`).
+  - Shared browser-execution guard (`cli_only.php`).
 - **`tests/`**:
   - `tests/e2e/`: Real-browser Playwright test framework (`specs/01_auth` through `08_2fa_ui`, `release_fresh_install.spec.js`).
   - Custom reporting fixtures and error monitors (`tests/e2e/helpers/`).
@@ -113,7 +113,7 @@ scholaraims/
 | :--- | :--- | :--- |
 | **Production Runtime** | `auth/`, `student_management/`, `registration-portal/`, `includes/`, `api/`, `config/`, `connection/`, `install/`, `uploads/`, `storage/`, `cron/`, `plugin/`, `index.php`, `license_failed.php`, `.htaccess` | **INCLUDED** in customer ZIP |
 | **Central Controller** | `license_server/` | **EXCLUDED** (hosted at `scholaraims.pro`) |
-| **Internal Tooling** | `tools/` (except runtime `tools/migrate.php`) | **EXCLUDED** from customer ZIP |
+| **Internal Tooling** | `tools/` (except `cli_only.php`, `run_database_migrations.php`, and `run_email_queue_worker.php`) | **EXCLUDED** from customer ZIP |
 | **Automated Tests** | `tests/` (`tests/e2e/`, specs, helpers, fixtures) | **EXCLUDED** from customer ZIP |
 | **Internal Documentation** | `docs/`, `AGENTS.md`, `issue.md`, `security.md`, `optimized.md`, `RELEASE_CHECKLIST.md` | **EXCLUDED** from customer ZIP |
-| **Generated Artifacts** | `dist/`, `scratch/`, `.env`, `install/install.lock`, `config/license.key` | **EXCLUDED** from customer ZIP |
+| **Generated Artifacts** | `dist/`, `scratch/`, `.env`, `install/install.lock`, `config/license.key`, `config/backup_recovery.key`, runtime upload contents, backup archives | **EXCLUDED** from customer ZIP |

@@ -28,6 +28,7 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
                         id="mod_<?= htmlspecialchars($key) ?>" 
                         data-module="<?= htmlspecialchars($key) ?>"
                         data-subs="<?= isset($mod['sub_modules']) ? htmlspecialchars(implode(',', $mod['sub_modules'])) : '' ?>"
+                        <?= !empty($mod['locked']) ? 'disabled title="Required core module"' : '' ?>
                         <?= $is_active ? 'checked' : '' ?>>
             </div>
         </div>

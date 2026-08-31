@@ -6,6 +6,7 @@
  */
 
 require_once(__DIR__ . '/app_context.php');
+require_once(__DIR__ . '/StudentNotificationService.php');
 
 class AnnouncementService {
 
@@ -96,12 +97,19 @@ class AnnouncementService {
         $category     = $data['category'] ?? 'General';
         $target_class = $data['target_class'] ?? 'all';
 
+        if (!in_array($audience, ['all', 'students', 'teachers'], true)
+            || !in_array($priority, ['info', 'warning', 'urgent'], true)
+            || !in_array($category, ['General', 'Academic', 'Holiday', 'Event', 'Fee Notice', 'Result'], true)) {
+            return ['status' => 'error', 'message' => 'Invalid announcement settings.'];
+        }
+
         if (empty($title) || empty($msg_body)) {
             return ['status' => 'error', 'message' => 'Announcement title and message are required.'];
         }
 
         // Handle Attachment File Upload
         $attachment_path = null;
+        $attachmentAbsolutePath = null;
         if (!empty($file) && isset($file['error']) && $file['error'] === UPLOAD_ERR_OK) {
             require_once(__DIR__ . '/security.php');
             $validation = validateUploadedFile($file, ['document', 'image'], 10 * 1024 * 1024);
@@ -117,6 +125,7 @@ class AnnouncementService {
             $new_name = 'ann_' . bin2hex(random_bytes(16)) . '.' . $validation['ext'];
             if (move_uploaded_file($file['tmp_name'], $upload_dir . $new_name)) {
                 $attachment_path = 'uploads/announcements/' . $new_name;
+                $attachmentAbsolutePath = $upload_dir . $new_name;
             } else {
                 return ['status' => 'error', 'message' => 'Failed to save announcement attachment.'];
             }
@@ -124,6 +133,9 @@ class AnnouncementService {
 
         $stmt = $conn->prepare("INSERT INTO announcements (institution_id, title, message, audience, target_class, priority, category, attachment_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
         if (!$stmt) {
+            if ($attachmentAbsolutePath && is_file($attachmentAbsolutePath)) {
+                @unlink($attachmentAbsolutePath);
+            }
             return ['status' => 'error', 'message' => 'Database error: ' . $conn->error];
         }
 
@@ -131,10 +143,31 @@ class AnnouncementService {
         if (!$stmt->execute()) {
             $err = $stmt->error;
             $stmt->close();
+            if ($attachmentAbsolutePath && is_file($attachmentAbsolutePath)) {
+                @unlink($attachmentAbsolutePath);
+            }
             return ['status' => 'error', 'message' => 'Failed to save announcement: ' . $err];
         }
 
+        $announcementId = (int)$stmt->insert_id;
         $stmt->close();
+        if ($audience === 'all' || $audience === 'students') {
+            try {
+                (new StudentNotificationService($conn, $institution_id))->notifyAudience(
+                    'announcement', $announcementId, $title,
+                    mb_strlen($msg_body) > 120 ? mb_substr($msg_body, 0, 117) . '...' : $msg_body,
+                    'announcements',
+                    ['class_name' => $target_class === 'all' ? 'All' : $target_class]
+                );
+            } catch (Throwable $e) {
+                $cleanup = $conn->prepare('DELETE FROM announcements WHERE id = ? AND institution_id = ?');
+                $cleanup->bind_param('ii', $announcementId, $institution_id);
+                $cleanup->execute();
+                $cleanup->close();
+                if ($attachmentAbsolutePath && is_file($attachmentAbsolutePath)) @unlink($attachmentAbsolutePath);
+                return ['status' => 'error', 'message' => $e->getMessage()];
+            }
+        }
         logAdminAction($conn, $institution_id, $user_email, "ANNOUNCEMENT_ADD", "Posted announcement: $title (Audience: $audience)");
         $success_msg = "Announcement posted successfully!";
 
@@ -230,12 +263,16 @@ class AnnouncementService {
                 }
             }
             $ann_title = $r['title'] ?? 'Unknown';
+        } else {
+            $qs->close();
+            return ['status' => 'error', 'message' => 'Announcement not found.'];
         }
         $qs->close();
 
         $stmt = $conn->prepare("DELETE FROM announcements WHERE id=? AND institution_id=?");
         $stmt->bind_param("ii", $id, $institution_id);
         if ($stmt->execute()) {
+            (new StudentNotificationService($conn, $institution_id))->deleteBySource('announcement', $id);
             logAdminAction($conn, $institution_id, $user_email, "ANNOUNCEMENT_DELETE", "Deleted announcement: $ann_title (ID: $id)");
             $stmt->close();
             return ['status' => 'success', 'message' => 'Announcement archived/deleted.'];

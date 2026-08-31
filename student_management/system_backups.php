@@ -42,6 +42,7 @@ $overviewData = BackupService::getBackupOverviewData($conn, $_GET);
 extract($overviewData);
 ?>
 
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/system_backups.css?v=<?= getAssetVersion() ?>">
 
 <script nonce="<?= CSP_NONCE ?>">

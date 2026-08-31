@@ -195,6 +195,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $response = $feeService->findInvoiceByRef(trim($_POST['ref'] ?? ''));
             break;
 
+        case 'search_students':
+            $response = [
+                'status' => 'success',
+                'students' => $feeService->searchStudents(trim($_POST['q'] ?? '')),
+            ];
+            break;
+
         case 'get_student_ledger':
             $response = $feeService->getStudentLedger(intval($_POST['student_id'] ?? 0));
             break;
@@ -371,10 +378,12 @@ if (!$isAjax): ?>
     <script src="assets/vendors/chart.js/chart.umd.js"></script>
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?= getAssetVersion() ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?= getAssetVersion() ?>">
+    <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
     <link rel="stylesheet" href="assets/css/fees.css?v=<?= getAssetVersion() ?>">
 </head>
 <body>
 <?php else: ?>
+    <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
     <link rel="stylesheet" href="assets/css/fees.css?v=<?= getAssetVersion() ?>">
 <?php endif; ?>
 

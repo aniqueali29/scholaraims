@@ -3,24 +3,24 @@
  * Overview Metrics & Revenue Trends Chart Partial
  * Part of the ScholarAIMS ERP Modularization Architecture
  */
+require_once __DIR__ . '/../layout/page_header.php';
+
+ob_start();
 ?>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-    <div>
-        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-            <i class="fas fa-coins text-primary page-title-icon"></i>
-            Finance Dashboard
-        </h2>
-        <p class="mb-0 d-flex align-items-center gap-1" style="color: #38bdf8; font-weight: 500; font-size: 0.92rem;">
-            <i class="fas fa-globe me-1"></i> Fee Structures, Expenses, Payroll &amp; Settings
-        </p>
-    </div>
-    <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
-        <button type="button" class="btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap" data-fees-action="load-module" data-module="fee_invoices.php" style="font-weight: 600; font-size: 0.9rem;">
-            <i class="fas fa-file-invoice"></i>
-            <span>Go to Invoices</span>
-        </button>
-    </div>
-</div>
+<button type="button" class="btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap" data-fees-action="load-module" data-module="fee_invoices.php" style="font-weight: 600; font-size: 0.9rem;">
+    <i class="fas fa-file-invoice"></i>
+    <span>Go to Invoices</span>
+</button>
+<?php
+$feesHeaderActions = ob_get_clean();
+
+renderPageHeader([
+    'icon' => 'fas fa-coins',
+    'title' => 'Finance Dashboard',
+    'subtitle' => 'Fee Structures, Expenses, Payroll & Settings',
+    'actions' => $feesHeaderActions,
+]);
+?>
 
 <!-- STATS & ANALYTICS SECTION -->
 <div class="row g-4 mb-4">

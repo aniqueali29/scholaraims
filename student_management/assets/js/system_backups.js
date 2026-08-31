@@ -54,17 +54,18 @@
         copyText(hash, 'SHA-256 Checksum copied to clipboard!');
     }
 
-    function filterBackupLogs() {
-        const query = ($('#logSearchInput').val() || '').toLowerCase().trim();
-        ['archives', 'audit'].forEach(tabKey => {
-            const pane = document.getElementById('pane-' + tabKey);
-            if (!pane) return;
-            const rows = Array.from(pane.querySelectorAll('tbody tr'));
-            rows.forEach(r => {
-                if (r.children.length === 1 && r.children[0].hasAttribute('colspan')) return;
-                r.hidden = Boolean(query && !r.innerText.toLowerCase().includes(query));
-            });
-        });
+    let backupSearchTimer = null;
+
+    function submitBackupSearch() {
+        const query = ($('#logSearchInput').val() || '').trim();
+        const activeTab = document.querySelector('#backupConsoleTabContent .tab-pane.show.active')?.id === 'pane-audit'
+            ? 'audit'
+            : 'archives';
+        const params = new URLSearchParams({ tab: activeTab });
+        if (query) {
+            params.set('search', query);
+        }
+        loadBackupPage('system-backups?' + params.toString());
     }
 
     function cleanupBackupModalState() {
@@ -159,8 +160,24 @@
         });
     }
 
-    function confirmDeleteBackup(filename) {
+    const deletingBackups = new Set();
+
+    function confirmDeleteBackup(filename, actionButton) {
         const doDelete = function() {
+            if (deletingBackups.has(filename)) {
+                return;
+            }
+
+            deletingBackups.add(filename);
+            const row = actionButton && actionButton.closest('tr');
+            if (actionButton) {
+                actionButton.prop('disabled', true).attr('aria-busy', 'true');
+            }
+            if (row && row.length) {
+                row.addClass('opacity-50').attr('aria-busy', 'true');
+            }
+            notifyUser('Deleting backup archive. This can take a moment while the cloud copy is removed.', 'info');
+
             const formData = new FormData();
             formData.append('file', filename);
             formData.append('csrf_token', getCsrfToken());
@@ -169,13 +186,31 @@
                 method: 'POST',
                 body: formData
             })
-            .then(r => r.json())
+            .then(async r => {
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok && !data.message) {
+                    data.message = 'Backup deletion could not be completed.';
+                }
+                return data;
+            })
             .then(data => {
                 if (data.success) {
                     notifyUser('Backup archive deleted successfully.', 'success');
                     loadBackupPage('system-backups');
                 } else {
-                    notifyUser(data.message || 'Failed to delete backup file.', 'danger');
+                    notifyUser(data.message || 'Failed to delete backup file.', data.in_progress ? 'info' : 'danger');
+                }
+            })
+            .catch(() => {
+                notifyUser('Backup deletion request failed. Please try again.', 'danger');
+            })
+            .finally(() => {
+                deletingBackups.delete(filename);
+                if (actionButton) {
+                    actionButton.prop('disabled', false).removeAttr('aria-busy');
+                }
+                if (row && row.length) {
+                    row.removeClass('opacity-50').removeAttr('aria-busy');
                 }
             });
         };
@@ -350,6 +385,36 @@
         }
     }
 
+    function uploadBackupArchive(file) {
+        if (!file) return;
+        if (!/\.slbackup$/i.test(file.name || '')) {
+            notifyUser('Please choose an encrypted .slbackup backup archive.', 'warning');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('backup_archive', file);
+        formData.append('csrf_token', getCsrfToken());
+
+        notifyUser('Uploading backup archive...', 'info');
+        fetch('system_backups.php?action=upload_backup_archive', {
+            method: 'POST',
+            body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (!data.success) {
+                notifyUser(data.message || 'Backup archive upload failed.', 'danger');
+                return;
+            }
+            notifyUser(data.message || 'Backup archive uploaded.', 'success');
+            confirmRestoreBackup(data.file);
+        })
+        .catch(() => {
+            notifyUser('Backup archive upload failed.', 'danger');
+        });
+    }
+
     // Modal Cleanup Listener
     $('#smartSchedulerInfoModal, #gdriveApiModal, #instantBackupProgressModal, #restoreProgressModal').on('hidden.bs.modal', cleanupBackupModalState);
 
@@ -361,6 +426,15 @@
 
     $(document).off('click', '.js-trigger-backup').on('click', '.js-trigger-backup', function() {
         triggerInstantBackup($(this));
+    });
+
+    $(document).off('click', '.js-upload-backup-trigger').on('click', '.js-upload-backup-trigger', function() {
+        $('.js-upload-backup-input').trigger('click');
+    });
+
+    $(document).off('change', '.js-upload-backup-input').on('change', '.js-upload-backup-input', function() {
+        uploadBackupArchive(this.files && this.files[0]);
+        this.value = '';
     });
 
     $(document).off('click', '.js-open-api-config').on('click', '.js-open-api-config', function() {
@@ -389,10 +463,21 @@
     });
 
     $(document).off('click', '.js-delete-backup').on('click', '.js-delete-backup', function() {
-        confirmDeleteBackup($(this).data('file'));
+        confirmDeleteBackup($(this).data('file'), $(this));
     });
 
-    $(document).off('input', '.js-filter-backup-logs').on('input', '.js-filter-backup-logs', filterBackupLogs);
+    $(document).off('input', '.js-filter-backup-logs').on('input', '.js-filter-backup-logs', function() {
+        clearTimeout(backupSearchTimer);
+        backupSearchTimer = setTimeout(submitBackupSearch, 300);
+    });
+
+    $(document).off('keydown', '.js-filter-backup-logs').on('keydown', '.js-filter-backup-logs', function(event) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            clearTimeout(backupSearchTimer);
+            submitBackupSearch();
+        }
+    });
 
     $(document).off('submit', '.js-confirm-disconnect-gdrive').on('submit', '.js-confirm-disconnect-gdrive', function(e) {
         const form = this;

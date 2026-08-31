@@ -37,6 +37,10 @@ $institutionService = new InstitutionService($conn);
 // ── AJAX: Instant logo / favicon upload ──────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_brand_upload'])) {
     header('Content-Type: application/json');
+    if (!verifyCSRFToken()) {
+        echo json_encode(['success' => false, 'message' => 'Invalid or expired security token.']);
+        exit;
+    }
     $type = $_POST['ajax_brand_upload'];
     $fileKey = ($type === 'logo') ? 'logo' : (($type === 'logo_small') ? 'logo_small' : 'favicon');
     

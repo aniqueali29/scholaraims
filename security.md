@@ -53,7 +53,7 @@ Status: **Resolved & Verified**
 
 Files:
 - `license_server/config.php:4`
-- `tools/package_release.php:48`
+- `tools/build_release_package.php:48`
 - `.htaccess:11`
 - `.htaccess:107`
 - `license_server/.htaccess:10`
@@ -62,7 +62,7 @@ Files:
 
 Resolution:
 - **Separate Controller App**: `license_server/` is the dedicated ScholarAIMS licensing controller website for paid account/license administration, not a customer-portal module.
-- **Customer Release Boundary**: Customer release packaging script (`tools/package_release.php`) strictly excludes `license_server/`, `install/install.lock`, `config/license.key`, and internal test/audit harnesses from customer distributions.
+- **Customer Release Boundary**: Customer release packaging script (`tools/build_release_package.php`) strictly excludes `license_server/`, `install/install.lock`, `config/license.key`, and internal test/audit harnesses from customer distributions.
 - **Portal-Side Fallback Deny Rules**: Multi-tier deny rules (Apache `.htaccess`, Nginx `nginx_security.conf.example`, IIS `web.config`) block direct access to `/license_server/` only when the full repository is checked out under the customer portal webroot by mistake.
 - **Controller Deployment Note**: When deploying the licensing controller itself, host `license_server/` as its own webroot/subdomain and use controller-specific web-server rules. Do not apply the customer portal `web.config` hidden segment rule to that separate controller site.
 - **Independent Infrastructure**: Production licensing endpoint (`https://scholaraims.pro/api/verify-license.php`) operates on the separate controller website without shipping server secrets or setup scripts to customer nodes.
@@ -136,14 +136,13 @@ Files:
 - `includes/ModuleService.php`
 - `.htaccess`
 - `uploads/.htaccess`
-- `registration-portal/uploads/.htaccess`
 - `nginx_security.conf.example`
 
 Resolution:
 - **Unified Upload Policy**: Standardized all file upload entry points through `validateUploadedFile()` in `includes/security.php` with magic byte MIME inspection, `getimagesize()` anti-pixel-bomb limits, and cryptographically secure randomized filenames.
 - **Transaction Rollback Protection**: Implemented `$movedFiles` transaction tracking in `RegistrationPortalService` to automatically `@unlink` and purge orphaned upload files if the database transaction fails.
-- **Multi-Tier Script Execution Blocks**: Apache [.htaccess](file:///c:/xampp/htdocs/scholaraims/.htaccess) and Nginx [nginx_security.conf.example](file:///c:/xampp/htdocs/scholaraims/nginx_security.conf.example) strictly deny direct execution of `.php`, `.phtml`, `.phar`, `.exe`, `.sh`, `.bat`, `.cmd`, `.ps1`, `.cgi`, `.pl`, and `.py` across `uploads/`, `registration-portal/uploads/`, `storage/`, `storage/registration_uploads/`, and `student_management/addons/`.
-- **Automated Audit**: Verified via `tools/production_readiness_audit.php` (`UPLOAD EXECUTION GUARDRAILS` passes 100%).
+- **Multi-Tier Script Execution Blocks**: Apache [.htaccess](file:///c:/xampp/htdocs/scholaraims/.htaccess) and Nginx [nginx_security.conf.example](file:///c:/xampp/htdocs/scholaraims/nginx_security.conf.example) strictly deny direct execution of `.php`, `.phtml`, `.phar`, `.exe`, `.sh`, `.bat`, `.cmd`, `.ps1`, `.cgi`, `.pl`, and `.py` across `uploads/`, `storage/`, and `student_management/addons/`. Registration uploads now live under `uploads/registration/`.
+- **Automated Audit**: Verified via `tools/audit_production_readiness.php` (`UPLOAD EXECUTION GUARDRAILS` passes 100%).
 
 ### [RESOLVED] P2 - Backup Restore Zip Extraction & Zip-Slip Hardening
 
@@ -151,8 +150,8 @@ Status: **Resolved & Verified**
 
 Files:
 - `includes/BackupEngine.php`
-- `tools/restore_drill.php`
-- `tools/verify_backup_archive.php`
+- `tools/test_backup_restore.php`
+- `tools/verify_backup_integrity.php`
 
 Resolution:
 - **Eliminated Bulk Extraction**: Completely removed all `ZipArchive::extractTo()` operations in favor of secure file-by-file `stream_copy_to_stream()` extraction.
@@ -174,9 +173,9 @@ Issue:
 `config/license.key` and local `.env` files are ignored in the repository, but early historical git commits or shared developer machines may contain old test keys or local database passwords.
 
 Actionable Guidance:
-- If this repository was previously pushed to an untrusted remote or shared externally, rotate all live secrets using [tools/rotate_app_key.php](file:///c:/xampp/htdocs/scholaraims/tools/rotate_app_key.php).
+- If this repository was previously pushed to an untrusted remote or shared externally, rotate all live secrets using [tools/rotate_application_key.php](file:///c:/xampp/htdocs/scholaraims/tools/rotate_application_key.php).
 - Re-generate `APP_KEY`, update production DB passwords, SMTP credentials, and Gumroad license API keys in production `.env`.
-- Ensure `config/license.key`, `.env`, and `storage/backups/` remain excluded from source control and distribution zips.
+- Ensure `config/license.key`, `config/backup_recovery.key`, `.env`, runtime upload contents, and backup archives remain excluded from source control and distribution zips.
 
 ### [RESOLVED] P3 - `.env` Location Support Outside Document Root
 
@@ -185,7 +184,7 @@ Status: **Resolved & Verified**
 Files:
 - `.env.example`
 - `includes/EnvLoader.php:8, 13`
-- `tools/package_release.php`
+- `tools/build_release_package.php`
 - `.htaccess`
 - `web.config`
 - `nginx_security.conf.example`
@@ -193,7 +192,7 @@ Files:
 Resolution:
 - **Environment Variable Override**: `EnvLoader::getEnvPath()` supports `SCHOLARAIMS_ENV_PATH` to load configuration directly from any arbitrary secure filesystem location outside webroot.
 - **Parent Traversal Discovery**: Automatically detects `.env` in parent directories (`dirname(__DIR__, 2)`, etc.) for non-docroot storage topologies.
-- **Packaging Defense**: `tools/package_release.php` strictly excludes local `.env` and `.env.tmp.*` files from release archives, providing only `.env.example`.
+- **Packaging Defense**: `tools/build_release_package.php` strictly excludes local `.env` and `.env.tmp.*` files from release archives, providing only `.env.example`.
 
 ## Positive Controls Verified
 
@@ -211,20 +210,20 @@ Pre-release validation must strictly follow [RELEASE_CHECKLIST.md](file:///c:/xa
 
 ```powershell
 # 1. Full Modernization Validation Suite (Syntax, UI/CSS, Live Backup & Restore Drill)
-C:\xampp\php\php.exe tools/verify_modernization.php
+C:\xampp\php\php.exe tools/audit_modernization.php
 
 # 2. Production Readiness & Reality Audit (Tenant Scoping, Prepared SQL, Session & Upload Security)
-C:\xampp\php\php.exe tools/production_readiness_audit.php
+C:\xampp\php\php.exe tools/audit_production_readiness.php
 
 # 3. Security Route Probe Audit (56 Endpoints Checked for Auth/CSRF Protection)
-C:\xampp\php\php.exe tools/security_route_check.php
+C:\xampp\php\php.exe tools/audit_route_security.php
 
 # 4. Backup Container Integrity Check
-C:\xampp\php\php.exe tools/verify_backup_archive.php
+C:\xampp\php\php.exe tools/verify_backup_integrity.php
 
 # 5. Live Backup Restore Drill (Temporary DB & Stream Extraction)
-C:\xampp\php\php.exe tools/restore_drill.php
+C:\xampp\php\php.exe tools/test_backup_restore.php
 
 # 6. Production Release Packager
-C:\xampp\php\php.exe tools/package_release.php
+C:\xampp\php\php.exe tools/build_release_package.php
 ```

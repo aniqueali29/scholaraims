@@ -5,6 +5,8 @@
  * ScholarAIMS Enterprise Architecture
  */
 
+require_once __DIR__ . '/StudentNotificationService.php';
+
 class HomeworkService {
     private $conn;
     private $institution_id;
@@ -16,6 +18,24 @@ class HomeworkService {
         $this->institution_id = $institution_id;
         $this->session_id = $session_id;
         $this->user_id = $user_id;
+    }
+
+    private function validateAssignmentTarget(string $className, int $subjectId, ?string $dueDate, ?int $technologyId = null, string $section = ''): ?string {
+        $date = DateTime::createFromFormat('Y-m-d', (string)$dueDate);
+        if (!$date || $date->format('Y-m-d') !== $dueDate) {
+            return 'Please select a valid due date.';
+        }
+
+        $stmt = $this->conn->prepare("SELECT id FROM subjects
+                                     WHERE id = ? AND institution_id = ? AND class_name = ?
+                                       AND (? IS NULL OR technology_id IS NULL OR technology_id = 0 OR technology_id = ?)
+                                       AND (? = '' OR section IS NULL OR section = '' OR section = ?)");
+        $stmt->bind_param('iisiiss', $subjectId, $this->institution_id, $className, $technologyId, $technologyId, $section, $section);
+        $stmt->execute();
+        $valid = (bool)$stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        return $valid ? null : 'Selected subject does not belong to this class.';
     }
 
     /**
@@ -53,10 +73,10 @@ class HomeworkService {
     public function getClassSections(): array {
         $class_sections = [];
         $sql = "
-            SELECT DISTINCT class_name, section FROM students
+            SELECT DISTINCT class_name, section, department_id, technology_id FROM students
             WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section IS NOT NULL AND section != ''
             UNION
-            SELECT DISTINCT class_name, section FROM timetables
+            SELECT DISTINCT class_name, section, department_id, technology_id FROM timetables
             WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section IS NOT NULL AND section != ''
         ";
         $stmt = $this->conn->prepare($sql);
@@ -109,7 +129,7 @@ class HomeworkService {
      */
     public function getAllSubjects(): array {
         $subjects = [];
-        $stmt = $this->conn->prepare("SELECT id, subject_name, class_name, technology_id FROM subjects WHERE institution_id = ?");
+        $stmt = $this->conn->prepare("SELECT id, subject_name, class_name, section, technology_id FROM subjects WHERE institution_id = ?");
         if ($stmt) {
             $stmt->bind_param("i", $this->institution_id);
             $stmt->execute();
@@ -172,6 +192,42 @@ class HomeworkService {
         $students = $res->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         return $students;
+    }
+
+    public function getAudiencePreview(array $data, array $allowedTechnologyIds = [], bool $isRestricted = false): array {
+        $className = trim($data['class_name'] ?? '');
+        $section = trim($data['section'] ?? '');
+        $departmentId = !empty($data['dept_id']) ? (int)$data['dept_id'] : null;
+        $technologyId = !empty($data['tech_id']) ? (int)$data['tech_id'] : null;
+        if ($className === '') return ['success' => false, 'message' => 'Select a class first.'];
+
+        if ($technologyId) {
+            $stmt = $this->conn->prepare('SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? AND (? IS NULL OR d.id = ?) LIMIT 1');
+            $stmt->bind_param('iiii', $technologyId, $this->institution_id, $departmentId, $departmentId);
+            $stmt->execute();
+            $valid = (bool)$stmt->get_result()->fetch_row();
+            $stmt->close();
+            if (!$valid) return ['success' => false, 'message' => 'Select a valid department or program.'];
+        } elseif ($departmentId) {
+            $stmt = $this->conn->prepare('SELECT 1 FROM departments WHERE id = ? AND institution_id = ? LIMIT 1');
+            $stmt->bind_param('ii', $departmentId, $this->institution_id);
+            $stmt->execute();
+            $valid = (bool)$stmt->get_result()->fetch_row();
+            $stmt->close();
+            if (!$valid) return ['success' => false, 'message' => 'Select a valid department.'];
+        }
+
+        $allowedTechnologyIds = array_values(array_unique(array_filter(array_map('intval', $allowedTechnologyIds))));
+        if ($isRestricted && (!$technologyId || !in_array($technologyId, $allowedTechnologyIds, true))) {
+            return ['success' => false, 'message' => 'You can only assign homework to an assigned program.'];
+        }
+
+        $students = $this->getAssignedStudents($className, $section, $technologyId, $departmentId);
+        if (isset($students['error'])) return ['success' => false, 'message' => $students['error']];
+        $count = count($students);
+        return $count > 0
+            ? ['success' => true, 'count' => $count, 'message' => 'Audience is valid.']
+            : ['success' => false, 'count' => 0, 'message' => 'No active students match this audience.'];
     }
 
     /**
@@ -291,7 +347,7 @@ class HomeworkService {
     /**
      * Add a new homework assignment
      */
-    public function addHomework(array $data, ?string $file_path = null): array {
+    public function addHomework(array $data, ?string $file_path = null, array $allowedTechnologyIds = [], bool $isRestricted = false): array {
         $class_name = trim($data['class_name'] ?? '');
         $section = trim($data['section'] ?? '');
         $subject_id = intval($data['subject_id'] ?? 0);
@@ -304,12 +360,22 @@ class HomeworkService {
         if (!$subject_id || !$title || !$class_name || !$due_date) {
             return ['success' => false, 'message' => 'Please fill all required fields.'];
         }
+        if ($targetError = $this->validateAssignmentTarget($class_name, $subject_id, $due_date, $tech_id, $section)) {
+            return ['success' => false, 'message' => $targetError];
+        }
+        if ($due_date < date('Y-m-d')) {
+            return ['success' => false, 'message' => 'Due date cannot be in the past.'];
+        }
+        $audience = $this->getAudiencePreview($data, $allowedTechnologyIds, $isRestricted);
+        if (!$audience['success']) return $audience;
 
         $token = bin2hex(random_bytes(16));
         $sess_id = $this->session_id > 0 ? $this->session_id : 0;
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("INSERT INTO homework (institution_id, class_name, department_id, technology_id, section, subject_id, title, description, due_date, file_path, created_by, session_id, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if (!$stmt) {
+            $this->conn->rollback();
             return ['success' => false, 'message' => 'Database error: ' . $this->conn->error];
         }
 
@@ -318,10 +384,22 @@ class HomeworkService {
         if ($stmt->execute()) {
             $hw_id = $stmt->insert_id;
             $stmt->close();
+            try {
+                (new StudentNotificationService($this->conn, $this->institution_id))->notifyAudience(
+                    'homework', $hw_id, $title, 'Due ' . date('M j, Y', strtotime($due_date)), 'homework',
+                    ['class_name' => $class_name, 'section' => $section, 'department_id' => $dept_id, 'technology_id' => $tech_id],
+                    $sess_id
+                );
+                $this->conn->commit();
+            } catch (Throwable $e) {
+                $this->conn->rollback();
+                return ['success' => false, 'message' => $e->getMessage()];
+            }
             return ['success' => true, 'id' => $hw_id, 'title' => $title, 'class_name' => $class_name, 'message' => 'Homework assigned successfully!'];
         } else {
             $err = $stmt->error;
             $stmt->close();
+            $this->conn->rollback();
             return ['success' => false, 'message' => 'Database error: ' . $err];
         }
     }
@@ -329,7 +407,7 @@ class HomeworkService {
     /**
      * Update existing homework
      */
-    public function updateHomework(int $hw_id, array $data, ?string $file_path = null, bool $update_file = false): array {
+    public function updateHomework(int $hw_id, array $data, ?string $file_path = null, bool $update_file = false, array $allowedTechnologyIds = [], bool $isRestricted = false): array {
         $class_name = trim($data['class_name'] ?? '');
         $section = trim($data['section'] ?? '');
         $subject_id = intval($data['subject_id'] ?? 0);
@@ -342,7 +420,22 @@ class HomeworkService {
         if (!$hw_id || !$subject_id || !$title || !$class_name || !$due_date) {
             return ['success' => false, 'message' => 'Please fill all required fields.'];
         }
+        if ($targetError = $this->validateAssignmentTarget($class_name, $subject_id, $due_date, $tech_id, $section)) {
+            return ['success' => false, 'message' => $targetError];
+        }
+        $audience = $this->getAudiencePreview($data, $allowedTechnologyIds, $isRestricted);
+        if (!$audience['success']) return $audience;
 
+        $ownershipStmt = $this->conn->prepare('SELECT id FROM homework WHERE id = ? AND institution_id = ?');
+        $ownershipStmt->bind_param('ii', $hw_id, $this->institution_id);
+        $ownershipStmt->execute();
+        $ownedHomework = (bool)$ownershipStmt->get_result()->fetch_assoc();
+        $ownershipStmt->close();
+        if (!$ownedHomework) {
+            return ['success' => false, 'message' => 'Homework not found.'];
+        }
+
+        $this->conn->begin_transaction();
         if ($update_file) {
             $stmt = $this->conn->prepare("UPDATE homework SET class_name=?, department_id=?, technology_id=?, section=?, subject_id=?, title=?, description=?, due_date=?, file_path=? WHERE id=? AND institution_id=?");
             $stmt->bind_param("siisissssii", $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $due_date, $file_path, $hw_id, $this->institution_id);
@@ -353,10 +446,22 @@ class HomeworkService {
 
         if ($stmt->execute()) {
             $stmt->close();
+            try {
+                (new StudentNotificationService($this->conn, $this->institution_id))->replaceAudience(
+                    'homework', $hw_id, $title, 'Due ' . date('M j, Y', strtotime($due_date)), 'homework',
+                    ['class_name' => $class_name, 'section' => $section, 'department_id' => $dept_id, 'technology_id' => $tech_id],
+                    $this->session_id > 0 ? $this->session_id : 0
+                );
+                $this->conn->commit();
+            } catch (Throwable $e) {
+                $this->conn->rollback();
+                return ['success' => false, 'message' => $e->getMessage()];
+            }
             return ['success' => true, 'id' => $hw_id, 'title' => $title, 'class_name' => $class_name, 'message' => 'Homework updated successfully!'];
         } else {
             $err = $stmt->error;
             $stmt->close();
+            $this->conn->rollback();
             return ['success' => false, 'message' => 'Database error: ' . $err];
         }
     }
@@ -381,14 +486,23 @@ class HomeworkService {
             }
         }
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("DELETE FROM homework WHERE id=? AND institution_id=?");
         $stmt->bind_param("ii", $hw_id, $this->institution_id);
         if ($stmt->execute()) {
+            $deleted = $stmt->affected_rows;
             $stmt->close();
+            if ($deleted === 0) {
+                $this->conn->rollback();
+                return ['success' => false, 'message' => 'Homework not found.'];
+            }
+            (new StudentNotificationService($this->conn, $this->institution_id))->deleteBySource('homework', $hw_id);
+            $this->conn->commit();
             return ['success' => true, 'title' => $r['title'] ?? '', 'class_name' => $r['class_name'] ?? '', 'message' => 'Homework deleted successfully.'];
         } else {
             $err = $stmt->error;
             $stmt->close();
+            $this->conn->rollback();
             return ['success' => false, 'message' => 'Error deleting homework: ' . $err];
         }
     }
@@ -620,8 +734,16 @@ class HomeworkService {
         require_once(__DIR__ . '/storage_helper.php');
         require_once(__DIR__ . '/security.php');
 
-        $verify = $this->conn->prepare("SELECT h.id FROM homework h JOIN students s ON s.id = ? WHERE h.id = ? AND h.institution_id = ? AND s.institution_id = ?");
-        $verify->bind_param("iiii", $student_id, $hw_id, $institution_id, $institution_id);
+        $verify = $this->conn->prepare("SELECT h.id
+                                        FROM homework h
+                                        JOIN students s ON s.id = ? AND s.institution_id = ? AND s.status = 'active'
+                                        WHERE h.id = ? AND h.institution_id = ?
+                                          AND h.class_name = s.class_name
+                                          AND (h.section = s.section OR h.section = '0' OR h.section = '' OR h.section IS NULL)
+                                          AND (h.session_id = s.session_id OR h.session_id = 0 OR h.session_id IS NULL)
+                                          AND (h.department_id = s.department_id OR h.department_id = 0 OR h.department_id IS NULL)
+                                          AND (h.technology_id = s.technology_id OR h.technology_id = 0 OR h.technology_id IS NULL)");
+        $verify->bind_param("iiii", $student_id, $institution_id, $hw_id, $institution_id);
         $verify->execute();
         if (!$verify->get_result()->num_rows) {
             $verify->close();

@@ -124,16 +124,49 @@ function handlePluginUpload(input) {
     });
 }
 
+function activateSmsAddon(button) {
+    const keyInput = document.getElementById('smsAddonLicenseKey');
+    const csrfInput = document.getElementById('csrf_token_val');
+    const licenseKey = keyInput ? keyInput.value.trim() : '';
+    if (!licenseKey) {
+        if (typeof showToast === 'function') showToast('Enter your Pro SMS license key.', 'danger');
+        return;
+    }
+
+    button.disabled = true;
+    const original = button.innerHTML;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+    const formData = new FormData();
+    formData.append('license_key', licenseKey);
+    formData.append('csrf_token', csrfInput ? csrfInput.value : '');
+
+    fetch('settings/activate_addon.php', { method: 'POST', body: formData })
+        .then(response => response.json())
+        .then(data => {
+            if (!data.success) throw new Error(data.message || 'Activation failed.');
+            if (typeof showToast === 'function') showToast(data.message, 'success');
+            setTimeout(() => typeof loadModule === 'function' ? loadModule('settings/module_management.php') : window.location.reload(), 600);
+        })
+        .catch(error => {
+            if (typeof showToast === 'function') showToast(error.message, 'danger');
+            button.disabled = false;
+            button.innerHTML = original;
+        });
+}
+
 function updateDependencyUI() {
     const regActive = $('#mod_registration').is(':checked');
     const admitCardRow = $('#mod_admit_cards').closest('.module-card');
+    const admitCardToggle = $('#mod_admit_cards');
     
     if (!regActive) {
+        admitCardToggle.prop('checked', false).prop('disabled', true);
         admitCardRow.addClass('module-dependency-disabled').attr('title', 'Requires Online Registration');
         if (!admitCardRow.find('.dep-warn').length) {
             admitCardRow.find('.module-content').append('<p class="dep-warn text-danger">(Needs Registration Module)</p>');
         }
     } else {
+        admitCardToggle.prop('disabled', false);
         admitCardRow.removeClass('module-dependency-disabled').removeAttr('title');
         admitCardRow.find('.dep-warn').remove();
     }
@@ -206,6 +239,9 @@ if (!window.moduleManagementDelegatedEventsBound) {
             } else if (action === 'remove-addon') {
                 e.preventDefault();
                 removeAddon(el.dataset.addon || '', el);
+            } else if (action === 'activate-sms-addon') {
+                e.preventDefault();
+                activateSmsAddon(el);
             } else if (action === 'trigger-addon-upload') {
                 e.preventDefault();
                 document.getElementById('addonZip')?.click();

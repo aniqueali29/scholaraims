@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS `licenses` (
     -- Admin-issued licensing (licenses.php / api/verify-license.php)
     `license_key`      VARCHAR(64)  NULL,
     `email`             VARCHAR(191) NULL,
+    `institution_name`  VARCHAR(191) NULL,
     `license_type`      VARCHAR(32)  NULL DEFAULT 'single',   -- single | extended | developer
     `expires`           VARCHAR(32)  NULL DEFAULT 'lifetime', -- lifetime | 1 year | 6 months
 
@@ -21,6 +22,7 @@ CREATE TABLE IF NOT EXISTS `licenses` (
     `is_flagged`        TINYINT(1)   NOT NULL DEFAULT 0,
     `collision_count`   INT UNSIGNED NOT NULL DEFAULT 0,
     `domain`            VARCHAR(255) NULL,
+    `instance_id`       CHAR(64)     NULL,
     `ip_address`        VARCHAR(45)  NULL,
     `activation_date`   DATETIME     NULL,
     `last_check`        DATETIME     NULL,
@@ -31,9 +33,54 @@ CREATE TABLE IF NOT EXISTS `licenses` (
     KEY `idx_email` (`email`),
     KEY `idx_envato_username` (`envato_username`),
     KEY `idx_domain` (`domain`),
+    KEY `idx_instance_id` (`instance_id`),
     KEY `idx_status` (`status`),
     KEY `idx_is_flagged` (`is_flagged`),
     KEY `idx_last_check` (`last_check`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `addon_licenses` (
+    `id`                  INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `license_key`         VARCHAR(96) NOT NULL,
+    `addon_slug`          VARCHAR(64) NOT NULL,
+    `customer_email`      VARCHAR(191) NULL,
+    `status`              VARCHAR(16) NOT NULL DEFAULT 'active',
+    `expires_at`          DATETIME NULL,
+    `domain`              VARCHAR(255) NULL,
+    `app_instance_id`     CHAR(64) NULL,
+    `institution_id`      INT UNSIGNED NULL,
+    `activation_date`     DATETIME NULL,
+    `last_check`        DATETIME     NULL,
+    `created_at`        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    UNIQUE KEY `uniq_addon_key` (`license_key`),
+    KEY `idx_addon_slug` (`addon_slug`),
+    KEY `idx_addon_customer` (`customer_email`),
+    KEY `idx_addon_domain` (`domain`),
+    KEY `idx_addon_instance` (`app_instance_id`),
+    KEY `idx_addon_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `addons` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `slug` VARCHAR(64) NOT NULL,
+    `name` VARCHAR(128) NOT NULL,
+    `description` TEXT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_addon_slug` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+CREATE TABLE IF NOT EXISTS `license_reminders` (
+    `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    `license_type` ENUM('portal', 'addon') NOT NULL,
+    `license_id` INT UNSIGNED NOT NULL,
+    `reminder_days` INT NOT NULL,
+    `expiry_date` DATE NOT NULL,
+    `sent_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY `uniq_reminder` (`license_type`, `license_id`, `reminder_days`, `expiry_date`),
+    KEY `idx_license_type_id` (`license_type`, `license_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
@@ -41,6 +88,11 @@ CREATE TABLE IF NOT EXISTS `admins` (
     `id`               INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     `email`            VARCHAR(191) NOT NULL,
     `password_hash`    VARCHAR(255) NOT NULL,
+    `role`             VARCHAR(16)  NOT NULL DEFAULT 'owner',
+    `two_factor_secret` TEXT NULL,
+    `two_factor_recovery_codes` TEXT NULL,
+    `two_factor_enabled` TINYINT(1) NOT NULL DEFAULT 0,
+    `two_factor_confirmed_at` DATETIME NULL,
     `is_active`        TINYINT(1)   NOT NULL DEFAULT 1,
     `created_at`       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `last_login`       DATETIME     NULL,
@@ -71,6 +123,24 @@ CREATE TABLE IF NOT EXISTS `api_logs` (
 
     KEY `idx_ip_endpoint_time` (`ip_address`, `endpoint`, `request_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `license_rate_limits` (
+    `bucket_key`        CHAR(64)     NOT NULL PRIMARY KEY,
+    `endpoint`          VARCHAR(64)  NOT NULL,
+    `window_started_at` DATETIME     NOT NULL,
+    `attempt_count`     INT UNSIGNED NOT NULL DEFAULT 0,
+    `updated_at`        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    KEY `idx_updated_at` (`updated_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `license_server_settings` (
+    `setting_key` VARCHAR(64) NOT NULL PRIMARY KEY,
+    `setting_value` VARCHAR(255) NOT NULL,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO `license_server_settings` (`setting_key`, `setting_value`) VALUES ('require_two_factor', '0');
 
 -- ----------------------------------------------------------------------------
 -- Optional: housekeeping event to auto-prune old rate-limit logs so the table

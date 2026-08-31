@@ -206,9 +206,9 @@ class AuthService {
         $is_student = false;
         $resolved_student_id = null;
         if (!empty($db_username)) {
-            $stu_q = $this->conn->prepare("SELECT id FROM students WHERE username = ?");
+            $stu_q = $this->conn->prepare("SELECT id FROM students WHERE username = ? AND institution_id = ?");
             if ($stu_q) {
-                $stu_q->bind_param("s", $db_username);
+                $stu_q->bind_param("si", $db_username, $institution_id);
                 $stu_q->execute();
                 $stu_res = $stu_q->get_result();
                 if ($stu_row = $stu_res->fetch_assoc()) {
@@ -220,9 +220,9 @@ class AuthService {
         }
 
         if (!$is_student && !empty($db_email)) {
-            $stu_q = $this->conn->prepare("SELECT id FROM students WHERE email = ?");
+            $stu_q = $this->conn->prepare("SELECT id FROM students WHERE email = ? AND institution_id = ?");
             if ($stu_q) {
-                $stu_q->bind_param("s", $db_email);
+                $stu_q->bind_param("si", $db_email, $institution_id);
                 $stu_q->execute();
                 $stu_res = $stu_q->get_result();
                 if ($stu_row = $stu_res->fetch_assoc()) {
@@ -348,6 +348,19 @@ class AuthService {
      * Request password reset OTP
      */
     public function requestPasswordResetOTP(string $email): bool {
+        $email = strtolower(trim($email));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return true;
+        }
+
+        $security = new SecurityHelper($this->conn);
+        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+        $emailAllowed = $security->checkRateLimit('password_reset_email', $email, 3, 900);
+        $ipAllowed = $security->checkRateLimit('password_reset_ip', $ip, 10, 900);
+        if (!$emailAllowed || !$ipAllowed) {
+            return true;
+        }
+
         $check_query = $this->conn->prepare("SELECT id FROM users WHERE email = ?");
         if (!$check_query) return false;
         $check_query->bind_param("s", $email);
@@ -356,10 +369,12 @@ class AuthService {
         $exists = ($check_query->num_rows > 0);
         $check_query->close();
 
-        $otp = rand(100000, 999999);
+        $otp = (string)random_int(100000, 999999);
         $_SESSION['reset_otp'] = $otp;
         $_SESSION['reset_otp_time'] = time();
         $_SESSION['reset_email'] = $email;
+        $_SESSION['reset_otp_attempts'] = 0;
+        unset($_SESSION['otp_verified'], $_SESSION['reset_verified_time']);
 
         if ($exists) {
             return EmailService::sendPasswordResetOTP($email, $otp);
@@ -368,9 +383,61 @@ class AuthService {
     }
 
     /**
+     * Verify the reset code stored for the current browser session.
+     */
+    public function verifyPasswordResetOTP(string $otp): string {
+        if (!isset($_SESSION['reset_otp'], $_SESSION['reset_otp_time'])) {
+            return 'missing';
+        }
+
+        if ((time() - (int)$_SESSION['reset_otp_time']) > 300) {
+            $this->clearPasswordResetState();
+            return 'expired';
+        }
+
+        $attempts = (int)($_SESSION['reset_otp_attempts'] ?? 0);
+        if ($attempts >= 5) {
+            $this->clearPasswordResetState();
+            return 'attempts_exceeded';
+        }
+
+        if (!preg_match('/^\\d{6}$/', $otp) || !hash_equals((string)$_SESSION['reset_otp'], $otp)) {
+            $_SESSION['reset_otp_attempts'] = $attempts + 1;
+            if ($_SESSION['reset_otp_attempts'] >= 5) {
+                $this->clearPasswordResetState();
+                return 'attempts_exceeded';
+            }
+            return 'invalid';
+        }
+
+        $_SESSION['otp_verified'] = true;
+        $_SESSION['reset_verified_time'] = time();
+        unset($_SESSION['reset_otp'], $_SESSION['reset_otp_time'], $_SESSION['reset_otp_attempts']);
+        return 'valid';
+    }
+
+    public function clearPasswordResetState(): void {
+        unset(
+            $_SESSION['reset_email'],
+            $_SESSION['reset_otp'],
+            $_SESSION['reset_otp_time'],
+            $_SESSION['reset_otp_attempts'],
+            $_SESSION['otp_verified'],
+            $_SESSION['reset_verified_time']
+        );
+    }
+
+    public static function isValidPassword(string $password): bool {
+        return strlen($password) >= 8 && strlen($password) <= 1024;
+    }
+
+    /**
      * Execute new password reset
      */
     public function resetPassword(string $email, string $new_password): bool {
+        if (!self::isValidPassword($new_password)) {
+            return false;
+        }
         $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
         $update_query = $this->conn->prepare("UPDATE users SET password = ? WHERE email = ?");
         if (!$update_query) return false;

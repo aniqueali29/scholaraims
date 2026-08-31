@@ -52,13 +52,30 @@ $user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : intval($_SESSION['t
 // Handle POST Actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
-        $flash_text = "Invalid CSRF token.";
+        $res = ['success' => false, 'message' => 'Your session token expired. Refresh the page and try again.'];
+        if ($isAjax) {
+            http_response_code(403);
+            header('Content-Type: application/json');
+            echo json_encode($res);
+            exit;
+        }
+        $flash_text = $res['message'];
         $flash_type = 'danger';
     } else {
         $action = $_POST['action'];
 
-        if ($action === 'add_online_class') {
-            $res = $onlineClassService->scheduleOnlineClass($_POST);
+        if ($action === 'preview_online_class_audience') {
+            $res = $onlineClassService->getAudiencePreview($_POST, $user_tech_ids, $is_restricted_role);
+            header('Content-Type: application/json');
+            echo json_encode($res);
+            exit;
+        } elseif ($action === 'add_online_class') {
+            $res = $onlineClassService->scheduleOnlineClass($_POST, $user_tech_ids, $is_restricted_role);
+            if ($isAjax) {
+                header('Content-Type: application/json');
+                echo json_encode($res);
+                exit;
+            }
             $flash_text = $res['message'] ?? '';
             $flash_type = !empty($res['success']) ? 'success' : 'danger';
         } elseif ($action === 'delete_online_class') {

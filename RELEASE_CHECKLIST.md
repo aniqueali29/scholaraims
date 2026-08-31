@@ -19,19 +19,19 @@ Run the following command sequence from the project root prior to tagging or pac
 
 ```powershell
 # 1. Full Modernization Validation Suite (Syntax, UI/CSS Tokens, Live Backup & Restore Drill)
-C:\xampp\php\php.exe tools/verify_modernization.php
+C:\xampp\php\php.exe tools/audit_modernization.php
 
 # 2. Production Readiness & Reality Audit (Tenant Scoping, Prepared SQL, Session & Upload Security)
-C:\xampp\php\php.exe tools/production_readiness_audit.php
+C:\xampp\php\php.exe tools/audit_production_readiness.php
 
 # 3. Security Route Probe Audit (56 Endpoints Checked for Auth/CSRF Protection)
-C:\xampp\php\php.exe tools/security_route_check.php
+C:\xampp\php\php.exe tools/audit_route_security.php
 
 # 4. Backup Archive Structural Integrity Audit
-C:\xampp\php\php.exe tools/verify_backup_archive.php
+C:\xampp\php\php.exe tools/verify_backup_integrity.php
 
 # 5. Live Backup Restore Drill (Temporary DB & Stream Extraction Verification)
-C:\xampp\php\php.exe tools/restore_drill.php
+C:\xampp\php\php.exe tools/test_backup_restore.php
 ```
 
 All audit suites must exit with code `0` and reporting `0 FAILED` / `0 WARNINGS`.
@@ -43,7 +43,7 @@ All audit suites must exit with code `0` and reporting `0 FAILED` / `0 WARNINGS`
 Once all pre-flight audits pass, execute the packaging script:
 
 ```powershell
-C:\xampp\php\php.exe tools/package_release.php
+C:\xampp\php\php.exe tools/build_release_package.php
 ```
 
 ### Packaging Script Behavior
@@ -53,9 +53,9 @@ The packager automatically:
 - **Excludes Sensitive & Development Artifacts**:
   - `.git`, `.agents/`, and developer tools
   - Active `.env` and `.env.tmp.*` local files (retains clean `.env.example`)
-  - `config/license.key` and `install/install.lock`
+  - `config/license.key`, `config/backup_recovery.key`, and `install/install.lock`
   - `license_server/` (central licensing controller)
-  - `storage/backups/*` (customer backups and dumps)
+  - Runtime upload contents and customer backup archives while retaining security stubs such as `uploads/.htaccess` and `storage/backups/.htaccess`
   - Internal audit notes, test logs, and Markdown documentation (`issue.md`, `walkthrough.md`, `RELEASE_CHECKLIST.md`, etc.)
   - Internal release and rotation tooling
 

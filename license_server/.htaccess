@@ -2,10 +2,30 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule !^api/ - [F,L]
+    RewriteRule ^(?:cron|migrations)/ - [F,L]
 </IfModule>
 
-<FilesMatch "^(activity|admins|config|functions|inc_sidebar|index|licenses|login|logout|schema|setup)\.">
+<FilesMatch "^(config|functions|inc_sidebar|schema)\.">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<Files ".env">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</Files>
+
+<FilesMatch "\.(?:sql|md|log|bak)$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>

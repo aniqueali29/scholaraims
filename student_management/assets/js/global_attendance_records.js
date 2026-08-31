@@ -639,7 +639,7 @@
 
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'preview.php';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
         form.target = 'scholaraims_global_attendance_preview';
 
         const addInput = (name, value) => {
@@ -672,7 +672,7 @@
     function exportGlobalRecords(format) {
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'preview.php';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
         form.target = 'scholaraims_global_attendance_preview';
 
         const addInput = (name, value) => {
@@ -789,3 +789,5 @@
         initGlobalRecords();
     }
 })();
+
+

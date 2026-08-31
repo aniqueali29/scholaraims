@@ -62,7 +62,7 @@ class SmsService {
         // Load paginated queue items
         $q_stmt = $conn->prepare("SELECT q.id, q.source, q.phone_number, q.message, q.messaging_mode, q.status, q.error_message, q.created_at, q.processed_at, s.name as student_name, s.email as student_email 
             FROM sms_queue q 
-            LEFT JOIN students s ON q.student_id = s.id 
+            LEFT JOIN students s ON q.student_id = s.id AND s.institution_id = q.institution_id
             WHERE q.institution_id=? ORDER BY q.id DESC LIMIT ? OFFSET ?");
         $q_stmt->bind_param("iii", $institution_id, $per_page, $offset);
         $q_stmt->execute();
@@ -431,6 +431,26 @@ class SmsService {
         $settings = $stmt_s->get_result()->fetch_assoc();
         $stmt_s->close();
         return $settings ?: null;
+    }
+
+    /**
+     * Confirm that a CLI worker may process messages for this institution.
+     */
+    public static function isApprovedInstitution(mysqli $conn, int $institution_id): bool {
+        if ($institution_id <= 0) {
+            return false;
+        }
+
+        $stmt = $conn->prepare("SELECT 1 FROM institutions WHERE id = ? AND approval_status = 'approved' LIMIT 1");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param('i', $institution_id);
+        $stmt->execute();
+        $approved = (bool)$stmt->get_result()->fetch_row();
+        $stmt->close();
+
+        return $approved;
     }
 
     /**

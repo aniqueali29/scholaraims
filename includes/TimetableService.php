@@ -407,6 +407,50 @@ class TimetableService {
             return ['status' => 'error', 'message' => 'Invalid class name provided.'];
         }
 
+        if ($slot_id > 0) {
+            $slotStmt = $this->conn->prepare('SELECT id FROM timetables WHERE id = ? AND institution_id = ? AND (session_id = ? OR ? = -1)');
+            $slotStmt->bind_param('iiii', $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
+            $slotStmt->execute();
+            $slotExists = (bool)$slotStmt->get_result()->fetch_assoc();
+            $slotStmt->close();
+            if (!$slotExists) {
+                return ['status' => 'error', 'message' => 'Timetable slot not found.'];
+            }
+        }
+
+        if (!$is_break && $subject_id !== null) {
+            $subjectStmt = $this->conn->prepare('SELECT class_name FROM subjects WHERE id = ? AND institution_id = ?');
+            $subjectStmt->bind_param('ii', $subject_id, $this->institution_id);
+            $subjectStmt->execute();
+            $subject = $subjectStmt->get_result()->fetch_assoc();
+            $subjectStmt->close();
+            if (!$subject || $subject['class_name'] !== $class_name) {
+                return ['status' => 'error', 'message' => 'Invalid subject selected for this class.'];
+            }
+        }
+
+        if (!$is_break && $staff_id !== null) {
+            $staffStmt = $this->conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'student')");
+            $staffStmt->bind_param('ii', $staff_id, $this->institution_id);
+            $staffStmt->execute();
+            $staffExists = (bool)$staffStmt->get_result()->fetch_assoc();
+            $staffStmt->close();
+            if (!$staffExists) {
+                return ['status' => 'error', 'message' => 'Invalid teacher selected.'];
+            }
+        }
+
+        if ($tech_id !== null) {
+            $techStmt = $this->conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ?');
+            $techStmt->bind_param('ii', $tech_id, $this->institution_id);
+            $techStmt->execute();
+            $techExists = (bool)$techStmt->get_result()->fetch_assoc();
+            $techStmt->close();
+            if (!$techExists) {
+                return ['status' => 'error', 'message' => 'Invalid technology selected.'];
+            }
+        }
+
         // Validate Section existence
         if ($section !== null) {
             $sec_exists = 0;

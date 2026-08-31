@@ -386,6 +386,8 @@
     if (this.id === 'setupWizardForm') return;
     // EXEMPT forms that handle their own AJAX submission
     if ($(this).data('ajax-self') || $(this).attr('data-ajax-self') !== undefined) return;
+    // Let standalone previews and downloads submit to their named tab or window.
+    if (this.target && this.target.toLowerCase() !== '_self') return;
 
     e.preventDefault();
     var form = $(this);

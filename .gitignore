@@ -2,6 +2,8 @@
 .env
 .env.tmp.*
 config/license.key
+config/backup_recovery.key
+config/addon_entitlements.key
 install/install.lock
 
 # Strix security audit logs & runs
@@ -9,12 +11,8 @@ strix_runs/
 
 # Uploads directory
 uploads/*
+!uploads/.htaccess
 !uploads/.gitkeep
-
-# Public registration runtime uploads
-registration-portal/uploads/*
-!registration-portal/uploads/.htaccess
-!registration-portal/uploads/.gitkeep
 
 # Backups directory
 storage/backups/*
@@ -52,3 +50,8 @@ tests/e2e/test-results/
 .env.e2e
 tests/.env.e2e
 tests/e2e/.env.e2e
+tests/e2e/debug.log
+
+# Runtime locks and generated license-server packages
+storage/locks/
+license_server/*.zip

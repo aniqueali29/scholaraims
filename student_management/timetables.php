@@ -39,13 +39,11 @@ if (empty($_SESSION['csrf_token'])) {
 $active_session_id = (int)($institution['active_session_id'] ?? 0);
 $timetableService = new TimetableService($conn, $institution_id, $active_session_id);
 
-if (!function_exists('jsonResponse')) {
-    function jsonResponse(string $status, string $msg, array $extra = []): void {
-        while (ob_get_level()) ob_end_clean(); 
-        header('Content-Type: application/json');
-        echo json_encode(array_merge(['status' => $status, 'message' => $msg], $extra));
-        exit;
-    }
+function timetableJsonResponse(string $status, string $msg, array $extra = []): void {
+    while (ob_get_level()) ob_end_clean();
+    header('Content-Type: application/json');
+    echo json_encode(array_merge(['status' => $status, 'message' => $msg], $extra));
+    exit;
 }
 
 $action = $_POST['action'] ?? $_GET['action'] ?? '';
@@ -54,50 +52,50 @@ $action = $_POST['action'] ?? $_GET['action'] ?? '';
 if ($action === 'get_sections') {
     $class_name = $_GET['class_name'] ?? $_POST['class_name'] ?? '';
     $sections = $timetableService->getSectionsForClass($class_name);
-    jsonResponse('success', '', ['sections' => $sections]);
+    timetableJsonResponse('success', '', ['sections' => $sections]);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $can_edit) {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
-        jsonResponse('error', 'CSRF verification failed.');
+        timetableJsonResponse('error', 'CSRF verification failed.');
     }
 
     if ($action === 'check_conflicts') {
         $result = $timetableService->checkSlotConflicts($_POST);
-        jsonResponse($result['status'], $result['message'], ['conflicts' => $result['conflicts'] ?? []]);
+        timetableJsonResponse($result['status'], $result['message'], ['conflicts' => $result['conflicts'] ?? []]);
     }
 
     if ($action === 'save_slot') {
         $result = $timetableService->saveSlot((int)$_SESSION['user_id'], $_SESSION['email'] ?? '', $_POST);
-        jsonResponse($result['status'], $result['message']);
+        timetableJsonResponse($result['status'], $result['message']);
     }
 
     if ($action === 'delete_slot') {
         $slot_id = (int)($_POST['id'] ?? 0);
         $result = $timetableService->deleteSlot($slot_id, $_SESSION['email'] ?? '');
-        jsonResponse($result['status'], $result['message']);
+        timetableJsonResponse($result['status'], $result['message']);
     }
 
     if ($action === 'duplicate_slot') {
         $slot_id = (int)($_POST['id'] ?? 0);
         $result = $timetableService->duplicateSlot($slot_id, $_SESSION['email'] ?? '');
-        jsonResponse($result['status'], $result['message']);
+        timetableJsonResponse($result['status'], $result['message']);
     }
 
     if ($action === 'copy_timetable') {
         $result = $timetableService->copyTimetable($_SESSION['email'] ?? '', $_POST);
-        jsonResponse($result['status'], $result['message']);
+        timetableJsonResponse($result['status'], $result['message']);
     }
 
     if ($action === 'update_slot_drop') {
         $slot_id = (int)($_POST['slot_id'] ?? 0);
         $new_day = $_POST['new_day'] ?? '';
         $result = $timetableService->updateSlotDayOnDrop($slot_id, $new_day, $_SESSION['email'] ?? '');
-        jsonResponse($result['status'], $result['message']);
+        timetableJsonResponse($result['status'], $result['message']);
     }
 
     if (!empty($action)) {
-        jsonResponse('error', 'Invalid or unrecognized action.');
+        timetableJsonResponse('error', 'Invalid or unrecognized action.');
     }
 }
 

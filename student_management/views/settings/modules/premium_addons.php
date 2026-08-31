@@ -41,20 +41,24 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
         </div>
     <?php endif; ?>
 
-    <!-- Addon Installer Card -->
+    <?php if (empty($institution['has_pro_sms_addon'])): ?>
+    <!-- SMS Pro License Activation -->
     <div class="col-xl-4 col-lg-6">
-        <div class="module-card h-100 border-dashed addon-upload-card" data-module-action="trigger-addon-upload">
+        <div class="module-card h-100 addon-license-card">
             <div class="module-icon-box text-primary addon-upload-icon">
-                <i class="ti ti-upload"></i>
+                <i class="ti ti-key"></i>
             </div>
-            
             <div class="module-content">
-                <h6 class="module-title">Install New Addon</h6>
-                <span class="module-desc">Upload .zip from ScholarAims Store</span>
+                <h6 class="module-title">Activate Pro SMS</h6>
+                <span class="module-desc">Uses your registered portal license email</span>
             </div>
-            
-            <input type="file" id="addonZip" accept=".zip" class="addon-upload-input" data-module-change="addon-upload">
+            <div class="addon-license-controls">
+                <label class="visually-hidden" for="smsAddonLicenseKey">Pro SMS license key</label>
+                <input type="text" id="smsAddonLicenseKey" class="form-control form-control-sm" maxlength="96" autocomplete="off" placeholder="Enter Pro SMS license key" aria-label="Pro SMS license key">
+                <button type="button" class="btn btn-primary btn-sm" data-module-action="activate-sms-addon">Activate</button>
+            </div>
         </div>
     </div>
+    <?php endif; ?>
 </div>
 <input type="hidden" id="csrf_token_val" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">

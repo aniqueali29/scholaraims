@@ -162,10 +162,10 @@ $attemptsData = $quizService->getStudentAttempts($quiz_id, [], 1, 2000);
 $attempts = $attemptsData['attempts'];
 ?>
 
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/quiz.css?v=<?php echo file_exists('assets/css/quiz.css') ? filemtime('assets/css/quiz.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
 <!-- Results Dashboard Partial -->
 <?php include('views/quizzes/results_dashboard.php'); ?>
 <script src="assets/js/quiz.js?v=<?php echo file_exists('assets/js/quiz.js') ? filemtime('assets/js/quiz.js') : time(); ?>"></script>
-

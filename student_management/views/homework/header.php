@@ -2,16 +2,9 @@
 /**
  * View Partial: Homework Header & Single-Row Filter Controls
  */
+require_once __DIR__ . '/../layout/page_header.php';
 ?>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-    <div>
-        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-            <i class="fas fa-book-reader text-primary page-title-icon"></i>
-            Homework
-        </h2>
-        <p class="text-secondary mb-0">Assign and track student assignments across classes</p>
-    </div>
-    
+<?php ob_start(); ?>
     <div class="homework-controls-row">
         <!-- Class Filter Dropdown -->
         <select class="pro-filter-select shadow-none js-homework-filter" style="min-width: 140px;">
@@ -59,4 +52,12 @@
             <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
         </div>
     </div>
-</div>
+<?php
+$homeworkHeaderActions = ob_get_clean();
+renderPageHeader([
+    'icon' => 'fas fa-book-reader',
+    'title' => 'Homework',
+    'subtitle' => 'Assign and track student assignments across classes',
+    'actions' => $homeworkHeaderActions,
+]);
+?>

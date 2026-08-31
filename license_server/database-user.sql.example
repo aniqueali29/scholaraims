@@ -1,0 +1,6 @@
+-- Run once on the production database as its database administrator.
+-- Replace the placeholder with a unique generated password, then use the same
+-- values in license_server/.env. Do not grant CREATE, ALTER, DROP, or GRANT.
+CREATE USER 'scholaraims_license'@'localhost' IDENTIFIED BY 'REPLACE_WITH_A_LONG_RANDOM_PASSWORD';
+GRANT SELECT, INSERT, UPDATE, DELETE ON scholaraims_cms.* TO 'scholaraims_license'@'localhost';
+FLUSH PRIVILEGES;

@@ -118,6 +118,25 @@
     display: none;
 }
 
+.addon-license-card {
+    cursor: default;
+    height: auto;
+    min-height: 96px;
+    flex-wrap: wrap;
+}
+
+.addon-license-controls {
+    display: flex;
+    gap: 8px;
+    width: calc(100% - 50px);
+    margin: 6px 0 0 50px;
+}
+
+.addon-license-controls .form-control {
+    min-width: 0;
+    flex: 1 1 140px;
+}
+
 .module-dependency-disabled {
     opacity: 0.6;
 }
@@ -148,6 +167,13 @@
     .form-check-input {
         transform: scale(0.85);
         margin-left: auto;
+    }
+    .addon-license-card {
+        min-height: 76px;
+    }
+    .addon-license-controls {
+        margin-left: 0;
+        width: 100%;
     }
     .container-fluid {
         padding-left: 1rem !important;

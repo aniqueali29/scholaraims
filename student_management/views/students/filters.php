@@ -3,6 +3,7 @@
  * Student Filters & Action Bar View Partial
  * Part of the ScholarAIMS ERP Modularization Architecture
  */
+require_once __DIR__ . '/../layout/page_header.php';
 ?>
 
 <!-- Floating Add Button -->
@@ -12,18 +13,7 @@
 
 <div class="students-page-wrap">
     
-    <!-- Header & Stats -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center mb-4 gap-3">
-        <div>
-            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-                <i class="fas fa-users text-primary page-title-icon"></i>
-                Students
-            </h2>
-            <p class="text-secondary mb-0">
-                Manage your institution's student records 
-            </p>
-        </div>
-        <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
+    <?php ob_start(); ?>
         <div class="dropdown">
             <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
                 <i class="fas fa-file-export me-2"></i>Export
@@ -41,8 +31,15 @@
             <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-bs-toggle="modal" data-bs-target="#importModal" style="min-width: 120px;">
                 <i class="fas fa-file-import me-2"></i>Import
             </button>
-        </div>
-    </div>
+    <?php
+    $studentsHeaderActions = ob_get_clean();
+    renderPageHeader([
+        'icon' => 'fas fa-users',
+        'title' => 'Students',
+        'subtitle' => "Manage your institution's student records",
+        'actions' => $studentsHeaderActions,
+    ]);
+    ?>
 
     <?php if ($is_suspended): ?>
         <div class="alert alert-danger shadow-sm border-0 rounded-3" role="alert">

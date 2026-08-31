@@ -101,19 +101,19 @@ class DashboardService {
             }
         }
 
-        // 4. Institution main logo
-        if (empty($profilePic) && !empty($institution['logo_path'])) {
-            $candidateLogo = __DIR__ . '/../' . ltrim($institution['logo_path'], '/\\');
-            if (file_exists($candidateLogo)) {
-                $profilePic = '../' . ltrim($institution['logo_path'], '/\\');
-            }
-        }
-
-        // 5. Institution favicon
+        // 4. Institution favicon
         if (empty($profilePic) && !empty($institution['favicon_path'])) {
             $favCandidate = __DIR__ . '/../' . ltrim($institution['favicon_path'], '/\\');
             if (file_exists($favCandidate)) {
                 $profilePic = '../' . ltrim($institution['favicon_path'], '/\\');
+            }
+        }
+
+        // 5. Institution main logo
+        if (empty($profilePic) && !empty($institution['logo_path'])) {
+            $candidateLogo = __DIR__ . '/../' . ltrim($institution['logo_path'], '/\\');
+            if (file_exists($candidateLogo)) {
+                $profilePic = '../' . ltrim($institution['logo_path'], '/\\');
             }
         }
 
@@ -256,7 +256,7 @@ class DashboardService {
      * Fetch real-time live dashboard updates (Messaging health, pulse timeline, attendance stats, student count, monthly revenue)
      */
     public static function getLiveDashboardUpdates(mysqli $conn, int $institution_id, int $active_sess, bool $is_admin): array {
-        $response = ['success' => true];
+        $response = ['success' => true, 'total_students' => 0];
 
         // 1. Messaging Health (Restricted to Admins)
         if ($is_admin) {
@@ -290,7 +290,16 @@ class DashboardService {
         // 2. Activity Pulse
         $response['pulse'] = self::getActivityPulse($conn, $institution_id, $active_sess, 5);
 
-        // 3. Today's Attendance Counters (Unified from global_attendance and attendance)
+        // 3. Active Student Population
+        $st_stmt = $conn->prepare("SELECT COUNT(*) as total FROM students WHERE institution_id = ? AND (? = -1 OR session_id = ?)");
+        if ($st_stmt) {
+            $st_stmt->bind_param("iii", $institution_id, $active_sess, $active_sess);
+            $st_stmt->execute();
+            $response['total_students'] = intval($st_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+            $st_stmt->close();
+        }
+
+        // 4. Today's Attendance Counters (Unified from global_attendance and attendance)
         $today = date('Y-m-d');
         $att_stmt = $conn->prepare("
             SELECT
@@ -323,7 +332,7 @@ class DashboardService {
             ];
         }
 
-        // 4. Monthly Revenue (Admins Only)
+        // 5. Monthly Revenue (Admins Only)
         if ($is_admin) {
             $rev_stmt = $conn->prepare("SELECT SUM(amount) as revenue FROM fee_payments WHERE institution_id = ? AND MONTH(payment_date) = MONTH(CURRENT_DATE()) AND YEAR(payment_date) = YEAR(CURRENT_DATE())");
             if ($rev_stmt) {
@@ -332,19 +341,6 @@ class DashboardService {
                 $rev_row = $rev_stmt->get_result()->fetch_assoc();
                 $rev_stmt->close();
                 $response['revenue'] = floatval($rev_row['revenue'] ?? 0);
-            }
-        }
-
-        // 5. Active Student Population
-        $st_stmt = $conn->prepare("SELECT COUNT(*) as total FROM students WHERE institution_id = ? AND (? = -1 OR session_id = ?)");
-        if ($st_stmt) {
-            $st_stmt->bind_param("iii", $institution_id, $active_sess, $active_sess);
-            $st_stmt->execute();
-            $response['total_students'] = intval($st_stmt->get_result()->fetch_assoc()['total'] ?? 0);
-            $st_stmt->close();
-            // Re-calculate presence_rate if student count was loaded after
-            if (isset($response['attendance'])) {
-                $response['attendance']['presence_rate'] = ($response['total_students'] > 0) ? round(($total_turnout / $response['total_students']) * 100, 1) : 0;
             }
         }
 

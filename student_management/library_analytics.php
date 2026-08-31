@@ -38,6 +38,7 @@ $tx_per_page = 50;
 $analytics = LibraryService::getAnalyticsDashboardData($conn, $inst_id, $tx_per_page, $tx_page);
 ?>
 
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
 
 <div>

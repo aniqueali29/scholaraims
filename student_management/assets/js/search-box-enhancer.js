@@ -10,6 +10,7 @@
 
     function initSearchBox(input) {
         if (!input || input.dataset.searchEnhanced === 'true') return;
+        if (input.dataset.searchEnhancer === 'false') return;
         if (input.type === 'hidden' || input.type === 'password') return;
         if (input.id === 'globalSearchInput' || input.closest('.search-modal') || input.closest('.search-modal-overlay')) return;
         input.dataset.searchEnhanced = 'true';
@@ -173,7 +174,7 @@
             window.loadStaffList(1);
             return;
         }
-        if ((id === 'liveSearch' || id === 'studentSearch') && typeof window.fetchStudents === 'function') {
+        if (id === 'liveSearch' && typeof window.fetchStudents === 'function') {
             window.fetchStudents(1);
             return;
         }
@@ -255,7 +256,7 @@
             return;
         }
 
-        if ((id === 'liveSearch' || id === 'studentSearch')) {
+        if (id === 'liveSearch') {
             if (typeof window.filterStudents === 'function') {
                 window.filterStudents(1);
                 return;
@@ -368,6 +369,7 @@
         searchInputs.forEach(input => {
             // Exclude modal forms password inputs or non-search textareas or command palette
             if (input.type === 'password' || input.type === 'hidden') return;
+            if (input.dataset.searchEnhancer === 'false') return;
             if (input.id === 'globalSearchInput' || input.closest('.search-modal') || input.closest('.search-modal-overlay')) return;
             initSearchBox(input);
         });
@@ -382,6 +384,7 @@
     // Helper: Detect search input without Sizzle parser quirks
     function isSearchInput(el) {
         if (!el || el.tagName !== 'INPUT') return false;
+        if (el.dataset.searchEnhancer === 'false') return false;
         if (el.type === 'password' || el.type === 'hidden' || el.type === 'checkbox' || el.type === 'radio') return false;
         if (el.id === 'globalSearchInput' || el.closest('.search-modal') || el.closest('.search-modal-overlay')) return false;
         if (el.classList.contains('search-input-clearable') || el.classList.contains('pro-search-input')) return true;

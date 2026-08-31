@@ -739,7 +739,7 @@
 
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'preview.php';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
         form.target = 'scholaraims_attendance_preview';
 
         const addInput = (name, value) => {
@@ -926,3 +926,5 @@
     loadHistory();
 
 })();
+
+

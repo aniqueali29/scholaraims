@@ -7,6 +7,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
 
+echo '<link rel="stylesheet" href="assets/css/page_header.css?v=' . (file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time()) . '">';
 echo '<link rel="stylesheet" href="assets/css/departments.css?v=' . getAssetVersion() . '">';
 
 // Include Partial Views

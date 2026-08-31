@@ -409,26 +409,33 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 .filters-group {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     flex-shrink: 0;
     flex-wrap: nowrap;
 }
 
 /* Filter Pills */
 .filter-select {
+    field-sizing: content;
     background-color: #f8fafc;
     border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 6px 12px;
+    border-radius: 999px;
+    padding: 7px 8px 7px 12px;
     font-size: 0.82rem;
     color: #475569;
     font-weight: 500;
     cursor: pointer;
     transition: all 0.2s;
     outline: none;
-    height: 38px;
+    height: 36px;
     white-space: nowrap;
 }
+
+#classFilter { width: 106px; }
+#sectionFilter { width: 112px; }
+#statusFilter { width: 88px; }
+#techFilter { width: 98px; }
+#studentLimitFilter { width: 98px; }
 
 .filter-select:hover,
 .filter-select:focus {
@@ -625,48 +632,6 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 .btn-modal-success:hover {
     background-color: var(--sa-primary-hover);
     border-color: var(--sa-primary-hover);
-}
-
-/* Header Buttons */
-.btn-header-outline {
-    background-color: white;
-    color: #2563eb;
-    border: 1px solid #2563eb;
-    font-weight: 600;
-    padding: 8px 24px;
-    border-radius: 50px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    transition: all 0.2s;
-}
-
-.btn-header-outline:hover {
-    background-color: #eff6ff;
-    color: #1d4ed8;
-    border-color: #1d4ed8;
-    transform: translateY(-1px);
-}
-
-.btn-header-primary {
-    background-color: #2563eb;
-    color: white;
-    border: 1px solid #2563eb;
-    font-weight: 600;
-    padding: 8px 24px;
-    border-radius: 50px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    transition: all 0.2s;
-    box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2);
-}
-
-.btn-header-primary:hover {
-    background-color: #1d4ed8;
-    border-color: #1d4ed8;
-    transform: translateY(-1px);
-    box-shadow: 0 6px 10px -2px rgba(37, 99, 235, 0.3);
 }
 
 .student-action-modal {

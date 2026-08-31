@@ -222,13 +222,20 @@ class LicenseHelper {
         $token = $secretKey !== '' ? hash_hmac('sha256', $license_key . $domain . $timestamp, $secretKey) : '';
         $appInstanceId = hash('sha256', self::getLocalKey() . '_' . $domain);
 
+        // Licensing metadata must never inspect another institution's record.
+        $institution_name = trim((string)($_SESSION['institution_cache']['institution_name'] ?? ''));
+        if ($institution_name === '') {
+            $institution_name = 'Unknown Institution';
+        }
+
         $postData = [
             'license_key' => $license_key,
             'email' => $email,
             'domain' => $domain,
             'timestamp' => $timestamp,
             'app_instance_id' => $appInstanceId,
-            'request_type' => $request_type
+            'request_type' => $request_type,
+            'institution_name' => $institution_name
         ];
         if ($token !== '') {
             $postData['token'] = $token;

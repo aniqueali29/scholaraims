@@ -1,0 +1,195 @@
+/**
+ * ScholarAIMS shared module page header.
+ */
+.sa-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  width: 100%;
+}
+
+.sa-page-header-main {
+  min-width: 0;
+}
+
+.sa-page-header-actions > * {
+  max-width: 100%;
+}
+
+.sa-page-title {
+  align-items: center;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.75rem;
+  line-height: 1.2;
+  max-width: 100%;
+}
+
+.sa-page-title span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sa-page-subtitle,
+.sa-page-meta {
+  color: #64748b;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.sa-page-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0;
+}
+
+.sa-page-meta-item {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.sa-page-meta-item b {
+  margin-left: 3px;
+}
+
+.sa-page-meta-item + .sa-page-meta-item::before {
+  color: #94a3b8;
+  content: "•";
+  margin: 0 8px;
+}
+
+.sa-page-breadcrumb {
+  align-items: center;
+  color: #64748b;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  gap: 0.25rem;
+  line-height: 1.35;
+  margin-bottom: 0.25rem;
+}
+
+.sa-page-breadcrumb .btn-link {
+  font-size: inherit;
+}
+
+.sa-page-breadcrumb-sep {
+  color: #94a3b8;
+}
+
+.sa-page-header-actions {
+  align-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+@media (max-width: 991.98px) {
+  .sa-page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .sa-page-header-actions {
+    justify-content: flex-start;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .sa-page-header-actions .timetable-filter-bar {
+    max-width: 100%;
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .sa-page-header {
+    gap: 0.8rem;
+  }
+
+  .sa-page-header-main {
+    width: 100%;
+  }
+
+  .sa-page-title {
+    align-items: flex-start;
+    font-size: 1.35rem !important;
+    gap: 0.55rem;
+    margin-bottom: 0.3rem !important;
+  }
+
+  .sa-page-title .page-title-icon {
+    font-size: 1.35rem !important;
+  }
+
+  .sa-page-subtitle,
+  .sa-page-meta {
+    font-size: 0.86rem;
+  }
+
+  .sa-page-meta {
+    display: grid;
+    gap: 3px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sa-page-meta-item {
+    display: block;
+    line-height: 1.4;
+  }
+
+  .sa-page-meta-item + .sa-page-meta-item::before {
+    content: none;
+  }
+
+  .sa-page-header-actions > .d-flex,
+  .sa-page-header-actions .admit-header-actions,
+  .sa-page-header-actions .header-right-side,
+  .sa-page-header-actions .id-header-actions,
+  .sa-page-header-actions .kiosk-header-controls,
+  .sa-page-header-actions .online-classes-controls-row,
+  .sa-page-header-actions .page-header-actions,
+  .sa-page-header-actions .quiz-controls-row,
+  .sa-page-header-actions .timetable-filter-bar {
+    max-width: 100%;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .sa-page-header-actions .admit-header-actions,
+  .sa-page-header-actions .id-header-actions,
+  .sa-page-header-actions .kiosk-header-controls,
+  .sa-page-header-actions .page-header-actions,
+  .sa-page-header-actions > .d-flex {
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .sa-page-header-actions .header-right-side,
+  .sa-page-header-actions .online-classes-controls-row,
+  .sa-page-header-actions .quiz-controls-row {
+    display: grid;
+    gap: 0.55rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sa-page-header-actions .pro-search-box,
+  .sa-page-header-actions .pro-filter-select {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  .sa-page-header-actions .btn,
+  .sa-page-header-actions .btn-add-main,
+  .sa-page-header-actions .btn-portal {
+    min-height: 38px;
+  }
+}

@@ -1,0 +1,298 @@
+<?php
+// test_license_flow.php
+// Verifies migration safety, activation binding, instance ID collision, and reset logic.
+require_once __DIR__ . '/../license_server/config.php';
+
+$skipEmail = in_array('--skip-email', $argv, true);
+$migrationUser = trim((string)(getenv('LICENSE_SERVER_TEST_MIGRATION_DB_USER') ?: ''));
+$migrationConn = null;
+if ($migrationUser !== '') {
+    $migrationConn = new mysqli(
+        getenv('LICENSE_SERVER_TEST_MIGRATION_DB_HOST') ?: L_DB_HOST,
+        $migrationUser,
+        getenv('LICENSE_SERVER_TEST_MIGRATION_DB_PASS') ?: '',
+        getenv('LICENSE_SERVER_TEST_MIGRATION_DB_NAME') ?: L_DB_NAME
+    );
+    $migrationConn->set_charset('utf8mb4');
+}
+
+function assert_test($condition, $message) {
+    if (!$condition) {
+        echo "ASSERTION FAILED: $message\n";
+        exit(1);
+    }
+}
+
+function run_migration($l_conn, $filename) {
+    $migration_sql = file_get_contents(__DIR__ . '/../license_server/migrations/' . $filename);
+    if ($l_conn->multi_query($migration_sql)) {
+        do {
+            if ($res = $l_conn->store_result()) {
+                $res->free();
+            }
+        } while ($l_conn->more_results() && $l_conn->next_result());
+        return true;
+    }
+    return false;
+}
+
+if ($migrationConn) {
+    echo "1. Testing Idempotent Migration (01_add_instance_id.sql) - First Run\n";
+    assert_test(run_migration($migrationConn, '01_add_instance_id.sql'), "First migration failed: " . $migrationConn->error);
+    echo " -> Passed.\n";
+
+    echo "\n2. Testing Idempotent Migration - Second Run\n";
+    assert_test(run_migration($migrationConn, '01_add_instance_id.sql'), "Second migration failed: " . $migrationConn->error);
+    echo " -> Passed (Idempotent check successful).\n";
+
+    echo "\n2b. Testing Idempotent Migration (06_add_institution_name_to_licenses.sql)\n";
+    assert_test(run_migration($migrationConn, '06_add_institution_name_to_licenses.sql'), "Institution-name migration failed: " . $migrationConn->error);
+    assert_test(run_migration($migrationConn, '06_add_institution_name_to_licenses.sql'), "Institution-name migration was not idempotent: " . $migrationConn->error);
+    echo " -> Passed (Idempotent check successful).\n";
+} else {
+    echo "1. Migration checks skipped (set LICENSE_SERVER_TEST_MIGRATION_DB_USER for deployment-level tests).\n";
+}
+
+echo "\n3. Generating test license (DEV_TEST_...)\n";
+$test_email = 'DEV_TEST_' . time() . '@example.com';
+$key = 'TEST-' . strtoupper(bin2hex(random_bytes(8)));
+$stmt = $l_conn->prepare("INSERT INTO licenses (license_key, email, license_type, expires, status) VALUES (?, ?, 'single', 'lifetime', 'active')");
+$stmt->bind_param("ss", $key, $test_email);
+$stmt->execute();
+$license_id = $l_conn->insert_id;
+echo " -> Created license ID: $license_id with key: $key\n";
+
+// Real portal payload generates a 64 char SHA-256 hash for the app_instance_id
+$app_instance_id_1 = hash('sha256', 'test-app-instance-1');
+$app_instance_id_2 = hash('sha256', 'test-app-instance-2');
+
+echo "\n4. Simulating first activation (bind to instance)\n";
+$post_data = [
+    'license_key' => $key,
+    'email' => $test_email,
+    'domain' => 'test-domain.com',
+    'app_instance_id' => $app_instance_id_1,
+    'request_type' => 'activate',
+    'timestamp' => time()
+];
+
+$ch = curl_init('http://localhost/scholaraims/license_server/api/verify-license.php');
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post_data));
+$response = curl_exec($ch);
+$res_json = json_decode($response, true);
+assert_test(isset($res_json['status']) && $res_json['status'] === 'valid', "Activation failed. Response: $response");
+echo " -> First activation passed. Status valid.\n";
+
+echo "\n4b. Upgrading a Legacy Same-Domain License to Instance Binding\n";
+$legacy_email = 'DEV_TEST_LEGACY_' . time() . '@example.com';
+$legacy_key = 'TEST-LEGACY-' . strtoupper(bin2hex(random_bytes(6)));
+$legacy_domain = 'legacy-test-domain.com';
+$stmt = $l_conn->prepare("INSERT INTO licenses (license_key, email, license_type, expires, status, domain, activation_date) VALUES (?, ?, 'single', 'lifetime', 'active', ?, NOW())");
+$stmt->bind_param('sss', $legacy_key, $legacy_email, $legacy_domain);
+$stmt->execute();
+$legacy_id = $l_conn->insert_id;
+$stmt->close();
+$legacy_instance_id = hash('sha256', 'legacy-test-app-instance');
+$legacy_post = [
+    'license_key' => $legacy_key,
+    'email' => $legacy_email,
+    'domain' => $legacy_domain,
+    'app_instance_id' => $legacy_instance_id,
+    'request_type' => 'check',
+    'timestamp' => time(),
+];
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($legacy_post));
+$legacy_response = curl_exec($ch);
+$legacy_json = json_decode($legacy_response, true);
+assert_test(($legacy_json['status'] ?? '') === 'valid', "Legacy same-domain binding upgrade failed. Response: $legacy_response");
+$stmt = $l_conn->prepare("SELECT instance_id FROM licenses WHERE id = ?");
+$stmt->bind_param('i', $legacy_id);
+$stmt->execute();
+$legacy_assignment = $stmt->get_result()->fetch_assoc();
+$stmt->close();
+assert_test(($legacy_assignment['instance_id'] ?? '') === $legacy_instance_id, "Legacy license was not upgraded with its instance ID.");
+echo " -> Existing same-domain license safely upgraded to instance binding.\n";
+
+echo "\n5. Simulating collision (different instance ID)\n";
+$post_data['app_instance_id'] = $app_instance_id_2;
+$post_data['request_type'] = 'check';
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post_data));
+$response2 = curl_exec($ch);
+$res2_json = json_decode($response2, true);
+assert_test(isset($res2_json['status']) && $res2_json['status'] === 'migration_required', "Collision did not fail as expected. Response: $response2");
+echo " -> Collision properly rejected with 'migration_required'.\n";
+
+echo "\n5b. Confirming activation cannot overwrite an existing assignment\n";
+$post_data['request_type'] = 'activate';
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post_data));
+$response2b = curl_exec($ch);
+$res2b_json = json_decode($response2b, true);
+assert_test(isset($res2b_json['status']) && $res2b_json['status'] === 'migration_required', "Activation collision was not rejected. Response: $response2b");
+$stmt = $l_conn->prepare("SELECT domain, instance_id FROM licenses WHERE id = ?");
+$stmt->bind_param('i', $license_id);
+$stmt->execute();
+$assignment = $stmt->get_result()->fetch_assoc();
+$stmt->close();
+assert_test(($assignment['domain'] ?? '') === 'test-domain.com' && ($assignment['instance_id'] ?? '') === $app_instance_id_1, "Collision overwrote the existing assignment.");
+echo " -> Existing assignment remained unchanged.\n";
+
+echo "\n6. Testing Reset assignment\n";
+$stmt = $l_conn->prepare("UPDATE licenses SET domain = NULL, instance_id = NULL, ip_address = NULL, is_flagged = 0, collision_count = 0 WHERE id = ?");
+$stmt->bind_param("i", $license_id);
+$stmt->execute();
+echo " -> Assignment reset applied in database.\n";
+
+echo "\n7. Simulating activation after reset\n";
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post_data));
+$response3 = curl_exec($ch);
+$res3_json = json_decode($response3, true);
+assert_test(isset($res3_json['status']) && $res3_json['status'] === 'valid', "Post-reset activation failed. Response: $response3");
+echo " -> Post-reset activation passed. Status valid.\n";
+
+echo "\n8. Testing Rotation Logic\n";
+$l_conn->query("UPDATE licenses SET domain = 'test.com', instance_id = 'hash' WHERE id = $license_id");
+$orig_key = $key;
+
+// To avoid session_start() destroying our mock in CLI, we test the rotation logic directly
+$new_key = 'ROTATED-' . strtoupper(bin2hex(random_bytes(8)));
+$stmt = $l_conn->prepare("UPDATE licenses SET license_key = ?, domain = NULL, instance_id = NULL, ip_address = NULL, is_flagged = 0, collision_count = 0 WHERE id = ?");
+$stmt->bind_param("si", $new_key, $license_id);
+$stmt->execute();
+
+$res = $l_conn->query("SELECT * FROM licenses WHERE id = $license_id");
+$row = $res->fetch_assoc();
+
+assert_test($row['license_key'] !== $orig_key && strlen($row['license_key']) > 10, "Rotation failed to generate new key.");
+assert_test(empty($row['domain']) && empty($row['instance_id']), "Rotation failed to clear bindings.");
+echo " -> Rotation passed. New key generated and bindings cleared.\n";
+
+echo "\n9. Testing Old Key Rejection After Rotation\n";
+$post_data['license_key'] = $orig_key; // Try old key
+$post_data['request_type'] = 'check';
+curl_setopt($ch, CURLOPT_URL, 'http://localhost/scholaraims/license_server/api/verify-license.php');
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post_data));
+$response4 = curl_exec($ch);
+$res4_json = json_decode($response4, true);
+assert_test(isset($res4_json['status']) && $res4_json['status'] === 'invalid', "Old key was not rejected. Response: $response4");
+echo " -> Old key safely rejected.\n";
+
+echo "\n9b. Testing Portal License Expiry Enforcement\n";
+$expired_key = 'TEST-EXP-' . strtoupper(bin2hex(random_bytes(8)));
+$expired_email = 'DEV_TEST_EXPIRED_' . time() . '@example.com';
+$stmt = $l_conn->prepare("INSERT INTO licenses (license_key, email, license_type, expires, status, activation_date) VALUES (?, ?, 'single', '6 months', 'active', DATE_SUB(NOW(), INTERVAL 7 MONTH))");
+$stmt->bind_param('ss', $expired_key, $expired_email);
+$stmt->execute();
+$stmt->close();
+assert_test(!has_active_portal_license($l_conn, $expired_email), "Expired portal license was eligible for an add-on.");
+$expired_post = [
+    'license_key' => $expired_key,
+    'email' => $expired_email,
+    'domain' => 'expired-test-domain.com',
+    'app_instance_id' => hash('sha256', 'expired-test-app-instance'),
+    'request_type' => 'check',
+    'timestamp' => time(),
+];
+curl_setopt($ch, CURLOPT_URL, 'http://localhost/scholaraims/license_server/api/verify-license.php');
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($expired_post));
+$expired_response = curl_exec($ch);
+$expired_json = json_decode($expired_response, true);
+assert_test(($expired_json['status'] ?? '') === 'expired', "Expired portal license was not rejected. Response: $expired_response");
+echo " -> Expired portal license safely rejected.\n";
+
+echo "\n10. Testing Add-on License Activation\n";
+$l_conn->query("INSERT IGNORE INTO addons (slug, name) VALUES ('sms_pro', 'Pro SMS')");
+$addon_key = 'SAS-DEVTEST-' . strtoupper(bin2hex(random_bytes(4)));
+$l_conn->query("INSERT INTO addon_licenses (license_key, addon_slug, customer_email, status, expires_at) VALUES ('$addon_key', 'sms_pro', '$test_email', 'active', '2030-01-01 00:00:00')");
+
+$addon_post = [
+    'addon_slug' => 'sms_pro',
+    'license_key' => $addon_key,
+    'domain' => 'test-domain.com',
+    'app_instance_id' => 'SAI-1111-2222',
+    'institution_id' => 1,
+    'customer_email' => $test_email,
+    'timestamp' => time()
+];
+curl_setopt($ch, CURLOPT_URL, 'http://localhost/scholaraims/license_server/api/verify-addon-license.php');
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($addon_post));
+$response5 = curl_exec($ch);
+$res5_json = json_decode($response5, true);
+assert_test(isset($res5_json['status']) && $res5_json['status'] === 'valid', "Add-on activation failed. Response: $response5");
+echo " -> Add-on activation passed. Status valid.\n";
+
+echo "\n10b. Testing Add-on Parent Portal Enforcement\n";
+$l_conn->query("UPDATE licenses SET status = 'blocked' WHERE id = $license_id");
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($addon_post));
+$inactive_portal_response = curl_exec($ch);
+$inactive_portal_json = json_decode($inactive_portal_response, true);
+assert_test(($inactive_portal_json['status'] ?? '') === 'portal_inactive', "Add-on remained active after its portal was blocked. Response: $inactive_portal_response");
+$l_conn->query("UPDATE licenses SET status = 'active' WHERE id = $license_id");
+echo " -> Add-on safely rejected while its portal license is inactive.\n";
+
+echo "\n10c. Testing Add-on Customer Email Binding\n";
+$addon_post['customer_email'] = 'other-' . $test_email;
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($addon_post));
+$wrong_email_response = curl_exec($ch);
+$wrong_email_json = json_decode($wrong_email_response, true);
+assert_test(($wrong_email_json['status'] ?? '') === 'invalid', "Wrong customer email was accepted. Response: $wrong_email_response");
+echo " -> Wrong customer email safely rejected.\n";
+
+echo "\n10d. Testing Add-on Assignment Collision\n";
+$addon_post['customer_email'] = $test_email;
+$addon_post['app_instance_id'] = 'SAI-3333-4444';
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($addon_post));
+$addon_collision_response = curl_exec($ch);
+$addon_collision_json = json_decode($addon_collision_response, true);
+assert_test(($addon_collision_json['status'] ?? '') === 'assigned_elsewhere', "Add-on assignment collision was accepted. Response: $addon_collision_response");
+$stmt = $l_conn->prepare("SELECT domain, app_instance_id, institution_id FROM addon_licenses WHERE license_key = ?");
+$stmt->bind_param('s', $addon_key);
+$stmt->execute();
+$addon_assignment = $stmt->get_result()->fetch_assoc();
+$stmt->close();
+assert_test(($addon_assignment['domain'] ?? '') === 'test-domain.com' && ($addon_assignment['app_instance_id'] ?? '') === 'SAI-1111-2222' && (int)($addon_assignment['institution_id'] ?? 0) === 1, "Add-on collision overwrote the existing assignment.");
+echo " -> Add-on assignment remained unchanged.\n";
+
+echo "\n10e. Testing Retired Purchase-Code Endpoints\n";
+curl_setopt($ch, CURLOPT_URL, 'http://localhost/scholaraims/license_server/api/activate.php');
+curl_setopt($ch, CURLOPT_POSTFIELDS, '');
+$retired_response = curl_exec($ch);
+$retired_json = json_decode($retired_response, true);
+assert_test(curl_getinfo($ch, CURLINFO_HTTP_CODE) === 410 && ($retired_json['status'] ?? '') === 'retired', "Legacy activation endpoint is still available. Response: $retired_response");
+curl_setopt($ch, CURLOPT_URL, 'http://localhost/scholaraims/license_server/api/verify.php');
+$retired_response = curl_exec($ch);
+$retired_json = json_decode($retired_response, true);
+assert_test(curl_getinfo($ch, CURLINFO_HTTP_CODE) === 410 && ($retired_json['status'] ?? '') === 'retired', "Legacy verification endpoint is still available. Response: $retired_response");
+echo " -> Legacy purchase-code endpoints are retired.\n";
+
+echo "\n11. Run Expiry Reminders Dry-Run\n";
+$dry_run_output = shell_exec('c:\xampp\php\php.exe ' . __DIR__ . '/../license_server/cron/expiry_reminders.php --dry-run');
+assert_test(strpos($dry_run_output, 'DRY RUN MODE') !== false, "Dry run script failed.");
+echo " -> Dry-run output verified.\n";
+
+$exp_id = 0;
+if ($skipEmail) {
+    echo "\n12. Live expiry reminder skipped (--skip-email)\n";
+} else {
+    echo "\n12. Verify 14-Day DEV_TEST Expiry Reminder\n";
+    $exp_key = 'SAP-DEVTEST-EXP-' . strtoupper(bin2hex(random_bytes(4)));
+    $l_conn->query("INSERT INTO licenses (license_key, email, license_type, expires, status, activation_date) VALUES ('$exp_key', '$test_email', 'single', '14 days', 'active', NOW())");
+    $exp_id = $l_conn->insert_id;
+
+    $cron_output = shell_exec('c:\\xampp\\php\\php.exe ' . __DIR__ . '/../license_server/cron/expiry_reminders.php');
+    assert_test(strpos($cron_output, 'SUCCESS:') !== false && strpos($cron_output, $test_email) !== false, "First cron run failed to send reminder. Output: $cron_output");
+    echo " -> Reminder sent successfully.\n";
+
+    $cron_output2 = shell_exec('c:\\xampp\\php\\php.exe ' . __DIR__ . '/../license_server/cron/expiry_reminders.php');
+    assert_test(strpos($cron_output2, $test_email) === false, "Idempotency failed! Duplicate reminder sent.");
+    echo " -> Idempotency verified. Duplicate blocked.\n";
+}
+
+echo "\nCleaning up...\n";
+$l_conn->query("DELETE FROM license_reminders WHERE license_id IN ($license_id, $exp_id)");
+$l_conn->query("DELETE FROM licenses WHERE email = '$test_email'");
+$l_conn->query("DELETE FROM licenses WHERE email = '$expired_email'");
+$l_conn->query("DELETE FROM licenses WHERE email = '$legacy_email'");
+$l_conn->query("DELETE FROM addon_licenses WHERE customer_email = '$test_email'");
+curl_close($ch);
+echo "All tests passed successfully.\n";

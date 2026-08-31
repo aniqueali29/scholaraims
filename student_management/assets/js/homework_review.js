@@ -408,74 +408,31 @@
             });
         };
 
-        window.exportToCSV = function () {
-            const fd = new FormData();
-            fd.append('export', 'csv');
-            fd.append('csrf_token', getCsrfToken());
-            const exportUrl = typeof getAjaxTargetUrl === 'function'
-                ? getAjaxTargetUrl(`homework_review.php?id=${encodeURIComponent(config.hwId || '')}`)
-                : `homework_review.php?id=${encodeURIComponent(config.hwId || '')}`;
+        window.openHomeworkPreview = function (format) {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
+            form.target = 'scholaraims_homework_preview';
 
-            fetch(exportUrl, { method: 'POST', body: fd, credentials: 'same-origin' })
-            .then(async response => {
-                if (!response.ok) throw new Error((await response.text()).trim() || 'Export failed');
-                return response.blob();
-            })
-            .then(blob => {
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = `homework_submissions_${config.hwId || 'export'}.csv`;
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                URL.revokeObjectURL(url);
-                if (typeof showToast === 'function') showToast('Submission data exported to CSV.', 'success');
-            })
-            .catch(() => {
-                if (typeof showToast === 'function') showToast('Submission export failed.', 'danger');
-            });
-        };
+            const addInput = (name, value) => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                input.value = value;
+                form.appendChild(input);
+            };
 
-        window.exportToPDF = function () {
-            try {
-                if (!window.jspdf) {
-                    if (typeof showToast === 'function') showToast('PDF export library loading...', 'warning');
-                    return;
-                }
-                const { jsPDF } = window.jspdf;
-                const doc = new jsPDF();
-                const body = config.submissionsPdfData || [];
+            addInput('source', 'homework_submissions');
+            addInput('doc_type', format === 'pdf' ? 'pdf' : 'csv');
+            addInput('homework_id', config.hwId || '');
+            addInput('csrf_token', getCsrfToken());
 
-                doc.setFontSize(18);
-                doc.setTextColor(40, 40, 40);
-                doc.text("Homework Results: " + (config.hwTitle || 'Homework'), 14, 20);
+            document.body.appendChild(form);
+            form.submit();
+            document.body.removeChild(form);
 
-                doc.setFontSize(11);
-                doc.setTextColor(100, 100, 100);
-                doc.text("Class: " + (config.hwClass || ''), 14, 28);
-                doc.text("Subject: " + (config.hwSubject || 'General'), 14, 34);
-                doc.text("Date Exported: " + new Date().toLocaleDateString(), 14, 40);
-
-                if (typeof doc.autoTable === 'function') {
-                    doc.autoTable({
-                        startY: 50,
-                        head: [['Student Name', 'Status', 'Submitted At', 'Grade']],
-                        body: body.map(row => [row.name, row.status, row.at, row.grade]),
-                        styles: { fontSize: 9, cellPadding: 4 },
-                        headStyles: { fillColor: [78, 115, 223], textColor: 255, fontStyle: 'bold' },
-                        alternateRowStyles: { fillColor: [248, 249, 252] },
-                        margin: { top: 50 }
-                    });
-                }
-
-                const filename = `Homework_Results_${(config.hwTitle || 'homework').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
-                doc.save(filename);
-
-                if (typeof showToast === 'function') showToast('Report generated! Your PDF is ready.', 'success');
-            } catch (error) {
-                console.error("PDF Export Error:", error);
-                if (typeof showToast === 'function') showToast("Failed to generate PDF: " + error.message, 'danger');
+            if (typeof showToast === 'function') {
+                showToast(format === 'pdf' ? 'Opening PDF document preview in new tab...' : 'Opening CSV preview in new tab...', 'success');
             }
         };
 
@@ -492,8 +449,9 @@
                 return;
             }
 
-            if (e.target.closest('.js-export-csv')) {
-                exportToCSV();
+            const exportBtn = e.target.closest('.js-export-homework');
+            if (exportBtn) {
+                openHomeworkPreview(exportBtn.dataset.format || 'csv');
                 return;
             }
 

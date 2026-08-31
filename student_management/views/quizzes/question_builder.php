@@ -2,6 +2,7 @@
 /**
  * View Partial: Question Builder & Quiz Configuration Form (Previous UI Restored)
  */
+require_once __DIR__ . '/../layout/page_header.php';
 ?>
 <div class="container mt-5 pt-4 mb-5">
     <form method="POST" id="quizForm" action="create_quiz.php">
@@ -10,19 +11,20 @@
             <input type="hidden" name="edit_quiz_id" value="<?php echo intval($quiz_data['id']); ?>">
         <?php endif; ?>
         
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
-            <div>
-                <h2 class="fw-bold text-primary mb-0"><?php echo $quiz_data ? 'Edit Quiz' : 'Create New Quiz'; ?></h2>
-            </div>
-            <div class="d-grid gap-2 d-sm-flex">
-                <button type="submit" class="btn btn-success rounded-pill px-4 shadow-sm fw-bold d-flex align-items-center justify-content-center">
-                    <i class="fas fa-check me-2"></i><?php echo $quiz_data ? 'Update Quiz' : 'Publish Quiz'; ?>
-                </button>
-                <button type="button" class="btn-header-outline shadow-sm justify-content-center text-nowrap js-btn-load-module" data-module="quizzes.php">
-                    <i class="fas fa-arrow-left me-1"></i> Back to Quizzes
-                </button>
-            </div>
-        </div>
+        <?php ob_start(); ?>
+            <button type="submit" id="publishQuizButton" class="btn btn-success rounded-pill px-3 px-md-4 py-2 shadow-sm fw-bold d-inline-flex align-items-center justify-content-center text-nowrap">
+                <i class="fas fa-check me-2"></i><?php echo $quiz_data ? 'Update Quiz' : 'Publish Quiz'; ?>
+            </button>
+        <?php $quizBuilderActions = ob_get_clean(); ?>
+        <?php renderPageHeader([
+            'title' => $quiz_data ? 'Edit Quiz' : 'Create New Quiz',
+            'subtitle' => 'Configure quiz details, questions, marks, timing, and assigned students.',
+            'actions' => $quizBuilderActions,
+            'breadcrumb' => [
+                ['html' => '<button type="button" class="btn btn-link text-primary text-decoration-none fw-semibold js-btn-load-module p-0 align-baseline" data-module="quizzes.php"><i class="fas fa-arrow-left me-1"></i> Quizzes</button>'],
+                ['label' => $quiz_data ? 'Edit Quiz' : 'Create Quiz'],
+            ],
+        ]); ?>
 
         <div class="row g-4">
             <!-- Left Column: Quiz Details Settings -->
@@ -106,19 +108,26 @@
                         </div>
                     </div>
 
+                    <div id="quizAudiencePreview" class="quiz-audience-preview mb-3" role="status" aria-live="polite">
+                        <i class="fas fa-users" aria-hidden="true"></i>
+                        <span>Select a program and class to check recipients.</span>
+                    </div>
+
                     <hr class="text-muted opacity-25">
                     
                     <?php 
-                        $start_date = $quiz_data ? date('Y-m-d', strtotime($quiz_data['start_time'])) : date('Y-m-d');
-                        $start_time_val = $quiz_data ? date('H:i', strtotime($quiz_data['start_time'])) : '09:00';
-                        $end_date = $quiz_data ? date('Y-m-d', strtotime($quiz_data['end_time'])) : date('Y-m-d');
-                        $end_time_val = $quiz_data ? date('H:i', strtotime($quiz_data['end_time'])) : '17:00';
+                        $defaultQuizStart = (new DateTimeImmutable('now'))->modify('+15 minutes');
+                        $defaultQuizEnd = $defaultQuizStart->modify('+1 day');
+                        $start_date = $quiz_data ? date('Y-m-d', strtotime($quiz_data['start_time'])) : $defaultQuizStart->format('Y-m-d');
+                        $start_time_val = $quiz_data ? date('H:i', strtotime($quiz_data['start_time'])) : $defaultQuizStart->format('H:i');
+                        $end_date = $quiz_data ? date('Y-m-d', strtotime($quiz_data['end_time'])) : $defaultQuizEnd->format('Y-m-d');
+                        $end_time_val = $quiz_data ? date('H:i', strtotime($quiz_data['end_time'])) : $defaultQuizEnd->format('H:i');
                     ?>
 
                     <div class="row g-2 mb-3">
                         <div class="col-7">
                             <label class="form-label small fw-bold text-muted">Start Date</label>
-                            <input type="date" name="start_date" class="form-control rounded-pill" value="<?php echo $start_date; ?>" required>
+                            <input type="date" name="start_date" class="form-control rounded-pill" min="<?php echo date('Y-m-d'); ?>" value="<?php echo $start_date; ?>" required>
                         </div>
                         <div class="col-5">
                             <label class="form-label small fw-bold text-muted">Time</label>
@@ -141,7 +150,7 @@
                         <label class="form-label small fw-bold text-muted">Duration (Minutes)</label>
                         <div class="input-group">
                             <span class="input-group-text bg-light border-end-0 rounded-start-pill ps-3"><i class="fas fa-stopwatch text-muted"></i></span>
-                            <input type="number" name="duration" class="form-control border-start-0 rounded-end-pill" value="<?php echo intval($quiz_data['duration_minutes'] ?? 30); ?>" required>
+                            <input type="number" name="duration" class="form-control border-start-0 rounded-end-pill" value="<?php echo intval($quiz_data['duration_minutes'] ?? 30); ?>" min="1" max="480" required>
                         </div>
                     </div>
 
@@ -191,6 +200,8 @@
     let questionCount = 0;
     const container = document.getElementById('questions-container');
     const emptyState = document.getElementById('empty-state');
+    const quizSections = <?php echo json_encode($class_sections); ?>;
+    const quizSubjects = <?php echo json_encode($subjects); ?>;
 
     function escapeHTML(str) {
         return String(str || '').replace(/[&<>"']/g, function(m) {
@@ -350,6 +361,95 @@
         };
         reader.readAsText(file);
     });
+
+    const classSelect = document.getElementById('classSelect');
+    const sectionSelect = document.getElementById('sectionSelect');
+    const subjectSelect = document.getElementById('subjectSelect');
+    const deptTechSelect = document.getElementById('deptTechSelect') || document.getElementById('deptTechSelectHidden');
+    const publishButton = document.getElementById('publishQuizButton');
+    const normalize = value => String(value || '').replace(/^Class\s+/i, '').trim().toLowerCase();
+
+    function audienceParts() {
+        const [departmentId = '', technologyId = ''] = String(deptTechSelect?.value || '').split('_');
+        return { departmentId, technologyId };
+    }
+
+    function loadQuizSections(selected = '') {
+        const { departmentId, technologyId } = audienceParts();
+        const sections = [...new Set(quizSections.filter(item => {
+            return normalize(item.class_name) === normalize(classSelect?.value)
+                && (!departmentId || Number(item.department_id) === Number(departmentId))
+                && (!technologyId || Number(item.technology_id) === Number(technologyId));
+        }).map(item => item.section).filter(Boolean))];
+        sectionSelect.replaceChildren(new Option('All Sections', ''));
+        sections.forEach(section => sectionSelect.add(new Option(`Section ${section}`, section, false, section === selected)));
+    }
+
+    function loadQuizSubjects(selected = '') {
+        const { technologyId } = audienceParts();
+        const section = sectionSelect?.value || '';
+        const matches = quizSubjects.filter(subject => {
+            return normalize(subject.class_name) === normalize(classSelect?.value)
+                && (!technologyId || !subject.technology_id || Number(subject.technology_id) === Number(technologyId))
+                && (!section || !subject.section || normalize(subject.section) === normalize(section));
+        });
+        subjectSelect.replaceChildren(new Option(classSelect?.value ? 'Select Subject' : 'Select Class First', ''));
+        matches.forEach(subject => subjectSelect.add(new Option(subject.subject_name, subject.id, false, Number(subject.id) === Number(selected))));
+    }
+
+    let audienceTimer = null;
+    function queueQuizAudiencePreview() {
+        clearTimeout(audienceTimer);
+        audienceTimer = setTimeout(updateQuizAudiencePreview, 180);
+    }
+
+    async function updateQuizAudiencePreview() {
+        const preview = document.getElementById('quizAudiencePreview');
+        if (!preview || !publishButton) return;
+        const data = new FormData(document.getElementById('quizForm'));
+        data.set('action', 'preview_quiz_audience');
+        for (const key of [...data.keys()]) if (key.startsWith('questions[')) data.delete(key);
+        preview.classList.remove('is-valid', 'is-invalid');
+        preview.querySelector('span').textContent = 'Checking selected audience...';
+        try {
+            const response = await fetch('create_quiz.php?ajax=1', { method: 'POST', body: data, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            const result = await response.json();
+            preview.classList.add(result.success ? 'is-valid' : 'is-invalid');
+            preview.querySelector('span').textContent = result.success
+                ? `${result.count} active student${Number(result.count) === 1 ? '' : 's'} will receive this quiz.`
+                : (result.message || 'No active students match this quiz audience.');
+            publishButton.disabled = !result.success;
+        } catch (error) {
+            preview.classList.add('is-invalid');
+            preview.querySelector('span').textContent = 'Could not verify the audience. Please try again.';
+            publishButton.disabled = true;
+        }
+    }
+
+    classSelect?.addEventListener('change', function() {
+        loadQuizSections();
+        loadQuizSubjects();
+        queueQuizAudiencePreview();
+    });
+    deptTechSelect?.addEventListener('change', function() {
+        loadQuizSections();
+        loadQuizSubjects();
+        queueQuizAudiencePreview();
+    });
+    sectionSelect?.addEventListener('change', function() {
+        loadQuizSubjects();
+        queueQuizAudiencePreview();
+    });
+    document.getElementById('quizForm')?.addEventListener('submit', function() {
+        if (this.checkValidity() && publishButton) {
+            publishButton.disabled = true;
+            publishButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Publishing...';
+        }
+    });
+
+    loadQuizSections(<?php echo json_encode($quiz_data['section'] ?? ''); ?>);
+    loadQuizSubjects(<?php echo json_encode($quiz_data['subject_id'] ?? ''); ?>);
+    queueQuizAudiencePreview();
 
     // Initial populate if edit mode
     <?php if (!empty($existing_questions)): ?>

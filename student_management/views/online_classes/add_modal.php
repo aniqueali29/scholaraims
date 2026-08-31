@@ -2,10 +2,11 @@
 /**
  * View Partial: Schedule Online Class Modal (Fixed Sticky Footer & Smooth Scroll)
  */
+$defaultClassStart = (new DateTimeImmutable('now'))->modify('+15 minutes');
 ?>
 <div class="modal fade" id="addClassModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <form action="" method="POST" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+        <form action="online_classes.php?ajax=1" method="POST" id="addOnlineClassForm" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <input type="hidden" name="action" value="add_online_class">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token ?? ($_SESSION['csrf_token'] ?? '')); ?>">
             
@@ -18,16 +19,6 @@
             
             <div class="modal-body p-4">
                 <div class="row g-3">
-                    <div class="col-md-4">
-                        <label class="form-label small fw-bold text-dark mb-1">Target Class *</label>
-                        <select name="class_name" id="classSelectOnline" class="form-select rounded-3 shadow-none border" required>
-                            <option value="All">All Classes</option>
-                            <?php foreach ($classes as $c): ?>
-                                <option value="<?php echo htmlspecialchars($c); ?>">Class <?php echo htmlspecialchars($c); ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    
                     <div class="col-md-4 <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'd-none' : ''; ?>">
                         <label class="form-label small fw-bold text-dark mb-1">Department / Program</label>
                         <select name="dept_tech" id="deptTechSelectOnline" class="form-select rounded-3 shadow-none border">
@@ -59,6 +50,16 @@
                     <?php endif; ?>
 
                     <div class="col-md-4">
+                        <label class="form-label small fw-bold text-dark mb-1">Target Class *</label>
+                        <select name="class_name" id="classSelectOnline" class="form-select rounded-3 shadow-none border" required>
+                            <option value="All">All Classes</option>
+                            <?php foreach ($classes as $c): ?>
+                                <option value="<?php echo htmlspecialchars($c); ?>">Class <?php echo htmlspecialchars($c); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
                         <label class="form-label small fw-bold text-dark mb-1">Section</label>
                         <select name="section" id="sectionSelect" class="form-select rounded-3 shadow-none border">
                             <option value="">All Sections</option>
@@ -72,7 +73,7 @@
                     <div class="col-md-4">
                         <label class="form-label small fw-bold text-dark mb-1">Subject</label>
                         <select name="subject_id" id="subjectSelectOnline" class="form-select rounded-3 shadow-none border">
-                            <option value="">Select Technology &amp; Section</option>
+                            <option value="">Select a program and class first</option>
                         </select>
                     </div>
                     
@@ -92,11 +93,11 @@
 
                     <div class="col-md-4">
                         <label class="form-label small fw-bold text-dark mb-1">Date *</label>
-                        <input type="date" name="class_date" class="form-control rounded-3 shadow-none border" required value="<?php echo date('Y-m-d'); ?>">
+                        <input type="date" name="class_date" class="form-control rounded-3 shadow-none border" required min="<?php echo date('Y-m-d'); ?>" value="<?php echo $defaultClassStart->format('Y-m-d'); ?>">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-bold text-dark mb-1">Start Time *</label>
-                        <input type="time" name="start_time" class="form-control rounded-3 shadow-none border" required value="<?php echo date('H:i'); ?>">
+                        <input type="time" name="start_time" class="form-control rounded-3 shadow-none border" required value="<?php echo $defaultClassStart->format('H:i'); ?>">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-bold text-dark mb-1">Duration (mins)</label>
@@ -107,12 +108,19 @@
                         <label class="form-label small fw-bold text-dark mb-1">Description / Instructions</label>
                         <textarea name="description" class="form-control rounded-3 shadow-none border" rows="2" placeholder="Notes for students before joining..."></textarea>
                     </div>
+
+                    <div class="col-12">
+                        <div id="onlineClassAudiencePreview" class="online-class-audience-preview" role="status" aria-live="polite">
+                            <i class="fas fa-users" aria-hidden="true"></i>
+                            <span>Checking selected audience...</span>
+                        </div>
+                    </div>
                 </div>
             </div>
 
             <div class="modal-footer border-top bg-light py-3 px-4 d-flex justify-content-end gap-2">
                 <button type="button" class="btn btn-light rounded-pill px-4 fw-semibold border shadow-none" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">Schedule Class</button>
+                <button type="submit" id="scheduleOnlineClassButton" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">Schedule Class</button>
             </div>
         </form>
     </div>

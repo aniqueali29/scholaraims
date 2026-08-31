@@ -5,6 +5,7 @@
  */
 require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/SecurityHelper.php';
+require_once __DIR__ . '/ModuleService.php';
 
 /**
  * Sentinel value representing the "All Time" view (no session filter).
@@ -345,14 +346,6 @@ function isModuleEnabled($module, $institution) {
     
     $enabled = array_map('trim', explode(',', (string)$institution['enabled_modules']));
     
-    // Feature Grouping: If the parent module is enabled, sub-modules follow
-    if ($module === 'fee_invoices' && in_array('finance', $enabled)) {
-        return true;
-    }
-    if (in_array($module, ['library', 'library_books', 'library_transactions', 'student_library', 'staff_library']) && in_array('library', $enabled)) {
-        return true;
-    }
-
     $has_legacy_builder = in_array('builder', $enabled);
     if ($has_legacy_builder) {
         if (in_array($module, ['admit_cards', 'id_cards', 'qr_generator', 'admit_card_builder', 'id_card_builder'])) {
@@ -362,6 +355,11 @@ function isModuleEnabled($module, $institution) {
         }
     } else {
         $val = in_array(trim($module), $enabled);
+    }
+
+    $parent = ModuleService::getParentModuleMap()[trim((string)$module)] ?? null;
+    if ($parent !== null) {
+        $val = in_array($parent, $enabled, true);
     }
 
     if (($module === 'admit_cards' || $module === 'admit_card_builder') && $val) {
@@ -398,7 +396,7 @@ function checkPermission($module) {
     // 0. GLOBAL MODULE ENABLEMENT CHECK
     // If we have an institution in session or can fetch it, check if module is globally enabled
     // Note: Some modules/actions are core or sub-permissions and shouldn't be blocked if not in the global modules list
-    $core_modules = ['students', 'dashboard', 'profile', 'settings', 'staff_management', 'role_management', 'institution_profile', 'email_center', 'audit_logs', 'edit_past_attendance', 'id_card_builder', 'sms_monitoring', 'module_management', 'performance'];
+    $core_modules = ['students', 'dashboard', 'profile', 'settings', 'staff_management', 'role_management', 'institution_profile', 'audit_logs', 'edit_past_attendance', 'module_management'];
     if (!in_array($module, $core_modules)) {
         $inst = $GLOBALS['institution'] ?? null;
         if (!$inst && isset($_SESSION['institution_id']) && ($conn instanceof mysqli && !$conn->connect_error)) {
@@ -566,28 +564,7 @@ function getInstitutionFavicon($institution) {
     return 'assets/img/scholaraims_favicon.png';
 }
 
-/**
- * Log administrative actions to the audit trail.
- * Auto-creates the table if it does not exist.
- */
-function logAdminAction($conn, $institution_id, $email, $action, $details) {
-    // ISSUE 4: Remove DDL/Migration logic from runtime path
-    // Schema should be managed via separate migration script.
-
-    try {
-        $ip   = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-        $stmt = $conn->prepare("INSERT INTO admin_logs (institution_id, admin_email, action, details, ip_address) VALUES (?, ?, ?, ?, ?)");
-        if ($stmt) {
-            $stmt->bind_param("issss", $institution_id, $email, $action, $details, $ip);
-            $stmt->execute();
-            $stmt->close();
-        } else {
-            error_log("logAdminAction: Database preparation failed for admin_logs. Check if table exists.");
-        }
-    } catch (Throwable $e) {
-        error_log("logAdminAction failed: " . $e->getMessage());
-    }
-}
+require_once(__DIR__ . '/audit_helpers.php');
 
 /**
  * Standardized JSON API Dispatcher

@@ -10,11 +10,11 @@ This file converts the honest project review into a practical Antigravity IDE wo
 
 These checks passed during the review and should be kept green while fixing the issues below:
 
-- `C:\xampp\php\php.exe tools\production_readiness_audit.php`
+- `C:\xampp\php\php.exe tools\audit_production_readiness.php`
   - Result: `11 PASSED | 0 WARNINGS | 0 FAILED`
-- `C:\xampp\php\php.exe tools\security_route_check.php`
+- `C:\xampp\php\php.exe tools\audit_route_security.php`
   - Result: all checked anonymous/missing-CSRF routes were blocked safely.
-- `C:\xampp\php\php.exe tools\verify_modernization.php`
+- `C:\xampp\php\php.exe tools\audit_modernization.php`
   - Result: `ALL SYSTEMS VERIFIED: 100% MODERNIZATION PASS RATE`
   - Included backup archive HMAC validation and restore drill.
 
@@ -96,7 +96,7 @@ registration-portal/uploads/*
 
 ```powershell
 git ls-files registration-portal\uploads
-C:\xampp\php\php.exe tools\package_release.php
+C:\xampp\php\php.exe tools\build_release_package.php
 ```
 
 ---
@@ -203,7 +203,7 @@ A dirty tree makes it impossible to know what is actually part of the release. I
 
 ```powershell
 git status --short
-C:\xampp\php\php.exe tools\package_release.php
+C:\xampp\php\php.exe tools\build_release_package.php
 ```
 
 ---
@@ -255,7 +255,7 @@ The current implementation is not an obvious open zip-slip hole because entries 
 
 ```powershell
 rg -n "extractTo\(" includes tools
-C:\xampp\php\php.exe tools\production_readiness_audit.php
+C:\xampp\php\php.exe tools\audit_production_readiness.php
 ```
 
 ---
@@ -390,7 +390,7 @@ Returning OTPs to the browser is acceptable only for an explicit local/dev mode.
 
 ```powershell
 rg -n "debug_otp|DEV OTP|Development OTP" includes student_management auth api
-C:\xampp\php\php.exe tools\security_route_check.php
+C:\xampp\php\php.exe tools\audit_route_security.php
 ```
 
 ---
@@ -462,7 +462,7 @@ Some of these may be valuable project docs; others are generated/internal tool o
 - Keep source documentation that helps developers.
 - Exclude generated analysis folders such as `graphify-out/`.
 - Decide whether `.agents/`, `.claude/`, and internal docs belong in public/customer-facing source.
-- Ensure `tools/package_release.php` excludes internal-only material.
+- Ensure `tools/build_release_package.php` excludes internal-only material.
 
 ### Done When
 
@@ -473,7 +473,7 @@ Some of these may be valuable project docs; others are generated/internal tool o
 
 ```powershell
 git status --short
-C:\xampp\php\php.exe tools\package_release.php
+C:\xampp\php\php.exe tools\build_release_package.php
 ```
 
 ---
@@ -568,7 +568,7 @@ This is correct for active development, but it must not be used for a final cust
 
 ```powershell
 Get-Content includes\version.php
-C:\xampp\php\php.exe tools\package_release.php
+C:\xampp\php\php.exe tools\build_release_package.php
 ```
 
 ---
@@ -621,16 +621,16 @@ Before tagging or packaging production:
 4. Run:
 
 ```powershell
-C:\xampp\php\php.exe tools\verify_modernization.php
-C:\xampp\php\php.exe tools\production_readiness_audit.php
-C:\xampp\php\php.exe tools\security_route_check.php
-C:\xampp\php\php.exe tools\verify_backup_archive.php
-C:\xampp\php\php.exe tools\restore_drill.php
+C:\xampp\php\php.exe tools\audit_modernization.php
+C:\xampp\php\php.exe tools\audit_production_readiness.php
+C:\xampp\php\php.exe tools\audit_route_security.php
+C:\xampp\php\php.exe tools\verify_backup_integrity.php
+C:\xampp\php\php.exe tools\test_backup_restore.php
 npx playwright test
-C:\xampp\php\php.exe tools\package_release.php
+C:\xampp\php\php.exe tools\build_release_package.php
 ```
 
-Packaging note: `tools/package_release.php` now fails if `ZipArchive::close()` cannot finalize the ZIP, instead of printing a false success message after a Windows file-lock/permission error.
+Packaging note: `tools/build_release_package.php` now fails if `ZipArchive::close()` cannot finalize the ZIP, instead of printing a false success message after a Windows file-lock/permission error.
 
 5. Run fresh customer install verification:
 
@@ -662,7 +662,7 @@ These are intentional production-readiness fixes and are release-safe after audi
 - `includes/EnvLoader.php`
 - `includes/ModuleService.php`
 - `includes/SessionService.php`
-- `tools/package_release.php`
+- `tools/build_release_package.php`
 - `registration-portal/uploads/.gitkeep`
 - tracked deletions for runtime files under `registration-portal/uploads/`
 - `production.md`
@@ -680,9 +680,9 @@ Validation already performed:
 
 - Changed PHP files pass `php -l`.
 - Add-on ZIP extractor rejects traversal and extracts safe ZIPs.
-- `tools/security_route_check.php` passed.
-- `tools/production_readiness_audit.php` passed.
-- `tools/verify_modernization.php` passed.
+- `tools/audit_route_security.php` passed.
+- `tools/audit_production_readiness.php` passed.
+- `tools/audit_modernization.php` passed.
 - Fresh dev package was generated and inspected for excluded internal paths.
 
 ### Group B - Tenant Isolation / Service Correctness Batch
@@ -720,8 +720,8 @@ Observed pattern:
 Required before commit:
 
 ```powershell
-C:\xampp\php\php.exe tools\production_readiness_audit.php
-C:\xampp\php\php.exe tools\security_route_check.php
+C:\xampp\php\php.exe tools\audit_production_readiness.php
+C:\xampp\php\php.exe tools\audit_route_security.php
 ```
 
 Recommended targeted browser/API checks:
@@ -874,7 +874,7 @@ Recommendation:
 
 Packaging status:
 
-- These are excluded from customer ZIPs by `tools/package_release.php` where appropriate, so they no longer block package safety.
+- These are excluded from customer ZIPs by `tools/build_release_package.php` where appropriate, so they no longer block package safety.
 
 ### Current Hygiene Status
 
@@ -901,7 +901,7 @@ Fix:
 Verification:
 
 ```powershell
-C:\xampp\php\php.exe tools\package_release.php
+C:\xampp\php\php.exe tools\build_release_package.php
 cd tests\e2e
 .\node_modules\.bin\playwright.cmd test release_fresh_install.spec.js
 ```
@@ -922,9 +922,9 @@ Release artifact:
 Verification:
 
 ```powershell
-C:\xampp\php\php.exe tools\production_readiness_audit.php
-C:\xampp\php\php.exe tools\security_route_check.php
-C:\xampp\php\php.exe tools\package_release.php
+C:\xampp\php\php.exe tools\audit_production_readiness.php
+C:\xampp\php\php.exe tools\audit_route_security.php
+C:\xampp\php\php.exe tools\build_release_package.php
 cd tests\e2e
 .\node_modules\.bin\playwright.cmd test release_fresh_install.spec.js
 ```
@@ -947,7 +947,7 @@ Purpose: keep customer packages clean and stop committing runtime uploads.
 Files:
 
 - `.gitignore`
-- `tools/package_release.php`
+- `tools/build_release_package.php`
 - `README.md`
 - `registration-portal/uploads/.gitkeep`
 - `registration-portal/uploads/*` removals from Git index only
@@ -959,7 +959,7 @@ Already staged:
 
 Checks already completed:
 
-- `C:\xampp\php\php.exe tools\package_release.php`
+- `C:\xampp\php\php.exe tools\build_release_package.php`
 - ZIP leak check for excluded development/internal/runtime-upload paths
 
 ### Recommended Commit 2 - Security Hardening
@@ -978,8 +978,8 @@ Files:
 Checks already completed:
 
 - PHP syntax checks on touched services
-- `C:\xampp\php\php.exe tools\security_route_check.php`
-- `C:\xampp\php\php.exe tools\production_readiness_audit.php`
+- `C:\xampp\php\php.exe tools\audit_route_security.php`
+- `C:\xampp\php\php.exe tools\audit_production_readiness.php`
 
 ### Recommended Commit 3 - Finance, Quiz, Dashboard, Email Fixes
 
@@ -1153,8 +1153,8 @@ Verification:
 - PHP syntax checks passed for all touched PHP files.
 - JS syntax checks passed for all touched JS files.
 - `git diff --check` passed.
-- `C:\xampp\php\php.exe tools\security_route_check.php` passed.
-- `C:\xampp\php\php.exe tools\verify_modernization.php` passed with 100% modernization pass rate.
+- `C:\xampp\php\php.exe tools\audit_route_security.php` passed.
+- `C:\xampp\php\php.exe tools\audit_modernization.php` passed with 100% modernization pass rate.
 - Browser route regression passed:
   - `02_spa_navigation.spec.js`, `14_student_dashboard_mvp.spec.js`, and `test_print_challan.spec.js`: 32 passed, 0 failed.
   - Focused clean-route probe passed for `/dashboard`, `/performance`, `/student-performance-view?student_token=std202625et01`, `/id-cards`, `/invoices`, `/print-challan`, `/print-id-cards`, `/print-dossier/std202625et01`, POST `/print-timetable`, `/portal#overview`, `/portal#attendance`, and `/portal#fees`.

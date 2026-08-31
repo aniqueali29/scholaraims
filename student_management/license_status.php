@@ -46,7 +46,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'sync_
         exit(json_encode(['success' => false, 'message' => 'No local license data found']));
     }
     
-    $success = LicenseHelper::remoteVerify($license_key, $email);
+    try {
+        $success = LicenseHelper::remoteVerify($license_key, $email);
+    } catch (Throwable $e) {
+        http_response_code(409);
+        exit(json_encode([
+            'success' => false,
+            'message' => $_SESSION['sync_error'] ?? 'This license requires a support-approved reset before transfer.',
+        ]));
+    }
 
     echo json_encode([
         'success' => $success,

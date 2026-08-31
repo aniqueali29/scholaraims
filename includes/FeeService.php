@@ -8,6 +8,7 @@ require_once(__DIR__ . '/email_service.php');
 require_once(__DIR__ . '/sms_helper.php');
 require_once(__DIR__ . '/url_helpers.php');
 require_once(__DIR__ . '/student_security_helpers.php');
+require_once(__DIR__ . '/audit_helpers.php');
 
 class FeeService {
     private mysqli $conn;
@@ -916,6 +917,8 @@ class FeeService {
                 } else {
                     $d['technologies'] = [];
                 }
+                // Fee views use the user-facing term "programs".
+                $d['programs'] = $d['technologies'];
                 $departments[] = $d;
             }
             $d_stmt->close();

@@ -18,14 +18,14 @@ if (is_rate_limited($l_conn, $_SERVER['REMOTE_ADDR'] ?? '', 'verify', 20)) {
 }
 
 $license_key = trim($_POST['license_key'] ?? '');
-$email = trim($_POST['email'] ?? '');
+$email = strtolower(trim($_POST['email'] ?? ''));
+$instance_id = trim($_POST['app_instance_id'] ?? '');
 
 // Domain parsing / normalization
 $domain_raw = trim($_POST['domain'] ?? '');
 $domain_parts = @parse_url($domain_raw);
 $domain = $domain_parts['host'] ?? $domain_parts['path'] ?? $domain_raw;
-$domain = preg_replace('/^www\./i', '', $domain);
-$domain = trim($domain, '/ ');
+$domain = strtolower(trim(preg_replace('/^www\./i', '', $domain), '/ '));
 $domain = substr($domain, 0, 255);
 
 $ip = $_SERVER['REMOTE_ADDR'] ?? '';
@@ -36,6 +36,11 @@ if (empty($license_key) || empty($email)) {
 
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
     die(json_encode(['status' => 'error', 'message' => 'Invalid email format']));
+}
+
+if (!preg_match('/^[a-f0-9]{64}$/i', $instance_id) || $domain === '') {
+    http_response_code(400);
+    die(json_encode(['status' => 'error', 'message' => 'Invalid installation identity.']));
 }
 
 // 1. Signature & timestamp validation (anti-replay)
@@ -74,36 +79,49 @@ if ($license['status'] === 'blocked') {
     die(json_encode(['status' => 'blocked', 'message' => 'This license has been suspended']));
 }
 
+if (($license['expires'] ?? 'lifetime') !== 'lifetime' && !empty($license['activation_date'])) {
+    try {
+        $expiresAt = (new DateTimeImmutable($license['activation_date']))->modify('+' . $license['expires']);
+        if ($expiresAt <= new DateTimeImmutable()) {
+            http_response_code(403);
+            die(json_encode(['status' => 'expired', 'message' => 'This license has expired.']));
+        }
+    } catch (Exception $e) {
+        http_response_code(500);
+        die(json_encode(['status' => 'error', 'message' => 'License expiry configuration is invalid.']));
+    }
+}
+
 // 3. Domain & lifecycle management
 $request_type = $_POST['request_type'] ?? 'check';
+$institution_name = trim($_POST['institution_name'] ?? '');
 
 if (empty($license['domain'])) {
-    $stmt = $l_conn->prepare("UPDATE licenses SET domain = ?, ip_address = ?, activation_date = NOW(), last_check = NOW() WHERE id = ?");
-    $stmt->bind_param("ssi", $domain, $ip, $license['id']);
+    $stmt = $l_conn->prepare("UPDATE licenses SET domain = ?, instance_id = ?, ip_address = ?, activation_date = NOW(), last_check = NOW(), institution_name = ? WHERE id = ?");
+    $stmt->bind_param("ssssi", $domain, $instance_id, $ip, $institution_name, $license['id']);
     $stmt->execute();
     $stmt->close();
-} elseif ($license['domain'] !== $domain) {
-    if ($request_type === 'activate') {
-        $stmt = $l_conn->prepare("UPDATE licenses SET domain = ?, ip_address = ?, last_check = NOW(), collision_count = collision_count + 1 WHERE id = ?");
-        $stmt->bind_param("ssi", $domain, $ip, $license['id']);
-        $stmt->execute();
-        $stmt->close();
-
-        if (($license['collision_count'] + 1) >= 5) {
-            $f_stmt = $l_conn->prepare("UPDATE licenses SET is_flagged = 1 WHERE id = ?");
-            $f_stmt->bind_param("i", $license['id']);
-            $f_stmt->execute();
-            $f_stmt->close();
-        }
-    } else {
-        die(json_encode([
-            'status' => 'migration_required',
-            'message' => 'This license is registered to another domain (' . $license['domain'] . '). To migrate, please re-activate using your license key.',
-        ]));
-    }
+} elseif (!hash_equals((string)$license['domain'], $domain)) {
+    $collision_reason = $license['domain'];
+    die(json_encode([
+        'status' => 'migration_required',
+        'message' => 'This license is registered to another installation (' . $collision_reason . '). A support-approved reset is required before transfer.',
+    ]));
+} elseif (empty($license['instance_id'])) {
+    // Licenses activated before instance binding was introduced remain on their
+    // already-authorized domain and are upgraded once, without allowing a transfer.
+    $stmt = $l_conn->prepare("UPDATE licenses SET instance_id = ?, ip_address = ?, last_check = NOW(), institution_name = ? WHERE id = ?");
+    $stmt->bind_param("sssi", $instance_id, $ip, $institution_name, $license['id']);
+    $stmt->execute();
+    $stmt->close();
+} elseif (!hash_equals((string)$license['instance_id'], $instance_id)) {
+    die(json_encode([
+        'status' => 'migration_required',
+        'message' => 'This license is registered to another installation. A support-approved reset is required before transfer.',
+    ]));
 } else {
-    $stmt = $l_conn->prepare("UPDATE licenses SET last_check = NOW(), ip_address = ? WHERE id = ?");
-    $stmt->bind_param("si", $ip, $license['id']);
+    $stmt = $l_conn->prepare("UPDATE licenses SET last_check = NOW(), ip_address = ?, institution_name = ? WHERE id = ?");
+    $stmt->bind_param("ssi", $ip, $institution_name, $license['id']);
     $stmt->execute();
     $stmt->close();
 }

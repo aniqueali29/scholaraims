@@ -3,6 +3,7 @@
  * Timetable Filters & Header View Partial
  * Part of ScholarAIMS ERP Architectural Modularization
  */
+require_once __DIR__ . '/../layout/page_header.php';
 ?>
 
 <div class="timetables-page-wrap">
@@ -16,23 +17,9 @@
         </div>
     <?php endif; ?>
 
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-        <div>
-            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-                <i class="fas fa-calendar-alt text-primary page-title-icon"></i>
-                Timetable
-                <span class="d-none d-print-inline print-header-text">
-                    - <?php echo $view_mode === 'class' ? 'Class ' . htmlspecialchars($selected_class) : htmlspecialchars($staff[array_search($selected_teacher, array_column($staff, 'id'))]['name'] ?? 'Teacher'); ?>
-                </span>
-            </h2>
-            <div class="d-flex align-items-center gap-2 mt-1 justify-content-center justify-content-md-start" style="color: #0ea5e9; font-weight: 500; font-size: 0.9rem;">
-                <i class="fas fa-calendar-alt"></i>
-                <span>Session Specific: Only current session.</span>
-            </div>
-        </div>
-        
-        <!-- Single Row Control Toolbar -->
-        <div class="timetable-filter-bar btn-print-hide">
+    <?php ob_start(); ?>
+    <!-- Single Row Control Toolbar -->
+    <div class="timetable-filter-bar btn-print-hide">
             <div class="timetable-filter-bar-inner">
                 <!-- View Toggle -->
                 <div class="view-toggle">
@@ -104,8 +91,16 @@
                     </div>
                 <?php endif; ?>
             </div>
-        </div>
     </div>
+    <?php
+    $timetableHeaderActions = ob_get_clean();
+    renderPageHeader([
+        'icon' => 'fas fa-calendar-alt',
+        'title' => 'Timetable',
+        'subtitle' => 'Session Specific: Only current session.',
+        'actions' => $timetableHeaderActions,
+    ]);
+    ?>
 
     <!-- Floating Action Button (Universal) -->
     <?php if ($can_edit && $view_mode === 'class' && !empty($selected_class)): ?>

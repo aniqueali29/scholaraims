@@ -30,7 +30,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <link rel="stylesheet" href="assets/css/student_portal_shell.css?v=<?php echo getAssetVersion(); ?>">
       <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
    </head>
-   <body data-logout-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'logout', ENT_QUOTES); ?>" data-asset-version="<?php echo htmlspecialchars(getAssetVersion(), ENT_QUOTES); ?>">
+   <body data-logout-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'logout', ENT_QUOTES); ?>" data-asset-version="<?php echo htmlspecialchars(getAssetVersion(), ENT_QUOTES); ?>" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>">
       <script src="assets/js/student_portal_body_boot.js?v=<?php echo getAssetVersion(); ?>"></script>
       <?php include __DIR__ . '/../../../includes/layout/loader.php'; ?>
       <?php include __DIR__ . '/../../../includes/toast_notifications.php'; ?>

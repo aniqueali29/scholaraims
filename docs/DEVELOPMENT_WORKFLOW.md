@@ -18,7 +18,7 @@ Before writing or modifying any code:
    - **RBAC & Permissions**: Which roles (`admin`, `staff`, `student`) or module slugs require authorization in `app_context.php`?
    - **CSRF & Auth**: Are all state-changing endpoints protected by CSRF token checks and session verification?
    - **SPA Lifecycle**: How will the SPA router load and reinitialize this module without breaking event listeners or causing duplicate requests?
-   - **Release Boundaries**: Does this change introduce any test-only files that need exclusion in `tools/package_release.php`?
+   - **Release Boundaries**: Does this change introduce any test-only files that need exclusion in `tools/build_release_package.php`?
 
 ---
 
@@ -51,7 +51,7 @@ When a feature introduces database changes:
 2. **Canonical Schema Update**:
    - Update `install/schema.sql` so that fresh customer installations automatically include the new tables, columns, or indexes.
 3. **Verification**:
-   - Test the upgrade path by executing `tools/migrate.php`.
+   - Test the upgrade path by executing `tools/run_database_migrations.php`.
    - Test the fresh-install path against an empty test database.
    - **Rule**: Never apply changes only to the local development database.
 
@@ -88,15 +88,15 @@ Select the appropriate testing tier based on change scope:
 - Run feature-specific unit tests.
 - Run affected SPA navigation specs (`specs/02_spa_navigation.spec.js`).
 - Run role boundary tests (`specs/04_authorization.spec.js`).
-- Run security route check (`php tools/security_route_check.php`).
+- Run security route check (`php tools/audit_route_security.php`).
 
 ### Tier 3: Major Milestones & Release Packages
-- Run modernization validation (`php tools/verify_modernization.php`).
-- Run production readiness audit (`php tools/production_readiness_audit.php`).
-- Run security route check (`php tools/security_route_check.php`).
-- Run license resolution audit (`php tools/test_license_resolution.php`).
+- Run modernization validation (`php tools/audit_modernization.php`).
+- Run production readiness audit (`php tools/audit_production_readiness.php`).
+- Run security route check (`php tools/audit_route_security.php`).
+- Run license resolution audit (`php tools/test_license_endpoint_resolution.php`).
 - Run full Playwright test suite (`npx playwright test`).
-- Generate production package (`php tools/package_release.php`).
+- Generate production package (`php tools/build_release_package.php`).
 - Run fresh customer installation verification (`specs/release_fresh_install.spec.js`).
 
 ### Test Data Management

@@ -45,13 +45,12 @@ $institution_id = (int)$institution['id'];
 $action = $_POST['action'] ?? ($_GET['action'] ?? '');
 
 $csrf = $_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_GET['csrf_token'] ?? ''));
-
-if (!empty($_SESSION['csrf_token']) && !empty($csrf)) {
-    if (!hash_equals($_SESSION['csrf_token'], $csrf)) {
-        http_response_code(403);
-        echo json_encode(['success' => false, 'message' => 'Invalid security token']);
-        exit;
-    }
+$stateChangingActions = ['save_risk_settings', 'reset_risk_settings'];
+if (in_array($action, $stateChangingActions, true)
+    && (empty($_SESSION['csrf_token']) || empty($csrf) || !hash_equals($_SESSION['csrf_token'], $csrf))) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Invalid security token']);
+    exit;
 }
 
 $role = $_SESSION['role'] ?? '';

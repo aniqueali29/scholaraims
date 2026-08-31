@@ -43,7 +43,7 @@ foreach (['logo_small_path', 'logo_path'] as $logoKey) {
     $absoluteLogoPath = realpath(__DIR__ . '/../' . $cleanLogoPath);
     $uploadsRoot = realpath(__DIR__ . '/../uploads');
     if ($absoluteLogoPath && $uploadsRoot && str_starts_with($absoluteLogoPath, $uploadsRoot)) {
-        $institution_logo = '../' . $cleanLogoPath;
+        $institution_logo = getAppBaseUrl() . $cleanLogoPath;
         break;
     }
 }
@@ -72,7 +72,14 @@ $allowedSources = [
     'attendance_records' => ['permission' => 'attendance'],
     'global_attendance' => ['permission' => 'attendance'],
     'global_session_details' => ['permission' => 'attendance'],
-    'students_directory' => ['permission' => 'students']
+    'homework_submissions' => ['permission' => 'homework'],
+    'quiz_results' => ['permission' => 'quizzes'],
+    'students_directory' => ['permission' => 'students'],
+    'admissions' => ['permission' => 'admissions'],
+    'library_books' => ['permission' => 'library'],
+    'library_transactions' => ['permission' => 'library'],
+    'library_analytics' => ['permission' => 'library'],
+    'staff_payroll' => ['permission' => 'staff_management']
 ];
 
 if (!isset($allowedSources[$source])) {
@@ -95,6 +102,32 @@ if (!in_array($doc_type, ['pdf', 'csv'], true)) {
 // 4. Resolve Filter Parameters
 $params = array_merge($_GET, $_POST);
 
+if ($source === 'homework_submissions') {
+    require_once('../includes/HomeworkService.php');
+
+    $hwId = (int)($params['homework_id'] ?? $params['id'] ?? 0);
+    if ($hwId <= 0) {
+        http_response_code(400);
+        die("<div class='container py-5 text-center'><div class='alert alert-warning shadow-sm fw-bold'>Invalid homework preview request.</div></div>");
+    }
+
+    $homeworkService = new HomeworkService($conn, $institution_id, $active_session_id ?: -1, (int)($_SESSION['user_id'] ?? 0));
+    $homework = $homeworkService->getHomeworkDetails($hwId);
+    $role = strtolower((string)($_SESSION['role'] ?? ''));
+    $adminRoles = ['admin', 'owner', 'super_admin', 'institution_admin'];
+    $restrictedRoles = ['teacher', 'staff', 'hod', 'coordinator'];
+    $userTechId = (int)($_SESSION['technology_id'] ?? 0);
+
+    if (!$homework
+        || (in_array($role, $restrictedRoles, true) && $userTechId > 0 && (int)($homework['technology_id'] ?? 0) !== $userTechId)
+        || (!in_array($role, $adminRoles, true) && (int)($homework['created_by'] ?? 0) !== (int)($_SESSION['user_id'] ?? 0))
+        || ($active_session_id > 0 && !empty($homework['session_id']) && (int)$homework['session_id'] !== $active_session_id)
+    ) {
+        http_response_code(403);
+        die("<div class='container py-5 text-center'><div class='alert alert-danger shadow-sm fw-bold'>Access Denied: You can only preview homework you are allowed to review.</div></div>");
+    }
+}
+
 // 5. Fetch Preview Payload via Service Layer
 $previewService = new PreviewService($conn, $institution_id, $active_session_id, $inst_tz);
 $previewData = $previewService->resolvePreviewData($source, $doc_type, $params, $institution_name);
@@ -111,7 +144,7 @@ $doc_filename    = $previewData['filename'];
 $columns         = $previewData['columns'];
 $rows            = $previewData['rows'];
 $total_records   = $previewData['total_records'];
-$metrics         = $previewData['metrics'];
+$metrics         = $previewData['metrics'] ?? [];
 $summary_cards   = $previewData['summary_cards'] ?? [];
 $pdf_columns     = $previewData['pdf_columns'] ?? $columns;
 $filters         = $previewData['filters'];

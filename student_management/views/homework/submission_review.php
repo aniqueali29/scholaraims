@@ -1,44 +1,49 @@
 <?php
 /**
  * View Partial: Homework Submissions Review Table & Analytics Dashboard
- * Unified Design System Matching Quiz Results Dashboard
+ * Portal-aligned homework submissions review page
  */
+require_once __DIR__ . '/../layout/page_header.php';
 ?>
-<div class="container-fluid pt-4 mb-5 px-4 results-dashboard-wrapper">
-    <!-- Page Header (Standard ScholarAIMS Header Design) -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4 gap-3">
-        <div>
-            <div class="text-muted small mb-1 d-flex align-items-center gap-1">
-                <button type="button" class="btn btn-link text-primary text-decoration-none fw-semibold js-load-homework p-0 align-baseline">
-                    <i class="fas fa-arrow-left me-1"></i> Homework
+<div class="homework-review-page mb-4 results-dashboard-wrapper">
+    <?php ob_start(); ?>
+            <div class="dropdown">
+                <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
+                    <i class="fas fa-file-export me-2"></i>Export
                 </button>
-                <span>/</span>
-                <span>Analytics &amp; Submissions</span>
+                <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu" style="min-width: 220px;">
+                    <li><button type="button" class="dropdown-item py-2 js-export-homework" data-format="pdf">
+                        <i class="fas fa-file-pdf me-2 text-danger"></i>PDF File
+                    </button></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><button type="button" class="dropdown-item py-2 js-export-homework" data-format="csv">
+                        <i class="fas fa-file-csv me-2 text-success"></i>CSV File
+                    </button></li>
+                </ul>
             </div>
-            <h2 class="head-header d-flex align-items-center gap-2 mb-1 flex-wrap">
-                <i class="fas fa-book-reader text-primary"></i>
-                <span><?php echo htmlspecialchars($hw['title']); ?></span>
-                <?php if (!empty($hw['subject_name'])): ?>
-                    <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-1 rounded-pill fw-semibold"><?php echo htmlspecialchars($hw['subject_name']); ?></span>
-                <?php endif; ?>
-            </h2>
-            <p class="text-muted small mb-0">
-                Class: <b class="text-dark"><?php echo htmlspecialchars($hw['class_name'] ?: 'All Classes'); ?></b><?php if (!empty($hw['section'])): ?> (Section <b class="text-dark"><?php echo htmlspecialchars($hw['section']); ?></b>)<?php endif; ?> &bull; Marks: <b class="text-dark"><?php echo $hw['total_marks'] ?? '100'; ?></b> &bull; Due Date: <b class="text-dark"><?php echo !empty($hw['due_date']) ? date('M d, Y', strtotime($hw['due_date'])) : 'No Due Date'; ?></b>
-            </p>
-        </div>
-
-        <div class="d-flex align-items-center gap-2 flex-shrink-0">
-            <button type="button" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 text-dark bg-white border shadow-sm fw-semibold d-inline-flex align-items-center btn-sm text-nowrap js-export-csv">
-                <i class="fas fa-file-export text-primary me-1"></i> Export<span class="d-none d-sm-inline">&nbsp;CSV</span>
-            </button>
-            <button type="button" class="btn btn-primary rounded-pill px-3 py-1.5 shadow-sm fw-semibold d-inline-flex align-items-center js-load-homework btn-sm text-nowrap">
-                <i class="fas fa-arrow-left me-1"></i> Back<span class="d-none d-sm-inline">&nbsp;to Homework</span>
-            </button>
-        </div>
-    </div>
+    <?php
+    $reviewHeaderActions = ob_get_clean();
+    ob_start();
+    ?>
+        <span class="sa-page-meta-item">Class: <b class="text-dark"><?php echo htmlspecialchars($hw['class_name'] ?: 'All Classes'); ?></b><?php if (!empty($hw['section'])): ?> (Section <b class="text-dark"><?php echo htmlspecialchars($hw['section']); ?></b>)<?php endif; ?></span>
+        <span class="sa-page-meta-item">Subject: <b class="text-dark"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></b></span>
+        <span class="sa-page-meta-item">Marks: <b class="text-dark"><?php echo $hw['total_marks'] ?? '100'; ?></b></span>
+        <span class="sa-page-meta-item">Due Date: <b class="text-dark"><?php echo !empty($hw['due_date']) ? date('M d, Y', strtotime($hw['due_date'])) : 'No Due Date'; ?></b></span>
+    <?php
+    $reviewHeaderMeta = ob_get_clean();
+    renderPageHeader([
+        'title' => (string)($hw['title'] ?? 'Homework Submissions'),
+        'meta' => $reviewHeaderMeta,
+        'actions' => $reviewHeaderActions,
+        'breadcrumb' => [
+            ['html' => '<button type="button" class="btn btn-link text-primary text-decoration-none fw-semibold js-load-homework p-0 align-baseline"><i class="fas fa-arrow-left me-1"></i> Homework</button>'],
+            ['label' => 'Analytics & Submissions'],
+        ],
+    ]);
+    ?>
 
     <!-- 2. Rich KPI Stat Cards Grid (Responsive 2x2 on Mobile, 4x1 on Desktop) -->
-    <div class="row g-2 g-sm-3 mb-4">
+    <div class="row g-2 g-sm-3 mb-3 homework-review-stats">
         <!-- Card 1: Submissions -->
         <div class="col-6 col-md-3">
             <div class="kpi-stat-card">
@@ -83,9 +88,9 @@
                 <div class="d-flex justify-content-between align-items-start gap-1">
                     <div class="min-w-0">
                         <div class="kpi-label">Late Submissions</div>
-                        <div class="kpi-number text-purple" style="color: #7c3aed;"><?php echo $stats['late_count']; ?></div>
+                        <div class="kpi-number text-info"><?php echo $stats['late_count']; ?></div>
                     </div>
-                    <div class="kpi-icon-box kpi-icon-purple flex-shrink-0">
+                    <div class="kpi-icon-box kpi-icon-info flex-shrink-0">
                         <i class="fas fa-clock"></i>
                     </div>
                 </div>
@@ -119,7 +124,7 @@
     <!-- 3. Submissions Table & Management Card -->
     <div class="custom-table-card">
         <!-- Toolbar Header with Tabs and Search -->
-        <div class="p-3 border-bottom d-flex flex-column flex-lg-row justify-content-between align-items-stretch align-items-lg-center gap-3">
+        <div class="submissions-toolbar p-3 border-bottom d-flex flex-column flex-lg-row justify-content-between align-items-stretch align-items-lg-center gap-3">
             <!-- Filter Tabs -->
             <div class="filter-tabs-row" id="statusFilterTabs">
                 <button type="button" class="filter-tab-pill active" data-filter="all">
@@ -277,24 +282,25 @@
 
 <!-- Floating Bulk Action Bar -->
 <div class="bulk-action-bar" id="bulkMenuBar">
-    <div class="d-flex align-items-center gap-2 me-1">
+    <div class="bulk-selection">
         <span class="bulk-count" id="selectedCount">0</span>
-        <span class="small fw-bold text-muted">Selected</span>
+        <span>Selected</span>
     </div>
-    <div class="h-100 border-start border-light mx-2" style="height: 30px !important;"></div>
-    <button type="button" class="bulk-btn js-open-bulk-grade">
-        <i class="fas fa-edit text-primary"></i> Bulk Grade
-    </button>
-    <button type="button" class="bulk-btn js-bulk-action" data-status="approved">
-        <i class="fas fa-check-circle text-success"></i> Approve
-    </button>
-    <button type="button" class="bulk-btn js-bulk-action" data-status="rejected">
-        <i class="fas fa-times-circle text-danger"></i> Reject
-    </button>
-    <button type="button" class="bulk-btn js-bulk-zero">
-        <i class="fas fa-minus-circle text-warning"></i> Mark Zero
-    </button>
-    <button type="button" class="bulk-btn-close ms-2 js-clear-selection" title="Cancel">
+    <div class="bulk-actions">
+        <button type="button" class="bulk-btn js-open-bulk-grade">
+            <i class="fas fa-edit text-primary"></i> Bulk Grade
+        </button>
+        <button type="button" class="bulk-btn js-bulk-action" data-status="approved">
+            <i class="fas fa-check-circle text-success"></i> Approve
+        </button>
+        <button type="button" class="bulk-btn js-bulk-action" data-status="rejected">
+            <i class="fas fa-times-circle text-danger"></i> Reject
+        </button>
+        <button type="button" class="bulk-btn js-bulk-zero">
+            <i class="fas fa-minus-circle text-warning"></i> Mark Zero
+        </button>
+    </div>
+    <button type="button" class="bulk-btn-close js-clear-selection" title="Cancel">
         <i class="fas fa-times"></i>
     </button>
 </div>

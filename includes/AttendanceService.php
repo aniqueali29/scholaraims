@@ -353,12 +353,52 @@ class AttendanceService {
      * Batch save manual attendance
      */
     public function markAttendanceBatch(string $date, int $subject_id, array $attendance_data, array $remarks_data = []): array {
+        $dateObject = DateTime::createFromFormat('!Y-m-d', $date);
+        if (!$dateObject || $dateObject->format('Y-m-d') !== $date || $dateObject > new DateTime('today')) {
+            return ['success' => false, 'marked' => 0, 'message' => 'Attendance date is invalid.'];
+        }
+        if ($subject_id <= 0 || empty($attendance_data)) {
+            return ['success' => false, 'marked' => 0, 'message' => 'A subject and at least one student are required.'];
+        }
+
+        $subjectStmt = $this->conn->prepare('SELECT id FROM subjects WHERE id = ? AND institution_id = ? LIMIT 1');
+        if (!$subjectStmt) {
+            return ['success' => false, 'marked' => 0, 'message' => 'Unable to validate the selected subject.'];
+        }
+        $subjectStmt->bind_param('ii', $subject_id, $this->institution_id);
+        $subjectStmt->execute();
+        $subjectExists = (bool)$subjectStmt->get_result()->fetch_assoc();
+        $subjectStmt->close();
+        if (!$subjectExists) {
+            return ['success' => false, 'marked' => 0, 'message' => 'Selected subject is unavailable.'];
+        }
+
+        $studentIds = array_values(array_unique(array_filter(array_map('intval', array_keys($attendance_data)), static fn(int $id): bool => $id > 0)));
+        if (count($studentIds) !== count($attendance_data)) {
+            return ['success' => false, 'marked' => 0, 'message' => 'Attendance contains an invalid student.'];
+        }
+        $studentPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
+        $studentStmt = $this->conn->prepare("SELECT COUNT(*) AS total FROM students WHERE institution_id = ? AND id IN ($studentPlaceholders) AND (? <= 0 OR session_id = ?)");
+        if (!$studentStmt) {
+            return ['success' => false, 'marked' => 0, 'message' => 'Unable to validate students for attendance.'];
+        }
+        $studentTypes = 'i' . str_repeat('i', count($studentIds)) . 'ii';
+        $studentParams = array_merge([$this->institution_id], $studentIds, [$this->session_id, $this->session_id]);
+        $studentStmt->bind_param($studentTypes, ...$studentParams);
+        $studentStmt->execute();
+        $eligibleStudents = (int)($studentStmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $studentStmt->close();
+        if ($eligibleStudents !== count($studentIds)) {
+            return ['success' => false, 'marked' => 0, 'message' => 'One or more students are unavailable in the active session.'];
+        }
+
         $marked = 0;
         $errors = 0;
 
         $query = "INSERT INTO attendance (institution_id, session_id, class_name, section, student_id, date, subject_id, status, check_in_time, marked_by, remarks) 
                   SELECT ?, ?, s.class_name, s.section, ?, ?, ?, ?, ?, ?, ?
                   FROM students s WHERE s.id = ? AND s.institution_id = ?
+                    AND (? <= 0 OR s.session_id = ?)
                   ON DUPLICATE KEY UPDATE 
                   status = VALUES(status), 
                   check_in_time = VALUES(check_in_time),
@@ -370,35 +410,44 @@ class AttendanceService {
             return ['success' => false, 'marked' => 0, 'message' => 'Database prepare failed: ' . $this->conn->error];
         }
 
-        foreach ($attendance_data as $student_id => $status) {
-            $student_id = intval($student_id);
-            $status = in_array($status, ['present', 'absent', 'late', 'excused']) ? $status : 'present';
-            
-            $check_in_time = ($status === 'present' || $status === 'late') ? date('H:i:s') : null;
-            $remark = trim($remarks_data[$student_id] ?? '');
-            if ($remark === '' || $remark === 'Individual Mode' || $remark === 'Smart QR Mode') {
-                $remark = 'Manual Mode';
-            }
-            
-            $stmt->bind_param("iiisissisii", 
-                $this->institution_id, 
-                $this->session_id,
-                $student_id, 
-                $date, 
-                $subject_id,
-                $status, 
-                $check_in_time, 
-                $this->user_id, 
-                $remark, 
-                $student_id, 
-                $this->institution_id
-            );
-            
-            if ($stmt->execute()) {
+        $this->conn->begin_transaction();
+        try {
+            foreach ($attendance_data as $student_id => $status) {
+                $student_id = intval($student_id);
+                $status = in_array($status, ['present', 'absent', 'late', 'excused'], true) ? $status : 'present';
+                
+                $check_in_time = ($status === 'present' || $status === 'late') ? date('H:i:s') : null;
+                $remark = trim($remarks_data[$student_id] ?? '');
+                if ($remark === '' || $remark === 'Individual Mode' || $remark === 'Smart QR Mode') {
+                    $remark = 'Manual Mode';
+                }
+                
+                $stmt->bind_param("iiisissisiiii", 
+                    $this->institution_id, 
+                    $this->session_id,
+                    $student_id, 
+                    $date, 
+                    $subject_id,
+                    $status, 
+                    $check_in_time, 
+                    $this->user_id, 
+                    $remark, 
+                    $student_id, 
+                    $this->institution_id,
+                    $this->session_id,
+                    $this->session_id
+                );
+                
+                if (!$stmt->execute()) {
+                    throw new Exception($stmt->error ?: 'Unable to save attendance.');
+                }
                 $marked++;
-            } else {
-                $errors++;
             }
+            $this->conn->commit();
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            $stmt->close();
+            return ['success' => false, 'marked' => 0, 'errors' => count($attendance_data), 'message' => 'Attendance was not saved: ' . $e->getMessage()];
         }
         $stmt->close();
 

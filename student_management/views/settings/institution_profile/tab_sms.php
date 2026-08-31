@@ -67,11 +67,11 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                             <option value="smsgate_cloud" <?php echo ($effective_service == 'smsgate_cloud') ? 'selected' : ''; ?>>SMS Gate App - Cloud Server</option>
                             <option value="smsgate_local" <?php echo ($effective_service == 'smsgate_local') ? 'selected' : ''; ?>>SMS Gate App - Local Server</option>
                         <?php else: ?>
-                            <optgroup label="👑 Premium SMS Addon Required">
-                                <option value="telerivet" disabled>Telerivet (Standard) 🔒</option>
-                                <option value="aisms" disabled>AiSMS.pk (Pakistan / Android) 🔒</option>
-                                <option value="smsgate_cloud" disabled>SMS Gate App - Cloud Server 🔒</option>
-                                <option value="smsgate_local" disabled>SMS Gate App - Local Server 🔒</option>
+                            <optgroup label="Premium SMS Gateways - Add-on Required">
+                                <option value="telerivet" disabled>Telerivet (Standard) - Premium</option>
+                                <option value="aisms" disabled>AiSMS.pk (Pakistan / Android) - Premium</option>
+                                <option value="smsgate_cloud" disabled>SMS Gate App - Cloud Server - Premium</option>
+                                <option value="smsgate_local" disabled>SMS Gate App - Local Server - Premium</option>
                             </optgroup>
                         <?php endif; ?>
                     </select>

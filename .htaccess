@@ -42,6 +42,8 @@ RewriteRule ^print-student-dossier/?$ student_management/print_student_dossier.p
 RewriteRule ^student_management/print-student-dossier/?$ student_management/print_student_dossier.php [QSA,L]
 RewriteRule ^student-dossier/print/?$ student_management/print_student_dossier.php [QSA,L]
 RewriteRule ^student_management/student-dossier/print/?$ student_management/print_student_dossier.php [QSA,L]
+RewriteRule ^preview$ student_management/preview.php [QSA,L]
+RewriteRule ^student_management/preview$ student_management/preview.php [QSA,L]
 
 # Clean URLs for Secure File Attachments & Avatars
 RewriteRule ^attachment/([a-zA-Z0-9_\-\.]+)$ api/view_attachment.php?file=$1 [QSA,L]

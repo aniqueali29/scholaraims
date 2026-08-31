@@ -70,7 +70,7 @@
             function() {
                 const previewForm = document.createElement('form');
                 previewForm.method = 'POST';
-                previewForm.action = 'preview.php';
+                previewform.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
                 previewForm.target = 'scholaraims_admissions_preview';
 
                 const addInput = (name, value) => {
@@ -610,3 +610,5 @@
     });
 
 })();
+
+

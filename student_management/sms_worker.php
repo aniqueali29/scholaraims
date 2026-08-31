@@ -30,28 +30,56 @@ if (!$is_cli && !isset($_SESSION['user_id'])) {
     exit;
 }
 
-$action = $is_cli ? ($argv[1] ?? 'process_sms_queue') : ($_POST['action'] ?? '');
+$action = $_POST['action'] ?? '';
+$cliInstitutionId = 0;
+$cliLimit = 15;
+if ($is_cli) {
+    $action = 'process_sms_queue';
+    foreach (array_slice($argv, 1) as $argument) {
+        if (str_starts_with($argument, '--institution=')) {
+            $cliInstitutionId = (int)substr($argument, strlen('--institution='));
+        } elseif (str_starts_with($argument, '--limit=')) {
+            $cliLimit = (int)substr($argument, strlen('--limit='));
+        } elseif (!str_starts_with($argument, '--')) {
+            $action = $argument;
+        }
+    }
+}
 
 // GLOBAL CSRF VALIDATION
 if (!$is_cli && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
         header('Content-Type: application/json');
         http_response_code(403);
-        die(json_encode(['success' => false, 'message' => 'CSRF validation failed']));
+        die(json_encode([
+            'success' => false,
+            'message' => 'CSRF validation failed',
+            // Lets the background worker recover from a token rotated by another AJAX request.
+            'new_csrf' => $_SESSION['csrf_token'],
+        ]));
     }
 }
 
 // Fetch Institution Context
 try {
     if ($is_cli) {
-        $institution_id = 1; // Default for CLI testing
+        if ($cliInstitutionId <= 0) {
+            fwrite(STDERR, "Usage: php sms_worker.php process_sms_queue --institution=<id> [--limit=15]\n");
+            exit(64);
+        }
+        if (!SmsService::isApprovedInstitution($conn, $cliInstitutionId)) {
+            fwrite(STDERR, "The requested institution is not approved or does not exist.\n");
+            exit(64);
+        }
+        $institution_id = $cliInstitutionId;
     } else {
         $institution = requireInstitutionApproval($conn, 'index.php');
         $institution_id = (int)$institution['id'];
     }
 } catch (Exception $e) {
     if ($is_cli) {
-        $institution_id = 1;
+        fwrite(STDERR, "Institution check failed: {$e->getMessage()}\n");
+        exit(1);
     } else {
         header('Content-Type: application/json');
         http_response_code(403);
@@ -61,7 +89,11 @@ try {
 
 if (!$is_cli && !checkPermission('sms_monitoring') && !checkPermission('attendance')) {
     if ($is_ajax) {
-        sendJsonResponse(['success' => false, 'message' => 'Forbidden'], 403);
+        if (ob_get_level()) ob_clean();
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => 'Forbidden']);
+        exit;
     }
     http_response_code(403);
     die('Forbidden');
@@ -80,7 +112,7 @@ if ($action === 'process_sms_queue') {
     if (ob_get_level()) ob_clean();
     header('Content-Type: application/json');
 
-    $limit = isset($_POST['limit']) ? intval($_POST['limit']) : 15;
+    $limit = $is_cli ? $cliLimit : (isset($_POST['limit']) ? intval($_POST['limit']) : 15);
     $source_filter = $_POST['source'] ?? '';
 
     $response = SmsService::processSmsQueue($conn, $institution_id, $settings, $limit, $source_filter);

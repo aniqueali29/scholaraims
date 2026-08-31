@@ -38,9 +38,10 @@
   </script>
   <?php endif; ?>
 
+  <?php $can_process_sms_queue = checkPermission('sms_monitoring') || checkPermission('attendance'); ?>
   <script nonce="<?php echo CSP_NONCE; ?>">
     window.smsWorkerConfig = {
-      autoSend: <?php echo (int) $auto_send_sms; ?>,
+      autoSend: <?php echo (int) ($auto_send_sms && $can_process_sms_queue); ?>,
       batchSize: <?php echo intval($gas_settings['sms_batch_size'] ?? 10); ?>,
       batchDelay: <?php echo intval($gas_settings['sms_batch_delay'] ?? 1500); ?>
     };

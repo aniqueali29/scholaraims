@@ -17,6 +17,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
     <link rel="stylesheet" href="assets/css/classes.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>
@@ -24,6 +25,7 @@ if (!$isAjax): ?>
 
 <?php if ($isAjax): ?>
 <!-- External Module Stylesheet -->
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/classes.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 

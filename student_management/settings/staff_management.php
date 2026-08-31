@@ -72,6 +72,7 @@ $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP
 <?php endif; ?>
 
 <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/staff_management.css?v=<?php echo getAssetVersion(); ?>">
 
 <div class="container-fluid px-4 py-4 main-wrapper-refined">

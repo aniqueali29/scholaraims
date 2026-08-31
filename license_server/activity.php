@@ -36,6 +36,8 @@ $action_labels = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Activity Log | Scholar Aims License Server</title>
+    <link rel="icon" type="image/png" href="assets/favicon.png">
+    <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link href="assets/style.css" rel="stylesheet">
 </head>
@@ -102,5 +104,7 @@ $action_labels = [
             </div>
         </main>
     </div>
+
+    <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

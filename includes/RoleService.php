@@ -149,6 +149,10 @@ class RoleService {
             return ['success' => false, 'message' => 'Invalid Slug: Must be 3-20 characters (a-z, 0-9, _)', 'code' => 400];
         }
 
+        if (in_array($slug, array_keys(self::getSystemRolesMap()), true)) {
+            return ['success' => false, 'message' => 'This role slug is reserved for a system role.', 'code' => 409];
+        }
+
         if (empty($name)) {
             return ['success' => false, 'message' => 'Role Name is required', 'code' => 400];
         }

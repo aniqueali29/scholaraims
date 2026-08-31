@@ -1,5 +1,7 @@
 <?php if (!defined('CSP_NONCE')) exit; ?>
+<?php require_once __DIR__ . '/../layout/page_header.php'; ?>
 
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : getAssetVersion(); ?>">
 <link rel="stylesheet" href="assets/css/email_center.css?v=<?php echo getAssetVersion(); ?>">
 
 <div class="email-center"
@@ -8,32 +10,24 @@
      data-mail-host="<?php echo htmlspecialchars($_ENV['MAIL_HOST'] ?? 'Not set'); ?>"
      data-mail-from="<?php echo htmlspecialchars($_ENV['MAIL_FROM'] ?? 'Not set'); ?>"
      data-mail-mode="<?php echo htmlspecialchars($_ENV['MAIL_MODE'] ?? 'sync'); ?>">
-    <header class="ec-page-header">
-        <div>
-            <h1 class="ec-page-title">
-                <span class="ec-title-icon"><i class="fas fa-envelope-open-text"></i></span>
-                Email Center
-            </h1>
-            <div class="ec-meta-row">
-                <span class="fw-semibold text-dark"><?php echo htmlspecialchars($institution['institution_name'] ?? 'Institution'); ?></span>
-                <span class="ec-meta-chip active-gateway">
-                    <i class="fas fa-server"></i> <?php echo htmlspecialchars($_ENV['MAIL_HOST'] ?? 'MAIL HOST NOT SET'); ?>
-                </span>
-                <span class="ec-meta-chip <?php echo (($_ENV['SMTP_ENABLED'] ?? 'true') === 'true') ? 'status-on' : 'status-off'; ?>">
-                    <i class="fas fa-power-off"></i> SMTP: <?php echo (($_ENV['SMTP_ENABLED'] ?? 'true') === 'true') ? 'ENABLED' : 'DISABLED'; ?>
-                </span>
-                <span class="ec-meta-chip status-on">
-                    <i class="fas fa-route"></i> Mode: <?php echo strtoupper(htmlspecialchars($_ENV['MAIL_MODE'] ?? 'sync')); ?>
-                </span>
-            </div>
-        </div>
-        <div class="ec-header-actions">
-            <button type="button" class="ec-action-btn ec-primary-btn" id="ecProcessQueueBtn">
-                <i class="fas fa-play"></i>
-                Process Queue
-            </button>
-        </div>
-    </header>
+    <?php ob_start(); ?>
+        <span class="sa-page-meta-item"><b><?php echo htmlspecialchars($institution['institution_name'] ?? 'Institution'); ?></b></span>
+        <span class="sa-page-meta-item">Host:<b><?php echo htmlspecialchars($_ENV['MAIL_HOST'] ?? 'MAIL HOST NOT SET'); ?></b></span>
+        <span class="sa-page-meta-item">SMTP:<b><?php echo (($_ENV['SMTP_ENABLED'] ?? 'true') === 'true') ? 'Enabled' : 'Disabled'; ?></b></span>
+        <span class="sa-page-meta-item">Mode:<b><?php echo strtoupper(htmlspecialchars($_ENV['MAIL_MODE'] ?? 'sync')); ?></b></span>
+    <?php $emailCenterMeta = ob_get_clean(); ?>
+    <?php ob_start(); ?>
+        <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 py-2 text-nowrap shadow-sm d-inline-flex align-items-center gap-2" id="ecProcessQueueBtn">
+            <i class="fas fa-play"></i>
+            <span>Process Queue</span>
+        </button>
+    <?php $emailCenterActions = ob_get_clean(); ?>
+    <?php renderPageHeader([
+        'icon' => 'fas fa-envelope-open-text',
+        'title' => 'Email Center',
+        'meta' => $emailCenterMeta,
+        'actions' => $emailCenterActions,
+    ]); ?>
 
     <section class="ec-metrics">
         <div class="ec-metric kpi-sent">

@@ -27,20 +27,18 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['verify'])) {
         $message = "Invalid security token. Please refresh and try again.";
         $message_type = "danger";
     } else {
-        $entered_otp = $_POST['otp'];
-        
-        // Check Expiry (5 minutes)
-        if (isset($_SESSION['reset_otp_time']) && (time() - $_SESSION['reset_otp_time'] > 300)) {
-             $message = "OTP has expired. Please request a new one.";
-             $message_type = "danger";
-        } elseif ($entered_otp == $_SESSION['reset_otp']) {
-            $_SESSION['otp_verified'] = true;
+        $result = (new AuthService($conn))->verifyPasswordResetOTP(trim((string)($_POST['otp'] ?? '')));
+        if ($result === 'valid') {
             header("Location: new_password.php");
             exit;
-        } else {
-            $message = "Invalid OTP. Please try again.";
-            $message_type = "danger";
         }
+
+        $message = match ($result) {
+            'expired' => 'OTP has expired. Please request a new one.',
+            'attempts_exceeded' => 'Too many invalid codes. Please request a new one.',
+            default => 'Invalid OTP. Please try again.',
+        };
+        $message_type = "danger";
     }
 }
 ?>
@@ -87,7 +85,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['verify'])) {
                    <?php require_once('../includes/security.php'); echo getCSRFTokenField(); ?>
                   <div class="mb-4">
                     <label for="otpInput" class="form-label">Enter OTP</label>
-                    <input type="number" name="otp" class="form-control" id="otpInput" autocomplete="one-time-code" inputmode="numeric" placeholder="6-digit code" required>
+                    <input type="text" name="otp" class="form-control" id="otpInput" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit code" required>
                   </div>
                   <button type="submit" name="verify" class="btn btn-primary w-100 fs-5 mb-4">Verify</button>
                   <div class="d-flex align-items-center justify-content-center">

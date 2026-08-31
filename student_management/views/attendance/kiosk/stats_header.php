@@ -3,39 +3,37 @@
  * View Partial: Kiosk Header & Live KPI Stats Chips
  * Namespace: views/attendance/kiosk/stats_header.php
  */
+require_once __DIR__ . '/../../layout/page_header.php';
+
+ob_start();
 ?>
-<!-- Header & Action Controls -->
-<div class="page-header-row d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3 w-100">
-    <div>
-        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-            <i class="fas fa-id-card text-primary page-title-icon"></i>
-            Global Attendance Scanning
-        </h2>
-        <p class="text-secondary mb-0">Automated gate check-in and check-out via RFID cards, barcodes, and camera scanner.</p>
+<div class="kiosk-header-controls page-header-actions d-flex flex-nowrap align-items-center gap-2">
+    <!-- Date Changer -->
+    <div class="attendance-date-stepper">
+        <button type="button" class="date-nav-btn" data-global-attendance-action="nav-date" data-days="-1" title="Previous Day"><i class="fas fa-chevron-left"></i></button>
+        <input type="date" id="selectedDate" class="attendance-date-input" value="<?php echo htmlspecialchars($selected_date); ?>" max="<?php echo date('Y-m-d'); ?>" data-global-attendance-change="change-date">
+        <button type="button" class="date-nav-btn" data-global-attendance-action="nav-date" data-days="1" title="Next Day"><i class="fas fa-chevron-right"></i></button>
     </div>
-    <div class="kiosk-header-controls page-header-actions d-flex flex-nowrap align-items-center justify-content-md-end gap-2 w-100 w-md-auto ms-md-auto">
-        <!-- Date Changer -->
-        <div class="attendance-date-stepper">
-            <button type="button" class="date-nav-btn" data-global-attendance-action="nav-date" data-days="-1" title="Previous Day"><i class="fas fa-chevron-left"></i></button>
-            <input type="date" id="selectedDate" class="attendance-date-input" value="<?php echo htmlspecialchars($selected_date); ?>" max="<?php echo date('Y-m-d'); ?>" data-global-attendance-change="change-date">
-            <button type="button" class="date-nav-btn" data-global-attendance-action="nav-date" data-days="1" title="Next Day"><i class="fas fa-chevron-right"></i></button>
-        </div>
 
-        <div class="kiosk-header-actions d-flex flex-nowrap align-items-center gap-1 gap-sm-2">
-            <button type="button" class="btn btn-outline-danger rounded-circle kiosk-top-action-btn" id="btnMarkAbsences" data-global-attendance-action="send-absence-alerts" title="Mark & Send Absence Alerts" data-bs-toggle="tooltip">
-                <i class="fas fa-user-slash"></i>
-            </button>
+    <div class="kiosk-header-actions d-flex flex-nowrap align-items-center gap-1 gap-sm-2">
+        <button type="button" class="btn btn-outline-danger rounded-circle kiosk-top-action-btn" id="btnMarkAbsences" data-global-attendance-action="send-absence-alerts" title="Mark & Send Absence Alerts" data-bs-toggle="tooltip">
+            <i class="fas fa-user-slash"></i>
+        </button>
 
-            <button type="button" data-global-attendance-action="load-module" data-module="global_attendance_records.php" class="btn btn-outline-primary rounded-circle kiosk-top-action-btn" title="Attendance Records" data-bs-toggle="tooltip">
-                <i class="fas fa-history"></i>
-            </button>
-
-            <button type="button" class="btn btn-primary rounded-circle kiosk-top-action-btn" data-bs-toggle="modal" data-bs-target="#settingsModal" title="Kiosk Settings">
-                <i class="fas fa-cog"></i>
-            </button>
-        </div>
+        <button type="button" class="btn btn-primary rounded-circle kiosk-top-action-btn" data-bs-toggle="modal" data-bs-target="#settingsModal" title="Kiosk Settings">
+            <i class="fas fa-cog"></i>
+        </button>
     </div>
 </div>
+<?php
+$kioskHeaderActions = ob_get_clean();
+renderPageHeader([
+    'icon' => 'fas fa-id-card',
+    'title' => 'Global Attendance Scanning',
+    'subtitle' => 'Automated gate check-in and check-out via RFID cards, barcodes, and camera scanner.',
+    'actions' => $kioskHeaderActions,
+]);
+?>
 
 <?php if (empty($settings['enable_scanning'])): ?>
     <div class="alert alert-warning border-0 rounded-4 shadow-sm mb-3 py-2 px-3 d-flex align-items-center">

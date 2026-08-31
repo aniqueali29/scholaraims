@@ -206,6 +206,16 @@ a { color: inherit; }
 .login-card .btn-primary { background: var(--primary); border: none; padding: 11px; border-radius: var(--radius-sm); font-weight: 600; width: 100%; color: #fff; font-size: 14px; cursor: pointer; }
 .login-card .btn-primary:hover { background: var(--primary-dark); }
 .login-alert { background: rgba(217,45,32,0.12); border: 1px solid rgba(217,45,32,0.3); color: #fca5a5; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 18px; }
+.login-help { color: rgba(255,255,255,0.55); font-size: 13px; line-height: 1.55; margin: -8px 0 20px; }
+.login-help a { color: #a5b4fc; }
+.two-factor-qr { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; display: inline-flex; }
+.two-factor-secret { display: inline-block; background: #f2f3f5; border-radius: 6px; color: #303541; font-size: 13px; letter-spacing: 0.08em; padding: 9px 11px; word-break: break-all; }
+.two-factor-status { display: flex; min-height: 112px; padding: 10px 0; }
+.recovery-code-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.recovery-code-grid code { background: #f2f3f5 !important; border: 1px solid #e4e7ec; border-radius: 6px; color: #303541 !important; display: block; font-family: SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: 0.04em; overflow: hidden; padding: 10px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.recovery-code-actions { display: flex; gap: 8px; margin-top: 16px; }
+.recovery-code-actions .btn { flex: 1; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+@media (max-width: 575px) { .recovery-code-grid { grid-template-columns: 1fr; } }
 
 /* ---------- Misc ---------- */
 .text-muted { color: var(--text-muted); }

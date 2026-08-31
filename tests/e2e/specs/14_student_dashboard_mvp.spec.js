@@ -40,6 +40,10 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
     await expect(page).not.toHaveURL(/login\.php/);
     await expect(page.locator('#content-area')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
+    const notificationToggle = page.locator('.portal-notification-toggle');
+    await expect(notificationToggle).toBeVisible();
+    await notificationToggle.click();
+    await expect(page.locator('.portal-notification-menu')).toBeVisible();
   });
 
   // ──────────────────────────────────────────────────────────────────────────

@@ -83,6 +83,8 @@ function getInstitutionStorageUsage($conn, $institution_id) {
             while ($row = $reg_res->fetch_assoc()) {
                 $val = trim((string)$row['field_value']);
                 if ($val !== '') {
+                    $addFile($baseDir . '/uploads/registration/payment_proofs/' . basename($val));
+                    $addFile($baseDir . '/uploads/registration/legacy/' . basename($val));
                     $addFile($baseDir . '/storage/registration_uploads/' . basename($val));
                     $addFile($baseDir . '/' . ltrim($val, '/'));
                 }

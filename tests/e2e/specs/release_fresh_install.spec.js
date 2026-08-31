@@ -67,9 +67,11 @@ test.describe('ScholarAIMS Fresh Production Release Package Verification', () =>
     const envRes = await request.get(`${RELEASE_BASE}.env`);
     expect(envRes.status()).toBe(403);
 
-    // 2. install/index.php is locked (HTTP 403)
-    const installRes = await request.get(`${RELEASE_BASE}install/index.php`);
-    expect(installRes.status()).toBe(403);
+    // 2. A locked installer must redirect before rendering any setup content.
+    // APIRequestContext follows redirects by default, so inspect this response directly.
+    const installRes = await request.get(`${RELEASE_BASE}install/index.php`, { maxRedirects: 0 });
+    expect(installRes.status()).toBe(302);
+    expect(installRes.headers()['location']).toBe('../');
 
     // 3. install/schema.sql is protected (HTTP 403)
     const schemaRes = await request.get(`${RELEASE_BASE}install/schema.sql`);

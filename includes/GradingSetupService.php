@@ -119,8 +119,11 @@ class GradingSetupService {
     }
     
     public static function addCategory(mysqli $conn, int $institution_id, int $scheme_id, string $name, float $weight, string $aggMethod): array {
-        if (empty($name) || $weight <= 0) {
+        if (empty($name) || $weight <= 0 || $weight > 100) {
             return ['status' => 'error', 'message' => 'Valid category name and weight are required.'];
+        }
+        if (!in_array($aggMethod, ['Simple Average', 'Marks-Weighted Average'], true)) {
+            return ['status' => 'error', 'message' => 'Invalid aggregation method.'];
         }
 
         // Must check if scheme is active or locked
@@ -245,8 +248,34 @@ class GradingSetupService {
     }
 
     public static function createAssessmentEvent(mysqli $conn, int $institution_id, int $category_id, string $title, int $session_id, ?int $subject_id, float $max_marks, string $date, int $user_id): array {
-        if (empty($title) || $max_marks <= 0) {
+        $title = trim($title);
+        if ($title === '' || mb_strlen($title) > 255 || $max_marks <= 0 || $max_marks > 9999.99) {
             return ['status' => 'error', 'message' => 'Title and a valid Maximum Marks (>0) are required.'];
+        }
+        if ($subject_id === null || $subject_id <= 0) {
+            return ['status' => 'error', 'message' => 'A subject is required for an assessment event.'];
+        }
+        $dateValue = DateTime::createFromFormat('Y-m-d', $date);
+        if (!$dateValue || $dateValue->format('Y-m-d') !== $date) {
+            return ['status' => 'error', 'message' => 'Invalid assessment date.'];
+        }
+
+        $sessionStmt = $conn->prepare('SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ?');
+        $sessionStmt->bind_param('ii', $session_id, $institution_id);
+        $sessionStmt->execute();
+        $sessionFound = (bool)$sessionStmt->get_result()->fetch_assoc();
+        $sessionStmt->close();
+        if (!$sessionFound) {
+            return ['status' => 'error', 'message' => 'Academic session not found.'];
+        }
+
+        $subjectStmt = $conn->prepare('SELECT id FROM subjects WHERE id = ? AND institution_id = ?');
+        $subjectStmt->bind_param('ii', $subject_id, $institution_id);
+        $subjectStmt->execute();
+        $subjectFound = (bool)$subjectStmt->get_result()->fetch_assoc();
+        $subjectStmt->close();
+        if (!$subjectFound) {
+            return ['status' => 'error', 'message' => 'Subject not found.'];
         }
 
         $stmt = $conn->prepare("

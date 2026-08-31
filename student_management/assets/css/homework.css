@@ -245,9 +245,14 @@
     transform: scale(1.06);
 }
 
+.homework-actions-menu .dropdown-item:hover i,
+.homework-actions-menu .dropdown-item:focus i,
+.homework-actions-menu .dropdown-item:active i {
+    color: currentColor !important;
+}
+
 /* ── Modal Form Enhancements (Scoped to Homework Modals) ─────── */
 #addHomeworkModal .modal-content,
-#viewStudentsModal .modal-content,
 #bulkGradeModal .modal-content,
 #reviewSubmissionModal .modal-content {
     border-radius: var(--sa-modal-radius) !important;
@@ -256,8 +261,6 @@
 
 #addHomeworkModal .modal-body .form-control,
 #addHomeworkModal .modal-body .form-select,
-#viewStudentsModal .modal-body .form-control,
-#viewStudentsModal .modal-body .form-select,
 #bulkGradeModal .modal-body .form-control,
 #bulkGradeModal .modal-body .form-select,
 #reviewSubmissionModal .modal-body .form-control,
@@ -275,8 +278,6 @@
 
 #addHomeworkModal .modal-body .form-control:focus,
 #addHomeworkModal .modal-body .form-select:focus,
-#viewStudentsModal .modal-body .form-control:focus,
-#viewStudentsModal .modal-body .form-select:focus,
 #bulkGradeModal .modal-body .form-control:focus,
 #bulkGradeModal .modal-body .form-select:focus,
 #reviewSubmissionModal .modal-body .form-control:focus,
@@ -297,31 +298,18 @@
     padding: 7px 12px !important;
 }
 
-/* ── Assigned Students Modal (Scoped to Homework) ─────────────── */
-#viewStudentsModal .student-item,
-#assignedStudentsList .student-item {
-    transition: all 0.15s ease;
-    border: 1px solid #e2e8f0;
-    background-color: #ffffff;
-}
-
-#viewStudentsModal .student-item:hover,
-#assignedStudentsList .student-item:hover {
-    background-color: #f8fafc !important;
-    border-color: #cbd5e1;
-    transform: translateX(2px);
-}
-
-#viewStudentsModal .avatar-circle,
-#assignedStudentsList .avatar-circle {
-    width: 38px;
-    height: 38px;
-    border-radius: 10px;
+.homework-audience-preview {
+    min-height: 42px;
     display: flex;
     align-items: center;
-    justify-content: center;
-    font-weight: 700;
-    font-size: 0.95rem;
-    flex-shrink: 0;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid #d9e2ec;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #52606d;
+    font-size: 0.875rem;
 }
 
+.homework-audience-preview.is-valid { border-color: #a7e3c2; background: #f0fdf4; color: #087443; }
+.homework-audience-preview.is-invalid { border-color: #fecaca; background: #fff7f7; color: #b42318; }

@@ -13,14 +13,14 @@ Do not use the old phase roadmap as the active implementation queue. The older p
 
 ## Verified Baseline
 
-- `tools/verify_modernization.php`: PASS
+- `tools/audit_modernization.php`: PASS
   - PHP syntax: 54 files, 0 errors
   - JavaScript syntax: 13 files, 0 errors
   - UI/CSS audit: 6 passed, 0 warnings, 0 failed
   - Backup archive/restore drill: passed
-- `tools/production_readiness_audit.php`: PASS
+- `tools/audit_production_readiness.php`: PASS
   - 11 passed, 0 warnings, 0 failed
-- `tools/security_route_check.php`: PASS
+- `tools/audit_route_security.php`: PASS
   - anonymous access and missing-CSRF protected-route checks passed
 
 ## Completed Modernization Items

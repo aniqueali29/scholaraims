@@ -47,7 +47,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                   <div class="mb-3">
                     <label for="new_password" class="form-label">New Password</label>
                     <div class="position-relative">
-                      <input type="password" name="new_password" class="form-control pe-5" id="new_password" autocomplete="new-password" required minlength="6">
+                      <input type="password" name="new_password" class="form-control pe-5" id="new_password" autocomplete="new-password" required minlength="8" maxlength="1024">
                       <button type="button" class="password-toggle-btn position-absolute top-50 end-0 me-2 translate-middle-y" id="togglePassword1" aria-label="Show new password" aria-pressed="false">
                         <i class="fa fa-eye-slash" aria-hidden="true"></i>
                       </button>
@@ -56,7 +56,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                   <div class="mb-4">
                     <label for="confirm_password" class="form-label">Confirm New Password</label>
                     <div class="position-relative">
-                      <input type="password" name="confirm_password" class="form-control pe-5" id="confirm_password" autocomplete="new-password" required minlength="6">
+                      <input type="password" name="confirm_password" class="form-control pe-5" id="confirm_password" autocomplete="new-password" required minlength="8" maxlength="1024">
                       <button type="button" class="password-toggle-btn position-absolute top-50 end-0 me-2 translate-middle-y" id="togglePassword2" aria-label="Show confirmation password" aria-pressed="false">
                         <i class="fa fa-eye-slash" aria-hidden="true"></i>
                       </button>

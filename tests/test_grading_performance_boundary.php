@@ -1,0 +1,157 @@
+<?php
+
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/GradingSetupService.php';
+require_once __DIR__ . '/../includes/StudentService.php';
+
+function grading_assert(bool $condition, string $message): void {
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+$suffix = strtoupper(bin2hex(random_bytes(4)));
+$institutionIds = [];
+$sessionIds = [];
+$subjectIds = [];
+$studentIds = [];
+$schemeId = 0;
+$categoryId = 0;
+$eventId = 0;
+$exitCode = 0;
+
+try {
+    foreach (['one', 'two'] as $label) {
+        $name = 'E2E_TEST Grading ' . $label . ' ' . $suffix;
+        $email = 'e2e-grading-' . $label . '-' . strtolower($suffix) . '@example.invalid';
+        $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status) VALUES (?, ?, 'approved')");
+        $stmt->bind_param('ss', $name, $email);
+        grading_assert($stmt->execute(), 'Could not create test institution.');
+        $institutionIds[] = (int)$stmt->insert_id;
+        $stmt->close();
+    }
+
+    foreach ($institutionIds as $index => $institutionId) {
+        $name = 'E2E Grade Session ' . $index . ' ' . $suffix;
+        $stmt = $conn->prepare('INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)');
+        $stmt->bind_param('iss', $institutionId, $name, $name);
+        grading_assert($stmt->execute(), 'Could not create test session.');
+        $sessionIds[] = (int)$stmt->insert_id;
+        $stmt->close();
+
+        $subjectName = 'E2E Grade Subject ' . $index . ' ' . $suffix;
+        $stmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section) VALUES (?, ?, 'E2E Grade', 'A')");
+        $stmt->bind_param('is', $institutionId, $subjectName);
+        grading_assert($stmt->execute(), 'Could not create test subject.');
+        $subjectIds[] = (int)$stmt->insert_id;
+        $stmt->close();
+    }
+
+    [$firstInstitutionId, $secondInstitutionId] = $institutionIds;
+    [$firstSessionId, $secondSessionId] = $sessionIds;
+    [$firstSubjectId, $secondSubjectId] = $subjectIds;
+
+    $schemeName = 'E2E Grade Scheme ' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO grading_schemes (institution_id, name, status) VALUES (?, ?, 'Active')");
+    $stmt->bind_param('is', $firstInstitutionId, $schemeName);
+    grading_assert($stmt->execute(), 'Could not create test grading scheme.');
+    $schemeId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO grading_categories (scheme_id, name, weight_percentage, aggregation_method) VALUES (?, 'E2E Category', 100, 'Simple Average')");
+    $stmt->bind_param('i', $schemeId);
+    grading_assert($stmt->execute(), 'Could not create test grading category.');
+    $categoryId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $foreignSubject = GradingSetupService::createAssessmentEvent($conn, $firstInstitutionId, $categoryId, 'E2E Foreign Subject', $firstSessionId, $secondSubjectId, 100, '2026-08-30', 0);
+    grading_assert(($foreignSubject['status'] ?? '') === 'error', 'Foreign subject was accepted for an assessment event.');
+
+    $foreignSession = GradingSetupService::createAssessmentEvent($conn, $firstInstitutionId, $categoryId, 'E2E Foreign Session', $secondSessionId, $firstSubjectId, 100, '2026-08-30', 0);
+    grading_assert(($foreignSession['status'] ?? '') === 'error', 'Foreign session was accepted for an assessment event.');
+
+    $created = GradingSetupService::createAssessmentEvent($conn, $firstInstitutionId, $categoryId, 'E2E Assessment ' . $suffix, $firstSessionId, $firstSubjectId, 100, '2026-08-30', 0);
+    grading_assert(($created['status'] ?? '') === 'success', 'Valid assessment event was not created.');
+    $stmt = $conn->prepare('SELECT id FROM assessment_events WHERE institution_id = ? AND title = ?');
+    $eventTitle = 'E2E Assessment ' . $suffix;
+    $stmt->bind_param('is', $firstInstitutionId, $eventTitle);
+    $stmt->execute();
+    $eventId = (int)($stmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $stmt->close();
+    grading_assert($eventId > 0, 'Created assessment event could not be found.');
+
+    foreach ([[$firstInstitutionId, $firstSessionId, 'local'], [$secondInstitutionId, $secondSessionId, 'foreign']] as [$institutionId, $sessionId, $label]) {
+        $rollNo = 'E2E-GRADE-' . $label . '-' . $suffix;
+        $studentName = 'E2E Grade Student ' . $label;
+        $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, 'E2E Grade', 'A', 'active')");
+        $stmt->bind_param('iiss', $institutionId, $sessionId, $rollNo, $studentName);
+        grading_assert($stmt->execute(), 'Could not create test student.');
+        $studentIds[] = (int)$stmt->insert_id;
+        $stmt->close();
+    }
+
+    $studentService = new StudentService($conn, $firstInstitutionId, $firstSessionId);
+    $saved = $studentService->saveBulkPerformanceConfigurable($eventId, [$studentIds[0] => 75, $studentIds[1] => 80], 'E2E_TEST_automation@example.invalid');
+    grading_assert(($saved['status'] ?? '') === 'success', 'Saving valid marks failed.');
+
+    $stmt = $conn->prepare('SELECT student_id FROM performance WHERE assessment_event_id = ? AND institution_id = ?');
+    $stmt->bind_param('ii', $eventId, $firstInstitutionId);
+    $stmt->execute();
+    $savedStudentIds = array_map('intval', array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'student_id'));
+    $stmt->close();
+    grading_assert($savedStudentIds === [$studentIds[0]], 'Bulk marks accepted a student outside the event institution.');
+
+    echo "Grading and performance boundary checks passed.\n";
+} catch (Throwable $e) {
+    fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
+    $exitCode = 1;
+} finally {
+    if ($eventId > 0) {
+        $stmt = $conn->prepare('DELETE FROM performance WHERE assessment_event_id = ?');
+        $stmt->bind_param('i', $eventId);
+        $stmt->execute();
+        $stmt->close();
+        $stmt = $conn->prepare('DELETE FROM assessment_events WHERE id = ?');
+        $stmt->bind_param('i', $eventId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    if ($categoryId > 0) {
+        $stmt = $conn->prepare('DELETE FROM grading_categories WHERE id = ?');
+        $stmt->bind_param('i', $categoryId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    if ($schemeId > 0) {
+        $stmt = $conn->prepare('DELETE FROM grading_schemes WHERE id = ?');
+        $stmt->bind_param('i', $schemeId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    foreach ($studentIds as $studentId) {
+        $stmt = $conn->prepare('DELETE FROM students WHERE id = ?');
+        $stmt->bind_param('i', $studentId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    foreach ($subjectIds as $subjectId) {
+        $stmt = $conn->prepare('DELETE FROM subjects WHERE id = ?');
+        $stmt->bind_param('i', $subjectId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    foreach ($sessionIds as $sessionId) {
+        $stmt = $conn->prepare('DELETE FROM academic_sessions WHERE id = ?');
+        $stmt->bind_param('i', $sessionId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    foreach ($institutionIds as $institutionId) {
+        $stmt = $conn->prepare('DELETE FROM institutions WHERE id = ?');
+        $stmt->bind_param('i', $institutionId);
+        $stmt->execute();
+        $stmt->close();
+    }
+}
+
+exit($exitCode);

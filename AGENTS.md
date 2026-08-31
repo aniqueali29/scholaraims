@@ -27,7 +27,7 @@
 - Passing E2E test suites, modernization audits, and fresh-install tests confirm baseline stability; they do **not** mean the project is complete.
 - **Current Release Candidate**: `v4.3.0` (`SA_VERSION = '4.3.0'`). Uncommitted working-tree changes must never be described as part of HEAD or as a "clean" repository when untracked/modified files exist.
 - **Released Baseline Candidate**: **`v4.3.0`**.
-- **Immutable Release Packaging Rule**: Once a version has been released, changed source code must never be packaged under that same released version number. Packaging tools (`tools/package_release.php`) output development builds as `scholaraims-v{version}.zip` (e.g. `scholaraims-v4.3.0-dev.zip`) and prevent accidental overwrite of immutable historical production packages.
+- **Immutable Release Packaging Rule**: Once a version has been released, changed source code must never be packaged under that same released version number. Packaging tools (`tools/build_release_package.php`) output development builds as `scholaraims-v{version}.zip` (e.g. `scholaraims-v4.3.0-dev.zip`) and prevent accidental overwrite of immutable historical production packages.
 
 ### 2. Architectural Standard
 - **Pattern**: Strict `Controller → Service Layer → View Partials` structure.
@@ -61,12 +61,12 @@ Testing / Staging (Isolated DBs & environments e.g., scholaraims_release_test)
 Production Package (dist/scholaraims-v{VERSION}-production.zip)
 ```
 - Development contains local tooling, tests, and debugging helpers.
-- Production ZIPs generated via `tools/package_release.php` represent clean customer distribution snapshots and must exclude all test/dev artifacts.
+- Production ZIPs generated via `tools/build_release_package.php` represent clean customer distribution snapshots and must exclude all test/dev artifacts.
 
 ### 6. Proportional Testing Strategy
 - **Small isolated edits**: PHP/JS syntax check + targeted unit/E2E spec.
 - **Medium features**: Feature tests + RBAC permission checks + SPA navigation regression specs.
-- **Major milestones / releases**: Full test suite (`tools/verify_modernization.php`, `tools/production_readiness_audit.php`, `tools/security_route_check.php`, Playwright browser E2E, and fresh customer installation verification).
+- **Major milestones / releases**: Full test suite (`tools/audit_modernization.php`, `tools/audit_production_readiness.php`, `tools/audit_route_security.php`, Playwright browser E2E, and fresh customer installation verification).
 - **Test Data**: Use explicit prefixes (`DEV_TEST_`, `E2E_TEST_`, `RELEASE_TEST_`) and clean up all test records during teardown. Never claim a test passed without executing it.
 
 ### 7. Stable Baseline Rule

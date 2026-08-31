@@ -7,6 +7,10 @@
 if (!defined('CSP_NONCE')) {
     define('CSP_NONCE', '');
 }
+$previewAssetBase = (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/') . 'student_management/';
+$previewAssetBaseEsc = htmlspecialchars($previewAssetBase, ENT_QUOTES, 'UTF-8');
+$previewCssFile = __DIR__ . '/../../assets/css/document_preview.css';
+$previewCssVersion = getAssetVersion() . '_' . (file_exists($previewCssFile) ? filemtime($previewCssFile) : '1');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -14,9 +18,10 @@ if (!defined('CSP_NONCE')) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($doc_title, ENT_QUOTES, 'UTF-8') ?> - Preview - ScholarAIMS</title>
-    <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
-    <link href="assets/vendors/font-awesome-6/css/all.min.css" rel="stylesheet">
-    <link href="assets/css/document_preview.css?v=<?= getAssetVersion() ?>" rel="stylesheet">
+    <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
+    <link href="<?= $previewAssetBaseEsc ?>assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link href="<?= $previewAssetBaseEsc ?>assets/vendors/font-awesome-6/css/all.min.css" rel="stylesheet">
+    <link href="<?= $previewAssetBaseEsc ?>assets/css/document_preview.css?v=<?= $previewCssVersion ?>" rel="stylesheet">
 </head>
 <body class="doc-preview-body">
 
@@ -85,6 +90,6 @@ if (!defined('CSP_NONCE')) {
     </main>
 
     <!-- Script Assets -->
-    <script nonce="<?= CSP_NONCE ?>" src="assets/js/document_preview.js?v=<?= getAssetVersion() ?>"></script>
+    <script nonce="<?= CSP_NONCE ?>" src="<?= $previewAssetBaseEsc ?>assets/js/document_preview.js?v=<?= getAssetVersion() ?>"></script>
 </body>
 </html>

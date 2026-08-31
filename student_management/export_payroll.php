@@ -35,7 +35,8 @@ if (!in_array($format, ['excel', 'pdf'], true)) {
     exit('Invalid export format');
 }
 
-$institution_id = (int)($_SESSION['institution_id'] ?? 1);
+$institution = requireInstitutionApproval($conn);
+$institution_id = (int)$institution['id'];
 
 // Fetch & Stream Payroll Export via Service Layer
 $data = StaffService::getPayrollExportData($conn, $institution_id);

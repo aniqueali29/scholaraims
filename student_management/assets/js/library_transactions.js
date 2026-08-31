@@ -240,4 +240,47 @@
             notify('Server connection failed.', 'danger');
         });
     });
+
+    // 11. Export to CSV/PDF
+    $(document).off('click', '[data-library-action="export"]').on('click', '[data-library-action="export"]', function(e) {
+        e.preventDefault();
+        const format = $(this).data('format') || 'csv';
+        const source = $(this).data('source');
+        const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
+        
+        const previewForm = document.createElement('form');
+        previewForm.method = 'POST';
+        previewForm.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
+        previewForm.target = 'scholaraims_library_preview';
+        previewForm.style.display = 'none';
+
+        const addInput = (name, value) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            previewForm.appendChild(input);
+        };
+
+        const search = $('#txSearchInput').val() || '';
+        const status = getActiveStatus() || '';
+        
+        addInput('source', source);
+        addInput('doc_type', format);
+        addInput('csrf_token', csrf);
+        addInput('search', search);
+        addInput('status', status);
+
+        document.body.appendChild(previewForm);
+        previewForm.submit();
+        document.body.removeChild(previewForm);
+
+        if (typeof showToast === 'function') {
+            showToast(format === 'pdf' ? 'Opening PDF in new tab...' : 'Opening CSV in new tab...', 'success');
+        } else if (typeof notify === 'function') {
+            notify(format === 'pdf' ? 'Opening PDF in new tab...' : 'Opening CSV in new tab...', 'success');
+        }
+    });
 })();
+
+

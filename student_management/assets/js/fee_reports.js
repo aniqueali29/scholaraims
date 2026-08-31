@@ -111,7 +111,7 @@
         }, getCurrentFilters());
 
         form.method = 'POST';
-        form.action = 'preview.php';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
         form.target = 'scholaraims_fee_reports_preview';
         form.style.display = 'none';
 
@@ -165,3 +165,5 @@
         }
     }
 })();
+
+

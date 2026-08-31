@@ -616,6 +616,14 @@
     height: 28px;
 }
 
+.cg-absolute-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 1055;
+    background: #f1f5f9;
+}
+
 .cg-close-btn:hover {
     background: #eff6ff;
     color: #0056b3;
@@ -1357,11 +1365,6 @@
 }
 
 @media (max-width: 767.98px) {
-    .head-header {
-        font-size: 1.25rem !important;
-        white-space: normal !important;
-        word-break: break-word !important;
-    }
 
     .kiosk-header-controls {
         width: 100% !important;

@@ -163,11 +163,12 @@
     function exportIndividualCSV(studentId) {
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'performance_export.php';
-        form.target = '_blank';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
+        form.target = 'scholaraims_performance_preview';
 
         const fields = {
-            format: 'csv',
+            source: 'performance',
+            doc_type: 'csv',
             student_id: studentId,
             start_date: '2000-01-01',
             end_date: page.dataset.exportEndDate || '',
@@ -248,3 +249,5 @@
         });
     }
 })();
+
+

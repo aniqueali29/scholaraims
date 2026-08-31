@@ -199,7 +199,7 @@ class StaffService {
 
         $name           = trim($data['name'] ?? '');
         $email          = trim(strtolower($data['email'] ?? ''));
-        $role           = trim($data['role'] ?? 'staff');
+        $role           = strtolower(trim($data['role'] ?? 'staff'));
         $phone          = trim($data['phone'] ?? '');
         $departmentTech = $data['department_tech'] ?? '';
         $designation    = trim($data['designation'] ?? '');
@@ -221,6 +221,10 @@ class StaffService {
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return ['success' => false, 'message' => 'Invalid email address format.'];
+        }
+
+        if (!$this->isAssignableStaffRole($institutionId, $role)) {
+            return ['success' => false, 'message' => 'Invalid staff role.'];
         }
 
         // Email uniqueness check
@@ -295,7 +299,7 @@ class StaffService {
             try {
                 $token = StaffPasswordTokenService::issue($this->conn, $institutionId, $newUserId, StaffPasswordTokenService::PURPOSE_SETUP);
                 if ($token && class_exists('EmailService')) {
-                    $emailSent = EmailService::sendStaffCredentials($email, $name, $username, $role, $token['url'], $token['expires_in']);
+                    $emailSent = EmailService::sendStaffCredentials($email, $name, $email, $role, $token['url'], $token['expires_in']);
                 }
             } catch (Exception $e) {
                 error_log("Staff creation welcome email failed: " . $e->getMessage());
@@ -337,7 +341,7 @@ class StaffService {
 
         $name           = trim($data['name'] ?? '');
         $email          = trim(strtolower($data['email'] ?? ''));
-        $role           = trim($data['role'] ?? $currUser['role']);
+        $role           = strtolower(trim($data['role'] ?? $currUser['role']));
         $phone          = trim($data['phone'] ?? '');
         $departmentTech = $data['department_tech'] ?? '';
         $designation    = trim($data['designation'] ?? '');
@@ -355,6 +359,10 @@ class StaffService {
 
         if (empty($name) || empty($email)) {
             return ['success' => false, 'message' => 'Name and Email are required.'];
+        }
+
+        if (!$this->isAssignableStaffRole($institutionId, $role)) {
+            return ['success' => false, 'message' => 'Invalid staff role.'];
         }
 
         // Email uniqueness
@@ -688,6 +696,14 @@ class StaffService {
         $roleStmt->close();
 
         return $dynamicRoles;
+    }
+
+    private function isAssignableStaffRole(int $institutionId, string $role): bool {
+        if (in_array($role, ['super_admin', 'institution_admin', 'owner', 'student'], true)) {
+            return false;
+        }
+
+        return array_key_exists($role, $this->getDynamicRoles($institutionId));
     }
 
     /**

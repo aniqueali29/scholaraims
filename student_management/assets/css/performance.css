@@ -80,19 +80,6 @@
     margin-bottom: 1rem;
 }
 
-.perf-page-title {
-    font-size: 1.5rem;
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    color: var(--perf-text-primary);
-    margin: 0;
-}
-
-.perf-page-subtitle {
-    font-size: 0.85rem;
-    color: var(--perf-text-secondary);
-    margin: 0;
-}
 
 .perf-export-btn {
     display: inline-flex;

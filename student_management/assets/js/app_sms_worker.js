@@ -9,8 +9,10 @@
   const batchDelay = config.batchDelay || 1500;
 
   window.isSMSProcessing = false;
+  let smsWorkerAccessDenied = false;
 
-  window.processSMSQueue = function (force = false) {
+  window.processSMSQueue = function (force = false, retriedAfterCsrf = false) {
+    if (smsWorkerAccessDenied) return;
     if (window.isSMSProcessing && !force) {
       console.log("SMS Worker: Already processing, skipping...");
       return;
@@ -49,8 +51,30 @@
         }
       },
       error: function (xhr, status, err) {
-        console.error("SMS Worker Error:", status, err);
         window.isSMSProcessing = false;
+
+        const response = xhr.responseJSON || (() => {
+          try { return JSON.parse(xhr.responseText || ''); } catch (_) { return null; }
+        })();
+
+        if (!retriedAfterCsrf && xhr.status === 403 && response && response.new_csrf) {
+          if (typeof window.updateCsrfState === 'function') {
+            window.updateCsrfState(response.new_csrf);
+          } else {
+            window.currentCsrfToken = response.new_csrf;
+          }
+          window.processSMSQueue(force, true);
+          return;
+        }
+
+        if (xhr.status === 401 || xhr.status === 403) {
+          smsWorkerAccessDenied = true;
+          window.autoSendSmsEnabled = false;
+          console.warn("SMS Worker stopped:", response && response.message ? response.message : 'access denied');
+          return;
+        }
+
+        console.error("SMS Worker Error:", status, err);
       }
     });
   };

@@ -8,15 +8,266 @@
 require_once(__DIR__ . '/EnvLoader.php');
 require_once(__DIR__ . '/SecurityHelper.php');
 require_once(__DIR__ . '/GoogleDriveAdapter.php');
+require_once(__DIR__ . '/version.php');
 
 EnvLoader::load(__DIR__ . '/../.env');
 
 class BackupEngine {
+    private const BACKUP_FORMAT = 'SA_BACKUP_V2';
+    private const DATA_DIRECTORIES = [
+        'uploads',
+        'storage/registration_uploads',
+        'registration-portal/uploads'
+    ];
+
+    private static function getProjectRoot(): string {
+        return realpath(__DIR__ . '/..') ?: dirname(__DIR__);
+    }
+
+    private static function getDataDirectories(): array {
+        return self::DATA_DIRECTORIES;
+    }
+
+    private static function getBlockedUploadExtensions(): array {
+        return ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1', 'cgi', 'pl', 'py'];
+    }
+
+    private static function isAllowedUploadEntry(string $path): bool {
+        $path = str_replace('\\', '/', ltrim($path, '/'));
+        foreach (self::getDataDirectories() as $dir) {
+            if ($path === $dir || strpos($path, $dir . '/') === 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static function getMasterSecret() {
+        $envKey = $_ENV['APP_ENCRYPTION_KEY'] ?? getenv('APP_ENCRYPTION_KEY') ?: ($_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: '');
+        if ((!defined('APP_ENCRYPTION_KEY') || APP_ENCRYPTION_KEY === '') && $envKey !== '') {
+            define('APP_ENCRYPTION_KEY', $envKey);
+        }
         if (!defined('APP_ENCRYPTION_KEY') || APP_ENCRYPTION_KEY === '') {
             throw new Exception('Application encryption key is not configured.');
         }
         return APP_ENCRYPTION_KEY;
+    }
+
+    private static function getRecoveryKeyPath(): string {
+        return __DIR__ . '/../config/backup_recovery.key';
+    }
+
+    private static function getLicenseCachePath(): string {
+        return __DIR__ . '/../config/license.key';
+    }
+
+    public static function ensureRecoveryKey(): string {
+        $path = self::getRecoveryKeyPath();
+        if (is_file($path)) {
+            $bundle = self::parseRecoveryKeyText((string)file_get_contents($path));
+            if (!empty($bundle['backup_recovery_key'])) {
+                return $bundle['backup_recovery_key'];
+            }
+            throw new Exception('Backup recovery key file is invalid.');
+        }
+
+        $dir = dirname($path);
+        if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
+            throw new Exception('Backup recovery key directory is unavailable.');
+        }
+
+        $key = 'SA-RK1-' . base64_encode(random_bytes(32));
+        if (file_put_contents($path, $key . PHP_EOL, LOCK_EX) === false) {
+            throw new Exception('Backup recovery key could not be created.');
+        }
+        @chmod($path, 0600);
+        return $key;
+    }
+
+    public static function parseRecoveryKeyText(string $text): array {
+        $text = trim($text);
+        $result = [];
+        if (preg_match('/^SA-RK1-[A-Za-z0-9+\/=]{44}$/', $text)) {
+            $result['backup_recovery_key'] = $text;
+            return $result;
+        }
+
+        foreach (preg_split('/\R/', $text) ?: [] as $line) {
+            $line = trim($line);
+            if ($line === '' || strpos($line, '=') === false) continue;
+            [$name, $value] = array_map('trim', explode('=', $line, 2));
+            if ($name === 'BACKUP_RECOVERY_KEY' && preg_match('/^SA-RK1-[A-Za-z0-9+\/=]{44}$/', $value)) {
+                $result['backup_recovery_key'] = $value;
+            }
+            if ($name === 'APP_KEY' && preg_match('/^(SA_[a-f0-9]{32}|[a-f0-9]{64})$/i', $value)) {
+                $result['app_key'] = $value;
+            }
+        }
+
+        return $result;
+    }
+
+    public static function recoveryKeyDownloadText(): string {
+        return "ScholarAIMS Backup Recovery Key\n"
+            . "Store this file separately from your .slbackup archives.\n"
+            . "A fresh disaster restore needs both values below.\n\n"
+            . "BACKUP_RECOVERY_KEY=" . self::ensureRecoveryKey() . "\n"
+            . "APP_KEY=" . self::getMasterSecret() . "\n";
+    }
+
+    private static function getArchiveSecrets(?string $overrideRecoveryKey = null): array {
+        $recoveryKey = trim((string)($overrideRecoveryKey ?? ''));
+        if ($recoveryKey === '') {
+            $envRecoveryKey = $_ENV['BACKUP_RECOVERY_KEY'] ?? getenv('BACKUP_RECOVERY_KEY') ?: '';
+            $recoveryKey = trim((string)$envRecoveryKey);
+        }
+        if ($recoveryKey === '') {
+            $recoveryKey = self::ensureRecoveryKey();
+        }
+        if (!preg_match('/^SA-RK1-[A-Za-z0-9+\/=]{44}$/', $recoveryKey)) {
+            throw new Exception('Backup recovery key is invalid.');
+        }
+
+        return [
+            [
+                'label' => 'recovery',
+                'secret' => $recoveryKey,
+                'fingerprint' => hash('sha256', $recoveryKey),
+            ],
+            [
+                'label' => 'app',
+                'secret' => self::getMasterSecret(),
+                'fingerprint' => null,
+            ],
+        ];
+    }
+
+    private static function encryptArchive(string $plainZip, string $outPath): void {
+        $secret = self::getArchiveSecrets()[0];
+        $encKey = hash_hmac('sha256', 'enc_key_v1', $secret['secret'], true);
+        $macKey = hash_hmac('sha256', 'mac_key_v1', $secret['secret'], true);
+
+        $magicHeader = 'SA_ENC_V1';
+        $iv = openssl_random_pseudo_bytes(16);
+        $ciphertext = openssl_encrypt(file_get_contents($plainZip), 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
+        if ($ciphertext === false) {
+            throw new Exception('Backup archive encryption failed.');
+        }
+
+        $metadata = json_encode(['k' => 'recovery', 'fp' => $secret['fingerprint']], JSON_UNESCAPED_SLASHES);
+        $metadata = $metadata === false ? '' : $metadata;
+        if (strlen($metadata) > 65535) {
+            throw new Exception('Backup archive metadata is too large.');
+        }
+        $metaLen = pack('n', strlen($metadata));
+
+        // SA_ENC_V1: magic | flags | metadata length | metadata | IV | HMAC | ciphertext.
+        $flags = "\x01";
+        $hmacTag = hash_hmac('sha256', $magicHeader . $flags . $metaLen . $metadata . $iv . $ciphertext, $macKey, true);
+        file_put_contents($outPath, $magicHeader . $flags . $metaLen . $metadata . $iv . $hmacTag . $ciphertext);
+    }
+
+    private static function decryptArchive(string $rawContent, ?string $overrideRecoveryKey = null): string {
+        if (substr($rawContent, 0, 9) !== 'SA_ENC_V1') {
+            return self::decryptLegacyArchive($rawContent, self::getMasterSecret());
+        }
+
+        if (strlen($rawContent) < 57) {
+            throw new Exception("Corrupted backup archive container format.");
+        }
+
+        $legacyIv = substr($rawContent, 9, 16);
+        $legacyHmacTag = substr($rawContent, 25, 32);
+        $legacyCiphertext = substr($rawContent, 57);
+        foreach (self::getArchiveSecrets($overrideRecoveryKey) as $candidate) {
+            $encKey = hash_hmac('sha256', 'enc_key_v1', $candidate['secret'], true);
+            $macKey = hash_hmac('sha256', 'mac_key_v1', $candidate['secret'], true);
+            $expectedHmac = hash_hmac('sha256', 'SA_ENC_V1' . $legacyIv . $legacyCiphertext, $macKey, true);
+            if (!hash_equals($expectedHmac, $legacyHmacTag)) {
+                continue;
+            }
+            $decrypted = openssl_decrypt($legacyCiphertext, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $legacyIv);
+            if ($decrypted !== false) {
+                return $decrypted;
+            }
+        }
+
+        $flags = ord($rawContent[9] ?? "\0");
+        $hasMetadata = (($flags & 1) === 1);
+        $offset = 9;
+        $signedPrefix = substr($rawContent, 0, 9);
+        $fingerprint = null;
+
+        if ($hasMetadata) {
+            if (strlen($rawContent) < 60) {
+                throw new Exception("Corrupted backup archive metadata.");
+            }
+            $offset = 10;
+            $metaLen = unpack('n', substr($rawContent, $offset, 2))[1] ?? 0;
+            $offset += 2;
+            $metadataJson = substr($rawContent, $offset, $metaLen);
+            $offset += $metaLen;
+            $metadata = json_decode($metadataJson, true);
+            $fingerprint = is_array($metadata) ? ($metadata['fp'] ?? null) : null;
+            $signedPrefix = substr($rawContent, 0, $offset);
+        }
+
+        if (strlen($rawContent) < $offset + 48) {
+            throw new Exception("Corrupted backup archive container format.");
+        }
+
+        $iv = substr($rawContent, $offset, 16);
+        $hmacTag = substr($rawContent, $offset + 16, 32);
+        $ciphertext = substr($rawContent, $offset + 48);
+
+        foreach (self::getArchiveSecrets($overrideRecoveryKey) as $candidate) {
+            if ($fingerprint && $candidate['fingerprint'] && !hash_equals($fingerprint, $candidate['fingerprint'])) {
+                continue;
+            }
+            $encKey = hash_hmac('sha256', 'enc_key_v1', $candidate['secret'], true);
+            $macKey = hash_hmac('sha256', 'mac_key_v1', $candidate['secret'], true);
+            $expectedHmac = hash_hmac('sha256', $signedPrefix . $iv . $ciphertext, $macKey, true);
+            if (!hash_equals($expectedHmac, $hmacTag)) {
+                continue;
+            }
+            $decrypted = openssl_decrypt($ciphertext, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
+            if ($decrypted !== false) {
+                return $decrypted;
+            }
+        }
+
+        throw new Exception("Security Alert: Backup archive HMAC integrity verification failed. The file has been tampered with or an incorrect recovery key was used.");
+    }
+
+    public static function decryptBackupContainerForVerification(string $rawContent, ?string $overrideRecoveryKey = null): string {
+        return self::decryptArchive($rawContent, $overrideRecoveryKey);
+    }
+
+    private static function decryptLegacyArchive(string $rawContent, string $masterSecret): string {
+        if (strlen($rawContent) < 16) {
+            throw new Exception("Corrupted legacy backup archive format.");
+        }
+
+        $iv = substr($rawContent, 0, 16);
+        $encKey = hash_hmac('sha256', 'enc_key_v1', $masterSecret, true);
+        $macKey = hash_hmac('sha256', 'mac_key_v1', $masterSecret, true);
+
+        if (strlen($rawContent) >= 48) {
+            $hmacTag = substr($rawContent, 16, 32);
+            $ciphertext = substr($rawContent, 48);
+            $expectedHmac = hash_hmac('sha256', $iv . $ciphertext, $macKey, true);
+            if (hash_equals($expectedHmac, $hmacTag)) {
+                $decrypted = openssl_decrypt($ciphertext, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
+                if ($decrypted !== false) return $decrypted;
+            }
+        }
+
+        $legacyKey = hash('sha256', 'scholaraims_backup_key_' . $masterSecret, true);
+        $decrypted = openssl_decrypt(substr($rawContent, 16), 'aes-256-cbc', $legacyKey, OPENSSL_RAW_DATA, $iv);
+        if ($decrypted === false) {
+            throw new Exception("Security Alert: Backup archive decryption failed. Decryption key mismatch.");
+        }
+        return $decrypted;
     }
 
     private static function getBackupDir() {
@@ -83,19 +334,19 @@ class BackupEngine {
     }
 
     private static function getDatabaseClock($conn): array {
-        $res = $conn->query("SELECT CURDATE() AS current_date, DATE_FORMAT(NOW(), '%H:%i') AS current_time, DATE_FORMAT(NOW(), '%Y%m%d-%H%i%s') AS current_stamp");
+        $res = $conn->query("SELECT CURDATE() AS sa_current_date, DATE_FORMAT(NOW(), '%H:%i') AS sa_current_time, DATE_FORMAT(NOW(), '%Y%m%d-%H%i%s') AS sa_current_stamp");
         $row = $res ? $res->fetch_assoc() : null;
         return [
-            'date' => $row['current_date'] ?? date('Y-m-d'),
-            'time' => $row['current_time'] ?? date('H:i'),
-            'stamp' => $row['current_stamp'] ?? date('Ymd-His')
+            'date' => $row['sa_current_date'] ?? date('Y-m-d'),
+            'time' => $row['sa_current_time'] ?? date('H:i'),
+            'stamp' => $row['sa_current_stamp'] ?? date('Ymd-His')
         ];
     }
 
     /**
      * Execute Backup Job Step-by-Step
      */
-    public static function executeJob($jobToken, $conn, $isManual = false, $includeCode = false) {
+    public static function executeJob($jobToken, $conn, $isManual = false, $includeCode = false, $syncCloud = true) {
         $dir = self::getBackupDir();
         $timestamp = self::getDatabaseClock($conn)['stamp'];
         $settings = self::getSettings($conn);
@@ -151,25 +402,33 @@ class BackupEngine {
             // Step 2: Uploads & Code Inclusion
             $uploadsSize = 0;
             $uploadsTempZip = "{$tempFolder}/uploads.zip";
-            $uploadSources = [
-                __DIR__ . '/../storage/registration_uploads',
-                __DIR__ . '/../registration-portal/uploads'
-            ];
-            if (self::zipUploadFolders($uploadSources, $uploadsTempZip) && file_exists($uploadsTempZip)) {
+            if (self::zipUploadFolders(self::getDataDirectories(), $uploadsTempZip) && file_exists($uploadsTempZip)) {
                 $uploadsSize = filesize($uploadsTempZip);
             }
 
             // Step 3: Package Manifest JSON
             $manifestData = [
                 'product' => 'ScholarAIMS',
-                'version' => '4.2.1',
+                'format' => self::BACKUP_FORMAT,
+                'version' => defined('SA_VERSION') ? SA_VERSION : '4.3.0',
                 'created_at' => date('Y-m-d H:i:s'),
                 'job_token' => $jobToken,
+                'database' => ['file' => 'scholaraims.sql.gz'],
+                'files' => self::getDataDirectories(),
+                'license_cache' => is_file(self::getLicenseCachePath()) ? 'config/license.key' : null,
                 'db_size' => $dbSize,
                 'uploads_size' => $uploadsSize,
                 'checksum_type' => 'SHA256'
             ];
             file_put_contents($manifestFile, json_encode($manifestData, JSON_PRETTY_PRINT));
+
+            if (is_file(self::getLicenseCachePath())) {
+                $licenseTargetDir = $tempFolder . DIRECTORY_SEPARATOR . 'config';
+                if (!is_dir($licenseTargetDir)) {
+                    mkdir($licenseTargetDir, 0755, true);
+                }
+                copy(self::getLicenseCachePath(), $licenseTargetDir . DIRECTORY_SEPARATOR . 'license.key');
+            }
 
             self::updateJob($conn, $jobToken, ['current_stage' => 'zipping_archive', 'progress' => 60]);
 
@@ -190,18 +449,7 @@ class BackupEngine {
             $finalFileName = "scholaraims-backup-{$timestamp}.slbackup";
             $finalFilePath = "{$dir}/{$finalFileName}";
 
-            $masterSecret = self::getMasterSecret();
-            $encKey = hash_hmac('sha256', 'enc_key_v1', $masterSecret, true);
-            $macKey = hash_hmac('sha256', 'mac_key_v1', $masterSecret, true);
-
-            $magicHeader = 'SA_ENC_V1';
-            $iv = openssl_random_pseudo_bytes(16);
-            $rawContent = file_get_contents($archivePath);
-            $ciphertext = openssl_encrypt($rawContent, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
-
-            // SA_ENC_V1 Format: Magic Header (8b) | IV (16b) | HMAC-SHA256 (32b) | Ciphertext
-            $hmacTag = hash_hmac('sha256', $magicHeader . $iv . $ciphertext, $macKey, true);
-            file_put_contents($finalFilePath, $magicHeader . $iv . $hmacTag . $ciphertext);
+            self::encryptArchive($archivePath, $finalFilePath);
             @unlink($archivePath); // Remove unencrypted Zip
 
             $finalSize = filesize($finalFilePath);
@@ -216,7 +464,7 @@ class BackupEngine {
 
             // Step 6: Google Drive Cloud Sync (If Connected)
             $driveFileId = null;
-            if (!empty($settings['gdrive_connected'])) {
+            if ($syncCloud && !empty($settings['gdrive_connected'])) {
                 self::updateJob($conn, $jobToken, ['current_stage' => 'uploading_drive', 'progress' => 90]);
                 try {
                     $driveProgress = 0;
@@ -288,7 +536,7 @@ class BackupEngine {
         }
 
         $passArg = !empty($pass) ? "-p" . escapeshellarg($pass) : "";
-        $cmd = "{$mysqldumpBin} -h " . escapeshellarg($host) . " -u " . escapeshellarg($user) . " {$passArg} --single-transaction " . escapeshellarg($name) . " > " . escapeshellarg($outputPath);
+        $cmd = "{$mysqldumpBin} -h " . escapeshellarg($host) . " -u " . escapeshellarg($user) . " {$passArg} --max_allowed_packet=512M --single-transaction " . escapeshellarg($name) . " > " . escapeshellarg($outputPath);
 
         @exec($cmd, $output, $returnVar);
         if ($returnVar === 0 && file_exists($outputPath) && filesize($outputPath) > 100) {
@@ -376,20 +624,27 @@ class BackupEngine {
             return false;
         }
 
+        $root = self::getProjectRoot();
         $added = [];
-        $blockedExtensions = ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1'];
+        $blockedExtensions = self::getBlockedUploadExtensions();
         foreach ($sourceDirs as $sourceDir) {
-            $sourceDir = realpath($sourceDir);
-            if (!$sourceDir || !is_dir($sourceDir)) continue;
+            $relativeRoot = trim(str_replace('\\', '/', $sourceDir), '/');
+            if (!self::isAllowedUploadEntry($relativeRoot)) continue;
+
+            $absoluteRoot = realpath($root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativeRoot));
+            if (!$absoluteRoot || !is_dir($absoluteRoot)) continue;
 
             $files = new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator($sourceDir, RecursiveDirectoryIterator::SKIP_DOTS),
+                new RecursiveDirectoryIterator($absoluteRoot, RecursiveDirectoryIterator::SKIP_DOTS),
                 RecursiveIteratorIterator::LEAVES_ONLY
             );
 
             foreach ($files as $file) {
                 $filePath = $file->getRealPath();
-                $relativePath = str_replace('\\', '/', substr($filePath, strlen($sourceDir) + 1));
+                if (!$filePath || !is_file($filePath)) continue;
+
+                $insidePath = str_replace('\\', '/', substr($filePath, strlen($absoluteRoot) + 1));
+                $relativePath = $relativeRoot . '/' . $insidePath;
                 $ext = strtolower(pathinfo($relativePath, PATHINFO_EXTENSION));
                 if (isset($added[$relativePath]) || in_array($ext, $blockedExtensions, true)) {
                     continue;
@@ -562,60 +817,7 @@ class BackupEngine {
             // Step 1: Decrypt & Authenticate HMAC if .slbackup container
             if (substr($fileName, -9) === '.slbackup') {
                 $rawContent = file_get_contents($filePath);
-            $masterSecret = self::getMasterSecret();
-
-                // Check V1 Container Format Signature (SA_ENC_V1 = 9 bytes)
-                if (substr($rawContent, 0, 9) === 'SA_ENC_V1') {
-                    if (strlen($rawContent) < 57) {
-                        throw new Exception("Corrupted backup archive container format.");
-                    }
-
-                    $encKey = hash_hmac('sha256', 'enc_key_v1', $masterSecret, true);
-                    $macKey = hash_hmac('sha256', 'mac_key_v1', $masterSecret, true);
-
-                    $magicHeader = substr($rawContent, 0, 9);
-                    $iv = substr($rawContent, 9, 16);
-                    $hmacTag = substr($rawContent, 25, 32);
-                    $ciphertext = substr($rawContent, 57);
-
-                    $expectedHmac = hash_hmac('sha256', $magicHeader . $iv . $ciphertext, $macKey, true);
-                    if (!hash_equals($expectedHmac, $hmacTag)) {
-                        throw new Exception("Security Alert: Backup archive HMAC integrity verification failed. The file has been tampered with or an incorrect encryption key was used.");
-                    }
-
-                    $decryptedContent = openssl_decrypt($ciphertext, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
-                } else {
-                    // Legacy Fallback for pre-existing archives created before V1 header specification
-                    if (strlen($rawContent) < 16) {
-                        throw new Exception("Corrupted legacy backup archive format.");
-                    }
-
-                    $iv = substr($rawContent, 0, 16);
-                    $encKey = hash_hmac('sha256', 'enc_key_v1', $masterSecret, true);
-                    $macKey = hash_hmac('sha256', 'mac_key_v1', $masterSecret, true);
-
-                    if (strlen($rawContent) >= 48) {
-                        $hmacTag = substr($rawContent, 16, 32);
-                        $ciphertext = substr($rawContent, 48);
-                        $expectedHmac = hash_hmac('sha256', $iv . $ciphertext, $macKey, true);
-
-                        if (hash_equals($expectedHmac, $hmacTag)) {
-                            $decryptedContent = openssl_decrypt($ciphertext, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
-                        } else {
-                            $legacyKey = hash('sha256', 'scholaraims_backup_key_' . $masterSecret, true);
-                            $legacyCiphertext = substr($rawContent, 16);
-                            $decryptedContent = openssl_decrypt($legacyCiphertext, 'aes-256-cbc', $legacyKey, OPENSSL_RAW_DATA, $iv);
-                        }
-                    } else {
-                        $legacyKey = hash('sha256', 'scholaraims_backup_key_' . $masterSecret, true);
-                        $legacyCiphertext = substr($rawContent, 16);
-                        $decryptedContent = openssl_decrypt($legacyCiphertext, 'aes-256-cbc', $legacyKey, OPENSSL_RAW_DATA, $iv);
-                    }
-                }
-
-                if ($decryptedContent === false) {
-                    throw new Exception("Security Alert: Backup archive decryption failed. Decryption key mismatch.");
-                }
+                $decryptedContent = self::decryptArchive($rawContent);
                 file_put_contents($zipPath, $decryptedContent);
             } else {
                 copy($filePath, $zipPath);
@@ -642,16 +844,22 @@ class BackupEngine {
 
             // Step 4: Restore Database SQL Dump (Preserve active system settings and cloud drive file mappings)
             $currentSettings = null;
-            $resSettings = $conn->query("SELECT * FROM backup_settings WHERE id = 1");
-            if ($resSettings && $resSettings->num_rows > 0) {
-                $currentSettings = $resSettings->fetch_assoc();
+            $hasBackupSettings = $conn->query("SHOW TABLES LIKE 'backup_settings'");
+            if ($hasBackupSettings && $hasBackupSettings->num_rows > 0) {
+                $resSettings = $conn->query("SELECT * FROM backup_settings WHERE id = 1");
+                if ($resSettings && $resSettings->num_rows > 0) {
+                    $currentSettings = $resSettings->fetch_assoc();
+                }
             }
 
             $driveFileMappings = [];
-            $resJobs = $conn->query("SELECT file_path, drive_file_id FROM backup_jobs WHERE drive_file_id IS NOT NULL AND drive_file_id != ''");
-            if ($resJobs) {
-                while ($row = $resJobs->fetch_assoc()) {
-                    $driveFileMappings[basename($row['file_path'])] = $row['drive_file_id'];
+            $hasBackupJobs = $conn->query("SHOW TABLES LIKE 'backup_jobs'");
+            if ($hasBackupJobs && $hasBackupJobs->num_rows > 0) {
+                $resJobs = $conn->query("SELECT file_path, drive_file_id FROM backup_jobs WHERE drive_file_id IS NOT NULL AND drive_file_id != ''");
+                if ($resJobs) {
+                    while ($row = $resJobs->fetch_assoc()) {
+                        $driveFileMappings[basename($row['file_path'])] = $row['drive_file_id'];
+                    }
                 }
             }
 
@@ -721,22 +929,32 @@ class BackupEngine {
 
                 // Auto-sync Google Drive cloud file IDs for any missing records
                 require_once(__DIR__ . '/GoogleDriveAdapter.php');
-                GoogleDriveAdapter::syncCloudFileIds($conn);
+                try {
+                    GoogleDriveAdapter::syncCloudFileIds($conn);
+                } catch (Throwable $e) {
+                    error_log("Post-restore Google Drive sync skipped: " . $e->getMessage());
+                }
+
+                require_once(__DIR__ . '/migrations/MigrationRunner.php');
+                if (!MigrationRunner::run($conn)) {
+                    throw new Exception("Database restored, but post-restore migrations failed. Please run migrations before using the portal.");
+                }
             }
 
             // Step 5: Restore Uploads Directory
             $uploadsZip = "{$tempFolder}/uploads.zip";
-            $targetUploads = realpath(__DIR__ . '/../storage/registration_uploads');
-            if (!$targetUploads) {
-                $targetUploads = __DIR__ . '/../storage/registration_uploads';
-                if (!is_dir($targetUploads)) mkdir($targetUploads, 0755, true);
-                $targetUploads = realpath($targetUploads);
+            if (file_exists($uploadsZip)) {
+                self::restoreUploadsArchive($uploadsZip);
             }
-            if (file_exists($uploadsZip) && $targetUploads) {
-                $uZip = new ZipArchive();
-                if ($uZip->open($uploadsZip) === true) {
-                    self::extractZipSafely($uZip, $targetUploads, true);
-                    $uZip->close();
+
+            $licenseCache = $tempFolder . DIRECTORY_SEPARATOR . 'config' . DIRECTORY_SEPARATOR . 'license.key';
+            if (is_file($licenseCache)) {
+                $configDir = dirname(self::getLicenseCachePath());
+                if (!is_dir($configDir) && !mkdir($configDir, 0755, true)) {
+                    throw new Exception("Backup restore could not create config directory.");
+                }
+                if (!copy($licenseCache, self::getLicenseCachePath())) {
+                    throw new Exception("Backup restore could not restore license cache.");
                 }
             }
 
@@ -748,8 +966,38 @@ class BackupEngine {
         }
     }
 
+    private static function restoreUploadsArchive(string $uploadsZip): void {
+        $uZip = new ZipArchive();
+        if ($uZip->open($uploadsZip) !== true) {
+            throw new Exception("Backup uploads archive is unreadable.");
+        }
+
+        $root = self::getProjectRoot();
+        $hasRootedEntries = false;
+        for ($i = 0; $i < $uZip->numFiles; $i++) {
+            $name = self::normalizeZipEntryName($uZip->getNameIndex($i));
+            if (substr($name, -1) === '/') continue;
+            if (self::isAllowedUploadEntry($name)) {
+                $hasRootedEntries = true;
+                break;
+            }
+        }
+
+        if ($hasRootedEntries) {
+            self::extractZipSafely($uZip, $root, true, true);
+        } else {
+            $legacyTarget = $root . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'registration_uploads';
+            if (!is_dir($legacyTarget) && !mkdir($legacyTarget, 0755, true)) {
+                $uZip->close();
+                throw new Exception("Backup restore could not create legacy registration upload directory.");
+            }
+            self::extractZipSafely($uZip, $legacyTarget, true, false);
+        }
+        $uZip->close();
+    }
+
     private static function validateZipEntries($zip, $uploadsOnly = false) {
-        $blockedExtensions = ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1', 'cgi', 'pl', 'py'];
+        $blockedExtensions = self::getBlockedUploadExtensions();
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $name = $zip->getNameIndex($i);
             $normalized = self::normalizeZipEntryName($name);
@@ -761,7 +1009,7 @@ class BackupEngine {
                 }
             } else {
                 $base = basename($normalized);
-                $isAllowedMaster = ($base === 'manifest.json' || $base === 'uploads.zip' || preg_match('/\.sql(\.gz)?$/i', $base));
+                $isAllowedMaster = ($base === 'manifest.json' || $base === 'uploads.zip' || $normalized === 'config/license.key' || preg_match('/\.sql(\.gz)?$/i', $base));
                 if (!$isAllowedMaster || in_array($ext, $blockedExtensions, true)) {
                     throw new Exception("Security Alert: Backup container contains unauthorized or unsafe entry: " . $normalized);
                 }
@@ -789,13 +1037,13 @@ class BackupEngine {
         return $normalized;
     }
 
-    private static function extractZipSafely($zip, $targetDir, $uploadsOnly = false) {
+    private static function extractZipSafely($zip, $targetDir, $uploadsOnly = false, $requireKnownUploadRoot = false) {
         $targetBase = realpath($targetDir);
         if (!$targetBase || !is_dir($targetBase)) {
             throw new Exception("Backup restore target directory is unavailable.");
         }
 
-        $blockedExtensions = ['php', 'phtml', 'phar', 'htaccess', 'exe', 'bat', 'cmd', 'sh', 'vbs', 'com', 'ps1', 'cgi', 'pl', 'py'];
+        $blockedExtensions = self::getBlockedUploadExtensions();
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $rawName = $zip->getNameIndex($i);
             $normalized = self::normalizeZipEntryName($rawName);
@@ -805,13 +1053,13 @@ class BackupEngine {
 
             $ext = strtolower(pathinfo($normalized, PATHINFO_EXTENSION));
             if ($uploadsOnly) {
-                if (in_array($ext, $blockedExtensions, true)) {
+                if (in_array($ext, $blockedExtensions, true) || ($requireKnownUploadRoot && !self::isAllowedUploadEntry($normalized))) {
                     error_log("Skipped unsafe backup upload entry during restore: " . $normalized);
                     continue;
                 }
             } else {
                 $base = basename($normalized);
-                $isAllowedMaster = ($base === 'manifest.json' || $base === 'uploads.zip' || preg_match('/\.sql(\.gz)?$/i', $base));
+                $isAllowedMaster = ($base === 'manifest.json' || $base === 'uploads.zip' || $normalized === 'config/license.key' || preg_match('/\.sql(\.gz)?$/i', $base));
                 if (!$isAllowedMaster || in_array($ext, $blockedExtensions, true)) {
                     error_log("Skipped unauthorized master backup entry during restore: " . $normalized);
                     continue;
@@ -860,7 +1108,7 @@ class BackupEngine {
         }
 
         $passArg = !empty($dbPass) ? "-p" . escapeshellarg($dbPass) : "";
-        $cmd = "{$mysqlBin} -h " . escapeshellarg($dbHost) . " -u " . escapeshellarg($dbUser) . " {$passArg} " . escapeshellarg($dbName) . " < " . escapeshellarg($sqlFile);
+        $cmd = "{$mysqlBin} -h " . escapeshellarg($dbHost) . " -u " . escapeshellarg($dbUser) . " {$passArg} --max_allowed_packet=512M " . escapeshellarg($dbName) . " < " . escapeshellarg($sqlFile);
         @exec($cmd, $output, $returnVar);
 
         if ($returnVar === 0) {

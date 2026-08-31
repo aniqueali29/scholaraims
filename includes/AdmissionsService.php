@@ -12,6 +12,7 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
 require_once(__DIR__ . '/email_service.php');
 require_once(__DIR__ . '/StaffPasswordTokenService.php');
 require_once(__DIR__ . '/student_security_helpers.php');
+require_once(__DIR__ . '/audit_helpers.php');
 
 class AdmissionsService {
     private mysqli $conn;
@@ -30,54 +31,53 @@ class AdmissionsService {
     public function getOverview(array $filters = [], int $page = 1, int $perPage = 100): array {
         $search = trim($filters['search'] ?? '');
         $status_filter = trim($filters['status'] ?? '');
-        $session_filter = trim($filters['session_id'] ?? '');
-
-        $where_clauses = ["sess.institution_id = " . intval($this->institutionId)];
-
-        if (!empty($search)) {
-            $search_safe = $this->conn->real_escape_string($search);
-            $where_clauses[] = "(s.reference_id LIKE '%$search_safe%' OR EXISTS (SELECT 1 FROM reg_submission_data rd WHERE rd.submission_id = s.id AND rd.field_value LIKE '%$search_safe%'))";
+        $session_filter = filter_var($filters['session_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
+        if (!in_array($status_filter, ['', 'pending', 'approved', 'rejected'], true)) {
+            $status_filter = '';
         }
 
-        if (!empty($status_filter)) {
-            $status_safe = $this->conn->real_escape_string($status_filter);
-            $where_clauses[] = "s.status = '$status_safe'";
-        }
-
-        if (!empty($session_filter)) {
-            $where_clauses[] = "s.session_id = " . intval($session_filter);
-        }
-
-        $where_sql = " WHERE " . implode(" AND ", $where_clauses);
+        $where_sql = " WHERE sess.institution_id = ?
+            AND (? = '' OR (s.reference_id LIKE CONCAT('%', ?, '%')
+                OR EXISTS (SELECT 1 FROM reg_submission_data rd WHERE rd.submission_id = s.id AND rd.field_value LIKE CONCAT('%', ?, '%'))))
+            AND (? = '' OR s.status = ?)
+            AND (? = 0 OR s.session_id = ?)";
+        $institutionId = $this->institutionId;
+        $bindFilters = static function (mysqli_stmt $stmt) use (&$institutionId, &$search, &$status_filter, &$session_filter): void {
+            $stmt->bind_param('isssssii', $institutionId, $search, $search, $search, $status_filter, $status_filter, $session_filter, $session_filter);
+        };
 
         // Count Total
-        $count_res = $this->conn->query("SELECT COUNT(*) as total FROM reg_submissions s JOIN academic_sessions sess ON s.session_id = sess.id $where_sql");
-        $total_records = intval($count_res->fetch_assoc()['total'] ?? 0);
+        $count_stmt = $this->conn->prepare("SELECT COUNT(*) AS total FROM reg_submissions s JOIN academic_sessions sess ON s.session_id = sess.id $where_sql");
+        $bindFilters($count_stmt);
+        $count_stmt->execute();
+        $total_records = (int)($count_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $count_stmt->close();
         $total_pages = max(1, ceil($total_records / $perPage));
         $offset = ($page - 1) * $perPage;
 
-        // Submissions
-        $submissions = [];
-        $sql = "SELECT s.*, sess.name as session_name 
+        // Read the applicant name in the listing query instead of once per row.
+        $sql = "SELECT s.*, sess.name AS session_name,
+                    COALESCE((
+                        SELECT rd.field_value
+                        FROM reg_submission_data rd
+                        WHERE rd.submission_id = s.id AND rd.field_name LIKE '%name%'
+                        ORDER BY CASE LOWER(rd.field_name)
+                            WHEN 'full_name' THEN 0
+                            WHEN 'name' THEN 1
+                            ELSE 2
+                        END, rd.id ASC
+                        LIMIT 1
+                    ), 'Unknown Applicant') AS applicant_name
                 FROM reg_submissions s 
                 JOIN academic_sessions sess ON s.session_id = sess.id 
                 $where_sql 
                 ORDER BY s.created_at DESC 
-                LIMIT $perPage OFFSET $offset";
-
-        $res = $this->conn->query($sql);
-        if ($res) {
-            $nameStmt = $this->conn->prepare("SELECT field_value FROM reg_submission_data WHERE submission_id = ? AND (field_name LIKE '%name%' OR field_name LIKE '%full_name%') LIMIT 1");
-            while ($row = $res->fetch_assoc()) {
-                $sid = intval($row['id']);
-                $nameStmt->bind_param("i", $sid);
-                $nameStmt->execute();
-                $nameRes = $nameStmt->get_result();
-                $row['applicant_name'] = ($nameRes && $nameRes->num_rows > 0) ? $nameRes->fetch_assoc()['field_value'] : 'Unknown Applicant';
-                $submissions[] = $row;
-            }
-            $nameStmt->close();
-        }
+                LIMIT ? OFFSET ?";
+        $submissions_stmt = $this->conn->prepare($sql);
+        $submissions_stmt->bind_param('isssssiiii', $institutionId, $search, $search, $search, $status_filter, $status_filter, $session_filter, $session_filter, $perPage, $offset);
+        $submissions_stmt->execute();
+        $submissions = $submissions_stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $submissions_stmt->close();
 
         // Global KPI Stats (unpaginated with current filters)
         $stats_sql = "SELECT 
@@ -88,7 +88,11 @@ class AdmissionsService {
             FROM reg_submissions s 
             JOIN academic_sessions sess ON s.session_id = sess.id
             $where_sql";
-        $stats_res = $this->conn->query($stats_sql)->fetch_assoc();
+        $stats_stmt = $this->conn->prepare($stats_sql);
+        $bindFilters($stats_stmt);
+        $stats_stmt->execute();
+        $stats_res = $stats_stmt->get_result()->fetch_assoc() ?: [];
+        $stats_stmt->close();
 
         // Available Academic Sessions
         $available_sessions = [];
@@ -123,6 +127,11 @@ class AdmissionsService {
      * Update application status (approve / reject)
      */
     public function updateStatus(int $submissionId, string $status, ?string $reason, string $userEmail): array {
+        $status = strtolower(trim($status));
+        if (!in_array($status, ['pending', 'approved', 'rejected'], true)) {
+            return ['success' => false, 'message' => 'Invalid admission status.'];
+        }
+
         $this->conn->begin_transaction();
         try {
             // Ownership Check
@@ -458,6 +467,7 @@ class AdmissionsService {
         $username = generateUniqueUsername($this->conn, $this->institutionId, $roll_no, $name);
         $placeholderPass = bin2hex(random_bytes(32));
         $hashed_pass = password_hash($placeholderPass, PASSWORD_DEFAULT);
+        $user_email = $email !== '' ? $email : null;
 
         $this->conn->begin_transaction();
         try {
@@ -485,16 +495,26 @@ class AdmissionsService {
 
             // 1. Create User
             $u_stmt = $this->conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified) VALUES (?, ?, ?, ?, ?, 'student', 1)");
-            $u_stmt->bind_param("issss", $this->institutionId, $name, $email, $username, $hashed_pass);
-            $u_stmt->execute();
+            if (!$u_stmt) {
+                throw new Exception('Unable to prepare the student user record.');
+            }
+            $u_stmt->bind_param("issss", $this->institutionId, $name, $user_email, $username, $hashed_pass);
+            if (!$u_stmt->execute()) {
+                throw new Exception('Unable to create the student user record.');
+            }
             $user_id = $this->conn->insert_id;
             $u_stmt->close();
 
             // 2. Create Student
             $s_stmt = $this->conn->prepare("INSERT INTO students (institution_id, session_id, department_id, technology_id, roll_no, name, father_name, gender, dob, address, cnic, email, phone, parent_phone, class_name, section, username, student_image) 
                                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            if (!$s_stmt) {
+                throw new Exception('Unable to prepare the student enrollment record.');
+            }
             $s_stmt->bind_param("iiiissssssssssssss", $this->institutionId, $sess_id, $dept_id, $tech_id, $roll_no, $name, $father_name, $gender, $dob, $address, $cnic, $email, $phone, $parent_phone, $class_name, $section, $username, $student_image);
-            $s_stmt->execute();
+            if (!$s_stmt->execute()) {
+                throw new Exception('Unable to create the student enrollment record.');
+            }
             $s_stmt->close();
 
             // 3. Mark Submission as Approved
@@ -504,8 +524,13 @@ class AdmissionsService {
                 SET s.status = 'approved'
                 WHERE s.id = ? AND sess.institution_id = ?
             ");
+            if (!$appr_stmt) {
+                throw new Exception('Unable to prepare the application approval update.');
+            }
             $appr_stmt->bind_param("ii", $sub_id, $this->institutionId);
-            $appr_stmt->execute();
+            if (!$appr_stmt->execute()) {
+                throw new Exception('Unable to approve the application.');
+            }
             $appr_stmt->close();
 
             $this->conn->commit();
@@ -592,6 +617,8 @@ class AdmissionsService {
         }
 
         $uploadDirs = [
+            dirname(__DIR__) . "/uploads/registration/payment_proofs/",
+            dirname(__DIR__) . "/uploads/registration/legacy/",
             dirname(__DIR__) . "/registration-portal/uploads/",
             dirname(__DIR__) . "/storage/registration_uploads/",
             dirname(__DIR__) . "/uploads/",

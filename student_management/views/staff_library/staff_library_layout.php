@@ -7,19 +7,18 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
 ?>
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/staff_library.css?v=<?= getAssetVersion() ?>">
 
 <div>
-    <!-- Header -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-        <div>
-            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-                <i class="ti ti-books text-primary page-title-icon"></i>
-                My Library Portal
-            </h2>
-            <p class="text-secondary mb-0">Browse library inventory, view physical location, and track your active borrowings &amp; fines</p>
-        </div>
-    </div>
+    <?php
+    require_once __DIR__ . '/../layout/page_header.php';
+    renderPageHeader([
+        'icon' => 'ti ti-books',
+        'title' => 'My Library Portal',
+        'subtitle' => 'Browse library inventory, view physical location, and track your active borrowings & fines',
+    ]);
+    ?>
 
     <!-- KPI Row Partial -->
     <?php include __DIR__ . '/kpis.php'; ?>

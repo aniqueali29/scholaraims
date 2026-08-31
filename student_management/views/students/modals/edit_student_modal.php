@@ -6,14 +6,14 @@
 ?>
 <!-- Edit Student Modal -->
 <div class="modal fade" id="editStudentModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-pro">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-pro modal-lg">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title"><i class="fas fa-user-edit me-2 text-primary"></i>Edit Student</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form method="POST" id="editStudentForm" enctype="multipart/form-data">
-                <div class="modal-body">
+            <div class="modal-body">
+                <form method="POST" id="editStudentForm" enctype="multipart/form-data">
                     <input type="hidden" name="action" value="update_student">
                     <input type="hidden" name="student_id" id="edit_student_id">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
@@ -29,8 +29,11 @@
                                 </div>
                                 <div class="flex-grow-1 min-w-0">
                                     <label class="form-label-pro mb-1 d-block text-truncate">Update Photograph</label>
-                                    <input type="file" name="student_image" id="edit_image_input" class="form-control-pro form-control-sm student-photo-input" accept="image/*">
-                                    <div class="form-text x-small text-muted mt-1">JPG/PNG/WEBP • Max 2MB</div>
+                                    <input type="file" name="student_image" id="edit_image_input" class="d-none" accept="image/*">
+                                    <div class="form-text x-small text-muted mt-1">
+                                        Click the <i class="fas fa-camera text-primary mx-1"></i> icon to select a new photo.<br>
+                                        JPG/PNG/WEBP • Max 2MB
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -132,12 +135,12 @@
                         </div>
 
                     </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn-modal-save">Update Student</button>
-                </div>
-            </form>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" form="editStudentForm" class="btn-modal-save">Update Student</button>
+            </div>
         </div>
     </div>
 </div>

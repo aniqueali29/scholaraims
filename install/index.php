@@ -1,7 +1,7 @@
 <?php
 /**
  * Student Management Portal - One-Click Installer
- * Updated for Gumroad & Scholaraims Licensing
+ * Ultra-Clean, Professional & Fully Responsive Setup Studio
  */
 
 error_reporting(E_ALL);
@@ -9,16 +9,17 @@ $is_dev = (getenv('APP_ENV') === 'development' || (isset($_SERVER['SERVER_NAME']
 ini_set('display_errors', $is_dev ? 1 : 0);
 
 $lock_file = __DIR__ . '/install.lock';
+if (file_exists($lock_file)) {
+    if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)) {
+        http_response_code(403);
+        exit('Installer is locked.');
+    }
+    header('Location: ../', true, 302);
+    exit;
+}
 require_once __DIR__ . '/../includes/license_helper.php';
 require_once __DIR__ . '/../includes/version.php';
-
-if (file_exists($lock_file)) {
-    http_response_code(403);
-    die("<h3>Installation Locked</h3><p>For security reasons, the installer has been locked. Please remove <code>install/install.lock</code> to re-run the setup.</p><a href='../index.php'>Go to Portal</a>");
-}
-
-$message = '';
-$messageType = '';
+require_once __DIR__ . '/../includes/BackupEngine.php';
 
 function read_install_env_value($name) {
     $value = getenv($name) ?: ($_ENV[$name] ?? '');
@@ -43,122 +44,8 @@ function sanitize_env_input($val, $fieldName) {
     return trim($val);
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
-    $temp_env = null;
-    try {
-        // Collect & Sanitize Inputs against newline injection
-        $db_host = sanitize_env_input($_POST['db_host'] ?? '', 'Database Host') ?: 'localhost';
-        $db_user = sanitize_env_input($_POST['db_user'] ?? '', 'Database User');
-        $db_pass = sanitize_env_input($_POST['db_pass'] ?? '', 'Database Password');
-        $db_name = sanitize_env_input($_POST['db_name'] ?? '', 'Database Name');
-        
-        $admin_email = sanitize_env_input($_POST['admin_email'] ?? '', 'Administrator Email');
-        $admin_pass  = (string)($_POST['admin_pass'] ?? '');
-        if (preg_match('/[\r\n\x00]/', $admin_pass)) {
-            throw new Exception("Invalid Administrator Password: Line breaks are not allowed.");
-        }
-        $session_name = preg_replace('/[^a-zA-Z0-9_]/', '', sanitize_env_input($_POST['session_name'] ?? 'portal_session', 'Session Name'));
-        $inst_name = sanitize_env_input($_POST['inst_name'] ?? '', 'Institution Name') ?: 'ScholarAims Academy';
-        
-        if (!extension_loaded('curl')) {
-            throw new Exception("Installation aborted: The 'curl' extension is required for license verification.");
-        }
-
-        // 1. Strict Input Validation
-        if (!filter_var($admin_email, FILTER_VALIDATE_EMAIL)) {
-            throw new Exception("Invalid administrator email address.");
-        }
-
-        if (strlen($admin_pass) < 6) {
-            throw new Exception("Administrator password must be at least 6 characters long.");
-        }
-
-        if (!preg_match('/^[a-z0-9_]+$/i', $db_name)) {
-            throw new Exception("Invalid database name. Use only alphanumeric characters and underscores.");
-        }
-
-        // 2. License Inputs Validation
-        $license_key = sanitize_env_input($_POST['license_key'] ?? '', 'License Key');
-        $license_email = sanitize_env_input($_POST['license_email'] ?? '', 'License Email');
-        
-        if (!preg_match('/^(SAP|SLP)-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}$/i', $license_key)) {
-            throw new Exception("Invalid License Key format. It should be SAP-XXXXX-XXXXX-XXXXX.");
-        }
-        
-        if (!filter_var($license_email, FILTER_VALIDATE_EMAIL)) {
-            throw new Exception("Invalid registered email address.");
-        }
-
-        // 3. Test Database connection BEFORE writing .env
-        $conn = @new mysqli($db_host, $db_user, $db_pass);
-        if ($conn->connect_error) {
-            throw new Exception("Database Connection Failed: " . $conn->connect_error);
-        }
-
-        // Security: Allowlist database name to prevent any SQL injection risk
-        if (!preg_match('/^[a-zA-Z0-9_]+$/', $db_name)) {
-            throw new Exception("Invalid database name. Only letters, digits, and underscores are allowed.");
-        }
-        $escaped_db_name = str_replace('`', '``', $db_name);
-        $conn->query("CREATE DATABASE IF NOT EXISTS `$escaped_db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
-        $conn->select_db($db_name);
-
-        // 4. Import Schema
-        $schema_file = __DIR__ . '/schema.sql';
-        if (!file_exists($schema_file)) {
-            throw new Exception("Schema file missing at " . $schema_file);
-        }
-
-        $sql = file_get_contents($schema_file);
-        if (!$conn->multi_query($sql)) {
-            throw new Exception("Schema Import Failed: " . $conn->error);
-        }
-        
-        while ($conn->next_result()) {;} 
-
-        // 5. License Activation (Remote Check with Scholaraims API)
-        $app_key = read_install_env_value('APP_KEY') ?: 'SA_' . bin2hex(random_bytes(16));
-        putenv("APP_KEY=$app_key");
-        $_ENV['APP_KEY'] = $app_key;
-        $_SERVER['APP_KEY'] = $app_key;
-        LicenseHelper::activate($license_key, $license_email);
-
-        // 6. Create Institution & Admin Account
-        $hashed_pass = password_hash($admin_pass, PASSWORD_DEFAULT);
-        $inst_code = 'SA-' . strtoupper(substr(md5(time()), 0, 6));
-        $logo_path = 'student_management/assets/img/scholaraims_logo.png'; 
-        
-        $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, institution_code, approval_status, plan_type, logo_path) VALUES (?, ?, ?, 'approved', 'unlimited', ?)");
-        $stmt->bind_param("ssss", $inst_name, $admin_email, $inst_code, $logo_path);
-        $stmt->execute();
-        $inst_id = $conn->insert_id;
-        $stmt->close();
-        
-        $username = 'admin_' . substr(md5(time()), 0, 5);
-        $stmt = $conn->prepare("INSERT INTO users (name, email, username, password, role, institution_id, is_verified) VALUES ('Administrator', ?, ?, ?, 'institution_admin', ?, 1)");
-        $stmt->bind_param("sssi", $admin_email, $username, $hashed_pass, $inst_id);
-        $stmt->execute();
-        $stmt->close();
-
-        // Create default active academic session for the new institution
-        $current_year = (int)date('Y');
-        $session_title = $current_year . '-' . ($current_year + 1);
-        $start_date = $current_year . '-01-01';
-        $end_date = ($current_year + 1) . '-12-31';
-        
-        $stmt_sess = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (?, ?, ?, ?, ?, 1)");
-        $stmt_sess->bind_param("issss", $inst_id, $session_title, $session_title, $start_date, $end_date);
-        $stmt_sess->execute();
-        $sess_id = $conn->insert_id;
-        $stmt_sess->close();
-
-        $stmt_upd = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
-        $stmt_upd->bind_param("ii", $sess_id, $inst_id);
-        $stmt_upd->execute();
-        $stmt_upd->close();
-
-        // 7. Atomically write finalized .env file upon successful setup
-        $env_content = "# Database Configuration
+function build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key) {
+    return "# Database Configuration
 DB_HOST=$db_host
 DB_NAME=$db_name
 DB_USER=$db_user
@@ -177,6 +64,235 @@ APP_DEBUG=false
 LICENSE_SERVER_URL=https://scholaraims.pro/
 LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
 ";
+}
+
+function import_installer_schema(mysqli $conn): void {
+    $schema_file = __DIR__ . '/schema.sql';
+    if (!file_exists($schema_file)) {
+        throw new Exception("Schema file missing at " . $schema_file);
+    }
+
+    $sql = file_get_contents($schema_file);
+    if (!$conn->multi_query($sql)) {
+        throw new Exception("Schema Import Failed: " . $conn->error);
+    }
+    while ($conn->more_results() && $conn->next_result()) {
+        if ($res = $conn->store_result()) {
+            $res->free();
+        }
+    }
+    if ($conn->errno) {
+        throw new Exception("Schema Import Failed: " . $conn->error);
+    }
+}
+
+function install_set_runtime_key(string $app_key): void {
+    putenv("APP_KEY=$app_key");
+    $_ENV['APP_KEY'] = $app_key;
+    $_SERVER['APP_KEY'] = $app_key;
+    if (defined('APP_ENCRYPTION_KEY') && APP_ENCRYPTION_KEY !== $app_key) {
+        throw new Exception('Runtime APP_KEY mismatch. Restart PHP and retry restore.');
+    }
+    if (!defined('APP_ENCRYPTION_KEY')) {
+        define('APP_ENCRYPTION_KEY', $app_key);
+    }
+}
+
+function install_store_uploaded_file(string $tmpPath, string $target): bool {
+    if (is_uploaded_file($tmpPath)) {
+        return move_uploaded_file($tmpPath, $target);
+    }
+    return PHP_SAPI === 'cli' && rename($tmpPath, $target);
+}
+
+// Pre-flight Diagnostics Check
+$system_checks = [
+    'php' => [
+        'name' => 'PHP ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION,
+        'pass' => version_compare(PHP_VERSION, '8.0.0', '>='),
+        'req' => '>= 8.0'
+    ],
+    'mysqli' => [
+        'name' => 'MySQLi',
+        'pass' => extension_loaded('mysqli'),
+        'req' => 'Required'
+    ],
+    'curl' => [
+        'name' => 'cURL',
+        'pass' => extension_loaded('curl'),
+        'req' => 'Required'
+    ],
+    'openssl' => [
+        'name' => 'OpenSSL',
+        'pass' => extension_loaded('openssl'),
+        'req' => 'Required'
+    ],
+    'storage' => [
+        'name' => 'Storage',
+        'pass' => is_writable(__DIR__ . '/..') || is_writable(__DIR__ . '/../storage'),
+        'req' => 'Writable'
+    ]
+];
+
+// AJAX: Real-Time Database Connection Test
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'test_db') {
+    header('Content-Type: application/json; charset=utf-8');
+    try {
+        $db_host = sanitize_env_input($_POST['db_host'] ?? '', 'Database Host') ?: 'localhost';
+        $db_user = sanitize_env_input($_POST['db_user'] ?? '', 'Database User');
+        $db_pass = sanitize_env_input($_POST['db_pass'] ?? '', 'Database Password');
+        $db_name = sanitize_env_input($_POST['db_name'] ?? '', 'Database Name');
+
+        if (empty($db_user)) {
+            echo json_encode(['success' => false, 'message' => 'DB User is required']);
+            exit;
+        }
+
+        $driver = new mysqli_driver();
+        $driver->report_mode = MYSQLI_REPORT_OFF;
+
+        $conn = @new mysqli($db_host, $db_user, $db_pass);
+        if ($conn->connect_error) {
+            echo json_encode(['success' => false, 'message' => 'Connection failed: ' . $conn->connect_error]);
+            exit;
+        }
+
+        $db_msg = "MySQL connection successful!";
+        if (!empty($db_name)) {
+            if (!preg_match('/^[a-zA-Z0-9_]+$/', $db_name)) {
+                echo json_encode(['success' => false, 'message' => 'Invalid DB Name. Use alphanumeric characters only.']);
+                exit;
+            }
+            $escaped_db_name = $conn->real_escape_string($db_name);
+            $check_res = $conn->query("SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = '{$escaped_db_name}'");
+            if ($check_res && $check_res->num_rows > 0) {
+                $db_msg = "Connected! Database `{$db_name}` is ready.";
+            } else {
+                $db_msg = "Connected! Database `{$db_name}` will be created automatically.";
+            }
+        }
+        $conn->close();
+        echo json_encode(['success' => true, 'message' => $db_msg]);
+        exit;
+    } catch (Throwable $e) {
+        echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+        exit;
+    }
+}
+
+
+
+$message = '';
+$messageType = '';
+$errorStep = 1;
+
+function restore_from_uploaded_backup(): string {
+    $db_host = sanitize_env_input($_POST['restore_db_host'] ?? '', 'Database Host') ?: 'localhost';
+    $db_user = sanitize_env_input($_POST['restore_db_user'] ?? '', 'Database User');
+    $db_pass = sanitize_env_input($_POST['restore_db_pass'] ?? '', 'Database Password');
+    $db_name = sanitize_env_input($_POST['restore_db_name'] ?? '', 'Database Name');
+    $session_name = preg_replace('/[^a-zA-Z0-9_]/', '', sanitize_env_input($_POST['restore_session_name'] ?? 'Scholaraims_session', 'Session Name'));
+
+    if (!preg_match('/^[a-zA-Z0-9_]+$/', $db_name)) {
+        throw new Exception("Invalid database name. Only letters, digits, and underscores are allowed.");
+    }
+    if (empty($_POST['restore_confirm'])) {
+        throw new Exception("Please confirm that this is a new database name reserved for restore.");
+    }
+    if (($_FILES['restore_archive']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        throw new Exception("Please upload a valid .slbackup archive.");
+    }
+    if (($_FILES['restore_key_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        throw new Exception("Please upload the ScholarAIMS recovery key file.");
+    }
+
+    $archiveName = basename((string)($_FILES['restore_archive']['name'] ?? ''));
+    if (strtolower(pathinfo($archiveName, PATHINFO_EXTENSION)) !== 'slbackup') {
+        throw new Exception("Disaster restore accepts .slbackup archives only.");
+    }
+    $archiveTmp = (string)($_FILES['restore_archive']['tmp_name'] ?? '');
+    $archiveSize = is_file($archiveTmp) ? (int)filesize($archiveTmp) : 0;
+    if ($archiveSize < 58 || substr((string)file_get_contents($archiveTmp, false, null, 0, 9), 0, 9) !== 'SA_ENC_V1') {
+        throw new Exception("The uploaded archive is not a valid ScholarAIMS backup.");
+    }
+
+    $keyTmp = (string)($_FILES['restore_key_file']['tmp_name'] ?? '');
+    $keySize = is_file($keyTmp) ? (int)filesize($keyTmp) : 0;
+    if ($keySize < 1 || $keySize > 16384) {
+        throw new Exception("Recovery key file is invalid or too large.");
+    }
+    $keyText = (string)file_get_contents($keyTmp);
+    $keyBundle = BackupEngine::parseRecoveryKeyText($keyText);
+    $recoveryKey = $keyBundle['backup_recovery_key'] ?? '';
+    $app_key = $keyBundle['app_key'] ?? '';
+    if ($recoveryKey === '' || $app_key === '') {
+        throw new Exception("Recovery key file must contain BACKUP_RECOVERY_KEY and APP_KEY.");
+    }
+
+    $admin = @new mysqli($db_host, $db_user, $db_pass);
+    if ($admin->connect_error) {
+        throw new Exception("Database Connection Failed: " . $admin->connect_error);
+    }
+    $escaped_db_name = str_replace('`', '``', $db_name);
+    $existsStmt = $admin->prepare("SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ? LIMIT 1");
+    if (!$existsStmt) {
+        throw new Exception("Could not verify restore database name: " . $admin->error);
+    }
+    $existsStmt->bind_param('s', $db_name);
+    $existsStmt->execute();
+    $existsRes = $existsStmt->get_result();
+    $databaseExists = $existsRes && $existsRes->num_rows > 0;
+    $existsStmt->close();
+    if ($databaseExists) {
+        throw new Exception("Target database already exists. Enter a new database name for installer restore.");
+    }
+    if (!$admin->query("CREATE DATABASE `$escaped_db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci")) {
+        throw new Exception("Could not create restore database: " . $admin->error);
+    }
+    $admin->select_db($db_name);
+    $storedArchivePath = null;
+    $temp_env = null;
+
+    try {
+        $tables = $admin->query("SHOW TABLES");
+        if ($tables && $tables->num_rows > 0) {
+            throw new Exception("Target database is not empty. Use a fresh database for installer restore.");
+        }
+
+        install_set_runtime_key($app_key);
+        putenv("DB_HOST=$db_host");
+        putenv("DB_NAME=$db_name");
+        putenv("DB_USER=$db_user");
+        putenv("DB_PASS=$db_pass");
+        $_ENV['DB_HOST'] = $db_host;
+        $_ENV['DB_NAME'] = $db_name;
+        $_ENV['DB_USER'] = $db_user;
+        $_ENV['DB_PASS'] = $db_pass;
+        putenv("BACKUP_RECOVERY_KEY=$recoveryKey");
+        $_ENV['BACKUP_RECOVERY_KEY'] = $recoveryKey;
+
+        $configDir = __DIR__ . '/../config';
+        if (!is_dir($configDir) && !mkdir($configDir, 0755, true)) {
+            throw new Exception("Could not create config directory.");
+        }
+
+        $backupDir = __DIR__ . '/../storage/backups';
+        if (!is_dir($backupDir) && !mkdir($backupDir, 0755, true)) {
+            throw new Exception("Could not create backup storage directory.");
+        }
+        $storedArchive = 'installer-restore-' . date('Ymd-His') . '-' . bin2hex(random_bytes(4)) . '.slbackup';
+        $storedArchivePath = $backupDir . '/' . $storedArchive;
+        if (!install_store_uploaded_file($archiveTmp, $storedArchivePath)) {
+            throw new Exception("Could not store uploaded backup archive.");
+        }
+
+        BackupEngine::restoreBackup($storedArchive, $admin);
+
+        if (file_put_contents($configDir . '/backup_recovery.key', $recoveryKey . PHP_EOL, LOCK_EX) === false) {
+            throw new Exception("Failed to write backup recovery key.");
+        }
+
+        $env_content = build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key);
         $temp_env = __DIR__ . '/../.env.tmp.' . bin2hex(random_bytes(8));
         if (file_put_contents($temp_env, $env_content) === false) {
             throw new Exception("Failed to write temporary configuration file.");
@@ -186,7 +302,149 @@ LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
             throw new Exception("Failed to finalize .env configuration file.");
         }
 
-        // 8. Create Lock File immediately
+        if (file_put_contents(__DIR__ . '/install.lock', date('c')) === false) {
+            throw new Exception("Failed to lock installer after restore.");
+        }
+        return "Backup restored successfully. Portal configuration has been recovered.";
+    } catch (Throwable $e) {
+        if ($storedArchivePath) {
+            @unlink($storedArchivePath);
+        }
+        if ($temp_env && file_exists($temp_env)) {
+            @unlink($temp_env);
+        }
+        $admin->query("DROP DATABASE IF EXISTS `$escaped_db_name`");
+        throw $e;
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install_restore'])) {
+    try {
+        $message = restore_from_uploaded_backup();
+        $messageType = 'success';
+    } catch (Throwable $e) {
+        $message = $e->getMessage();
+        $messageType = 'error';
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
+    $temp_env = null;
+    try {
+        $db_host = sanitize_env_input($_POST['db_host'] ?? '', 'Database Host') ?: 'localhost';
+        $db_user = sanitize_env_input($_POST['db_user'] ?? '', 'Database User');
+        $db_pass = sanitize_env_input($_POST['db_pass'] ?? '', 'Database Password');
+        $db_name = sanitize_env_input($_POST['db_name'] ?? '', 'Database Name');
+        
+        $admin_email = sanitize_env_input($_POST['admin_email'] ?? '', 'Administrator Email');
+        $admin_pass  = (string)($_POST['admin_pass'] ?? '');
+        if (preg_match('/[\r\n\x00]/', $admin_pass)) {
+            $errorStep = 2;
+            throw new Exception("Invalid Administrator Password: Line breaks are not allowed.");
+        }
+        $session_name = preg_replace('/[^a-zA-Z0-9_]/', '', sanitize_env_input($_POST['session_name'] ?? 'portal_session', 'Session Name'));
+        $inst_name = sanitize_env_input($_POST['inst_name'] ?? '', 'Institution Name') ?: 'ScholarAims Academy';
+        
+        if (!extension_loaded('curl')) {
+            $errorStep = 3;
+            throw new Exception("Installation aborted: The 'curl' extension is required for license verification.");
+        }
+
+        // 1. Strict Input Validation
+        if (!preg_match('/^[a-z0-9_]+$/i', $db_name)) {
+            $errorStep = 1;
+            throw new Exception("Invalid database name. Use only alphanumeric characters and underscores.");
+        }
+
+        if (!filter_var($admin_email, FILTER_VALIDATE_EMAIL)) {
+            $errorStep = 2;
+            throw new Exception("Invalid administrator email address.");
+        }
+
+        if (strlen($admin_pass) < 6) {
+            $errorStep = 2;
+            throw new Exception("Administrator password must be at least 6 characters long.");
+        }
+
+        // 2. License Inputs Validation
+        $license_key = sanitize_env_input($_POST['license_key'] ?? '', 'License Key');
+        $license_email = sanitize_env_input($_POST['license_email'] ?? '', 'License Email');
+        
+        if (!preg_match('/^(SAP|SLP)-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}$/i', $license_key)) {
+            $errorStep = 3;
+            throw new Exception("Invalid License Key format. It should be SAP-XXXXX-XXXXX-XXXXX.");
+        }
+        
+        if (!filter_var($license_email, FILTER_VALIDATE_EMAIL)) {
+            $errorStep = 3;
+            throw new Exception("Invalid registered license email address.");
+        }
+
+        // 3. Test Database connection BEFORE writing .env
+        $conn = @new mysqli($db_host, $db_user, $db_pass);
+        if ($conn->connect_error) {
+            $errorStep = 1;
+            throw new Exception("Database Connection Failed: " . $conn->connect_error);
+        }
+
+        $escaped_db_name = str_replace('`', '``', $db_name);
+        $conn->query("CREATE DATABASE IF NOT EXISTS `$escaped_db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
+        $conn->select_db($db_name);
+
+        // 4. Import Schema
+        import_installer_schema($conn);
+
+        // 5. License Activation
+        $app_key = read_install_env_value('APP_KEY') ?: 'SA_' . bin2hex(random_bytes(16));
+        install_set_runtime_key($app_key);
+        LicenseHelper::activate($license_key, $license_email);
+
+        // 6. Create Institution & Admin Account
+        $hashed_pass = password_hash($admin_pass, PASSWORD_DEFAULT);
+        $inst_code = 'SA-' . strtoupper(substr(md5((string)time()), 0, 6));
+        $logo_path = 'student_management/assets/img/scholaraims_logo.png'; 
+        
+        $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, institution_code, approval_status, plan_type, logo_path) VALUES (?, ?, ?, 'approved', 'unlimited', ?)");
+        $stmt->bind_param("ssss", $inst_name, $admin_email, $inst_code, $logo_path);
+        $stmt->execute();
+        $inst_id = $conn->insert_id;
+        $stmt->close();
+        
+        $username = 'admin_' . substr(md5((string)time()), 0, 5);
+        $stmt = $conn->prepare("INSERT INTO users (name, email, username, password, role, institution_id, is_verified) VALUES ('Administrator', ?, ?, ?, 'institution_admin', ?, 1)");
+        $stmt->bind_param("sssi", $admin_email, $username, $hashed_pass, $inst_id);
+        $stmt->execute();
+        $stmt->close();
+
+        // Create default active academic session
+        $current_year = (int)date('Y');
+        $session_title = $current_year . '-' . ($current_year + 1);
+        $start_date = $current_year . '-01-01';
+        $end_date = ($current_year + 1) . '-12-31';
+        
+        $stmt_sess = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (?, ?, ?, ?, ?, 1)");
+        $stmt_sess->bind_param("issss", $inst_id, $session_title, $session_title, $start_date, $end_date);
+        $stmt_sess->execute();
+        $sess_id = $conn->insert_id;
+        $stmt_sess->close();
+
+        $stmt_upd = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
+        $stmt_upd->bind_param("ii", $sess_id, $inst_id);
+        $stmt_upd->execute();
+        $stmt_upd->close();
+
+        // 7. Atomically write finalized .env file
+        $env_content = build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key);
+        $temp_env = __DIR__ . '/../.env.tmp.' . bin2hex(random_bytes(8));
+        if (file_put_contents($temp_env, $env_content) === false) {
+            throw new Exception("Failed to write temporary configuration file.");
+        }
+        if (!rename($temp_env, __DIR__ . '/../.env')) {
+            @unlink($temp_env);
+            throw new Exception("Failed to finalize .env configuration file.");
+        }
+
+        // 8. Create Lock File
         file_put_contents($lock_file, date('c'));
 
         $message = "Success! Portal has been installed successfully.";
@@ -205,255 +463,1146 @@ LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Setup - Scholaraims Portal</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ScholarAims &bull; Setup Wizard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="../student_management/assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="../student_management/assets/vendors/font-awesome-6/css/all.min.css">
-    <link rel="stylesheet" href="../student_management/assets/css/app_shell.css">
     <style>
         :root {
-            --primary-color: #1e3a8a;
-            --primary-hover: #1e40af;
-            --bg-gradient: linear-gradient(135deg, #1e3a8a 0%, #000000 100%);
+            --brand-primary: #1e3a8a;
+            --brand-accent: #2563eb;
+            --surface: #ffffff;
+            --surface-subtle: #f8fafc;
+            --border: #e2e8f0;
+            --text-heading: #0f172a;
+            --text-body: #334155;
+            --text-muted: #64748b;
         }
-        body {
-            font-family: 'Plus Jakarta Sans', sans-serif;
-            background: #f4f7fe;
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
             min-height: 100vh;
+            width: 100vw;
+            background-color: #f8fafc;
+            background-image: 
+                radial-gradient(at 10% 10%, rgba(37, 99, 235, 0.04) 0px, transparent 50%),
+                radial-gradient(at 90% 90%, rgba(30, 58, 138, 0.05) 0px, transparent 50%),
+                radial-gradient(#e2e8f0 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 20px 20px;
+            font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+            color: var(--text-body);
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 40px 20px;
+            padding: 16px 10px;
+            overflow-x: hidden;
         }
-        .install-card {
-            background: rgba(255, 255, 255, 0.9);
-            backdrop-filter: blur(15px);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 24px;
-            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
-            max-width: 800px;
+
+        .setup-wrapper {
             width: 100%;
+            max-width: 630px;
+            margin: auto;
+        }
+
+        .setup-card {
+            background: var(--surface);
+            border-radius: 20px;
+            border: 1px solid var(--border);
+            box-shadow: 0 20px 35px -10px rgba(15, 23, 42, 0.07), 0 0 1px rgba(15, 23, 42, 0.08);
             overflow: hidden;
             display: flex;
-        }
-        .sidebar {
-            background: var(--bg-gradient);
-            padding: 50px 40px;
-            color: white;
-            width: 35%;
-            display: flex;
             flex-direction: column;
-            justify-content: space-between;
         }
-        .main-content {
-            padding: 50px;
-            width: 65%;
-            background: white;
-        }
-        .form-control {
-            border-radius: 12px;
-            padding: 12px 16px;
-            border: 2px solid #edf2f9;
-            font-size: 0.9rem;
-            transition: all 0.3s;
-        }
-        .form-control:focus {
-            border-color: var(--primary-color);
-            box-shadow: none;
-        }
-        .form-label {
-            font-weight: 600;
-            color: #4b5563;
-            font-size: 0.85rem;
-            margin-bottom: 6px;
-        }
-        .btn-install {
-            background: var(--primary-color);
-            color: white;
-            border-radius: 12px;
-            padding: 14px;
-            font-weight: 700;
-            width: 100%;
-            margin-top: 20px;
-            border: none;
-            transition: transform 0.2s;
-        }
-        .btn-install:hover {
-            background: var(--primary-hover);
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(30, 58, 138, 0.3);
-            color: white;
-        }
-        .step-item {
+
+        /* Top Brand Header Bar */
+        .card-header-bar {
+            padding: 16px 22px 14px 22px;
+            border-bottom: 1px solid #f1f5f9;
             display: flex;
             align-items: center;
-            gap: 15px;
-            margin-bottom: 30px;
-            opacity: 0.6;
+            justify-content: space-between;
+            background: #ffffff;
+            gap: 12px;
         }
-        .step-item.active {
-            opacity: 1;
+
+        .brand-block {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
         }
-        .step-num {
-            width: 32px;
-            height: 32px;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.2);
+
+        .brand-logo {
+            height: 28px;
+            width: auto;
+            display: block;
+        }
+
+        .version-chip {
+            background: #eff6ff;
+            color: #1d4ed8;
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 6px;
+            border: 1px solid #dbeafe;
+            white-space: nowrap;
+        }
+
+        /* Mode Switcher */
+        .mode-segmented {
+            display: inline-flex;
+            background: #f1f5f9;
+            padding: 3px;
+            border-radius: 9px;
+            gap: 2px;
+        }
+
+        .mode-tab {
+            border: none;
+            background: transparent;
+            font-size: 0.74rem;
+            font-weight: 600;
+            color: #64748b;
+            padding: 5px 10px;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: all 0.18s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+        }
+
+        .mode-tab.active {
+            background: #ffffff;
+            color: var(--text-heading);
+            font-weight: 700;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+        }
+
+        /* BALANCED EQUAL-WIDTH STEPPER BAR */
+        .stepper-nav {
+            padding: 6px 12px;
+            background: #f8fafc;
+            border-bottom: 1px solid #f1f5f9;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+
+        .step-item {
+            flex: 1;
             display: flex;
             align-items: center;
             justify-content: center;
+            gap: 6px;
+            padding: 7px 6px;
+            border-radius: 9px;
+            background: transparent;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            user-select: none;
+            border: 1px solid transparent;
+            min-width: 0;
+            text-align: center;
+        }
+
+        .step-item:hover:not(.active) {
+            background: #f1f5f9;
+        }
+
+        .step-item.active {
+            background: #ffffff;
+            border-color: #e2e8f0;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+        }
+
+        .step-badge {
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            background: #edf2f7;
+            color: #94a3b8;
+            font-size: 0.7rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+
+        .step-item.active .step-badge {
+            background: #eff6ff;
+            color: #2563eb;
+            border: 1px solid #bfdbfe;
+        }
+
+        .step-item.completed .step-badge {
+            background: #ecfdf5;
+            color: #059669;
+            border: 1px solid #a7f3d0;
+        }
+
+        .step-label {
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: #64748b;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .step-item.active .step-label {
+            color: #0f172a;
             font-weight: 700;
         }
-        .active .step-num {
-            background: white;
-            color: var(--primary-color);
+
+        .step-item.completed .step-label {
+            color: #334155;
         }
-        .extra-small {
-            font-size: 0.75rem !important;
+
+        /* Body & Content */
+        .card-body-content {
+            padding: 18px 22px;
+            background: #ffffff;
+        }
+
+        .panel-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            gap: 8px;
+        }
+
+        .panel-title {
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: var(--text-heading);
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .panel-desc {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            margin: 0;
+        }
+
+        /* Form Inputs */
+        .field-group {
+            margin-bottom: 10px;
+        }
+
+        .field-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            margin-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .input-box {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .input-icon {
+            position: absolute;
+            left: 11px;
+            color: #94a3b8;
+            font-size: 0.78rem;
+            pointer-events: none;
+        }
+
+        .field-input {
+            width: 100%;
+            height: 38px;
+            font-size: 0.84rem;
+            font-family: inherit;
+            border-radius: 9px;
+            border: 1px solid var(--border);
+            padding: 6px 12px 6px 32px;
+            color: var(--text-heading);
+            background: #ffffff;
+            transition: all 0.18s ease;
+        }
+
+        .field-input:focus {
+            outline: none;
+            border-color: var(--brand-accent);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+        }
+
+        .input-toggle-btn {
+            position: absolute;
+            right: 8px;
+            background: none;
+            border: none;
+            color: #94a3b8;
+            cursor: pointer;
+            padding: 4px 6px;
+            font-size: 0.78rem;
+        }
+
+        .input-toggle-btn:hover {
+            color: var(--brand-accent);
+        }
+
+        /* Test DB Button */
+        .btn-test-db {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 7px;
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .btn-test-db:hover {
+            background: #dbeafe;
+        }
+
+        .db-status-pill {
+            display: none;
+            font-size: 0.74rem;
+            padding: 6px 10px;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .alert-bar {
+            padding: 7px 12px;
+            font-size: 0.76rem;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Footer Action Bar */
+        .card-footer-bar {
+            padding: 12px 22px;
+            background: #f8fafc;
+            border-top: 1px solid #f1f5f9;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .btn-prev {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #475569;
+            background: #ffffff;
+            border: 1px solid var(--border);
+            padding: 6px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .btn-prev:hover {
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+
+        .btn-next {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #ffffff;
+            background: var(--brand-primary);
+            border: none;
+            padding: 7px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.18s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            box-shadow: 0 2px 6px rgba(30, 58, 138, 0.2);
+        }
+
+        .btn-next:hover {
+            background: #1e40af;
+            box-shadow: 0 4px 12px rgba(30, 58, 138, 0.3);
+        }
+
+        /* System Health Bar */
+        .system-health-bar {
+            margin-top: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .health-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 0.66rem;
+            font-weight: 600;
+            color: #64748b;
+            background: #ffffff;
+            padding: 2px 7px;
+            border-radius: 6px;
+            border: 1px solid #e2e8f0;
+        }
+
+        .health-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #10b981;
+        }
+
+        .health-dot.fail {
+            background: #ef4444;
+        }
+
+        /* Step Panels */
+        .step-panel {
+            display: none;
+            animation: panelFade 0.2s ease-out;
+        }
+
+        .step-panel.active {
             display: block;
-            line-height: 1.2;
         }
-        @media (max-width: 768px) {
-            .install-card { flex-direction: column; }
-            .sidebar { width: 100%; padding: 30px; }
-            .main-content { width: 100%; padding: 30px; }
+
+        @keyframes panelFade {
+            from { opacity: 0; transform: translateY(3px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Success Screen */
+        .success-hero {
+            text-align: center;
+            padding: 20px 10px;
+        }
+
+        .success-icon-wrap {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: #ecfdf5;
+            color: #10b981;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem;
+            margin-bottom: 12px;
+            border: 2px solid #a7f3d0;
+        }
+
+        /* RESPONSIVENESS (Mobile & Narrow Viewports) */
+        @media (max-width: 576px) {
+            html, body {
+                padding: 8px 4px;
+                align-items: flex-start;
+            }
+            .setup-wrapper {
+                padding: 0;
+            }
+            .setup-card {
+                border-radius: 16px;
+            }
+            .card-header-bar {
+                padding: 12px 14px 10px 14px;
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            .brand-block {
+                width: 100%;
+                justify-content: space-between;
+            }
+            .mode-segmented {
+                width: 100%;
+                display: flex;
+            }
+            .mode-tab {
+                flex: 1;
+                justify-content: center;
+                text-align: center;
+                padding: 5px 6px;
+                font-size: 0.72rem;
+            }
+            .stepper-nav {
+                padding: 6px 8px;
+                gap: 4px;
+            }
+            .step-item {
+                padding: 6px 4px;
+                gap: 5px;
+            }
+            .step-label {
+                font-size: 0.72rem;
+            }
+            .card-body-content {
+                padding: 14px 14px;
+            }
+            .card-footer-bar {
+                padding: 10px 14px;
+            }
         }
     </style>
 </head>
 <body>
 
-<div class="install-card">
-    <div class="sidebar">
-        <div>
-            <div class="mb-5">
-                <img src="../student_management/assets/img/scholaraims_logo.png" alt="Logo" style="max-width: 170px; filter: brightness(0) invert(1);">
+<div class="setup-wrapper">
+    <div class="setup-card">
+        <!-- Top Brand Header Bar -->
+        <div class="card-header-bar">
+            <div class="brand-block">
+                <img src="../student_management/assets/img/scholaraims_logo.png" alt="ScholarAims" class="brand-logo">
+                <span class="version-chip">v<?php echo SA_VERSION; ?></span>
             </div>
-            <h2 class="fw-bold mb-4" style="font-size: 1.5rem; letter-spacing: -0.5px;">Portal Setup</h2>
-            <div class="step-item active">
-                <div class="step-num">1</div>
-                <div>
-                    <div class="fw-bold">Database</div>
-                    <small>Connect storage</small>
-                </div>
-            </div>
-            <div class="step-item active">
-                <div class="step-num">2</div>
-                <div>
-                    <div class="fw-bold">Accounts</div>
-                    <small>Setup admin</small>
-                </div>
-            </div>
-            <div class="step-item active">
-                <div class="step-num">3</div>
-                <div>
-                    <div class="fw-bold">License</div>
-                    <small>Activate Portal</small>
-                </div>
+            
+            <div class="mode-segmented">
+                <button type="button" class="mode-tab active" id="btnModeFresh" onclick="switchMode('fresh')">
+                    <i class="fas fa-sparkles"></i> Fresh Setup
+                </button>
+                <button type="button" class="mode-tab" id="btnModeRestore" onclick="switchMode('restore')">
+                    <i class="fas fa-rotate-left"></i> Restore Backup
+                </button>
             </div>
         </div>
-        <div class="small opacity-50">
-            &copy; 2026 Scholaraims Portal Installer
-        </div>
-    </div>
-    <div class="main-content">
+
         <?php if ($messageType === 'success'): ?>
-            <div class="text-center py-5">
-                <i class="fas fa-check-circle fa-5x text-success mb-4" style="font-size: 5rem;"></i>
-                <h2 class="fw-bold mb-3" style="color: #1e3a8a;">Installation Successful!</h2>
-                <p class="text-muted fs-5">Your portal has been configured correctly. You can now access your management headquarters.</p>
-                <div class="mt-5">
-                    <a href="../auth/login.php" class="btn btn-primary rounded-4 py-3 px-5 fw-bold shadow-lg" style="background: #1e3a8a; border: none;">Go to Dashboard <i class="fas fa-arrow-right ms-2"></i></a>
+            <div class="card-body-content">
+                <div class="success-hero">
+                    <div class="success-icon-wrap"><i class="fas fa-check"></i></div>
+                    <h5 class="fw-bold text-dark mb-1">Installation Successful!</h5>
+                    <p class="text-muted small mb-4" style="max-width: 380px; margin: 0 auto;"><?php echo htmlspecialchars($message); ?> Your system is ready to use.</p>
+                    <div>
+                        <a href="../auth/login.php" class="btn btn-next px-4 py-2" style="text-decoration: none;">
+                            Go to Administrator Portal <i class="fas fa-arrow-right ms-1"></i>
+                        </a>
+                    </div>
                 </div>
             </div>
         <?php else: ?>
-            <div class="d-flex align-items-center justify-content-between mb-4">
-                <h4 class="fw-bold m-0" style="color: #1e3a8a;">Installer Wizard</h4>
-                <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2">v<?php echo SA_VERSION; ?></span>
+            <!-- BALANCED 3-SEGMENT STEPPER BAR -->
+            <div class="stepper-nav" id="stepperNav">
+                <div class="step-item active" data-step="1" onclick="goToStep(1)">
+                    <div class="step-badge" id="stepIcon1">
+                        <i class="fas fa-database"></i>
+                    </div>
+                    <span class="step-label">Database</span>
+                </div>
+                <div class="step-item" data-step="2" onclick="goToStep(2)">
+                    <div class="step-badge" id="stepIcon2">
+                        <i class="fas fa-user-shield"></i>
+                    </div>
+                    <span class="step-label">Admin</span>
+                </div>
+                <div class="step-item" data-step="3" onclick="goToStep(3)">
+                    <div class="step-badge" id="stepIcon3">
+                        <i class="fas fa-key"></i>
+                    </div>
+                    <span class="step-label">License</span>
+                </div>
             </div>
-            
-            <?php if ($message): ?>
-                <div class="alert alert-danger rounded-4 py-3 small mb-4">
-                    <i class="fas fa-exclamation-triangle me-2"></i> <?php echo $message; ?>
-                </div>
-            <?php endif; ?>
 
-            <form method="POST" enctype="multipart/form-data" id="installForm">
-                <div class="row g-3">
-                    <div class="col-12"><h6 class="fw-bold text-muted small text-uppercase">Database Settings</h6></div>
-                    <div class="col-md-6">
-                        <label class="form-label">DB Host</label>
-                        <input type="text" name="db_host" class="form-control" value="localhost">
+            <!-- Body Form Content -->
+            <div class="card-body-content">
+                <?php if ($message && $messageType === 'error'): ?>
+                    <div class="alert-bar bg-danger-subtle text-danger border border-danger-subtle">
+                        <i class="fas fa-circle-exclamation"></i>
+                        <span class="flex-grow-1"><?php echo htmlspecialchars($message); ?></span>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label">DB Name</label>
-                        <input type="text" name="db_name" class="form-control" placeholder="portal_db" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">DB User</label>
-                        <input type="text" name="db_user" class="form-control" value="root" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">DB Password</label>
-                        <input type="password" name="db_pass" class="form-control" placeholder="Leave blank if none">
+                <?php endif; ?>
+
+                <!-- FRESH INSTALL FORM -->
+                <form method="POST" id="freshForm">
+                    <input type="hidden" name="session_name" value="Scholaraims_session">
+                    <input type="hidden" name="install" value="1">
+
+                    <!-- STEP 1: Database -->
+                    <div class="step-panel active" id="stepPanel1">
+                        <div class="panel-heading">
+                            <div>
+                                <h6 class="panel-title"><i class="fas fa-database text-primary"></i> Database Configuration</h6>
+                                <p class="panel-desc">Enter your MySQL database server details.</p>
+                            </div>
+                            <button type="button" class="btn-test-db" id="btnTestDb" onclick="testDbConnection()">
+                                <i class="fas fa-bolt text-primary"></i> Test Connection
+                            </button>
+                        </div>
+
+                        <div id="dbStatusPill" class="db-status-pill"></div>
+
+                        <div class="row g-2">
+                            <div class="col-12 col-sm-6">
+                                <div class="field-group">
+                                    <label class="field-label">DB Host</label>
+                                    <div class="input-box">
+                                        <i class="fas fa-server input-icon"></i>
+                                        <input type="text" name="db_host" id="db_host" class="field-input" value="localhost" placeholder="localhost" required>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <div class="field-group">
+                                    <label class="field-label">Database Name</label>
+                                    <div class="input-box">
+                                        <i class="fas fa-database input-icon"></i>
+                                        <input type="text" name="db_name" id="db_name" class="field-input" value="scholaraims_db" placeholder="scholaraims_db" required>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <div class="field-group">
+                                    <label class="field-label">DB User</label>
+                                    <div class="input-box">
+                                        <i class="fas fa-user input-icon"></i>
+                                        <input type="text" name="db_user" id="db_user" class="field-input" value="root" placeholder="root" required>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <div class="field-group">
+                                    <label class="field-label">DB Password</label>
+                                    <div class="input-box">
+                                        <i class="fas fa-lock input-icon"></i>
+                                        <input type="password" name="db_pass" id="db_pass" class="field-input" placeholder="Leave blank if none">
+                                        <button type="button" class="input-toggle-btn" onclick="togglePass('db_pass', 'dbPassEye')">
+                                            <i class="fas fa-eye" id="dbPassEye"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="col-12 mt-4"><h6 class="fw-bold text-muted small text-uppercase">Admin & Branding</h6></div>
-                    <div class="col-md-12">
-                         <label class="form-label">Institution Name</label>
-                         <input type="text" name="inst_name" class="form-control" placeholder="e.g., Scholaraims Academy" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Admin Email</label>
-                        <input type="email" name="admin_email" class="form-control" placeholder="admin@example.com" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Admin Password</label>
-                        <input type="password" name="admin_pass" class="form-control" required>
+                    <!-- STEP 2: Administrator & Institution -->
+                    <div class="step-panel" id="stepPanel2">
+                        <div class="panel-heading">
+                            <div>
+                                <h6 class="panel-title"><i class="fas fa-user-shield text-primary"></i> Administrator & Branding</h6>
+                                <p class="panel-desc">Set up the super-admin account and institution name.</p>
+                            </div>
+                        </div>
+
+                        <div class="field-group">
+                            <label class="field-label">Institution / School Name</label>
+                            <div class="input-box">
+                                <i class="fas fa-school input-icon"></i>
+                                <input type="text" name="inst_name" id="inst_name" class="field-input" value="ScholarAims Academy" placeholder="e.g. ScholarAims Academy" required>
+                            </div>
+                        </div>
+
+                        <div class="row g-2">
+                            <div class="col-12 col-sm-6">
+                                <div class="field-group">
+                                    <label class="field-label">Admin Email</label>
+                                    <div class="input-box">
+                                        <i class="fas fa-envelope input-icon"></i>
+                                        <input type="email" name="admin_email" id="admin_email" class="field-input" placeholder="admin@scholaraims.com" required>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <div class="field-group">
+                                    <label class="field-label">Admin Password</label>
+                                    <div class="input-box">
+                                        <i class="fas fa-key input-icon"></i>
+                                        <input type="password" name="admin_pass" id="admin_pass" class="field-input" placeholder="Min. 6 characters" required>
+                                        <button type="button" class="input-toggle-btn" onclick="togglePass('admin_pass', 'adminPassEye')">
+                                            <i class="fas fa-eye" id="adminPassEye"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="col-12 mt-4"><h6 class="fw-bold text-muted small text-uppercase">License Verification</h6></div>
-                    <div class="col-md-6">
-                        <label class="form-label">License Key</label>
-                        <input type="text" name="license_key" class="form-control" placeholder="SAP-XXXXX-XXXXX-XXXXX" required>
-                        <div class="form-text extra-small opacity-50 mt-1">Enter the unique key emailed to you upon purchase.</div>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">Registered Email</label>
-                        <input type="email" name="license_email" class="form-control" placeholder="your@email.com" required>
-                        <div class="form-text extra-small opacity-50 mt-1">The email address used during purchase on Gumroad.</div>
-                    </div>
-                </div>
+                    <!-- STEP 3: License & Activation -->
+                    <div class="step-panel" id="stepPanel3">
+                        <div class="panel-heading">
+                            <div>
+                                <h6 class="panel-title"><i class="fas fa-shield-halved text-primary"></i> License Verification</h6>
+                                <p class="panel-desc">Activate your copy of ScholarAims with your purchase key.</p>
+                            </div>
+                        </div>
 
-                <input type="hidden" name="session_name" value="Scholaraims_session">
-                <input type="hidden" name="install" value="1">
+                        <div class="row g-2">
+                            <div class="col-12 col-sm-6">
+                                <div class="field-group">
+                                    <label class="field-label">License Key</label>
+                                    <div class="input-box">
+                                        <i class="fas fa-key input-icon"></i>
+                                        <input type="text" name="license_key" id="license_key" class="field-input font-monospace" placeholder="SAP-XXXXX-XXXXX-XXXXX" maxlength="23" required>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <div class="field-group">
+                                    <label class="field-label">Registered Email</label>
+                                    <div class="input-box">
+                                        <i class="fas fa-at input-icon"></i>
+                                        <input type="email" name="license_email" id="license_email" class="field-input" placeholder="buyer@email.com" required>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <div class="p-2 rounded-3 bg-light border text-muted" style="font-size: 0.73rem;">
+                                    <i class="fas fa-circle-check text-success me-1"></i>
+                                    Ready to install. Schema tables, default academic session, and security keys will be initialized.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
 
-                <button type="submit" id="submitBtn" class="btn btn-install mt-4">
-                    <span id="btnText">Complete Setup</span> <i id="btnIcon" class="fas fa-magic ms-2"></i>
+                <!-- DISASTER RECOVERY FORM -->
+                <form method="POST" enctype="multipart/form-data" id="restoreForm" style="display: none;">
+                    <input type="hidden" name="restore_session_name" value="Scholaraims_session">
+                    <input type="hidden" name="install_restore" value="1">
+
+                    <div class="panel-heading">
+                        <div>
+                            <h6 class="panel-title"><i class="fas fa-rotate-left text-warning"></i> Disaster Recovery</h6>
+                            <p class="panel-desc">Restore an entire portal snapshot from a <code>.slbackup</code> archive.</p>
+                        </div>
+                    </div>
+
+                    <div class="row g-2">
+                        <div class="col-12 col-sm-6">
+                            <div class="field-group">
+                                <label class="field-label">DB Host</label>
+                                <div class="input-box">
+                                    <i class="fas fa-server input-icon"></i>
+                                    <input type="text" name="restore_db_host" id="restore_db_host" class="field-input" value="localhost" required>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <div class="field-group">
+                                <label class="field-label">Fresh DB Name</label>
+                                <div class="input-box">
+                                    <i class="fas fa-database input-icon"></i>
+                                    <input type="text" name="restore_db_name" id="restore_db_name" class="field-input" placeholder="restored_portal_db" required>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <div class="field-group">
+                                <label class="field-label">DB User</label>
+                                <div class="input-box">
+                                    <i class="fas fa-user input-icon"></i>
+                                    <input type="text" name="restore_db_user" id="restore_db_user" class="field-input" value="root" required>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <div class="field-group">
+                                <label class="field-label">DB Password</label>
+                                <div class="input-box">
+                                    <i class="fas fa-lock input-icon"></i>
+                                    <input type="password" name="restore_db_pass" id="restore_db_pass" class="field-input" placeholder="Blank if none">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <div class="field-group">
+                                <label class="field-label">Backup Archive (.slbackup)</label>
+                                <input type="file" name="restore_archive" class="form-control form-control-sm" accept=".slbackup" required style="font-size: 0.78rem; border-radius: 8px;">
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <div class="field-group">
+                                <label class="field-label">Recovery Key File (.txt / .key)</label>
+                                <input type="file" name="restore_key_file" class="form-control form-control-sm" accept=".txt,.key" required style="font-size: 0.78rem; border-radius: 8px;">
+                            </div>
+                        </div>
+                        <div class="col-12 mt-1">
+                            <div class="form-check" style="font-size: 0.74rem;">
+                                <input class="form-check-input" type="checkbox" name="restore_confirm" id="restoreConfirm" value="1" required>
+                                <label class="form-check-label text-muted" for="restoreConfirm">
+                                    I confirm this is a new database name reserved for restore.
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Footer Action Controls -->
+            <div class="card-footer-bar">
+                <button type="button" class="btn-prev" id="btnPrevStep" onclick="prevStep()" style="visibility: hidden;">
+                    <i class="fas fa-arrow-left"></i> Back
                 </button>
-            </form>
+                <div class="text-muted small" style="font-size: 0.73rem;" id="stepIndicatorText">
+                    Step 1 of 3
+                </div>
+                <button type="button" class="btn-next" id="btnNextStep" onclick="nextStep()">
+                    <span id="nextBtnText">Continue</span> <i class="fas fa-arrow-right ms-1" id="nextBtnIcon"></i>
+                </button>
+            </div>
         <?php endif; ?>
+    </div>
+
+    <!-- Bottom Pre-flight Diagnostics Chips -->
+    <div class="system-health-bar">
+        <?php foreach ($system_checks as $check): ?>
+            <span class="health-chip" title="<?php echo $check['name'] . ': ' . ($check['pass'] ? 'Pass' : 'Fail'); ?>">
+                <span class="health-dot <?php echo $check['pass'] ? '' : 'fail'; ?>"></span>
+                <?php echo $check['name']; ?>
+            </span>
+        <?php endforeach; ?>
     </div>
 </div>
 
-<script src="../student_management/assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 <script>
-document.addEventListener("DOMContentLoaded", function() {
-    const installForm = document.getElementById("installForm");
-    if (installForm) {
-        installForm.addEventListener("submit", function() {
-            const submitBtn = document.getElementById("submitBtn");
-            const btnText = document.getElementById("btnText");
-            const btnIcon = document.getElementById("btnIcon");
-            
-            submitBtn.disabled = true;
-            submitBtn.style.opacity = "0.8";
-            submitBtn.style.cursor = "not-allowed";
-            
-            btnText.textContent = "Installing... Please wait";
-            btnIcon.className = "fas fa-spinner fa-spin ms-2";
+let currentMode = 'fresh';
+let currentStep = 1;
+
+const STORAGE_KEY_MODE = 'sa_installer_mode';
+const STORAGE_KEY_STEP = 'sa_installer_step';
+const STORAGE_KEY_DRAFT = 'sa_installer_draft';
+
+function saveDraft() {
+    const draft = {
+        db_host: document.getElementById('db_host')?.value || '',
+        db_name: document.getElementById('db_name')?.value || '',
+        db_user: document.getElementById('db_user')?.value || '',
+        inst_name: document.getElementById('inst_name')?.value || '',
+        admin_email: document.getElementById('admin_email')?.value || '',
+        license_key: document.getElementById('license_key')?.value || '',
+        license_email: document.getElementById('license_email')?.value || '',
+        restore_db_host: document.getElementById('restore_db_host')?.value || '',
+        restore_db_name: document.getElementById('restore_db_name')?.value || '',
+        restore_db_user: document.getElementById('restore_db_user')?.value || '',
+    };
+    try {
+        sessionStorage.setItem(STORAGE_KEY_DRAFT, JSON.stringify(draft));
+    } catch(e) {}
+}
+
+function loadDraft() {
+    try {
+        const raw = sessionStorage.getItem(STORAGE_KEY_DRAFT);
+        if (!raw) return;
+        const draft = JSON.parse(raw);
+        for (const [id, val] of Object.entries(draft)) {
+            const el = document.getElementById(id);
+            if (el && val && !el.value) {
+                el.value = val;
+            }
+        }
+    } catch(e) {}
+}
+
+function switchMode(mode) {
+    currentMode = mode;
+    localStorage.setItem(STORAGE_KEY_MODE, mode);
+    window.location.hash = mode;
+
+    const btnFresh = document.getElementById('btnModeFresh');
+    const btnRestore = document.getElementById('btnModeRestore');
+    const freshForm = document.getElementById('freshForm');
+    const restoreForm = document.getElementById('restoreForm');
+    const stepperNav = document.getElementById('stepperNav');
+    const btnPrev = document.getElementById('btnPrevStep');
+    const btnNext = document.getElementById('btnNextStep');
+    const nextText = document.getElementById('nextBtnText');
+    const nextIcon = document.getElementById('nextBtnIcon');
+    const stepText = document.getElementById('stepIndicatorText');
+
+    if (!freshForm || !restoreForm) return;
+
+    if (mode === 'restore') {
+        btnFresh.classList.remove('active');
+        btnRestore.classList.add('active');
+        freshForm.style.display = 'none';
+        restoreForm.style.display = 'block';
+        if (stepperNav) stepperNav.style.display = 'none';
+        if (btnPrev) btnPrev.style.visibility = 'hidden';
+        if (stepText) stepText.textContent = 'Recovery Mode';
+        if (nextText && nextIcon) {
+            nextText.textContent = 'Restore Backup';
+            nextIcon.className = 'fas fa-rotate-left ms-1';
+        }
+    } else {
+        btnRestore.classList.remove('active');
+        btnFresh.classList.add('active');
+        restoreForm.style.display = 'none';
+        freshForm.style.display = 'block';
+        if (stepperNav) stepperNav.style.display = 'flex';
+        updateStepUI();
+    }
+}
+
+function goToStep(step) {
+    if (currentMode !== 'fresh') return;
+    if (step > currentStep) {
+        if (!validateStep(currentStep)) return;
+    }
+    currentStep = step;
+    localStorage.setItem(STORAGE_KEY_STEP, step);
+    updateStepUI();
+}
+
+function nextStep() {
+    if (currentMode === 'restore') {
+        const restoreForm = document.getElementById('restoreForm');
+        const nextBtn = document.getElementById('btnNextStep');
+        const nextText = document.getElementById('nextBtnText');
+        const nextIcon = document.getElementById('nextBtnIcon');
+
+        if (!restoreForm.reportValidity()) return;
+        nextBtn.disabled = true;
+        nextBtn.style.opacity = '0.75';
+        nextText.textContent = 'Restoring...';
+        nextIcon.className = 'fas fa-spinner fa-spin ms-1';
+        restoreForm.submit();
+        return;
+    }
+
+    if (currentStep < 3) {
+        if (!validateStep(currentStep)) return;
+        currentStep++;
+        localStorage.setItem(STORAGE_KEY_STEP, currentStep);
+        updateStepUI();
+    } else {
+        if (!validateStep(3)) return;
+        const freshForm = document.getElementById('freshForm');
+        const nextBtn = document.getElementById('btnNextStep');
+        const nextText = document.getElementById('nextBtnText');
+        const nextIcon = document.getElementById('nextBtnIcon');
+
+        nextBtn.disabled = true;
+        nextBtn.style.opacity = '0.75';
+        nextText.textContent = 'Installing...';
+        nextIcon.className = 'fas fa-spinner fa-spin ms-1';
+        freshForm.submit();
+    }
+}
+
+function prevStep() {
+    if (currentStep > 1) {
+        currentStep--;
+        localStorage.setItem(STORAGE_KEY_STEP, currentStep);
+        updateStepUI();
+    }
+}
+
+const STEP_ICONS = {
+    1: 'fa-database',
+    2: 'fa-user-shield',
+    3: 'fa-key'
+};
+
+function updateStepUI() {
+    for (let i = 1; i <= 3; i++) {
+        const panel = document.getElementById('stepPanel' + i);
+        const stepEl = document.querySelector('.step-item[data-step="' + i + '"]');
+        const iconWrap = document.getElementById('stepIcon' + i);
+        
+        if (panel) {
+            panel.classList.toggle('active', i === currentStep);
+        }
+        if (stepEl && iconWrap) {
+            stepEl.classList.remove('active', 'completed');
+            if (i === currentStep) {
+                stepEl.classList.add('active');
+                iconWrap.innerHTML = '<i class="fas ' + STEP_ICONS[i] + '"></i>';
+            } else if (i < currentStep) {
+                stepEl.classList.add('completed');
+                iconWrap.innerHTML = '<i class="fas fa-check"></i>';
+            } else {
+                iconWrap.innerHTML = '<i class="fas ' + STEP_ICONS[i] + '"></i>';
+            }
+        }
+    }
+
+    const btnPrev = document.getElementById('btnPrevStep');
+    const nextText = document.getElementById('nextBtnText');
+    const nextIcon = document.getElementById('nextBtnIcon');
+    const stepText = document.getElementById('stepIndicatorText');
+
+    if (btnPrev) {
+        btnPrev.style.visibility = (currentStep === 1) ? 'hidden' : 'visible';
+    }
+    if (stepText) {
+        stepText.textContent = 'Step ' + currentStep + ' of 3';
+    }
+    if (nextText && nextIcon) {
+        if (currentStep === 3) {
+            nextText.textContent = 'Complete Setup';
+            nextIcon.className = 'fas fa-sparkles ms-1';
+        } else {
+            nextText.textContent = 'Continue';
+            nextIcon.className = 'fas fa-arrow-right ms-1';
+        }
+    }
+}
+
+function validateStep(step) {
+    if (step === 1) {
+        const host = document.getElementById('db_host');
+        const name = document.getElementById('db_name');
+        const user = document.getElementById('db_user');
+        if (!host.value.trim()) { host.focus(); return false; }
+        if (!name.value.trim()) { name.focus(); return false; }
+        if (!user.value.trim()) { user.focus(); return false; }
+        return true;
+    }
+    if (step === 2) {
+        const inst = document.getElementById('inst_name');
+        const email = document.getElementById('admin_email');
+        const pass = document.getElementById('admin_pass');
+        if (!inst.value.trim()) { inst.focus(); return false; }
+        if (!email.value.trim() || !email.checkValidity()) { email.focus(); return false; }
+        if (!pass.value || pass.value.length < 6) { 
+            alert('Admin password must be at least 6 characters.');
+            pass.focus(); 
+            return false; 
+        }
+        return true;
+    }
+    if (step === 3) {
+        const lic = document.getElementById('license_key');
+        const email = document.getElementById('license_email');
+        if (!lic.value.trim()) { lic.focus(); return false; }
+        if (!email.value.trim() || !email.checkValidity()) { email.focus(); return false; }
+        return true;
+    }
+    return true;
+}
+
+function togglePass(inputId, iconId) {
+    const input = document.getElementById(inputId);
+    const icon = document.getElementById(iconId);
+    if (!input || !icon) return;
+    if (input.type === 'password') {
+        input.type = 'text';
+        icon.className = 'fas fa-eye-slash text-primary';
+    } else {
+        input.type = 'password';
+        icon.className = 'fas fa-eye';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadDraft();
+
+    document.querySelectorAll('input').forEach(inp => {
+        inp.addEventListener('input', saveDraft);
+    });
+
+    const licInput = document.getElementById('license_key');
+    if (licInput) {
+        licInput.addEventListener('input', function(e) {
+            let val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (val.startsWith('SAP') || val.startsWith('SLP')) {
+                let prefix = val.substring(0, 3);
+                let rest = val.substring(3);
+                let parts = [prefix];
+                for (let i = 0; i < rest.length && i < 15; i += 5) {
+                    parts.push(rest.substring(i, i + 5));
+                }
+                e.target.value = parts.join('-');
+            }
         });
     }
+
+    const hash = window.location.hash.replace('#', '');
+    const savedMode = hash || localStorage.getItem(STORAGE_KEY_MODE) || 'fresh';
+    const serverErrorStep = <?php echo (int)$errorStep; ?>;
+    const isError = <?php echo ($message && $messageType === 'error') ? 'true' : 'false'; ?>;
+
+    if (savedMode === 'restore') {
+        switchMode('restore');
+    } else {
+        switchMode('fresh');
+        if (isError && serverErrorStep) {
+            currentStep = serverErrorStep;
+        } else {
+            const savedStep = parseInt(localStorage.getItem(STORAGE_KEY_STEP) || '1', 10);
+            if (savedStep >= 1 && savedStep <= 3) currentStep = savedStep;
+        }
+        updateStepUI();
+    }
 });
+
+async function testDbConnection() {
+    const btn = document.getElementById('btnTestDb');
+    const pill = document.getElementById('dbStatusPill');
+    const host = document.getElementById('db_host').value.trim();
+    const name = document.getElementById('db_name').value.trim();
+    const user = document.getElementById('db_user').value.trim();
+    const pass = document.getElementById('db_pass').value;
+
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Testing...';
+    pill.style.display = 'none';
+
+    try {
+        const formData = new FormData();
+        formData.append('action', 'test_db');
+        formData.append('db_host', host);
+        formData.append('db_name', name);
+        formData.append('db_user', user);
+        formData.append('db_pass', pass);
+
+        const res = await fetch('index.php', {
+            method: 'POST',
+            body: formData
+        });
+        const data = await res.json();
+
+        pill.style.display = 'flex';
+        if (data.success) {
+            pill.className = 'db-status-pill bg-success-subtle text-success border border-success-subtle';
+            pill.innerHTML = '<i class="fas fa-check-circle"></i> <span>' + data.message + '</span>';
+        } else {
+            pill.className = 'db-status-pill bg-danger-subtle text-danger border border-danger-subtle';
+            pill.innerHTML = '<i class="fas fa-circle-xmark"></i> <span>' + data.message + '</span>';
+        }
+    } catch(err) {
+        pill.style.display = 'flex';
+        pill.className = 'db-status-pill bg-danger-subtle text-danger border border-danger-subtle';
+        pill.innerHTML = '<i class="fas fa-circle-xmark"></i> <span>Could not reach installer endpoint</span>';
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-bolt text-primary"></i> Test Connection';
+    }
+}
 </script>
 </body>
 </html>

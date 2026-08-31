@@ -256,8 +256,13 @@ class LibraryService {
         $due_date = $post['due_date'] ?? date('Y-m-d', strtotime('+14 days'));
         $issue_date = date('Y-m-d');
 
-        if ($book_id <= 0 || $borrower_id <= 0) {
+        if ($book_id <= 0 || $borrower_id <= 0 || !in_array($borrower_type, ['student', 'staff'], true)) {
             return ['success' => false, 'message' => 'Please select a valid book and borrower.'];
+        }
+
+        $dueDateObject = DateTime::createFromFormat('Y-m-d', $due_date);
+        if (!$dueDateObject || $dueDateObject->format('Y-m-d') !== $due_date || $due_date < $issue_date) {
+            return ['success' => false, 'message' => 'Please select a valid due date.'];
         }
 
         $conn->begin_transaction();
@@ -270,6 +275,29 @@ class LibraryService {
 
             if (!$book || $book['available_qty'] <= 0) {
                 throw new Exception("Selected book is currently out of stock.");
+            }
+
+            if ($borrower_type === 'student') {
+                $borrowerStmt = $conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ? AND status = 'active'");
+            } else {
+                $borrowerStmt = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 AND role NOT IN ('super_admin', 'institution_admin', 'student', 'parent')");
+            }
+            $borrowerStmt->bind_param('ii', $borrower_id, $inst_id);
+            $borrowerStmt->execute();
+            $borrowerExists = (bool)$borrowerStmt->get_result()->fetch_assoc();
+            $borrowerStmt->close();
+            if (!$borrowerExists) {
+                throw new Exception('Selected borrower is not available in this institution.');
+            }
+
+            $borrowerColumn = $borrower_type === 'student' ? 'student_id' : 'staff_id';
+            $duplicateStmt = $conn->prepare("SELECT id FROM library_transactions WHERE institution_id = ? AND book_id = ? AND borrower_type = ? AND {$borrowerColumn} = ? AND status = 'issued' LIMIT 1");
+            $duplicateStmt->bind_param('iisi', $inst_id, $book_id, $borrower_type, $borrower_id);
+            $duplicateStmt->execute();
+            $alreadyIssued = (bool)$duplicateStmt->get_result()->fetch_assoc();
+            $duplicateStmt->close();
+            if ($alreadyIssued) {
+                throw new Exception('This book is already issued to the selected borrower.');
             }
 
             $student_id = ($borrower_type === 'student') ? $borrower_id : null;

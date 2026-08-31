@@ -16,29 +16,29 @@ $isModal = !empty($is_modal);
 
 <?php if ($isModal): ?>
     <!-- Modal Header -->
-    <div class="modal-header border-bottom bg-white px-4 py-3 align-items-center">
-        <div class="d-flex align-items-center gap-3 min-w-0">
+    <div class="modal-header border-bottom bg-white px-3 px-sm-4 py-3 align-items-center">
+        <div class="d-flex align-items-center gap-2 gap-sm-3 min-w-0">
             <div class="risk-modal-icon-badge flex-shrink-0 bg-danger-subtle text-danger rounded-3 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px; font-size: 1.25rem;">
                 <i class="fas fa-shield-alt"></i>
             </div>
             <div class="min-w-0">
-                <h5 class="modal-title fw-bold text-dark mb-1 lh-1" id="academicRiskModalLabel">Academic Risk Policy</h5>
-                <p class="text-muted small mb-0">Configure threshold rules and trigger criteria for classifying students as <strong>At Risk</strong>.</p>
+                <h5 class="modal-title fw-bold text-dark mb-1 lh-1" id="academicRiskModalLabel" style="font-size: clamp(1rem, 4vw, 1.25rem);">Academic Risk Policy</h5>
+                <p class="text-muted small mb-0 text-truncate text-wrap" style="max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; white-space: normal;">Configure threshold rules and trigger criteria for classifying students as <strong>At Risk</strong>.</p>
             </div>
         </div>
-        <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close ms-2 ms-sm-auto flex-shrink-0" data-bs-dismiss="modal" aria-label="Close"></button>
     </div>
 <?php else: ?>
     <!-- Standalone Settings Card Header -->
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white mb-4" id="academicRiskPolicyContainer">
-        <div class="card-header bg-white border-bottom px-4 py-3 d-flex justify-content-between align-items-center">
-            <div class="d-flex align-items-center gap-3 min-w-0">
+        <div class="card-header bg-white border-bottom px-3 px-sm-4 py-3 d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-2 gap-sm-3 min-w-0">
                 <div class="risk-modal-icon-badge flex-shrink-0 bg-danger-subtle text-danger rounded-3 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px; font-size: 1.25rem;">
                     <i class="fas fa-shield-alt"></i>
                 </div>
                 <div class="min-w-0">
-                    <h5 class="fw-bold mb-1 text-dark lh-1">Academic Risk Policy</h5>
-                    <p class="text-muted small mb-0">Configure threshold rules and trigger criteria for classifying students as <strong>At Risk</strong>.</p>
+                    <h5 class="fw-bold mb-1 text-dark lh-1" style="font-size: clamp(1rem, 4vw, 1.25rem);">Academic Risk Policy</h5>
+                    <p class="text-muted small mb-0 text-truncate text-wrap" style="max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; white-space: normal;">Configure threshold rules and trigger criteria for classifying students as <strong>At Risk</strong>.</p>
                 </div>
             </div>
         </div>
@@ -48,7 +48,7 @@ $isModal = !empty($is_modal);
     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
     <input type="hidden" name="session_id" value="<?php echo htmlspecialchars($risk_settings['session_id'] ?? ''); ?>">
 
-    <div class="<?php echo $isModal ? 'modal-body p-4 bg-light-subtle overflow-y-auto' : 'card-body p-4 bg-light-subtle'; ?>" style="<?php echo $isModal ? 'max-height: calc(85vh - 140px);' : ''; ?>">
+    <div class="<?php echo $isModal ? 'modal-body p-3 p-sm-4 bg-light-subtle overflow-y-auto' : 'card-body p-3 p-sm-4 bg-light-subtle'; ?>" style="<?php echo $isModal ? 'max-height: calc(85vh - 140px); overflow-x: hidden;' : ''; ?>">
 
         <!-- 1. Academic Average Rule -->
         <div class="risk-rule-card card border rounded-3 mb-3 p-3 bg-white shadow-xs">
@@ -230,7 +230,7 @@ $isModal = !empty($is_modal);
                 </div>
             </div>
             <div class="mt-2">
-                <select class="form-select form-select-sm" name="trigger_mode" id="risk_trigger_mode" style="max-width: 340px;">
+                <select class="form-select form-select-sm w-100" name="trigger_mode" id="risk_trigger_mode" style="max-width: 340px; text-overflow: ellipsis;">
                     <option value="any" <?php echo ($risk_settings['trigger_mode'] ?? 'any') === 'any' ? 'selected' : ''; ?>>Any Applicable Rule Breached (Default)</option>
                     <option value="min_2" <?php echo ($risk_settings['trigger_mode'] ?? 'any') === 'min_2' ? 'selected' : ''; ?>>At Least 2 Applicable Rules Breached</option>
                     <option value="all" <?php echo ($risk_settings['trigger_mode'] ?? 'any') === 'all' ? 'selected' : ''; ?>>All Applicable Rules Breached</option>
@@ -252,15 +252,15 @@ $isModal = !empty($is_modal);
     </div>
 
     <!-- Action Buttons Footer -->
-    <div class="<?php echo $isModal ? 'modal-footer bg-white px-4 py-3 border-top d-flex justify-content-between align-items-center m-0' : 'card-footer bg-white px-4 py-3 border-top d-flex justify-content-between align-items-center'; ?>">
-        <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3" id="btnResetRiskDefaults">
+    <div class="<?php echo $isModal ? 'modal-footer bg-white px-3 px-sm-4 py-3 border-top d-flex flex-column flex-sm-row justify-content-sm-between m-0 gap-3 gap-sm-0' : 'card-footer bg-white px-3 px-sm-4 py-3 border-top d-flex flex-column flex-sm-row justify-content-sm-between gap-3 gap-sm-0'; ?>">
+        <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3 w-100 w-sm-auto" id="btnResetRiskDefaults" style="max-width: 200px;">
             <i class="fas fa-undo me-1"></i> Reset to Defaults
         </button>
-        <div class="d-flex gap-2">
+        <div class="d-flex gap-2 w-100 w-sm-auto justify-content-center justify-content-sm-end">
             <?php if ($isModal): ?>
-                <button type="button" class="btn btn-light btn-sm rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-light btn-sm rounded-pill px-3 flex-fill flex-sm-grow-0" data-bs-dismiss="modal">Cancel</button>
             <?php endif; ?>
-            <button type="submit" class="btn btn-primary btn-sm rounded-pill px-4 shadow-sm" id="btnSaveRiskPolicy">
+            <button type="submit" class="btn btn-primary btn-sm rounded-pill px-4 shadow-sm flex-fill flex-sm-grow-0" id="btnSaveRiskPolicy">
                 <i class="fas fa-check me-1"></i> Save Policy
             </button>
         </div>

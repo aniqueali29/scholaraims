@@ -24,7 +24,7 @@ if (!defined('CSP_NONCE')) exit;
         <?php foreach ($departments as $dept): ?>
             <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
                 <option value="<?php echo $dept['id']; ?>_" <?php echo (($filter_dt ?? '') == $dept['id'] . '_') ? 'selected' : ''; ?>>Whole <?php echo htmlspecialchars($dept['name']); ?></option>
-                <?php foreach ($dept['programs'] as $prog): ?>
+                <?php foreach (($dept['programs'] ?? []) as $prog): ?>
                     <option value="<?php echo $dept['id'] . '_' . $prog['id']; ?>" <?php echo (($filter_dt ?? '') == $dept['id'] . '_' . $prog['id']) ? 'selected' : ''; ?>>
                         <?php echo htmlspecialchars($prog['name']); ?>
                     </option>

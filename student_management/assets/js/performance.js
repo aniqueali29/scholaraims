@@ -495,7 +495,7 @@
     window.exportPerformance = function(format) {
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'preview.php';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
         form.target = 'scholaraims_performance_preview';
 
         const addInput = (name, value) => {
@@ -754,3 +754,5 @@
         loadPerformanceHistory();
     });
 })();
+
+

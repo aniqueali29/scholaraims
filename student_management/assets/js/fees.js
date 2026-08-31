@@ -227,13 +227,18 @@
     };
 
     window.exportPayroll = function(format) {
+        if (format === 'excel') format = 'csv';
         if (typeof showToast === 'function') showToast(`Exporting payroll as ${format.toUpperCase()}...`, 'info');
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'export_payroll.php';
-        form.target = '_blank';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
+        form.target = 'scholaraims_payroll_preview';
 
-        const fields = { format, csrf_token: window.currentCsrfToken || '' };
+        const fields = { 
+            source: 'staff_payroll',
+            doc_type: format, 
+            csrf_token: window.currentCsrfToken || '' 
+        };
         Object.keys(fields).forEach((name) => {
             const input = document.createElement('input');
             input.type = 'hidden';
@@ -1542,3 +1547,5 @@
     });
 
 })(window.FinanceModule);
+
+

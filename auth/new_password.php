@@ -11,7 +11,8 @@ require_once('../includes/email_service.php');
 require_once('../includes/security.php');
 require_once('../includes/AuthService.php');
 
-if (!isset($_SESSION['reset_email']) || !isset($_SESSION['otp_verified']) || $_SESSION['otp_verified'] !== true) {
+if (!isset($_SESSION['reset_email']) || !isset($_SESSION['otp_verified']) || $_SESSION['otp_verified'] !== true
+    || (time() - (int)($_SESSION['reset_verified_time'] ?? 0)) > 900) {
     header("Location: verify_reset_otp.php");
     exit;
 }
@@ -30,7 +31,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['reset_password'])) {
         $new_password = $_POST['new_password'] ?? '';
         $confirm_password = $_POST['confirm_password'] ?? '';
 
-        if ($new_password !== $confirm_password) {
+        if (!AuthService::isValidPassword($new_password)) {
+            $message = "Password must be between 8 and 1024 characters.";
+            $message_type = "danger";
+        } elseif ($new_password !== $confirm_password) {
             $message = "Passwords do not match.";
             $message_type = "danger";
         } else {

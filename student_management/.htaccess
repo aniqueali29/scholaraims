@@ -17,6 +17,7 @@ RewriteRule ^print-dossier/([a-zA-Z0-9_\-]+)/?$ print_student_dossier.php?studen
 RewriteRule ^print-dossier/?$ print_student_dossier.php [QSA,L]
 RewriteRule ^print-student-dossier/?$ print_student_dossier.php [QSA,L]
 RewriteRule ^student-dossier/print/?$ print_student_dossier.php [QSA,L]
+RewriteRule ^preview$ preview.php [QSA,L]
 RewriteRule ^attachment/([a-zA-Z0-9_\-\.]+)$ ../api/view_attachment.php?file=$1 [QSA,L]
 RewriteRule ^attachments/([a-zA-Z0-9_\-\.]+)$ ../api/view_attachment.php?file=$1 [QSA,L]
 RewriteRule ^avatar/([0-9]+)$ ../api/view_avatar.php?user_id=$1 [QSA,L]

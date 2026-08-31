@@ -10,10 +10,6 @@
     font-family: 'Signika', sans-serif;
 }
 
-.student-announcements-page .head-header {
-    font-weight: 800;
-    color: var(--student-announcements-text-main);
-}
 
 .student-announcements-page .announcement-card {
     border: none !important;

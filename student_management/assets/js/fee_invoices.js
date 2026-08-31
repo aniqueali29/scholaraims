@@ -431,6 +431,7 @@ window.FinanceModule = window.FinanceModule || {};
 
     // --- Student Search ---
     var stdSearchTimer = null;
+    var stdSearchRequestId = 0;
     window.filterStudents = function(input) {
         if (!input) return;
         const q = input.value;
@@ -439,17 +440,28 @@ window.FinanceModule = window.FinanceModule || {};
         if (stdSearchTimer) clearTimeout(stdSearchTimer);
         if (q.length < 1) { dropdown.classList.add('d-none'); return; }
         stdSearchTimer = setTimeout(() => {
+            const requestId = ++stdSearchRequestId;
             const fd = new FormData();
             fd.append('action', 'search_students');
             fd.append('q', q);
             fd.append('csrf_token', window.currentCsrfToken);
             fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(r => {
+                if (!r.ok) throw new Error('Student search request failed.');
+                return r.json();
+            })
             .then(data => {
-                if (!list) return;
+                if (requestId !== stdSearchRequestId || !list || !dropdown) return;
+                if (data.new_csrf) window.updateCsrfState(data.new_csrf);
                 list.innerHTML = '';
-                if (data.length > 0) {
-                    data.forEach(s => {
+                if (data.status !== 'success') {
+                    dropdown.classList.add('d-none');
+                    if (typeof showToast === 'function') showToast(data.message || 'Unable to search students.', 'danger');
+                    return;
+                }
+                const students = Array.isArray(data.students) ? data.students : [];
+                if (students.length > 0) {
+                    students.forEach(s => {
                         const li = document.createElement('li');
                         li.className = 'list-group-item list-group-item-action cursor-pointer';
                         li.onclick = () => selectStudent(s.id, s.name, s.class_name, s.roll_number, s.fee_plan_id);
@@ -461,6 +473,12 @@ window.FinanceModule = window.FinanceModule || {};
                     });
                     dropdown.classList.remove('d-none');
                 } else { dropdown.classList.add('d-none'); }
+            })
+            .catch(err => {
+                if (requestId !== stdSearchRequestId) return;
+                console.error('Student search failed:', err);
+                dropdown.classList.add('d-none');
+                if (typeof showToast === 'function') showToast('Unable to search students. Please try again.', 'danger');
             });
         }, 300);
     };
@@ -655,7 +673,7 @@ window.FinanceModule = window.FinanceModule || {};
 
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'preview.php';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
         form.target = 'scholaraims_invoice_preview';
 
         const fields = {
@@ -699,7 +717,7 @@ window.FinanceModule = window.FinanceModule || {};
 
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'preview.php';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
         form.target = 'scholaraims_invoice_preview';
 
         const fields = {
@@ -1224,3 +1242,5 @@ window.FinanceModule = window.FinanceModule || {};
         }
     }
 })(window.FinanceModule);
+
+

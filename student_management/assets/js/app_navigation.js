@@ -56,7 +56,7 @@
     $('.sidebar-link').removeClass('active');
     $('.sidebar-item').removeClass('selected active');
 
-    if (element) {
+    if (element && $(element).is('.sidebar-link')) {
       const $el = $(element);
       $el.addClass('active');
       $el.closest('.sidebar-item').addClass('selected active');

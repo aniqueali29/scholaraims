@@ -33,7 +33,9 @@ if (!$filepath || !is_file($filepath)) {
 }
 
 // Ensure the file belongs to this institution
-if (!AttachmentService::verifyAttachmentAccess($conn, $inst_id, $filename)) {
+$userId = (int)$_SESSION['user_id'];
+$role = (string)($_SESSION['role'] ?? '');
+if (!AttachmentService::verifyAttachmentAccess($conn, $inst_id, $filename, $userId, $role)) {
     http_response_code(403);
     exit('Unauthorized access to this file');
 }

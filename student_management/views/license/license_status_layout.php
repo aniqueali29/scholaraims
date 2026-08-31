@@ -6,25 +6,23 @@
 if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
+require_once __DIR__ . '/../layout/page_header.php';
 ?>
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/license_status.css?v=<?php echo defined('SA_BUILD') ? SA_BUILD : time(); ?>">
 
 <div class="license-container license-status-page">
-    <!-- Header Matching Module Management Pattern -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-3">
-        <div>
-            <h2 class="fw-bold mb-1 d-flex align-items-center">
-                <i class="ti ti-shield-check text-primary me-2"></i>
-                License Intelligence
-            </h2>
-            <p class="text-muted mb-0">Manage subscription, entitlements, and license health across your institution.</p>
-        </div>
-        <div class="ms-md-auto">
-            <button type="button" class="btn btn-primary rounded-pill px-4 py-2 text-nowrap shadow-sm d-flex align-items-center gap-2 btn-lic-refresh" id="btnSyncLicense">
-                <i class="fas fa-sync-alt"></i> <span>Refresh Status</span>
-            </button>
-        </div>
-    </div>
+    <?php ob_start(); ?>
+        <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 py-2 text-nowrap shadow-sm d-inline-flex align-items-center gap-2 btn-lic-refresh" id="btnSyncLicense">
+            <i class="fas fa-sync-alt"></i> <span>Refresh Status</span>
+        </button>
+    <?php $licenseHeaderActions = ob_get_clean(); ?>
+    <?php renderPageHeader([
+        'icon' => 'ti ti-shield-check',
+        'title' => 'License Intelligence',
+        'subtitle' => 'Manage subscription, entitlements, and license health across your institution.',
+        'actions' => $licenseHeaderActions,
+    ]); ?>
 
     <!-- 1. Top Two-Column Grid: License Overview & Core Status (Equal Height & Balanced) -->
     <div class="lic-top-grid">

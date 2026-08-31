@@ -524,8 +524,6 @@
 }
 
 @media (max-width: 576px) {
-    .head-header { font-size: 1.35rem; }
-    .head-header i { font-size: 1.35rem !important; }
 }
 
 /* Loading Overlay for D&D */
