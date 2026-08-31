@@ -16,8 +16,6 @@ body, .qr-studio-grid, .qr-studio-card, .btn-studio, .form-control-studio, .form
 }
 
 .qr-studio-wrap {
-    width: 100%;
-    max-width: 100%;
     min-width: 0;
     overflow-x: hidden;
 }

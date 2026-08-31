@@ -6,7 +6,7 @@
  * - $searchQuery: string
  */
 ?>
-<div class="container-fluid px-4" style="padding-top: 48px; padding-bottom: 200px;">
+<div class="sa-module-page sms-report-container">
     <div class="row justify-content-center">
         <div class="col-lg-6 col-xl-5">
             <!-- Header -->

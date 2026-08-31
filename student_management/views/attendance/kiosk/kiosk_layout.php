@@ -15,7 +15,7 @@
     window.kioskSettings = <?php echo json_encode($settings); ?>;
 </script>
 
-<div class="kiosk-page-wrap">
+<div class="sa-module-page kiosk-page-wrap">
     <!-- Kiosk Header & KPI Stats Chips Partial -->
     <?php require __DIR__ . '/stats_header.php'; ?>
 

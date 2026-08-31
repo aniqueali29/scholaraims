@@ -79,7 +79,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/qr_generator.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="qr-studio-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+<div class="sa-module-page qr-studio-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
     <!-- Top Header Bar Partial -->
     <?php include(__DIR__ . '/views/tools/qr_generator/header.php'); ?>
 

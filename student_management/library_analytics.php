@@ -41,7 +41,7 @@ $analytics = LibraryService::getAnalyticsDashboardData($conn, $inst_id, $tx_per_
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
 
-<div>
+<div class="sa-module-page">
     <?php include('views/library/analytics/analytics_header.php'); ?>
     <?php include('views/library/analytics/analytics_kpis.php'); ?>
     <?php include('views/library/analytics/analytics_charts.php'); ?>

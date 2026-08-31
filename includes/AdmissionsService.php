@@ -18,11 +18,13 @@ class AdmissionsService {
     private mysqli $conn;
     private int $institutionId;
     private ?int $activeSessionId;
+    private int $currentUserId;
 
-    public function __construct(mysqli $conn, int $institutionId, ?int $activeSessionId = null) {
+    public function __construct(mysqli $conn, int $institutionId, ?int $activeSessionId = null, int $currentUserId = 0) {
         $this->conn = $conn;
         $this->institutionId = $institutionId;
         $this->activeSessionId = $activeSessionId;
+        $this->currentUserId = $currentUserId;
     }
 
     /**
@@ -31,32 +33,53 @@ class AdmissionsService {
     public function getOverview(array $filters = [], int $page = 1, int $perPage = 100): array {
         $search = trim($filters['search'] ?? '');
         $status_filter = trim($filters['status'] ?? '');
+        $archive_filter = ($filters['archive'] ?? '') === 'archived' ? 'archived' : 'active';
+        $assigneeFilter = trim((string)($filters['assignee'] ?? ''));
+        $unassignedOnly = $assigneeFilter === 'unassigned' ? 1 : 0;
+        $assigneeId = $assigneeFilter === 'mine' ? $this->currentUserId : (ctype_digit($assigneeFilter) ? (int)$assigneeFilter : 0);
+        $documentFilter = trim((string)($filters['document_status'] ?? ''));
+        if (!in_array($documentFilter, ['', 'pending', 'complete', 'verified', 'failed'], true)) $documentFilter = '';
+        $dateFrom = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($filters['date_from'] ?? '')) ? (string)$filters['date_from'] : '';
+        $dateTo = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($filters['date_to'] ?? '')) ? (string)$filters['date_to'] : '';
+        $scoreMin = is_numeric($filters['score_min'] ?? null) ? max(0, min(100, (float)$filters['score_min'])) : null;
+        $scoreMax = is_numeric($filters['score_max'] ?? null) ? max(0, min(100, (float)$filters['score_max'])) : null;
         $session_filter = filter_var($filters['session_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
-        if (!in_array($status_filter, ['', 'pending', 'approved', 'rejected'], true)) {
+        if (!in_array($status_filter, ['', 'pending', 'under_review', 'approved', 'enrolled', 'rejected', 'withdrawn', 'duplicate'], true)) {
             $status_filter = '';
         }
 
-        $where_sql = " WHERE sess.institution_id = ?
-            AND (? = '' OR (s.reference_id LIKE CONCAT('%', ?, '%')
-                OR EXISTS (SELECT 1 FROM reg_submission_data rd WHERE rd.submission_id = s.id AND rd.field_value LIKE CONCAT('%', ?, '%'))))
-            AND (? = '' OR s.status = ?)
-            AND (? = 0 OR s.session_id = ?)";
-        $institutionId = $this->institutionId;
-        $bindFilters = static function (mysqli_stmt $stmt) use (&$institutionId, &$search, &$status_filter, &$session_filter): void {
-            $stmt->bind_param('isssssii', $institutionId, $search, $search, $search, $status_filter, $status_filter, $session_filter, $session_filter);
+        $clauses = ['sess.institution_id = ?', $archive_filter === 'archived' ? 's.archived_at IS NOT NULL' : 's.archived_at IS NULL'];
+        $types = 'i';
+        $values = [$this->institutionId];
+        if ($search !== '') { $clauses[] = "(s.reference_id LIKE ? OR EXISTS (SELECT 1 FROM reg_submission_data rd WHERE rd.submission_id = s.id AND rd.field_value LIKE ?))"; $types .= 'ss'; $values[] = "%$search%"; $values[] = "%$search%"; }
+        if ($status_filter !== '') { $clauses[] = 's.status = ?'; $types .= 's'; $values[] = $status_filter; }
+        if ($session_filter > 0) { $clauses[] = 's.session_id = ?'; $types .= 'i'; $values[] = $session_filter; }
+        if ($assigneeId > 0) { $clauses[] = 's.assigned_to_user_id = ?'; $types .= 'i'; $values[] = $assigneeId; }
+        if ($unassignedOnly) $clauses[] = 's.assigned_to_user_id IS NULL';
+        if ($documentFilter !== '') { $clauses[] = 's.document_status = ?'; $types .= 's'; $values[] = $documentFilter; }
+        if ($dateFrom !== '') { $clauses[] = 'DATE(s.created_at) >= ?'; $types .= 's'; $values[] = $dateFrom; }
+        if ($dateTo !== '') { $clauses[] = 'DATE(s.created_at) <= ?'; $types .= 's'; $values[] = $dateTo; }
+        if ($scoreMin !== null) { $clauses[] = 's.evaluation_score >= ?'; $types .= 'd'; $values[] = $scoreMin; }
+        if ($scoreMax !== null) { $clauses[] = 's.evaluation_score <= ?'; $types .= 'd'; $values[] = $scoreMax; }
+        $where_sql = ' WHERE ' . implode(' AND ', $clauses);
+        $bind = static function (mysqli_stmt $stmt, string $bindTypes, array $bindValues): void {
+            $refs = [];
+            foreach ($bindValues as $key => $value) $refs[$key] = &$bindValues[$key];
+            $stmt->bind_param($bindTypes, ...$refs);
         };
 
         // Count Total
         $count_stmt = $this->conn->prepare("SELECT COUNT(*) AS total FROM reg_submissions s JOIN academic_sessions sess ON s.session_id = sess.id $where_sql");
-        $bindFilters($count_stmt);
+        $bind($count_stmt, $types, $values);
         $count_stmt->execute();
         $total_records = (int)($count_stmt->get_result()->fetch_assoc()['total'] ?? 0);
         $count_stmt->close();
         $total_pages = max(1, ceil($total_records / $perPage));
+        $page = min($page, $total_pages);
         $offset = ($page - 1) * $perPage;
 
         // Read the applicant name in the listing query instead of once per row.
-        $sql = "SELECT s.*, sess.name AS session_name,
+        $sql = "SELECT s.*, sess.name AS session_name, st.roll_no AS enrolled_roll_no, reviewer.name AS reviewer_name,
                     COALESCE((
                         SELECT rd.field_value
                         FROM reg_submission_data rd
@@ -69,12 +92,14 @@ class AdmissionsService {
                         LIMIT 1
                     ), 'Unknown Applicant') AS applicant_name
                 FROM reg_submissions s 
-                JOIN academic_sessions sess ON s.session_id = sess.id 
+                JOIN academic_sessions sess ON s.session_id = sess.id
+                LEFT JOIN students st ON st.id = s.student_id AND st.institution_id = sess.institution_id
+                LEFT JOIN users reviewer ON reviewer.id = s.assigned_to_user_id AND reviewer.institution_id = sess.institution_id
                 $where_sql 
                 ORDER BY s.created_at DESC 
                 LIMIT ? OFFSET ?";
         $submissions_stmt = $this->conn->prepare($sql);
-        $submissions_stmt->bind_param('isssssiiii', $institutionId, $search, $search, $search, $status_filter, $status_filter, $session_filter, $session_filter, $perPage, $offset);
+        $bind($submissions_stmt, $types . 'ii', array_merge($values, [$perPage, $offset]));
         $submissions_stmt->execute();
         $submissions = $submissions_stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $submissions_stmt->close();
@@ -82,14 +107,16 @@ class AdmissionsService {
         // Global KPI Stats (unpaginated with current filters)
         $stats_sql = "SELECT 
             COUNT(CASE WHEN s.status = 'pending' THEN 1 END) as pending_count,
+            COUNT(CASE WHEN s.status = 'under_review' THEN 1 END) as under_review_count,
             COUNT(CASE WHEN s.status = 'approved' THEN 1 END) as approved_count,
+            COUNT(CASE WHEN s.status = 'enrolled' THEN 1 END) as enrolled_count,
             AVG(s.evaluation_score) as avg_score,
             COUNT(*) as total
             FROM reg_submissions s 
             JOIN academic_sessions sess ON s.session_id = sess.id
             $where_sql";
         $stats_stmt = $this->conn->prepare($stats_sql);
-        $bindFilters($stats_stmt);
+        $bind($stats_stmt, $types, $values);
         $stats_stmt->execute();
         $stats_res = $stats_stmt->get_result()->fetch_assoc() ?: [];
         $stats_stmt->close();
@@ -105,6 +132,15 @@ class AdmissionsService {
             $sess_stmt->close();
         }
 
+        $reviewers = [];
+        $reviewerStmt = $this->conn->prepare("SELECT id, name, email FROM users WHERE institution_id = ? AND role NOT IN ('student','parent') AND blocked = 0 ORDER BY name");
+        if ($reviewerStmt) {
+            $reviewerStmt->bind_param('i', $this->institutionId);
+            $reviewerStmt->execute();
+            $reviewers = $reviewerStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $reviewerStmt->close();
+        }
+
         return [
             'submissions'        => $submissions,
             'total_records'      => $total_records,
@@ -114,11 +150,21 @@ class AdmissionsService {
             'offset'             => $offset,
             'total_overall'      => intval($stats_res['total'] ?? 0),
             'pending_count'      => intval($stats_res['pending_count'] ?? 0),
+            'under_review_count' => intval($stats_res['under_review_count'] ?? 0),
             'approved_count'     => intval($stats_res['approved_count'] ?? 0),
+            'enrolled_count'     => intval($stats_res['enrolled_count'] ?? 0),
             'avg_score'          => floatval($stats_res['avg_score'] ?? 0),
             'available_sessions' => $available_sessions,
             'search'             => $search,
             'status_filter'      => $status_filter,
+            'archive_filter'     => $archive_filter,
+            'assignee_filter'    => $assigneeFilter,
+            'reviewers'          => $reviewers,
+            'document_filter'    => $documentFilter,
+            'date_from'          => $dateFrom,
+            'date_to'            => $dateTo,
+            'score_min'          => $scoreMin,
+            'score_max'          => $scoreMax,
             'session_filter'     => $session_filter
         ];
     }
@@ -128,21 +174,34 @@ class AdmissionsService {
      */
     public function updateStatus(int $submissionId, string $status, ?string $reason, string $userEmail): array {
         $status = strtolower(trim($status));
-        if (!in_array($status, ['pending', 'approved', 'rejected'], true)) {
+        if (!in_array($status, ['pending', 'under_review', 'approved', 'rejected', 'withdrawn', 'duplicate'], true)) {
             return ['success' => false, 'message' => 'Invalid admission status.'];
         }
 
         $this->conn->begin_transaction();
         try {
             // Ownership Check
-            $check = $this->conn->prepare("SELECT s.id FROM reg_submissions s JOIN academic_sessions sess ON s.session_id = sess.id WHERE s.id = ? AND sess.institution_id = ? FOR UPDATE");
+            $check = $this->conn->prepare("SELECT s.id, s.status, s.document_status FROM reg_submissions s JOIN academic_sessions sess ON s.session_id = sess.id WHERE s.id = ? AND sess.institution_id = ? FOR UPDATE");
             $check->bind_param("ii", $submissionId, $this->institutionId);
             $check->execute();
-            if ($check->get_result()->num_rows === 0) {
+            $submission = $check->get_result()->fetch_assoc();
+            if (!$submission) {
                 $check->close();
                 throw new Exception('Unauthorized or application not found.');
             }
             $check->close();
+
+            $transitions = [
+                'pending' => ['under_review', 'rejected', 'withdrawn', 'duplicate'],
+                'under_review' => ['pending', 'approved', 'rejected', 'withdrawn', 'duplicate'],
+            ];
+            $currentStatus = $submission['status'];
+            if ($status !== $currentStatus && !in_array($status, $transitions[$currentStatus] ?? [], true)) {
+                throw new Exception("Applications cannot move from {$currentStatus} to {$status}.");
+            }
+            if ($status === 'approved' && $submission['document_status'] !== 'verified') {
+                throw new Exception('Verify the applicant documents before approval.');
+            }
 
             $stmt = $this->conn->prepare("UPDATE reg_submissions SET status = ? WHERE id = ?");
             $stmt->bind_param("si", $status, $submissionId);
@@ -170,6 +229,9 @@ class AdmissionsService {
             } else {
                 logAdminAction($this->conn, $this->institutionId, $userEmail, "ADMISSION_STATUS_UPDATE", "Updated admission application ID: $submissionId status to: $status");
             }
+            $activityMessage = 'Status changed from ' . str_replace('_', ' ', $currentStatus) . ' to ' . str_replace('_', ' ', $status) . '.';
+            if ($status === 'rejected' && $reasonText !== 'Not specified') $activityMessage .= ' Reason: ' . $reasonText;
+            $this->recordActivity($submissionId, 'status', $activityMessage, $userEmail);
 
             $this->conn->commit();
 
@@ -189,43 +251,90 @@ class AdmissionsService {
         }
     }
 
-    /**
-     * Delete an admission submission and its field values
-     */
-    public function deleteSubmission(int $submissionId, string $userEmail): array {
-        $this->conn->begin_transaction();
-        try {
-            // Ownership Check
-            $check = $this->conn->prepare("SELECT s.id FROM reg_submissions s JOIN academic_sessions sess ON s.session_id = sess.id WHERE s.id = ? AND sess.institution_id = ? FOR UPDATE");
-            $check->bind_param("ii", $submissionId, $this->institutionId);
-            $check->execute();
-            if ($check->get_result()->num_rows === 0) {
-                $check->close();
-                throw new Exception('Unauthorized or application not found.');
-            }
-            $check->close();
-
-            // Delete child data rows first
-            $del_data = $this->conn->prepare("DELETE FROM reg_submission_data WHERE submission_id = ?");
-            $del_data->bind_param("i", $submissionId);
-            $del_data->execute();
-            $del_data->close();
-
-            $del_stmt = $this->conn->prepare("DELETE FROM reg_submissions WHERE id = ?");
-            $del_stmt->bind_param("i", $submissionId);
-            if (!$del_stmt->execute()) {
-                throw new Exception($del_stmt->error);
-            }
-            $del_stmt->close();
-
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "ADMISSION_DELETE", "Deleted admission application ID: $submissionId");
-
-            $this->conn->commit();
-            return ['success' => true];
-        } catch (Throwable $e) {
-            $this->conn->rollback();
-            return ['success' => false, 'message' => $e->getMessage()];
+    public function setArchived(int $submissionId, bool $archived, string $userEmail): array {
+        $stmt = $this->conn->prepare("
+            UPDATE reg_submissions s
+            JOIN academic_sessions sess ON sess.id = s.session_id
+            SET s.archived_at = IF(? = 1, CURRENT_TIMESTAMP, NULL)
+            WHERE s.id = ? AND sess.institution_id = ? AND s.status <> 'enrolled'
+        ");
+        if (!$stmt) return ['success' => false, 'message' => 'Unable to prepare the archive update.'];
+        $archiveValue = $archived ? 1 : 0;
+        $stmt->bind_param('iii', $archiveValue, $submissionId, $this->institutionId);
+        $ok = $stmt->execute();
+        $changed = $stmt->affected_rows === 1;
+        $stmt->close();
+        if (!$ok || !$changed) {
+            return ['success' => false, 'message' => 'Application not found, unchanged, or protected from archiving.'];
         }
+        $action = $archived ? 'ADMISSION_ARCHIVE' : 'ADMISSION_RESTORE';
+        logAdminAction($this->conn, $this->institutionId, $userEmail, $action, ($archived ? 'Archived' : 'Restored') . " admission application ID: $submissionId");
+        $this->recordActivity($submissionId, $archived ? 'archived' : 'restored', $archived ? 'Application archived.' : 'Application restored.', $userEmail);
+        return ['success' => true];
+    }
+
+    public function updateDocumentStatus(int $submissionId, string $status, string $userEmail): array {
+        $status = strtolower(trim($status));
+        if (!in_array($status, ['pending', 'complete', 'verified', 'failed'], true)) {
+            return ['success' => false, 'message' => 'Invalid document status.'];
+        }
+        $stmt = $this->conn->prepare("
+            UPDATE reg_submissions s
+            JOIN academic_sessions sess ON sess.id = s.session_id
+            SET s.document_status = ?
+            WHERE s.id = ? AND sess.institution_id = ? AND s.archived_at IS NULL
+        ");
+        if (!$stmt) return ['success' => false, 'message' => 'Unable to prepare the document update.'];
+        $stmt->bind_param('sii', $status, $submissionId, $this->institutionId);
+        $ok = $stmt->execute();
+        $stmt->close();
+        $found = $this->submissionBelongsToInstitution($submissionId, true);
+        if (!$ok || !$found) return ['success' => false, 'message' => 'Application not found or access denied.'];
+        logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_DOCUMENT_STATUS', "Set admission application ID: $submissionId document status to: $status");
+        $this->recordActivity($submissionId, 'documents', 'Document status changed to ' . str_replace('_', ' ', $status) . '.', $userEmail);
+        return ['success' => true];
+    }
+
+    public function addInternalNote(int $submissionId, string $note, string $userEmail): array {
+        $note = trim($note);
+        if ($note === '' || mb_strlen($note) > 2000) {
+            return ['success' => false, 'message' => 'Internal notes must contain between 1 and 2000 characters.'];
+        }
+        if (!$this->submissionBelongsToInstitution($submissionId)) {
+            return ['success' => false, 'message' => 'Application not found or access denied.'];
+        }
+        if (!$this->recordActivity($submissionId, 'note', $note, $userEmail)) {
+            return ['success' => false, 'message' => 'Unable to save the internal note.'];
+        }
+        return ['success' => true];
+    }
+
+    public function assignReviewer(int $submissionId, int $reviewerId, string $userEmail): array {
+        $reviewerName = 'Unassigned';
+        if ($reviewerId > 0) {
+            $reviewerStmt = $this->conn->prepare("SELECT name FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('student','parent') AND blocked = 0");
+            $reviewerStmt->bind_param('ii', $reviewerId, $this->institutionId);
+            $reviewerStmt->execute();
+            $reviewer = $reviewerStmt->get_result()->fetch_assoc();
+            $reviewerStmt->close();
+            if (!$reviewer) return ['success' => false, 'message' => 'The selected reviewer is invalid.'];
+            $reviewerName = $reviewer['name'];
+        }
+
+        $stmt = $this->conn->prepare("
+            UPDATE reg_submissions s
+            JOIN academic_sessions sess ON sess.id = s.session_id
+            SET s.assigned_to_user_id = NULLIF(?, 0), s.assigned_at = IF(? > 0, CURRENT_TIMESTAMP, NULL)
+            WHERE s.id = ? AND sess.institution_id = ? AND s.archived_at IS NULL
+        ");
+        $stmt->bind_param('iiii', $reviewerId, $reviewerId, $submissionId, $this->institutionId);
+        $ok = $stmt->execute();
+        $stmt->close();
+        if (!$ok || !$this->submissionBelongsToInstitution($submissionId, true)) {
+            return ['success' => false, 'message' => 'Application not found or access denied.'];
+        }
+        $this->recordActivity($submissionId, 'assignment', $reviewerId > 0 ? "Assigned to $reviewerName." : 'Reviewer assignment removed.', $userEmail);
+        return ['success' => true];
     }
 
     /**
@@ -244,7 +353,26 @@ class AdmissionsService {
         while ($row = $res->fetch_assoc()) $data[] = $row;
         $stmt->close();
 
-        return ['success' => true, 'data' => $data];
+        $metaStmt = $this->conn->prepare("SELECT s.status, s.document_status, s.archived_at, s.student_id, s.assigned_to_user_id, u.name AS reviewer_name FROM reg_submissions s JOIN academic_sessions sess ON sess.id = s.session_id LEFT JOIN users u ON u.id = s.assigned_to_user_id AND u.institution_id = sess.institution_id WHERE s.id = ? AND sess.institution_id = ?");
+        $metaStmt->bind_param('ii', $submissionId, $this->institutionId);
+        $metaStmt->execute();
+        $submission = $metaStmt->get_result()->fetch_assoc() ?: [];
+        $metaStmt->close();
+
+        $activity = [];
+        $activityStmt = $this->conn->prepare("SELECT event_type, message, actor_email, created_at FROM admission_activity WHERE institution_id = ? AND submission_id = ? ORDER BY created_at DESC, id DESC LIMIT 100");
+        $activityStmt->bind_param('ii', $this->institutionId, $submissionId);
+        $activityStmt->execute();
+        $activity = $activityStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $activityStmt->close();
+
+        return [
+            'success' => true,
+            'data' => $data,
+            'submission' => $submission,
+            'activity' => $activity,
+            'duplicates' => $this->findDuplicateMatches($submissionId, $data)
+        ];
     }
 
     /**
@@ -265,6 +393,12 @@ class AdmissionsService {
 
         if (!$sub) {
             return ['success' => false, 'message' => 'Application not found'];
+        }
+        if (!empty($sub['student_id']) || $sub['status'] === 'enrolled') {
+            return ['success' => false, 'message' => 'This application has already been enrolled.'];
+        }
+        if ($sub['status'] !== 'approved') {
+            return ['success' => false, 'message' => 'Approve this application before enrollment.'];
         }
 
         // Fetch submission data for prepopulation
@@ -472,7 +606,7 @@ class AdmissionsService {
         $this->conn->begin_transaction();
         try {
             $check = $this->conn->prepare("
-                SELECT s.id
+                SELECT s.id, s.status, s.student_id
                 FROM reg_submissions s
                 JOIN academic_sessions sess ON s.session_id = sess.id
                 WHERE s.id = ? AND sess.institution_id = ?
@@ -480,17 +614,40 @@ class AdmissionsService {
             ");
             $check->bind_param("ii", $sub_id, $this->institutionId);
             $check->execute();
-            if ($check->get_result()->num_rows === 0) {
+            $lockedSubmission = $check->get_result()->fetch_assoc();
+            if (!$lockedSubmission) {
                 $check->close();
                 throw new Exception('Application not found or access denied.');
             }
             $check->close();
+            if (!empty($lockedSubmission['student_id']) || $lockedSubmission['status'] === 'enrolled') {
+                throw new Exception('This application has already been enrolled.');
+            }
+            if ($lockedSubmission['status'] !== 'approved') {
+                throw new Exception('Approve this application before enrollment.');
+            }
 
             if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 throw new Exception("Invalid email format provided.");
             }
             if (!empty($phone) && !preg_match('/^[0-9+ ]{7,20}$/', $phone)) {
                 throw new Exception("Invalid phone number format.");
+            }
+
+            $scopeCheck = $this->conn->prepare("
+                SELECT 1
+                FROM academic_sessions sess
+                JOIN departments d ON d.id = ? AND d.institution_id = sess.institution_id
+                JOIN technologies t ON t.id = ? AND t.dept_id = d.id
+                WHERE sess.id = ? AND sess.institution_id = ?
+                LIMIT 1
+            ");
+            $scopeCheck->bind_param('iiii', $dept_id, $tech_id, $sess_id, $this->institutionId);
+            $scopeCheck->execute();
+            $scopeValid = $scopeCheck->get_result()->num_rows === 1;
+            $scopeCheck->close();
+            if (!$scopeValid) {
+                throw new Exception('The selected session, department, or program is invalid.');
             }
 
             // 1. Create User
@@ -515,23 +672,26 @@ class AdmissionsService {
             if (!$s_stmt->execute()) {
                 throw new Exception('Unable to create the student enrollment record.');
             }
+            $student_id = (int)$this->conn->insert_id;
             $s_stmt->close();
 
-            // 3. Mark Submission as Approved
+            // 3. Link the student and close the admission lifecycle.
             $appr_stmt = $this->conn->prepare("
                 UPDATE reg_submissions s
                 JOIN academic_sessions sess ON s.session_id = sess.id
-                SET s.status = 'approved'
-                WHERE s.id = ? AND sess.institution_id = ?
+                SET s.status = 'enrolled', s.student_id = ?, s.enrolled_at = CURRENT_TIMESTAMP
+                WHERE s.id = ? AND sess.institution_id = ? AND s.status = 'approved' AND s.student_id IS NULL
             ");
             if (!$appr_stmt) {
                 throw new Exception('Unable to prepare the application approval update.');
             }
-            $appr_stmt->bind_param("ii", $sub_id, $this->institutionId);
-            if (!$appr_stmt->execute()) {
-                throw new Exception('Unable to approve the application.');
+            $appr_stmt->bind_param("iii", $student_id, $sub_id, $this->institutionId);
+            if (!$appr_stmt->execute() || $appr_stmt->affected_rows !== 1) {
+                throw new Exception('Unable to finalize the application enrollment.');
             }
             $appr_stmt->close();
+
+            $this->recordActivity($sub_id, 'enrolled', "Student record created with roll number: $roll_no.", $userEmail);
 
             $this->conn->commit();
 
@@ -561,12 +721,14 @@ class AdmissionsService {
         }
     }
 
-    private function submissionBelongsToInstitution(int $submissionId): bool {
+    private function submissionBelongsToInstitution(int $submissionId, bool $activeOnly = false): bool {
+        $activeSql = $activeOnly ? ' AND s.archived_at IS NULL' : '';
         $stmt = $this->conn->prepare("
             SELECT s.id
             FROM reg_submissions s
             JOIN academic_sessions sess ON s.session_id = sess.id
             WHERE s.id = ? AND sess.institution_id = ?
+            $activeSql
             LIMIT 1
         ");
         if (!$stmt) return false;
@@ -575,6 +737,77 @@ class AdmissionsService {
         $found = $stmt->get_result()->num_rows > 0;
         $stmt->close();
         return $found;
+    }
+
+    private function recordActivity(int $submissionId, string $type, string $message, string $actorEmail): bool {
+        $stmt = $this->conn->prepare("INSERT INTO admission_activity (institution_id, submission_id, event_type, message, actor_email) VALUES (?, ?, ?, ?, ?)");
+        if (!$stmt) return false;
+        $stmt->bind_param('iisss', $this->institutionId, $submissionId, $type, $message, $actorEmail);
+        $ok = $stmt->execute();
+        $stmt->close();
+        return $ok;
+    }
+
+    private function findDuplicateMatches(int $submissionId, array $data): array {
+        $identity = ['email' => '', 'phone' => '', 'cnic' => ''];
+        foreach ($data as $field) {
+            $name = strtolower(trim((string)($field['field_name'] ?? '')));
+            $value = trim((string)($field['field_value'] ?? ''));
+            if ($value === '') continue;
+            if ($identity['email'] === '' && str_contains($name, 'email') && filter_var($value, FILTER_VALIDATE_EMAIL)) {
+                $identity['email'] = strtolower($value);
+            } elseif ($identity['phone'] === '' && (str_contains($name, 'phone') || str_contains($name, 'mobile') || str_contains($name, 'contact'))) {
+                $identity['phone'] = preg_replace('/\D+/', '', $value);
+            } elseif ($identity['cnic'] === '' && (str_contains($name, 'cnic') || str_contains($name, 'identity'))) {
+                $identity['cnic'] = preg_replace('/\D+/', '', $value);
+            }
+        }
+        if ($identity['email'] === '' && $identity['phone'] === '' && $identity['cnic'] === '') return [];
+
+        $matches = [];
+        $normalizeSql = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(%s, ' ', ''), '-', ''), '(', ''), ')', ''), '+', '')";
+        $studentSql = "SELECT id, name, roll_no, email, phone, cnic FROM students WHERE institution_id = ? AND (
+            (? <> '' AND LOWER(TRIM(email)) = ?) OR
+            (? <> '' AND " . sprintf($normalizeSql, 'phone') . " = ?) OR
+            (? <> '' AND " . sprintf($normalizeSql, 'cnic') . " = ?)
+        ) LIMIT 25";
+        $stmt = $this->conn->prepare($studentSql);
+        $stmt->bind_param('issssss', $this->institutionId, $identity['email'], $identity['email'], $identity['phone'], $identity['phone'], $identity['cnic'], $identity['cnic']);
+        $stmt->execute();
+        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+            $fields = [];
+            if ($identity['email'] !== '' && strtolower(trim((string)$row['email'])) === $identity['email']) $fields[] = 'email';
+            if ($identity['phone'] !== '' && preg_replace('/\D+/', '', (string)$row['phone']) === $identity['phone']) $fields[] = 'phone';
+            if ($identity['cnic'] !== '' && preg_replace('/\D+/', '', (string)$row['cnic']) === $identity['cnic']) $fields[] = 'CNIC';
+            $matches[] = ['source' => 'student', 'id' => (int)$row['id'], 'label' => $row['name'], 'reference' => $row['roll_no'], 'status' => 'enrolled', 'fields' => $fields];
+        }
+        $stmt->close();
+
+        $applicationSql = "SELECT s.id, s.reference_id, s.status, rd.field_name, rd.field_value,
+            COALESCE((SELECT n.field_value FROM reg_submission_data n WHERE n.submission_id = s.id AND LOWER(n.field_name) IN ('full_name','name') ORDER BY n.id LIMIT 1), 'Unknown Applicant') applicant_name
+            FROM reg_submissions s
+            JOIN academic_sessions sess ON sess.id = s.session_id
+            JOIN reg_submission_data rd ON rd.submission_id = s.id
+            WHERE s.id <> ? AND sess.institution_id = ? AND (
+                (? <> '' AND LOWER(rd.field_name) LIKE '%email%' AND LOWER(TRIM(rd.field_value)) = ?) OR
+                (? <> '' AND (LOWER(rd.field_name) LIKE '%phone%' OR LOWER(rd.field_name) LIKE '%mobile%' OR LOWER(rd.field_name) LIKE '%contact%') AND " . sprintf($normalizeSql, 'rd.field_value') . " = ?) OR
+                (? <> '' AND (LOWER(rd.field_name) LIKE '%cnic%' OR LOWER(rd.field_name) LIKE '%identity%') AND " . sprintf($normalizeSql, 'rd.field_value') . " = ?)
+            ) LIMIT 100";
+        $stmt = $this->conn->prepare($applicationSql);
+        $stmt->bind_param('iissssss', $submissionId, $this->institutionId, $identity['email'], $identity['email'], $identity['phone'], $identity['phone'], $identity['cnic'], $identity['cnic']);
+        $stmt->execute();
+        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+            $id = (int)$row['id'];
+            if (!isset($matches['application-' . $id])) {
+                $matches['application-' . $id] = ['source' => 'application', 'id' => $id, 'label' => $row['applicant_name'], 'reference' => $row['reference_id'], 'status' => $row['status'], 'fields' => []];
+            }
+            $fieldName = strtolower($row['field_name']);
+            $matchField = str_contains($fieldName, 'email') ? 'email' : ((str_contains($fieldName, 'cnic') || str_contains($fieldName, 'identity')) ? 'CNIC' : 'phone');
+            if (!in_array($matchField, $matches['application-' . $id]['fields'], true)) $matches['application-' . $id]['fields'][] = $matchField;
+        }
+        $stmt->close();
+
+        return array_values($matches);
     }
 
     /**

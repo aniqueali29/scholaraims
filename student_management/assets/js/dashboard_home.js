@@ -372,6 +372,13 @@
         const dbWrap = document.querySelector('[data-dashboard-view]');
         const dashView = dbWrap ? dbWrap.getAttribute('data-dashboard-view') : 'institution_admin';
 
+        if (dbWrap && dbWrap.dataset.needsInitialSetup === '1') {
+            const setupModal = document.getElementById('setupWizardModal');
+            if (setupModal && typeof bootstrap !== 'undefined') {
+                bootstrap.Modal.getOrCreateInstance(setupModal).show();
+            }
+        }
+
         // Attendance chart and admin telemetry only on the executive/admin view
         if (dashView !== 'faculty' && dashView !== 'finance' && dashView !== 'admissions') {
             initAttendanceCharts();

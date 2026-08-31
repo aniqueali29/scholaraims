@@ -415,9 +415,15 @@ class QuizService {
         while ($row = $res->fetch_assoc()) {
             $start = $row['start_time'];
             $end = $row['end_time'];
+            $row['total_questions'] = (int)($row['question_count'] ?? 0);
+            $row['pass_percentage'] = (int)($row['passing_percentage'] ?? 50);
+            $row['pass_marks'] = (int)ceil(((int)$row['total_marks'] * $row['pass_percentage']) / 100);
+            $row['percentage'] = ((int)$row['total_marks'] > 0)
+                ? (((float)($row['score'] ?? 0) / (int)$row['total_marks']) * 100)
+                : 0.0;
 
             if ($row['attempt_status'] === 'completed') {
-                $percentage = ($row['total_marks'] > 0) ? (($row['score'] / $row['total_marks']) * 100) : 0;
+                $percentage = $row['percentage'];
                 $passing = $row['passing_percentage'] ?? 50;
                 $row['display_status'] = ($percentage >= $passing) ? 'Passed' : 'Failed';
                 $row['display_class'] = ($percentage >= $passing) ? 'success' : 'danger';

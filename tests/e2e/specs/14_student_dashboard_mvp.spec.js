@@ -40,10 +40,48 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
     await expect(page).not.toHaveURL(/login\.php/);
     await expect(page.locator('#content-area')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.welcome-card')).toContainText('Hello, E2E Test Student!');
+    await expect(page.locator('.welcome-card h1')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(page.locator('.welcome-card p')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(page.locator('.s-card')).toHaveCount(4);
+    await expect(page.locator('.m-card').filter({ hasText: "Today's Schedule" })).toBeVisible();
+    await expect(page.locator('.m-card').filter({ hasText: 'Online Classes Today' })).toBeVisible();
+    await expect(page.locator('#sidebar')).toHaveCSS('width', '220px');
+    await expect(page.locator('#sidebar')).toHaveCSS('padding-left', '26px');
+    await expect(page.locator('#sidebar')).toHaveCSS('padding-top', '34px');
+    await expect(page.locator('#sidebar')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(page.locator('#sidebar .nav-item').first().locator('.menu-icon')).toHaveClass(/mdi-view-dashboard-outline/);
+    await expect(page.locator('.navbar-brand-wrapper')).toHaveCSS('width', '235px');
+
     const notificationToggle = page.locator('.portal-notification-toggle');
     await expect(notificationToggle).toBeVisible();
     await notificationToggle.click();
-    await expect(page.locator('.portal-notification-menu')).toBeVisible();
+    const notificationMenu = page.locator('.portal-notification-menu');
+    await expect(notificationMenu).toBeVisible();
+    const toggleBox = await notificationToggle.boundingBox();
+    const menuBox = await notificationMenu.boundingBox();
+    expect(toggleBox).not.toBeNull();
+    expect(menuBox).not.toBeNull();
+    expect(menuBox.y).toBeGreaterThanOrEqual(toggleBox.y + toggleBox.height);
+    expect(Math.abs((menuBox.x + menuBox.width) - (toggleBox.x + toggleBox.width))).toBeLessThanOrEqual(8);
+
+    await page.locator('[data-toggle="minimize"]').click();
+    await expect(page.locator('body')).toHaveClass(/sidebar-icon-only/);
+    await expect(page.locator('#sidebar')).toHaveCSS('width', '70px');
+    await expect(page.locator('#sidebar')).toHaveCSS('padding-left', '8px');
+    await expect(page.locator('.navbar-brand-wrapper')).toHaveCSS('width', '70px');
+
+  });
+
+  test('14.01b: Quiz rows and QR scanner render without contract or layout errors', async ({ page }) => {
+    await page.goto('student_management/student_portal.php#quizzes', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.student-quizzes-page')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#content-area')).not.toContainText('PHP Error:');
+
+    await page.goto('student_management/student_portal.php#scan', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.student-scan-page')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#qr-reader-container')).toHaveCSS('background-color', 'rgb(248, 250, 252)');
+    await expect(page.locator('#scan-result-feedback')).toBeAttached();
   });
 
   // ──────────────────────────────────────────────────────────────────────────

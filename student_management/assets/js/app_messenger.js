@@ -5,6 +5,11 @@
 (function () {
   let smsIti = null;
   let intlTelInputPromise = null;
+  let recipientSearchRequest = null;
+
+  function appUrl(path) {
+    return window.SAUrls ? window.SAUrls.appPath(path) : '../' + String(path || '').replace(/^\/+/, '');
+  }
 
   function escapeHtml(text) {
     return String(text ?? '')
@@ -27,7 +32,7 @@
       if (!document.querySelector('link[href*="intlTelInput.css"]')) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = 'assets/vendors/intl-tel-input/css/intlTelInput.css';
+        link.href = appUrl('student_management/assets/vendors/intl-tel-input/css/intlTelInput.css');
         document.head.appendChild(link);
       }
 
@@ -36,7 +41,7 @@
       if (nonceTag && nonceTag.nonce) {
         script.nonce = nonceTag.nonce;
       }
-      script.src = 'assets/vendors/intl-tel-input/js/intlTelInput.min.js';
+      script.src = appUrl('student_management/assets/vendors/intl-tel-input/js/intlTelInput.min.js');
       script.onload = resolve;
       script.onerror = reject;
       document.head.appendChild(script);
@@ -53,7 +58,7 @@
         smsIti = window.intlTelInput(input, {
           separateDialCode: true,
           preferredCountries: ["pk", "ae", "sa", "us"],
-          utilsScript: "assets/vendors/intl-tel-input/js/utils.js"
+          utilsScript: appUrl('student_management/assets/vendors/intl-tel-input/js/utils.js')
         });
       }
       }
@@ -174,7 +179,7 @@
     const csrfToken = window.currentCsrfToken || (document.querySelector('meta[name="csrf-token"]') ? document.querySelector('meta[name="csrf-token"]').getAttribute('content') : '');
 
     $.ajax({
-      url: '../api/send_custom_sms.php',
+      url: appUrl('api/send_custom_sms.php'),
       type: 'POST',
       data: {
         phone: phone,
@@ -217,14 +222,29 @@
 
   // Handle student search in SMS modal
   $(document).on('input', '#smsStudentSearch', function () {
-    const val = $(this).val();
-    if (val.length < 2) { $('#smsSearchSuggestions').hide(); return; }
+    const val = $(this).val().trim();
+    const suggestions = $('#smsSearchSuggestions');
+    if (recipientSearchRequest) recipientSearchRequest.abort();
+    if (val.length < 2) { suggestions.empty().hide(); return; }
 
-    $.get('../api/global_search.php', { q: val }, function (res) {
-      let html = '';
-      if (!Array.isArray(res)) { $('#smsSearchSuggestions').hide(); return; }
+    recipientSearchRequest = $.ajax({
+      url: appUrl('api/global_search.php'),
+      method: 'GET',
+      data: { q: val },
+      dataType: 'json'
+    }).done(function (res) {
+      if (!Array.isArray(res)) {
+        suggestions.html('<div class="p-2 text-muted small">Unable to load recipients.</div>').show();
+        return;
+      }
+
       const students = res.filter(i => i.type === 'student');
-      if (students.length === 0) { $('#smsSearchSuggestions').hide(); return; }
+      if (students.length === 0) {
+        suggestions.html('<div class="p-2 text-muted small">No matching students found.</div>').show();
+        return;
+      }
+
+      let html = '';
 
       students.forEach(s => {
         const phone = s.phone || (s.meta && s.meta.match(/📞\s*([0-9+]+)/) ? s.meta.match(/📞\s*([0-9+]+)/)[1] : '');
@@ -238,7 +258,13 @@
           </div>
         `;
       });
-      $('#smsSearchSuggestions').html(html).show();
+      suggestions.html(html).show();
+    }).fail(function (_xhr, status) {
+      if (status !== 'abort') {
+        suggestions.html('<div class="p-2 text-danger small">Recipient search failed.</div>').show();
+      }
+    }).always(function () {
+      recipientSearchRequest = null;
     });
   });
 

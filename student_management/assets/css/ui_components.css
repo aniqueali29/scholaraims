@@ -144,8 +144,6 @@
 #main-wrapper .backup-search-input,
 #main-wrapper .builder-input,
 #main-wrapper .builder-select,
-#main-wrapper .quiz-controls-row .pro-search-box input,
-#main-wrapper .quiz-controls-row .pro-filter-select,
 #main-wrapper .page-size-select,
 #main-wrapper .cg-select,
 #main-wrapper .cg-input-time,
@@ -182,8 +180,6 @@
 #main-wrapper .filter-select-input,
 #main-wrapper .perf-filter-select,
 #main-wrapper .perf-search-input,
-#main-wrapper .quiz-controls-row .pro-search-box input,
-#main-wrapper .quiz-controls-row .pro-filter-select,
 #main-wrapper .simple-search-logs input,
 #main-wrapper .filter-input {
   border-radius: var(--sa-radius-pill) !important;
@@ -221,8 +217,6 @@
 #main-wrapper .backup-search-input:focus,
 #main-wrapper .builder-input:focus,
 #main-wrapper .builder-select:focus,
-#main-wrapper .quiz-controls-row .pro-search-box input:focus,
-#main-wrapper .quiz-controls-row .pro-filter-select:focus,
 #main-wrapper .page-size-select:focus,
 #main-wrapper .cg-select:focus,
 #main-wrapper .cg-input-time:focus,

@@ -15,13 +15,6 @@
 .st-partial { background-color: #fef9c3; color: #ca8a04; }
 .st-overdue { background-color: #fde8d8; color: #ea580c; }
 
-.finance-container {
-    background-color: #F4F6FA !important;
-    min-height: calc(100vh - 100px);
-    margin: -24px;
-    padding: 18px 14px;
-}
-
 .pro-search-input {
     height: 48px;
     padding-left: 55px;

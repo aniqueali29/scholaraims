@@ -26,9 +26,10 @@
          .navbar .navbar-menu-wrapper .fw-bold { color: var(--header-title) !important; }
          .navbar .navbar-menu-wrapper small    { color: var(--header-text) !important; }
              .navbar .navbar-brand-wrapper .navbar-brand img {
-              height: 48px !important;
+              height: auto !important;
+              max-height: 48px !important;
               width: auto !important;
-              max-width: 100% !important;
+              max-width: 194px !important;
               object-fit: contain !important;
               margin: 0 auto !important;
           }
@@ -71,29 +72,48 @@
           }
          /* â”€â”€â”€ Sidebar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
          .sidebar {
-             background: var(--sidebar-bg) !important;
-             width: 200px;
+             background: #fff !important;
+             width: 220px !important;
+             min-width: 220px !important;
              padding: 4px 8px !important;
              border-right: none !important;
              transition: width 0.25s ease, background 0.25s ease;
          }
          .main-panel {
              background: var(--body-bg) !important;
-             width: calc(100% - 220px);
+             width: calc(100% - 220px) !important;
              transition: width 0.25s ease;
          }
 
          /* Override for icon-only state */
          @media (min-width: 992px) {
+             .sidebar {
+                 padding: 34px 26px !important;
+             }
+             .navbar .navbar-brand-wrapper {
+                 width: 235px !important;
+             }
+             .navbar .navbar-menu-wrapper {
+                 width: calc(100% - 235px) !important;
+             }
+             .sidebar-icon-only .navbar .navbar-brand-wrapper {
+                 width: 70px !important;
+             }
+             .sidebar-icon-only .navbar .navbar-menu-wrapper {
+                 width: calc(100% - 70px) !important;
+             }
              .sidebar-icon-only .sidebar {
                  width: 70px !important;
+                 min-width: 70px !important;
+                 padding: 4px 8px !important;
              }
              .sidebar-icon-only .main-panel {
                  width: calc(100% - 70px) !important;
              }
          }
+
          .sidebar .nav:not(.sub-menu) {
-             margin-top: 0.35rem !important;
+             margin-top: 0 !important;
              margin-left: 0 !important;
              margin-right: 0 !important;
              padding-left: 0 !important;
@@ -104,10 +124,10 @@
          }
          .sidebar .nav .nav-item .nav-link {
              color: var(--sidebar-text) !important;
-             padding: 9px 12px !important;
+             padding: 10px 12px !important;
              border-radius: 10px !important;
              height: auto !important;
-             margin-bottom: 6px;
+             margin-bottom: 8px;
              transition: background 0.18s, color 0.18s;
          }
          .sidebar .nav .nav-item .nav-link:hover {
@@ -143,7 +163,7 @@
          }
 
          @media (max-width: 991px) {
-             .sidebar  { width: 230px !important; }
+             .sidebar  { width: 230px !important; min-width: 230px !important; }
              .main-panel { width: 100% !important; }
              .content-wrapper { padding: 1.25rem !important; }
              .sidebar-icon-only .sidebar { width: 230px !important; }

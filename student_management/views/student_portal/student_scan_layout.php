@@ -30,19 +30,16 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <div class="col-md-8 col-lg-6">
         <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
             <div class="card-body p-4 text-center">
-                <div id="qr-reader-container" class="mb-3 position-relative" style="min-height: 280px; background: #000; border-radius: 16px;">
-                    <div id="qr-reader" style="width: 100%;"></div>
+                <div id="qr-reader-container" class="mb-3 position-relative">
+                    <div id="qr-reader"></div>
                 </div>
                 
-                <div id="scan-result-feedback" class="mt-3 display-none"></div>
+                <div id="scan-result-feedback" class="mt-3"></div>
 
-                <div class="d-flex gap-2 justify-content-center mt-3">
-                    <button id="btn-restart-scan" class="btn btn-outline-primary rounded-pill px-4" style="display: none;">
-                        <i class="fa-solid fa-rotate-right me-1"></i> Scan Again
-                    </button>
-                </div>
             </div>
         </div>
     </div>
 </div>
 </div>
+<script src="assets/js/student_scan.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script>window.initStudentScan?.();</script>

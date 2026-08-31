@@ -1,6 +1,13 @@
 (function() {
     'use strict';
 
+    if (window.admissionsEventController) {
+        window.admissionsEventController.abort();
+    }
+    const admissionsEventController = new AbortController();
+    window.admissionsEventController = admissionsEventController;
+    const admissionsEventOptions = { signal: admissionsEventController.signal };
+
     function getAdmissionsCsrfToken() {
         const container = document.querySelector('.admissions-container[data-csrf-token]');
         if (container && container.dataset.csrfToken) {
@@ -70,7 +77,7 @@
             function() {
                 const previewForm = document.createElement('form');
                 previewForm.method = 'POST';
-                previewform.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
+                previewForm.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
                 previewForm.target = 'scholaraims_admissions_preview';
 
                 const addInput = (name, value) => {
@@ -83,10 +90,11 @@
 
                 addInput('source', 'admissions');
                 addInput('doc_type', format);
-                addInput('csrf_token', getCsrfToken());
+                addInput('csrf_token', getAdmissionsCsrfToken());
                 addInput('status', formData.get('status') || '');
                 addInput('search', formData.get('search') || '');
                 addInput('session_id', formData.get('session_id') || '');
+                ['archive', 'assignee', 'document_status', 'date_from', 'date_to', 'score_min', 'score_max'].forEach(name => addInput(name, formData.get(name) || ''));
 
                 document.body.appendChild(previewForm);
                 previewForm.submit();
@@ -128,13 +136,49 @@
         el.classList.add('is-hidden');
     }
 
+    function renderAdmissionActivity(items) {
+        const list = document.getElementById('admissionActivityList');
+        if (!list) return;
+        if (!Array.isArray(items) || items.length === 0) {
+            list.innerHTML = '<div class="text-muted small">No review activity recorded yet.</div>';
+            return;
+        }
+        list.innerHTML = items.map(item => `
+            <div class="admission-activity-item">
+                <div><strong>${escapeHtml(String(item.event_type || 'activity').replace(/_/g, ' '))}:</strong> ${escapeHtml(item.message || '')}</div>
+                <div class="admission-activity-meta">${escapeHtml(item.actor_email || 'System')} · ${escapeHtml(item.created_at || '')}</div>
+            </div>
+        `).join('');
+    }
+
+    function renderAdmissionDuplicates(items) {
+        const panel = document.getElementById('admissionDuplicatePanel');
+        if (!panel) return;
+        if (!Array.isArray(items) || items.length === 0) {
+            panel.innerHTML = '';
+            hideElement(panel);
+            return;
+        }
+        panel.innerHTML = `
+            <div class="admission-duplicate-title"><i class="fas fa-triangle-exclamation"></i> Possible duplicate applicant</div>
+            <div class="admission-duplicate-list">${items.map(item => `
+                <div class="admission-duplicate-item">
+                    <strong>${escapeHtml(item.label || 'Unknown')}</strong> · ${escapeHtml(item.reference || '')}
+                    <div class="small">${escapeHtml(String(item.source || '').replace('_', ' '))} · ${escapeHtml(String(item.status || '').replace('_', ' '))} · matched ${escapeHtml((item.fields || []).join(', '))}</div>
+                </div>
+            `).join('')}</div>`;
+        showElement(panel);
+    }
+
     window.downloadAttachments = async function(id, refId, btn) {
+        if (btn && btn.dataset.admissionsDownloadBusy === '1') return;
+
         const origHtml = btn ? btn.innerHTML : '';
         if (btn) {
+            btn.dataset.admissionsDownloadBusy = '1';
             btn.disabled = true;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
         }
-        showToastMsg("Packaging applicant attachments...", "info");
 
         try {
             const formData = new FormData();
@@ -172,6 +216,7 @@
             showToastMsg("Failed to download attachments: " + err.message, "error");
         } finally {
             if (btn) {
+                delete btn.dataset.admissionsDownloadBusy;
                 btn.disabled = false;
                 btn.innerHTML = origHtml;
             }
@@ -191,18 +236,28 @@
         const currentSubIdEl = document.getElementById('currentSubId');
         if (currentSubIdEl) currentSubIdEl.value = id;
         const detailsModal = document.getElementById('detailsModal');
+        if (detailsModal) {
+            detailsModal.dataset.refId = refId || '';
+            detailsModal.dataset.status = status || '';
+        }
         showElement(detailsModal);
 
         const btnRejectInit = document.getElementById('btnRejectInit');
         const btnConvert = document.getElementById('btnConvert');
+        const btnStartReview = document.getElementById('btnStartReview');
+        const btnApprove = document.getElementById('btnApprove');
+        const btnMarkDuplicate = document.getElementById('btnMarkDuplicate');
         
         window.cancelRejectFlow();
         
-        if (status === 'approved' || status === 'rejected') {
-            hideElement(btnRejectInit);
-            hideElement(btnConvert);
-        } else {
+        [btnStartReview, btnApprove, btnMarkDuplicate, btnRejectInit, btnConvert].forEach(hideElement);
+        if (status === 'pending') {
+            showElement(btnStartReview);
             showElement(btnRejectInit);
+        } else if (status === 'under_review') {
+            showElement(btnApprove);
+            showElement(btnRejectInit);
+        } else if (status === 'approved') {
             showElement(btnConvert);
         }
 
@@ -216,6 +271,13 @@
             const result = await res.json();
             
             if (result.success) {
+                const documentStatus = document.getElementById('documentStatus');
+                if (documentStatus) documentStatus.value = result.submission?.document_status || 'pending';
+                const reviewer = document.getElementById('admissionReviewer');
+                if (reviewer) reviewer.value = String(result.submission?.assigned_to_user_id || 0);
+                renderAdmissionActivity(result.activity || []);
+                renderAdmissionDuplicates(result.duplicates || []);
+                if ((status === 'pending' || status === 'under_review') && (result.duplicates || []).length > 0) showElement(btnMarkDuplicate);
                 let html = '<div class="row g-3">';
                 
                 const uniqueFields = new Map();
@@ -291,7 +353,7 @@
     };
 
     window.updateSubStatus = async function(status, reason = '') {
-        const allowedStatuses = ['pending', 'approved', 'rejected'];
+        const allowedStatuses = ['pending', 'under_review', 'approved', 'rejected', 'withdrawn', 'duplicate'];
         status = allowedStatuses.includes(String(status || '').toLowerCase()) ? String(status).toLowerCase() : 'pending';
         const titleText = status === 'rejected' ? 'Confirm Rejection' : `Confirm ${status.toUpperCase()}`;
         const bodyText = status === 'rejected' 
@@ -324,28 +386,97 @@
         });
     };
 
-    window.deleteSubmission = async function(id) {
+    window.setApplicationArchived = async function(id, archived) {
         id = Number(id) || 0;
         if (!id) return;
-        confirmAction('Permanent Deletion', 'Are you sure you want to remove this application record? This action cannot be undone.', async function() {
+        const isArchiving = String(archived) === '1';
+        confirmAction(isArchiving ? 'Archive Application' : 'Restore Application', isArchiving ? 'Move this application to archived records?' : 'Restore this application to active records?', async function() {
             const formData = new FormData();
-            formData.append('action', 'delete');
+            formData.append('action', 'set_archived');
             formData.append('id', id);
+            formData.append('archived', isArchiving ? '1' : '0');
             attachAdmissionsCsrf(formData);
 
             try {
                 const res = await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
                 const result = await res.json();
                 if (result.success) {
-                    showToastMsg('Application deleted successfully', 'success');
+                    showToastMsg(isArchiving ? 'Application archived' : 'Application restored', 'success');
                     window.refreshAdmissions();
                 } else {
-                    showToastMsg(result.message || 'Delete failed', 'error');
+                    showToastMsg(result.message || 'Archive update failed', 'error');
                 }
             } catch (e) {
                 showToastMsg("Connection Error: " + e.message, 'error');
             }
         });
+    };
+
+    window.saveDocumentStatus = async function() {
+        const id = Number(document.getElementById('currentSubId')?.value) || 0;
+        const status = document.getElementById('documentStatus')?.value || 'pending';
+        if (!id) return;
+        const formData = new FormData();
+        formData.append('action', 'update_document_status');
+        formData.append('id', id);
+        formData.append('document_status', status);
+        attachAdmissionsCsrf(formData);
+        try {
+            const res = await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
+            const result = await res.json();
+            if (!result.success) throw new Error(result.message || 'Document update failed');
+            showToastMsg('Document status updated', 'success');
+            window.refreshAdmissions();
+        } catch (e) {
+            showToastMsg(e.message, 'error');
+        }
+    };
+
+    window.addAdmissionInternalNote = async function() {
+        const id = Number(document.getElementById('currentSubId')?.value) || 0;
+        const noteInput = document.getElementById('admissionInternalNote');
+        const note = noteInput?.value.trim() || '';
+        if (!id || !note) {
+            showToastMsg('Enter an internal note first.', 'warning');
+            return;
+        }
+        const formData = new FormData();
+        formData.append('action', 'add_internal_note');
+        formData.append('id', id);
+        formData.append('note', note);
+        attachAdmissionsCsrf(formData);
+        try {
+            const res = await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
+            const result = await res.json();
+            if (!result.success) throw new Error(result.message || 'Unable to save note');
+            if (noteInput) noteInput.value = '';
+            showToastMsg('Internal note added', 'success');
+            const modal = document.getElementById('detailsModal');
+            await window.viewSubmissionDetails(id, modal?.dataset.refId || '', modal?.dataset.status || '');
+        } catch (e) {
+            showToastMsg(e.message, 'error');
+        }
+    };
+
+    window.saveAdmissionReviewer = async function() {
+        const id = Number(document.getElementById('currentSubId')?.value) || 0;
+        const reviewerId = Number(document.getElementById('admissionReviewer')?.value) || 0;
+        if (!id) return;
+        const formData = new FormData();
+        formData.append('action', 'assign_reviewer');
+        formData.append('id', id);
+        formData.append('reviewer_id', String(reviewerId));
+        attachAdmissionsCsrf(formData);
+        try {
+            const res = await fetch('student_admissions.php?ajax=1', { method: 'POST', body: formData });
+            const result = await res.json();
+            if (!result.success) throw new Error(result.message || 'Assignment failed');
+            showToastMsg(reviewerId ? 'Reviewer assigned' : 'Reviewer assignment removed', 'success');
+            const modal = document.getElementById('detailsModal');
+            await window.viewSubmissionDetails(id, modal?.dataset.refId || '', modal?.dataset.status || '');
+        } catch (e) {
+            showToastMsg(e.message, 'error');
+        }
     };
 
     window.applyFilters = function(e) {
@@ -553,12 +684,11 @@
                 showToastMsg(`
                     <div class="text-start">
                         <strong>Student Enrolled Successfully!</strong><br>
-                        <small class="d-block mt-2">Credentials Generated:</small>
+                        <small class="d-block mt-2">Student account created:</small>
                         <div class="credentials-box">
-                            <strong>Username:</strong> ${escapeHtml(result.username)}<br>
-                            <strong>Password:</strong> ${escapeHtml(result.password)}
+                            <strong>Username:</strong> ${escapeHtml(result.username)}
                         </div>
-                        <p class="credentials-note">Please save these for the student.</p>
+                        <p class="credentials-note">${result.email_sent ? 'A secure password setup link was emailed to the student.' : 'No email was sent; provide access through the normal account recovery flow.'}</p>
                     </div>
                 `, 'success', 15000);
                 window.closeEnrollModal();
@@ -577,6 +707,13 @@
     };
 
     document.addEventListener('click', function(e) {
+        const kpi = e.target.closest('[data-admissions-status-filter]');
+        if (kpi) {
+            const status = document.querySelector('#filterForm select[name="status"]');
+            if (status) status.value = kpi.dataset.admissionsStatusFilter || '';
+            window.applyFilters();
+            return;
+        }
         const pageBtn = e.target.closest('[data-admissions-page-url]');
         if (pageBtn) {
             e.preventDefault();
@@ -593,21 +730,40 @@
         else if (action === 'refresh') window.refreshAdmissions();
         else if (action === 'reset-filters') window.resetFilters();
         else if (action === 'view-submission') window.viewSubmissionDetails(actionEl.dataset.id, actionEl.dataset.refId, actionEl.dataset.status);
-        else if (action === 'delete-submission') window.deleteSubmission(actionEl.dataset.id);
+        else if (action === 'view-student') {
+            const url = 'students.php?search_roll=' + encodeURIComponent(actionEl.dataset.roll || '');
+            if (typeof window.loadModule === 'function') window.loadModule(url, null, true);
+            else window.location.href = url;
+        }
+        else if (action === 'set-archived') window.setApplicationArchived(actionEl.dataset.id, actionEl.dataset.archived);
         else if (action === 'close-details') window.closeDetailsModal();
         else if (action === 'trigger-reject') window.triggerRejectFlow();
         else if (action === 'cancel-reject') window.cancelRejectFlow();
         else if (action === 'show-reject') window.showRejectDropdown();
+        else if (action === 'start-review') window.updateSubStatus('under_review');
+        else if (action === 'approve-application') window.updateSubStatus('approved');
+        else if (action === 'save-document-status') window.saveDocumentStatus();
+        else if (action === 'add-internal-note') window.addAdmissionInternalNote();
+        else if (action === 'save-reviewer') window.saveAdmissionReviewer();
+        else if (action === 'mark-duplicate') window.updateSubStatus('duplicate');
         else if (action === 'open-enrollment') window.openEnrollmentModal();
         else if (action === 'close-enroll') window.closeEnrollModal();
         else if (action === 'submit-enrollment') window.submitEnrollment();
-    });
+    }, admissionsEventOptions);
 
     document.addEventListener('submit', function(e) {
         if (e.target && e.target.id === 'filterForm') {
             window.applyFilters(e);
         }
-    });
+    }, admissionsEventOptions);
+
+    document.addEventListener('keydown', function(e) {
+        const kpi = e.target.closest?.('[data-admissions-status-filter]');
+        if (kpi && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            kpi.click();
+        }
+    }, admissionsEventOptions);
 
 })();
 

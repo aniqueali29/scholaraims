@@ -305,14 +305,6 @@
     background-position: right 12px center !important;
 }
 
-.filter-class-select {
-    min-width: 140px;
-}
-
-.filter-program-select {
-    min-width: 180px;
-}
-
 .is-search-hidden {
     display: none !important;
 }

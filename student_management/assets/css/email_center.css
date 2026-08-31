@@ -33,9 +33,6 @@
 .email-center {
     font-family: var(--sa-font-sans);
     color: var(--ec-text-primary);
-    max-width: 1600px;
-    margin: 0 auto;
-    padding: 1.5rem;
 }
 
 .ec-icon-btn {

@@ -107,8 +107,7 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
 .modal-footer { border-top: none; padding: 0 30px 30px 30px; }
 </style>
 
-<div class="body-wrapper setup-container">
-    <div class="container-fluid" style="padding-top:80px; padding-bottom:60px;">
+<div class="sa-module-page setup-container">
         
         <!-- Premium Header -->
         <div class="setup-header-card d-flex justify-content-between align-items-center">
@@ -187,7 +186,6 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
                 </div>
             </div>
         </div>
-    </div>
 </div>
 
 <!-- Create Scheme Modal -->

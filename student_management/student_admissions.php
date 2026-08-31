@@ -37,6 +37,7 @@ $institution = requireInstitutionApproval($conn);
 $inst_id = (int)$institution['id'];
 $active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
 $userEmail = $_SESSION['email'] ?? 'Unknown Admin';
+$currentUserId = (int)$_SESSION['user_id'];
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -53,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$admissionsService = new AdmissionsService($conn, $inst_id, $active_session_id);
+$admissionsService = new AdmissionsService($conn, $inst_id, $active_session_id, $currentUserId);
 
 // Handle Actions (Approve/Reject/Delete/Enroll/Export)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
@@ -67,8 +68,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         exit;
     }
 
-    if ($action === 'delete') {
-        $result = $admissionsService->deleteSubmission($submissionId, $userEmail);
+    if ($action === 'set_archived') {
+        $result = $admissionsService->setArchived($submissionId, ($_POST['archived'] ?? '0') === '1', $userEmail);
+        header('Content-Type: application/json');
+        echo json_encode($result);
+        exit;
+    }
+
+    if ($action === 'update_document_status') {
+        $result = $admissionsService->updateDocumentStatus($submissionId, $_POST['document_status'] ?? 'pending', $userEmail);
+        header('Content-Type: application/json');
+        echo json_encode($result);
+        exit;
+    }
+
+    if ($action === 'add_internal_note') {
+        $result = $admissionsService->addInternalNote($submissionId, $_POST['note'] ?? '', $userEmail);
+        header('Content-Type: application/json');
+        echo json_encode($result);
+        exit;
+    }
+
+    if ($action === 'assign_reviewer') {
+        $result = $admissionsService->assignReviewer($submissionId, (int)($_POST['reviewer_id'] ?? 0), $userEmail);
         header('Content-Type: application/json');
         echo json_encode($result);
         exit;
@@ -98,7 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
 // Pagination & Query Overview
 $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
-$per_page = 100;
+$per_page = in_array((int)($_GET['per_page'] ?? 25), [25, 50, 100], true) ? (int)($_GET['per_page'] ?? 25) : 25;
 $overview = $admissionsService->getOverview($_GET, $page, $per_page);
 
 $submissions        = $overview['submissions'];
@@ -109,11 +131,21 @@ $per_page           = $overview['per_page'];
 $offset             = $overview['offset'];
 $total_overall      = $overview['total_overall'];
 $pending_count      = $overview['pending_count'];
+$under_review_count = $overview['under_review_count'];
 $approved_count     = $overview['approved_count'];
+$enrolled_count     = $overview['enrolled_count'];
 $avg_score          = $overview['avg_score'];
 $available_sessions = $overview['available_sessions'];
 $search             = $overview['search'];
 $status_filter      = $overview['status_filter'];
+$archive_filter     = $overview['archive_filter'];
+$assignee_filter    = $overview['assignee_filter'];
+$reviewers          = $overview['reviewers'];
+$document_filter    = $overview['document_filter'];
+$date_from          = $overview['date_from'];
+$date_to            = $overview['date_to'];
+$score_min          = $overview['score_min'];
+$score_max          = $overview['score_max'];
 $session_filter     = $overview['session_filter'];
 
 if (!$isAjax): ?>
@@ -133,7 +165,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/student_admissions.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="admissions-container" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+<div class="sa-module-page admissions-container" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
     <!-- Header Partial -->
     <?php include(__DIR__ . '/views/admissions/header.php'); ?>
 

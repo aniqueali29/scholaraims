@@ -4,25 +4,7 @@
  */
 
 /* ==========================================================================
-   1. Base & Canvas Container
-   ========================================================================== */
-.finance-container {
-    background-color: #F4F6FA !important;
-    min-height: calc(100vh - 100px);
-    margin: -24px;
-    padding: 24px;
-}
-
-@media (max-width: 767.98px) {
-    .finance-container {
-        margin: 0px !important;
-        padding: 16px 8px !important;
-        border-radius: 16px;
-    }
-}
-
-/* ==========================================================================
-   2. Statistics & KPI Cards
+   1. Statistics & KPI Cards
    ========================================================================== */
 .stat-card,
 .fees-stat-card,

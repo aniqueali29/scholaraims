@@ -389,8 +389,7 @@ if (!$isAjax): ?>
 
 <?php if (!$isAjax) include('../includes/layout/nav.php'); ?>
 
-<div class="finance-container">
-<div class="container-fluid px-2 px-md-4 pt-4">
+<div class="sa-module-page finance-container">
 
     <!-- Overview Metrics & Chart Partial -->
     <?php include(__DIR__ . '/views/fees/overview_metrics.php'); ?>
@@ -425,7 +424,6 @@ if (!$isAjax): ?>
         <?php include(__DIR__ . '/views/fees/tab_settings.php'); ?>
     </div>
 
-</div>
 </div>
 
 <!-- Modals Partial -->

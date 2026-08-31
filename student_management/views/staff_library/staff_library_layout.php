@@ -10,7 +10,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/staff_library.css?v=<?= getAssetVersion() ?>">
 
-<div>
+<div class="sa-module-page">
     <?php
     require_once __DIR__ . '/../layout/page_header.php';
     renderPageHeader([

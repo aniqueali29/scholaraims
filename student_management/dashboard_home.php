@@ -52,6 +52,8 @@ $user_tech_id   = (int)($_SESSION['technology_id'] ?? 0);
 $capabilities = DashboardService::resolveDashboardCapabilities($_SESSION, $institution);
 $user_id      = (int)($_SESSION['user_id'] ?? 0);
 $active_sess  = (int)($institution['active_session_id'] ?? -1);
+$needs_initial_setup = !empty($capabilities['is_admin'])
+    && DashboardService::needsInitialSetup($conn, $institution_id);
 
 // Admin view switcher support
 if (!empty($capabilities['is_admin']) && !empty($_GET['view'])) {

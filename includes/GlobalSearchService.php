@@ -225,9 +225,9 @@ class GlobalSearchService {
         $results = [];
         $q = "%$searchTerm%";
 
-        $sql = "SELECT id, name, roll_no, class_name, section, parent_phone, email FROM students WHERE (name LIKE ? OR roll_no LIKE ? OR parent_phone LIKE ? OR email LIKE ?) AND institution_id = ?";
-        $params = [$q, $q, $q, $q, $instId];
-        $types = "ssssi";
+        $sql = "SELECT id, name, roll_no, class_name, section, phone, parent_phone, email FROM students WHERE (name LIKE ? OR roll_no LIKE ? OR phone LIKE ? OR parent_phone LIKE ? OR email LIKE ?) AND institution_id = ?";
+        $params = [$q, $q, $q, $q, $q, $instId];
+        $types = "sssssi";
 
         if ($activeSessionId && $activeSessionId > 0) {
             $sql .= " AND session_id = ?";
@@ -254,7 +254,8 @@ class GlobalSearchService {
                 $icon = 'ti ti-school';
                 $typeText = 'STUDENT';
                 $meta = "Roll: " . $row['roll_no'] . " | " . $row['class_name'] . " (" . $row['section'] . ")";
-                if (!empty($row['parent_phone'])) $meta .= " | Ph: " . $row['parent_phone'];
+                $contactPhone = trim((string)($row['phone'] ?: $row['parent_phone']));
+                if ($contactPhone !== '') $meta .= " | Ph: " . $contactPhone;
                 if (!empty($row['email'])) $meta .= " | Email: " . $row['email'];
 
                 if ($intent === 'fee') {
@@ -267,7 +268,7 @@ class GlobalSearchService {
                     $url = 'attendance_records.php?q_student_id=' . $row['id'];
                     $icon = 'ti ti-calendar-event';
                     $typeText = 'ACTION';
-                } elseif ($intent === 'communication' || (preg_match('/^\+?\d+$/', $searchTerm) && stripos($row['parent_phone'] ?? '', $searchTerm) !== false)) {
+                } elseif ($intent === 'communication' || (preg_match('/^\+?\d+$/', $searchTerm) && stripos($contactPhone, $searchTerm) !== false)) {
                     $title = "SMS History: " . $row['name'];
                     $url = 'sms_report.php?student_id=' . $row['id'];
                     $icon = 'ti ti-message-2-share';
@@ -282,7 +283,7 @@ class GlobalSearchService {
                     'url'        => $url,
                     'icon'       => $icon,
                     'meta'       => $meta,
-                    'phone'      => $row['parent_phone'] ?? '',
+                    'phone'      => $contactPhone,
                     'email'      => $row['email'] ?? ''
                 ];
             }

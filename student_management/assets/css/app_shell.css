@@ -1279,9 +1279,41 @@ table td {
 
 .sa-compose-search-icon {
   right: 14px;
-  top: 50%;
+  top: 22px;
   transform: translateY(-50%);
   color: #94a3b8;
+}
+
+.sa-compose-modal .iti-container-saas .iti {
+  min-height: 44px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sa-compose-modal .iti-container-saas .iti:focus-within {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+}
+
+.sa-compose-modal .iti-container-saas .iti .form-control-saas {
+  min-height: 42px;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+
+.sa-compose-modal .iti-container-saas .iti__flag-container,
+.sa-compose-modal .iti-container-saas .iti__selected-flag {
+  min-height: 42px;
+}
+
+.sa-compose-modal .iti-container-saas .iti--separate-dial-code .iti__selected-flag {
+  padding-left: 12px;
+  background: #f8fafc;
+  border-right: 1px solid #e2e8f0;
+  border-radius: 9px 0 0 9px;
 }
 
 .sa-no-resize {
@@ -1307,17 +1339,20 @@ table td {
 }
 
 .sms-suggestions-container-saas {
-  position: absolute;
+  position: static;
   width: 100%;
   background: #fff;
   border-radius: 12px;
   margin-top: 6px;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
   border: 1px solid #e2e8f0;
-  z-index: 100;
   display: none;
   max-height: 180px;
   overflow-y: auto;
+}
+
+.sa-recipient-search-wrap {
+  z-index: 200;
 }
 
 .char-count-saas {
@@ -2258,18 +2293,53 @@ html, body {
 }
 
 /* ==========================================================================
+   AUTHORITATIVE APP CONTENT LAYOUT
+   All routed admin modules inherit their width and gutters from
+   views/layout/app_shell_layout.php. Module roots must not add a second page
+   container; internal cards, grids, tables, and modals remain untouched.
+   ========================================================================== */
+.app-shell-content {
+  width: 100%;
+  max-width: 1600px;
+  min-width: 0;
+  margin-inline: auto;
+  padding: 85px 24px 32px;
+  box-sizing: border-box;
+}
+
+.app-shell-module {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.sa-module-page {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+@media (max-width: 991px) {
+  .app-shell-content {
+    padding: 75px 18px 24px;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-shell-content {
+    padding: 68px 12px 20px;
+  }
+}
+
+@media (max-width: 320px) {
+  .app-shell-content {
+    padding: 62px 8px 16px;
+  }
+}
+
+/* ==========================================================================
    ROLE-AWARE DASHBOARD - POLISHED MULTI-DEVICE RESPONSIVE ARCHITECTURE
    ========================================================================== */
-
-/* Outer Wrap Fluidity */
-.db-wrap {
-  width: 100% !important;
-  max-width: 100% !important;
-  min-width: 0 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  box-sizing: border-box !important;
-}
 
 /* --------------------------------------------------------------------------
    1. HERO BANNER: Desktop 2-Column -> Mobile Compact Stacking

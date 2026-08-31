@@ -27,7 +27,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/announcements.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="announcements-page-wrap">
+<div class="sa-module-page announcements-page-wrap">
     <!-- Header Partial -->
     <?php include(__DIR__ . '/header.php'); ?>
 

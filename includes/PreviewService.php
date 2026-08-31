@@ -598,11 +598,13 @@ class PreviewService {
         $search = trim($params['search'] ?? '');
         $status_filter = trim($params['status'] ?? '');
         $session_filter = trim($params['session_id'] ?? '');
+        $archive_filter = ($params['archive'] ?? '') === 'archived' ? 'archived' : 'active';
 
         // Fetch submissions using the logic from exportCsv
         $where_clauses = ["sess.institution_id = ?"];
         $bind_types = "i";
         $bind_values = [$this->institutionId];
+        $where_clauses[] = $archive_filter === 'archived' ? 's.archived_at IS NOT NULL' : 's.archived_at IS NULL';
 
         if (!empty($search)) {
             $where_clauses[] = "(s.reference_id LIKE ? OR EXISTS (SELECT 1 FROM reg_submission_data rd WHERE rd.submission_id = s.id AND rd.field_value LIKE ?))";
@@ -622,6 +624,40 @@ class PreviewService {
             $where_clauses[] = "s.session_id = ?";
             $bind_types .= "i";
             $bind_values[] = intval($session_filter);
+        }
+
+        $documentFilter = trim((string)($params['document_status'] ?? ''));
+        if (in_array($documentFilter, ['pending', 'complete', 'verified', 'failed'], true)) {
+            $where_clauses[] = 's.document_status = ?';
+            $bind_types .= 's';
+            $bind_values[] = $documentFilter;
+        }
+        foreach (['date_from' => '>=', 'date_to' => '<='] as $key => $operator) {
+            $date = (string)($params[$key] ?? '');
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+                $where_clauses[] = "DATE(s.created_at) $operator ?";
+                $bind_types .= 's';
+                $bind_values[] = $date;
+            }
+        }
+        foreach (['score_min' => '>=', 'score_max' => '<='] as $key => $operator) {
+            if (is_numeric($params[$key] ?? null)) {
+                $where_clauses[] = "s.evaluation_score $operator ?";
+                $bind_types .= 'd';
+                $bind_values[] = max(0, min(100, (float)$params[$key]));
+            }
+        }
+        $assignee = trim((string)($params['assignee'] ?? ''));
+        if ($assignee === 'mine' && !empty($_SESSION['user_id'])) {
+            $where_clauses[] = 's.assigned_to_user_id = ?';
+            $bind_types .= 'i';
+            $bind_values[] = (int)$_SESSION['user_id'];
+        } elseif ($assignee === 'unassigned') {
+            $where_clauses[] = 's.assigned_to_user_id IS NULL';
+        } elseif (ctype_digit($assignee)) {
+            $where_clauses[] = 's.assigned_to_user_id = ?';
+            $bind_types .= 'i';
+            $bind_values[] = (int)$assignee;
         }
 
         $where_sql = " WHERE " . implode(" AND ", $where_clauses);

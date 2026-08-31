@@ -23,9 +23,6 @@
 }
 
 .db-wrap {
-    padding: 0;
-    max-width: 1600px;
-    margin: 0 auto;
     font-family: var(--font) !important;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -319,7 +316,7 @@
 
 .kpi-val {
     font-size: 1.65rem;
-    font-weight: 700;
+    font-weight: 400;
     color: var(--text-primary, #1e293b);
     line-height: 1.15;
     margin-bottom: 0;
@@ -779,12 +776,38 @@
     .charts-row {
         flex-direction: column;
     }
+
+    .chart-box-main {
+        flex: 0 0 190px;
+        width: 100%;
+        min-height: 190px;
+        height: 190px;
+    }
+
     .chart-box-pulse {
         width: 100%;
+        min-height: 190px;
         border-left: none;
         border-top: 1px solid var(--border-soft, rgba(0,0,0,0.06));
         padding-left: 0;
         padding-top: 1rem;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .charts-row {
+        gap: 0.75rem;
+    }
+
+    .chart-box-main {
+        flex-basis: 165px;
+        min-height: 165px;
+        height: 165px;
+    }
+
+    .chart-box-pulse {
+        min-height: 180px;
+        padding-top: 0.75rem;
     }
 }
 
@@ -1472,3 +1495,111 @@
 .absentee-scroll::-webkit-scrollbar-track { background: var(--border-soft); border-radius: 10px; }
 .absentee-scroll::-webkit-scrollbar-thumb { background: var(--text-faint); border-radius: 10px; }
 .absentee-scroll::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+/* Initial setup wizard */
+#setupWizardModal .setup-wizard-welcome-text {
+    color: rgba(255, 255, 255, 0.86) !important;
+    line-height: 1.55;
+}
+
+#setupWizardModal .setup-wizard-session-input {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 52px;
+    padding: 0 1rem;
+    background: #f8fafc;
+    border: 1px solid #dbe3ee;
+    border-radius: 10px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#setupWizardModal .setup-wizard-session-input:focus-within {
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}
+
+#setupWizardModal .setup-wizard-session-input > i {
+    flex: 0 0 auto;
+    color: #64748b;
+}
+
+#setupWizardModal .setup-wizard-session-input .form-control {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    color: #0f172a;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0;
+    outline: 0 !important;
+    box-shadow: none !important;
+    appearance: none;
+}
+
+#setupWizardModal .setup-wizard-session-input .form-control:focus,
+#setupWizardModal .setup-wizard-session-input .form-control:focus-visible {
+    border: 0 !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+}
+
+#setupWizardModal .setup-wizard-session-input .form-control::placeholder {
+    color: #94a3b8;
+    opacity: 1;
+}
+
+@media (max-width: 767.98px) {
+    #setupWizardModal {
+        padding: 0 !important;
+    }
+
+    #setupWizardModal .modal-dialog {
+        width: auto;
+        max-width: none;
+        min-height: calc(100% - 1.5rem);
+        margin: 0.75rem;
+    }
+
+    #setupWizardModal .modal-content {
+        max-height: calc(100dvh - 1.5rem);
+        border-radius: 16px !important;
+    }
+
+    #setupWizardModal .setup-wizard-form-panel {
+        width: 100%;
+        padding: 1.5rem !important;
+    }
+
+    #setupWizardModal .setup-wizard-form-panel .text-end {
+        margin-bottom: 1.25rem !important;
+    }
+
+    #setupWizardModal .setup-wizard-form-panel h2 {
+        font-size: 1.6rem;
+    }
+
+    #setupWizardModal .setup-wizard-session-input {
+        min-height: 50px;
+    }
+
+    #setupWizardModal button[type="submit"] {
+        padding-top: 0.8rem !important;
+        padding-bottom: 0.8rem !important;
+        font-size: 0.92rem;
+    }
+}
+
+@media (max-width: 374.98px) {
+    #setupWizardModal .modal-dialog {
+        margin: 0.5rem;
+    }
+
+    #setupWizardModal .modal-content {
+        max-height: calc(100dvh - 1rem);
+    }
+
+    #setupWizardModal .setup-wizard-form-panel {
+        padding: 1.25rem !important;
+    }
+}

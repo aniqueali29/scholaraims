@@ -29,7 +29,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 <link rel="stylesheet" href="assets/css/subjects.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="subjects-page-wrap">
+<div class="sa-module-page subjects-page-wrap">
     <?php renderPageHeader([
         'icon' => 'fas fa-book',
         'title' => 'Academic Subjects',

@@ -23,7 +23,7 @@ $full_modules_list = RoleService::getModuleCatalog();
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/role_management.css">
 
-<div class="container-fluid px-4 py-4 main-wrapper-refined" data-csrf-token="<?= htmlspecialchars((string)($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+<div class="sa-module-page main-wrapper-refined" data-csrf-token="<?= htmlspecialchars((string)($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
     <?php include(__DIR__ . '/../views/settings/roles/header.php'); ?>
     <?php include(__DIR__ . '/../views/settings/roles/role_cards.php'); ?>
 </div>

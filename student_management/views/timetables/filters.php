@@ -6,7 +6,7 @@
 require_once __DIR__ . '/../layout/page_header.php';
 ?>
 
-<div class="timetables-page-wrap">
+<div class="sa-module-page timetables-page-wrap">
     <?php if ($active_session_id === 0): ?>
         <div class="alert alert-warning border-0 shadow-sm rounded-4 p-3 mb-4 d-flex align-items-center gap-3">
             <i class="fas fa-exclamation-triangle text-warning" style="font-size: 1.5rem;"></i>

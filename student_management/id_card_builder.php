@@ -115,7 +115,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/id_card_builder.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="id-builder-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+<div class="sa-module-page id-builder-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
     <!-- Top Header Bar Partial -->
     <?php include(__DIR__ . '/views/id_cards/header.php'); ?>
 

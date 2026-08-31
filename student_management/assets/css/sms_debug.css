@@ -51,9 +51,6 @@
 .sms-debug-wrapper {
     font-family: var(--sa-font-sans);
     color: var(--sms-text-primary);
-    max-width: 1600px;
-    margin: 0 auto;
-    padding: 1.5rem;
 }
 
 /* ────────────────────────────────────────────────────────────────

@@ -3,11 +3,7 @@
 .iprofile-wrap {
     font-family: var(--sa-font-sans);
     overflow-x: hidden !important;
-    width: 100% !important;
-    max-width: 100% !important;
     position: relative;
-    margin: 0;
-    padding: 24px 0 40px;
 }
 
 /* ══════════════════════════════════════════

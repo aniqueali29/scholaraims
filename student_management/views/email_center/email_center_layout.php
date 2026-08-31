@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : getAssetVersion(); ?>">
 <link rel="stylesheet" href="assets/css/email_center.css?v=<?php echo getAssetVersion(); ?>">
 
-<div class="email-center"
+<div class="sa-module-page email-center"
      data-csrf="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>"
      data-smtp-status="<?php echo (($_ENV['SMTP_ENABLED'] ?? 'true') === 'true') ? 'Enabled' : 'Disabled'; ?>"
      data-mail-host="<?php echo htmlspecialchars($_ENV['MAIL_HOST'] ?? 'Not set'); ?>"

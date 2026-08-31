@@ -56,7 +56,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="container-fluid px-4 pt-4 pb-5 sms-report-container">
+<div class="sa-module-page sms-report-container">
     <!-- Recipient Profile Header Partial -->
     <?php include(__DIR__ . '/recipient_card.php'); ?>
 

@@ -43,8 +43,6 @@
 .performance-page-wrap {
     font-family: var(--sa-font-sans);
     color: var(--perf-text-primary);
-    max-width: 100%;
-    margin: 0 auto;
     overflow-x: hidden;
 }
 

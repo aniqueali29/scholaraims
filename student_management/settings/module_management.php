@@ -39,7 +39,7 @@ if (!$isAjax && !isset($_SERVER['HTTP_X_REQUESTED_WITH']) && !defined('APP_SHELL
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/module_management.css?v=<?= filemtime(__DIR__ . '/../assets/css/module_management.css') ?>">
 
-<div class="container-fluid px-4 py-4">
+<div class="sa-module-page">
     <?php require_once(__DIR__ . '/../views/settings/modules/header.php'); ?>
     <?php require_once(__DIR__ . '/../views/settings/modules/catalog_grid.php'); ?>
     <?php require_once(__DIR__ . '/../views/settings/modules/premium_addons.php'); ?>

@@ -67,7 +67,7 @@ ob_start();
 <?php
 $quizResultsHeaderMeta = ob_get_clean();
 ?>
-<div class="container-fluid pt-4 mb-5 px-4 results-dashboard-wrapper">
+<div class="sa-module-page results-dashboard-wrapper">
     <?php renderPageHeader([
         'title' => (string)$quiz['title'],
         'meta' => $quizResultsHeaderMeta,

@@ -29,7 +29,9 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/dashboard_home.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="db-wrap" data-dashboard-view="<?= htmlspecialchars($capabilities['dashboard_view'] ?? 'institution_admin') ?>">
+<div class="sa-module-page db-wrap"
+     data-dashboard-view="<?= htmlspecialchars($capabilities['dashboard_view'] ?? 'institution_admin') ?>"
+     data-needs-initial-setup="<?= !empty($needs_initial_setup) ? '1' : '0' ?>">
     <!-- Role-Aware Welcome Header Banner Partial -->
     <?php include(__DIR__ . '/header.php'); ?>
 

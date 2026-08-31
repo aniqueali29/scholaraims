@@ -27,7 +27,7 @@ if (!$isAjax): ?>
 <link rel="stylesheet" href="assets/css/fee_reports.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="fee-reports-page-wrap">
+<div class="sa-module-page fee-reports-page-wrap">
     <?php
     include __DIR__ . '/../fee_reports/header.php';
     include __DIR__ . '/../fee_reports/filter_form.php';

@@ -1223,13 +1223,19 @@ CREATE TABLE `reg_submissions` (
   `id` int(11) NOT NULL,
   `session_id` int(11) NOT NULL,
   `reference_id` varchar(20) NOT NULL,
-  `status` enum('pending','approved','rejected') DEFAULT 'pending',
+  `status` enum('pending','under_review','approved','enrolled','rejected','withdrawn','duplicate') NOT NULL DEFAULT 'pending',
+  `document_status` enum('pending','complete','verified','failed') NOT NULL DEFAULT 'pending',
+  `assigned_to_user_id` int(11) DEFAULT NULL,
+  `assigned_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `payment_status` varchar(20) DEFAULT 'Unpaid',
   `payment_method` varchar(50) DEFAULT NULL,
   `payment_proof` varchar(255) DEFAULT NULL,
   `amount` decimal(10,2) DEFAULT 0.00,
   `evaluation_score` decimal(5,2) DEFAULT 0.00,
+  `student_id` int(11) DEFAULT NULL,
+  `enrolled_at` timestamp NULL DEFAULT NULL,
+  `archived_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -1246,6 +1252,25 @@ CREATE TABLE `reg_submission_data` (
   `field_value` text DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `admission_activity`
+--
+
+CREATE TABLE `admission_activity` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `submission_id` int(11) NOT NULL,
+  `event_type` varchar(40) NOT NULL,
+  `message` varchar(2000) NOT NULL,
+  `actor_email` varchar(255) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_admission_activity_timeline` (`institution_id`,`submission_id`,`created_at`),
+  CONSTRAINT `fk_admission_activity_submission` FOREIGN KEY (`submission_id`) REFERENCES `reg_submissions` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -2014,7 +2039,10 @@ ALTER TABLE `reg_session_configs`
 ALTER TABLE `reg_submissions`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `reference_id` (`reference_id`),
-  ADD KEY `idx_sub_session_status` (`session_id`,`status`);
+  ADD KEY `idx_sub_session_status` (`session_id`,`status`),
+  ADD KEY `idx_reg_submission_student` (`student_id`),
+  ADD KEY `idx_reg_submission_archive` (`session_id`,`archived_at`,`status`),
+  ADD KEY `idx_reg_submission_assignee` (`session_id`,`assigned_to_user_id`,`status`);
 
 --
 -- Indexes for table `reg_submission_data`
@@ -2714,6 +2742,13 @@ ALTER TABLE `reg_form_fields`
 --
 ALTER TABLE `reg_form_steps`
   ADD CONSTRAINT `fk_reg_steps_institution` FOREIGN KEY (`inst_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `reg_submissions`
+--
+ALTER TABLE `reg_submissions`
+  ADD CONSTRAINT `fk_reg_submission_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_reg_submission_assignee` FOREIGN KEY (`assigned_to_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `reg_submission_data`

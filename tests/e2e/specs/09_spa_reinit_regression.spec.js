@@ -196,4 +196,36 @@ test.describe('Phase 13 — Repeated SPA Module Initialization & Event Listener 
     // 7. Verify zero console and network errors
     errorMonitor.assertNoErrors('Repeated SPA Module Initialization Regression');
   });
+
+  test('09.02: Repeated Admissions navigation keeps attachment downloads single and columns aligned', async ({ page }) => {
+    await auth.login(credentials.admin.email, credentials.admin.password);
+    await page.goto('student_management/index.php?module=student_admissions.php', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => typeof window.loadModule === 'function');
+
+    for (const mod of ['student_admissions.php', 'students.php', 'student_admissions.php', 'student_admissions.php']) {
+      await Promise.all([
+        page.waitForResponse(resp => resp.url().includes(mod) && resp.status() === 200, { timeout: 10000 }),
+        page.evaluate((moduleFile) => window.loadModule(moduleFile), mod)
+      ]);
+    }
+
+    const firstRow = page.locator('.admissions-table tbody tr').first();
+    await expect(firstRow).toBeVisible();
+    await expect(firstRow.locator('td').nth(2).locator('[class*="eval-score-"]')).toHaveCount(1);
+    await expect(firstRow.locator('td').nth(5).locator('[class*="document-"]')).toHaveCount(1);
+
+    let downloadRequests = 0;
+    await page.route('**/api/export_attachments.php', async route => {
+      downloadRequests++;
+      await route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: false, message: 'No uploaded attachments found.' })
+      });
+    });
+
+    await firstRow.locator('[data-admissions-action="download-attachments"]').click();
+    await expect.poll(() => downloadRequests).toBe(1);
+    await expect(page.getByText('No uploaded attachments found.', { exact: true })).toHaveCount(1);
+  });
 });

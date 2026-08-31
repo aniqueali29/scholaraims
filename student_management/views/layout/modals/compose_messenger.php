@@ -18,7 +18,7 @@
           <label class="small fw-700 text-slate-500 text-uppercase sa-compose-label">Recipient</label>
           <span id="selectedRecipientTag" class="badge rounded-pill bg-indigo-50 text-indigo-600 px-2 py-1 d-none sa-compose-tag">Student Linked</span>
         </div>
-        <div class="position-relative">
+        <div class="position-relative sa-recipient-search-wrap">
           <input type="text" id="smsStudentSearch" class="form-control-saas"
             placeholder="Search student or type name..." autocomplete="off">
           <i class="ti ti-search position-absolute sa-compose-search-icon"></i>

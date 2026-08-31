@@ -13,7 +13,7 @@ require_once('../includes/session_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/security.php');
 require_once('../includes/AdmitCardService.php');
-require_once('../includes/phpqrcode.php');
+require_once('../includes/qr_image_helper.php');
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
@@ -57,18 +57,8 @@ $mainLogo    = $data['mainLogo'];
 $smallLogo   = $data['smallLogo'];
 
 // Generate Live Preview QR Code
-if (!function_exists('admitCardQrBase64')) {
-    function admitCardQrBase64(string $data): string {
-        if (empty($data)) return '';
-        ob_start();
-        QRcode::png($data, null, QR_ECLEVEL_L, 4, 1);
-        $imageData = ob_get_clean();
-        if (!$imageData) return '';
-        return 'data:image/png;base64,' . base64_encode($imageData);
-    }
-}
 $sampleVerifyUrl = rtrim(getAppBaseUrl(), '/') . '/registration-portal/track/SA-2026-9901';
-$sampleQrBase64 = admitCardQrBase64($sampleVerifyUrl);
+$sampleQrBase64 = scholarAimsQrDataUri($sampleVerifyUrl);
 
 // Handle POST Actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -111,7 +101,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/admit_card_builder.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+<div class="sa-module-page admit-builder-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
     <!-- Top Header Bar Partial -->
     <?php include(__DIR__ . '/views/admit_cards/header.php'); ?>
 

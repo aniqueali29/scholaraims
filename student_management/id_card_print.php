@@ -64,15 +64,10 @@ function b64img($path) {
     return 'data:' . $mime . ';base64,' . base64_encode($data);
 }
 
-require_once(__DIR__ . '/../includes/phpqrcode.php');
+require_once(__DIR__ . '/../includes/qr_image_helper.php');
 
 function qrBase64($data) {
-    if (empty($data)) return '';
-    ob_start();
-    QRcode::png((string)$data, null, QR_ECLEVEL_L, 4, 1);
-    $imageData = ob_get_clean();
-    if (!$imageData) return '';
-    return 'data:image/png;base64,' . base64_encode($imageData);
+    return scholarAimsQrDataUri((string)$data);
 }
 
 // 4. Extract Template Design Variables

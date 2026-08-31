@@ -28,7 +28,7 @@ if (!$isAjax): ?>
 <link rel="stylesheet" href="assets/css/audit_logs.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div>
+<div class="sa-module-page">
     <!-- Header Partial -->
     <?php include(__DIR__ . '/header.php'); ?>
 

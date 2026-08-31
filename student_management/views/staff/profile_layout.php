@@ -29,7 +29,7 @@
 <link rel="stylesheet" href="assets/css/audit_logs.css?v=<?= getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="sp-container">
+<div class="sa-module-page sp-container">
     <?php if ($isSelf): ?>
         <!-- ================= PERSONAL PROFILE MODE ================= -->
         <?php if ($feedback): ?>

@@ -13,7 +13,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 <link rel="stylesheet" href="assets/css/online_classes.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/online_classes.css') ? filemtime(__DIR__ . '/../../assets/css/online_classes.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<div class="online-classes-page-wrap">
+<div class="sa-module-page online-classes-page-wrap">
     <?php if (!empty($flash_text)): ?>
     <script nonce="<?= CSP_NONCE; ?>">
     if (typeof window.showToast === 'function') {
@@ -24,7 +24,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 
     <?php ob_start(); ?>
     <div class="online-classes-controls-row">
-            <select id="filterClass" class="pro-filter-select shadow-none" style="min-width: 140px;">
+            <select id="filterClass" class="pro-filter-select shadow-none" style="width: 140px; min-width: 140px;">
                 <option value="">All Classes</option>
                 <?php foreach ($classes as $c): ?>
                     <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
@@ -34,7 +34,7 @@ require_once __DIR__ . '/../layout/page_header.php';
             </select>
 
             <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-                <select id="filterDeptTech" class="pro-filter-select shadow-none" style="min-width: 180px;">
+                <select id="filterDeptTech" class="pro-filter-select shadow-none" style="width: 180px; min-width: 180px;">
                     <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Programs'; ?></option>
                     <?php foreach ($departments as $dept): 
                         if ($is_restricted_role) {

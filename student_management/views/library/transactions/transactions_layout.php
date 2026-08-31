@@ -10,7 +10,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/library.css?v=<?= getAssetVersion() ?>">
 
-<div class="library-transactions-page-wrap">
+<div class="sa-module-page library-transactions-page-wrap">
     <?php include(__DIR__ . '/transactions_header.php'); ?>
     <?php include(__DIR__ . '/transactions_toolbar.php'); ?>
     <?php include(__DIR__ . '/transactions_table.php'); ?>

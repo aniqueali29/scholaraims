@@ -4,7 +4,7 @@ require_once __DIR__ . '/cli_only.php';
  * ScholarAIMS — UI & CSS Layout Architecture Consistency Auditor
  *
  * Automated test suite to permanently enforce:
- *  1. Canonical container padding on the application shell (.body-wrapper > .container-fluid)
+ *  1. Canonical container padding on the application shell (.app-shell-content)
  *  2. Elimination of duplicate .head-header / .page-title-icon definitions in module stylesheets
  *  3. Elimination of nested .container / .container-fluid anti-patterns inside view templates
  *  4. Canonical page header flex geometry and typography consistency
@@ -16,6 +16,7 @@ require_once __DIR__ . '/cli_only.php';
 $root = dirname(__DIR__);
 $cssDir = $root . '/student_management/assets/css';
 $viewsDir = $root . '/student_management/views';
+$shellLayout = file_get_contents($viewsDir . '/layout/app_shell_layout.php');
 
 echo "=================================================================\n";
 echo " SCHOLARAIMS UI & CSS CONSISTENCY AUDIT\n";
@@ -45,11 +46,45 @@ function report($name, $status, $details = '') {
 echo "[1. APPLICATION SHELL GEOMETRY & PADDING]\n";
 $appShellCss = file_get_contents($cssDir . '/app_shell.css');
 
-$hasShellPadding = preg_match('/\.body-wrapper\s*>\s*\.container-fluid\s*\{[^}]*padding-top:\s*100px/is', $appShellCss);
-if ($hasShellPadding) {
-    report("App Shell Container-Fluid Padding Standard", "PASS");
+$hasShellContainer = strpos($shellLayout, 'class="app-shell-content"') !== false
+    && strpos($shellLayout, 'class="app-shell-module"') !== false;
+$hasShellPadding = preg_match('/\.app-shell-content\s*\{[^}]*max-width:\s*1600px[^}]*padding:\s*85px\s+24px\s+32px/is', $appShellCss);
+$hasModuleContract = preg_match('/\.sa-module-page\s*\{[^}]*width:\s*100%[^}]*min-width:\s*0/is', $appShellCss);
+if ($hasShellContainer && $hasShellPadding && $hasModuleContract) {
+    report("Centralized App Shell Content Layout", "PASS");
 } else {
-    report("App Shell Container-Fluid Padding Standard", "FAIL", "Missing padding-top: 100px on .body-wrapper > .container-fluid");
+    report("Centralized App Shell Content Layout", "FAIL", "Missing canonical app-shell-content/app-shell-module geometry");
+}
+
+$moduleLayoutOwners = [
+    'dashboard_home.css'    => '.db-wrap',
+    'fees.css'              => '.finance-container',
+    'fee_invoices.css'      => '.finance-container',
+    'fee_reports.css'       => '.finance-container',
+    'license_status.css'    => '.license-container',
+    'audit_logs.css'        => '.audit-container',
+    'email_center.css'      => '.email-center',
+    'staff_profile.css'     => '.sp-container',
+    'sms_debug.css'         => '.sms-debug-wrapper',
+    'performance.css'       => '.performance-page-wrap',
+    'qr_generator.css'      => '.qr-studio-wrap',
+    'id_card_builder.css'   => '.id-builder-wrap',
+    'admit_card_builder.css'=> '.admit-builder-wrap',
+    'institution_profile.css' => '.iprofile-wrap',
+];
+$layoutOwnershipErrors = [];
+foreach ($moduleLayoutOwners as $cssFile => $selector) {
+    $css = file_get_contents($cssDir . '/' . $cssFile);
+    $quoted = preg_quote($selector, '/');
+    if (preg_match('/(?:^|\})\s*' . $quoted . '\s*\{([^}]*)\}/is', $css, $match)
+        && preg_match('/(?:^|;)\s*(?:width|max-width|margin|margin-inline|padding|padding-inline)\s*:/i', $match[1])) {
+        $layoutOwnershipErrors[] = "$cssFile owns outer geometry for $selector";
+    }
+}
+if (empty($layoutOwnershipErrors)) {
+    report("0 Module Stylesheets Own Page Width or Gutters", "PASS");
+} else {
+    report("0 Module Stylesheets Own Page Width or Gutters", "FAIL", implode(', ', $layoutOwnershipErrors));
 }
 
 $hasCanonicalTitle = strpos($appShellCss, '.head-header') !== false && strpos($appShellCss, '.page-title-icon') !== false;
@@ -137,6 +172,12 @@ $layoutFiles = [
     'library/books/books_layout.php',
     'library/transactions/transactions_layout.php',
     'attendance/kiosk/kiosk_layout.php',
+    'dashboard/dashboard_home_layout.php',
+    'students/filters.php',
+    'email_center/email_center_layout.php',
+    'settings/sms_debug_layout.php',
+    'staff/profile_layout.php',
+    'license/license_status_layout.php',
 ];
 
 $nestedErrors = [];
@@ -147,6 +188,9 @@ foreach ($layoutFiles as $rel) {
     
     if (preg_match('/<div\s+class="(?:\s*container\s+pt-4|\s*container-fluid\s+pt-4|\s*container-fluid\s+py-4|\s*container-fluid\s+px-4)/i', $c, $m)) {
         $nestedErrors[] = "$rel has nested: {$m[0]}";
+    }
+    if (strpos($c, 'sa-module-page') === false) {
+        $nestedErrors[] = "$rel is missing the sa-module-page shell contract";
     }
 }
 

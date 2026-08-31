@@ -17,7 +17,7 @@
     window.scholarHomeworkSubjects = <?php echo json_encode($all_subjects); ?>;
 </script>
 
-<div class="homework-page-wrap">
+<div class="sa-module-page homework-page-wrap">
     <?php include(__DIR__ . '/header.php'); ?>
 
     <?php if ($message): ?>

@@ -11,7 +11,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/license_status.css?v=<?php echo defined('SA_BUILD') ? SA_BUILD : time(); ?>">
 
-<div class="license-container license-status-page">
+<div class="sa-module-page license-status-page">
     <?php ob_start(); ?>
         <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 py-2 text-nowrap shadow-sm d-inline-flex align-items-center gap-2 btn-lic-refresh" id="btnSyncLicense">
             <i class="fas fa-sync-alt"></i> <span>Refresh Status</span>

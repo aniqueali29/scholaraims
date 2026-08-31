@@ -14,7 +14,7 @@
                     <i class="fas fa-bell"></i>
                     <span class="portal-notification-badge<?php echo $studentNotificationUnreadCount > 0 ? '' : ' d-none'; ?>"><?php echo min(99, $studentNotificationUnreadCount); ?></span>
                 </button>
-                <div class="dropdown-menu dropdown-menu-end portal-notification-menu">
+                <div class="dropdown-menu dropdown-menu-end navbar-dropdown portal-notification-menu">
                     <div class="portal-notification-heading">
                         <span>Notifications</span>
                         <button type="button" class="portal-notification-mark-all<?php echo $studentNotificationUnreadCount > 0 ? '' : ' d-none'; ?>" title="Mark all as read"><i class="fas fa-check-double"></i><span>Mark all read</span></button>

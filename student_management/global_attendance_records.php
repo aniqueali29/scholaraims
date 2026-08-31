@@ -60,7 +60,7 @@ $all_students = $attendanceService->getAllActiveStudents();
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 <input type="hidden" id="global_att_csrf" value="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<div class="global-attendance-wrap">
+<div class="sa-module-page global-attendance-wrap">
     <!-- Header & Filter Toolbar Partial -->
     <?php require __DIR__ . '/views/attendance/global_records/header_filters.php'; ?>
 

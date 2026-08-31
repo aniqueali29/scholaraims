@@ -11,7 +11,7 @@ require_once __DIR__ . '/../layout/page_header.php';
     <i class="fas fa-plus"></i>
 </button>
 
-<div class="students-page-wrap">
+<div class="sa-module-page students-page-wrap">
     
     <?php ob_start(); ?>
         <div class="dropdown">

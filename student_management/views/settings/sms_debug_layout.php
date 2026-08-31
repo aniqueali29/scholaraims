@@ -31,7 +31,7 @@ $assetBase = (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '../') . 'stu
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/sms_debug.css?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>">
 <?php endif; ?>
 
-<div class="sms-debug-wrapper" data-csrf-token="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
+<div class="sa-module-page sms-debug-wrapper" data-csrf-token="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
     <?php
     include __DIR__ . '/sms_debug_header.php';
     include __DIR__ . '/sms_debug_kpi.php';

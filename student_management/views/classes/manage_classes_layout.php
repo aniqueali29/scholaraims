@@ -29,7 +29,7 @@ if (!$isAjax): ?>
 <link rel="stylesheet" href="assets/css/classes.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="classes-page-wrap">
+<div class="sa-module-page classes-page-wrap">
     <?php include(__DIR__ . '/overview.php'); ?>
 
     <?php if (!empty($message)): ?>

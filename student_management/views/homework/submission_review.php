@@ -5,7 +5,7 @@
  */
 require_once __DIR__ . '/../layout/page_header.php';
 ?>
-<div class="homework-review-page mb-4 results-dashboard-wrapper">
+<div class="sa-module-page homework-review-page results-dashboard-wrapper">
     <?php ob_start(); ?>
             <div class="dropdown">
                 <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">

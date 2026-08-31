@@ -4,7 +4,7 @@
  */
 require_once __DIR__ . '/../layout/page_header.php';
 ?>
-<div class="container mt-5 pt-4 mb-5">
+<div class="sa-module-page">
     <form method="POST" id="quizForm" action="create_quiz.php">
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
         <?php if ($quiz_data): ?>

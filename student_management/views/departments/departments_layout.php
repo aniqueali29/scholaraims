@@ -10,10 +10,12 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 echo '<link rel="stylesheet" href="assets/css/page_header.css?v=' . (file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time()) . '">';
 echo '<link rel="stylesheet" href="assets/css/departments.css?v=' . getAssetVersion() . '">';
 
+echo '<div class="sa-module-page">';
 // Include Partial Views
 include __DIR__ . '/header.php';
 include __DIR__ . '/analytics_kpi.php';
 include __DIR__ . '/department_cards.php';
 include __DIR__ . '/modals.php';
+echo '</div>';
 ?>
 <script src="assets/js/departments.js?v=<?= getAssetVersion() ?>" nonce="<?= CSP_NONCE ?>"></script>

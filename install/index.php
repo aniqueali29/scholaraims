@@ -416,23 +416,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
         $stmt->execute();
         $stmt->close();
 
-        // Create default active academic session
-        $current_year = (int)date('Y');
-        $session_title = $current_year . '-' . ($current_year + 1);
-        $start_date = $current_year . '-01-01';
-        $end_date = ($current_year + 1) . '-12-31';
-        
-        $stmt_sess = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (?, ?, ?, ?, ?, 1)");
-        $stmt_sess->bind_param("issss", $inst_id, $session_title, $session_title, $start_date, $end_date);
-        $stmt_sess->execute();
-        $sess_id = $conn->insert_id;
-        $stmt_sess->close();
-
-        $stmt_upd = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
-        $stmt_upd->bind_param("ii", $sess_id, $inst_id);
-        $stmt_upd->execute();
-        $stmt_upd->close();
-
         // 7. Atomically write finalized .env file
         $env_content = build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key);
         $temp_env = __DIR__ . '/../.env.tmp.' . bin2hex(random_bytes(8));
@@ -856,6 +839,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
 
         .btn-next:hover {
             background: #1e40af;
+            color: #ffffff;
             box-shadow: 0 4px 12px rgba(30, 58, 138, 0.3);
         }
 

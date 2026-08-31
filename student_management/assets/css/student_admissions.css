@@ -200,8 +200,28 @@
 
 .status-badge { padding: 6px 12px; border-radius: 50px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
 .status-pending { background: #fffbeb; color: #d97706; }
+.status-under_review { background: #eff6ff; color: #2563eb; }
 .status-approved { background: #f0fdf4; color: #16a34a; }
+.status-enrolled { background: #ecfdf5; color: #047857; }
 .status-rejected { background: #fef2f2; color: #dc2626; }
+.status-withdrawn { background: #f8fafc; color: #64748b; }
+.status-duplicate { background: #fff7ed; color: #c2410c; }
+.document-pending { background: #fffbeb; color: #b45309; }
+.document-complete { background: #eff6ff; color: #2563eb; }
+.document-verified { background: #ecfdf5; color: #047857; }
+.document-failed { background: #fef2f2; color: #dc2626; }
+.document-status-select { width: auto; min-width: 185px; }
+.admission-review-history { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--perf-border); }
+.admission-history-title { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; font-weight: 700; }
+.admission-note-compose { display: grid; grid-template-columns: 1fr auto; gap: .75rem; align-items: end; }
+.admission-activity-list { display: grid; gap: .6rem; margin-top: 1rem; max-height: 220px; overflow-y: auto; }
+.admission-activity-item { padding: .7rem .8rem; border: 1px solid var(--perf-border-light); border-radius: 10px; background: var(--perf-surface-muted); }
+.admission-activity-meta { color: var(--perf-text-muted); font-size: .72rem; margin-top: .25rem; }
+@media (max-width: 576px) { .admission-note-compose { grid-template-columns: 1fr; } }
+.admission-duplicate-panel { margin-bottom: 1rem; padding: .9rem; border: 1px solid #fdba74; border-radius: 12px; background: #fff7ed; color: #9a3412; }
+.admission-duplicate-title { font-weight: 700; margin-bottom: .55rem; }
+.admission-duplicate-list { display: grid; gap: .45rem; }
+.admission-duplicate-item { padding: .55rem .65rem; border-radius: 8px; background: rgba(255,255,255,.7); }
 
 .admissions-table { width: 100%; border-collapse: collapse; }
 .admissions-table th { text-align: left; padding: 18px 20px; background: #f8fafc; color: #64748b; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
@@ -365,6 +385,9 @@
     padding: 0 16px;
     font-size: 0.8rem;
 }
+.admissions-pagination-controls .btn-filter { min-width: 36px; height: 36px; padding: 0 12px; }
+.admissions-pagination-controls .is-current-page { background: #312e81; cursor: default; opacity: 1; }
+.perf-kpi-card[data-admissions-status-filter] { cursor: pointer; }
 
 /* Modal Specific Styles */
 .admissions-modal-title {

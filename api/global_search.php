@@ -33,7 +33,7 @@ if (strlen($rawQuery) < 2) {
 $check = checkInstitutionApproval($conn);
 $institution = $check['institution'] ?? [];
 $institution_id = (int)($institution['id'] ?? 0);
-$active_session_id = (int)($_SESSION['active_session_id'] ?? ($institution['active_session_id'] ?? 0));
+$active_session_id = getEffectiveSessionId($conn, $institution_id);
 
 $userId = (int)$_SESSION['user_id'];
 $role = (string)($_SESSION['role'] ?? 'staff');

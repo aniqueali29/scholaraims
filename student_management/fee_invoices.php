@@ -94,8 +94,7 @@ if (!$isAjax): ?>
 
 <link rel="stylesheet" href="assets/css/fee_invoices.css?v=<?php echo getAssetVersion(); ?>">
 
-<div class="finance-container">
-<div class="container-fluid px-2 px-md-4 pt-4">
+<div class="sa-module-page finance-container">
 
     <!-- Page Header Partial -->
     <?php include(__DIR__ . '/views/fees/invoices_header.php'); ?>
@@ -111,7 +110,6 @@ if (!$isAjax): ?>
         </div>
     </div>
 
-</div><!-- end container-fluid -->
 </div><!-- end finance-container -->
 
 <!-- Multi-Select Action Bar Partial -->

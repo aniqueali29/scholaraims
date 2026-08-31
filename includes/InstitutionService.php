@@ -576,10 +576,10 @@ class InstitutionService {
                 }
                 $check_stmt->close();
 
-                $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, start_date, end_date, is_active) VALUES (?, ?, ?, ?, 1)");
+                $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (?, ?, ?, ?, ?, 1)");
                 if (!$stmt) throw new Exception("Database error creating session.");
 
-                $stmt->bind_param("isss", $institution_id, $session_name, $start_date, $end_date);
+                $stmt->bind_param("issss", $institution_id, $session_name, $session_name, $start_date, $end_date);
                 if (!$stmt->execute()) {
                     $stmt->close();
                     throw new Exception("Failed to insert session record: " . $conn->error);

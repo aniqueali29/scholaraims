@@ -30,7 +30,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="container-fluid py-4 student-performance-view-page" id="performanceViewContainer" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>" data-export-end-date="<?php echo date('Y-m-d'); ?>">
+<div class="sa-module-page student-performance-view-page" id="performanceViewContainer" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>" data-export-end-date="<?php echo date('Y-m-d'); ?>">
     <!-- Header Demographic Dossier Card -->
     <?php include __DIR__ . '/header_card.php'; ?>
 

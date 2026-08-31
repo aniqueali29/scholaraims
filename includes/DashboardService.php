@@ -14,6 +14,21 @@ require_once(__DIR__ . '/EnvLoader.php');
 require_once(__DIR__ . '/app_context.php');
 
 class DashboardService {
+    public static function needsInitialSetup(mysqli $conn, int $institution_id): bool {
+        $stmt = $conn->prepare("SELECT id FROM academic_sessions WHERE institution_id = ? LIMIT 1");
+        if (!$stmt) {
+            return false;
+        }
+
+        $stmt->bind_param("i", $institution_id);
+        $stmt->execute();
+        $stmt->store_result();
+        $needsSetup = $stmt->num_rows === 0;
+        $stmt->close();
+
+        return $needsSetup;
+    }
+
     private mysqli $conn;
 
     public function __construct(mysqli $conn) {

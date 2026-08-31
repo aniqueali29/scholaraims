@@ -171,7 +171,7 @@ $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
 <link rel="stylesheet" href="assets/css/institution_profile.css?v=<?php echo getAssetVersion(); ?>">
 
-<div class="iprofile-wrap">
+<div class="sa-module-page iprofile-wrap">
     <?php if ($message): ?>
         <script nonce="<?php echo CSP_NONCE; ?>">
             (function() {
