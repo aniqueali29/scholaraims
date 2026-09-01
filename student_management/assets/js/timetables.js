@@ -6,6 +6,22 @@
 (function() {
     'use strict';
 
+    if (window.TIMETABLE_EVENT_CONTROLLER) {
+        window.TIMETABLE_EVENT_CONTROLLER.abort();
+    }
+    const timetableEventController = new AbortController();
+    window.TIMETABLE_EVENT_CONTROLLER = timetableEventController;
+
+    ['slotModal', 'copyModal'].forEach(function(id) {
+        const current = document.querySelector('#module-content #' + id) || document.getElementById(id);
+        document.querySelectorAll('#' + id).forEach(function(modal) {
+            if (modal !== current) {
+                try { bootstrap.Modal.getInstance(modal)?.dispose(); } catch (e) { }
+                modal.remove();
+            }
+        });
+    });
+
     // Global state pointers
     var slotModalInstance = null;
     var copyModalInstance = null;
@@ -601,9 +617,19 @@
         if (e.target.closest('.js-submit-copy')) {
             submitCopy();
         }
-    });
+    }, { signal: timetableEventController.signal });
 
     document.addEventListener('change', function(e) {
+        if (e.target.matches('#subjectInp')) {
+            const slotId = Number(document.getElementById('slotId')?.value || 0);
+            const staffInput = document.getElementById('staffInp');
+            if (slotId === 0 && staffInput) {
+                staffInput.value = e.target.selectedOptions[0]?.dataset.teacher || '0';
+            }
+            checkConflicts();
+            return;
+        }
+
         const filter = e.target.closest('.js-tt-filter');
         if (filter) {
             window.loadTimetableFilter(filter.dataset.filter, filter.value);
@@ -635,7 +661,7 @@
         if (sectionTarget) {
             updateTargetSections(sectionTarget.value);
         }
-    });
+    }, { signal: timetableEventController.signal });
 
     // Drag and Drop Initialization
     function initSortable() {
@@ -688,7 +714,7 @@
                     menu.style.top = top + 'px';
                     
                     setTimeout(() => {
-                        document.addEventListener('click', closeContextMenu);
+                        document.addEventListener('click', closeContextMenu, { signal: timetableEventController.signal });
                     }, 10);
                 });
             });
@@ -773,7 +799,7 @@
     }
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initSortable);
+        document.addEventListener('DOMContentLoaded', initSortable, { signal: timetableEventController.signal });
     } else {
         initSortable();
     }

@@ -1,0 +1,172 @@
+<?php
+/**
+ * Test Fee SMS Queueing, Opt-Out Enforcement, Execute Checks, and Phone Normalization
+ * 
+ * Follows Core Project Rule 6:
+ * - Uses dedicated DEV_TEST_ prefixed fixtures.
+ * - Guaranteed teardown in try...finally block.
+ * - Zero live customer data alteration.
+ */
+
+error_reporting(E_ALL);
+ini_set('display_errors', '1');
+
+require_once __DIR__ . '/../connection/db_config.php';
+restore_error_handler();
+restore_exception_handler();
+
+require_once __DIR__ . '/../includes/FeeService.php';
+require_once __DIR__ . '/../includes/AttendanceService.php';
+require_once __DIR__ . '/../includes/SmsService.php';
+
+function test_assert($condition, $msg) {
+    if (!$condition) {
+        fwrite(STDERR, "FAIL: $msg\n");
+        exit(1);
+    }
+    echo "[PASS] $msg\n";
+}
+
+$tz = new DateTimeZone('Asia/Karachi');
+
+// Isolated Test Scope using existing institution 1
+$testInstitutionId = 1;
+$testSessionId = 1;
+$testUserId = 1;
+
+$createdStudentIds = [];
+$createdInvoiceIds = [];
+$createdQueueIds = [];
+$fixtureId = bin2hex(random_bytes(4));
+
+try {
+    $feeService = new FeeService($conn, $testInstitutionId, $testSessionId, $tz);
+    $attService = new AttendanceService($conn, $testInstitutionId, $testSessionId, $testUserId, $tz);
+
+    echo "--- Step 1: Testing Robust Phone Normalization ---\n";
+    test_assert($feeService->normalizePhone('+abc') === '', "normalizePhone('+abc') returns empty string");
+    test_assert($feeService->normalizePhone('abc') === '', "normalizePhone('abc') returns empty string");
+    test_assert($feeService->normalizePhone('+') === '', "normalizePhone('+') returns empty string");
+    test_assert($feeService->normalizePhone('123') === '', "normalizePhone('123') with < 7 digits returns empty string");
+    test_assert($feeService->normalizePhone('03162439395') === '+923162439395', "normalizePhone('03162439395') converts to '+923162439395'");
+    test_assert($feeService->normalizePhone('316 2439395') === '+923162439395', "normalizePhone('316 2439395') converts to '+923162439395'");
+    test_assert($feeService->normalizePhone('+18596817023') === '+18596817023', "normalizePhone('+18596817023') preserves international E.164");
+
+    test_assert($attService->normalizePhone('+abc') === '', "AttendanceService normalizePhone('+abc') returns empty string");
+    test_assert($attService->normalizePhone('03001234567') === '+923001234567', "AttendanceService normalizePhone('03001234567') converts to '+923001234567'");
+
+    $rn1 = 'DEV_RN_V_' . $fixtureId;
+    $rn2 = 'DEV_RN_I_' . $fixtureId;
+    $validStudentName = 'DEV_TEST_SMS_' . $fixtureId . '_VALID';
+    $invalidStudentName = 'DEV_TEST_SMS_' . $fixtureId . '_INVALID';
+    $validInvoiceTitle = 'DEV_TEST_SMS_' . $fixtureId . '_VALID';
+    $invalidInvoiceTitle = 'DEV_TEST_SMS_' . $fixtureId . '_INVALID';
+
+    // Create Isolated Test Fixtures
+    $conn->query("INSERT INTO students (institution_id, session_id, name, roll_no, class_name, section, parent_phone, phone, status) 
+                  VALUES ($testInstitutionId, $testSessionId, '$validStudentName', '$rn1', 'Class 10', 'A', '03162439395', '03162439395', 'active')");
+    test_assert($conn->affected_rows === 1, 'Created valid isolated student fixture');
+    $validStudentId = $conn->insert_id;
+    $createdStudentIds[] = $validStudentId;
+
+    $invalidInsert = $conn->query("INSERT INTO students (institution_id, session_id, name, roll_no, class_name, section, parent_phone, phone, status) 
+                  VALUES ($testInstitutionId, $testSessionId, '$invalidStudentName', '$rn2', 'Class 10', 'B', '+abc', 'invalid', 'active')");
+    test_assert($invalidInsert === true, 'Created invalid isolated student fixture: ' . $conn->error);
+    $invalidStudentId = $conn->insert_id;
+    $createdStudentIds[] = $invalidStudentId;
+
+    $conn->query("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, paid_amount, due_date, status) 
+                  VALUES ($testInstitutionId, $testSessionId, $validStudentId, '$validInvoiceTitle', 5000.00, 0.00, '2026-09-30', 'unpaid')");
+    test_assert($conn->affected_rows === 1, 'Created valid isolated invoice fixture');
+    $validInvoiceId = $conn->insert_id;
+    $createdInvoiceIds[] = $validInvoiceId;
+
+    $conn->query("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, paid_amount, due_date, status) 
+                  VALUES ($testInstitutionId, $testSessionId, $invalidStudentId, '$invalidInvoiceTitle', 3000.00, 0.00, '2026-09-30', 'unpaid')");
+    test_assert($conn->affected_rows === 1, 'Created invalid isolated invoice fixture');
+    $invalidInvoiceId = $conn->insert_id;
+    $createdInvoiceIds[] = $invalidInvoiceId;
+
+    echo "--- Step 2: Testing Fee SMS Opt-Out Enforcement (enable_sms_fees = 0) ---\n";
+    $disabledFeeSettings = [
+        'enable_sms' => 1,
+        'enable_sms_fees' => 0,
+        'messaging_mode' => 'sms'
+    ];
+    $resOptOut = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $disabledFeeSettings);
+    test_assert($resOptOut['status'] === 'error', "resendInvoiceSMS fails closed when enable_sms_fees = 0");
+    test_assert(strpos($resOptOut['message'], 'disabled') !== false, "Error message informs user fee SMS is disabled");
+
+    echo "--- Step 3: Testing Global SMS Disabled (enable_sms = 0) ---\n";
+    $disabledGlobalSettings = [
+        'enable_sms' => 0,
+        'enable_sms_fees' => 1,
+        'messaging_mode' => 'sms'
+    ];
+    $resGlobal = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $disabledGlobalSettings);
+    test_assert($resGlobal['status'] === 'error', "resendInvoiceSMS fails closed when global enable_sms = 0");
+
+    echo "--- Step 4: Testing Invalid Phone Rejection ---\n";
+    $enabledSettings = [
+        'enable_sms' => 1,
+        'enable_sms_fees' => 1,
+        'messaging_mode' => 'sms',
+        'sms_template_fees' => 'Fee Alert: [Student Name], invoice [Invoice #] for [Amount] is due on [Due Date].'
+    ];
+    $resInvalidPhone = $feeService->resendInvoiceSMS($invalidInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings);
+    test_assert($resInvalidPhone['status'] === 'error', "resendInvoiceSMS rejects student with non-digit phone number");
+    test_assert(strpos($resInvalidPhone['message'], 'valid') !== false, "Error message indicates no valid phone number found");
+
+    echo "--- Step 5: Testing Successful Invoice SMS Enqueuing on Isolated Fixture ---\n";
+    $resSuccess = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings);
+    test_assert($resSuccess['status'] === 'success', "resendInvoiceSMS returns success for valid test invoice");
+
+    $qCheck = $conn->query("SELECT * FROM sms_queue WHERE institution_id = $testInstitutionId AND student_id = $validStudentId ORDER BY id DESC LIMIT 1")->fetch_assoc();
+    test_assert($qCheck !== null, "Queue record was created in sms_queue for isolated test institution");
+    test_assert($qCheck['status'] === 'pending', "Queue status is pending");
+    test_assert(strpos($qCheck['message'], 'Fee Alert:') !== false, "Message contains formatted fee template");
+    test_assert($qCheck['phone_number'] === '+923162439395', "Recipient phone is normalized to +923162439395");
+    $createdQueueIds[] = (int)$qCheck['id'];
+
+    echo "--- Step 6: Testing Attendance Queue Empty-Phone Guard ---\n";
+    // Invoke triggerSmsQueue via Reflection to test the guard directly
+    $refMethod = new ReflectionMethod(AttendanceService::class, 'triggerSmsQueue');
+    $refMethod->setAccessible(true);
+
+    $testStudentObjInvalid = [
+        'id' => $invalidStudentId,
+        'name' => 'DEV_TEST_Student_Invalid',
+        'parent_phone' => '+abc',
+        'class_name' => 'Class 10',
+        'section' => 'B',
+        'roll_no' => $rn2
+    ];
+    $testAttSettings = [
+        'enable_sms' => 1,
+        'sms_template_checkin' => 'Hello [Student Name], checked in at [Time].',
+        'messaging_mode' => 'sms'
+    ];
+
+    $preCount = (int)$conn->query("SELECT COUNT(*) as c FROM sms_queue WHERE institution_id = $testInstitutionId AND student_id = $invalidStudentId")->fetch_assoc()['c'];
+    $refMethod->invoke($attService, 'checkin', $testStudentObjInvalid, $testAttSettings, '08:00:00');
+    $postCount = (int)$conn->query("SELECT COUNT(*) as c FROM sms_queue WHERE institution_id = $testInstitutionId AND student_id = $invalidStudentId")->fetch_assoc()['c'];
+    test_assert($preCount === $postCount, "AttendanceService does not enqueue SMS when normalized phone is invalid or empty");
+
+    echo "--- ALL FEE & ATTENDANCE SMS TESTS PASSED SUCCESSFULLY ---\n";
+
+} finally {
+    // Guaranteed Teardown of Isolated Test Data
+    if (!empty($createdQueueIds)) {
+        $idsStr = implode(',', array_map('intval', $createdQueueIds));
+        $conn->query("DELETE FROM sms_queue WHERE id IN ($idsStr)");
+    }
+    if (!empty($createdInvoiceIds)) {
+        $idsStr = implode(',', array_map('intval', $createdInvoiceIds));
+        $conn->query("DELETE FROM fee_invoices WHERE id IN ($idsStr)");
+    }
+    if (!empty($createdStudentIds)) {
+        $idsStr = implode(',', array_map('intval', $createdStudentIds));
+        $conn->query("DELETE FROM students WHERE id IN ($idsStr)");
+    }
+    echo "--- Guaranteed Test Fixture Teardown Completed ---\n";
+}

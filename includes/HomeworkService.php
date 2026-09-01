@@ -129,7 +129,7 @@ class HomeworkService {
      */
     public function getAllSubjects(): array {
         $subjects = [];
-        $stmt = $this->conn->prepare("SELECT id, subject_name, class_name, section, technology_id FROM subjects WHERE institution_id = ?");
+        $stmt = $this->conn->prepare("SELECT id, subject_name, class_name, section, technology_id FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0");
         if ($stmt) {
             $stmt->bind_param("i", $this->institution_id);
             $stmt->execute();
@@ -513,7 +513,7 @@ class HomeworkService {
     public function getHomeworkDetails(int $hw_id): ?array {
         $stmt = $this->conn->prepare("SELECT h.*, s.subject_name 
                                 FROM homework h 
-                                LEFT JOIN subjects s ON h.subject_id = s.id 
+                                LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                                 WHERE h.id = ? AND h.institution_id = ?");
         if (!$stmt) return null;
 
@@ -706,7 +706,7 @@ class HomeworkService {
     public function getStudentAssignments(int $student_id, int $institution_id, string $class_name, string $section, int $session_id, int $dept_id = 0, int $tech_id = 0): array {
         $sql = "SELECT h.*, h.token, s.subject_name, sub.status as sub_status, sub.id as sub_id, sub.grade, sub.feedback 
                 FROM homework h 
-                LEFT JOIN subjects s ON h.subject_id = s.id 
+                LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                 LEFT JOIN homework_submissions sub ON h.id = sub.homework_id AND sub.student_id = ?
                 WHERE h.institution_id = ? 
                 AND h.class_name = ? 

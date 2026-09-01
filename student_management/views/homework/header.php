@@ -7,7 +7,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 <?php ob_start(); ?>
     <div class="homework-controls-row">
         <!-- Class Filter Dropdown -->
-        <select class="pro-filter-select shadow-none js-homework-filter" style="min-width: 140px;">
+        <select class="pro-filter-select shadow-none js-homework-filter" style="width: 140px; min-width: 140px;">
             <option value="" <?php echo empty($class_filter) ? 'selected' : ''; ?>>All Classes</option>
             <?php foreach ($classes as $c): ?>
                 <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
@@ -18,7 +18,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 
         <!-- Department / Technology Filter Dropdown -->
         <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-        <select id="filterDeptTech" class="pro-filter-select shadow-none js-homework-filter" style="min-width: 180px;">
+        <select id="filterDeptTech" class="pro-filter-select shadow-none js-homework-filter" style="width: 180px; min-width: 180px;">
             <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Programs'; ?></option>
             <?php foreach ($departments as $dept): 
                 if ($is_restricted_role) {

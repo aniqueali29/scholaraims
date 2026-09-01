@@ -1162,6 +1162,7 @@ class FeeService {
             SELECT SUM(amount) AS total_amount
             FROM fee_payments
             WHERE institution_id = ?
+              AND status = 'captured'
               AND DATE(created_at) BETWEEN ? AND ?
         ");
         if ($stmt) {
@@ -1226,6 +1227,7 @@ class FeeService {
             JOIN  students         s    ON i.student_id  = s.id AND s.institution_id = p.institution_id
             LEFT JOIN academic_sessions sess ON p.session_id = sess.id AND sess.institution_id = p.institution_id
             WHERE p.institution_id = ?
+              AND p.status = 'captured'
               AND DATE(p.created_at) BETWEEN ? AND ?
             ORDER BY p.created_at DESC
         ");
@@ -2022,7 +2024,7 @@ class FeeService {
     }
 
     public function resendInvoiceSMS(int $id, array $institution, ?array $smsSettings): array {
-        $stmt = $this->conn->prepare("SELECT fi.*, s.name, s.parent_phone
+        $stmt = $this->conn->prepare("SELECT fi.*, s.name as student_name, s.class_name, s.section, s.roll_no, s.parent_phone, s.phone
                                       FROM fee_invoices fi
                                       JOIN students s ON fi.student_id = s.id AND s.institution_id = fi.institution_id
                                       WHERE fi.id = ? AND fi.institution_id = ?");
@@ -2031,11 +2033,76 @@ class FeeService {
         $inv = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
-        if (!$inv || empty($inv['parent_phone'])) {
-            return ['status' => 'error', 'message' => 'Invoice or student phone number not found.'];
+        if (!$inv) {
+            return ['status' => 'error', 'message' => 'Invoice not found.'];
         }
 
-        return ['status' => 'success', 'message' => "SMS notice queued for {$inv['parent_phone']}."];
+        $raw_phone = !empty($inv['parent_phone']) ? $inv['parent_phone'] : ($inv['phone'] ?? '');
+        $target_contact = $this->normalizePhone((string)$raw_phone);
+
+        if (empty($target_contact)) {
+            return ['status' => 'error', 'message' => 'No valid student or parent phone number found.'];
+        }
+
+        if (empty($smsSettings) || empty($smsSettings['enable_sms'])) {
+            return ['status' => 'error', 'message' => 'SMS & WhatsApp messaging is disabled in Institution Profile.'];
+        }
+
+        if (isset($smsSettings['enable_sms_fees']) && (int)$smsSettings['enable_sms_fees'] === 0) {
+            return ['status' => 'error', 'message' => 'Fees & Invoices SMS notifications are disabled in settings.'];
+        }
+
+        $template = !empty(trim((string)($smsSettings['sms_template_fees'] ?? '')))
+            ? $smsSettings['sms_template_fees']
+            : 'Fee Alert: [Student Name], your invoice for [Month] of [Amount] is due.';
+
+        $s_class = ($inv['class_name'] ?? '') . (!empty($inv['section']) ? ' ('.$inv['section'].')' : '');
+        $remaining_amount = max(0, (float)$inv['total_amount'] - (float)$inv['paid_amount']);
+        $formatted_amount = number_format($remaining_amount, 2);
+        $due_date_str = !empty($inv['due_date']) ? date('d M Y', strtotime($inv['due_date'])) : date('d M Y');
+        $month_str = !empty($inv['due_date']) ? date('F Y', strtotime($inv['due_date'])) : date('F Y');
+
+        $msg = str_ireplace(
+            ['[Student Name]', '[Student Class/Year]', '[Roll No]', '[Amount]', '[Month]', '[Date]', '[Due Date]', '[Invoice #]', '[Invoice No]'],
+            [$inv['student_name'] ?? '', $s_class, $inv['roll_no'] ?? '', $formatted_amount, $month_str, $due_date_str, $due_date_str, '#' . $inv['id'], '#' . $inv['id']],
+            $template
+        );
+
+        $mode = $smsSettings['messaging_mode'] ?? 'sms';
+        $source = 'fee';
+
+        $q_stmt = $this->conn->prepare("INSERT INTO sms_queue (institution_id, student_id, source, phone_number, message, messaging_mode, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')");
+        if ($q_stmt) {
+            $student_id = (int)$inv['student_id'];
+            $q_stmt->bind_param("iissss", $this->institutionId, $student_id, $source, $target_contact, $msg, $mode);
+            $executed = $q_stmt->execute();
+            $q_stmt->close();
+            if ($executed) {
+                return ['status' => 'success', 'message' => "Fee SMS notice queued for {$target_contact}."];
+            }
+        }
+
+        return ['status' => 'error', 'message' => 'Failed to enqueue SMS message.'];
+    }
+
+    public function normalizePhone(string $phone): string {
+        if (empty($phone)) return '';
+        $digits = preg_replace('/\D/', '', $phone);
+        $len = strlen($digits);
+        if ($len < 7 || $len > 15) {
+            return '';
+        }
+
+        // Pakistani mobile numbers: 03XXXXXXXXX (11 digits) or 3XXXXXXXXX (10 digits)
+        if ($len === 11 && $digits[0] === '0' && $digits[1] === '3') {
+            return '+92' . substr($digits, 1);
+        }
+        if ($len === 10 && $digits[0] === '3') {
+            return '+92' . $digits;
+        }
+
+        // International numbers with country code already present
+        return '+' . $digits;
     }
 
     public function applyDiscount(int $id, float $amount, string $reason, string $userEmail): array {

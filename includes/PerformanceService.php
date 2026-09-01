@@ -21,7 +21,7 @@ class PerformanceService {
               FROM assessment_events e
               JOIN grading_categories c ON e.category_id = c.id
               JOIN grading_schemes s ON c.scheme_id = s.id
-              JOIN subjects subj ON e.subject_id = subj.id
+              JOIN subjects subj ON e.subject_id = subj.id AND subj.institution_id = e.institution_id
               WHERE e.institution_id = ? AND e.academic_session_id = ? AND e.status = 'Active'";
         
         if (!empty($user_tech_ids)) {
@@ -48,7 +48,7 @@ class PerformanceService {
         // 1. Verify Event and get class/section scope
         $q = "SELECT e.*, subj.class_name, subj.section, subj.technology_id 
               FROM assessment_events e 
-              JOIN subjects subj ON e.subject_id = subj.id 
+              JOIN subjects subj ON e.subject_id = subj.id AND subj.institution_id = e.institution_id
               WHERE e.id = ? AND e.institution_id = ? AND e.academic_session_id = ?";
         
         if (!$isAdmin && !empty($user_tech_ids)) {
@@ -362,7 +362,7 @@ class PerformanceService {
         $recent_performance = [];
         $recent_perf_query = "SELECT p.*, s.subject_name, ae.title as event_title 
                               FROM performance p
-                              JOIN subjects s ON p.subject_id = s.id
+                              JOIN subjects s ON p.subject_id = s.id AND s.institution_id = p.institution_id
                               LEFT JOIN assessment_events ae ON p.assessment_event_id = ae.id
                               WHERE p.student_id = ?
                               ORDER BY p.exam_date DESC, p.created_at DESC
@@ -380,7 +380,7 @@ class PerformanceService {
         $homework_list = [];
         if ($student_class) {
             $hw_q = "SELECT h.*, s.subject_name FROM homework h 
-                     LEFT JOIN subjects s ON h.subject_id = s.id
+                     LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                      WHERE h.institution_id = ? AND h.class_name = ? 
                      ORDER BY h.due_date DESC LIMIT 5";
             $hw_stmt = $conn->prepare($hw_q);
@@ -396,7 +396,7 @@ class PerformanceService {
         if ($student_class) {
             $quiz_q = "SELECT q.*, s.subject_name 
                        FROM quizzes q 
-                       LEFT JOIN subjects s ON q.subject_id = s.id
+                       LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id
                        WHERE q.institution_id = ? AND q.class_name = ?
                        ORDER BY q.start_time DESC LIMIT 5";
             $q_stmt = $conn->prepare($quiz_q);
@@ -555,7 +555,7 @@ class PerformanceService {
         $exams = [];
         $exam_q = "SELECT p.*, s.subject_name 
                    FROM performance p 
-                   JOIN subjects s ON p.subject_id = s.id 
+                   JOIN subjects s ON p.subject_id = s.id AND s.institution_id = p.institution_id
                    WHERE p.student_id = ? 
                    ORDER BY p.exam_date DESC";
         $stmt = $conn->prepare($exam_q);
@@ -1194,7 +1194,7 @@ class PerformanceService {
      */
     public static function getStudentExamHistory(mysqli $conn, int $institutionId, int $studentId): array {
         $exams = [];
-        $stmt = $conn->prepare("SELECT p.*, s.subject_name FROM performance p JOIN subjects s ON p.subject_id = s.id WHERE p.student_id = ? AND p.institution_id = ? ORDER BY p.exam_date DESC");
+        $stmt = $conn->prepare("SELECT p.*, s.subject_name FROM performance p JOIN subjects s ON p.subject_id = s.id AND s.institution_id = p.institution_id WHERE p.student_id = ? AND p.institution_id = ? ORDER BY p.exam_date DESC");
         if ($stmt) {
             $stmt->bind_param("ii", $studentId, $institutionId);
             $stmt->execute();
@@ -1303,7 +1303,7 @@ class PerformanceService {
         $exams = [];
         $exam_q = "SELECT p.*, s.subject_name 
                    FROM performance p 
-                   JOIN subjects s ON p.subject_id = s.id 
+                   JOIN subjects s ON p.subject_id = s.id AND s.institution_id = p.institution_id
                    WHERE p.student_id = ? 
                    ORDER BY p.exam_date DESC";
         if ($stmt = $conn->prepare($exam_q)) {

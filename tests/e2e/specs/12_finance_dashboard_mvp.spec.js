@@ -4,7 +4,8 @@
  * E2E Playwright Test Suite: 12_finance_dashboard_mvp.spec.js
  *
  * FIXTURE EXPECTED VALUES (set by setup_finance_fixtures.php):
- *   today_amount  = 2500  (Cash captured today; voided 999 excluded)
+ *   today_amount  = 2500 (or 4000 on the first day of a month, when the MTD
+ *                   fixture must also use today; voided 999 excluded)
  *   mtd_amount    = 4000  (2500 today + 1500 MTD; voided 999 excluded)
  *   outstanding   ≥ 9000  (E2E: 6000+3000; real invoice adds 48000 → 57000 total)
  *   overdue_count = 1     (only E2E_TEST_Finance_Overdue is >15d past due)
@@ -80,9 +81,9 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
     const kpiCards = page.locator('#finance-kpi-grid .kpi-card');
     await expect(kpiCards).toHaveCount(4);
 
-    // KPI 1 — Today's Collections: 2500 (voided 999 excluded)
+    // KPI 1 — Today's Collections: 2500 (4000 on the first day of a month).
     const todayText = await kpiCards.nth(0).textContent();
-    expect(todayText).toContain('2,500');
+    expect(todayText).toContain(new Date().getDate() === 1 ? '4,000' : '2,500');
 
     // KPI 2 — MTD: 4000 (2500+1500; voided excluded)
     const mtdText = await kpiCards.nth(1).textContent();

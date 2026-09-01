@@ -12,53 +12,94 @@
     </h5>
 </div>
 <div class="lib-table-card fee-report-table-card">
-    <div class="table-responsive">
+    <div class="table-responsive fee-report-table-responsive">
         <table id="reportsTable" class="lib-table fee-report-table w-100">
             <thead>
                 <tr>
-                    <th class="ps-3 ps-md-4" style="width: 120px;">Date</th>
-                    <th style="width: 100px;">Receipt #</th>
-                    <th style="min-width: 190px;">Student</th>
-                    <th style="width: 110px;">Class</th>
-                    <th style="width: 145px;">Session</th>
-                    <th style="min-width: 190px;">Invoice Details</th>
-                    <th style="width: 135px;">Method</th>
-                    <th class="text-end pe-3 pe-md-4" style="width: 125px;">Amount (<?php echo INST_CURRENCY_CODE; ?>)</th>
+                    <th class="ps-3 ps-md-4 report-col-date" style="width: 120px;">Date</th>
+                    <th class="report-col-receipt" style="width: 100px;">Receipt #</th>
+                    <th class="report-col-student" style="min-width: 190px;">Student</th>
+                    <th class="report-col-class" style="width: 110px;">Class</th>
+                    <th class="report-col-session" style="width: 145px;">Session</th>
+                    <th class="report-col-invoice" style="min-width: 190px;">Invoice Details</th>
+                    <th class="report-col-method" style="width: 135px;">Method</th>
+                    <th class="text-end pe-3 pe-md-4 report-col-amount" style="width: 125px;">Amount (<?php echo htmlspecialchars(INST_CURRENCY_CODE, ENT_QUOTES, 'UTF-8'); ?>)</th>
                 </tr>
             </thead>
             <tbody>
+                <?php if (empty($payments)): ?>
+                <tr class="report-empty-row">
+                    <td colspan="8" class="text-center py-5 text-muted report-empty-state">
+                        <div class="empty-state">
+                            <i class="fas fa-receipt fa-3x mb-3 text-secondary opacity-50"></i>
+                            <h6 class="fw-bold">No payment records found</h6>
+                            <p class="small text-muted mb-0">Try selecting a different date range or filter preset.</p>
+                        </div>
+                    </td>
+                </tr>
+                <?php else: ?>
                 <?php foreach ($payments as $p): ?>
-                <tr>
-                    <td class="ps-3 ps-md-4">
-                        <span class="small text-muted text-nowrap"><?php echo date('M d, Y', strtotime($p['payment_date'])); ?></span>
-                        <div class="small text-muted"><?php echo date('h:i A', strtotime($p['payment_date'])); ?></div>
+                <tr class="report-row">
+                    <td class="ps-3 ps-md-4 report-cell-date" data-label="Date">
+                        <span class="report-field-label">Date & Time</span>
+                        <div class="report-field-value report-date-wrap">
+                            <span class="small text-muted text-nowrap report-date-day"><?php echo date('M d, Y', strtotime($p['payment_date'])); ?></span>
+                            <span class="small text-muted report-date-time"><?php echo date('h:i A', strtotime($p['payment_date'])); ?></span>
+                        </div>
                     </td>
-                    <td class="text-muted">#<?php echo htmlspecialchars($p['receipt_id']); ?></td>
-                    <td>
-                        <div class="text-dark text-truncate" style="max-width: 220px;" title="<?php echo htmlspecialchars($p['student_name']); ?>"><?php echo htmlspecialchars($p['student_name']); ?></div>
-                        <div class="small text-muted">Roll: <?php echo htmlspecialchars($p['roll_no']); ?></div>
+                    <td class="text-muted report-cell-receipt" data-label="Receipt #">
+                        <span class="report-field-label">Receipt</span>
+                        <span class="report-field-value report-receipt-badge">#<?php echo htmlspecialchars($p['receipt_id']); ?></span>
                     </td>
-                    <td><?php echo htmlspecialchars($p['class_name']); ?></td>
-                    <td><span class="badge bg-secondary rounded-pill text-nowrap"><?php echo htmlspecialchars($p['session_name'] ?? 'N/A'); ?></span></td>
-                    <td>
-                        <span class="text-truncate d-inline-block" style="max-width: 240px;" title="<?php echo htmlspecialchars($p['invoice_title']); ?>"><?php echo htmlspecialchars($p['invoice_title']); ?></span>
+                    <td class="report-cell-student" data-label="Student">
+                        <div class="text-dark fw-bold text-truncate report-student-name" title="<?php echo htmlspecialchars($p['student_name']); ?>"><?php echo htmlspecialchars($p['student_name']); ?></div>
+                        <div class="small text-muted report-student-meta">
+                            <span class="report-student-roll">Roll: <?php echo htmlspecialchars($p['roll_no']); ?></span>
+                            <span class="report-meta-dot">&bull;</span>
+                            <span class="report-student-class"><?php echo htmlspecialchars($p['class_name']); ?></span>
+                            <?php if (!empty($p['session_name'])): ?>
+                                <span class="report-meta-dot">&bull;</span>
+                                <span class="badge bg-secondary rounded-pill report-session-inline-badge"><?php echo htmlspecialchars($p['session_name']); ?></span>
+                            <?php endif; ?>
+                        </div>
                     </td>
-                    <td>
-                        <span class="badge bg-light text-dark border text-nowrap">
-                            <i class="fas fa-<?php echo $p['payment_method'] === 'bank_transfer' ? 'university' : 'money-bill'; ?> text-secondary me-1"></i>
-                            <?php echo ucwords(str_replace('_', ' ', $p['payment_method'])); ?>
+                    <td class="report-cell-class" data-label="Class">
+                        <span class="report-field-label">Class</span>
+                        <span class="report-field-value report-class-text"><?php echo htmlspecialchars($p['class_name']); ?></span>
+                    </td>
+                    <td class="report-cell-session" data-label="Session">
+                        <span class="report-field-label">Session</span>
+                        <span class="report-field-value"><span class="badge bg-secondary rounded-pill text-nowrap report-session-badge"><?php echo htmlspecialchars($p['session_name'] ?? 'N/A'); ?></span></span>
+                    </td>
+                    <td class="report-cell-invoice" data-label="Invoice Details">
+                        <div class="report-invoice-pill">
+                            <i class="fas fa-file-invoice text-primary report-invoice-icon me-1"></i>
+                            <span class="text-truncate d-inline-block report-invoice-title" title="<?php echo htmlspecialchars($p['invoice_title']); ?>"><?php echo htmlspecialchars($p['invoice_title']); ?></span>
+                        </div>
+                    </td>
+                    <td class="report-cell-method" data-label="Method">
+                        <span class="report-field-label">Payment Method</span>
+                        <span class="report-field-value">
+                            <span class="badge bg-light text-dark border text-nowrap report-method-badge">
+                                <i class="fas fa-<?php echo $p['payment_method'] === 'bank_transfer' ? 'university' : 'money-bill'; ?> text-secondary me-1"></i>
+                                <?php echo ucwords(str_replace('_', ' ', $p['payment_method'])); ?>
+                            </span>
                         </span>
                     </td>
-                    <td class="text-end pe-3 pe-md-4 text-success">
-                        <?php echo number_format($p['amount'], 2); ?>
+                    <td class="text-end pe-3 pe-md-4 text-success report-cell-amount" data-label="Amount">
+                        <span class="report-field-label">Amount Collected</span>
+                        <span class="report-field-value report-amount-value fw-bold text-success">
+                            <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($p['amount'], 2); ?>
+                        </span>
                     </td>
                 </tr>
                 <?php endforeach; ?>
+                <?php endif; ?>
             </tbody>
             <tfoot>
-                <tr>
-                    <th colspan="7" class="text-end fw-normal">Grand Total:</th>
-                    <th class="text-end pe-3 pe-md-4 fw-normal text-success"><?php echo number_format($total_collected, 2); ?></th>
+                <tr class="report-footer-row">
+                    <th colspan="7" class="text-end fw-bold report-footer-label">Grand Total:</th>
+                    <th class="text-end pe-3 pe-md-4 fw-bold text-success report-footer-val"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($total_collected, 2); ?></th>
                 </tr>
             </tfoot>
         </table>

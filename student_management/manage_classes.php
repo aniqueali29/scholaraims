@@ -28,6 +28,7 @@ if (!checkPermission('manage_classes')) {
         exit;
     } else {
         while (ob_get_level()) ob_end_clean();
+        http_response_code(403);
         header('Content-Type: application/json');
         echo json_encode(['status' => 'error', 'message' => 'Access Denied: Permission manage_classes required.']);
         exit;

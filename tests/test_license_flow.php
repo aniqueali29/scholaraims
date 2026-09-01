@@ -3,7 +3,7 @@
 // Verifies migration safety, activation binding, instance ID collision, and reset logic.
 require_once __DIR__ . '/../license_server/config.php';
 
-$skipEmail = in_array('--skip-email', $argv, true);
+$runLiveEmail = in_array('--live-email', $argv, true);
 $migrationUser = trim((string)(getenv('LICENSE_SERVER_TEST_MIGRATION_DB_USER') ?: ''));
 $migrationConn = null;
 if ($migrationUser !== '') {
@@ -271,8 +271,8 @@ assert_test(strpos($dry_run_output, 'DRY RUN MODE') !== false, "Dry run script f
 echo " -> Dry-run output verified.\n";
 
 $exp_id = 0;
-if ($skipEmail) {
-    echo "\n12. Live expiry reminder skipped (--skip-email)\n";
+if (!$runLiveEmail) {
+    echo "\n12. Live expiry reminder skipped (use --live-email with configured SMTP)\n";
 } else {
     echo "\n12. Verify 14-Day DEV_TEST Expiry Reminder\n";
     $exp_key = 'SAP-DEVTEST-EXP-' . strtoupper(bin2hex(random_bytes(4)));

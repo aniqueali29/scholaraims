@@ -1398,11 +1398,11 @@ class StudentService {
         $recent_performance = [];
         $recPerfStmt = $this->conn->prepare("SELECT p.*, s.subject_name 
                                              FROM performance p
-                                             JOIN subjects s ON p.subject_id = s.id
-                                             WHERE p.student_id = ?
+                                             JOIN subjects s ON p.subject_id = s.id AND s.institution_id = p.institution_id
+                                             WHERE p.student_id = ? AND p.institution_id = ?
                                              ORDER BY p.exam_date DESC, p.created_at DESC
                                              LIMIT 10");
-        $recPerfStmt->bind_param("i", $studentId);
+        $recPerfStmt->bind_param("ii", $studentId, $this->institutionId);
         $recPerfStmt->execute();
         $recPerfRes = $recPerfStmt->get_result();
         while ($row = $recPerfRes->fetch_assoc()) {
@@ -1415,7 +1415,7 @@ class StudentService {
         $cls = $student['class_name'] ?? '';
         if (!empty($cls)) {
             $hwStmt = $this->conn->prepare("SELECT h.*, s.subject_name FROM homework h 
-                                            LEFT JOIN subjects s ON h.subject_id = s.id
+                                            LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                                             WHERE h.institution_id = ? AND h.class_name = ? 
                                             ORDER BY h.due_date DESC LIMIT 5");
             if ($hwStmt) {

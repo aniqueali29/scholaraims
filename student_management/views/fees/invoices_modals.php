@@ -5,7 +5,7 @@
 if (!defined('CSP_NONCE')) exit;
 ?>
 <!-- Payment Modal -->
-<div class="modal fade" id="payModal">
+<div class="modal fade" id="payModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
             <div class="modal-header border-0 bg-light py-3">
@@ -81,7 +81,7 @@ if (!defined('CSP_NONCE')) exit;
 </div>
 
 <!-- Collect by Voucher Ref Modal -->
-<div class="modal fade" id="voucherRefModal">
+<div class="modal fade" id="voucherRefModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-header border-0 pb-0">
@@ -200,7 +200,7 @@ if (!defined('CSP_NONCE')) exit;
 </div>
 
 <!-- Create Single Invoice Modal -->
-<div class="modal fade" id="createInvoiceModal">
+<div class="modal fade" id="createInvoiceModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-header border-0">
@@ -284,7 +284,7 @@ if (!defined('CSP_NONCE')) exit;
 </div>
 
 <!-- Split Modal -->
-<div class="modal fade" id="splitModal">
+<div class="modal fade" id="splitModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-body p-4 text-center">
@@ -318,7 +318,7 @@ if (!defined('CSP_NONCE')) exit;
 </div>
 
 <!-- Discount Modal -->
-<div class="modal fade" id="discountModal">
+<div class="modal fade" id="discountModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-body p-4 text-center">
@@ -346,10 +346,11 @@ if (!defined('CSP_NONCE')) exit;
 </div>
 
 <!-- Late Fee Scanner Modal -->
-<div class="modal fade" id="scannerModal">
+<div class="modal fade" id="scannerModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-body p-4">
+                <button type="button" class="btn-close position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="Close late fee scanner"></button>
                 <div class="text-center mb-4">
                     <div class="bg-dark bg-opacity-10 text-dark rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;"><i class="fas fa-clock fa-2x"></i></div>
                     <h5 class="fw-bold">Late Fee Scanner</h5>
@@ -404,7 +405,7 @@ if (!defined('CSP_NONCE')) exit;
 </div>
 
 <!-- Student Ledger Modal -->
-<div class="modal fade" id="ledgerModal">
+<div class="modal fade" id="ledgerModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
             <div class="modal-header bg-white border-bottom py-4 px-4">

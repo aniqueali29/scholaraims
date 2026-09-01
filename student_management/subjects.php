@@ -63,13 +63,15 @@ $timetableService = new TimetableService($conn, $institution_id, $active_session
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $user_role = strtolower($_SESSION['role'] ?? '');
 $user_email = $_SESSION['email'] ?? '';
+$can_manage_subjects = $user_role !== 'teacher';
 
 $dropdownData       = $timetableService->getSubjectDropdownData($user_id, $user_role);
+$is_restricted_role = $dropdownData['is_restricted_role'];
+$user_tech_ids      = $dropdownData['user_tech_ids'];
 $all_technologies   = $dropdownData['all_technologies'];
 $all_sections       = $dropdownData['all_sections'];
 $all_classes        = $dropdownData['all_classes'];
-$is_restricted_role = $dropdownData['is_restricted_role'];
-$user_tech_ids      = $dropdownData['user_tech_ids'];
+$subject_teachers   = $can_manage_subjects ? $timetableService->getSubjectTeachers($is_restricted_role, $user_tech_ids) : [];
 
 $message = '';
 $messageType = '';
@@ -82,17 +84,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
 
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
         $resp = ['status' => 'error', 'message' => 'Invalid CSRF token.'];
+    } elseif (!$can_manage_subjects) {
+        $resp = ['status' => 'error', 'message' => 'Teachers have read-only access to assigned subjects.'];
     } else {
         $action = $_POST['action'];
 
         if ($action === 'add_subject') {
             $resp = $timetableService->addSubject($user_id, $user_email, $_POST, $is_restricted_role, $user_tech_ids);
+        } elseif ($action === 'clone_subjects') {
+            $resp = $timetableService->cloneSubjectScope($_POST, $user_email, $is_restricted_role, $user_tech_ids);
+        } elseif ($action === 'import_subjects') {
+            $resp = $timetableService->importSubjectsCsv($_FILES['subjects_csv'] ?? [], $user_email, $is_restricted_role, $user_tech_ids);
+        } elseif ($action === 'update_subject') {
+            $resp = $timetableService->updateSubject((int)($_POST['subject_id'] ?? 0), $user_email, $_POST, $is_restricted_role, $user_tech_ids);
+        } elseif ($action === 'archive_subject') {
+            $resp = $timetableService->setSubjectArchiveStatus((int)($_POST['subject_id'] ?? 0), true, $user_email, $is_restricted_role, $user_tech_ids);
+        } elseif ($action === 'restore_subject') {
+            $resp = $timetableService->setSubjectArchiveStatus((int)($_POST['subject_id'] ?? 0), false, $user_email, $is_restricted_role, $user_tech_ids);
         } elseif ($action === 'delete_subject') {
             $subject_id = (int)($_POST['subject_id'] ?? 0);
-            $resp = $timetableService->deleteSubject($subject_id, $user_email);
+            $resp = $timetableService->deleteSubject($subject_id, $user_email, $is_restricted_role, $user_tech_ids);
         } elseif ($action === 'force_delete_subject') {
             $subject_id = (int)($_POST['subject_id'] ?? 0);
-            $resp = $timetableService->forceDeleteSubject($subject_id, $user_email);
+            $resp = $timetableService->forceDeleteSubject($subject_id, $user_email, $is_restricted_role, $user_tech_ids);
         } else {
             $resp = ['status' => 'error', 'message' => 'Invalid action.'];
         }
@@ -113,12 +127,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
 $class_filter = $_GET['class'] ?? '';
 $section_filter = $_GET['section'] ?? '';
 $technology_filter = !empty($_GET['technology']) ? (int)$_GET['technology'] : 0;
+$search_filter = trim($_GET['search'] ?? '');
+$archive_filter = ($_GET['archive'] ?? 'active') === 'archived' ? 'archived' : 'active';
+$assigned_teacher_param = $_GET['assigned_teacher'] ?? '';
+$assigned_teacher_filter = $user_role === 'teacher'
+    ? $user_id
+    : ($assigned_teacher_param === 'unassigned' ? -1 : max(0, (int)$assigned_teacher_param));
 
 $subjects = $timetableService->getSubjectsList([
     'class'      => $class_filter,
     'section'    => $section_filter,
-    'technology' => $technology_filter
+    'technology' => $technology_filter,
+    'search'     => $search_filter,
+    'archive'    => $archive_filter,
+    'assigned_teacher' => $assigned_teacher_filter,
 ], $is_restricted_role, $user_tech_ids);
+
+$subject_export_url = 'subjects.php?' . http_build_query(array_filter([
+    'class' => $class_filter,
+    'section' => $section_filter,
+    'technology' => $technology_filter ?: null,
+    'search' => $search_filter,
+    'archive' => $archive_filter === 'archived' ? 'archived' : null,
+    'assigned_teacher' => $assigned_teacher_filter === -1 ? 'unassigned' : ($assigned_teacher_filter ?: null),
+    'export' => 'csv',
+], static fn($value) => $value !== null && $value !== ''));
+
+if (($_GET['export'] ?? '') === 'csv') {
+    while (ob_get_level()) ob_end_clean();
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="subjects.csv"');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF");
+    $csvSafe = static function($value): string {
+        $value = (string)($value ?? '');
+        return preg_match('/^[=+\-@]/', $value) ? "'" . $value : $value;
+    };
+    fputcsv($out, ['Subject', 'Code', 'Class', 'Section', 'Program', 'Program ID', 'Type', 'Credit Hours', 'Weekly Periods', 'Teacher', 'Teacher ID', 'Status']);
+    foreach ($subjects as $subject) {
+        fputcsv($out, array_map($csvSafe, [$subject['subject_name'], $subject['code'], $subject['class_name'], $subject['section'], $subject['tech_name'], $subject['technology_id'], $subject['subject_type'], $subject['credit_hours'], $subject['weekly_periods'], $subject['teacher_name'], $subject['teacher_id'], !empty($subject['is_archived']) ? 'Archived' : 'Active']));
+    }
+    fclose($out);
+    exit;
+}
 
 // Render View Layout Partial
 require __DIR__ . '/views/subjects/subjects_layout.php';

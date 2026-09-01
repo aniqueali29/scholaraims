@@ -1,0 +1,367 @@
+# ScholarAIMS Whole-System Remaining Work Plan
+
+Snapshot date: **2026-09-01**  
+Current HEAD: **`4220ac1`** (`Improve portal layouts and admission workflows`)  
+Working version: **`4.3.0-dev`**  
+Purpose: canonical actionable backlog for completing, validating, and releasing the current ScholarAIMS development line.
+
+## Current evidence
+
+- The repository is not clean: 43 tracked files are modified and subject migrations, tests, and planning documents are untracked.
+- The current working tree includes UI work for Classes, Departments, Fee Invoices, Fee Reports, Library, Subjects, and Timetables, plus Subject/Teacher lifecycle changes.
+- `tools/audit_modernization.php`: passed with the controlled `scholaraims-backup-20260901-200615.slbackup` archive; backup integrity and restore steps passed.
+- `tools/audit_production_readiness.php`: 11 passed, 0 warnings, 0 failed.
+- `tools/test_license_endpoint_resolution.php`: 12 passed, 0 failed.
+- `tools/audit_route_security.php`: passed in the current work session.
+- Targeted SPA/authorization tests pass, but the complete Playwright suite has not been rerun against the entire current working tree.
+- `docs/features_dashboard.md` says the dashboard phases are complete, but its capability matrix still labels several items as `REQUIRES DATA MAPPING`; documentation and runtime behavior must be reconciled.
+- The historical secret-rotation advisory in `security.md` remains an operational action when old commits or credentials were shared externally.
+
+## Priority definitions
+
+- **P0 — Release blocker:** required before the current changes can become a baseline or package.
+- **P1 — Security/data integrity:** required before production deployment.
+- **P2 — Quality/operability:** required for a reliable supported release.
+- **P3 — Product roadmap:** optional feature work requiring product approval after stabilization.
+
+---
+
+## Phase 0 — Re-establish a controlled development baseline (P0)
+
+- [ ] Review every current modified/untracked file and classify it into one of these batches:
+  - Subject/Teacher/Timetable functionality and security.
+  - Fee Invoice and Fee Report UI/responsiveness.
+  - Classes and Departments UI.
+  - Library UI.
+  - Tests, migrations, and documentation.
+- [ ] Confirm no unrelated or accidental edits are mixed into those batches.
+- [ ] Decide whether the current work targets `4.3.0` or a later version. Do not package changed code under an already released version.
+- [ ] Update `SA_VERSION`, `SA_BUILD`, release notes, and documentation only after the version decision.
+- [ ] Normalize or accept the current LF/CRLF conversion warnings and ensure `git diff --check` remains clean.
+- [ ] Commit coherent batches with reviewable boundaries; do not describe uncommitted work as part of HEAD.
+- [ ] Keep this file as the canonical active queue and move resolved historical detail to documentation/archive when appropriate.
+
+### Exit criteria
+
+- Every working-tree change has an owner, purpose, test target, and intended release.
+- No accidental files or test data remain.
+- Version and release boundary are unambiguous.
+
+---
+
+## Phase 1 — Close restricted-role and tenant-scope gaps (P1)
+
+### 1.1 Subjects
+
+- [x] Make restricted Subject reads fail closed when a teacher/staff/HOD/coordinator has no assigned technology IDs; `getSubjectsList()` must not fall back to all programs.
+- [x] Make Subject dropdown classes, sections, and technologies fail closed for restricted users with no program assignment.
+- [x] Make `addSubject()` reject restricted users with no assigned program instead of selecting or accepting an unrestricted scope.
+- [x] Pass role/program scope into `updateSubject()` and reject cross-program updates.
+- [x] Pass role/program scope into archive and restore actions and reject cross-program lifecycle changes.
+- [x] Verify clone and CSV import cannot read from or write to unauthorized/common scopes in a way that broadens a restricted user’s access.
+- [x] Decide the policy for common subjects (`technology_id` null/0): visible to all assigned academic staff or admin-only; encode and test the decision consistently.
+- [x] Add runtime tests with two real technologies in one institution plus a second institution—not only the current “no assigned program” case.
+
+### 1.2 Timetables
+
+- [x] Fail closed for restricted subject options and slot creation.
+- [x] Scope delete, duplicate, drag/drop, and copy mutations.
+- [x] Scope section lookup, class/teacher reads, and conflict previews.
+- [x] Scope the class list in `getFilterOptions()` so restricted users do not see classes belonging only to other programs.
+- [x] Scope staff/teacher options according to an explicit policy; avoid exposing or assigning unrelated staff where program ownership is required.
+- [x] Pass program scope into `getAvailabilityHeatmap()` and prevent cross-program schedule disclosure.
+- [x] Tenant-scope `user_technologies` lookups through the current institution/user relationship, even though user IDs are globally unique today.
+- [x] Verify selected-teacher views cannot be used by restricted users to inspect another program’s staff timetable.
+- [x] Add allowed-versus-denied tests using real department, technology, user-technology, subject, and timetable records.
+
+### 1.3 Dependent academic workflows
+
+- [x] Exclude archived subjects from active Attendance, Homework, Quiz, Grading, Online Class, Student Portal, and Timetable selectors.
+- [x] Reject archived subjects during new-record validation in the primary academic workflows.
+- [ ] Browser-test each dependent form to ensure archived subjects disappear without hiding historical records.
+- [x] Audit remaining historical subject joins and add `institution_id` join predicates where missing to protect against corrupted or legacy cross-tenant references.
+- [x] Confirm dashboard/current-subject counts exclude archived subjects while historical reports retain them.
+
+### 1.4 Operational security
+
+- [ ] If repository history or old environments were externally shared, rotate production `APP_KEY`, database passwords, SMTP credentials, licensing credentials, backup recovery keys, and any historical test secrets.
+- [ ] Confirm `.env`, license cache, backup keys, uploads, and backup archives remain absent from Git history and release packages.
+- [ ] Re-run secret scanning against the complete Git history before public or third-party distribution.
+
+### Exit criteria
+
+- Restricted roles fail closed with zero program assignments.
+- Every state-changing route proves tenant and program ownership server-side.
+- Two-tenant/two-program negative tests pass for Subjects and Timetables.
+
+---
+
+## Phase 2 — Finish Subject/Teacher functionality as a release-quality feature (P0/P1)
+
+### 2.1 Database upgrade and fresh-install paths
+
+- [x] Review migrations `m024`–`m027` for idempotency, rollback expectations, existing duplicate subject codes, and large-table locking impact.
+- [x] Run the migration runner twice against a copy of a pre-change database and confirm the second run is a no-op.
+- [x] Verify existing empty codes are normalized safely before the unique index is created.
+- [x] Verify `install/schema.sql` exactly matches the post-migration schema for Subject fields and indexes.
+- [x] Run a fresh installation against an empty isolated database and confirm Subject creation works immediately.
+- [x] Confirm backup/restore preserves the new Subject fields and teacher assignments.
+
+### 2.2 Functional coverage
+
+- [x] Add Subject browser coverage for create, edit, optional unique code, metadata, teacher assignment/clearing, archive, restore, and dependency-safe deletion.
+  - Verified by `tests/e2e/specs/19_subject_lifecycle.spec.js`; the lifecycle test also performs prefix-based fixture cleanup and exposed/fixed duplicate SPA form submission by marking Subject-owned AJAX forms with `data-ajax-self`.
+- [x] Add clone coverage for source/target scopes, duplicate skipping, restricted technology access, and the rule that timetable slots/codes are not copied.
+  - Verified by Playwright case `19.02` in `tests/e2e/specs/19_subject_lifecycle.spec.js` and restricted-program assertions in `tests/test_subject_ownership_scoping.php`.
+- [x] Add CSV round-trip coverage for BOM handling, required headers, maximum rows/file size, invalid program/teacher IDs, duplicates, formula injection, and row-level errors.
+  - Verified by Playwright case `19.03` in `tests/e2e/specs/19_subject_lifecycle.spec.js` and `tests/test_subject_csv_boundaries.php`; the boundary test also ensures row 501 is not imported.
+- [x] Add manager filters for class, section, program, status, search, assigned teacher, and unassigned teacher to browser tests.
+  - Verified by Playwright case `19.04` in `tests/e2e/specs/19_subject_lifecycle.spec.js` using isolated active, archived, assigned, unassigned, program, class, and section fixtures.
+- [x] Verify teacher-role read-only behavior, teacher self-assignment visibility, and direct POST rejection.
+  - Verified by Playwright case `19.05` in `tests/e2e/specs/19_subject_lifecycle.spec.js`; the dedicated teacher receives a deterministic program assignment from `tests/e2e/setup_test_users.php`.
+- [x] Assert audit records for create, update, teacher clear/change, archive, restore, import, clone, and deletion.
+  - Verified by `tests/test_subject_audit_records.php`, including normal/forced deletion records and zero-residue teardown verification.
+
+### 2.3 Timetable integration
+
+- [x] New manual slots inherit a subject default teacher when no teacher is explicitly selected.
+- [x] New-slot UI preselects the default teacher; edit mode preserves the saved teacher.
+- [x] Browser-test default-teacher preselection, explicit override, clearing on edit, repeated days, teacher conflicts, and blocked-teacher rejection.
+- [x] Confirm changing a Subject default teacher never rewrites existing timetable slots.
+- [x] Confirm clone/import never creates timetable slots implicitly.
+
+### Exit criteria
+
+- Upgrade and fresh-install paths match.
+- Subject and timetable feature tests pass with zero leftover `DEV_TEST_`/`E2E_TEST_` data.
+- All role, program, and tenant boundaries have positive and negative tests.
+
+---
+
+## Phase 3 — Validate the current UI redesigns and responsiveness (P0/P2)
+
+### 3.1 Fee Invoices
+
+- [x] Test 320, 360, 375, 390, 768, 1024, and desktop widths.
+  - Verified by Playwright cases `21.320`–`21.1440` in `tests/e2e/specs/21_fee_invoices_responsive.spec.js` with zero page overflow.
+- [x] Verify the action header wraps without clipping and keeps primary actions usable.
+- [x] Choose and document the mobile invoice-table pattern: deliberate horizontal scrolling or complete card rows; do not mix clipped table columns with partial cards.
+  - Complete card rows below 768px; the desktop/tablet table uses intentional scrolling inside `.table-responsive-invoices`.
+- [x] Test long student names, invoice titles, large PKR amounts, status badges, bulk selection, actions, pagination, and empty/loading/error states.
+  - Covered by Playwright cases `21.08`–`21.11`, including deterministic two-page fixtures and a forced router failure.
+- [x] Verify Collect Fee, Bulk Tool Kits, Create Invoice, Late Fees, Export, refresh, and row actions remain functional on touch and keyboard input.
+  - Covered by touch-enabled cases `21.09`, `21.12`, and `21.13`; PDF/CSV submissions preserve filters and destructive deletion is limited to a prefixed fixture.
+
+### 3.2 Fee Reports
+
+- [x] Verify stat cards match the established theme without decorative top/right borders.
+  - Covered by `22.01`, which checks uniform card borders and no decorative pseudo-elements.
+- [x] Test reporting-period controls, custom dates, Generate, Export, totals, empty results, large results, and long currency values.
+  - Covered by touch-enabled cases `22.01`–`22.04`; fixtures use isolated report dates, 55 payments, and PKR amounts up to Rs. 8,000,000.00.
+- [x] Verify the detailed collection table remains readable and intentionally scrollable on mobile.
+  - `22.03` verifies a 320px viewport has no document overflow while the table itself remains wider than its `overflow-x: auto` wrapper.
+- [x] Reconcile collected/discount/pending totals against FeeService queries using controlled test invoices and payments.
+  - `tests/test_fee_report_totals.php` verifies captured-only collection totals and tenant isolation; `22.01` verifies the rendered totals and grand total.
+
+### 3.3 Classes, Departments, and Library
+
+- [x] Review all modified Classes and Departments layouts against shared spacing, typography, stat-card, and responsive tokens.
+  - `23.01` checks Classes and Departments at 320px, 768px, and 1280px with no document overflow; Classes retains four KPI cards and stacks them on mobile.
+- [x] Test class/section lists with long names, many sections, no records, and restricted-role data.
+  - `tests/test_class_management_overview.php` verifies 12 long class names, 12 schema-valid sections, an empty tenant, and tenant isolation; `23.03` verifies students receive HTTP 403 from the direct class-management AJAX route.
+- [x] Review Library Books, Transactions, and Analytics tables at mobile/tablet/desktop widths.
+  - `23.02` checks all three screens at 320px, 768px, and 1280px for page overflow and their intended mobile table treatment.
+- [x] Verify issue/return/reservation/lost-book actions still work after markup changes.
+  - `tests/test_library_issue_boundary.php` covers issue, return, and lost-book actions. `tests/test_library_reservation_flow.php` covers waitlisting, duplicate prevention, student-portal visibility, and fulfillment on issue.
+  - Fixed `reserveBookForStudent()` so it persists to `library_reservations`, and added `m030_library_reservations_table.php` for upgrade safety.
+
+### 3.4 Cross-module quality
+
+- [x] Run keyboard-only navigation through filters, modals, menus, tables, and destructive confirmations.
+  - `24.01` activates Fee Reports Custom Range and Generate using only keyboard focus and Enter; existing `03.02` and `05.01` cover confirmation and department menus.
+- [x] Verify focus trapping/restoration, visible focus, labels, screen-reader names, and color contrast.
+  - Shared `ui_components.css` now provides a scoped 3px focus outline for all interactive controls. `24.01` resolves named controls by accessible role/name; `24.02` verifies focus entry/restoration; `24.04` verifies the primary Generate control has at least 4.5:1 contrast.
+- [x] Test at 200% zoom and with long translated/expanded text.
+  - `24.04` tests the 640px reflow equivalent of a 1280px desktop at 200% zoom, with the Custom Range controls expanded and no horizontal document overflow.
+- [x] Verify SPA back/forward navigation, repeated module visits, modal cleanup, and no duplicate event handlers or requests.
+  - `24.03` verifies three repeated SPA visits produce exactly one AJAX request per navigation and leave no modal backdrop.
+- [x] Add stable responsive screenshots or focused visual-regression checks for the redesigned pages.
+  - `24.04` includes the deterministic 640px Fee Reports controls baseline under `tests/e2e/specs/24_accessibility_spa_regression.spec.js-snapshots/`.
+
+### Exit criteria
+
+- No horizontal page overflow at supported widths; only intentional table containers scroll.
+- All actions remain accessible by mouse, touch, and keyboard.
+- Visual acceptance screenshots are reviewed and stored with tests, not production assets.
+
+---
+
+## Phase 4 — Whole-system functional regression (P0/P2)
+
+Run a deliberate module matrix rather than treating a passing syntax audit as feature verification.
+
+### 4.1 Authentication and RBAC
+
+- [x] Focused auth/RBAC browser regression: 14/14 passed (login, CAPTCHA, invalid credentials, logout, anonymous-route protection, CSRF, admin/staff boundaries, 2FA setup, and session management).
+- [ ] Login, logout, throttling, CAPTCHA, password reset, 2FA setup/challenge/recovery, session timeout, and blocked-user behavior.
+- [ ] Admin, principal, teacher, staff, HOD, coordinator, accountant, operator, and student permission matrices.
+- [ ] Direct-route, AJAX, CSRF, SPA, and cross-tenant negative tests.
+
+### 4.2 Student lifecycle and admissions
+
+- [ ] Public application, document upload/review, reviewer assignment, approval/rejection, enrollment conversion, account creation, and notification.
+- [ ] Student create/edit/archive/promotion, dossiers, admit cards, ID cards, and session transitions.
+- [ ] Verify admissions class options exclude archived-only subject catalog entries.
+
+### 4.3 Finance
+
+- [x] Focused finance regression: payment flow, fee-report totals, fee SMS queueing, invoice/report responsive specs, and corrected month-boundary Finance KPI fixture check passed.
+- [ ] Fee-plan assignment, invoice generation, discounts, partial/full payments, reversals where supported, penalties, receipts, challans, bulk actions, and exports.
+- [ ] Reconcile invoice balances, fee reports, dashboard KPIs, and payment-method totals from the same controlled dataset.
+- [ ] Verify tenant isolation and money precision/rounding across all paths.
+
+### 4.4 Attendance and academic operations
+
+- [x] Focused academic regression: attendance batch, grading/performance boundary, online-class scheduling, homework/quiz ownership, and 7/7 academic audience/timetable browser workflows passed.
+- [ ] Subject attendance, daily/gate attendance, QR scanning, record corrections, exports, and attendance analytics.
+- [ ] Timetable create/edit/copy/delete/drag/drop, repeated days, room/teacher/class conflicts, print view, and restricted program scope.
+- [ ] Homework, online classes, quizzes, grading setup, performance entry, student results, and historical archived-subject visibility.
+
+### 4.5 Library
+
+- [x] Focused library regression: issue boundaries, reservations, and class-management overview checks passed.
+- [ ] Book CRUD/import, copies/stock, issue/return/renew, overdue/lost penalties, invoice integration, reservations if enabled, and analytics.
+- [ ] Boundary tests for student/staff borrowers and cross-tenant book/transaction IDs.
+
+### 4.6 Staff, communication, and configuration
+
+- [x] Focused configuration/communication regression: role and staff-boundary PHP checks plus module management, institution-profile secret controls, and Email Center browser checks passed.
+- [ ] Staff CRUD, role templates/custom roles, program assignments, password reset, blocking, payroll, and profile views.
+- [ ] Announcements, email center, SMS queue/worker, templates, delivery logging, retries, and permission boundaries.
+- [ ] Institution profile, academic sessions, modules/add-ons, backups, setup wizard, and license status.
+
+### 4.7 Portals and printables
+
+- [x] Focused portal/printable regression: registration portal, challan/admit-card rendering, homework ownership, and quiz ownership checks passed.
+- [ ] Student portal dashboard, attendance, fees, timetable, subjects, homework submissions, quizzes, notifications, and downloads.
+- [ ] Registration portal routing, validation, uploads, admit cards, and status tracking.
+- [ ] Print challans, receipts, timetables, dossiers, payroll, admit cards, and ID cards with base-path portability.
+
+### Exit criteria
+
+- Every core module has at least one current happy-path test and its highest-risk negative boundary test.
+- Financial, auth, upload, tenant, and role paths have explicit assertions—not visual-only checks.
+
+---
+
+## Phase 5 — Automated release gate (P0)
+
+- [x] Run all PHP and JavaScript syntax checks over the complete repository.
+- [x] Run `tools/audit_modernization.php` with a controlled `.slbackup` archive so integrity and restore steps execute instead of skip.
+- [x] Run `tools/audit_production_readiness.php` and require 0 warnings/0 failures.
+- [x] Run `tools/audit_route_security.php` and require every route probe to pass.
+- [x] Run `tools/test_license_endpoint_resolution.php` and require all cases to pass.
+- [ ] Run `tools/verify_backup_integrity.php` against a newly generated encrypted backup.
+- [x] Run `tools/test_backup_restore.php` against an isolated temporary database/storage target.
+- [x] Run all standalone PHP regression tests, including timetable ownership and subject archive visibility.
+- [ ] Run the complete Playwright suite with 0 failures and investigate skips.
+- [ ] Run the full suite a second time or targeted retry audit to detect login/CSRF and SPA lifecycle flakes.
+- [ ] Run the fresh-customer-install Playwright specification against an isolated database and webroot.
+- [ ] Verify the migration runner twice on an upgrade copy.
+- [ ] Run `git diff --check` and confirm no temporary records/files remain.
+
+### Exit criteria
+
+- No audit step is skipped because required fixtures are absent.
+- Full browser suite: 0 failed; every skip is documented and accepted.
+- Fresh install and upgrade install both pass.
+
+---
+
+## Phase 6 — Packaging, staging, and release (P0/P2)
+
+- [ ] Update the release version/build only after all Phase 5 gates pass.
+- [ ] Generate a development package first; never overwrite an immutable historical production package.
+- [ ] Inspect ZIP contents for `.env`, keys, uploads, backups, tests, docs, `.git`, `.agents`, and `license_server/` exclusions.
+- [ ] Extract the package into a clean staging webroot and install it from zero state.
+- [ ] Run staging smoke tests under the real base path, HTTPS/proxy configuration, and intended PHP/MySQL versions.
+- [ ] Verify Apache, Nginx, and IIS security-rule examples remain aligned with packaged paths.
+- [ ] Verify outbound URLs, cookies, email links, uploads, scheduled SMS work, backups, and licensing in staging.
+- [ ] Write release notes covering schema changes, upgrade steps, known limitations, and rollback/backup instructions.
+- [ ] Commit, tag, package, checksum, and archive artifacts only after the repository is clean and reviewed.
+
+### Exit criteria
+
+- Customer ZIP contains only intended production files.
+- Clean staging install and upgrade both pass.
+- Release artifact version is unique and reproducible.
+
+---
+
+## Phase 7 — Documentation and governance reconciliation (P2)
+
+- [ ] Update `docs/PROJECT_CONTEXT.md` with the actual released baseline/HEAD/version after release.
+- [ ] Reconcile `docs/features_dashboard.md`: verify each `REQUIRES DATA MAPPING` item against the implemented dashboard specs before calling it remaining work.
+- [ ] Update `production.md` with current test counts, package result, and accepted large-file risks.
+- [ ] Update `security.md` with the final Subject/Timetable program-scope audit and operational key-rotation outcome.
+- [ ] Consolidate `subject.md`, `teacher.md`, and `subject_batch.md` into feature history after their release gates pass.
+- [ ] Decide which internal Markdown/agent files belong in source control while keeping them excluded from customer packages.
+- [ ] Keep architectural claims evidence-based; never describe a dirty tree as a clean baseline.
+
+---
+
+## Phase 8 — Optional product roadmap after stabilization (P3)
+
+These are not release blockers. Validate demand and write a separate feature plan before implementation.
+
+### 8.1 Existing-data enhancements — verify before building
+
+- [ ] Payment-method distribution for Finance dashboards.
+- [ ] Today’s teacher period schedule and one-click class actions.
+- [ ] Department staff roster and department attendance aggregates.
+- [ ] Admissions funnel aggregation.
+- [ ] Student promotion pipeline reporting.
+- [ ] Library reservation queue and reader-engagement reporting.
+- [ ] Department/class performance comparison and academic-risk views.
+
+The dashboard specification also claims Phases 1–5 are already implemented. Each item above must first be checked against `DashboardService`, its views, and specs `10`–`14`; update stale documentation instead of duplicating working features.
+
+### 8.2 New-schema features — product decision required
+
+- [ ] Program/class seat capacity and admissions quota tracking.
+- [ ] Curriculum/syllabus units, lesson progress, and pacing percentages.
+- [ ] Faculty substitution and absence-cover scheduling.
+- [ ] Institutional budgets, targets, and expense variance.
+- [ ] Authenticated parent accounts, student linking, consent/privacy controls, and parent portal.
+
+### Recommended product order
+
+1. Seat capacity/quota tracking if admissions volume requires it.
+2. Syllabus pacing if academic leadership will maintain the source data.
+3. Faculty substitution if timetable operations need daily cover management.
+4. Budget targets if finance users have an approved budgeting workflow.
+5. Parent portal only after identity, consent, recovery, multi-child linking, and privacy requirements are approved.
+
+---
+
+## Recommended execution batches
+
+1. **Batch A — Baseline control:** Phase 0 and dirty-tree review.
+2. **Batch B — Security closure:** Phase 1 Subjects and remaining Timetable scope work.
+3. **Batch C — Subject release tests:** Phase 2 migrations, browser coverage, and audit assertions.
+4. **Batch D — UI acceptance:** Phase 3 responsive and accessibility verification.
+5. **Batch E — System regression:** Phase 4 module matrix.
+6. **Batch F — Release gate:** Phases 5 and 6.
+7. **Batch G — Documentation:** Phase 7.
+8. **Batch H onward — Product roadmap:** one approved Phase 8 feature at a time.
+
+## Whole-system definition of done
+
+- [ ] Clean, reviewed repository with an explicit version and release boundary.
+- [ ] All P0/P1 items complete.
+- [ ] Tenant, program, role, CSRF, upload, and money boundaries tested positively and negatively.
+- [ ] Full Playwright, fresh install, upgrade migration, backup integrity, and restore drill pass without unexplained skips.
+- [ ] Responsive/manual acceptance completed for every changed page.
+- [ ] No temporary test data, secrets, development artifacts, or licensing-controller files in the customer package.
+- [ ] Documentation matches runtime behavior and the released commit.
+- [ ] Immutable, uniquely versioned release artifact produced and staged successfully.

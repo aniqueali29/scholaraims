@@ -12,12 +12,12 @@ if (!defined('CSP_NONCE')) exit;
     </div>
     <div class="vr-divider"></div>
     <button class="action-btn print" data-fee-action="bulk-print">
-        <i class="fas fa-print"></i> Bulk Print
+        <i class="fas fa-print"></i> <span>Bulk Print</span>
     </button>
     <button class="action-btn paid" data-fee-action="bulk-mark-paid">
-        <i class="fas fa-check-double"></i> Mark Paid
+        <i class="fas fa-check-double"></i> <span>Mark Paid</span>
     </button>
     <button class="action-btn delete" data-fee-action="bulk-delete">
-        <i class="fas fa-trash-alt"></i> Delete
+        <i class="fas fa-trash-alt"></i> <span>Delete</span>
     </button>
 </div>

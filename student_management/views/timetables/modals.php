@@ -78,7 +78,7 @@
                                                     echo '<optgroup label="Class ' . htmlspecialchars($current_class) . '">';
                                                 }
                                             ?>
-                                                <option value="<?php echo $sub['id']; ?>" data-tech="<?php echo $sub['technology_id'] ?? ''; ?>"><?php echo htmlspecialchars($sub['subject_name']); ?></option>
+                                                <option value="<?php echo (int)$sub['id']; ?>" data-tech="<?php echo (int)($sub['technology_id'] ?? 0); ?>" data-teacher="<?php echo (int)($sub['teacher_id'] ?? 0); ?>"><?php echo htmlspecialchars($sub['subject_name']); ?></option>
                                             <?php endforeach; if ($current_class !== '') echo '</optgroup>'; ?>
                                         </select>
                                     </div>

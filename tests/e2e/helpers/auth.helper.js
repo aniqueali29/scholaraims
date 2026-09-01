@@ -151,6 +151,7 @@ function getTestCredentials() {
     teacher: {
       email: process.env.E2E_TEACHER_EMAIL || '',
       password: process.env.E2E_TEACHER_PASSWORD || '',
+      technologyId: process.env.E2E_TEACHER_TECHNOLOGY_ID || '',
     },
     accountant: {
       email: process.env.E2E_ACCOUNTANT_EMAIL || '',

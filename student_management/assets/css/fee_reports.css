@@ -1,72 +1,28 @@
 /**
- * fee_reports.css
- * Fee Reports & Analytics module stylesheet.
- * Extracted verbatim from fee_reports.php inline <style> block (Step 24).
- * DO NOT modify unless making a corresponding change to the rendered output.
+ * ScholarAIMS - Fee Reports & Analytics Module Stylesheet
+ * Responsive KPI Grid, Clean Filters, Desktop Table & Mobile Card Transformation
  */
 
-.stat-card { border-radius: 16px; transition: transform 0.2s, box-shadow 0.2s; border: none; overflow: hidden; position: relative; }
-.stat-card:hover { transform: translateY(-3px); box-shadow: 0 10px 20px rgba(0,0,0,0.05); }
-.filter-btn { transition: all 0.2s; }
-.filter-btn:hover { background-color: #e2e8f0 !important; color: #1e293b !important; }
-.filter-btn.active { background-color: #4B49AC !important; color: white !important; }
-.fee-report-table-heading { margin: 0 0 16px; }
-.fee-report-table-card {
-    background: var(--sa-card-bg);
-    border: 1px solid var(--sa-card-border);
-    border-radius: var(--sa-card-radius);
-    box-shadow: var(--sa-card-shadow);
-    margin-bottom: 24px;
-    overflow: hidden;
+/* ==========================================================================
+   1. Filter Controls & Form
+   ========================================================================== */
+.fee-report-controls {
+    background: var(--sa-card-bg, #ffffff);
+    border: 1px solid var(--sa-card-border, #e2e8f0);
+    border-radius: var(--sa-card-radius, 16px);
+    box-shadow: var(--sa-card-shadow, 0 1px 3px rgba(0,0,0,0.05));
 }
-.fee-report-table-card .table-responsive {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-}
-.fee-report-table {
-    border-collapse: collapse;
-    margin-bottom: 0 !important;
-    width: 100%;
-}
-.fee-report-table th {
-    background: var(--sa-table-head-bg) !important;
-    border-bottom: 1px solid var(--sa-table-border) !important;
-    color: #0f172a;
-    font-size: var(--sa-text-xs);
-    font-weight: var(--sa-weight-bold);
-    letter-spacing: 0.035em;
-    padding: var(--sa-table-cell-y) var(--sa-table-cell-x) !important;
-    text-transform: uppercase;
-    white-space: nowrap;
-}
-.fee-report-table td {
-    border-bottom: 1px solid var(--sa-table-row-border) !important;
-    color: #1e293b;
-    font-size: var(--sa-text-sm);
-    font-weight: 500;
-    padding: var(--sa-table-cell-y) var(--sa-table-cell-x) !important;
-    vertical-align: middle;
-}
-.fee-report-table tbody tr:hover {
-    background: var(--sa-table-hover-bg);
-}
-.fee-report-table tfoot th {
-    background: var(--sa-table-head-bg) !important;
-    border-bottom: 0 !important;
-    color: #0f172a;
-}
-.fee-report-table-card .dataTables_info,
-.fee-report-table-card .dataTables_paginate {
-    padding: 12px 16px;
-}
-.fee-report-title-icon { font-size: 1.8rem; }
-.fee-report-stat-label { letter-spacing: 0.5px; font-size: 0.8rem; }
-.fee-report-stat-icon { width: 48px; height: 48px; }
+.fee-report-controls-body { padding: 1rem 1.25rem; }
+.fee-report-filter-label { align-items: center; color: #64748b; display: inline-flex; font-size: .72rem; font-weight: 700; gap: .45rem; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.fee-report-filter-label i { color: var(--bs-primary, #4B49AC); font-size: .85rem; }
+.filter-btn { background: #f8fafc !important; border: 1px solid transparent !important; color: #475569 !important; transition: all .2s; }
+.filter-btn:hover { background-color: #eef2ff !important; color: var(--bs-primary, #4B49AC) !important; }
+.filter-btn.active { background-color: var(--bs-primary, #4B49AC) !important; box-shadow: 0 4px 10px rgba(75, 73, 172, .2); color: #fff !important; }
 
 .fee-report-filter-bar {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     width: 100%;
     flex-wrap: nowrap;
 }
@@ -77,7 +33,7 @@
     flex-shrink: 0;
 }
 .fee-report-quick-filters .filter-btn {
-    padding: 6px 14px;
+    padding: 7px 14px;
     font-size: 0.81rem;
     font-weight: 600;
 }
@@ -92,14 +48,15 @@
     height: 32px;
     font-size: 0.8rem;
     padding: 3px 8px;
-    border-color: #cbd5e1;
+    background: #f8fafc;
+    border-color: #e2e8f0;
 }
 .fee-report-submit-wrap {
     margin-left: auto;
     flex-shrink: 0;
 }
 .fee-report-gen-btn {
-    height: 32px;
+    height: 34px;
     padding: 0 16px;
     font-size: 0.82rem;
     display: inline-flex;
@@ -107,7 +64,110 @@
     gap: 6px;
     white-space: nowrap;
 }
+
+/* ==========================================================================
+   2. KPI Summary Grid
+   ========================================================================== */
+.fee-report-kpi-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fee-report-kpi-card { background: var(--sa-card-bg, #ffffff); border: 1px solid var(--sa-card-border, #e2e8f0); border-radius: var(--sa-card-radius, 16px); box-shadow: var(--sa-card-shadow, 0 1px 3px rgba(0,0,0,0.05)); display: flex; flex-direction: column; justify-content: space-between; min-height: 154px; overflow: hidden; padding: 1.25rem; transition: transform .2s, box-shadow .2s; }
+.fee-report-kpi-card:hover { box-shadow: 0 10px 20px rgba(15, 23, 42, .06); transform: translateY(-3px); }
+.fee-report-kpi-head { align-items: flex-start; display: flex; justify-content: space-between; }
+.fee-report-stat-label { color: #64748b; font-size: .76rem; font-weight: 700; letter-spacing: .04em; line-height: 1.25; margin: 0; text-transform: uppercase; }
+.fee-report-stat-icon { align-items: center; border-radius: 11px; display: inline-flex; font-size: 1rem; height: 38px; justify-content: center; width: 38px; }
+.fee-report-stat-value { color: #0f172a; font-size: 1.75rem; font-weight: 650; letter-spacing: -.03em; line-height: 1.15; margin: 1.25rem 0 .55rem; }
+.fee-report-stat-context { align-items: center; color: #94a3b8; display: flex; font-size: .75rem; font-weight: 500; gap: .4rem; line-height: 1.35; }
+.fee-report-kpi-collected .fee-report-stat-icon { background: #ecfdf5; color: #059669; }
+.fee-report-kpi-discount .fee-report-stat-icon { background: #fffbeb; color: #d97706; }
+.fee-report-kpi-pending .fee-report-stat-icon { background: #fff1f2; color: #e11d48; }
+.fee-report-kpi-pending .fee-report-stat-value, .fee-report-kpi-pending .fee-report-stat-context { color: #e11d48; }
+
+/* ==========================================================================
+   3. Desktop Table Layout (>= 768px)
+   ========================================================================== */
+.fee-report-table-heading { margin: 0 0 16px; }
+.fee-report-table-card {
+    background: var(--sa-card-bg, #ffffff);
+    border: 1px solid var(--sa-card-border, #e2e8f0);
+    border-radius: var(--sa-card-radius, 16px);
+    box-shadow: var(--sa-card-shadow, 0 1px 3px rgba(0,0,0,0.05));
+    margin-bottom: 24px;
+    overflow: hidden;
+}
+.fee-report-table-card .table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 #f1f5f9;
+}
+.fee-report-table-card .table-responsive::-webkit-scrollbar {
+    height: 6px;
+}
+.fee-report-table-card .table-responsive::-webkit-scrollbar-track {
+    background: #f1f5f9;
+}
+.fee-report-table-card .table-responsive::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 3px;
+}
+
+.fee-report-table {
+    border-collapse: collapse;
+    margin-bottom: 0 !important;
+    width: 100%;
+}
+.fee-report-table th {
+    background: #f8fafc !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    color: #475569;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.035em;
+    padding: 10px 12px !important;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.fee-report-table td {
+    border-bottom: 1px solid #f1f5f9 !important;
+    color: #1e293b;
+    font-size: 0.84rem;
+    font-weight: 500;
+    padding: 10px 12px !important;
+    vertical-align: middle;
+}
+.fee-report-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+.fee-report-table tfoot th {
+    background: #f8fafc !important;
+    border-bottom: 0 !important;
+    color: #0f172a;
+    font-size: 0.85rem;
+    padding: 12px !important;
+}
+
+.report-field-label {
+    display: none;
+}
+.report-meta-dot {
+    display: none;
+}
+.report-student-class {
+    display: none;
+}
+.report-session-inline-badge {
+    display: none;
+}
+
+.fee-report-table-card .dataTables_info,
+.fee-report-table-card .dataTables_paginate {
+    padding: 12px 16px;
+}
+
+/* ==========================================================================
+   4. Medium Tablet Viewport (768px - 991.98px)
+   ========================================================================== */
 @media (max-width: 991.98px) {
+    .fee-report-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .fee-report-filter-bar {
         flex-wrap: wrap;
     }
@@ -119,4 +179,380 @@
         width: 100%;
         justify-content: center;
     }
+}
+
+/* ==========================================================================
+   5. Mobile & Small Tablet Viewport (<= 767.98px)
+   Mobile Card Layout Transformation & Strict TD Reset
+   ========================================================================== */
+@media (max-width: 767.98px) {
+    .fee-reports-page-wrap {
+        padding: 10px 6px !important;
+    }
+
+    .fee-report-kpi-grid {
+        grid-template-columns: 1fr !important;
+        gap: 10px !important;
+    }
+    .fee-report-kpi-card {
+        min-height: 120px !important;
+        padding: 1rem !important;
+    }
+    .fee-report-stat-value {
+        font-size: 1.45rem !important;
+        margin: 0.8rem 0 0.3rem !important;
+    }
+
+    /* Container reset */
+    .fee-report-table-card {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        margin-bottom: 16px !important;
+    }
+    .fee-report-table-responsive {
+        overflow: visible !important;
+    }
+
+    .fee-report-table {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        border: none !important;
+        border-collapse: separate !important;
+        background: transparent !important;
+    }
+    .fee-report-table thead {
+        display: none !important;
+    }
+    .fee-report-table tbody {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 12px !important;
+        width: 100% !important;
+    }
+
+    /* Strict TD Background Reset: Prevent Bootstrap table-hover from coloring individual TD cells */
+    .fee-report-table td,
+    .fee-report-table th,
+    .fee-report-table > tbody > tr > td,
+    .fee-report-table > tbody > tr:hover > td,
+    .fee-report-table.table-hover > tbody > tr:hover > * {
+        background: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        --bs-table-accent-bg: transparent !important;
+        --bs-table-bg: transparent !important;
+        --bs-table-hover-bg: transparent !important;
+        --bs-table-bg-state: transparent !important;
+    }
+
+    /* Mobile Report Card */
+    .fee-report-table tbody tr.report-row {
+        display: grid !important;
+        grid-template-columns: 1fr auto !important;
+        align-items: center !important;
+        gap: 8px 10px !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 16px !important;
+        padding: 14px 14px 12px 14px !important;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 4px 12px -2px rgba(15, 23, 42, 0.05) !important;
+        position: relative !important;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    }
+    .fee-report-table tbody tr.report-row:hover {
+        border-color: #cbd5e1 !important;
+        box-shadow: 0 6px 16px -2px rgba(15, 23, 42, 0.08) !important;
+    }
+
+    /* Top Bar: Receipt # & Date */
+    .report-cell-receipt {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+        display: flex !important;
+        align-items: center !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+    }
+    .report-receipt-badge {
+        font-size: 0.9rem !important;
+        font-weight: 800 !important;
+        color: #1e293b !important;
+        background: #f1f5f9;
+        padding: 2px 8px;
+        border-radius: 6px;
+        border: 1px solid #e2e8f0;
+    }
+
+    .report-cell-date {
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+    }
+    .report-date-wrap {
+        text-align: right !important;
+        line-height: 1.25;
+    }
+    .report-date-day {
+        font-size: 0.78rem !important;
+        font-weight: 600 !important;
+        color: #475569 !important;
+        display: block !important;
+    }
+    .report-date-time {
+        font-size: 0.7rem !important;
+        color: #94a3b8 !important;
+        display: block !important;
+    }
+
+    /* Student & Metadata Row */
+    .report-cell-student {
+        grid-column: 1 / -1 !important;
+        grid-row: 2 !important;
+        display: block !important;
+        padding: 8px 0 0 0 !important;
+        border: none !important;
+        border-top: 1px dashed #e2e8f0 !important;
+        width: 100% !important;
+        text-align: left !important;
+        background: transparent !important;
+    }
+    .report-student-name {
+        font-size: 0.95rem !important;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+        max-width: 100% !important;
+        line-height: 1.3;
+    }
+    .report-student-meta {
+        font-size: 0.76rem !important;
+        color: #64748b !important;
+        margin-top: 3px !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 5px !important;
+    }
+    .report-meta-dot {
+        display: inline !important;
+        color: #cbd5e1 !important;
+        font-size: 0.75rem;
+    }
+    .report-student-class {
+        display: inline !important;
+        font-weight: 600 !important;
+        color: #475569 !important;
+    }
+    .report-session-inline-badge {
+        display: inline-block !important;
+        font-size: 0.68rem !important;
+        padding: 2px 6px !important;
+    }
+
+    /* Hide desktop-only columns from card flow */
+    .report-cell-class {
+        display: none !important;
+    }
+    .report-cell-session {
+        display: none !important;
+    }
+
+    /* Invoice Details Pill */
+    .report-cell-invoice {
+        grid-column: 1 / -1 !important;
+        grid-row: 3 !important;
+        display: block !important;
+        padding: 6px 10px !important;
+        border: 1px solid #f1f5f9 !important;
+        background: #f8fafc !important;
+        background-color: #f8fafc !important;
+        border-radius: 8px !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+    .report-invoice-pill {
+        display: flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        width: 100% !important;
+    }
+    .report-invoice-icon {
+        font-size: 0.8rem !important;
+        color: #4B49AC !important;
+        flex-shrink: 0 !important;
+    }
+    .report-invoice-title {
+        font-size: 0.8rem !important;
+        color: #334155 !important;
+        font-weight: 500 !important;
+        max-width: 100% !important;
+    }
+
+    /* Financial Breakdown Box */
+    .report-cell-method {
+        grid-column: 1 / -1 !important;
+        grid-row: 4 !important;
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        padding: 8px 12px !important;
+        background: #f8fafc !important;
+        background-color: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+        border-radius: 10px 10px 0 0 !important;
+        font-size: 0.82rem !important;
+        width: 100% !important;
+    }
+    .report-cell-amount {
+        grid-column: 1 / -1 !important;
+        grid-row: 5 !important;
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        padding: 8px 12px !important;
+        background: #f8fafc !important;
+        background-color: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        border-top: none !important;
+        border-radius: 0 0 10px 10px !important;
+        font-size: 0.85rem !important;
+        width: 100% !important;
+        text-align: left !important;
+    }
+
+    .report-field-label {
+        display: inline-block !important;
+        font-size: 0.72rem !important;
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.03em !important;
+        color: #64748b !important;
+    }
+    .report-field-value {
+        display: inline-block !important;
+        font-size: 0.84rem !important;
+        font-weight: 700 !important;
+    }
+    .report-amount-value {
+        font-size: 0.95rem !important;
+        color: #16a34a !important;
+        font-weight: 800 !important;
+    }
+
+    /* Grand Total Footer Transformation */
+    .fee-report-table tfoot,
+    .fee-report-table tfoot tr,
+    .fee-report-table tfoot th,
+    .fee-report-table tfoot td,
+    .fee-report-table.table > tfoot > * > *,
+    .fee-report-table.table-hover > tfoot > * > * {
+        background: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        --bs-table-accent-bg: transparent !important;
+        --bs-table-bg: transparent !important;
+        --bs-table-hover-bg: transparent !important;
+        --bs-table-bg-state: transparent !important;
+    }
+
+    .fee-report-table tfoot {
+        display: block !important;
+        width: 100% !important;
+        margin-top: 14px !important;
+    }
+    .fee-report-table tfoot tr.report-footer-row {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+        background: #ecfdf5 !important;
+        background-color: #ecfdf5 !important;
+        border: 1px solid #a7f3d0 !important;
+        border-radius: 14px !important;
+        padding: 12px 14px !important;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    .fee-report-table tfoot tr.report-footer-row th {
+        display: inline-flex !important;
+        align-items: center !important;
+        background: transparent !important;
+        background-color: transparent !important;
+        border: none !important;
+        padding: 0 !important;
+        width: auto !important;
+    }
+    .report-footer-label {
+        font-size: 0.78rem !important;
+        color: #065f46 !important;
+        font-weight: 800 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.03em !important;
+    }
+    .report-footer-val {
+        font-size: 1.05rem !important;
+        color: #047857 !important;
+        font-weight: 800 !important;
+        white-space: nowrap !important;
+    }
+
+    /* Empty state */
+    .fee-report-table tbody tr.report-empty-row {
+        display: block !important;
+        border: 1px dashed #cbd5e1 !important;
+        border-radius: 14px !important;
+        background: #ffffff !important;
+        padding: 30px 16px !important;
+    }
+    .fee-report-table tbody tr.report-empty-row td {
+        display: block !important;
+        width: 100% !important;
+        border: none !important;
+        padding: 0 !important;
+    }
+
+    /* Reports keep a real table on mobile; the wrapper is the only horizontal scroller. */
+    .fee-report-table-card {
+        background: #fff !important;
+        border: 1px solid #e2e8f0 !important;
+        box-shadow: var(--sa-card-shadow, 0 1px 3px rgba(0,0,0,.05)) !important;
+        overflow: hidden !important;
+    }
+    .fee-report-table-responsive { overflow-x: auto !important; }
+    .fee-report-table { display: table !important; min-width: 1080px !important; }
+    .fee-report-table thead { display: table-header-group !important; }
+    .fee-report-table tbody { display: table-row-group !important; }
+    .fee-report-table tfoot { display: table-footer-group !important; }
+    .fee-report-table tr,
+    .fee-report-table tbody tr.report-row,
+    .fee-report-table tbody tr.report-empty-row,
+    .fee-report-table tfoot tr.report-footer-row { display: table-row !important; }
+    .fee-report-table th,
+    .fee-report-table td { display: table-cell !important; width: auto !important; }
+    .fee-report-table tbody tr.report-empty-row { padding: 0 !important; }
+    .fee-report-table tbody tr.report-empty-row td { padding: 2.5rem 1rem !important; }
+}
+
+/* ==========================================================================
+   6. Ultra-Small Mobile Viewport (<= 575.98px down to 320px)
+   ========================================================================== */
+@media (max-width: 575.98px) {
+    .fee-report-controls-body { padding: 0.85rem; }
+    .fee-report-filter-label, .fee-report-quick-filters, .fee-report-custom-dates { width: 100%; }
+    .fee-report-quick-filters { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .fee-report-quick-filters .filter-btn { padding: 8px 6px; font-size: 0.75rem; text-align: center; }
+    .fee-report-custom-dates { align-items: stretch; flex-direction: column; gap: 6px; }
+    .fee-report-custom-dates > div { justify-content: space-between; }
+    .fee-report-custom-dates .date-input { flex: 1; }
 }

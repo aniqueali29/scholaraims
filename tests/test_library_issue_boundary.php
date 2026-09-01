@@ -70,6 +70,22 @@ try {
     $stockStmt->execute();
     library_assert((int)($stockStmt->get_result()->fetch_assoc()['available_qty'] ?? 0) === 1, 'Book stock was not restored on return.');
     $stockStmt->close();
+
+    $issuedForLoss = LibraryService::issueBook($conn, $firstInstitutionId, ['book_id' => $bookId, 'borrower_type' => 'staff', 'borrower_id' => $staffIds[0], 'due_date' => $dueDate], 'E2E_TEST', 'E2E');
+    library_assert(($issuedForLoss['success'] ?? false) === true, 'Book could not be reissued for lost-book verification.');
+    $txStmt = $conn->prepare("SELECT id FROM library_transactions WHERE book_id = ? AND institution_id = ? AND status = 'issued'");
+    $txStmt->bind_param('ii', $bookId, $firstInstitutionId);
+    $txStmt->execute();
+    $lostTransactionId = (int)($txStmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $txStmt->close();
+    library_assert($lostTransactionId > 0, 'Lost-book fixture transaction was not recorded.');
+    $lost = LibraryService::markBookLost($conn, $firstInstitutionId, ['transaction_id' => $lostTransactionId, 'lost_penalty_fee' => 250], 'E2E_TEST');
+    library_assert(($lost['success'] ?? false) === true, 'Marking the issued book as lost failed.');
+    $txStmt = $conn->prepare("SELECT status FROM library_transactions WHERE id = ? AND institution_id = ?");
+    $txStmt->bind_param('ii', $lostTransactionId, $firstInstitutionId);
+    $txStmt->execute();
+    library_assert(($txStmt->get_result()->fetch_assoc()['status'] ?? '') === 'lost', 'Lost-book transaction was not updated to lost.');
+    $txStmt->close();
     echo "Library issue boundary checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");

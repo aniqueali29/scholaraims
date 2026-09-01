@@ -390,7 +390,7 @@ class StudentPortalService {
         $subjects = [];
         if ($class_name) {
             $sub_q = "SELECT id, subject_name, class_name, section FROM subjects 
-                      WHERE institution_id = ? AND class_name = ? 
+                      WHERE institution_id = ? AND class_name = ? AND COALESCE(is_archived, 0) = 0
                       AND (section = ? OR section = '' OR section IS NULL)
                       ORDER BY subject_name";
             $stmt = $conn->prepare($sub_q);

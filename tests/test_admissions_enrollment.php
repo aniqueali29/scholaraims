@@ -36,7 +36,7 @@ try {
     $programStmt->close();
     enrollment_assert(is_array($program), 'No department and technology are available for the enrollment check.');
 
-    $submissionStmt = $conn->prepare("INSERT INTO reg_submissions (session_id, reference_id, status) VALUES (?, ?, 'pending')");
+    $submissionStmt = $conn->prepare("INSERT INTO reg_submissions (session_id, reference_id, status, document_status) VALUES (?, ?, 'approved', 'verified')");
     $submissionStmt->bind_param('is', $sessionId, $reference);
     $submissionStmt->execute();
     $submissionId = (int)$submissionStmt->insert_id;
@@ -82,7 +82,7 @@ try {
     $statusStmt = $conn->prepare('SELECT status FROM reg_submissions WHERE id = ?');
     $statusStmt->bind_param('i', $submissionId);
     $statusStmt->execute();
-    enrollment_assert(($statusStmt->get_result()->fetch_assoc()['status'] ?? '') === 'approved', 'Enrollment did not approve the submission.');
+    enrollment_assert(($statusStmt->get_result()->fetch_assoc()['status'] ?? '') === 'enrolled', 'Enrollment did not close the submission lifecycle.');
     $statusStmt->close();
 
     echo "Admissions enrollment check passed.\n";

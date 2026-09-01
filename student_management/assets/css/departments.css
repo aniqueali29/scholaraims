@@ -1,22 +1,173 @@
-/**
- * ScholarAIMS - Academic Departments & Technology Programs Stylesheet
- */
+:root {
+    /* Premium KPI Palette */
+    --perf-primary: #4f46e5;
+    --perf-primary-hover: #4338ca;
+    --perf-primary-light: rgba(79, 70, 229, 0.08);
+    --perf-success: #059669;
+    --perf-success-light: rgba(5, 150, 105, 0.08);
+    --perf-danger: #e11d48;
+    --perf-danger-light: rgba(225, 29, 72, 0.08);
+    --perf-warning: #d97706;
+    --perf-warning-light: rgba(217, 119, 6, 0.08);
+    --perf-info: #0284c7;
+    --perf-info-light: rgba(2, 132, 199, 0.08);
+    
+    /* Surfaces */
+    --perf-surface: #ffffff;
+    --perf-surface-muted: #f8fafc;
+    --perf-surface-glass: rgba(255, 255, 255, 0.75);
+    
+    /* Borders */
+    --perf-border: #e2e8f0;
+    --perf-border-light: #f1f5f9;
+    
+    /* Metrics */
+    --perf-radius-sm: 8px;
+    --perf-radius-md: 12px;
+    --perf-radius-lg: 16px;
+    --perf-shadow-soft: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -2px rgba(0, 0, 0, 0.02);
+    --perf-shadow-hover: 0 10px 15px -3px rgba(0, 0, 0, 0.04), 0 4px 6px -4px rgba(0, 0, 0, 0.02);
+    --perf-transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
 
 /* ── Typography and Base ─────────────────────────────────────── */
 :host, .container-fluid, .modal-content {
     font-family: var(--sa-font-sans) !important;
 }
 
-/* ── Glassmorphism Core ──────────────────────────────────────── */
-.glass-panel {
-    background: rgba(255, 255, 255, 0.7);
-    backdrop-filter: blur(15px);
-    -webkit-backdrop-filter: blur(15px);
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    border-radius: 24px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+/* ── Canonical KPI Cards ─────────────────────────────────────── */
+.dept-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-bottom: 1.5rem;
 }
 
+.perf-kpi-card {
+    background: var(--perf-surface);
+    border: 1px solid var(--perf-border);
+    border-radius: var(--perf-radius-lg);
+    padding: 1.25rem;
+    box-shadow: var(--perf-shadow-soft);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 125px;
+    transition: var(--perf-transition);
+    position: relative;
+    overflow: hidden;
+    min-width: 0;
+}
+
+.perf-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--perf-shadow-hover);
+    border-color: #cbd5e1;
+}
+
+.perf-kpi-main {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 0.5rem;
+}
+
+.perf-kpi-details {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.perf-kpi-title {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #475569;
+    margin: 0;
+    line-height: 1.25;
+}
+
+.perf-kpi-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+    order: 2;
+}
+
+.perf-kpi-value {
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.35rem;
+}
+
+.perf-kpi-context {
+    font-size: 0.75rem;
+    color: #94a3b8;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 767.98px) {
+    .dept-kpi-row {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 6px !important;
+        margin-bottom: 1rem !important;
+    }
+    .perf-kpi-card {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        padding: 9px 14px !important;
+        min-height: 0 !important;
+        border-radius: 12px !important;
+    }
+    .perf-kpi-main {
+        display: flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+        margin-bottom: 0 !important;
+    }
+    .perf-kpi-icon {
+        width: 32px !important;
+        height: 32px !important;
+        font-size: 0.82rem !important;
+        border-radius: 8px !important;
+        order: 1 !important;
+    }
+    .perf-kpi-details {
+        order: 2 !important;
+    }
+    .perf-kpi-title {
+        font-size: 0.82rem !important;
+        font-weight: 700 !important;
+        color: #1e293b !important;
+        line-height: 1.2 !important;
+    }
+    .perf-kpi-value {
+        font-size: 1.35rem !important;
+        font-weight: 800 !important;
+        margin: 0 !important;
+        line-height: 1 !important;
+    }
+    .perf-kpi-context {
+        display: none !important;
+    }
+}
+
+/* ── Avatar & Menus ─────────────────────────────────────────── */
 .dept-avatar {
     width: 48px;
     height: 48px;

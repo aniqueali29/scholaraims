@@ -18,7 +18,7 @@ class GradingSetupService {
             $stmt->close();
         }
 
-        $stmt = $conn->prepare("SELECT id, subject_name FROM subjects WHERE institution_id = ? ORDER BY subject_name");
+        $stmt = $conn->prepare("SELECT id, subject_name FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 ORDER BY subject_name");
         if ($stmt) {
             $stmt->bind_param("i", $institution_id);
             $stmt->execute();
@@ -269,7 +269,7 @@ class GradingSetupService {
             return ['status' => 'error', 'message' => 'Academic session not found.'];
         }
 
-        $subjectStmt = $conn->prepare('SELECT id FROM subjects WHERE id = ? AND institution_id = ?');
+        $subjectStmt = $conn->prepare('SELECT id FROM subjects WHERE id = ? AND institution_id = ? AND COALESCE(is_archived, 0) = 0');
         $subjectStmt->bind_param('ii', $subject_id, $institution_id);
         $subjectStmt->execute();
         $subjectFound = (bool)$subjectStmt->get_result()->fetch_assoc();

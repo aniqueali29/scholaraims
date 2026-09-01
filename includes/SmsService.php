@@ -18,10 +18,9 @@ class SmsService {
     public static function getSmsDebugData(mysqli $conn, int $institution_id, array $institution, int $page = 1, int $per_page = 100): array {
         // Fetch Settings
         $stmt = $conn->prepare("SELECT 
-            messaging_service, messaging_mode, aisms_mode, aisms_device, aisms_secret, aisms_whatsapp_account, 
-            telerivet_api_key, telerivet_project_id, telerivet_phone_id, 
+            messaging_service, messaging_mode, 
             smsgate_password, smsgate_cloud_url, smsgate_local_ip, smsgate_local_port, smsgate_username, smsgate_device_id,
-            twilio_sid, twilio_token, twilio_phone,
+            twilio_sid, twilio_token, twilio_phone, twilio_whatsapp_sid, twilio_whatsapp_token, twilio_whatsapp_phone,
             sms_batch_size, sms_batch_delay, auto_send_sms, enable_sms
         FROM global_attendance_settings WHERE institution_id = ?");
         $stmt->bind_param("i", $institution_id);
@@ -29,8 +28,11 @@ class SmsService {
         $settings = $stmt->get_result()->fetch_assoc() ?: [];
         $stmt->close();
 
-        // Pro SMS Addon Fallback
-        if ($settings && in_array($settings['messaging_service'] ?? '', ['aisms', 'telerivet', 'smsgate_cloud', 'smsgate_local']) && empty($institution['has_pro_sms_addon'])) {
+        // Pro SMS Addon Fallback & WhatsApp Mode Enforcement
+        if ($settings && in_array($settings['messaging_service'] ?? '', ['smsgate_cloud', 'smsgate_local']) && empty($institution['has_pro_sms_addon'])) {
+            $settings['messaging_service'] = 'twilio';
+        }
+        if (($settings['messaging_mode'] ?? 'sms') === 'whatsapp') {
             $settings['messaging_service'] = 'twilio';
         }
 
@@ -214,25 +216,7 @@ class SmsService {
         $m_service = $settings['messaging_service'] ?? 'twilio';
         $api_result = null;
 
-        if ($m_service === 'aisms') {
-            $aisms_secret_raw = !empty($settings['aisms_secret']) ? SecurityHelper::decrypt($settings['aisms_secret']) : '';
-            $config = [
-                'mode'    => $settings['aisms_mode'] ?? 'devices',
-                'device'  => $settings['aisms_device'] ?? '',
-                'sim'     => 1,
-                'account' => $settings['aisms_whatsapp_account'] ?? ''
-            ];
-            $api_result = sendAiSMS($aisms_secret_raw, $test_phone, $test_msg['message'], $test_msg['messaging_mode'], $config);
-        } elseif ($m_service === 'telerivet') {
-            $telerivet_key_raw = !empty($settings['telerivet_api_key']) ? SecurityHelper::decrypt($settings['telerivet_api_key']) : '';
-            $api_result = sendTelerivetSMS(
-                $telerivet_key_raw, 
-                $settings['telerivet_project_id'] ?? '', 
-                $test_phone, 
-                $test_msg['message'], 
-                $settings['telerivet_phone_id'] ?? ''
-            );
-        } elseif ($m_service === 'smsgate_cloud' || $m_service === 'smsgate_local') {
+        if ($m_service === 'smsgate_cloud' || $m_service === 'smsgate_local') {
             $smsgate_password_raw = !empty($settings['smsgate_password']) ? SecurityHelper::decrypt($settings['smsgate_password']) : '';
             $url = ($m_service === 'smsgate_cloud') ? 
                 ($settings['smsgate_cloud_url'] ?? 'api.sms-gate.app:443') : 
@@ -247,12 +231,24 @@ class SmsService {
                 $settings['smsgate_device_id'] ?? ''
             );
         } else {
+            $isWhatsApp = ($test_msg['messaging_mode'] ?? ($settings['messaging_mode'] ?? 'sms')) === 'whatsapp';
+            if ($isWhatsApp) {
+                $sid = !empty($settings['twilio_whatsapp_sid']) ? $settings['twilio_whatsapp_sid'] : ($settings['twilio_sid'] ?? '');
+                $token_enc = !empty($settings['twilio_whatsapp_token']) ? $settings['twilio_whatsapp_token'] : ($settings['twilio_token'] ?? '');
+                $phone = !empty($settings['twilio_whatsapp_phone']) ? $settings['twilio_whatsapp_phone'] : ($settings['twilio_phone'] ?? '');
+            } else {
+                $sid = $settings['twilio_sid'] ?? '';
+                $token_enc = $settings['twilio_token'] ?? '';
+                $phone = $settings['twilio_phone'] ?? '';
+            }
+            $decrypted_token = !empty($token_enc) ? SecurityHelper::decrypt($token_enc) : '';
             $api_result = sendTwilioSMS(
-                $settings['twilio_sid'] ?? '', 
-                $settings['twilio_token'] ?? '', 
-                $settings['twilio_phone'] ?? '', 
+                $sid, 
+                $decrypted_token, 
+                $phone, 
                 $test_phone, 
-                $test_msg['message']
+                $test_msg['message'],
+                $isWhatsApp
             );
         }
 
@@ -507,29 +503,26 @@ class SmsService {
         foreach ($messages as $msg) {
             $result = ['status' => 'failed', 'error' => 'Unknown error'];
             $m_service = $settings['messaging_service'] ?? 'twilio';
-            $isWhatsApp = ($msg['messaging_mode'] === 'whatsapp');
-
+            
             // Execute API Call based on configured service
             try {
-                if ($m_service === 'twilio') {
-                    $token = $settings['twilio_token'] ?? '';
-                    $result = sendTwilioSMS($settings['twilio_sid'], $token, $settings['twilio_phone'], $msg['phone_number'], $msg['message'], $isWhatsApp);
-                } else if ($m_service === 'aisms') {
-                    $decrypted_secret = !empty($settings['aisms_secret']) ? SecurityHelper::decrypt($settings['aisms_secret']) : '';
-                    $config = [
-                        'mode' => $settings['aisms_mode'] ?? 'devices', 
-                        'device' => $settings['aisms_device'] ?? '', 
-                        'sim' => 1, 
-                        'account' => $settings['aisms_whatsapp_account'] ?? ''
-                    ];
-                    $result = sendAiSMS($decrypted_secret, $msg['phone_number'], $msg['message'], $msg['messaging_mode'], $config);
-                } else if ($m_service === 'telerivet') {
-                    $decrypted_key = !empty($settings['telerivet_api_key']) ? SecurityHelper::decrypt($settings['telerivet_api_key']) : '';
-                    $result = sendTelerivetSMS($decrypted_key, $settings['telerivet_project_id'], $msg['phone_number'], $msg['message'], $settings['telerivet_phone_id']);
-                } else if ($m_service === 'smsgate_cloud' || $m_service === 'smsgate_local') {
+                if ($m_service === 'smsgate_cloud' || $m_service === 'smsgate_local') {
                     $decrypted_pass = !empty($settings['smsgate_password']) ? SecurityHelper::decrypt($settings['smsgate_password']) : '';
                     $url = ($m_service === 'smsgate_cloud') ? ($settings['smsgate_cloud_url'] ?? 'api.sms-gate.app:443') : (($settings['smsgate_local_ip'] ?? '') . ':' . ($settings['smsgate_local_port'] ?? '8080'));
                     $result = sendSmsGateApp($url, $settings['smsgate_username'] ?? '', $decrypted_pass, $msg['phone_number'], $msg['message'], $settings['smsgate_device_id'] ?? '');
+                } else {
+                    $isWhatsApp = ($msg['messaging_mode'] ?? 'sms') === 'whatsapp';
+                    if ($isWhatsApp) {
+                        $sid = !empty($settings['twilio_whatsapp_sid']) ? $settings['twilio_whatsapp_sid'] : ($settings['twilio_sid'] ?? '');
+                        $token_enc = !empty($settings['twilio_whatsapp_token']) ? $settings['twilio_whatsapp_token'] : ($settings['twilio_token'] ?? '');
+                        $phone = !empty($settings['twilio_whatsapp_phone']) ? $settings['twilio_whatsapp_phone'] : ($settings['twilio_phone'] ?? '');
+                    } else {
+                        $sid = $settings['twilio_sid'] ?? '';
+                        $token_enc = $settings['twilio_token'] ?? '';
+                        $phone = $settings['twilio_phone'] ?? '';
+                    }
+                    $token = !empty($token_enc) ? SecurityHelper::decrypt($token_enc) : '';
+                    $result = sendTwilioSMS($sid, $token, $phone, $msg['phone_number'], $msg['message'], $isWhatsApp);
                 }
             } catch (Throwable $e) {
                 $result = ['status' => 'failed', 'error' => $e->getMessage()];

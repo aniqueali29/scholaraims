@@ -33,15 +33,27 @@
     }
 
     function toggleGatewayFields(val) {
-        ['twilio', 'aisms', 'telerivet', 'smsgate_cloud', 'smsgate_local'].forEach(function(key) {
-            const el = document.getElementById(key + '_fields');
-            if (el) el.hidden = (key !== val);
-        });
+        const isSms = document.querySelector('input[name="messaging_mode"]:checked')?.value === 'sms';
+        const twilioSms = document.getElementById('twilio_sms_fields');
+        const twilioWa = document.getElementById('twilio_wa_fields');
+        const sgCloud = document.getElementById('smsgate_cloud_fields');
+        const sgLocal = document.getElementById('smsgate_local_fields');
+
+        if (twilioSms) twilioSms.hidden = !(isSms && val === 'twilio');
+        if (twilioWa) twilioWa.hidden = isSms;
+        if (sgCloud) sgCloud.hidden = !(isSms && val === 'smsgate_cloud');
+        if (sgLocal) sgLocal.hidden = !(isSms && val === 'smsgate_local');
     }
 
-    function toggleAiSmsMode(val) {
-        const field = document.getElementById('aisms_device_field');
-        if (field) field.hidden = (val !== 'devices');
+    let lastSmsService = null;
+
+    function getSavedSmsService() {
+        if (lastSmsService) return lastSmsService;
+        const svc = document.getElementById('messaging_service');
+        if (svc) {
+            lastSmsService = svc.getAttribute('data-saved-service') || svc.value || 'twilio';
+        }
+        return lastSmsService || 'twilio';
     }
 
     function updateMessagingModeUI(radio) {
@@ -51,12 +63,67 @@
         });
         const card = radio.closest('.iph-mode-label')?.querySelector('.mode-selector-card');
         if (card) card.classList.add(isSms ? 'is-sms-active' : 'is-wa-active');
+
+        const waHint = document.getElementById('wa_gateway_hint');
+        if (waHint) {
+            waHint.classList.toggle('d-none', isSms);
+        }
+
         const svc = document.getElementById('messaging_service');
-        if (svc && svc.value === 'aisms') {
-            const smsLogic = document.getElementById('aisms_sms_logic');
-            const waLogic = document.getElementById('aisms_whatsapp_logic');
-            if (smsLogic) smsLogic.hidden = !isSms;
-            if (waLogic) waLogic.hidden = isSms;
+        if (svc) {
+            const hasAddon = svc.getAttribute('data-has-addon') === '1';
+
+            // Rebuild option tree cleanly so Chrome/Edge cannot show hidden options
+            svc.innerHTML = '';
+
+            const optTwilio = document.createElement('option');
+            optTwilio.value = 'twilio';
+            optTwilio.textContent = 'Twilio (International) - Default';
+            svc.appendChild(optTwilio);
+
+            if (isSms) {
+                if (hasAddon) {
+                    const optCloud = document.createElement('option');
+                    optCloud.value = 'smsgate_cloud';
+                    optCloud.textContent = 'SMS Gate App - Cloud Server';
+                    svc.appendChild(optCloud);
+
+                    const optLocal = document.createElement('option');
+                    optLocal.value = 'smsgate_local';
+                    optLocal.textContent = 'SMS Gate App - Local Server';
+                    svc.appendChild(optLocal);
+                } else {
+                    const optgroup = document.createElement('optgroup');
+                    optgroup.label = 'SMS Gateways - Add-on Required';
+                    optgroup.id = 'smsgate_optgroup';
+
+                    const optCloud = document.createElement('option');
+                    optCloud.value = 'smsgate_cloud';
+                    optCloud.textContent = 'SMS Gate App - Cloud Server - Premium';
+                    optCloud.disabled = true;
+                    optgroup.appendChild(optCloud);
+
+                    const optLocal = document.createElement('option');
+                    optLocal.value = 'smsgate_local';
+                    optLocal.textContent = 'SMS Gate App - Local Server - Premium';
+                    optLocal.disabled = true;
+                    optgroup.appendChild(optLocal);
+
+                    svc.appendChild(optgroup);
+                }
+
+                const targetVal = getSavedSmsService();
+                if (targetVal && ['twilio', 'smsgate_cloud', 'smsgate_local'].includes(targetVal)) {
+                    svc.value = targetVal;
+                } else {
+                    svc.value = 'twilio';
+                }
+            } else {
+                // WhatsApp mode: strictly Twilio
+                svc.value = 'twilio';
+            }
+
+            toggleGatewayFields(svc.value);
         }
     }
 
@@ -185,6 +252,20 @@
         }
     }
 
+    function resetSmsTemplateCard(btn) {
+        const card = btn.closest('.iph-template-card');
+        const textarea = card ? card.querySelector('.js-sms-template-counter') : null;
+        if (!textarea) return;
+
+        const defaultVal = btn.dataset.default || textarea.dataset.defaultValue || '';
+        textarea.value = defaultVal;
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+
+        if (typeof showToast === 'function') {
+            showToast('Template restored to default. Save changes to apply.', 'info');
+        }
+    }
+
     // ── Auto-upload helpers ───────────────────────────────────────
     function ipAutoUpload(type, fileInput, btnEl) {
         if (!fileInput.files || !fileInput.files[0]) return;
@@ -268,7 +349,6 @@
 
     window.switchIphTab = switchIphTab;
     window.toggleGatewayFields = toggleGatewayFields;
-    window.toggleAiSmsMode = toggleAiSmsMode;
     window.updateMessagingModeUI = updateMessagingModeUI;
     window.ipPreviewLogo = ipPreviewLogo;
     window.ipPreviewSmallLogo = ipPreviewSmallLogo;
@@ -277,8 +357,14 @@
     // Initialize tabs
     initIphTabs();
 
+    // Initialize active messaging mode options on load
+    const activeModeRadio = document.querySelector('input[name="messaging_mode"]:checked');
+    if (activeModeRadio && typeof updateMessagingModeUI === 'function') {
+        updateMessagingModeUI(activeModeRadio);
+    }
+
     function toggleSecretVisibility(target, e) {
-        const t = target.closest('#toggleSmtpPass, #toggleSmsToken, #toggleAiSmsSecret, #toggleTelerivetKey, #toggleTurnstileSecret, .toggleSmsgatePass');
+        const t = target.closest('#toggleSmtpPass, #toggleSmsToken, #toggleSmsWaToken, #toggleTurnstileSecret, .toggleSmsgatePass');
         if (!t) return false;
         if (e) e.preventDefault();
         const wrap = t.closest('.iph-password-wrap');
@@ -298,7 +384,7 @@
 
     document.addEventListener('keydown', function(e) {
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        const t = e.target.closest('#toggleSmtpPass, #toggleSmsToken, #toggleAiSmsSecret, #toggleTelerivetKey, #toggleTurnstileSecret, .toggleSmsgatePass');
+        const t = e.target.closest('#toggleSmtpPass, #toggleSmsToken, #toggleSmsWaToken, #toggleTurnstileSecret, .toggleSmsgatePass');
         if (!t) return;
         toggleSecretVisibility(t, e);
     });
@@ -322,6 +408,12 @@
         if (defaultBtn) {
             e.preventDefault();
             resetEmailTemplateCard(defaultBtn);
+        }
+
+        const smsDefaultBtn = e.target.closest('.js-sms-template-default');
+        if (smsDefaultBtn) {
+            e.preventDefault();
+            resetSmsTemplateCard(smsDefaultBtn);
         }
     });
 
@@ -368,10 +460,11 @@
     });
 
     document.getElementById('messaging_service')?.addEventListener('change', function() {
+        const isSms = document.querySelector('input[name="messaging_mode"]:checked')?.value === 'sms';
+        if (isSms) {
+            lastSmsService = this.value;
+            this.setAttribute('data-saved-service', this.value);
+        }
         if (typeof toggleGatewayFields === 'function') toggleGatewayFields(this.value);
-    });
-
-    document.querySelector('select[name="aisms_mode"]')?.addEventListener('change', function() {
-        if (typeof toggleAiSmsMode === 'function') toggleAiSmsMode(this.value);
     });
 })();

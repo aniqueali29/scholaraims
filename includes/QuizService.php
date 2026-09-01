@@ -201,7 +201,7 @@ class QuizService {
             $audience = $this->getAudiencePreview($quizData, $allowedTechnologyIds, $isRestricted);
             if (!$audience['success']) throw new Exception($audience['message']);
 
-            $subjectStmt = $this->conn->prepare("SELECT id FROM subjects WHERE id = ? AND institution_id = ? AND class_name = ?
+            $subjectStmt = $this->conn->prepare("SELECT id FROM subjects WHERE id = ? AND institution_id = ? AND class_name = ? AND COALESCE(is_archived, 0) = 0
                                                  AND (? IS NULL OR technology_id IS NULL OR technology_id = 0 OR technology_id = ?)
                                                  AND (? = '' OR section IS NULL OR section = '' OR section = ?)");
             $subjectStmt->bind_param('iisiiss', $subject_id, $this->institution_id, $class_name, $tech_id, $tech_id, $section, $section);
@@ -966,7 +966,7 @@ class QuizService {
      */
     public function getSubjects(): array {
         $subjects = [];
-        $stmt = $this->conn->prepare("SELECT id, subject_name, class_name, section, technology_id FROM subjects WHERE institution_id = ? ORDER BY subject_name ASC");
+        $stmt = $this->conn->prepare("SELECT id, subject_name, class_name, section, technology_id FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 ORDER BY subject_name ASC");
         if ($stmt) {
             $stmt->bind_param("i", $this->institution_id);
             $stmt->execute();

@@ -444,7 +444,7 @@ class DashboardService {
 
         // 4. Academic Subjects & Staff Counts
         $total_subjects = 0;
-        $sub_stmt = $conn->prepare("SELECT COUNT(*) as total FROM subjects WHERE institution_id = ?");
+        $sub_stmt = $conn->prepare("SELECT COUNT(*) as total FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0");
         if ($sub_stmt) {
             $sub_stmt->bind_param("i", $institution_id);
             $sub_stmt->execute();
@@ -712,7 +712,7 @@ class DashboardService {
             FROM homework_submissions hs
             JOIN homework h ON hs.homework_id = h.id
             JOIN students s ON hs.student_id = s.id
-            LEFT JOIN subjects sub ON h.subject_id = sub.id
+            LEFT JOIN subjects sub ON h.subject_id = sub.id AND sub.institution_id = h.institution_id
             WHERE h.institution_id = ?
               AND (h.session_id = ? OR ? = -1)
               AND h.created_by = ?
@@ -740,7 +740,7 @@ class DashboardService {
                    COUNT(qa.id) as attempts_count,
                    COALESCE(AVG(qa.score), 0) as avg_score
             FROM quizzes q
-            LEFT JOIN subjects sub ON q.subject_id = sub.id
+            LEFT JOIN subjects sub ON q.subject_id = sub.id AND sub.institution_id = q.institution_id
             LEFT JOIN quiz_attempts qa ON q.id = qa.quiz_id
             WHERE q.institution_id = ?
               AND (q.session_id = ? OR ? = -1)

@@ -6,12 +6,12 @@ require_once __DIR__ . '/../../layout/page_header.php';
 
 ob_start();
 ?>
-<div class="page-header-actions d-flex gap-3 justify-content-md-end flex-wrap align-items-center">
+<div class="d-flex gap-2 justify-content-md-end flex-wrap align-items-center">
     <div class="dropdown">
-        <button class="btn btn-outline-primary rounded-pill px-3 py-2 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
-            <i class="fas fa-file-export me-2"></i>Export
+        <button class="btn btn-outline-primary rounded-pill px-3 py-2 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="true" aria-expanded="false" style="min-width: 110px;">
+            <i class="fas fa-file-export me-1.5"></i> Export
         </button>
-        <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu" style="min-width: 220px;">
+        <ul class="dropdown-menu dropdown-menu-start dropdown-menu-md-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu" style="min-width: 220px;">
             <li><button type="button" class="dropdown-item py-2" data-library-action="export" data-source="library_transactions" data-format="pdf">
                 <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)
             </button></li>

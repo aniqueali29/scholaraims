@@ -8,6 +8,8 @@ install/install.lock
 
 # Strix security audit logs & runs
 strix_runs/
+*.log
+debug.log
 
 # Uploads directory
 uploads/*

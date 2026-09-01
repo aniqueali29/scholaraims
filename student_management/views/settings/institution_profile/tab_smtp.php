@@ -269,14 +269,18 @@ foreach ($emailTemplateUsage as $key => $meta) {
                     <p class="iph-panel-subtitle">Send one immediate test email using the current saved SMTP settings.</p>
                 </div>
             </div>
-            <div class="iph-panel-body iph-smtp-test-body">
-                <div class="iph-field iph-smtp-test-field">
-                    <label class="iph-label" for="smtpTestEmail">Recipient</label>
-                    <input type="email" id="smtpTestEmail" class="iph-input" value="<?php echo htmlspecialchars($_SESSION['email'] ?? ''); ?>" placeholder="admin@example.com">
+            <div class="iph-panel-body">
+                <div class="iph-test-inline-row">
+                    <div class="iph-field iph-test-input-col">
+                        <label class="iph-label" for="smtpTestEmail">Recipient</label>
+                        <input type="email" id="smtpTestEmail" class="iph-input" value="<?php echo htmlspecialchars($_SESSION['email'] ?? ''); ?>" placeholder="admin@example.com">
+                    </div>
+                    <div class="iph-test-btn-col">
+                        <button type="button" class="iph-test-action-btn" id="smtpTestBtn">
+                            <i class="fas fa-paper-plane iph-btn-icon"></i> Send Test Email
+                        </button>
+                    </div>
                 </div>
-                <button type="button" class="smtp-btn-save iph-mail-action-btn iph-smtp-test-btn" id="smtpTestBtn">
-                    <i class="fas fa-paper-plane iph-btn-icon"></i> Send Test Email
-                </button>
             </div>
         </div>
     </div>

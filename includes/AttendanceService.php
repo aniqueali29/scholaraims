@@ -160,7 +160,7 @@ class AttendanceService {
         $sql = "SELECT DISTINCT s.id, s.subject_name
                 FROM subjects s
                 LEFT JOIN timetables t ON (s.id = t.subject_id AND t.institution_id = s.institution_id)
-                WHERE s.institution_id = ? AND s.class_name = ?";
+                WHERE s.institution_id = ? AND s.class_name = ? AND COALESCE(s.is_archived, 0) = 0";
         $params = [$this->institution_id, $class_name];
         $types = "is";
 
@@ -199,7 +199,7 @@ class AttendanceService {
 
         // Fallback: If tech_id or section filter resulted in 0 subjects, fetch all subjects for class_name in institution
         if (empty($subjects)) {
-            $fallback_sql = "SELECT id, subject_name FROM subjects WHERE institution_id = ? AND class_name = ? ORDER BY subject_name ASC";
+            $fallback_sql = "SELECT id, subject_name FROM subjects WHERE institution_id = ? AND class_name = ? AND COALESCE(is_archived, 0) = 0 ORDER BY subject_name ASC";
             $fb_stmt = $this->conn->prepare($fallback_sql);
             if ($fb_stmt) {
                 $fb_stmt->bind_param("is", $this->institution_id, $class_name);
@@ -361,7 +361,7 @@ class AttendanceService {
             return ['success' => false, 'marked' => 0, 'message' => 'A subject and at least one student are required.'];
         }
 
-        $subjectStmt = $this->conn->prepare('SELECT id FROM subjects WHERE id = ? AND institution_id = ? LIMIT 1');
+        $subjectStmt = $this->conn->prepare('SELECT id FROM subjects WHERE id = ? AND institution_id = ? AND COALESCE(is_archived, 0) = 0 LIMIT 1');
         if (!$subjectStmt) {
             return ['success' => false, 'marked' => 0, 'message' => 'Unable to validate the selected subject.'];
         }
@@ -746,6 +746,7 @@ class AttendanceService {
 
         $mode = $settings['messaging_mode'] ?? 'sms';
         $target_contact = $this->normalizePhone($target_contact);
+        if (empty($target_contact)) return;
 
         $stmt = $this->conn->prepare("INSERT INTO sms_queue (institution_id, student_id, source, phone_number, message, messaging_mode) VALUES (?, ?, ?, ?, ?, ?)");
         if ($stmt) {
@@ -761,17 +762,22 @@ class AttendanceService {
      */
     public function normalizePhone(string $phone): string {
         if (empty($phone)) return '';
-        $phone = preg_replace('/[^+0-9]/', '', $phone);
-        if (strlen($phone) >= 10 && $phone[0] === '0' && $phone[1] === '3') {
-            $phone = '+92' . substr($phone, 1);
+        $digits = preg_replace('/\D/', '', $phone);
+        $len = strlen($digits);
+        if ($len < 7 || $len > 15) {
+            return '';
         }
-        if (strlen($phone) === 10 && $phone[0] === '3') {
-            $phone = '+92' . $phone;
+
+        // Pakistani mobile numbers: 03XXXXXXXXX (11 digits) or 3XXXXXXXXX (10 digits)
+        if ($len === 11 && $digits[0] === '0' && $digits[1] === '3') {
+            return '+92' . substr($digits, 1);
         }
-        if (strlen($phone) > 0 && $phone[0] !== '+') {
-            $phone = '+' . $phone;
+        if ($len === 10 && $digits[0] === '3') {
+            return '+92' . $digits;
         }
-        return $phone;
+
+        // International numbers with country code already present
+        return '+' . $digits;
     }
 
     /**
@@ -941,9 +947,9 @@ class AttendanceService {
                     TIME_FORMAT(MIN(a.check_in_time), '%h:%i %p') as time,
                     COALESCE(MAX(u.name), 'System') as creator
                   FROM attendance a
-                  JOIN students s ON a.student_id = s.id
-                  LEFT JOIN subjects sub ON a.subject_id = sub.id
-                  LEFT JOIN users u ON a.marked_by = u.id
+                  JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
+                  LEFT JOIN subjects sub ON a.subject_id = sub.id AND sub.institution_id = a.institution_id
+                  LEFT JOIN users u ON a.marked_by = u.id AND u.institution_id = a.institution_id
                   WHERE $where_clause 
                   GROUP BY a.date, a.class_name, IFNULL(a.section, '')
                   ORDER BY a.date DESC, MIN(a.check_in_time) DESC LIMIT 500";
@@ -1145,7 +1151,7 @@ class AttendanceService {
                         TIME_FORMAT(a.check_in_time, '%h:%i %p') as checkin_time,
                         COALESCE(sub.subject_name, 'General Attendance') as subject_name
                     FROM attendance a
-                    LEFT JOIN subjects sub ON a.subject_id = sub.id
+                    LEFT JOIN subjects sub ON a.subject_id = sub.id AND sub.institution_id = a.institution_id
                     WHERE " . implode(" AND ", $att_where) . "
                     ORDER BY a.check_in_time ASC, a.id ASC";
 
@@ -1625,7 +1631,7 @@ class AttendanceService {
         } else {
             $hist_q = "SELECT a.date, a.status, s.subject_name 
                        FROM attendance a 
-                       LEFT JOIN subjects s ON a.subject_id = s.id 
+                       LEFT JOIN subjects s ON a.subject_id = s.id AND s.institution_id = a.institution_id
                        WHERE a.student_id = ? AND a.institution_id = ?
                        ORDER BY a.date DESC LIMIT ? OFFSET ?";
         }
@@ -2010,8 +2016,8 @@ class AttendanceService {
         $query = "SELECT s.name, s.roll_no, s.technology_id, a.status, TIME_FORMAT(a.check_in_time, '%h:%i %p') as check_in_time,
                          COALESCE(sub.subject_name, 'General Attendance') as subject_name
                   FROM attendance a
-                  JOIN students s ON a.student_id = s.id
-                  LEFT JOIN subjects sub ON a.subject_id = sub.id
+                  JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id
+                  LEFT JOIN subjects sub ON a.subject_id = sub.id AND sub.institution_id = a.institution_id
                   WHERE a.date = ? 
                     AND a.class_name = ? 
                     AND a.institution_id = ?";
@@ -2328,7 +2334,7 @@ class AttendanceService {
         $sql1 = "SELECT t.subject_id, COALESCE(s.subject_name, t.break_label, 'Unknown Subject') as subject_name,
                         t.start_time, t.end_time
                  FROM timetables t
-                 LEFT JOIN subjects s ON t.subject_id = s.id
+                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                  WHERE t.institution_id = ?
                    AND t.class_name     = ?
                    AND t.day_of_week    = ?
@@ -2367,7 +2373,7 @@ class AttendanceService {
         // 2. Next Upcoming Today
         $sql2 = "SELECT t.subject_id, COALESCE(s.subject_name, t.break_label, 'Unknown Subject') as subject_name, t.start_time, t.end_time
                  FROM timetables t
-                 LEFT JOIN subjects s ON t.subject_id = s.id
+                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                  WHERE t.institution_id = ?
                    AND t.class_name     = ?
                    AND t.day_of_week    = ?
@@ -2406,7 +2412,7 @@ class AttendanceService {
         // 3. Recently Finished Today
         $sql3 = "SELECT t.subject_id, COALESCE(s.subject_name, t.break_label, 'Unknown Subject') as subject_name, t.start_time, t.end_time
                  FROM timetables t
-                 LEFT JOIN subjects s ON t.subject_id = s.id
+                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                  WHERE t.institution_id = ?
                    AND t.class_name     = ?
                    AND t.day_of_week    = ?
@@ -2780,7 +2786,7 @@ class AttendanceService {
      */
     public function getAllSubjects(): array {
         $subjects = [];
-        $stmt = $this->conn->prepare("SELECT id, subject_name, code FROM subjects WHERE institution_id = ? ORDER BY subject_name ASC");
+        $stmt = $this->conn->prepare("SELECT id, subject_name, code FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 ORDER BY subject_name ASC");
         if ($stmt) {
             $stmt->bind_param("i", $this->institution_id);
             $stmt->execute();

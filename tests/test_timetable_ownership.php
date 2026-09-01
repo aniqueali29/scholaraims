@@ -36,7 +36,7 @@ try {
     $sessionStmt->close();
 
     $className = 'E2E Class ' . $suffix;
-    foreach ([$firstInstitutionId, $secondInstitutionId] as $institutionId) {
+    foreach ([$firstInstitutionId, $secondInstitutionId] as $index => $institutionId) {
         $subjectName = 'E2E Subject ' . $institutionId;
         $subjectStmt = $conn->prepare('INSERT INTO subjects (institution_id, subject_name, class_name) VALUES (?, ?, ?)');
         $subjectStmt->bind_param('iss', $institutionId, $subjectName, $className);
@@ -47,7 +47,7 @@ try {
         $staffName = 'E2E Staff ' . $institutionId;
         $staffEmail = 'e2e-timetable-staff-' . $institutionId . '-' . strtolower($suffix) . '@example.invalid';
         $password = password_hash('E2E_TEST_not_used', PASSWORD_DEFAULT);
-        $role = 'staff';
+        $role = $index === 0 ? 'teacher' : 'staff';
         $staffStmt = $conn->prepare('INSERT INTO users (institution_id, name, email, password, role) VALUES (?, ?, ?, ?, ?)');
         $staffStmt->bind_param('issss', $institutionId, $staffName, $staffEmail, $password, $role);
         timetable_assert($staffStmt->execute(), 'Could not create test staff member.');
@@ -56,6 +56,8 @@ try {
     }
 
     $service = new TimetableService($conn, $firstInstitutionId, $sessionId);
+    $teacherOptions = array_map('intval', array_column($service->getFilterOptions()['staff'], 'id'));
+    timetable_assert(in_array($staffIds[0], $teacherOptions, true), 'Teacher role was omitted from timetable teacher options.');
     $base = [
         'class_name' => $className,
         'day' => 'Monday',
@@ -69,8 +71,50 @@ try {
     $foreignStaff = $service->saveSlot(0, 'E2E_TEST', $base + ['subject_id' => $subjectIds[0], 'staff_id' => $staffIds[1]]);
     timetable_assert(($foreignStaff['status'] ?? '') === 'error', 'Foreign staff member was accepted into timetable.');
 
-    $valid = $service->saveSlot(0, 'E2E_TEST', $base + ['subject_id' => $subjectIds[0], 'staff_id' => $staffIds[0]]);
+    $unscopedRestricted = $service->saveSlot(0, 'E2E_TEST', $base + ['subject_id' => $subjectIds[0]], true, []);
+    timetable_assert(($unscopedRestricted['status'] ?? '') === 'error', 'Restricted user without program access was allowed to save a timetable slot.');
+
+    $defaultTeacher = $conn->prepare('UPDATE subjects SET teacher_id = ? WHERE id = ? AND institution_id = ?');
+    $defaultTeacher->bind_param('iii', $staffIds[0], $subjectIds[0], $firstInstitutionId);
+    timetable_assert($defaultTeacher->execute(), 'Could not assign the default subject teacher.');
+    $defaultTeacher->close();
+
+    $subjectOptions = $service->getFilterOptions()['subjects'];
+    $subjectOption = array_values(array_filter($subjectOptions, static fn(array $subject): bool => (int)$subject['id'] === $subjectIds[0]))[0] ?? null;
+    timetable_assert((int)($subjectOption['teacher_id'] ?? 0) === $staffIds[0], 'Timetable subject options omitted the default teacher.');
+    timetable_assert($service->getFilterOptions($staffIds[0], 'teacher')['subjects'] === [], 'Restricted user without program access could see timetable subjects.');
+
+    $valid = $service->saveSlot(0, 'E2E_TEST', $base + ['subject_id' => $subjectIds[0]]);
     timetable_assert(($valid['status'] ?? '') === 'success', 'Valid timetable slot failed: ' . ($valid['message'] ?? 'Unknown error'));
+
+    $savedSlot = $conn->prepare('SELECT staff_id FROM timetables WHERE institution_id = ? AND subject_id = ? ORDER BY id DESC LIMIT 1');
+    $savedSlot->bind_param('ii', $firstInstitutionId, $subjectIds[0]);
+    $savedSlot->execute();
+    $savedTeacherId = (int)($savedSlot->get_result()->fetch_assoc()['staff_id'] ?? 0);
+    $savedSlot->close();
+    timetable_assert($savedTeacherId === $staffIds[0], 'New timetable slot did not inherit the subject default teacher.');
+
+    $slotIdStmt = $conn->prepare('SELECT id FROM timetables WHERE institution_id = ? AND subject_id = ? ORDER BY id DESC LIMIT 1');
+    $slotIdStmt->bind_param('ii', $firstInstitutionId, $subjectIds[0]);
+    $slotIdStmt->execute();
+    $savedSlotId = (int)($slotIdStmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $slotIdStmt->close();
+    timetable_assert(($service->duplicateSlot($savedSlotId, 'E2E_TEST', true, [])['status'] ?? '') === 'error', 'Restricted user duplicated a slot without program access.');
+    timetable_assert(($service->updateSlotDayOnDrop($savedSlotId, 'Tuesday', 'E2E_TEST', true, [])['status'] ?? '') === 'error', 'Restricted user moved a slot without program access.');
+    timetable_assert(($service->deleteSlot($savedSlotId, 'E2E_TEST', true, [])['status'] ?? '') === 'error', 'Restricted user deleted a slot without program access.');
+    $copyData = ['from_class' => $className, 'to_class' => 'E2E Copy Target ' . $suffix];
+    timetable_assert(($service->copyTimetable('E2E_TEST', $copyData, true, [])['status'] ?? '') === 'error', 'Restricted user copied a timetable without program access.');
+    timetable_assert(($service->copyTimetable('E2E_TEST', $copyData + ['replace_existing' => '1'], true, [999999])['status'] ?? '') === 'error', 'Restricted user could replace an entire target timetable.');
+    timetable_assert($service->getSectionsForClass($className, true, []) === [], 'Restricted user without program access could see class sections.');
+    timetable_assert($service->getClassTimetable($className, '', 0, true, []) === [], 'Restricted user without program access could read a class timetable.');
+    timetable_assert($service->getTeacherTimetable($staffIds[0], 0, true, []) === [], 'Restricted user without program access could read a teacher timetable.');
+    timetable_assert(($service->checkSlotConflicts($base + ['subject_id' => $subjectIds[0]], true, [])['status'] ?? '') === 'error', 'Restricted user without program access could probe timetable conflicts.');
+    $slotCountStmt = $conn->prepare('SELECT COUNT(*) AS total FROM timetables WHERE id = ?');
+    $slotCountStmt->bind_param('i', $savedSlotId);
+    $slotCountStmt->execute();
+    $slotStillExists = (int)($slotCountStmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $slotCountStmt->close();
+    timetable_assert($slotStillExists === 1, 'Unauthorized slot mutation changed the timetable.');
 
     echo "Timetable ownership checks passed.\n";
 } catch (Throwable $e) {

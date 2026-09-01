@@ -334,9 +334,17 @@ class InstitutionService {
      */
     public function updateSmsSettings(int $institutionId, array $data, string $userEmail, bool $hasProAddon): array {
         $m_service = $data['messaging_service'] ?? 'twilio';
-        if (!in_array($m_service, ['twilio', 'aisms', 'telerivet', 'smsgate_cloud', 'smsgate_local'])) $m_service = 'twilio';
+        if (!in_array($m_service, ['twilio', 'smsgate_cloud', 'smsgate_local'])) $m_service = 'twilio';
 
-        if (in_array($m_service, ['aisms', 'telerivet', 'smsgate_cloud', 'smsgate_local']) && empty($hasProAddon)) {
+        $m_mode = $data['messaging_mode'] ?? 'sms';
+        if (!in_array($m_mode, ['sms', 'whatsapp'])) $m_mode = 'sms';
+
+        // For WhatsApp messaging mode, Twilio is the exclusive supported gateway
+        if ($m_mode === 'whatsapp') {
+            $m_service = 'twilio';
+        }
+
+        if (in_array($m_service, ['smsgate_cloud', 'smsgate_local']) && empty($hasProAddon)) {
             $m_service = 'twilio';
             return ['success' => false, 'message' => "Please purchase the Pro SMS Addon to use this gateway."];
         }
@@ -346,18 +354,14 @@ class InstitutionService {
         $t_sid    = $data['twilio_sid'] ?? '';
         $t_token  = $data['twilio_token'] ?? '';
         $t_phone  = $data['twilio_phone'] ?? '';
+
+        $t_wa_sid   = $data['twilio_whatsapp_sid'] ?? '';
+        $t_wa_token = $data['twilio_whatsapp_token'] ?? '';
+        $t_wa_phone = $data['twilio_whatsapp_phone'] ?? '';
+
         $t_in     = $data['sms_template_checkin'] ?? '';
         $t_out    = $data['sms_template_checkout'] ?? '';
         $t_absent = $data['sms_template_absent'] ?? '';
-
-        $a_secret       = $data['aisms_secret'] ?? null;
-        $a_mode         = $data['aisms_mode'] ?? 'devices';
-        $a_device       = $data['aisms_device'] ?? null;
-        $a_whatsapp_acc = $data['aisms_whatsapp_account'] ?? null;
-
-        $tr_key     = isset($data['telerivet_api_key']) ? trim($data['telerivet_api_key']) : null;
-        $tr_project = isset($data['telerivet_project_id']) ? trim($data['telerivet_project_id']) : null;
-        $tr_phone   = isset($data['telerivet_phone_id']) ? trim($data['telerivet_phone_id']) : null;
 
         $sg_username  = $data['smsgate_cloud_username'] ?? $data['smsgate_local_username'] ?? '';
         $sg_password  = $data['smsgate_cloud_password'] ?? $data['smsgate_local_password'] ?? '';
@@ -386,35 +390,32 @@ class InstitutionService {
         $stmt_init->execute();
         $stmt_init->close();
 
-        $stmt_curr = $this->conn->prepare("SELECT twilio_token, aisms_secret, telerivet_api_key, smsgate_password FROM global_attendance_settings WHERE institution_id = ?");
+        $stmt_curr = $this->conn->prepare("SELECT twilio_token, twilio_whatsapp_token, smsgate_password FROM global_attendance_settings WHERE institution_id = ?");
         $stmt_curr->bind_param("i", $institutionId);
         $stmt_curr->execute();
         $curr_row = $stmt_curr->get_result()->fetch_assoc() ?: [];
         $stmt_curr->close();
 
         // Password / Token Masking Preservation
-        if (preg_match('/^[•·*]{8,32}$/u', $t_token)) {
+        $t_token_str = trim((string)$t_token);
+        if (preg_match('/^[•·*]{8,32}$/u', $t_token_str)) {
             $t_token = $curr_row['twilio_token'] ?? '';
         } else {
-            $t_token = SecurityHelper::encrypt(trim($t_token));
+            $t_token = SecurityHelper::encrypt($t_token_str);
         }
 
-        if (preg_match('/^[•·*]{8,32}$/u', $a_secret)) {
-            $a_secret = $curr_row['aisms_secret'] ?? '';
+        $t_wa_token_str = trim((string)$t_wa_token);
+        if (preg_match('/^[•·*]{8,32}$/u', $t_wa_token_str)) {
+            $t_wa_token = $curr_row['twilio_whatsapp_token'] ?? '';
         } else {
-            $a_secret = SecurityHelper::encrypt(trim($a_secret));
+            $t_wa_token = SecurityHelper::encrypt($t_wa_token_str);
         }
 
-        if (preg_match('/^[•·*]{8,32}$/u', $tr_key)) {
-            $tr_key = $curr_row['telerivet_api_key'] ?? '';
-        } else {
-            $tr_key = SecurityHelper::encrypt(trim($tr_key));
-        }
-
-        if (preg_match('/^[•·*]{8,32}$/u', $sg_password)) {
+        $sg_password_str = trim((string)$sg_password);
+        if (preg_match('/^[•·*]{8,32}$/u', $sg_password_str)) {
             $sg_password = $curr_row['smsgate_password'] ?? '';
         } else {
-            $sg_password = SecurityHelper::encrypt(trim($sg_password));
+            $sg_password = SecurityHelper::encrypt($sg_password_str);
         }
 
         $st_in    = isset($data['enable_sms_checkin']) ? 1 : 0;
@@ -427,9 +428,9 @@ class InstitutionService {
 
         $stmt = $this->conn->prepare("UPDATE global_attendance_settings SET 
             enable_sms=?, twilio_sid=?, twilio_token=?, twilio_phone=?, 
+            twilio_whatsapp_sid=?, twilio_whatsapp_token=?, twilio_whatsapp_phone=?,
             sms_template_checkin=?, sms_template_checkout=?, sms_template_absent=?, messaging_mode=?,
-            messaging_service=?, aisms_secret=?, aisms_mode=?, aisms_device=?, aisms_whatsapp_account=?,
-            telerivet_api_key=?, telerivet_project_id=?, telerivet_phone_id=?,
+            messaging_service=?,
             smsgate_username=?, smsgate_password=?, smsgate_local_ip=?, smsgate_local_port=?, smsgate_device_id=?,
             smsgate_cloud_url=?,
             enable_sms_checkin=?, enable_sms_checkout=?, enable_sms_absent=?, 
@@ -438,11 +439,11 @@ class InstitutionService {
             sms_batch_size=?, sms_batch_delay=?
             WHERE institution_id=?");
 
-        $stmt->bind_param("issssssssssssssssssissiiisisiiii", 
+        $stmt->bind_param("isssssssssssssssssiiisisiiii", 
             $sms_en, $t_sid, $t_token, $t_phone, 
+            $t_wa_sid, $t_wa_token, $t_wa_phone,
             $t_in, $t_out, $t_absent, $m_mode, 
-            $m_service, $a_secret, $a_mode, $a_device, $a_whatsapp_acc,
-            $tr_key, $tr_project, $tr_phone,
+            $m_service,
             $sg_username, $sg_password, $sg_local_ip, $sg_local_port, $sg_device_id,
             $sg_cloud_url,
             $st_in, $st_out, $st_absent, 

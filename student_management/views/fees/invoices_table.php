@@ -6,21 +6,21 @@ if (!defined('CSP_NONCE')) exit;
 ?>
 <!-- Table -->
 <div class="table-responsive table-responsive-invoices">
-    <table class="table table-hover align-middle table-compact">
+    <table class="table table-hover align-middle table-compact invoice-table">
         <thead class="bg-light text-secondary">
             <tr class="text-uppercase small fw-bold">
-                <th style="width: 35px;" class="text-center">
-                    <input type="checkbox" class="form-check-input" id="selectAllInvoices">
+                <th style="width: 35px;" class="text-center invoice-col-select">
+                    <input type="checkbox" class="form-check-input" id="selectAllInvoices" aria-label="Select all invoices">
                 </th>
-                <th class="text-center" style="width: 55px; cursor: pointer;" data-fee-action="sort-table" data-column="1">Ref <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                <th class="text-center" style="width: 130px; cursor: pointer;" data-fee-action="sort-table" data-column="2">Consumer # <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                <th class="invoice-student-header" style="min-width: 130px; max-width: 160px;">Student</th>
-                <th class="invoice-title-header" style="width: 170px; max-width: 190px;">Title</th>
-                <th class="text-nowrap" style="width: 95px; cursor: pointer;" data-fee-action="sort-table" data-column="5">Due Date <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                <th class="text-nowrap" style="width: 100px; cursor: pointer;" data-fee-action="sort-table" data-column="6">Amount <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                <th class="text-nowrap" style="width: 90px; cursor: pointer;" data-fee-action="sort-table" data-column="7">Paid <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                <th class="text-center" style="width: 85px;">Status</th>
-                <th class="text-center" style="width: 100px;">Action</th>
+                <th class="text-center invoice-col-ref" style="width: 55px; cursor: pointer;" data-fee-action="sort-table" data-column="1">Ref <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                <th class="text-center invoice-col-consumer" style="width: 130px; cursor: pointer;" data-fee-action="sort-table" data-column="2">Consumer # <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                <th class="invoice-student-header invoice-col-student" style="min-width: 130px; max-width: 160px;">Student</th>
+                <th class="invoice-title-header invoice-col-title" style="width: 170px; max-width: 190px;">Title</th>
+                <th class="text-nowrap invoice-col-due" style="width: 95px; cursor: pointer;" data-fee-action="sort-table" data-column="5">Due Date <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                <th class="text-nowrap invoice-col-amount" style="width: 100px; cursor: pointer;" data-fee-action="sort-table" data-column="6">Amount <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                <th class="text-nowrap invoice-col-paid" style="width: 90px; cursor: pointer;" data-fee-action="sort-table" data-column="7">Paid <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
+                <th class="text-center invoice-col-status" style="width: 85px;">Status</th>
+                <th class="text-center invoice-col-action" style="width: 100px;">Action</th>
             </tr>
         </thead>
         <tbody>
@@ -28,52 +28,65 @@ if (!defined('CSP_NONCE')) exit;
                 $st_cls = 'st-' . htmlspecialchars($inv['status'] ?? '', ENT_QUOTES, 'UTF-8');
                 $consumer_ref = htmlspecialchars($inv['consumer_number'] ?? '—', ENT_QUOTES, 'UTF-8');
             ?>
-            <tr>
-                <td class="text-center">
-                    <input type="checkbox" class="form-check-input invoice-check" value="<?php echo $inv['id']; ?>">
+            <tr class="invoice-row" data-invoice-id="<?php echo (int)$inv['id']; ?>">
+                <td class="text-center invoice-cell-select" data-label="Select">
+                    <input type="checkbox" class="form-check-input invoice-check" value="<?php echo $inv['id']; ?>" aria-label="Select invoice #<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?>">
                 </td>
-                <td class="text-center text-muted smaller">#<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?></td>
-                <td class="text-center"><span class="badge bg-light text-dark border font-monospace badge-consumer"><?php echo $consumer_ref; ?></span></td>
-                <td class="invoice-student-cell">
-                    <div class="fw-bold text-dark text-truncate" style="max-width: 160px;" title="<?php echo htmlspecialchars($inv['student_name']); ?>"><?php echo htmlspecialchars($inv['student_name']); ?></div>
-                    <div class="small text-muted" style="font-size: 0.75rem; line-height: 1.2;">
-                        <?php echo htmlspecialchars($inv['class_name'] . ' Class' . (!empty($inv['section']) ? ' ('.$inv['section'].')' : '')); ?>
+                <td class="text-center text-muted smaller invoice-cell-ref" data-label="Ref">
+                    <span class="invoice-ref-badge">#<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?></span>
+                </td>
+                <td class="text-center invoice-cell-consumer" data-label="Consumer #">
+                    <span class="badge bg-light text-dark border font-monospace badge-consumer"><?php echo $consumer_ref; ?></span>
+                </td>
+                <td class="invoice-student-cell invoice-cell-student" data-label="Student">
+                    <div class="fw-bold text-dark text-truncate invoice-student-name" style="max-width: 160px;" title="<?php echo htmlspecialchars($inv['student_name']); ?>"><?php echo htmlspecialchars($inv['student_name']); ?></div>
+                    <div class="small text-muted invoice-student-meta">
+                        <span><?php echo htmlspecialchars($inv['class_name'] . ' Class' . (!empty($inv['section']) ? ' ('.$inv['section'].')' : '')); ?></span>
                         <?php if (!empty($inv['tech_name'])): ?>
-                            <br><span class="text-primary fw-bold" style="font-size: 0.7rem;"><?php echo htmlspecialchars($inv['tech_name']); ?></span>
+                            <span class="invoice-meta-dot">&bull;</span> <span class="text-primary fw-bold"><?php echo htmlspecialchars($inv['tech_name']); ?></span>
                         <?php elseif (!empty($inv['dept_name'])): ?>
-                            <br><span class="text-info" style="font-size: 0.7rem;"><?php echo htmlspecialchars($inv['dept_name']); ?></span>
+                            <span class="invoice-meta-dot">&bull;</span> <span class="text-info"><?php echo htmlspecialchars($inv['dept_name']); ?></span>
                         <?php endif; ?>
                     </div>
                 </td>
-                <td class="invoice-title-cell">
-                    <div class="invoice-title-text"><?php echo htmlspecialchars($inv['title']); ?></div>
+                <td class="invoice-title-cell invoice-cell-title" data-label="Title">
+                    <div class="invoice-title-text"><i class="fas fa-file-invoice invoice-title-icon me-1 text-primary"></i><span><?php echo htmlspecialchars($inv['title']); ?></span></div>
                 </td>
-                <td class="small text-nowrap">
-                    <?php 
-                        $due_st = strtotime($inv['due_date']);
-                        echo ($due_st && $due_st > 0) ? date('M d, Y', $due_st) : '<span class="text-danger">Not Set</span>'; 
-                    ?>
+                <td class="small text-nowrap invoice-cell-due" data-label="Due Date">
+                    <span class="invoice-field-label">Due Date</span>
+                    <span class="invoice-field-value">
+                        <?php 
+                            $due_st = strtotime($inv['due_date']);
+                            echo ($due_st && $due_st > 0) ? date('M d, Y', $due_st) : '<span class="text-danger">Not Set</span>'; 
+                        ?>
+                    </span>
                 </td>
-                <td class="fw-bold"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($inv['total_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></td>
-                <td class="text-success small fw-bold"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($inv['paid_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></td>
-                <td class="text-center">
+                <td class="fw-bold invoice-cell-amount" data-label="Amount">
+                    <span class="invoice-field-label">Total Amount</span>
+                    <span class="invoice-field-value invoice-val-amount"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($inv['total_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
+                </td>
+                <td class="text-success small fw-bold invoice-cell-paid" data-label="Paid">
+                    <span class="invoice-field-label">Paid Amount</span>
+                    <span class="invoice-field-value invoice-val-paid"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format($inv['paid_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
+                </td>
+                <td class="text-center invoice-cell-status" data-label="Status">
                     <span class="inv-status <?php echo $st_cls; ?>"><?php echo htmlspecialchars($inv['status'] ?? '', ENT_QUOTES, 'UTF-8'); ?></span>
                 </td>
-                <td class="text-center text-nowrap">
-                    <div class="d-flex justify-content-center align-items-center gap-1">
+                <td class="text-center text-nowrap invoice-cell-action" data-label="Action">
+                    <div class="d-flex justify-content-center align-items-center gap-1 invoice-action-buttons">
                         <?php if ($inv['status'] !== 'paid'): ?>
-                            <button class="btn btn-sm btn-white text-success border rounded-circle shadow-sm btn-action-sm" data-fee-action="open-payment-modal" data-invoice="<?php echo htmlspecialchars(json_encode($inv), ENT_QUOTES); ?>" title="Collect Payment">
-                                <i class="fas fa-hand-holding-usd"></i>
+                            <button class="btn btn-sm btn-white text-success border rounded-circle shadow-sm btn-action-sm invoice-btn-pay" data-fee-action="open-payment-modal" data-invoice="<?php echo htmlspecialchars(json_encode($inv), ENT_QUOTES); ?>" title="Collect Payment">
+                                <i class="fas fa-hand-holding-usd"></i><span class="invoice-btn-label">Collect</span>
                             </button>
                         <?php endif; ?>
-                        <button class="btn btn-sm btn-white text-dark border rounded-circle shadow-sm btn-action-sm" data-fee-action="print-challan" data-token="<?php echo htmlspecialchars($inv['token'], ENT_QUOTES, 'UTF-8'); ?>" title="Print Challan">
-                            <i class="fas fa-print"></i>
+                        <button class="btn btn-sm btn-white text-dark border rounded-circle shadow-sm btn-action-sm invoice-btn-print" data-fee-action="print-challan" data-token="<?php echo htmlspecialchars($inv['token'], ENT_QUOTES, 'UTF-8'); ?>" title="Print Challan">
+                            <i class="fas fa-print"></i><span class="invoice-btn-label">Challan</span>
                         </button>
 
                         <!-- More Actions Dropdown -->
-                        <div class="dropdown d-inline-block">
-                            <button class="btn btn-sm btn-white text-secondary border rounded-circle shadow-sm btn-action-sm dropdown-toggle no-caret" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="More Options">
-                                <i class="fas fa-ellipsis-v"></i>
+                        <div class="dropdown d-inline-block invoice-action-dropdown-wrap">
+                            <button class="btn btn-sm btn-white text-secondary border rounded-circle shadow-sm btn-action-sm dropdown-toggle no-caret invoice-btn-more" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="More Options">
+                                <i class="fas fa-ellipsis-v"></i><span class="invoice-btn-label">More</span>
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 py-2 invoice-action-dropdown" style="font-size: 0.85rem; min-width: 190px; z-index: 1070;">
                                 <li>
@@ -122,7 +135,7 @@ if (!defined('CSP_NONCE')) exit;
             </tr>
             <?php endforeach; ?>
             <?php if (empty($invoices)): ?>
-            <tr><td colspan="10" class="text-center py-5 text-muted"><i class="fas fa-file-invoice fa-2x mb-3 d-block opacity-25"></i>No invoices found.</td></tr>
+            <tr class="invoice-empty-row"><td colspan="10" class="text-center py-5 text-muted"><i class="fas fa-file-invoice fa-2x mb-3 d-block opacity-25"></i>No invoices found.</td></tr>
             <?php endif; ?>
         </tbody>
     </table>
@@ -130,13 +143,13 @@ if (!defined('CSP_NONCE')) exit;
 
 <!-- Persistent Records Status & Pagination Bar -->
 <?php if ($total_records > 0): ?>
-<div class="px-4 py-3 border-top bg-light d-flex flex-column flex-md-row justify-content-between align-items-center gap-2 rounded-bottom-4">
-    <div class="text-muted small">
+<div class="px-4 py-3 border-top bg-light d-flex flex-column flex-md-row justify-content-between align-items-center gap-2 rounded-bottom-4 invoice-pagination-bar">
+    <div class="text-muted small text-center text-md-start invoice-pagination-info">
         Showing <b><?php echo $offset + 1; ?></b> to <b><?php echo min($offset + count($invoices), $total_records); ?></b> of <b><?php echo $total_records; ?></b> <?php echo $total_records === 1 ? 'invoice' : 'invoices'; ?>
     </div>
     <?php if ($total_pages > 1): ?>
-    <nav>
-        <ul class="pagination pagination-sm mb-0 gap-1">
+    <nav class="invoice-pagination-nav">
+        <ul class="pagination pagination-sm mb-0 gap-1 flex-wrap justify-content-center">
             <li class="page-item <?php echo $page <= 1 ? 'disabled' : ''; ?>">
                 <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" data-fee-action="page-search" data-page="<?php echo $page - 1; ?>"><i class="fas fa-chevron-left small"></i></button>
             </li>

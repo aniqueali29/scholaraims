@@ -47,8 +47,11 @@ $csrf_token = $_SESSION['csrf_token'];
 $attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id);
 $settings = $attendanceService->getGlobalAttendanceSettings();
 
-// Pro Addon Safety Check
-if ($settings && in_array($settings['messaging_service'] ?? '', ['aisms', 'telerivet', 'smsgate_cloud', 'smsgate_local']) && empty($institution['has_pro_sms_addon'])) {
+// Pro Addon Safety Check & WhatsApp Mode Enforcement
+if ($settings && in_array($settings['messaging_service'] ?? '', ['smsgate_cloud', 'smsgate_local']) && empty($institution['has_pro_sms_addon'])) {
+    $settings['messaging_service'] = 'twilio';
+}
+if ($settings && ($settings['messaging_mode'] ?? 'sms') === 'whatsapp') {
     $settings['messaging_service'] = 'twilio';
 }
 

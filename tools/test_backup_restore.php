@@ -8,7 +8,9 @@ EnvLoader::load(__DIR__ . '/../.env');
 $host = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost';
 $user = $_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root';
 $pass = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '';
+$sourceDbName = $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: '';
 $appKey = $_ENV['APP_ENCRYPTION_KEY'] ?? getenv('APP_ENCRYPTION_KEY') ?: ($_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: '');
+$verifySubjects = in_array('--verify-subjects', $argv, true);
 
 if ($appKey === '') {
     fwrite(STDERR, "[FAIL] APP_KEY / APP_ENCRYPTION_KEY is not configured.\n");
@@ -57,9 +59,17 @@ function fail_drill(string $message, ?mysqli $admin, string $dbName, bool $creat
 }
 
 $recoveryKey = null;
-if (!empty($argv[2])) {
-    $bundle = BackupEngine::parseRecoveryKeyText((string)file_get_contents($argv[2]));
-    $recoveryKey = $bundle['backup_recovery_key'] ?? trim((string)file_get_contents($argv[2]));
+$recoveryKeyPath = null;
+foreach (array_slice($argv, 2) as $argument) {
+    if ($argument !== '--verify-subjects') {
+        $recoveryKeyPath = $argument;
+        break;
+    }
+}
+if ($recoveryKeyPath !== null) {
+    $recoveryKeyText = (string)file_get_contents($recoveryKeyPath);
+    $bundle = BackupEngine::parseRecoveryKeyText($recoveryKeyText);
+    $recoveryKey = $bundle['backup_recovery_key'] ?? trim($recoveryKeyText);
 }
 
 $admin = @new mysqli($host, $user, $pass);
@@ -182,6 +192,61 @@ $zip = new ZipArchive();
         }
     }
 
+    $subjectSchemaOk = true;
+    $subjectRowsOk = true;
+    $teacherAssignmentsOk = true;
+    $sourceSubjectCount = 0;
+    $assignedTeacherCount = 0;
+    if ($verifySubjects) {
+        if ($sourceDbName === '' || strcasecmp($sourceDbName, $dbName) === 0) {
+            fail_drill('A separate configured source database is required for Subject verification.', $admin, $dbName, $createdDb, $tmpRoot);
+        }
+
+        $sourceDb = @new mysqli($host, $user, $pass, $sourceDbName);
+        if ($sourceDb->connect_error) {
+            fail_drill('Could not connect to the configured source database for Subject verification.', $admin, $dbName, $createdDb, $tmpRoot);
+        }
+        $sourceDb->set_charset('utf8mb4');
+
+        $subjectFields = ['id', 'institution_id', 'code', 'subject_type', 'credit_hours', 'weekly_periods', 'teacher_id', 'is_archived', 'archived_at'];
+        $readSubjectSchema = static function (mysqli $db) use ($subjectFields): array {
+            $schema = [];
+            $result = $db->query('SHOW FULL COLUMNS FROM subjects');
+            if (!$result) return $schema;
+            while ($column = $result->fetch_assoc()) {
+                if (in_array($column['Field'], $subjectFields, true)) {
+                    $schema[$column['Field']] = [
+                        'Type' => $column['Type'],
+                        'Null' => $column['Null'],
+                        'Default' => $column['Default'],
+                        'Extra' => $column['Extra'],
+                        'Collation' => $column['Collation'],
+                    ];
+                }
+            }
+            return $schema;
+        };
+
+        $sourceSchema = $readSubjectSchema($sourceDb);
+        $restoredSchema = $readSubjectSchema($testDb);
+        $subjectSchemaOk = count($sourceSchema) === count($subjectFields) && $sourceSchema === $restoredSchema;
+
+        $fieldSql = '`' . implode('`,`', $subjectFields) . '`';
+        $sourceRowsResult = $sourceDb->query("SELECT {$fieldSql} FROM subjects ORDER BY id");
+        $restoredRowsResult = $testDb->query("SELECT {$fieldSql} FROM subjects ORDER BY id");
+        if (!$sourceRowsResult || !$restoredRowsResult) {
+            $sourceDb->close();
+            fail_drill('Could not read Subject rows for backup comparison.', $admin, $dbName, $createdDb, $tmpRoot);
+        }
+        $sourceRows = $sourceRowsResult->fetch_all(MYSQLI_ASSOC);
+        $restoredRows = $restoredRowsResult->fetch_all(MYSQLI_ASSOC);
+        $sourceSubjectCount = count($sourceRows);
+        $assignedTeacherCount = count(array_filter($sourceRows, static fn(array $row): bool => $row['teacher_id'] !== null));
+        $subjectRowsOk = $sourceRows === $restoredRows;
+        $teacherAssignmentsOk = $assignedTeacherCount > 0 && $subjectRowsOk;
+        $sourceDb->close();
+    }
+
     $uploadsZip = $extractDir . DIRECTORY_SEPARATOR . 'uploads.zip';
     $uploadCount = 0;
     $unsafeUploads = [];
@@ -240,9 +305,15 @@ $zip = new ZipArchive();
     $createdDb = false;
     rrmdir_safe($tmpRoot);
 
-    $ok = $tableCount > 0 && $rowCount > 0 && $uploadCount > 0 && empty($unsafeUploads) && (!$sourceHasLicenseCache || $licenseCacheRestored);
+    $subjectVerificationOk = !$verifySubjects || ($subjectSchemaOk && $subjectRowsOk && $teacherAssignmentsOk);
+    $ok = $tableCount > 0 && $rowCount > 0 && $uploadCount > 0 && empty($unsafeUploads) && (!$sourceHasLicenseCache || $licenseCacheRestored) && $subjectVerificationOk;
     echo "Restore drill archive: " . basename($archive) . PHP_EOL;
     echo ($tableCount > 0 ? "[PASS] " : "[FAIL] ") . "SQL imported into temporary database ({$tableCount} tables, {$rowCount} rows)" . PHP_EOL;
+    if ($verifySubjects) {
+        echo ($subjectSchemaOk ? "[PASS] " : "[FAIL] ") . "Subject operational fields restored with matching schema" . PHP_EOL;
+        echo ($subjectRowsOk ? "[PASS] " : "[FAIL] ") . "Subject operational values restored exactly ({$sourceSubjectCount} subjects)" . PHP_EOL;
+        echo ($teacherAssignmentsOk ? "[PASS] " : "[FAIL] ") . "Subject teacher assignments restored exactly ({$assignedTeacherCount} assigned)" . PHP_EOL;
+    }
     echo ($uploadCount > 0 ? "[PASS] " : "[FAIL] ") . "Uploads extracted to temporary folder ({$uploadCount} files; roots: " . (!empty($uploadRoots) ? implode(', ', array_keys($uploadRoots)) : 'none') . ")" . PHP_EOL;
     echo (empty($unsafeUploads) ? "[PASS] " : "[FAIL] ") . "No unsafe upload entries restored" . PHP_EOL;
     echo ((!$sourceHasLicenseCache || $licenseCacheRestored) ? "[PASS] " : "[FAIL] ") . "License cache extracted when available" . PHP_EOL;

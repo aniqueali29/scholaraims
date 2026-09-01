@@ -40,7 +40,10 @@ date_default_timezone_set($institution_tz);
 $active_session_id = (int)($institution['active_session_id'] ?? getEffectiveSessionId($conn, $institution_id));
 $timetableService = new TimetableService($conn, $institution_id, $active_session_id);
 
-$printData = $timetableService->getPrintTimetableData($_POST, $institution);
+$user_id   = (int)($_SESSION['user_id'] ?? 0);
+$user_role = (string)($_SESSION['role'] ?? '');
+
+$printData = $timetableService->getPrintTimetableData($_POST, $institution, $user_id, $user_role);
 
 $view_mode           = $printData['view_mode'];
 $selected_class      = $printData['selected_class'];

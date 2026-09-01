@@ -4,23 +4,23 @@
  * Unified 1:1 with Admissions & Global Records Design System
  */
 ?>
-<div class="lib-table-card">
-    <div class="table-responsive">
-        <table class="lib-table">
+<div class="lib-table-card lib-books-card-container">
+    <div class="table-responsive lib-table-responsive">
+        <table class="lib-table lib-books-table">
             <thead>
                 <tr>
-                    <th class="ps-4">Book Title &amp; Author</th>
-                    <th>ISBN / Identifier</th>
-                    <th>Category</th>
-                    <th>Location / Rack</th>
-                    <th>Stock Status</th>
-                    <th>Price / Source</th>
-                    <th class="text-end pe-4">Actions</th>
+                    <th class="ps-4 book-col-title">Book Title &amp; Author</th>
+                    <th class="book-col-isbn">ISBN / Identifier</th>
+                    <th class="book-col-category">Category</th>
+                    <th class="book-col-location">Location / Rack</th>
+                    <th class="book-col-stock">Stock Status</th>
+                    <th class="book-col-price">Price / Source</th>
+                    <th class="text-end pe-4 book-col-actions">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($books)): ?>
-                    <tr>
+                    <tr class="lib-empty-row">
                         <td colspan="7" class="lib-empty-state">
                             <i class="fas fa-book-open"></i>
                             <h5>No Books Found</h5>
@@ -41,39 +41,63 @@
                             $stockText = "Low Stock ($avail/$total)";
                         }
                     ?>
-                        <tr>
-                            <td class="ps-4">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="lib-avatar-badge"><i class="fas fa-book"></i></div>
-                                    <div>
-                                        <div class="fw-bold text-dark"><?= htmlspecialchars($b['title']) ?></div>
-                                        <div class="text-muted small"><?= htmlspecialchars($b['author'] ?: 'Unknown Author') ?> <?= !empty($b['publish_year']) ? '• ' . htmlspecialchars($b['publish_year']) : '' ?></div>
+                        <tr class="lib-book-row">
+                            <td class="ps-4 book-cell-title" data-label="Book Title & Author">
+                                <div class="lib-book-title-row">
+                                    <div class="d-flex align-items-center gap-2 lib-book-heading-wrap">
+                                        <div class="lib-avatar-badge"><i class="fas fa-book"></i></div>
+                                        <div class="fw-bold text-dark lib-book-heading"><?= htmlspecialchars($b['title']) ?></div>
                                     </div>
+                                    <span class="status-badge <?= $stockClass ?> lib-stock-pill-mob"><?= $stockText ?></span>
+                                </div>
+                                <div class="text-muted small lib-book-subtext">
+                                    <span class="lib-book-author"><?= htmlspecialchars($b['author'] ?: 'Unknown Author') ?></span>
+                                    <?php if (!empty($b['publish_year'])): ?>
+                                        <span class="lib-book-meta-dot">•</span> <span class="lib-book-year"><?= htmlspecialchars($b['publish_year']) ?></span>
+                                    <?php endif; ?>
+                                    <span class="lib-mob-meta-inline">
+                                        <span class="lib-book-meta-dot">•</span>
+                                        <span class="lib-mob-isbn">ISBN: <?= htmlspecialchars($b['isbn'] ?: 'N/A') ?></span>
+                                        <span class="badge bg-light text-dark border ms-1 lib-mob-category"><?= htmlspecialchars($b['category'] ?: 'General') ?></span>
+                                    </span>
                                 </div>
                             </td>
-                            <td>
-                                <strong class="text-primary"><?= htmlspecialchars($b['isbn'] ?: 'N/A') ?></strong>
+                            <td class="book-cell-isbn" data-label="ISBN / Identifier">
+                                <span class="lib-field-label">ISBN</span>
+                                <span class="lib-field-value">
+                                    <strong class="text-primary lib-isbn-code"><?= htmlspecialchars($b['isbn'] ?: 'N/A') ?></strong>
+                                </span>
                             </td>
-                            <td>
-                                <span class="badge bg-light text-dark border"><?= htmlspecialchars($b['category'] ?: 'General') ?></span>
+                            <td class="book-cell-category" data-label="Category">
+                                <span class="lib-field-label">Category</span>
+                                <span class="lib-field-value">
+                                    <span class="badge bg-light text-dark border lib-category-badge"><?= htmlspecialchars($b['category'] ?: 'General') ?></span>
+                                </span>
                             </td>
-                            <td>
-                                <span class="badge-rack"><i class="fas fa-map-marker-alt"></i> <?= htmlspecialchars($b['location_rack'] ?: 'Unassigned') ?></span>
+                            <td class="book-cell-location" data-label="Location / Rack">
+                                <span class="lib-field-label">Location</span>
+                                <span class="lib-field-value">
+                                    <span class="badge-rack"><i class="fas fa-map-marker-alt"></i> <?= htmlspecialchars($b['location_rack'] ?: 'Unassigned') ?></span>
+                                </span>
+                                <span class="lib-mob-price fw-bold text-dark"><?= ((float)$b['price'] > 0) ? 'Rs. ' . number_format($b['price'], 2) : '<span class="text-muted">Free</span>' ?></span>
                             </td>
-                            <td>
-                                <span class="status-badge <?= $stockClass ?>"><?= $stockText ?></span>
+                            <td class="book-cell-stock" data-label="Stock Status">
+                                <span class="status-badge <?= $stockClass ?> lib-stock-pill"><?= $stockText ?></span>
                             </td>
-                            <td>
-                                <div class="small fw-bold text-dark">
-                                    <?= ((float)$b['price'] > 0) ? 'Rs. ' . number_format($b['price'], 2) : '<span class="text-muted">Free / Grant</span>' ?>
+                            <td class="book-cell-price" data-label="Price / Source">
+                                <span class="lib-field-label">Price & Source</span>
+                                <div class="lib-field-value lib-price-group">
+                                    <div class="small fw-bold text-dark lib-price-val">
+                                        <?= ((float)$b['price'] > 0) ? 'Rs. ' . number_format($b['price'], 2) : '<span class="text-muted">Free / Grant</span>' ?>
+                                    </div>
+                                    <?php if (!empty($b['book_source'])): ?>
+                                        <div class="text-muted lib-source-subtext"><?= htmlspecialchars(ucfirst($b['book_source'])) ?>: <?= htmlspecialchars($b['source_detail']) ?></div>
+                                    <?php endif; ?>
                                 </div>
-                                <?php if (!empty($b['book_source'])): ?>
-                                    <div class="text-muted" style="font-size:0.75rem;"><?= htmlspecialchars(ucfirst($b['book_source'])) ?>: <?= htmlspecialchars($b['source_detail']) ?></div>
-                                <?php endif; ?>
                             </td>
-                            <td class="text-end pe-4">
-                                <div class="d-flex gap-2 justify-content-end">
-                                    <button type="button" class="action-btn js-btn-edit-book"
+                            <td class="text-end pe-4 book-cell-actions" data-label="Actions">
+                                <div class="d-flex gap-2 justify-content-end lib-book-action-buttons">
+                                    <button type="button" class="action-btn js-btn-edit-book lib-book-btn-edit"
                                        data-id="<?= $b['id'] ?>"
                                        data-title="<?= htmlspecialchars($b['title']) ?>"
                                        data-author="<?= htmlspecialchars($b['author']) ?>"
@@ -87,13 +111,13 @@
                                        data-source="<?= htmlspecialchars($b['book_source']) ?>"
                                        data-source_detail="<?= htmlspecialchars($b['source_detail']) ?>"
                                        title="Edit Details">
-                                        <i class="fas fa-edit"></i>
+                                        <i class="fas fa-edit"></i><span class="lib-btn-label">Edit</span>
                                     </button>
-                                    <button type="button" class="action-btn delete js-btn-delete-book"
+                                    <button type="button" class="action-btn delete js-btn-delete-book lib-book-btn-delete"
                                        data-id="<?= $b['id'] ?>"
                                        data-title="<?= htmlspecialchars($b['title']) ?>"
                                        title="Remove Book">
-                                        <i class="fas fa-trash-alt"></i>
+                                        <i class="fas fa-trash-alt"></i><span class="lib-btn-label">Delete</span>
                                     </button>
                                 </div>
                             </td>

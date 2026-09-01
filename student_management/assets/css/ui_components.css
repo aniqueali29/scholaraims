@@ -4,8 +4,8 @@
  */
 
 :root {
-  --sa-primary: #0d6efd;
-  --sa-primary-hover: #0b5ed7;
+  --sa-primary: #0b5ed7;
+  --sa-primary-hover: #084298;
   --sa-success: #059669;
   --sa-success-hover: #047857;
   --sa-control-border: #dbe5f0;
@@ -36,6 +36,17 @@
   --sa-danger: #dc2626;
   --sa-danger-hover: #b91c1c;
   --sa-shadow-action: 0 8px 18px rgba(15, 23, 42, 0.08);
+}
+
+#main-wrapper {
+  --bs-primary: #0b5ed7;
+  --bs-primary-rgb: 11, 94, 215;
+}
+
+#main-wrapper :where(a, button, input, select, textarea, [tabindex]):focus-visible,
+#module-content :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #1d4ed8 !important;
+  outline-offset: 2px;
 }
 
 #main-wrapper .sa-btn,
@@ -108,9 +119,11 @@
   border: 0 !important;
   border-radius: 14px !important;
   box-shadow: 0 16px 34px rgba(15, 23, 42, 0.14) !important;
-  min-width: 220px;
+  min-width: 200px;
+  max-width: calc(100vw - 24px) !important;
   overflow: hidden;
   padding: 0.45rem;
+  z-index: 1080 !important;
 }
 
 #main-wrapper .sa-export-menu .dropdown-item,

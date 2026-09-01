@@ -112,7 +112,7 @@ class OnlineClassService {
      */
     public function getSubjects(): array {
         $subjects = [];
-        $stmt = $this->conn->prepare("SELECT id, subject_name, class_name, section, technology_id FROM subjects WHERE institution_id = ? ORDER BY subject_name");
+        $stmt = $this->conn->prepare("SELECT id, subject_name, class_name, section, technology_id FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 ORDER BY subject_name");
         if ($stmt) {
             $stmt->bind_param("i", $this->institution_id);
             $stmt->execute();
@@ -311,7 +311,7 @@ class OnlineClassService {
         }
 
         if ($subject_id > 0) {
-            $stmt = $this->conn->prepare("SELECT class_name, section, technology_id FROM subjects WHERE id = ? AND institution_id = ? LIMIT 1");
+            $stmt = $this->conn->prepare("SELECT class_name, section, technology_id FROM subjects WHERE id = ? AND institution_id = ? AND COALESCE(is_archived, 0) = 0 LIMIT 1");
             $stmt->bind_param('ii', $subject_id, $this->institution_id);
             $stmt->execute();
             $subject = $stmt->get_result()->fetch_assoc();

@@ -313,6 +313,13 @@ class LibraryService {
             $upd->execute();
             $upd->close();
 
+            if ($borrower_type === 'student') {
+                $fulfilled = $conn->prepare("UPDATE library_reservations SET status = 'fulfilled' WHERE institution_id = ? AND book_id = ? AND student_id = ? AND status IN ('waiting', 'notified')");
+                $fulfilled->bind_param('iii', $inst_id, $book_id, $borrower_id);
+                $fulfilled->execute();
+                $fulfilled->close();
+            }
+
             $conn->commit();
             return ['success' => true, 'message' => 'Book issued successfully.'];
         } catch (Exception $e) {
@@ -616,6 +623,16 @@ class LibraryService {
             return ['success' => false, 'message' => 'Invalid book selection.'];
         }
 
+        $studentStmt = $conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ? AND status = 'active'");
+        if (!$studentStmt) return ['success' => false, 'message' => 'Database error.'];
+        $studentStmt->bind_param('ii', $student_id, $inst_id);
+        $studentStmt->execute();
+        $studentExists = (bool)$studentStmt->get_result()->fetch_assoc();
+        $studentStmt->close();
+        if (!$studentExists) {
+            return ['success' => false, 'message' => 'Student not found.'];
+        }
+
         $b_stmt = $conn->prepare("SELECT id, title, available_qty FROM library_books WHERE id = ? AND institution_id = ?");
         if (!$b_stmt) return ['success' => false, 'message' => 'Database error.'];
         $b_stmt->bind_param("ii", $book_id, $inst_id);
@@ -623,11 +640,14 @@ class LibraryService {
         $book = $b_stmt->get_result()->fetch_assoc();
         $b_stmt->close();
 
-        if (!$book || (int)$book['available_qty'] <= 0) {
-            return ['success' => false, 'message' => 'Book is currently not available for reservation.'];
+        if (!$book) {
+            return ['success' => false, 'message' => 'Book not found.'];
+        }
+        if ((int)$book['available_qty'] > 0) {
+            return ['success' => false, 'message' => 'This book is currently available. Please visit library reception to borrow it.'];
         }
 
-        $chk = $conn->prepare("SELECT COUNT(*) as active FROM library_transactions WHERE student_id = ? AND book_id = ? AND institution_id = ? AND status IN ('issued', 'reserved')");
+        $chk = $conn->prepare("SELECT COUNT(*) as active FROM library_reservations WHERE student_id = ? AND book_id = ? AND institution_id = ? AND status IN ('waiting', 'notified')");
         if ($chk) {
             $chk->bind_param("iii", $student_id, $book_id, $inst_id);
             $chk->execute();
@@ -638,7 +658,13 @@ class LibraryService {
             }
         }
 
-        return ['success' => true, 'message' => 'Book reservation request received. Please visit library reception to collect.'];
+        $reserve = $conn->prepare("INSERT INTO library_reservations (institution_id, book_id, borrower_type, student_id, status) VALUES (?, ?, 'student', ?, 'waiting')");
+        if (!$reserve) return ['success' => false, 'message' => 'Database error.'];
+        $reserve->bind_param('iii', $inst_id, $book_id, $student_id);
+        $saved = $reserve->execute();
+        $reserve->close();
+
+        return ['success' => $saved, 'message' => $saved ? 'Book reservation request received. Please visit library reception to collect.' : 'Could not save your reservation request.'];
     }
 
     /**
@@ -704,8 +730,8 @@ class LibraryService {
         $active_reservations = [];
         $reservation_stmt = $conn->prepare("
             SELECT book_id
-            FROM library_transactions
-            WHERE student_id = ? AND institution_id = ? AND status = 'reserved'
+            FROM library_reservations
+            WHERE student_id = ? AND institution_id = ? AND status IN ('waiting', 'notified')
         ");
         if ($reservation_stmt) {
             $reservation_stmt->bind_param("ii", $student_id, $inst_id);

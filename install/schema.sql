@@ -10,6 +10,7 @@
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
 SET time_zone = "+00:00";
+SET FOREIGN_KEY_CHECKS = 0;
 
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -577,17 +578,16 @@ CREATE TABLE `global_attendance_settings` (
   `messaging_mode` enum('sms','whatsapp') DEFAULT 'sms',
   `enable_sms` tinyint(1) DEFAULT 0,
   `twilio_sid` varchar(100) DEFAULT NULL,
-  `twilio_token` varchar(100) DEFAULT NULL,
+  `twilio_token` text DEFAULT NULL,
   `twilio_phone` varchar(50) DEFAULT NULL,
+  `twilio_whatsapp_sid` varchar(100) DEFAULT NULL,
+  `twilio_whatsapp_token` text DEFAULT NULL,
+  `twilio_whatsapp_phone` varchar(50) DEFAULT NULL,
   `sms_template_checkout` text DEFAULT NULL,
   `sms_template_checkin` text DEFAULT NULL,
   `sms_template_absent` text DEFAULT NULL,
   `last_absence_alert_date` date DEFAULT NULL,
-  `messaging_service` enum('twilio','aisms','telerivet','smsgate_cloud','smsgate_local') DEFAULT 'twilio',
-  `aisms_secret` text DEFAULT NULL,
-  `aisms_mode` enum('devices','credits') DEFAULT 'devices',
-  `aisms_device` varchar(255) DEFAULT NULL,
-  `aisms_whatsapp_account` varchar(255) DEFAULT NULL,
+  `messaging_service` enum('twilio','smsgate_cloud','smsgate_local') DEFAULT 'twilio',
   `auto_send_sms` tinyint(1) DEFAULT 0,
   `enable_sms_checkin` tinyint(1) DEFAULT 1,
   `enable_sms_checkout` tinyint(1) DEFAULT 1,
@@ -596,16 +596,13 @@ CREATE TABLE `global_attendance_settings` (
   `enable_sms_announcement` tinyint(1) DEFAULT 1,
   `sms_template_fees` text DEFAULT NULL,
   `enable_sms_fees` tinyint(1) DEFAULT 1,
-  `telerivet_api_key` text DEFAULT NULL,
-  `telerivet_project_id` varchar(255) DEFAULT NULL,
-  `telerivet_phone_id` varchar(255) DEFAULT NULL,
   `sms_batch_size` int(11) DEFAULT 10,
   `sms_batch_delay` int(11) DEFAULT 1500,
   `late_fee_type` enum('fixed','percentage') DEFAULT 'fixed',
   `late_fee_value` decimal(10,2) DEFAULT 0.00,
   `late_fee_grace_days` int(11) DEFAULT 0,
   `smsgate_username` varchar(100) DEFAULT NULL,
-  `smsgate_password` varchar(100) DEFAULT NULL,
+  `smsgate_password` text DEFAULT NULL,
   `smsgate_local_ip` varchar(50) DEFAULT NULL,
   `smsgate_local_port` int(11) DEFAULT 8080,
   `smsgate_device_id` varchar(100) DEFAULT NULL,
@@ -1269,8 +1266,7 @@ CREATE TABLE `admission_activity` (
   `actor_email` varchar(255) NOT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
-  KEY `idx_admission_activity_timeline` (`institution_id`,`submission_id`,`created_at`),
-  CONSTRAINT `fk_admission_activity_submission` FOREIGN KEY (`submission_id`) REFERENCES `reg_submissions` (`id`) ON DELETE CASCADE
+  KEY `idx_admission_activity_timeline` (`institution_id`,`submission_id`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -1483,6 +1479,12 @@ CREATE TABLE `subjects` (
   `class_name` varchar(50) NOT NULL,
   `section` varchar(50) DEFAULT NULL,
   `code` varchar(20) DEFAULT NULL,
+  `subject_type` varchar(20) DEFAULT NULL,
+  `credit_hours` tinyint(3) unsigned DEFAULT NULL,
+  `weekly_periods` tinyint(3) unsigned DEFAULT NULL,
+  `teacher_id` int(11) DEFAULT NULL,
+  `is_archived` tinyint(1) NOT NULL DEFAULT 0,
+  `archived_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -2138,7 +2140,10 @@ ALTER TABLE `student_promotion_history`
 --
 ALTER TABLE `subjects`
   ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `unique_subject` (`institution_id`,`class_name`,`subject_name`,`section`,`technology_id`);
+  ADD UNIQUE KEY `unique_subject` (`institution_id`,`class_name`,`subject_name`,`section`,`technology_id`),
+  ADD UNIQUE KEY `unique_subject_code` (`institution_id`,`code`),
+  ADD KEY `idx_subject_teacher` (`institution_id`,`teacher_id`),
+  ADD KEY `idx_subject_archive` (`institution_id`,`is_archived`);
 
 --
 -- Indexes for table `system_version`
@@ -2771,11 +2776,18 @@ ALTER TABLE `technologies`
   ADD CONSTRAINT `technologies_ibfk_1` FOREIGN KEY (`dept_id`) REFERENCES `departments` (`id`) ON DELETE CASCADE;
 
 --
+-- Constraints for table `admission_activity`
+--
+ALTER TABLE `admission_activity`
+  ADD CONSTRAINT `fk_admission_activity_submission` FOREIGN KEY (`submission_id`) REFERENCES `reg_submissions` (`id`) ON DELETE CASCADE;
+
+--
 -- Constraints for table `timetables`
 --
 ALTER TABLE `timetables`
   ADD CONSTRAINT `timetables_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `timetables_ibfk_2` FOREIGN KEY (`subject_id`) REFERENCES `subjects` (`id`) ON DELETE CASCADE;
+SET FOREIGN_KEY_CHECKS = 1;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

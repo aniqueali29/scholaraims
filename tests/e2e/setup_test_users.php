@@ -92,8 +92,8 @@ foreach ($testUsers as $user) {
     $stmt->close();
 
     if ($existing) {
-        $updateStmt = $conn->prepare("UPDATE users SET password = ?, role = ?, permissions = ?, is_verified = 1, blocked = 0, two_factor_enabled = 0 WHERE id = ?");
-        $updateStmt->bind_param("sssi", $hashedPassword, $user['role'], $user['permissions'], $existing['id']);
+        $updateStmt = $conn->prepare("UPDATE users SET name = ?, username = ?, password = ?, role = ?, permissions = ?, is_verified = 1, blocked = 0, two_factor_enabled = 0 WHERE id = ?");
+        $updateStmt->bind_param("sssssi", $user['name'], $user['username'], $hashedPassword, $user['role'], $user['permissions'], $existing['id']);
         $updateStmt->execute();
         $updateStmt->close();
         echo "  [UPDATED] {$user['name']} ({$user['email']}) -> Role: {$user['role']}\n";
@@ -126,6 +126,23 @@ foreach ($testUsers as $user) {
 
     $envLines[] = "{$user['env_prefix']}_EMAIL={$user['email']}";
     $envLines[] = "{$user['env_prefix']}_PASSWORD={$rawPassword}";
+}
+
+// Keep the dedicated teacher useful for program-scoped Subject/Timetable browser tests.
+$teacherEmail = 'e2e_teacher@scholaraims.test';
+$teacherStmt = $conn->prepare("SELECT id FROM users WHERE institution_id = 1 AND email = ? LIMIT 1");
+$teacherStmt->bind_param('s', $teacherEmail);
+$teacherStmt->execute();
+$teacherId = (int)($teacherStmt->get_result()->fetch_assoc()['id'] ?? 0);
+$teacherStmt->close();
+$technologyId = (int)($conn->query("SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = 1 ORDER BY t.id LIMIT 1")->fetch_assoc()['id'] ?? 0);
+if ($teacherId > 0 && $technologyId > 0) {
+    $assignment = $conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM user_technologies WHERE user_id = ? AND technology_id = ?)");
+    $assignment->bind_param('iiii', $teacherId, $technologyId, $teacherId, $technologyId);
+    $assignment->execute();
+    $assignment->close();
+    $envLines[] = "E2E_TEACHER_TECHNOLOGY_ID=$technologyId";
+    echo "  [READY] E2E teacher program assignment\n";
 }
 
 function ensureE2eSession(mysqli $conn, int $institutionId, string $name): int
@@ -256,7 +273,8 @@ function seedFinanceFixtures(mysqli $conn): void
     $tenantStudent = ensureE2eStudent($conn, 2, $session2, 'E2E-FIN-T2', 'E2E_TEST_Finance_Tenant2', 'e2e_fin_tenant2', 'e2e_fin_tenant2@scholaraims.test');
 
     $today = date('Y-m-d');
-    $mtdDate = date('Y-m-d', strtotime('-3 days'));
+    // Keep the MTD fixture inside the current calendar month, including early-month runs.
+    $mtdDate = date('Y-m-d', strtotime(date('j') > 1 ? 'first day of this month' : 'today'));
     $overdueDate = date('Y-m-d', strtotime('-25 days'));
 
     $paidInvoice = createE2eInvoice($conn, 1, $session1, $paidStudent, 'E2E_TEST_Finance_Paid', $today, 2500, 2500, 'paid', 'E2E-CONS-PAID', hash('sha256', 'e2e-fin-paid'));

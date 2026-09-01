@@ -5,10 +5,12 @@
 if (!defined('CSP_NONCE')) exit;
 
 $is_addon_active = !empty($institution['has_pro_sms_addon']) && in_array('sms_pro', $enabled_modules);
-$effective_service = $sms_settings['messaging_service'] ?? 'twilio';
-if (!$is_addon_active && $effective_service !== 'twilio') {
-    $effective_service = 'twilio';
+$messaging_mode = $sms_settings['messaging_mode'] ?? 'sms';
+$saved_sms_service = $sms_settings['messaging_service'] ?? 'twilio';
+if (!$is_addon_active && $saved_sms_service !== 'twilio') {
+    $saved_sms_service = 'twilio';
 }
+$effective_service = ($messaging_mode === 'whatsapp') ? 'twilio' : $saved_sms_service;
 ?>
 <!-- ════ TAB 5: MESSAGING (SMS & WHATSAPP) ════ -->
 <div class="iph-tab-pane <?php echo ($active_tab === 'tab-sms') ? 'active' : ''; ?>" id="tab-sms">
@@ -40,16 +42,16 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     <div class="iph-mode-grid">
                         <label class="iph-mode-label">
                             <input type="radio" name="messaging_mode" value="sms" class="iph-mode-radio" 
-                                   <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'sms') ? 'checked' : ''; ?>>
-                            <div class="mode-selector-card <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'sms') ? 'is-sms-active' : ''; ?>">
+                                   <?php echo ($messaging_mode == 'sms') ? 'checked' : ''; ?>>
+                            <div class="mode-selector-card <?php echo ($messaging_mode == 'sms') ? 'is-sms-active' : ''; ?>">
                                 <i class="fas fa-sms iph-mode-icon"></i>
                                 <span class="iph-mode-title">Direct SMS</span>
                             </div>
                         </label>
                         <label class="iph-mode-label">
                             <input type="radio" name="messaging_mode" value="whatsapp" class="iph-mode-radio" 
-                                   <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'whatsapp') ? 'checked' : ''; ?>>
-                            <div class="mode-selector-card <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'whatsapp') ? 'is-wa-active' : ''; ?>">
+                                   <?php echo ($messaging_mode == 'whatsapp') ? 'checked' : ''; ?>>
+                            <div class="mode-selector-card <?php echo ($messaging_mode == 'whatsapp') ? 'is-wa-active' : ''; ?>">
                                 <i class="fab fa-whatsapp iph-mode-icon"></i>
                                 <span class="iph-mode-title">WhatsApp</span>
                             </div>
@@ -59,93 +61,70 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
 
                 <div class="iph-field">
                     <label class="iph-label">Select Primary Gateway</label>
-                    <select name="messaging_service" id="messaging_service" class="iph-input">
+                    <select name="messaging_service" id="messaging_service" class="iph-input" data-has-addon="<?php echo $is_addon_active ? '1' : '0'; ?>" data-saved-service="<?php echo htmlspecialchars($saved_sms_service); ?>">
                         <option value="twilio" <?php echo ($effective_service == 'twilio') ? 'selected' : ''; ?>>Twilio (International) - Default</option>
-                        <?php if ($is_addon_active): ?>
-                            <option value="telerivet" <?php echo ($effective_service == 'telerivet') ? 'selected' : ''; ?>>Telerivet (Standard)</option>
-                            <option value="aisms" <?php echo ($effective_service == 'aisms') ? 'selected' : ''; ?>>AiSMS.pk (Pakistan / Android)</option>
-                            <option value="smsgate_cloud" <?php echo ($effective_service == 'smsgate_cloud') ? 'selected' : ''; ?>>SMS Gate App - Cloud Server</option>
-                            <option value="smsgate_local" <?php echo ($effective_service == 'smsgate_local') ? 'selected' : ''; ?>>SMS Gate App - Local Server</option>
-                        <?php else: ?>
-                            <optgroup label="Premium SMS Gateways - Add-on Required">
-                                <option value="telerivet" disabled>Telerivet (Standard) - Premium</option>
-                                <option value="aisms" disabled>AiSMS.pk (Pakistan / Android) - Premium</option>
-                                <option value="smsgate_cloud" disabled>SMS Gate App - Cloud Server - Premium</option>
-                                <option value="smsgate_local" disabled>SMS Gate App - Local Server - Premium</option>
-                            </optgroup>
+                        <?php if ($messaging_mode !== 'whatsapp'): ?>
+                            <?php if ($is_addon_active): ?>
+                                <option value="smsgate_cloud" <?php echo ($effective_service == 'smsgate_cloud') ? 'selected' : ''; ?>>SMS Gate App - Cloud Server</option>
+                                <option value="smsgate_local" <?php echo ($effective_service == 'smsgate_local') ? 'selected' : ''; ?>>SMS Gate App - Local Server</option>
+                            <?php else: ?>
+                                <optgroup label="SMS Gateways - Add-on Required" id="smsgate_optgroup">
+                                    <option value="smsgate_cloud" disabled>SMS Gate App - Cloud Server - Premium</option>
+                                    <option value="smsgate_local" disabled>SMS Gate App - Local Server - Premium</option>
+                                </optgroup>
+                            <?php endif; ?>
                         <?php endif; ?>
                     </select>
+                    <p class="iph-hint iph-hint-tight <?php echo ($messaging_mode === 'whatsapp') ? '' : 'd-none'; ?>" id="wa_gateway_hint">
+                        <i class="fab fa-whatsapp text-success"></i> WhatsApp mode exclusively uses Twilio.
+                    </p>
                 </div>
 
-                <!-- Twilio Specific Fields -->
-                <div id="twilio_fields" <?php echo ($effective_service !== 'twilio') ? 'hidden' : ''; ?>>
+                <!-- Twilio Direct SMS Specific Fields -->
+                <div id="twilio_sms_fields" <?php echo ($messaging_mode !== 'sms' || $effective_service !== 'twilio') ? 'hidden' : ''; ?>>
                     <div class="iph-field">
-                        <label class="iph-label">Twilio Account SID</label>
+                        <label class="iph-label">Twilio Account SID (Direct SMS)</label>
                         <input type="text" name="twilio_sid" class="iph-input" value="<?php echo htmlspecialchars($sms_settings['twilio_sid'] ?? ''); ?>" placeholder="ACXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX">
                     </div>
 
                     <div class="iph-row-2">
                         <div class="iph-field">
-                            <label class="iph-label">Auth Token</label>
+                            <label class="iph-label">Twilio Auth Token</label>
                             <div class="iph-password-wrap">
                                 <input type="password" name="twilio_token" id="twilio_token" class="iph-input iph-secret-input" placeholder="Enter Twilio Token" value="<?php echo !empty($sms_settings['twilio_token']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['twilio_token'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
                                 <i class="fas fa-eye iph-password-eye" id="toggleSmsToken" role="button" tabindex="0" aria-label="Show password"></i>
                             </div>
                         </div>
                         <div class="iph-field">
-                            <label class="iph-label">Twilio Phone / Number</label>
-                            <input type="text" name="twilio_phone" class="iph-input" value="<?php echo htmlspecialchars($sms_settings['twilio_phone'] ?? ''); ?>" placeholder="+1234567890">
+                            <label class="iph-label">Twilio SMS Phone / Number</label>
+                            <input type="text" name="twilio_phone" class="iph-input" value="<?php echo htmlspecialchars($sms_settings['twilio_phone'] ?? ''); ?>" placeholder="+18596817023">
                         </div>
                     </div>
                 </div>
 
-                <!-- AiSMS Specific Fields -->
-                <div id="aisms_fields" <?php echo ($effective_service !== 'aisms') ? 'hidden' : ''; ?>>
+                <!-- Twilio WhatsApp Specific Fields -->
+                <div id="twilio_wa_fields" <?php echo ($messaging_mode !== 'whatsapp') ? 'hidden' : ''; ?>>
                     <div class="iph-field">
-                        <label class="iph-label">AiSMS API Secret</label>
-                        <div class="iph-password-wrap">
-                            <input type="password" name="aisms_secret" id="aisms_secret" class="iph-input iph-secret-input" placeholder="Enter AiSMS Secret" value="<?php echo !empty($sms_settings['aisms_secret']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['aisms_secret'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
-                            <i class="fas fa-eye iph-password-eye" id="toggleAiSmsSecret" role="button" tabindex="0" aria-label="Show password"></i>
-                        </div>
+                        <label class="iph-label">Twilio WhatsApp Account SID <span class="text-muted fw-normal">(Optional if same as SMS)</span></label>
+                        <input type="text" name="twilio_whatsapp_sid" class="iph-input" value="<?php echo htmlspecialchars($sms_settings['twilio_whatsapp_sid'] ?? ''); ?>" placeholder="<?php echo htmlspecialchars($sms_settings['twilio_sid'] ?? 'ACXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'); ?>">
                     </div>
-                    <div class="iph-row-2" id="aisms_sms_logic" <?php echo (($sms_settings['messaging_mode'] ?? 'sms') == 'whatsapp') ? 'hidden' : ''; ?>>
-                        <div class="iph-field">
-                            <label class="iph-label">AiSMS Mode</label>
-                            <select name="aisms_mode" class="iph-input">
-                                <option value="devices" <?php echo (($sms_settings['aisms_mode'] ?? 'devices') == 'devices') ? 'selected' : ''; ?>>Android Devices</option>
-                                <option value="credits" <?php echo (($sms_settings['aisms_mode'] ?? 'devices') == 'credits') ? 'selected' : ''; ?>>Credit Gateways</option>
-                            </select>
-                        </div>
-                        <div class="iph-field" id="aisms_device_field" <?php echo (($sms_settings['aisms_mode'] ?? 'devices') !== 'devices') ? 'hidden' : ''; ?>>
-                            <label class="iph-label">Device ID</label>
-                            <input type="text" name="aisms_device" class="iph-input" value="<?php echo htmlspecialchars($sms_settings['aisms_device'] ?? ''); ?>" placeholder="e.g. 123">
-                        </div>
-                    </div>
-                    <div class="iph-field" id="aisms_whatsapp_logic" <?php echo (($sms_settings['messaging_mode'] ?? 'sms') !== 'whatsapp') ? 'hidden' : ''; ?>>
-                        <label class="iph-label">WhatsApp Account ID</label>
-                        <input type="text" name="aisms_whatsapp_account" class="iph-input" value="<?php echo htmlspecialchars($sms_settings['aisms_whatsapp_account'] ?? ''); ?>" placeholder="e.g. 50">
-                    </div>
-                </div>
 
-                <!-- Telerivet Specific Fields -->
-                <div id="telerivet_fields" <?php echo ($effective_service !== 'telerivet') ? 'hidden' : ''; ?>>
-                    <div class="iph-field">
-                        <label class="iph-label">Telerivet API Key</label>
-                        <div class="iph-password-wrap">
-                            <input type="password" name="telerivet_api_key" id="telerivet_api_key" class="iph-input iph-secret-input" placeholder="Enter Telerivet Key" value="<?php echo !empty($sms_settings['telerivet_api_key']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['telerivet_api_key'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
-                            <i class="fas fa-eye iph-password-eye" id="toggleTelerivetKey" role="button" tabindex="0" aria-label="Show password"></i>
-                        </div>
-                    </div>
                     <div class="iph-row-2">
                         <div class="iph-field">
-                            <label class="iph-label">Project ID</label>
-                            <input type="text" name="telerivet_project_id" class="iph-input" value="<?php echo htmlspecialchars($sms_settings['telerivet_project_id'] ?? ''); ?>" placeholder="PJxxxxxxxxxxxx">
+                            <label class="iph-label">Twilio WhatsApp Auth Token <span class="text-muted fw-normal">(Optional if same)</span></label>
+                            <div class="iph-password-wrap">
+                                <input type="password" name="twilio_whatsapp_token" id="twilio_whatsapp_token" class="iph-input iph-secret-input" placeholder="Leave empty to use main Auth Token" value="<?php echo !empty($sms_settings['twilio_whatsapp_token']) ? htmlspecialchars(SecurityHelper::decrypt($sms_settings['twilio_whatsapp_token'])) : ''; ?>" autocomplete="off" autocapitalize="none" spellcheck="false">
+                                <i class="fas fa-eye iph-password-eye" id="toggleSmsWaToken" role="button" tabindex="0" aria-label="Show password"></i>
+                            </div>
                         </div>
                         <div class="iph-field">
-                            <label class="iph-label">Phone ID (Optional)</label>
-                            <input type="text" name="telerivet_phone_id" class="iph-input" value="<?php echo htmlspecialchars($sms_settings['telerivet_phone_id'] ?? ''); ?>" placeholder="PHxxxxxxxxxxxx">
+                            <label class="iph-label">Twilio WhatsApp Sender Number</label>
+                            <input type="text" name="twilio_whatsapp_phone" class="iph-input" value="<?php echo htmlspecialchars($sms_settings['twilio_whatsapp_phone'] ?? ''); ?>" placeholder="+14155238886 (Sandbox) or Approved Sender">
                         </div>
                     </div>
+                    <p class="iph-hint iph-hint-tight">
+                        <i class="fas fa-info-circle text-primary"></i> <strong>Note:</strong> For Twilio Sandbox testing, enter <code>+14155238886</code>. For live WhatsApp broadcasting, enter your approved Twilio WhatsApp Sender number.
+                    </p>
                 </div>
 
                 <!-- SMS Gate (Cloud Server) Fields -->
@@ -202,6 +181,35 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     </div>
                 </div>
 
+<?php
+$default_sms_templates = [
+    'sms_template_checkin' => 'Hello [Student Name], you checked in at [Time].',
+    'sms_template_checkout' => 'Hello [Student Name], you checked out at [Time].',
+    'sms_template_absent' => 'Dear Parent, [Student Name] is absent today [Date].',
+    'sms_template_announcement' => 'Important Notice: [Message] Date: [Date] Time: [Time]',
+    'sms_template_fees' => 'Fee Alert: [Student Name], your invoice for [Month] of [Amount] is due.'
+];
+
+$tpl_checkin = (isset($sms_settings['sms_template_checkin']) && trim((string)$sms_settings['sms_template_checkin']) !== '')
+    ? $sms_settings['sms_template_checkin']
+    : $default_sms_templates['sms_template_checkin'];
+
+$tpl_checkout = (isset($sms_settings['sms_template_checkout']) && trim((string)$sms_settings['sms_template_checkout']) !== '')
+    ? $sms_settings['sms_template_checkout']
+    : $default_sms_templates['sms_template_checkout'];
+
+$tpl_absent = (isset($sms_settings['sms_template_absent']) && trim((string)$sms_settings['sms_template_absent']) !== '')
+    ? $sms_settings['sms_template_absent']
+    : $default_sms_templates['sms_template_absent'];
+
+$tpl_announcement = (isset($sms_settings['sms_template_announcement']) && trim((string)$sms_settings['sms_template_announcement']) !== '')
+    ? $sms_settings['sms_template_announcement']
+    : $default_sms_templates['sms_template_announcement'];
+
+$tpl_fees = (isset($sms_settings['sms_template_fees']) && trim((string)$sms_settings['sms_template_fees']) !== '')
+    ? $sms_settings['sms_template_fees']
+    : $default_sms_templates['sms_template_fees'];
+?>
                 <!-- Message Templates Header -->
                 <div class="iph-template-header">
                     <h6 class="iph-section-title"><i class="fas fa-comment-dots text-primary"></i> Message Templates</h6>
@@ -211,60 +219,75 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     <div class="iph-template-card">
                         <div class="iph-template-row">
                             <label class="iph-label iph-label-compact">Check-in Template</label>
-                            <label class="global-toggle-switch iph-toggle-mini">
-                                <input type="checkbox" name="enable_sms_checkin" value="1" <?php echo (($sms_settings['enable_sms_checkin'] ?? 1)) ? 'checked' : ''; ?>>
-                                <span class="global-toggle-slider"></span>
-                            </label>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="iph-template-badge iph-template-default-btn js-sms-template-default" data-default="<?php echo htmlspecialchars($default_sms_templates['sms_template_checkin']); ?>">Default</button>
+                                <label class="global-toggle-switch iph-toggle-mini">
+                                    <input type="checkbox" name="enable_sms_checkin" value="1" <?php echo (($sms_settings['enable_sms_checkin'] ?? 1)) ? 'checked' : ''; ?>>
+                                    <span class="global-toggle-slider"></span>
+                                </label>
+                            </div>
                         </div>
-                        <textarea name="sms_template_checkin" class="iph-textarea js-sms-template-counter" placeholder="Hello [Student Name], you checked in at [Time]."><?php echo htmlspecialchars($sms_settings['sms_template_checkin'] ?? ''); ?></textarea>
+                        <textarea name="sms_template_checkin" class="iph-textarea js-sms-template-counter" data-default-value="<?php echo htmlspecialchars($default_sms_templates['sms_template_checkin']); ?>" placeholder="<?php echo htmlspecialchars($default_sms_templates['sms_template_checkin']); ?>"><?php echo htmlspecialchars($tpl_checkin); ?></textarea>
                         <div class="iph-template-meta" aria-live="polite"></div>
                     </div>
 
                     <div class="iph-template-card">
                         <div class="iph-template-row">
                             <label class="iph-label iph-label-compact">Check-out Template</label>
-                            <label class="global-toggle-switch iph-toggle-mini">
-                                <input type="checkbox" name="enable_sms_checkout" value="1" <?php echo (($sms_settings['enable_sms_checkout'] ?? 1)) ? 'checked' : ''; ?>>
-                                <span class="global-toggle-slider"></span>
-                            </label>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="iph-template-badge iph-template-default-btn js-sms-template-default" data-default="<?php echo htmlspecialchars($default_sms_templates['sms_template_checkout']); ?>">Default</button>
+                                <label class="global-toggle-switch iph-toggle-mini">
+                                    <input type="checkbox" name="enable_sms_checkout" value="1" <?php echo (($sms_settings['enable_sms_checkout'] ?? 1)) ? 'checked' : ''; ?>>
+                                    <span class="global-toggle-slider"></span>
+                                </label>
+                            </div>
                         </div>
-                        <textarea name="sms_template_checkout" class="iph-textarea js-sms-template-counter" placeholder="Hello [Student Name], you checked out at [Time]."><?php echo htmlspecialchars($sms_settings['sms_template_checkout'] ?? ''); ?></textarea>
+                        <textarea name="sms_template_checkout" class="iph-textarea js-sms-template-counter" data-default-value="<?php echo htmlspecialchars($default_sms_templates['sms_template_checkout']); ?>" placeholder="<?php echo htmlspecialchars($default_sms_templates['sms_template_checkout']); ?>"><?php echo htmlspecialchars($tpl_checkout); ?></textarea>
                         <div class="iph-template-meta" aria-live="polite"></div>
                     </div>
 
                     <div class="iph-template-card">
                         <div class="iph-template-row">
                             <label class="iph-label iph-label-compact">Absence Alert Template</label>
-                            <label class="global-toggle-switch iph-toggle-mini">
-                                <input type="checkbox" name="enable_sms_absent" value="1" <?php echo (($sms_settings['enable_sms_absent'] ?? 1)) ? 'checked' : ''; ?>>
-                                <span class="global-toggle-slider"></span>
-                            </label>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="iph-template-badge iph-template-default-btn js-sms-template-default" data-default="<?php echo htmlspecialchars($default_sms_templates['sms_template_absent']); ?>">Default</button>
+                                <label class="global-toggle-switch iph-toggle-mini">
+                                    <input type="checkbox" name="enable_sms_absent" value="1" <?php echo (($sms_settings['enable_sms_absent'] ?? 1)) ? 'checked' : ''; ?>>
+                                    <span class="global-toggle-slider"></span>
+                                </label>
+                            </div>
                         </div>
-                        <textarea name="sms_template_absent" class="iph-textarea js-sms-template-counter" placeholder="Dear Parent, [Student Name] is absent today [Date]."><?php echo htmlspecialchars($sms_settings['sms_template_absent'] ?? ''); ?></textarea>
+                        <textarea name="sms_template_absent" class="iph-textarea js-sms-template-counter" data-default-value="<?php echo htmlspecialchars($default_sms_templates['sms_template_absent']); ?>" placeholder="<?php echo htmlspecialchars($default_sms_templates['sms_template_absent']); ?>"><?php echo htmlspecialchars($tpl_absent); ?></textarea>
                         <div class="iph-template-meta" aria-live="polite"></div>
                     </div>
 
                     <div class="iph-template-card">
                         <div class="iph-template-row">
                             <label class="iph-label iph-label-compact">General Announcements</label>
-                            <label class="global-toggle-switch iph-toggle-mini">
-                                <input type="checkbox" name="enable_sms_announcement" value="1" <?php echo (($sms_settings['enable_sms_announcement'] ?? 1)) ? 'checked' : ''; ?>>
-                                <span class="global-toggle-slider"></span>
-                            </label>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="iph-template-badge iph-template-default-btn js-sms-template-default" data-default="<?php echo htmlspecialchars($default_sms_templates['sms_template_announcement']); ?>">Default</button>
+                                <label class="global-toggle-switch iph-toggle-mini">
+                                    <input type="checkbox" name="enable_sms_announcement" value="1" <?php echo (($sms_settings['enable_sms_announcement'] ?? 1)) ? 'checked' : ''; ?>>
+                                    <span class="global-toggle-slider"></span>
+                                </label>
+                            </div>
                         </div>
-                        <textarea name="sms_template_announcement" class="iph-textarea js-sms-template-counter" placeholder="Important Notice: [Message] Date: [Date] Time: [Time]"><?php echo htmlspecialchars($sms_settings['sms_template_announcement'] ?? ''); ?></textarea>
+                        <textarea name="sms_template_announcement" class="iph-textarea js-sms-template-counter" data-default-value="<?php echo htmlspecialchars($default_sms_templates['sms_template_announcement']); ?>" placeholder="<?php echo htmlspecialchars($default_sms_templates['sms_template_announcement']); ?>"><?php echo htmlspecialchars($tpl_announcement); ?></textarea>
                         <div class="iph-template-meta" aria-live="polite"></div>
                     </div>
 
                     <div class="iph-template-card iph-template-card-wide">
                         <div class="iph-template-row">
                             <label class="iph-label iph-label-compact">Fees &amp; Invoices</label>
-                            <label class="global-toggle-switch iph-toggle-mini">
-                                <input type="checkbox" name="enable_sms_fees" value="1" <?php echo (($sms_settings['enable_sms_fees'] ?? 1)) ? 'checked' : ''; ?>>
-                                <span class="global-toggle-slider"></span>
-                            </label>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="iph-template-badge iph-template-default-btn js-sms-template-default" data-default="<?php echo htmlspecialchars($default_sms_templates['sms_template_fees']); ?>">Default</button>
+                                <label class="global-toggle-switch iph-toggle-mini">
+                                    <input type="checkbox" name="enable_sms_fees" value="1" <?php echo (($sms_settings['enable_sms_fees'] ?? 1)) ? 'checked' : ''; ?>>
+                                    <span class="global-toggle-slider"></span>
+                                </label>
+                            </div>
                         </div>
-                        <textarea name="sms_template_fees" class="iph-textarea js-sms-template-counter" placeholder="Fee Alert: [Student Name], your invoice for [Month] of [Amount] is due."><?php echo htmlspecialchars($sms_settings['sms_template_fees'] ?? ''); ?></textarea>
+                        <textarea name="sms_template_fees" class="iph-textarea js-sms-template-counter" data-default-value="<?php echo htmlspecialchars($default_sms_templates['sms_template_fees']); ?>" placeholder="<?php echo htmlspecialchars($default_sms_templates['sms_template_fees']); ?>"><?php echo htmlspecialchars($tpl_fees); ?></textarea>
                         <div class="iph-template-meta" aria-live="polite"></div>
                     </div>
                 </div>
@@ -309,15 +332,19 @@ if (!$is_addon_active && $effective_service !== 'twilio') {
                     <p class="iph-panel-subtitle">Send one immediate test message using the current saved SMS or WhatsApp gateway settings.</p>
                 </div>
             </div>
-            <div class="iph-panel-body iph-smtp-test-body">
-                <div class="iph-field iph-smtp-test-field">
-                    <label class="iph-label" for="smsProfileTestPhone">Recipient Phone</label>
-                    <input type="tel" id="smsProfileTestPhone" class="iph-input" placeholder="+923001234567">
-                    <p class="iph-hint">Use international format when possible.</p>
+            <div class="iph-panel-body">
+                <div class="iph-test-inline-row">
+                    <div class="iph-field iph-test-input-col">
+                        <label class="iph-label" for="smsProfileTestPhone">Recipient Phone</label>
+                        <input type="tel" id="smsProfileTestPhone" class="iph-input" placeholder="+923001234567">
+                        <p class="iph-hint mb-0">Use international format when possible.</p>
+                    </div>
+                    <div class="iph-test-btn-col">
+                        <button type="button" class="iph-test-action-btn" id="smsProfileTestBtn">
+                            <i class="fas fa-paper-plane iph-btn-icon"></i> Send Test Message
+                        </button>
+                    </div>
                 </div>
-                <button type="button" class="smtp-btn-save iph-mail-action-btn iph-smtp-test-btn" id="smsProfileTestBtn">
-                    <i class="fas fa-paper-plane iph-btn-icon"></i> Send Test Message
-                </button>
                 <div id="smsProfileTestResult" class="iph-hint mt-3 d-none"></div>
             </div>
         </div>

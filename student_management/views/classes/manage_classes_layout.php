@@ -39,11 +39,11 @@ if (!$isAjax): ?>
     </div>
     <?php endif; ?>
 
-    <div class="row g-4">
-        <?php
-        include(__DIR__ . '/class_list.php');
-        include(__DIR__ . '/section_list.php');
-        ?>
+    <div class="glass-panel p-3 p-md-4 mb-4">
+        <div class="row g-4 align-items-stretch">
+            <?php include(__DIR__ . '/class_list.php'); ?>
+            <?php include(__DIR__ . '/section_list.php'); ?>
+        </div>
     </div>
 </div>
 

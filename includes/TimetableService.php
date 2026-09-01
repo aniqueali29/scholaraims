@@ -20,46 +20,173 @@ class TimetableService {
         $this->active_session_id = $active_session_id;
     }
 
+    private function hasProgramScope(bool $is_restricted_role, array $user_tech_ids, int ...$technology_ids): bool {
+        if (!$is_restricted_role) return true;
+        if (!$user_tech_ids) return false;
+        foreach ($technology_ids as $technology_id) {
+            if ($technology_id > 0 && !in_array($technology_id, $user_tech_ids, true)) return false;
+        }
+        return true;
+    }
+
+    public function getUserTechnologyIds(?int $user_id): array {
+        if (empty($user_id)) {
+            return [];
+        }
+        $tech_ids = [];
+        $stmt = $this->conn->prepare("
+            SELECT ut.technology_id
+            FROM user_technologies ut
+            JOIN users u ON ut.user_id = u.id AND u.institution_id = ?
+            JOIN technologies t ON ut.technology_id = t.id
+            JOIN departments d ON t.dept_id = d.id AND d.institution_id = ?
+            WHERE ut.user_id = ?
+        ");
+        if ($stmt) {
+            $stmt->bind_param("iii", $this->institution_id, $this->institution_id, $user_id);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $tech_ids[] = (int)$row['technology_id'];
+            }
+            $stmt->close();
+        }
+        return $tech_ids;
+    }
+
+    public function isTeacherPermittedForUser(int $teacher_id, bool $is_restricted_role = false, array $user_tech_ids = []): bool {
+        if ($teacher_id <= 0) return false;
+        if (!$is_restricted_role) {
+            $stmt = $this->conn->prepare("SELECT 1 FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 AND role IN ('teacher', 'staff', 'hod', 'coordinator') LIMIT 1");
+            $stmt->bind_param("ii", $teacher_id, $this->institution_id);
+            $stmt->execute();
+            $ok = $stmt->get_result()->num_rows > 0;
+            $stmt->close();
+            return $ok;
+        }
+
+        if (empty($user_tech_ids)) {
+            return false;
+        }
+
+        $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+        $stmt = $this->conn->prepare("
+            SELECT 1
+            FROM users u
+            JOIN user_technologies ut ON u.id = ut.user_id
+            JOIN technologies t ON ut.technology_id = t.id
+            JOIN departments d ON t.dept_id = d.id AND d.institution_id = u.institution_id
+            WHERE u.id = ?
+              AND u.institution_id = ?
+              AND u.blocked = 0
+              AND u.role IN ('teacher', 'staff', 'hod', 'coordinator')
+              AND ut.technology_id IN ($tech_ph)
+            LIMIT 1
+        ");
+        $params = [$teacher_id, $this->institution_id, ...$user_tech_ids];
+        $types = "ii" . str_repeat("i", count($user_tech_ids));
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $ok = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        return $ok;
+    }
+
+    public function getSubjectTeachers(bool $is_restricted_role = false, array $user_tech_ids = []): array {
+        if ($is_restricted_role) {
+            if (empty($user_tech_ids)) {
+                return [];
+            }
+            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+            $stmt = $this->conn->prepare("
+                SELECT DISTINCT u.id, u.name, u.email
+                FROM users u
+                JOIN user_technologies ut ON u.id = ut.user_id
+                JOIN technologies t ON ut.technology_id = t.id
+                JOIN departments d ON t.dept_id = d.id AND d.institution_id = u.institution_id
+                WHERE u.institution_id = ?
+                  AND u.blocked = 0
+                  AND u.role IN ('teacher', 'staff', 'hod', 'coordinator')
+                  AND ut.technology_id IN ($tech_ph)
+                ORDER BY u.name ASC
+            ");
+            $params = [$this->institution_id, ...$user_tech_ids];
+            $types = "i" . str_repeat("i", count($user_tech_ids));
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $teachers = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+            return $teachers;
+        }
+
+        $stmt = $this->conn->prepare("SELECT id, name, email FROM users WHERE institution_id = ? AND blocked = 0 AND role IN ('teacher', 'staff', 'hod', 'coordinator') ORDER BY name ASC");
+        $stmt->bind_param('i', $this->institution_id);
+        $stmt->execute();
+        $teachers = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $teachers;
+    }
+
     /**
      * Get filter options (classes, technologies, subjects, staff list).
      */
     public function getFilterOptions(?int $user_id = null, string $user_role = ''): array {
-        $classes = [];
-        $c_stmt = $this->conn->prepare("
-            SELECT DISTINCT class_name FROM (
-                SELECT class_name FROM students WHERE institution_id = ? AND status = 'active' AND class_name != '' AND class_name IS NOT NULL
-                UNION
-                SELECT class_name FROM subjects WHERE institution_id = ? AND class_name != '' AND class_name IS NOT NULL
-            ) AS combined_classes
-            ORDER BY class_name
-        ");
-        $c_stmt->bind_param("ii", $this->institution_id, $this->institution_id);
-        $c_stmt->execute();
-        $c_res = $c_stmt->get_result();
-        while ($r = $c_res->fetch_assoc()) {
-            $cn = trim($r['class_name']);
-            if (!empty($cn)) $classes[] = $cn;
+        $is_restricted_role = in_array(strtolower($user_role), ['teacher', 'staff', 'hod', 'coordinator']);
+        $user_tech_ids = $this->getUserTechnologyIds($user_id);
+
+        if ($is_restricted_role && empty($user_tech_ids)) {
+            return [
+                'classes'            => [],
+                'technologies'       => [],
+                'subjects'           => [],
+                'staff'              => [],
+                'is_restricted_role' => true,
+                'user_tech_ids'      => []
+            ];
         }
-        $c_stmt->close();
+
+        $classes = [];
+        if ($is_restricted_role) {
+            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+            $classes_sql = "
+                SELECT DISTINCT class_name FROM (
+                    SELECT class_name FROM students WHERE institution_id = ? AND status = 'active' AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0) AND class_name != '' AND class_name IS NOT NULL
+                    UNION
+                    SELECT class_name FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0) AND class_name != '' AND class_name IS NOT NULL
+                ) AS combined_classes
+                ORDER BY class_name
+            ";
+            $params = [$this->institution_id, ...$user_tech_ids, $this->institution_id, ...$user_tech_ids];
+            $types = "i" . str_repeat("i", count($user_tech_ids)) . "i" . str_repeat("i", count($user_tech_ids));
+        } else {
+            $classes_sql = "
+                SELECT DISTINCT class_name FROM (
+                    SELECT class_name FROM students WHERE institution_id = ? AND status = 'active' AND class_name != '' AND class_name IS NOT NULL
+                    UNION
+                    SELECT class_name FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 AND class_name != '' AND class_name IS NOT NULL
+                ) AS combined_classes
+                ORDER BY class_name
+            ";
+            $params = [$this->institution_id, $this->institution_id];
+            $types = "ii";
+        }
+
+        $c_stmt = $this->conn->prepare($classes_sql);
+        if ($c_stmt) {
+            $c_stmt->bind_param($types, ...$params);
+            $c_stmt->execute();
+            $c_res = $c_stmt->get_result();
+            while ($r = $c_res->fetch_assoc()) {
+                $cn = trim($r['class_name']);
+                if (!empty($cn)) $classes[] = $cn;
+            }
+            $c_stmt->close();
+        }
         natsort($classes);
         $classes = array_values($classes);
 
-        // Fetch User Assigned Technologies
-        $is_restricted_role = in_array(strtolower($user_role), ['teacher', 'staff', 'hod', 'coordinator']);
-        $user_tech_ids = [];
-        if (!empty($user_id)) {
-            $tech_stmt = $this->conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
-            $tech_stmt->bind_param("i", $user_id);
-            $tech_stmt->execute();
-            $tech_res = $tech_stmt->get_result();
-            while ($t_row = $tech_res->fetch_assoc()) {
-                $user_tech_ids[] = (int)$t_row['technology_id'];
-            }
-            $tech_stmt->close();
-        }
-
         $technologies = [];
-        if ($is_restricted_role && !empty($user_tech_ids)) {
+        if ($is_restricted_role) {
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
             $tech_query = "SELECT t.id, t.name as tech_name, d.name as dept_name 
                            FROM technologies t 
@@ -94,25 +221,28 @@ class TimetableService {
 
         // Subjects
         $subjects = [];
-        $sub_stmt = $this->conn->prepare("SELECT id, subject_name, class_name, section, technology_id FROM subjects WHERE institution_id = ? ORDER BY subject_name");
-        $sub_stmt->bind_param("i", $this->institution_id);
-        $sub_stmt->execute();
-        $sub_res = $sub_stmt->get_result();
-        while ($r = $sub_res->fetch_assoc()) {
-            $subjects[] = $r;
+        $subject_sql = "SELECT id, subject_name, class_name, section, technology_id, teacher_id FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0";
+        $subject_params = [$this->institution_id];
+        $subject_types = 'i';
+        if ($is_restricted_role) {
+            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+            $subject_sql .= " AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0)";
+            array_push($subject_params, ...$user_tech_ids);
+            $subject_types .= str_repeat('i', count($user_tech_ids));
         }
-        $sub_stmt->close();
+        $sub_stmt = $this->conn->prepare($subject_sql . " ORDER BY subject_name");
+        if ($sub_stmt) {
+            $sub_stmt->bind_param($subject_types, ...$subject_params);
+            $sub_stmt->execute();
+            $sub_res = $sub_stmt->get_result();
+            while ($r = $sub_res->fetch_assoc()) {
+                $subjects[] = $r;
+            }
+            $sub_stmt->close();
+        }
 
-        // Staff
-        $staff = [];
-        $st_stmt = $this->conn->prepare("SELECT id, name FROM users WHERE institution_id = ? AND role = 'staff' ORDER BY name");
-        $st_stmt->bind_param("i", $this->institution_id);
-        $st_stmt->execute();
-        $st_res = $st_stmt->get_result();
-        while ($r = $st_res->fetch_assoc()) {
-            $staff[] = $r;
-        }
-        $st_stmt->close();
+        // Eligible teaching staff scoped by program
+        $staff = $this->getSubjectTeachers($is_restricted_role, $user_tech_ids);
 
         return [
             'classes'            => $classes,
@@ -127,18 +257,31 @@ class TimetableService {
     /**
      * Get distinct sections for a class from students and subjects.
      */
-    public function getSectionsForClass(string $class_name): array {
+    public function getSectionsForClass(string $class_name, bool $is_restricted_role = false, array $user_tech_ids = []): array {
         $secs = [];
         if (empty($class_name)) return $secs;
+        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids)) return $secs;
 
-        $union_stmt = $this->conn->prepare("
-            SELECT DISTINCT section FROM (
-                SELECT section FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND class_name = ? AND section IS NOT NULL AND section != ''
-                UNION
-                SELECT section FROM subjects WHERE institution_id = ? AND class_name = ? AND section IS NOT NULL AND section != ''
-            ) AS combined_sections
-        ");
-        $union_stmt->bind_param("iiisis", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name, $this->institution_id, $class_name);
+        $student_sql = "SELECT section FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND class_name = ? AND section IS NOT NULL AND section != ''";
+        $subject_sql = "SELECT section FROM subjects WHERE institution_id = ? AND class_name = ? AND COALESCE(is_archived, 0) = 0 AND section IS NOT NULL AND section != ''";
+        $params = [$this->institution_id, $this->active_session_id, $this->active_session_id, $class_name];
+        $types = 'iiis';
+        if ($is_restricted_role) {
+            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+            $student_sql .= " AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0)";
+            array_push($params, ...$user_tech_ids);
+            $types .= str_repeat('i', count($user_tech_ids));
+        }
+        array_push($params, $this->institution_id, $class_name);
+        $types .= 'is';
+        if ($is_restricted_role) {
+            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+            $subject_sql .= " AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0)";
+            array_push($params, ...$user_tech_ids);
+            $types .= str_repeat('i', count($user_tech_ids));
+        }
+        $union_stmt = $this->conn->prepare("SELECT DISTINCT section FROM ($student_sql UNION $subject_sql) AS combined_sections");
+        $union_stmt->bind_param($types, ...$params);
         $union_stmt->execute();
         $union_res = $union_stmt->get_result();
         while ($sr = $union_res->fetch_assoc()) {
@@ -155,10 +298,11 @@ class TimetableService {
     public function getClassTimetable(string $class_name, string $section = '', int $selected_technology = 0, bool $is_restricted_role = false, array $user_tech_ids = []): array {
         $entries = [];
         if (empty($class_name)) return $entries;
+        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, $selected_technology)) return $entries;
 
         $sql = "SELECT t.*, s.subject_name, u.name as teacher_name 
                 FROM timetables t 
-                LEFT JOIN subjects s ON t.subject_id = s.id 
+                LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                 LEFT JOIN users u ON t.staff_id = u.id 
                 WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.class_name = ?";
         
@@ -172,13 +316,15 @@ class TimetableService {
         }
 
         if ($selected_technology > 0) {
-            $sql .= " AND (t.technology_id = ? OR s.technology_id = ? OR t.technology_id = 0 OR t.technology_id IS NULL OR s.technology_id = 0 OR s.technology_id IS NULL)";
+            $sql .= " AND (t.technology_id = ? OR t.technology_id = 0 OR t.technology_id IS NULL)";
+            $sql .= " AND (s.technology_id = ? OR s.technology_id = 0 OR s.technology_id IS NULL OR t.subject_id IS NULL OR t.subject_id = 0)";
             $params[] = $selected_technology;
             $params[] = $selected_technology;
             $types .= "ii";
         } elseif ($is_restricted_role && !empty($user_tech_ids)) {
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
-            $sql .= " AND (t.technology_id IN ($tech_ph) OR s.technology_id IN ($tech_ph) OR t.technology_id = 0 OR t.technology_id IS NULL OR s.technology_id = 0 OR s.technology_id IS NULL)";
+            $sql .= " AND (t.technology_id IN ($tech_ph) OR t.technology_id = 0 OR t.technology_id IS NULL)";
+            $sql .= " AND (s.technology_id IN ($tech_ph) OR s.technology_id = 0 OR s.technology_id IS NULL OR t.subject_id IS NULL OR t.subject_id = 0)";
             foreach ($user_tech_ids as $tid) { $params[] = $tid; $types .= "i"; }
             foreach ($user_tech_ids as $tid) { $params[] = $tid; $types .= "i"; }
         }
@@ -203,10 +349,12 @@ class TimetableService {
     public function getTeacherTimetable(int $teacher_id, int $selected_technology = 0, bool $is_restricted_role = false, array $user_tech_ids = []): array {
         $entries = [];
         if ($teacher_id <= 0) return $entries;
+        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, $selected_technology)) return $entries;
+        if ($is_restricted_role && !$this->isTeacherPermittedForUser($teacher_id, true, $user_tech_ids)) return $entries;
 
         $sql = "SELECT t.*, s.subject_name, u.name as teacher_name 
                 FROM timetables t 
-                LEFT JOIN subjects s ON t.subject_id = s.id 
+                LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                 LEFT JOIN users u ON t.staff_id = u.id 
                 WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.staff_id = ?";
         
@@ -214,13 +362,15 @@ class TimetableService {
         $types = "iiii";
 
         if ($selected_technology > 0) {
-            $sql .= " AND (t.technology_id = ? OR s.technology_id = ? OR t.technology_id = 0 OR t.technology_id IS NULL OR s.technology_id = 0 OR s.technology_id IS NULL)";
+            $sql .= " AND (t.technology_id = ? OR t.technology_id = 0 OR t.technology_id IS NULL)";
+            $sql .= " AND (s.technology_id = ? OR s.technology_id = 0 OR s.technology_id IS NULL OR t.subject_id IS NULL OR t.subject_id = 0)";
             $params[] = $selected_technology;
             $params[] = $selected_technology;
             $types .= "ii";
         } elseif ($is_restricted_role && !empty($user_tech_ids)) {
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
-            $sql .= " AND (t.technology_id IN ($tech_ph) OR s.technology_id IN ($tech_ph) OR t.technology_id = 0 OR t.technology_id IS NULL OR s.technology_id = 0 OR s.technology_id IS NULL)";
+            $sql .= " AND (t.technology_id IN ($tech_ph) OR t.technology_id = 0 OR t.technology_id IS NULL)";
+            $sql .= " AND (s.technology_id IN ($tech_ph) OR s.technology_id = 0 OR s.technology_id IS NULL OR t.subject_id IS NULL OR t.subject_id = 0)";
             foreach ($user_tech_ids as $tid) { $params[] = $tid; $types .= "i"; }
             foreach ($user_tech_ids as $tid) { $params[] = $tid; $types .= "i"; }
         }
@@ -242,16 +392,33 @@ class TimetableService {
     /**
      * Build Teacher Availability Heatmap for a given day.
      */
-    public function getAvailabilityHeatmap(string $day, array $staff_list): array {
+    public function getAvailabilityHeatmap(string $day, array $staff_list = [], bool $is_restricted_role = false, array $user_tech_ids = []): array {
         $avail_entries = [];
-        $sql = "SELECT t.*, s.subject_name, u.name as teacher_name 
-                FROM timetables t 
-                LEFT JOIN subjects s ON t.subject_id = s.id 
-                LEFT JOIN users u ON t.staff_id = u.id 
-                WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.day_of_week = ?
-                ORDER BY u.name, t.start_time";
+        if ($is_restricted_role && empty($user_tech_ids)) {
+            return $avail_entries;
+        }
+
+        $sql = "SELECT t.*, s.subject_name, u.name as teacher_name
+                FROM timetables t
+                LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
+                LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id
+                WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.day_of_week = ?";
+
+        $params = [$this->institution_id, $this->active_session_id, $this->active_session_id, $day];
+        $types = "iiis";
+
+        if ($is_restricted_role && !empty($user_tech_ids)) {
+            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+            $sql .= " AND (t.technology_id IN ($tech_ph) OR t.technology_id = 0 OR t.technology_id IS NULL)";
+            $sql .= " AND (s.technology_id IN ($tech_ph) OR s.technology_id = 0 OR s.technology_id IS NULL OR t.subject_id IS NULL OR t.subject_id = 0)";
+            foreach ($user_tech_ids as $tid) { $params[] = $tid; $types .= "i"; }
+            foreach ($user_tech_ids as $tid) { $params[] = $tid; $types .= "i"; }
+        }
+
+        $sql .= " ORDER BY u.name, t.start_time";
         $stmt = $this->conn->prepare($sql);
-        $stmt->bind_param("iiis", $this->institution_id, $this->active_session_id, $this->active_session_id, $day);
+        if (!$stmt) return $avail_entries;
+        $stmt->bind_param($types, ...$params);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($r = $res->fetch_assoc()) {
@@ -273,7 +440,7 @@ class TimetableService {
     /**
      * Check conflicts for a slot without saving (AJAX conflict check).
      */
-    public function checkSlotConflicts(array $data): array {
+    public function checkSlotConflicts(array $data, bool $is_restricted_role = false, array $user_tech_ids = []): array {
         $slot_id = (int)($data['slot_id'] ?? 0);
         $day = $data['day'] ?? '';
         $start = $data['start_time'] ?? '';
@@ -283,9 +450,23 @@ class TimetableService {
         $room = trim($data['room_number'] ?? '');
         $section = !empty($data['section']) ? trim($data['section']) : null;
         $tech_id = !empty($data['technology_id']) ? (int)$data['technology_id'] : null;
+        $subject_id = (int)($data['subject_id'] ?? 0);
 
         if (empty($day) || empty($start) || empty($end)) {
             return ['status' => 'error', 'message' => 'Incomplete data', 'conflicts' => []];
+        }
+        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, (int)$tech_id)) {
+            return ['status' => 'error', 'message' => 'You are not authorized for the selected program.', 'conflicts' => []];
+        }
+        if ($subject_id > 0) {
+            $subject_scope = $this->conn->prepare('SELECT technology_id FROM subjects WHERE id = ? AND institution_id = ? AND COALESCE(is_archived, 0) = 0');
+            $subject_scope->bind_param('ii', $subject_id, $this->institution_id);
+            $subject_scope->execute();
+            $subject = $subject_scope->get_result()->fetch_assoc();
+            $subject_scope->close();
+            if (!$subject || !$this->hasProgramScope($is_restricted_role, $user_tech_ids, (int)$subject['technology_id'])) {
+                return ['status' => 'error', 'message' => 'You are not authorized for the selected subject program.', 'conflicts' => []];
+            }
         }
 
         $conflicts = [];
@@ -347,7 +528,7 @@ class TimetableService {
     /**
      * Save or update a timetable slot with mutex locking and transaction safety.
      */
-    public function saveSlot(int $user_id, string $user_email, array $data): array {
+    public function saveSlot(int $user_id, string $user_email, array $data, bool $is_restricted_role = false, array $user_tech_ids = []): array {
         $class_name = trim($data['class_name'] ?? '');
         $subject_id = (int)($data['subject_id'] ?? 0);
         $staff_id = (int)($data['staff_id'] ?? 0);
@@ -374,6 +555,9 @@ class TimetableService {
 
         if (empty($class_name) || empty($day) || empty($start) || empty($end)) {
             return ['status' => 'error', 'message' => 'Missing required fields.'];
+        }
+        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, (int)$tech_id)) {
+            return ['status' => 'error', 'message' => 'You are not authorized for the selected program.'];
         }
 
         $valid_day_names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -408,18 +592,31 @@ class TimetableService {
         }
 
         if ($slot_id > 0) {
-            $slotStmt = $this->conn->prepare('SELECT id FROM timetables WHERE id = ? AND institution_id = ? AND (session_id = ? OR ? = -1)');
+            $slotStmt = $this->conn->prepare('SELECT id, technology_id, subject_id FROM timetables WHERE id = ? AND institution_id = ? AND (session_id = ? OR ? = -1)');
             $slotStmt->bind_param('iiii', $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
             $slotStmt->execute();
-            $slotExists = (bool)$slotStmt->get_result()->fetch_assoc();
+            $existing_slot = $slotStmt->get_result()->fetch_assoc();
             $slotStmt->close();
-            if (!$slotExists) {
+            if (!$existing_slot) {
                 return ['status' => 'error', 'message' => 'Timetable slot not found.'];
+            }
+            if ($is_restricted_role) {
+                $existing_subj_tech = 0;
+                if (!empty($existing_slot['subject_id'])) {
+                    $st_chk = $this->conn->prepare("SELECT technology_id FROM subjects WHERE id = ? AND institution_id = ?");
+                    $st_chk->bind_param("ii", $existing_slot['subject_id'], $this->institution_id);
+                    $st_chk->execute();
+                    $existing_subj_tech = (int)($st_chk->get_result()->fetch_assoc()['technology_id'] ?? 0);
+                    $st_chk->close();
+                }
+                if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, (int)$existing_slot['technology_id'], $existing_subj_tech)) {
+                    return ['status' => 'error', 'message' => 'You are not authorized to modify this timetable slot.'];
+                }
             }
         }
 
         if (!$is_break && $subject_id !== null) {
-            $subjectStmt = $this->conn->prepare('SELECT class_name FROM subjects WHERE id = ? AND institution_id = ?');
+            $subjectStmt = $this->conn->prepare('SELECT class_name, technology_id, teacher_id FROM subjects WHERE id = ? AND institution_id = ? AND COALESCE(is_archived, 0) = 0');
             $subjectStmt->bind_param('ii', $subject_id, $this->institution_id);
             $subjectStmt->execute();
             $subject = $subjectStmt->get_result()->fetch_assoc();
@@ -427,16 +624,18 @@ class TimetableService {
             if (!$subject || $subject['class_name'] !== $class_name) {
                 return ['status' => 'error', 'message' => 'Invalid subject selected for this class.'];
             }
+            $subject_technology_id = (int)($subject['technology_id'] ?? 0);
+            if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, $subject_technology_id)) {
+                return ['status' => 'error', 'message' => 'You are not authorized for the selected subject program.'];
+            }
+            if ($slot_id === 0 && $staff_id === null && !empty($subject['teacher_id'])) {
+                $staff_id = (int)$subject['teacher_id'];
+            }
         }
 
         if (!$is_break && $staff_id !== null) {
-            $staffStmt = $this->conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'student')");
-            $staffStmt->bind_param('ii', $staff_id, $this->institution_id);
-            $staffStmt->execute();
-            $staffExists = (bool)$staffStmt->get_result()->fetch_assoc();
-            $staffStmt->close();
-            if (!$staffExists) {
-                return ['status' => 'error', 'message' => 'Invalid teacher selected.'];
+            if (!$this->isTeacherPermittedForUser($staff_id, $is_restricted_role, $user_tech_ids)) {
+                return ['status' => 'error', 'message' => 'The selected teacher is not valid or not assigned to your permitted program.'];
             }
         }
 
@@ -509,7 +708,7 @@ class TimetableService {
             foreach ($all_days as $target_day) {
                 // Check overlaps
                 $ov_sql = "SELECT t.id, t.start_time, t.end_time, t.is_break, t.break_label, s.subject_name FROM timetables t 
-                           LEFT JOIN subjects s ON t.subject_id = s.id 
+                           LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                            WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.class_name = ? AND t.day_of_week = ? 
                            AND t.start_time < ? AND t.end_time > ? AND t.id != ?
                            AND (t.technology_id = ? OR t.technology_id IS NULL OR ? IS NULL)";
@@ -650,12 +849,16 @@ class TimetableService {
     /**
      * Delete a slot.
      */
-    public function deleteSlot(int $slot_id, string $user_email): array {
-        $get_info = $this->conn->prepare("SELECT t.class_name, t.day_of_week, COALESCE(s.subject_name, t.break_label) as subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id WHERE t.id = ?");
-        $get_info->bind_param("i", $slot_id);
+    public function deleteSlot(int $slot_id, string $user_email, bool $is_restricted_role = false, array $user_tech_ids = []): array {
+        $get_info = $this->conn->prepare("SELECT t.class_name, t.day_of_week, t.technology_id, s.technology_id AS subject_technology_id, COALESCE(s.subject_name, t.break_label) as subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id WHERE t.id = ? AND t.institution_id = ? AND (t.session_id = ? OR ? = -1)");
+        $get_info->bind_param("iiii", $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
         $get_info->execute();
         $slot_info = $get_info->get_result()->fetch_assoc();
         $get_info->close();
+        if (!$slot_info) return ['status' => 'error', 'message' => 'Slot not found'];
+        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, (int)$slot_info['technology_id'], (int)$slot_info['subject_technology_id'])) {
+            return ['status' => 'error', 'message' => 'You are not authorized for this timetable slot.'];
+        }
 
         $stmt = $this->conn->prepare("DELETE FROM timetables WHERE id=? AND institution_id=? AND (session_id = ? OR ? = -1)");
         $stmt->bind_param("iiii", $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
@@ -676,8 +879,8 @@ class TimetableService {
     /**
      * Duplicate a slot as an unassigned draft.
      */
-    public function duplicateSlot(int $slot_id, string $user_email): array {
-        $get = $this->conn->prepare("SELECT t.*, s.subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id WHERE t.id=? AND t.institution_id=? AND (t.session_id = ? OR ? = -1)");
+    public function duplicateSlot(int $slot_id, string $user_email, bool $is_restricted_role = false, array $user_tech_ids = []): array {
+        $get = $this->conn->prepare("SELECT t.*, s.subject_name, s.technology_id AS subject_technology_id FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id WHERE t.id=? AND t.institution_id=? AND (t.session_id = ? OR ? = -1)");
         $get->bind_param("iiii", $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
         $get->execute();
         $slot = $get->get_result()->fetch_assoc();
@@ -685,6 +888,9 @@ class TimetableService {
 
         if (!$slot) {
             return ['status' => 'error', 'message' => 'Original slot not found'];
+        }
+        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, (int)$slot['technology_id'], (int)$slot['subject_technology_id'])) {
+            return ['status' => 'error', 'message' => 'You are not authorized for this timetable slot.'];
         }
 
         $ins = $this->conn->prepare("INSERT INTO timetables (institution_id, session_id, class_name, section, subject_id, technology_id, is_break, break_label, staff_id, day_of_week, start_time, end_time, room_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -732,21 +938,28 @@ class TimetableService {
     /**
      * Copy entire timetable across classes/sections.
      */
-    public function copyTimetable(string $user_email, array $data): array {
+    public function copyTimetable(string $user_email, array $data, bool $is_restricted_role = false, array $user_tech_ids = []): array {
         $from_class = $data['from_class'] ?? '';
         $from_section = $data['from_section'] ?? '';
         $to_class = $data['to_class'] ?? '';
         $to_section = $data['to_section'] ?? '';
         $replace = isset($data['replace_existing']) && $data['replace_existing'] == '1';
 
+        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids)) {
+            return ['status' => 'error', 'message' => 'No program access is assigned to this account.'];
+        }
+        if ($is_restricted_role && $replace) {
+            return ['status' => 'error', 'message' => 'Only administrators can replace an entire target timetable.'];
+        }
+
         if ($from_class === $to_class && $from_section === $to_section) {
             return ['status' => 'error', 'message' => 'Source and Target (Class & Section) cannot be exactly the same.'];
         }
 
         // Fetch source slots
-        $src_sql = "SELECT t.*, s.subject_name 
+        $src_sql = "SELECT t.*, s.subject_name, s.technology_id AS subject_technology_id
                     FROM timetables t
-                    LEFT JOIN subjects s ON t.subject_id = s.id
+                    LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                     WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.class_name = ?";
         
         if ($from_section !== '') {
@@ -763,6 +976,11 @@ class TimetableService {
 
         if (empty($source_slots)) {
             return ['status' => 'error', 'message' => 'Source class timetable is empty.'];
+        }
+        foreach ($source_slots as $slot) {
+            if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, (int)$slot['technology_id'], (int)$slot['subject_technology_id'])) {
+                return ['status' => 'error', 'message' => 'The source timetable contains slots outside your assigned programs.'];
+            }
         }
 
         $lock_name = "timetable_lock_" . $this->institution_id . "_" . md5($to_class);
@@ -796,8 +1014,17 @@ class TimetableService {
             }
 
             $tgt_subjects = [];
-            $sub_map_stmt = $this->conn->prepare("SELECT id, subject_name FROM subjects WHERE institution_id=? AND class_name=?");
-            $sub_map_stmt->bind_param("is", $this->institution_id, $to_class);
+            $target_subject_sql = "SELECT id, subject_name FROM subjects WHERE institution_id = ? AND class_name = ? AND COALESCE(is_archived, 0) = 0";
+            $target_subject_params = [$this->institution_id, $to_class];
+            $target_subject_types = 'is';
+            if ($is_restricted_role) {
+                $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+                $target_subject_sql .= " AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0)";
+                array_push($target_subject_params, ...$user_tech_ids);
+                $target_subject_types .= str_repeat('i', count($user_tech_ids));
+            }
+            $sub_map_stmt = $this->conn->prepare($target_subject_sql);
+            $sub_map_stmt->bind_param($target_subject_types, ...$target_subject_params);
             $sub_map_stmt->execute();
             $sub_map_res = $sub_map_stmt->get_result();
             while ($sr = $sub_map_res->fetch_assoc()) {
@@ -930,13 +1157,13 @@ class TimetableService {
     /**
      * Update slot day on Drag and Drop.
      */
-    public function updateSlotDayOnDrop(int $slot_id, string $new_day, string $user_email): array {
+    public function updateSlotDayOnDrop(int $slot_id, string $new_day, string $user_email, bool $is_restricted_role = false, array $user_tech_ids = []): array {
         $valid_days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
         if (!in_array($new_day, $valid_days, true)) {
             return ['status' => 'error', 'message' => 'Invalid day specified.'];
         }
 
-        $q = $this->conn->prepare("SELECT class_name, start_time, end_time, staff_id, room_number, section, technology_id FROM timetables WHERE id=? AND institution_id=?");
+        $q = $this->conn->prepare("SELECT t.class_name, t.start_time, t.end_time, t.staff_id, t.room_number, t.section, t.technology_id, s.technology_id AS subject_technology_id FROM timetables t LEFT JOIN subjects s ON s.id = t.subject_id AND s.institution_id = t.institution_id WHERE t.id=? AND t.institution_id=?");
         $q->bind_param("ii", $slot_id, $this->institution_id);
         $q->execute();
         $res = $q->get_result();
@@ -946,6 +1173,9 @@ class TimetableService {
         }
         $slot_data = $res->fetch_assoc();
         $q->close();
+        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, (int)$slot_data['technology_id'], (int)$slot_data['subject_technology_id'])) {
+            return ['status' => 'error', 'message' => 'You are not authorized for this timetable slot.'];
+        }
         
         $class_name = $slot_data['class_name'];
         $start = $slot_data['start_time'];
@@ -995,8 +1225,8 @@ class TimetableService {
         $stmt->bind_param("sii", $new_day, $slot_id, $this->institution_id);
         
         if ($stmt->execute()) {
-            $get_sub = $this->conn->prepare("SELECT t.class_name, COALESCE(s.subject_name, t.break_label) as subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id WHERE t.id = ?");
-            $get_sub->bind_param("i", $slot_id);
+            $get_sub = $this->conn->prepare("SELECT t.class_name, COALESCE(s.subject_name, t.break_label) as subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id WHERE t.id = ? AND t.institution_id = ?");
+            $get_sub->bind_param("ii", $slot_id, $this->institution_id);
             $get_sub->execute();
             $sub_data = $get_sub->get_result()->fetch_assoc();
             $sub_name = $sub_data['subject_name'] ?? 'Unknown';
@@ -1023,17 +1253,16 @@ class TimetableService {
     public function getSubjectDropdownData(?int $user_id, string $user_role): array {
         $user_role = strtolower($user_role);
         $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
+        $user_tech_ids = $this->getUserTechnologyIds($user_id);
 
-        $user_tech_ids = [];
-        if (!empty($user_id)) {
-            $u_tech_res = $this->conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
-            $u_tech_res->bind_param("i", $user_id);
-            $u_tech_res->execute();
-            $ut_raw = $u_tech_res->get_result();
-            while ($ut_row = $ut_raw->fetch_assoc()) {
-                $user_tech_ids[] = (int)$ut_row['technology_id'];
-            }
-            $u_tech_res->close();
+        if ($is_restricted_role && empty($user_tech_ids)) {
+            return [
+                'all_technologies'   => [],
+                'all_sections'       => [],
+                'all_classes'        => [],
+                'is_restricted_role' => true,
+                'user_tech_ids'      => []
+            ];
         }
 
         // Get Technologies
@@ -1043,7 +1272,7 @@ class TimetableService {
                      JOIN departments d ON t.dept_id = d.id 
                      WHERE d.institution_id = ?";
 
-        if ($is_restricted_role && !empty($user_tech_ids)) {
+        if ($is_restricted_role) {
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
             $tech_sql .= " AND t.id IN ($tech_ph)";
             $tech_stmt = $this->conn->prepare($tech_sql . " ORDER BY d.name, t.name");
@@ -1064,35 +1293,62 @@ class TimetableService {
 
         // Get Sections
         $all_sections = [];
-        $sec_stmt = $this->conn->prepare("
-            SELECT DISTINCT TRIM(section) as section FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section != '' AND section IS NOT NULL
-            UNION
-            SELECT DISTINCT TRIM(section) as section FROM subjects WHERE institution_id = ? AND section != '' AND section IS NOT NULL
-            ORDER BY section
-        ");
-        $sec_stmt->bind_param("iiii", $this->institution_id, $this->active_session_id, $this->active_session_id, $this->institution_id);
-        $sec_stmt->execute();
-        $sec_raw = $sec_stmt->get_result();
-        while ($row = $sec_raw->fetch_assoc()) {
-            $all_sections[] = $row['section'];
+        if ($is_restricted_role) {
+            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+            $sec_stmt = $this->conn->prepare("
+                SELECT DISTINCT TRIM(section) as section FROM (
+                    SELECT section FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0) AND section != '' AND section IS NOT NULL
+                    UNION
+                    SELECT section FROM subjects WHERE institution_id = ? AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0) AND section != '' AND section IS NOT NULL
+                ) AS combined_sections
+                ORDER BY section
+            ");
+            $sec_params = [$this->institution_id, $this->active_session_id, $this->active_session_id, ...$user_tech_ids, $this->institution_id, ...$user_tech_ids];
+            $sec_types = "iii" . str_repeat("i", count($user_tech_ids)) . "i" . str_repeat("i", count($user_tech_ids));
+            $sec_stmt->bind_param($sec_types, ...$sec_params);
+        } else {
+            $sec_stmt = $this->conn->prepare("
+                SELECT DISTINCT TRIM(section) as section FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section != '' AND section IS NOT NULL
+                UNION
+                SELECT DISTINCT TRIM(section) as section FROM subjects WHERE institution_id = ? AND section != '' AND section IS NOT NULL
+                ORDER BY section
+            ");
+            $sec_stmt->bind_param("iiii", $this->institution_id, $this->active_session_id, $this->active_session_id, $this->institution_id);
         }
-        $sec_stmt->close();
+        if ($sec_stmt) {
+            $sec_stmt->execute();
+            $sec_raw = $sec_stmt->get_result();
+            while ($row = $sec_raw->fetch_assoc()) {
+                $all_sections[] = $row['section'];
+            }
+            $sec_stmt->close();
+        }
 
         // Get unique classes from students
         $classes = [];
-        $c_stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND status='active' ORDER BY class_name");
-        $c_stmt->bind_param("iii", $this->institution_id, $this->active_session_id, $this->active_session_id);
-        $c_stmt->execute();
-        $c_res = $c_stmt->get_result();
-        while ($row = $c_res->fetch_assoc()) {
-            $classes[] = $row['class_name'];
+        if ($is_restricted_role) {
+            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+            $c_stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND status='active' AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0) ORDER BY class_name");
+            $c_params = [$this->institution_id, $this->active_session_id, $this->active_session_id, ...$user_tech_ids];
+            $c_types = "iii" . str_repeat("i", count($user_tech_ids));
+            $c_stmt->bind_param($c_types, ...$c_params);
+        } else {
+            $c_stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND status='active' ORDER BY class_name");
+            $c_stmt->bind_param("iii", $this->institution_id, $this->active_session_id, $this->active_session_id);
         }
-        $c_stmt->close();
+        if ($c_stmt) {
+            $c_stmt->execute();
+            $c_res = $c_stmt->get_result();
+            while ($row = $c_res->fetch_assoc()) {
+                $classes[] = $row['class_name'];
+            }
+            $c_stmt->close();
+        }
 
         // Fetch subject classes
         $s_classes = [];
         $s_classes_sql = "SELECT DISTINCT class_name FROM subjects WHERE institution_id = ?";
-        if ($is_restricted_role && !empty($user_tech_ids)) {
+        if ($is_restricted_role) {
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
             $s_classes_sql .= " AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0)";
             $s_all_stmt = $this->conn->prepare($s_classes_sql);
@@ -1128,22 +1384,38 @@ class TimetableService {
      * Get list of subjects filtered by class, technology, and section.
      */
     public function getSubjectsList(array $filters, bool $is_restricted_role, array $user_tech_ids): array {
-        $class_filter = trim($filters['class'] ?? '');
+        if ($is_restricted_role && empty($user_tech_ids)) {
+            return [];
+        }
+
+        $class_filter = trim($filters['class'] ?? ($filters['class_name'] ?? ''));
         $section_filter = trim($filters['section'] ?? '');
-        $technology_filter = !empty($filters['technology']) ? (int)$filters['technology'] : 0;
+        $technology_filter = !empty($filters['technology']) ? (int)$filters['technology'] : (!empty($filters['technology_id']) ? (int)$filters['technology_id'] : 0);
+        $search_filter = trim($filters['search'] ?? '');
+        $archive_filter = ($filters['archive'] ?? 'active') === 'archived' ? 1 : 0;
+        $assigned_teacher = (int)($filters['assigned_teacher'] ?? 0);
         $subjects = [];
 
-        $query = "SELECT s.*, t.name as tech_name, d.name as dept_name,
-                  (SELECT COUNT(*) FROM timetables WHERE subject_id = s.id AND institution_id = s.institution_id AND (session_id = ? OR ? = -1)) as is_scheduled
-                  FROM subjects s 
+        if ($is_restricted_role && $technology_filter > 0 && !in_array($technology_filter, $user_tech_ids, true)) {
+            return [];
+        }
+
+        $query = "SELECT s.*, t.name as tech_name, d.name as dept_name, u.name as teacher_name,
+                  (SELECT COUNT(*) FROM timetables WHERE subject_id = s.id AND institution_id = s.institution_id AND (session_id = ? OR ? = -1)) as is_scheduled,
+                  (SELECT COUNT(*) FROM homework WHERE subject_id = s.id AND institution_id = s.institution_id) as homework_usage,
+                  (SELECT COUNT(*) FROM performance WHERE subject_id = s.id AND institution_id = s.institution_id) as performance_usage,
+                  (SELECT COUNT(*) FROM quizzes WHERE subject_id = s.id AND institution_id = s.institution_id) as quiz_usage
+                  FROM subjects s
+                  LEFT JOIN users u ON u.id = s.teacher_id AND u.institution_id = s.institution_id
                   LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
                   LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = s.institution_id
                   WHERE s.institution_id = ?";
 
-        $params = [$this->active_session_id, $this->active_session_id, $this->institution_id];
-        $types = "iii";
+        $query .= " AND COALESCE(s.is_archived, 0) = ?";
+        $params = [$this->active_session_id, $this->active_session_id, $this->institution_id, $archive_filter];
+        $types = "iiii";
 
-        if ($is_restricted_role && !empty($user_tech_ids)) {
+        if ($is_restricted_role) {
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
             $query .= " AND (s.technology_id IN ($tech_ph) OR s.technology_id IS NULL OR s.technology_id = 0)";
             foreach ($user_tech_ids as $tid) {
@@ -1170,6 +1442,21 @@ class TimetableService {
             $types .= "s";
         }
 
+        if ($assigned_teacher === -1) {
+            $query .= " AND s.teacher_id IS NULL";
+        } elseif ($assigned_teacher > 0) {
+            $query .= " AND s.teacher_id = ?";
+            $params[] = $assigned_teacher;
+            $types .= 'i';
+        }
+
+        if ($search_filter !== '') {
+            $query .= " AND (s.subject_name LIKE ? OR s.code LIKE ? OR u.name LIKE ?)";
+            $search_like = '%' . $search_filter . '%';
+            array_push($params, $search_like, $search_like, $search_like);
+            $types .= 'sss';
+        }
+
         $query .= " ORDER BY s.class_name, s.subject_name";
 
         $stmt = $this->conn->prepare($query);
@@ -1183,6 +1470,159 @@ class TimetableService {
         return $subjects;
     }
 
+    /** Clone active subject definitions between class scopes without codes or timetable slots. */
+    public function cloneSubjectScope(array $data, string $user_email, bool $is_restricted_role, array $user_tech_ids): array {
+        $source_class = trim($data['source_class'] ?? '');
+        $source_section = trim($data['source_section'] ?? '');
+        $source_technology = !empty($data['source_technology']) ? (int)$data['source_technology'] : null;
+        $target_class = trim($data['target_class'] ?? '');
+        $target_section = trim($data['target_section'] ?? '');
+        $target_technology = !empty($data['target_technology']) ? (int)$data['target_technology'] : null;
+
+        if ($source_class === '' || $target_class === '') return ['status' => 'error', 'message' => 'Source and target classes are required.'];
+        if ($source_class === $target_class && $source_section === $target_section && $source_technology === $target_technology) {
+            return ['status' => 'error', 'message' => 'Source and target scopes must be different.'];
+        }
+        if ($is_restricted_role && (empty($user_tech_ids) || ($source_technology !== null && !in_array($source_technology, $user_tech_ids, true)) || $target_technology === null || !in_array($target_technology, $user_tech_ids, true))) {
+            return ['status' => 'error', 'message' => 'You are not authorized for the selected program scope.'];
+        }
+
+        $source = $this->conn->prepare("SELECT subject_name, subject_type, credit_hours, weekly_periods, teacher_id FROM subjects WHERE institution_id = ? AND class_name = ? AND section <=> ? AND technology_id <=> ? AND COALESCE(is_archived, 0) = 0 ORDER BY subject_name");
+        $source->bind_param('issi', $this->institution_id, $source_class, $source_section, $source_technology);
+        $source->execute();
+        $subjects = $source->get_result()->fetch_all(MYSQLI_ASSOC);
+        $source->close();
+        if (!$subjects) return ['status' => 'error', 'message' => 'No active subjects were found in the source scope.'];
+
+        $exists = $this->conn->prepare("SELECT id FROM subjects WHERE institution_id = ? AND class_name = ? AND section <=> ? AND technology_id <=> ? AND subject_name = ? LIMIT 1");
+        $insert = $this->conn->prepare("INSERT INTO subjects (institution_id, technology_id, subject_name, class_name, section, code, subject_type, credit_hours, weekly_periods, teacher_id) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)");
+        $created = 0;
+        $skipped = 0;
+        $this->conn->begin_transaction();
+        try {
+            foreach ($subjects as $subject) {
+                $exists->bind_param('issis', $this->institution_id, $target_class, $target_section, $target_technology, $subject['subject_name']);
+                $exists->execute();
+                if ($exists->get_result()->num_rows > 0) { $skipped++; continue; }
+                $insert->bind_param('iissssiii', $this->institution_id, $target_technology, $subject['subject_name'], $target_class, $target_section, $subject['subject_type'], $subject['credit_hours'], $subject['weekly_periods'], $subject['teacher_id']);
+                if (!$insert->execute()) throw new RuntimeException($insert->error);
+                $created++;
+            }
+            $this->conn->commit();
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            $exists->close();
+            $insert->close();
+            return ['status' => 'error', 'message' => 'Subjects could not be cloned.'];
+        }
+        $exists->close();
+        $insert->close();
+        if (function_exists('logAdminAction')) {
+            logAdminAction($this->conn, $this->institution_id, $user_email, 'SUBJECT_CLONE', "Cloned $created subjects from $source_class/$source_section to $target_class/$target_section; skipped $skipped duplicates");
+        }
+        return ['status' => 'success', 'message' => "Cloned $created subject" . ($created === 1 ? '' : 's') . ($skipped ? "; skipped $skipped duplicate" . ($skipped === 1 ? '' : 's') : '') . '.'];
+    }
+
+    /** Import subject definitions from the module's round-trip CSV format. */
+    public function importSubjectsCsv(array $file, string $user_email, bool $is_restricted_role, array $user_tech_ids): array {
+        if ($is_restricted_role && empty($user_tech_ids)) {
+            return ['status' => 'error', 'message' => 'You are not authorized to import subjects (no program assigned).'];
+        }
+        require_once __DIR__ . '/security.php';
+        $validation = validateUploadedFile($file, ['csv'], 2 * 1024 * 1024);
+        if (!$validation['valid']) return ['status' => 'error', 'message' => $validation['error']];
+        $handle = fopen($file['tmp_name'], 'r');
+        if (!$handle) return ['status' => 'error', 'message' => 'Unable to read the CSV file.'];
+        $header = fgetcsv($handle);
+        if (!$header) { fclose($handle); return ['status' => 'error', 'message' => 'CSV header is missing.']; }
+        $map = [];
+        foreach ($header as $index => $name) $map[strtolower(trim((string)$name, " \t\n\r\0\x0B\xEF\xBB\xBF"))] = $index;
+        foreach (['subject', 'class'] as $required) {
+            if (!isset($map[$required])) { fclose($handle); return ['status' => 'error', 'message' => "CSV column '$required' is required."]; }
+        }
+
+        $valid_technologies = [];
+        $result = $this->conn->prepare("SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = ?");
+        $result->bind_param('i', $this->institution_id); $result->execute();
+        foreach ($result->get_result()->fetch_all(MYSQLI_ASSOC) as $row) $valid_technologies[(int)$row['id']] = true;
+        $result->close();
+        $valid_teachers = array_fill_keys(array_map(static fn($row) => (int)$row['id'], $this->getSubjectTeachers($is_restricted_role, $user_tech_ids)), true);
+
+        $exists = $this->conn->prepare("SELECT id FROM subjects WHERE institution_id = ? AND class_name = ? AND section <=> ? AND technology_id <=> ? AND subject_name = ? LIMIT 1");
+        $code_exists = $this->conn->prepare("SELECT id FROM subjects WHERE institution_id = ? AND code = ? LIMIT 1");
+        $insert = $this->conn->prepare("INSERT INTO subjects (institution_id, technology_id, subject_name, class_name, section, code, subject_type, credit_hours, weekly_periods, teacher_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $created = 0; $skipped = 0; $row_number = 1; $errors = [];
+        while (($row = fgetcsv($handle)) !== false && $row_number <= 500) {
+            $row_number++;
+            $get = static fn(string $column) => isset($map[$column], $row[$map[$column]]) ? trim((string)$row[$map[$column]]) : '';
+            $name = substr($get('subject'), 0, 100); $class = substr($get('class'), 0, 50); $section = substr($get('section'), 0, 50);
+            $code = strtoupper(substr($get('code'), 0, 20)); $type = strtolower($get('type') ?: 'theory');
+            $technology = $get('program id') === '' ? null : (int)$get('program id');
+            $teacher = $get('teacher id') === '' ? null : (int)$get('teacher id');
+            $credits = $get('credit hours') === '' ? null : (int)$get('credit hours');
+            $periods = $get('weekly periods') === '' ? null : (int)$get('weekly periods');
+            if ($name === '' || $class === '') { $errors[] = "Row $row_number: subject and class are required"; continue; }
+            if ($code !== '' && !preg_match('/^[A-Z0-9-]+$/', $code)) { $errors[] = "Row $row_number: invalid code"; continue; }
+            if (!in_array($type, ['theory', 'practical', 'both'], true)) { $errors[] = "Row $row_number: invalid type"; continue; }
+            if (($technology && !isset($valid_technologies[$technology])) || ($is_restricted_role && (!$technology || !in_array($technology, $user_tech_ids, true)))) { $errors[] = "Row $row_number: invalid program"; continue; }
+            if ($teacher && !isset($valid_teachers[$teacher])) { $errors[] = "Row $row_number: invalid teacher"; continue; }
+            if (($credits !== null && ($credits < 1 || $credits > 20)) || ($periods !== null && ($periods < 1 || $periods > 30))) { $errors[] = "Row $row_number: hours/periods out of range"; continue; }
+            $exists->bind_param('issis', $this->institution_id, $class, $section, $technology, $name); $exists->execute();
+            if ($exists->get_result()->num_rows) { $skipped++; continue; }
+            if ($code !== '') { $code_exists->bind_param('is', $this->institution_id, $code); $code_exists->execute(); if ($code_exists->get_result()->num_rows) { $errors[] = "Row $row_number: code already exists"; continue; } }
+            $code_value = $code === '' ? null : $code;
+            $insert->bind_param('iisssssiii', $this->institution_id, $technology, $name, $class, $section, $code_value, $type, $credits, $periods, $teacher);
+            if ($insert->execute()) $created++; else $errors[] = "Row $row_number: database rejected the row";
+        }
+        $row_limit_reached = !feof($handle);
+        if ($row_limit_reached) $errors[] = 'Import stopped at the 500-row limit.';
+        fclose($handle); $exists->close(); $code_exists->close(); $insert->close();
+        if (function_exists('logAdminAction')) logAdminAction($this->conn, $this->institution_id, $user_email, 'SUBJECT_IMPORT', "Imported $created subjects; skipped $skipped duplicates; " . count($errors) . ' errors');
+        $message = "Imported $created subject" . ($created === 1 ? '' : 's') . "; skipped $skipped duplicate" . ($skipped === 1 ? '' : 's') . '.';
+        if ($errors) $message .= ' ' . implode(' | ', array_slice($errors, 0, 3)) . (count($errors) > 3 ? ' | More errors omitted.' : '');
+        if ($row_limit_reached && !str_contains($message, 'Import stopped at the 500-row limit.')) $message .= ' Import stopped at the 500-row limit.';
+        return ['status' => $created > 0 ? 'success' : 'error', 'message' => $message];
+    }
+
+    /** Archive or restore a subject without disturbing dependent academic records. */
+    public function setSubjectArchiveStatus(int $subject_id, bool $archived, string $user_email, bool $is_restricted_role = false, array $user_tech_ids = []): array {
+        if ($subject_id <= 0) return ['status' => 'error', 'message' => 'Invalid subject ID.'];
+        $subject = $this->conn->prepare("SELECT subject_name, technology_id FROM subjects WHERE id = ? AND institution_id = ?");
+        $subject->bind_param("ii", $subject_id, $this->institution_id);
+        $subject->execute();
+        $row = $subject->get_result()->fetch_assoc();
+        $subject->close();
+        if (!$row) return ['status' => 'error', 'message' => 'Subject not found.'];
+
+        if ($is_restricted_role) {
+            if (empty($user_tech_ids)) {
+                return ['status' => 'error', 'message' => 'Error: You are not authorized to modify subject status.'];
+            }
+            $target_tech = (int)($row['technology_id'] ?? 0);
+            if ($target_tech === 0) {
+                return ['status' => 'error', 'message' => 'Error: Only administrators can modify common subjects.'];
+            }
+            if (!in_array($target_tech, $user_tech_ids, true)) {
+                return ['status' => 'error', 'message' => 'Error: You are not authorized to modify subjects for this technology.'];
+            }
+        }
+
+        $sql = $archived
+            ? "UPDATE subjects SET is_archived = 1, archived_at = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ?"
+            : "UPDATE subjects SET is_archived = 0, archived_at = NULL WHERE id = ? AND institution_id = ?";
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param("ii", $subject_id, $this->institution_id);
+        $ok = $stmt->execute();
+        $stmt->close();
+        if (!$ok) return ['status' => 'error', 'message' => 'Unable to update subject status.'];
+
+        if (function_exists('logAdminAction')) {
+            logAdminAction($this->conn, $this->institution_id, $user_email, $archived ? 'SUBJECT_ARCHIVE' : 'SUBJECT_RESTORE', ($archived ? 'Archived ' : 'Restored ') . "subject: {$row['subject_name']} (ID: $subject_id)");
+        }
+
+        return ['status' => 'success', 'message' => $archived ? 'Subject archived. Historical records were retained.' : 'Subject restored successfully.'];
+    }
+
     /**
      * Add Subject and optionally schedule in timetable.
      */
@@ -1190,18 +1630,46 @@ class TimetableService {
         $subject_name = trim($data['subject_name'] ?? '');
         $class_name = trim($data['class_name'] ?? '');
         $section = trim($data['section'] ?? '');
+        $code = strtoupper(trim($data['code'] ?? ''));
+        $code_for_storage = $code !== '' ? $code : null;
+        $subject_type = strtolower(trim($data['subject_type'] ?? 'theory'));
+        $credit_hours = trim((string)($data['credit_hours'] ?? ''));
+        $weekly_periods = trim((string)($data['weekly_periods'] ?? ''));
+        $teacher_id = !empty($data['teacher_id']) ? (int)$data['teacher_id'] : null;
         $technology_id = !empty($data['technology_id']) ? (int)$data['technology_id'] : null;
 
         if (empty($subject_name) || empty($class_name)) {
             return ['status' => 'error', 'message' => 'Subject Name and Class are required.'];
         }
 
+        if ($code !== '' && !preg_match('/^[A-Z0-9-]{1,20}$/', $code)) {
+            return ['status' => 'error', 'message' => 'Subject code may contain only letters, numbers, and hyphens.'];
+        }
+
+        if (!in_array($subject_type, ['theory', 'practical', 'both'], true)) {
+            return ['status' => 'error', 'message' => 'Choose a valid subject type.'];
+        }
+        if (($credit_hours !== '' && (!ctype_digit($credit_hours) || (int)$credit_hours < 1 || (int)$credit_hours > 20))
+            || ($weekly_periods !== '' && (!ctype_digit($weekly_periods) || (int)$weekly_periods < 1 || (int)$weekly_periods > 30))) {
+            return ['status' => 'error', 'message' => 'Credit hours or weekly periods are outside the allowed range.'];
+        }
+        $credit_hours = $credit_hours === '' ? null : (int)$credit_hours;
+        $weekly_periods = $weekly_periods === '' ? null : (int)$weekly_periods;
+        if ($teacher_id) {
+            if (!$this->isTeacherPermittedForUser($teacher_id, $is_restricted_role, $user_tech_ids)) {
+                return ['status' => 'error', 'message' => 'Choose an active teacher assigned to your program from this institution.'];
+            }
+        }
         // Server-side authorization check for restricted roles
-        if ($is_restricted_role && !empty($user_tech_ids)) {
-            if ($technology_id && !in_array($technology_id, $user_tech_ids, true)) {
+        if ($is_restricted_role) {
+            if (empty($user_tech_ids)) {
+                return ['status' => 'error', 'message' => 'Error: You are not authorized to add subjects (no program assigned).'];
+            }
+            if (empty($technology_id)) {
+                return ['status' => 'error', 'message' => 'Error: Only administrators can create common subjects.'];
+            }
+            if (!in_array($technology_id, $user_tech_ids, true)) {
                 return ['status' => 'error', 'message' => 'Error: You are not authorized to add subjects for this technology.'];
-            } elseif (!$technology_id) {
-                $technology_id = $user_tech_ids[0];
             }
         }
 
@@ -1236,6 +1704,17 @@ class TimetableService {
         }
         $dup_check->close();
 
+        if ($code !== '') {
+            $code_check = $this->conn->prepare("SELECT id FROM subjects WHERE institution_id = ? AND code = ? LIMIT 1");
+            $code_check->bind_param("is", $this->institution_id, $code);
+            $code_check->execute();
+            if ($code_check->get_result()->num_rows > 0) {
+                $code_check->close();
+                return ['status' => 'error', 'message' => "Subject code '$code' is already in use."];
+            }
+            $code_check->close();
+        }
+
         // Check Class exists
         $class_warning = false;
         $class_check = $this->conn->prepare("SELECT id FROM students WHERE institution_id = ? AND class_name = ? LIMIT 1");
@@ -1248,8 +1727,8 @@ class TimetableService {
 
         $this->conn->begin_transaction();
         try {
-            $stmt = $this->conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section, technology_id) VALUES (?, ?, ?, ?, ?)");
-            $stmt->bind_param("isssi", $this->institution_id, $subject_name, $class_name, $section, $technology_id);
+            $stmt = $this->conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section, technology_id, code, subject_type, credit_hours, weekly_periods, teacher_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("isssissiii", $this->institution_id, $subject_name, $class_name, $section, $technology_id, $code_for_storage, $subject_type, $credit_hours, $weekly_periods, $teacher_id);
             if (!$stmt->execute()) {
                 $err = $stmt->error;
                 $stmt->close();
@@ -1272,6 +1751,9 @@ class TimetableService {
             $log_details = "Added subject: $subject_name for Class: $class_name";
             if ($section) $log_details .= " (Section: $section)";
             if ($tech_name) $log_details .= " [Tech: $tech_name]";
+            if ($code !== '') $log_details .= " [Code: $code]";
+            $log_details .= " [Type: $subject_type]";
+            if ($teacher_id) $log_details .= " [Teacher ID: $teacher_id]";
             $log_details .= " (ID: $new_subject_id)";
 
             if (function_exists('logAdminAction')) {
@@ -1287,15 +1769,20 @@ class TimetableService {
             if (!empty($day) && !empty($start_time) && !empty($end_time)) {
                 // Manual Schedule Provided
                 if (strtotime($end_time) > strtotime($start_time)) {
-                    $tt_stmt = $this->conn->prepare(
-                        "INSERT INTO timetables 
+                    $conflict = $this->checkSlotConflicts(['day' => $day, 'start_time' => $start_time, 'end_time' => $end_time, 'class_name' => $class_name, 'section' => $section, 'technology_id' => $tt_tech_val, 'staff_id' => $teacher_id]);
+                    if (!empty($conflict['conflicts'])) {
+                        $message = 'Subject added, but the requested timetable slot was skipped: ' . implode(' ', $conflict['conflicts']);
+                    } else {
+                        $tt_stmt = $this->conn->prepare(
+                        "INSERT INTO timetables
                          (institution_id, session_id, class_name, section, subject_id, technology_id, is_break, break_label, staff_id, day_of_week, start_time, end_time, room_number, created_by)
-                         VALUES (?, ?, ?, ?, ?, ?, 0, '', NULL, ?, ?, ?, '', ?)"
-                    );
-                    $tt_stmt->bind_param("iissiisssi", $this->institution_id, $zero_session, $class_name, $section, $new_subject_id, $tt_tech_val, $day, $start_time, $end_time, $user_id);
-                    $tt_stmt->execute();
-                    $tt_stmt->close();
-                    $message = "Subject added and scheduled for $day!";
+                         VALUES (?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?, ?, '', ?)"
+                        );
+                        $tt_stmt->bind_param("iissiiisssi", $this->institution_id, $zero_session, $class_name, $section, $new_subject_id, $tt_tech_val, $teacher_id, $day, $start_time, $end_time, $user_id);
+                        $tt_stmt->execute();
+                        $tt_stmt->close();
+                        $message = "Subject added and scheduled for $day!";
+                    }
                 } else {
                     $message = "Subject added! (Manual time skipped: End time must be after start time)";
                 }
@@ -1328,17 +1815,21 @@ class TimetableService {
                 $auto_start  = sprintf('%02d:00:00', $start_hour);
                 $auto_end    = sprintf('%02d:00:00', $start_hour + 1);
 
-                $tt_stmt = $this->conn->prepare(
-                    "INSERT INTO timetables 
-                     (institution_id, session_id, class_name, section, subject_id, technology_id, is_break, break_label, staff_id, day_of_week, start_time, end_time, room_number, created_by)
-                     VALUES (?, ?, ?, ?, ?, ?, 0, '', NULL, ?, ?, ?, '', ?)"
-                );
-                $tt_stmt->bind_param("iissiisssi", $this->institution_id, $zero_session, $class_name, $section, $new_subject_id, $tt_tech_val, $target_day, $auto_start, $auto_end, $user_id);
-                $tt_stmt->execute();
-                $tt_stmt->close();
-                
-                $nice_time = date('h:i A', strtotime($auto_start));
-                $message = "Subject added! Automatically scheduled for $target_day at $nice_time.";
+                $conflict = $this->checkSlotConflicts(['day' => $target_day, 'start_time' => $auto_start, 'end_time' => $auto_end, 'class_name' => $class_name, 'section' => $section, 'technology_id' => $tt_tech_val, 'staff_id' => $teacher_id]);
+                if (!empty($conflict['conflicts'])) {
+                    $message = 'Subject added, but automatic scheduling was skipped: ' . implode(' ', $conflict['conflicts']);
+                } else {
+                    $tt_stmt = $this->conn->prepare(
+                        "INSERT INTO timetables
+                         (institution_id, session_id, class_name, section, subject_id, technology_id, is_break, break_label, staff_id, day_of_week, start_time, end_time, room_number, created_by)
+                         VALUES (?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?, ?, '', ?)"
+                    );
+                    $tt_stmt->bind_param("iissiiisssi", $this->institution_id, $zero_session, $class_name, $section, $new_subject_id, $tt_tech_val, $teacher_id, $target_day, $auto_start, $auto_end, $user_id);
+                    $tt_stmt->execute();
+                    $tt_stmt->close();
+                    $nice_time = date('h:i A', strtotime($auto_start));
+                    $message = "Subject added! Automatically scheduled for $target_day at $nice_time.";
+                }
             }
 
             if ($class_warning) {
@@ -1346,23 +1837,98 @@ class TimetableService {
             }
 
             $this->conn->commit();
-            return ['status' => 'success', 'message' => $message];
+            return ['status' => 'success', 'message' => $message, 'subject_id' => $new_subject_id];
         } catch (Exception $e) {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Exception adding subject: ' . $e->getMessage()];
         }
     }
 
+    /** Update a subject's identity and operational metadata without changing its scope. */
+    public function updateSubject(int $subject_id, string $user_email, array $data, bool $is_restricted_role = false, array $user_tech_ids = []): array {
+        $subject_name = trim($data['subject_name'] ?? '');
+        $code = strtoupper(trim($data['code'] ?? ''));
+        $code_for_storage = $code !== '' ? $code : null;
+        $subject_type = strtolower(trim($data['subject_type'] ?? 'theory'));
+        $credit_hours = trim((string)($data['credit_hours'] ?? ''));
+        $weekly_periods = trim((string)($data['weekly_periods'] ?? ''));
+        $teacher_id = !empty($data['teacher_id']) ? (int)$data['teacher_id'] : null;
+
+        if ($subject_id <= 0 || $subject_name === '') return ['status' => 'error', 'message' => 'Subject name is required.'];
+        if ($code !== '' && !preg_match('/^[A-Z0-9-]{1,20}$/', $code)) return ['status' => 'error', 'message' => 'Subject code may contain only letters, numbers, and hyphens.'];
+        if (!in_array($subject_type, ['theory', 'practical', 'both'], true)) return ['status' => 'error', 'message' => 'Choose a valid subject type.'];
+        if (($credit_hours !== '' && (!ctype_digit($credit_hours) || (int)$credit_hours < 1 || (int)$credit_hours > 20))
+            || ($weekly_periods !== '' && (!ctype_digit($weekly_periods) || (int)$weekly_periods < 1 || (int)$weekly_periods > 30))) {
+            return ['status' => 'error', 'message' => 'Credit hours or weekly periods are outside the allowed range.'];
+        }
+        $credit_hours = $credit_hours === '' ? null : (int)$credit_hours;
+        $weekly_periods = $weekly_periods === '' ? null : (int)$weekly_periods;
+        if ($teacher_id) {
+            if (!$this->isTeacherPermittedForUser($teacher_id, $is_restricted_role, $user_tech_ids)) {
+                return ['status' => 'error', 'message' => 'Choose an active teacher assigned to your program from this institution.'];
+            }
+        }
+
+        $existing = $this->conn->prepare("SELECT class_name, section, technology_id FROM subjects WHERE id = ? AND institution_id = ?");
+        $existing->bind_param("ii", $subject_id, $this->institution_id);
+        $existing->execute();
+        $scope = $existing->get_result()->fetch_assoc();
+        $existing->close();
+        if (!$scope) return ['status' => 'error', 'message' => 'Subject not found.'];
+
+        if ($is_restricted_role) {
+            if (empty($user_tech_ids)) {
+                return ['status' => 'error', 'message' => 'Error: You are not authorized to update subjects.'];
+            }
+            $target_tech = (int)($scope['technology_id'] ?? 0);
+            if ($target_tech === 0) {
+                return ['status' => 'error', 'message' => 'Error: Only administrators can modify common subjects.'];
+            }
+            if (!in_array($target_tech, $user_tech_ids, true)) {
+                return ['status' => 'error', 'message' => 'Error: You are not authorized to update subjects for this technology.'];
+            }
+        }
+
+        $duplicate = $this->conn->prepare("SELECT id FROM subjects WHERE institution_id = ? AND class_name = ? AND subject_name = ? AND ((section = ?) OR (section IS NULL AND ? = '')) AND ((technology_id = ?) OR (technology_id IS NULL AND ? = 0)) AND id != ? LIMIT 1");
+        $section = (string)($scope['section'] ?? '');
+        $technology_id = (int)($scope['technology_id'] ?? 0);
+        $duplicate->bind_param("issssiii", $this->institution_id, $scope['class_name'], $subject_name, $section, $section, $technology_id, $technology_id, $subject_id);
+        $duplicate->execute();
+        $is_duplicate = $duplicate->get_result()->num_rows > 0;
+        $duplicate->close();
+        if ($is_duplicate) return ['status' => 'error', 'message' => 'A subject with this name already exists in the same scope.'];
+
+        if ($code !== '') {
+            $code_check = $this->conn->prepare("SELECT id FROM subjects WHERE institution_id = ? AND code = ? AND id != ? LIMIT 1");
+            $code_check->bind_param("isi", $this->institution_id, $code, $subject_id);
+            $code_check->execute();
+            $code_used = $code_check->get_result()->num_rows > 0;
+            $code_check->close();
+            if ($code_used) return ['status' => 'error', 'message' => "Subject code '$code' is already in use."];
+        }
+
+        $stmt = $this->conn->prepare("UPDATE subjects SET subject_name = ?, code = ?, subject_type = ?, credit_hours = ?, weekly_periods = ?, teacher_id = ? WHERE id = ? AND institution_id = ?");
+        $stmt->bind_param("sssiiiii", $subject_name, $code_for_storage, $subject_type, $credit_hours, $weekly_periods, $teacher_id, $subject_id, $this->institution_id);
+        $ok = $stmt->execute();
+        $stmt->close();
+        if (!$ok) return ['status' => 'error', 'message' => 'Unable to update the subject.'];
+
+        if (function_exists('logAdminAction')) {
+            logAdminAction($this->conn, $this->institution_id, $user_email, 'SUBJECT_UPDATE', "Updated subject: $subject_name (ID: $subject_id)" . ($code !== '' ? " [Code: $code]" : '') . ($teacher_id ? " [Teacher ID: $teacher_id]" : ' [Teacher: unassigned]'));
+        }
+        return ['status' => 'success', 'message' => 'Subject updated successfully.'];
+    }
+
     /**
      * Safe Delete Subject (checks timetable foreign usage first).
      */
-    public function deleteSubject(int $subject_id, string $user_email): array {
+    public function deleteSubject(int $subject_id, string $user_email, bool $is_restricted_role = false, array $user_tech_ids = []): array {
         if ($subject_id <= 0) {
             return ['status' => 'error', 'message' => 'Invalid subject ID.'];
         }
 
         // Check ownership
-        $chk = $this->conn->prepare("SELECT subject_name, class_name, section FROM subjects WHERE id = ? AND institution_id = ?");
+        $chk = $this->conn->prepare("SELECT subject_name, class_name, section, technology_id FROM subjects WHERE id = ? AND institution_id = ?");
         $chk->bind_param("ii", $subject_id, $this->institution_id);
         $chk->execute();
         $s = $chk->get_result()->fetch_assoc();
@@ -1370,6 +1936,19 @@ class TimetableService {
 
         if (!$s) {
             return ['status' => 'error', 'message' => 'Subject not found.'];
+        }
+
+        if ($is_restricted_role) {
+            if (empty($user_tech_ids)) {
+                return ['status' => 'error', 'message' => 'Error: You are not authorized to delete subjects.'];
+            }
+            $target_tech = (int)($s['technology_id'] ?? 0);
+            if ($target_tech === 0) {
+                return ['status' => 'error', 'message' => 'Error: Only administrators can delete common subjects.'];
+            }
+            if (!in_array($target_tech, $user_tech_ids, true)) {
+                return ['status' => 'error', 'message' => 'Error: You are not authorized to delete subjects for this technology.'];
+            }
         }
 
         // Check timetable dependency
@@ -1404,13 +1983,13 @@ class TimetableService {
     /**
      * Force Delete Subject (cascades timetable slot deletions).
      */
-    public function forceDeleteSubject(int $subject_id, string $user_email): array {
+    public function forceDeleteSubject(int $subject_id, string $user_email, bool $is_restricted_role = false, array $user_tech_ids = []): array {
         if ($subject_id <= 0) {
             return ['status' => 'error', 'message' => 'Invalid subject ID.'];
         }
 
         // Verify ownership
-        $own_chk = $this->conn->prepare("SELECT subject_name, class_name, section FROM subjects WHERE id = ? AND institution_id = ?");
+        $own_chk = $this->conn->prepare("SELECT subject_name, class_name, section, technology_id FROM subjects WHERE id = ? AND institution_id = ?");
         $own_chk->bind_param("ii", $subject_id, $this->institution_id);
         $own_chk->execute();
         $s = $own_chk->get_result()->fetch_assoc();
@@ -1418,6 +1997,19 @@ class TimetableService {
 
         if (!$s) {
             return ['status' => 'error', 'message' => 'Subject not found.'];
+        }
+
+        if ($is_restricted_role) {
+            if (empty($user_tech_ids)) {
+                return ['status' => 'error', 'message' => 'Error: You are not authorized to delete subjects.'];
+            }
+            $target_tech = (int)($s['technology_id'] ?? 0);
+            if ($target_tech === 0) {
+                return ['status' => 'error', 'message' => 'Error: Only administrators can delete common subjects.'];
+            }
+            if (!in_array($target_tech, $user_tech_ids, true)) {
+                return ['status' => 'error', 'message' => 'Error: You are not authorized to delete subjects for this technology.'];
+            }
         }
 
         $this->conn->begin_transaction();
@@ -1513,7 +2105,7 @@ class TimetableService {
         }
 
         $total_subjects = 0;
-        $stmt_sub = $this->conn->prepare("SELECT COUNT(*) as cnt FROM subjects WHERE institution_id = ?");
+        $stmt_sub = $this->conn->prepare("SELECT COUNT(*) as cnt FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0");
         if ($stmt_sub) {
             $stmt_sub->bind_param("i", $this->institution_id);
             $stmt_sub->execute();
@@ -1630,88 +2222,114 @@ class TimetableService {
         }
     }
 
-    // =========================================================================
-    // TIMETABLE PRINTING OPERATIONS
-    // =========================================================================
-
     /**
      * Prepare all structured datasets, metadata, and logo data for printable timetable sheet.
      */
-    public function getPrintTimetableData(array $post_data, array $institution): array {
-        $view_mode           = $post_data['view'] ?? 'class'; // 'class', 'teacher'
+    public function getPrintTimetableData(array $post_data, array $institution, ?int $user_id = null, string $user_role = ''): array {
+        $logo_type = (string)($post_data['logo_type'] ?? 'small');
+
+        // Resolve session name authoritatively from active academic session / institution metadata
+        $session_name = '';
+        if ($this->active_session_id === -1) {
+            $session_name = 'All Time';
+        } elseif (!empty($institution['active_session'])) {
+            $session_name = (string)$institution['active_session'];
+        } elseif (!empty($institution['active_session_name'])) {
+            $session_name = (string)$institution['active_session_name'];
+        } elseif ($this->active_session_id > 0) {
+            $s_stmt = $this->conn->prepare("SELECT COALESCE(NULLIF(session_name, ''), name) as sname FROM academic_sessions WHERE id = ? AND institution_id = ?");
+            if ($s_stmt) {
+                $s_stmt->bind_param("ii", $this->active_session_id, $this->institution_id);
+                $s_stmt->execute();
+                $s_row = $s_stmt->get_result()->fetch_assoc();
+                if ($s_row && !empty($s_row['sname'])) {
+                    $session_name = (string)$s_row['sname'];
+                }
+                $s_stmt->close();
+            }
+        }
+
+        if (empty($session_name)) {
+            $session_name = ($this->active_session_id === -1) ? 'All Time' : 'Active Academic Session';
+        }
+
+        $build_empty = static function(string $mode, string $sname, string $ltype, array $classes = [], array $teachers = [], array $techs = []): array {
+            return [
+                'view_mode'           => $mode,
+                'selected_class'      => '',
+                'selected_section'    => '',
+                'selected_teacher'    => 0,
+                'selected_technology' => 0,
+                'logo_type'           => $ltype,
+                'session_name'        => $sname,
+                'all_classes'         => $classes,
+                'all_teachers'        => $teachers,
+                'all_technologies'    => $techs,
+                'tech_name'           => '',
+                'teacher_name'        => '',
+                'slots_by_day'        => [],
+                'display_days'        => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+                'doc_title'           => 'TIMETABLE',
+                'target_label'        => '',
+                'target_value'        => '',
+                'sub_details'         => '',
+                'logo_src'            => ''
+            ];
+        };
+
+        // Fail-closed if user identity or role is missing
+        if ($user_id === null || $user_id <= 0 || trim($user_role) === '') {
+            return $build_empty('class', $session_name, $logo_type);
+        }
+
+        // Whitelist view mode strictly to 'class' or 'teacher'
+        $raw_view = trim($post_data['view'] ?? 'class');
+        if ($raw_view !== 'class' && $raw_view !== 'teacher') {
+            return $build_empty('class', $session_name, $logo_type);
+        }
+        $view_mode = $raw_view;
+
+        $is_restricted_role = in_array(strtolower($user_role), ['teacher', 'staff', 'hod', 'coordinator'], true);
+        $user_tech_ids = $this->getUserTechnologyIds($user_id);
+
+        if ($is_restricted_role && empty($user_tech_ids)) {
+            return $build_empty($view_mode, $session_name, $logo_type);
+        }
+
+        $filterOptions = $this->getFilterOptions($user_id, $user_role);
+        $all_classes = $filterOptions['classes'];
+        $all_technologies = $filterOptions['technologies'];
+        $all_teachers = $filterOptions['staff'];
+
         $selected_class      = trim($post_data['class'] ?? '');
         $selected_section    = trim($post_data['section'] ?? '');
         $selected_teacher    = (int)($post_data['teacher'] ?? 0);
         $selected_technology = (int)($post_data['technology'] ?? 0);
-        $logo_type           = $post_data['logo_type'] ?? 'long';
 
-        // Academic Session Name
-        $session_name = !empty($institution['active_session']) ? $institution['active_session'] : 'Active Session';
-        if ($session_name === 'Active' || empty($session_name)) {
-            if (function_exists('is_all_time_view') && is_all_time_view($this->active_session_id)) {
-                $session_name = 'All Time';
-            } elseif ($this->active_session_id > 0) {
-                $s_stmt = $this->conn->prepare("SELECT name FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
-                if ($s_stmt) {
-                    $s_stmt->bind_param("ii", $this->active_session_id, $this->institution_id);
-                    $s_stmt->execute();
-                    $s_row = $s_stmt->get_result()->fetch_assoc();
-                    if ($s_row) $session_name = $s_row['name'];
-                    $s_stmt->close();
-                }
+        // Validate Technology scope
+        if ($selected_technology > 0) {
+            if ($is_restricted_role && !in_array($selected_technology, $user_tech_ids, true)) {
+                return $build_empty($view_mode, $session_name, $logo_type, $all_classes, $all_teachers, $all_technologies);
             }
         }
 
-        // Classes for filter toolbar
-        $all_classes = [];
-        $c_stmt = $this->conn->prepare("
-            SELECT DISTINCT class_name FROM (
-                SELECT class_name FROM students WHERE institution_id = ? AND status = 'active' AND class_name IS NOT NULL AND class_name != ''
-                UNION
-                SELECT class_name FROM subjects WHERE institution_id = ? AND class_name IS NOT NULL AND class_name != ''
-            ) AS c ORDER BY class_name
-        ");
-        if ($c_stmt) {
-            $c_stmt->bind_param("ii", $this->institution_id, $this->institution_id);
-            $c_stmt->execute();
-            $c_res = $c_stmt->get_result();
-            while ($cr = $c_res->fetch_assoc()) $all_classes[] = $cr['class_name'];
-            $c_stmt->close();
-        }
-        natsort($all_classes);
-        $all_classes = array_values($all_classes);
-
-        if (empty($selected_class) && !empty($all_classes)) {
-            $selected_class = $all_classes[0];
+        // Validate view-specific selections
+        if ($view_mode === 'class') {
+            if (empty($selected_class) && !empty($all_classes)) {
+                $selected_class = $all_classes[0];
+            }
+            if (!empty($selected_class) && $is_restricted_role && !in_array($selected_class, $all_classes, true)) {
+                return $build_empty($view_mode, $session_name, $logo_type, $all_classes, $all_teachers, $all_technologies);
+            }
+        } elseif ($view_mode === 'teacher') {
+            if ($selected_teacher <= 0 && !empty($all_teachers)) {
+                $selected_teacher = (int)$all_teachers[0]['id'];
+            }
+            if ($selected_teacher <= 0 || !$this->isTeacherPermittedForUser($selected_teacher, $is_restricted_role, $user_tech_ids)) {
+                return $build_empty($view_mode, $session_name, $logo_type, $all_classes, $all_teachers, $all_technologies);
+            }
         }
 
-        // Teachers for filter toolbar
-        $all_teachers = [];
-        $t_stmt = $this->conn->prepare("SELECT id, name, email FROM users WHERE institution_id = ? AND role IN ('staff', 'teacher', 'admin', 'super_admin') AND blocked = 0 ORDER BY name ASC");
-        if ($t_stmt) {
-            $t_stmt->bind_param("i", $this->institution_id);
-            $t_stmt->execute();
-            $t_res = $t_stmt->get_result();
-            while ($tr = $t_res->fetch_assoc()) $all_teachers[] = $tr;
-            $t_stmt->close();
-        }
-
-        if ($view_mode === 'teacher' && empty($selected_teacher) && !empty($all_teachers)) {
-            $selected_teacher = (int)$all_teachers[0]['id'];
-        }
-
-        // Technologies for filter toolbar
-        $all_technologies = [];
-        $tech_stmt = $this->conn->prepare("SELECT t.id, t.name as tech_name, d.name as dept_name FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = ? ORDER BY d.name, t.name");
-        if ($tech_stmt) {
-            $tech_stmt->bind_param("i", $this->institution_id);
-            $tech_stmt->execute();
-            $tech_res = $tech_stmt->get_result();
-            while ($tech_r = $tech_res->fetch_assoc()) $all_technologies[] = $tech_r;
-            $tech_stmt->close();
-        }
-
-        // Resolve Technology Name
         $tech_name = '';
         if ($selected_technology > 0) {
             foreach ($all_technologies as $tech) {
@@ -1722,7 +2340,6 @@ class TimetableService {
             }
         }
 
-        // Resolve Teacher Name
         $teacher_name = '';
         if ($selected_teacher > 0) {
             foreach ($all_teachers as $tch) {
@@ -1733,7 +2350,6 @@ class TimetableService {
             }
         }
 
-        // Timetable Slots Query
         $raw_slots = [];
         $sql = "SELECT t.*, 
                        s.subject_name, s.code as subject_code,
@@ -1742,7 +2358,8 @@ class TimetableService {
                 FROM timetables t
                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                 LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id
-                LEFT JOIN technologies tech ON t.technology_id = tech.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = tech.dept_id AND td.institution_id = t.institution_id)
+                LEFT JOIN technologies tech ON t.technology_id = tech.id
+                    AND EXISTS (SELECT 1 FROM departments d WHERE d.id = tech.dept_id AND d.institution_id = t.institution_id)
                 WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1)";
 
         $params = [$this->institution_id, $this->active_session_id, $this->active_session_id];
@@ -1760,16 +2377,36 @@ class TimetableService {
                 $types .= "s";
             }
             if ($selected_technology > 0) {
-                $sql .= " AND (t.technology_id = ? OR s.technology_id = ? OR t.technology_id = 0 OR t.technology_id IS NULL OR s.technology_id = 0 OR s.technology_id IS NULL)";
+                $sql .= " AND (t.technology_id = ? OR t.technology_id = 0 OR t.technology_id IS NULL)";
+                $sql .= " AND (s.technology_id = ? OR s.technology_id = 0 OR s.technology_id IS NULL OR t.subject_id IS NULL OR t.subject_id = 0)";
                 $params[] = $selected_technology;
                 $params[] = $selected_technology;
                 $types .= "ii";
+            } elseif ($is_restricted_role && !empty($user_tech_ids)) {
+                $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+                $sql .= " AND (t.technology_id IN ($tech_ph) OR t.technology_id = 0 OR t.technology_id IS NULL)";
+                $sql .= " AND (s.technology_id IN ($tech_ph) OR s.technology_id = 0 OR s.technology_id IS NULL OR t.subject_id IS NULL OR t.subject_id = 0)";
+                foreach ($user_tech_ids as $tid) { $params[] = $tid; $types .= "i"; }
+                foreach ($user_tech_ids as $tid) { $params[] = $tid; $types .= "i"; }
             }
         } elseif ($view_mode === 'teacher') {
             if ($selected_teacher > 0) {
                 $sql .= " AND t.staff_id = ?";
                 $params[] = $selected_teacher;
                 $types .= "i";
+            }
+            if ($selected_technology > 0) {
+                $sql .= " AND (t.technology_id = ? OR t.technology_id = 0 OR t.technology_id IS NULL)";
+                $sql .= " AND (s.technology_id = ? OR s.technology_id = 0 OR s.technology_id IS NULL OR t.subject_id IS NULL OR t.subject_id = 0)";
+                $params[] = $selected_technology;
+                $params[] = $selected_technology;
+                $types .= "ii";
+            } elseif ($is_restricted_role && !empty($user_tech_ids)) {
+                $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
+                $sql .= " AND (t.technology_id IN ($tech_ph) OR t.technology_id = 0 OR t.technology_id IS NULL)";
+                $sql .= " AND (s.technology_id IN ($tech_ph) OR s.technology_id = 0 OR s.technology_id IS NULL OR t.subject_id IS NULL OR t.subject_id = 0)";
+                foreach ($user_tech_ids as $tid) { $params[] = $tid; $types .= "i"; }
+                foreach ($user_tech_ids as $tid) { $params[] = $tid; $types .= "i"; }
             }
         }
 
@@ -1786,7 +2423,6 @@ class TimetableService {
             $stmt->close();
         }
 
-        // Group slots by Day
         $slots_by_day = [];
         $active_days_set = [];
         foreach ($raw_slots as $slot) {
@@ -1800,7 +2436,6 @@ class TimetableService {
             $display_days[] = 'Sunday';
         }
 
-        // Document Titles
         if ($view_mode === 'teacher') {
             $doc_title = "FACULTY TIMETABLE";
             $target_label = "Teacher / Instructor";
@@ -1814,7 +2449,6 @@ class TimetableService {
             $sub_details = (!empty($tech_name) ? "Technology: " . htmlspecialchars($tech_name) . " | " : "") . "Academic Session: " . htmlspecialchars($session_name);
         }
 
-        // Institutional Logo base64 Data URI
         $chosen_logo_rel = '';
         if ($logo_type === 'small' && !empty($institution['logo_small_path'])) {
             $chosen_logo_rel = $institution['logo_small_path'];
@@ -1887,7 +2521,7 @@ class TimetableService {
 
         $sections = [];
         if ($view_mode === 'class' && !empty($selected_class)) {
-            $sections = $this->getSectionsForClass($selected_class);
+            $sections = $this->getSectionsForClass($selected_class, $is_restricted_role, $user_tech_ids);
             if (empty($selected_section) && !empty($sections)) {
                 $selected_section = $sections[0];
             }
@@ -1899,7 +2533,7 @@ class TimetableService {
         $today_day = date('l'); 
 
         if ($view_mode === 'availability') {
-            $avail_entries = $this->getAvailabilityHeatmap($availability_day, $staff);
+            $avail_entries = $this->getAvailabilityHeatmap($availability_day, $staff, $is_restricted_role, $user_tech_ids);
         } elseif ($view_mode === 'class' && !empty($selected_class)) {
             $entries = $this->getClassTimetable($selected_class, $selected_section, $selected_technology, $is_restricted_role, $user_tech_ids);
         } elseif ($view_mode === 'teacher' && !empty($selected_teacher)) {
@@ -1955,8 +2589,8 @@ class TimetableService {
 
         $sql = "SELECT t.*, s.subject_name, u.name as teacher_name 
                 FROM timetables t
-                LEFT JOIN subjects s ON t.subject_id = s.id 
-                LEFT JOIN users u ON t.staff_id = u.id 
+                LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
+                LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id
                 WHERE t.institution_id = ? AND (t.session_id = ? OR t.session_id = 0) AND t.class_name = ? 
                 AND (t.section = ? OR t.section = '0' OR t.section = '' OR t.section IS NULL)
                 AND (t.department_id = ? OR t.department_id IS NULL OR t.department_id = 0)
@@ -1991,5 +2625,3 @@ class TimetableService {
         ];
     }
 }
-
-

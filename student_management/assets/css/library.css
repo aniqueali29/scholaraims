@@ -760,6 +760,70 @@
 }
 
 #issueBookModal .select2-results__option[aria-selected="true"] {
+    border-width: 0 4px 5px 4px !important;
+}
+
+/* Select2 Dropdown Popup */
+#issueBookModal .select2-dropdown {
+    border: 1.5px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    background: #ffffff !important;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14) !important;
+    z-index: 1065 !important;
+    overflow: hidden !important;
+    padding-bottom: 6px !important;
+    margin-top: 4px !important;
+}
+
+/* Search input inside dropdown */
+#issueBookModal .select2-search--dropdown {
+    padding: 10px 12px 6px 12px !important;
+    background: #ffffff !important;
+}
+
+#issueBookModal .select2-search--dropdown .select2-search__field {
+    height: 38px !important;
+    border: 1.5px solid #e2e8f0 !important;
+    border-radius: 8px !important;
+    background: #f8fafc !important;
+    color: #1e293b !important;
+    padding: 6px 12px !important;
+    font-size: 0.85rem !important;
+    outline: none !important;
+    box-shadow: none !important;
+    transition: all 0.2s ease !important;
+}
+
+#issueBookModal .select2-search--dropdown .select2-search__field:focus {
+    border-color: #4f46e5 !important;
+    background: #ffffff !important;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1) !important;
+}
+
+/* Dropdown Results List */
+#issueBookModal .select2-results__options {
+    max-height: 210px !important;
+    overflow-y: auto !important;
+    padding: 4px 6px !important;
+}
+
+#issueBookModal .select2-results__option {
+    padding: 9px 12px !important;
+    font-size: 0.85rem !important;
+    color: #334155 !important;
+    border-radius: 8px !important;
+    margin-bottom: 2px !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+}
+
+#issueBookModal .select2-results__option--highlighted[aria-selected] {
+    background-color: #4f46e5 !important;
+    color: #ffffff !important;
+    font-weight: 500 !important;
+}
+
+#issueBookModal .select2-results__option[aria-selected="true"] {
     background-color: #eef2ff !important;
     color: #4f46e5 !important;
     font-weight: 600 !important;
@@ -771,3 +835,500 @@
     cursor: not-allowed !important;
     opacity: 0.6;
 }
+
+/* ==========================================================================
+   Library Analytics Responsive Tables & Cards (Ultra-Compact)
+   ========================================================================== */
+.lib-field-label {
+    display: none;
+}
+.lib-mob-dates-strip {
+    display: none !important;
+}
+.lib-days-badge-mob {
+    display: none !important;
+}
+.lib-type-pill {
+    display: none !important;
+}
+.lib-due-mob {
+    display: none !important;
+}
+
+@media (max-width: 767.98px) {
+    .lib-mob-dates-strip {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        background: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 6px !important;
+        padding: 3px 8px !important;
+        margin-top: 3px !important;
+        font-size: 0.72rem !important;
+        width: 100% !important;
+    }
+    .lib-date-col {
+        display: flex !important;
+        align-items: center !important;
+        gap: 3px !important;
+    }
+    .lib-d-lbl {
+        font-size: 0.65rem !important;
+        color: #94a3b8 !important;
+        font-weight: 700 !important;
+    }
+    .lib-d-val {
+        font-size: 0.72rem !important;
+        color: #334155 !important;
+    }
+    .lib-days-badge-mob {
+        display: inline-flex !important;
+        font-size: 0.65rem !important;
+        padding: 1px 6px !important;
+        border-radius: 10px !important;
+    }
+    .lib-type-pill {
+        display: inline-block !important;
+        font-size: 0.64rem !important;
+        padding: 1px 5px !important;
+    }
+    .lib-due-mob {
+        display: inline-block !important;
+        font-size: 0.7rem !important;
+    }
+
+    .lib-analytics-card {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        margin-bottom: 12px !important;
+    }
+    .lib-analytics-card .lib-table-header {
+        background: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 12px !important;
+        padding: 10px 12px !important;
+        margin-bottom: 8px !important;
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+    }
+    .lib-analytics-card.border-danger-subtle .lib-table-header {
+        background: #fff1f2 !important;
+        border-color: #fecdd3 !important;
+    }
+
+    .lib-table-responsive {
+        overflow: visible !important;
+    }
+
+    .lib-analytics-table {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        border: none !important;
+        border-collapse: separate !important;
+        background: transparent !important;
+    }
+    .lib-analytics-table thead {
+        display: none !important;
+    }
+    .lib-analytics-table tbody {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 6px !important;
+        width: 100% !important;
+    }
+
+    /* Strict TD Reset: Prevent Bootstrap table-hover background & padding leaks */
+    .lib-analytics-table td,
+    .lib-analytics-table th,
+    .lib-analytics-table > tbody > tr > td,
+    .lib-analytics-table > tbody > tr:hover > td,
+    .lib-analytics-table.table-hover > tbody > tr:hover > * {
+        background: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        border: none !important;
+        --bs-table-accent-bg: transparent !important;
+        --bs-table-bg: transparent !important;
+        --bs-table-hover-bg: transparent !important;
+        --bs-table-bg-state: transparent !important;
+    }
+
+    /* Common Card Styling (Ultra-Compact) */
+    .lib-analytics-table tbody tr.lib-card-row {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 4px !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 12px !important;
+        padding: 8px 10px !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+        position: relative !important;
+        transition: all 0.15s ease-in-out !important;
+    }
+    .lib-analytics-table tbody tr.lib-card-row:hover {
+        border-color: #cbd5e1 !important;
+        box-shadow: 0 2px 6px -1px rgba(15, 23, 42, 0.06) !important;
+    }
+
+    /* Hide Redundant Columns */
+    .lib-activity-row .lib-cell-borrower,
+    .lib-activity-row .lib-cell-type,
+    .lib-activity-row .lib-cell-issue,
+    .lib-activity-row .lib-cell-due,
+    .lib-activity-row .lib-cell-return,
+    .lib-activity-row .lib-cell-status,
+    .lib-overdue-row .lib-cell-borrower,
+    .lib-overdue-row .lib-cell-type,
+    .lib-overdue-row .lib-cell-due,
+    .lib-overdue-row .lib-cell-days {
+        display: none !important;
+    }
+
+    /* Title & Top Row */
+    .lib-cell-title {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+        border: none !important;
+    }
+    .lib-book-title-row {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        gap: 6px !important;
+        width: 100% !important;
+    }
+    .lib-book-icon {
+        font-size: 0.78rem !important;
+        flex-shrink: 0 !important;
+    }
+    .lib-book-title {
+        font-size: 0.86rem !important;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+        line-height: 1.2;
+    }
+    .lib-borrower-subtext {
+        font-size: 0.72rem !important;
+        color: #64748b !important;
+        margin-top: 2px !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 3px !important;
+    }
+
+    /* Overdue Action Button */
+    .lib-overdue-row .lib-cell-action {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin-top: 1px !important;
+        border: none !important;
+    }
+    .lib-btn-resolve {
+        width: 100% !important;
+        height: 26px !important;
+        border-radius: 6px !important;
+        font-size: 0.72rem !important;
+        font-weight: 700 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 4px !important;
+    }
+
+    /* Pagination Wrap */
+    .lib-pagination-wrap {
+        background: #ffffff !important;
+        border-radius: 0 0 12px 12px !important;
+        padding: 10px 12px !important;
+        gap: 6px !important;
+    }
+    .lib-pagination-info {
+        font-size: 0.74rem !important;
+    }
+    .lib-pagination-nav .page-link {
+        padding: 4px 8px !important;
+        font-size: 0.74rem !important;
+    }
+}
+
+/* ==========================================================================
+   Library Books Inventory Responsive Table & Cards (Ultra-Compact)
+   ========================================================================== */
+.lib-btn-label {
+    display: none;
+}
+.lib-stock-pill-mob {
+    display: none !important;
+}
+.lib-mob-meta-inline {
+    display: none !important;
+}
+.lib-mob-price {
+    display: none !important;
+}
+
+@media (max-width: 767.98px) {
+    .lib-stock-pill-mob {
+        display: inline-flex !important;
+    }
+    .lib-mob-meta-inline {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 3px;
+    }
+    .lib-mob-price {
+        display: inline-block !important;
+        font-size: 0.78rem !important;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+    }
+
+    .lib-filter-card {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        margin-bottom: 8px !important;
+    }
+    .lib-filter-card .card-body {
+        padding: 0 !important;
+    }
+    .lib-filter-select {
+        height: 36px !important;
+        font-size: 0.8rem !important;
+        min-width: 0 !important;
+        width: 100% !important;
+    }
+
+    .lib-toolbar-controls {
+        display: flex !important;
+        width: 100% !important;
+        gap: 6px !important;
+        margin-left: 0 !important;
+        align-items: center !important;
+    }
+    .lib-toolbar-controls .search-input-wrapper {
+        flex: 1 !important;
+        min-width: 0 !important;
+        max-width: none !important;
+    }
+    .lib-search-control {
+        height: 36px !important;
+        font-size: 0.78rem !important;
+        padding-left: 30px !important;
+    }
+    .lib-toolbar-controls #bookPerPageSelect {
+        width: 85px !important;
+        height: 36px !important;
+        min-width: 0 !important;
+        flex-shrink: 0 !important;
+        padding: 0 18px 0 6px !important;
+        font-size: 0.74rem !important;
+    }
+
+    .lib-books-card-container {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        margin-bottom: 10px !important;
+    }
+
+    .lib-books-table {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        border: none !important;
+        border-collapse: separate !important;
+        background: transparent !important;
+    }
+    .lib-books-table thead {
+        display: none !important;
+    }
+    .lib-books-table tbody {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 6px !important;
+        width: 100% !important;
+    }
+
+    /* Strict TD Background & Padding Reset */
+    .lib-books-table td,
+    .lib-books-table th,
+    .lib-books-table > tbody > tr > td,
+    .lib-books-table > tbody > tr:hover > td,
+    .lib-books-table.table-hover > tbody > tr:hover > * {
+        background: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        border: none !important;
+        --bs-table-accent-bg: transparent !important;
+        --bs-table-bg: transparent !important;
+        --bs-table-hover-bg: transparent !important;
+        --bs-table-bg-state: transparent !important;
+    }
+
+    /* Ultra-Compact Book Card */
+    .lib-books-table tbody tr.lib-book-row {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 5px !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 12px !important;
+        padding: 8px 10px !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+        position: relative !important;
+        transition: all 0.15s ease-in-out !important;
+    }
+    .lib-books-table tbody tr.lib-book-row:hover {
+        border-color: #cbd5e1 !important;
+        box-shadow: 0 2px 6px -1px rgba(15, 23, 42, 0.06) !important;
+    }
+
+    /* Hide Standalone Cells Replaced by Compact Inlines */
+    .book-cell-isbn,
+    .book-cell-category,
+    .book-cell-stock,
+    .book-cell-price {
+        display: none !important;
+    }
+
+    /* Title & Meta Header */
+    .book-cell-title {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+    }
+    .lib-book-title-row {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        gap: 6px !important;
+        width: 100% !important;
+    }
+    .lib-avatar-badge {
+        width: 22px !important;
+        height: 22px !important;
+        border-radius: 6px !important;
+        font-size: 0.68rem !important;
+        flex-shrink: 0 !important;
+    }
+    .lib-book-heading {
+        font-size: 0.86rem !important;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+        line-height: 1.2;
+    }
+    .lib-stock-pill-mob {
+        font-size: 0.64rem !important;
+        padding: 1px 6px !important;
+        border-radius: 10px !important;
+        font-weight: 700 !important;
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+    }
+    .lib-book-subtext {
+        font-size: 0.7rem !important;
+        color: #64748b !important;
+        margin-top: 2px !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 3px !important;
+    }
+    .lib-mob-isbn {
+        font-family: monospace;
+        font-size: 0.68rem;
+    }
+    .lib-mob-category {
+        font-size: 0.64rem !important;
+        padding: 1px 5px !important;
+    }
+
+    /* Location & Price Merged Strip */
+    .book-cell-location {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        background: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 6px !important;
+        padding: 3px 8px !important;
+        font-size: 0.72rem !important;
+        width: 100% !important;
+    }
+    .book-cell-location .lib-field-label {
+        display: none !important;
+    }
+    .book-cell-location .badge-rack {
+        font-size: 0.66rem !important;
+        padding: 1px 5px !important;
+        border-radius: 4px;
+    }
+
+    /* Mini Action Buttons */
+    .book-cell-actions {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin-top: 1px !important;
+    }
+    .lib-book-action-buttons {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr !important;
+        gap: 5px !important;
+        width: 100% !important;
+    }
+    .lib-book-action-buttons .action-btn {
+        width: 100% !important;
+        height: 26px !important;
+        border-radius: 6px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 4px !important;
+        font-size: 0.72rem !important;
+        font-weight: 700 !important;
+        padding: 0 6px !important;
+        border: 1px solid #e2e8f0 !important;
+        background: #f8fafc !important;
+    }
+    .lib-book-action-buttons .action-btn i {
+        font-size: 0.68rem !important;
+    }
+    .lib-book-action-buttons .action-btn.delete {
+        background: #fee2e2 !important;
+        color: #ef4444 !important;
+        border-color: #fecaca !important;
+    }
+    .lib-btn-label {
+        display: inline !important;
+        font-size: 0.72rem !important;
+        font-weight: 700 !important;
+    }
+}
+
+/* ==========================================================================
+   Header Dropdown & Action Menu Visibility
+   ========================================================================== */
+.sa-page-header-actions,
+.sa-page-header-actions .dropdown,
+.sa-page-header-actions > .d-flex {
+    overflow: visible !important;
+}
+
+.sa-export-menu {
+    z-index: 1080 !important;
+}
+

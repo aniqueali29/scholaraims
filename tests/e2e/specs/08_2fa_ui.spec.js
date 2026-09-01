@@ -28,6 +28,7 @@ test.describe('Phase 10 — Two-Factor Authentication (2FA) UI & Local QR Render
     // Navigate to 2FA Setup page
     const response = await page.goto('auth/setup_2fa.php', { waitUntil: 'domcontentloaded' });
     expect(response?.status()).toBe(200);
+    await expect(page).toHaveURL(/setup_2fa\.php/, { timeout: 10000 });
 
     // Verify QR container exists
     const qrContainer = page.locator('#qrcode');

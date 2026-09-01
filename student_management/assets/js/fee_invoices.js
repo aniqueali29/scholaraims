@@ -75,7 +75,7 @@ window.FinanceModule = window.FinanceModule || {};
         const form = e.target;
         const btn = form.querySelector('button[type="submit"]');
         const originalText = btn ? btn.innerHTML : '';
-        
+
         if (btn) { 
             btn.disabled = true; 
             btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Recording...'; 
@@ -303,14 +303,20 @@ window.FinanceModule = window.FinanceModule || {};
     };
 
     window.updateToolbar = function() {
+        const allChecks = document.querySelectorAll('.invoice-check');
         const checkboxes = document.querySelectorAll('.invoice-check:checked');
         let toolbar = document.getElementById('invoiceToolbar');
         const countSpan = document.getElementById('selectedCount');
+
+        allChecks.forEach(cb => {
+            const row = cb.closest('tr.invoice-row, tr');
+            if (row) row.classList.toggle('is-selected', cb.checked);
+        });
+
         if (toolbar) {
             if (checkboxes.length > 0) { toolbar.classList.add('active'); if (countSpan) countSpan.innerText = checkboxes.length; }
             else { toolbar.classList.remove('active'); }
         }
-        const allChecks = document.querySelectorAll('.invoice-check');
         const selectAll = document.getElementById('selectAllInvoices');
         if (selectAll) {
             selectAll.checked = (allChecks.length > 0 && checkboxes.length === allChecks.length);
@@ -649,7 +655,7 @@ window.FinanceModule = window.FinanceModule || {};
         const dt = filter ? filter.value : "";
         const fs = sessFilter ? sessFilter.value : "all";
         const st = statusFilter ? statusFilter.value : "all";
-        const url = `fee_invoices.php?q_inv=${encodeURIComponent(q)}&filter_dt=${encodeURIComponent(dt)}&f_sess=${encodeURIComponent(fs)}&f_status=${encodeURIComponent(st)}&page=${page}`;
+        const url = `fee_invoices.php?q_inv=${encodeURIComponent(q)}&filter_dt=${encodeURIComponent(dt)}&f_sess=${encodeURIComponent(fs)}&f_status=${encodeURIComponent(st)}&page=${page}&limit=${window.currentLimit || 25}`;
         if (e && (e.key === 'Enter' || e.type === 'change')) { 
             if (typeof loadModule === 'function') loadModule(url); 
         } else if (!e) { 

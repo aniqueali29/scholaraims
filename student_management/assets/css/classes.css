@@ -1,66 +1,262 @@
 /**
  * ScholarAIMS - Grade & Class Management Stylesheet
- * Part of ScholarAIMS ERP Architectural Modularization
+ * Canonical UI & Responsive Architecture
  */
+
+:root {
+    --perf-primary: #4f46e5;
+    --perf-primary-hover: #4338ca;
+    --perf-primary-light: rgba(79, 70, 229, 0.08);
+    --perf-success: #059669;
+    --perf-success-light: rgba(5, 150, 105, 0.08);
+    --perf-warning: #d97706;
+    --perf-warning-light: rgba(217, 119, 6, 0.08);
+    --perf-info: #0284c7;
+    --perf-info-light: rgba(2, 132, 199, 0.08);
+    --perf-surface: #ffffff;
+    --perf-border: #e2e8f0;
+    --perf-radius-lg: 16px;
+    --perf-shadow-soft: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -2px rgba(0, 0, 0, 0.02);
+    --perf-shadow-hover: 0 10px 15px -3px rgba(0, 0, 0, 0.04), 0 4px 6px -4px rgba(0, 0, 0, 0.02);
+    --perf-transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
 
 :host, .container-fluid, .modal-content {
     font-family: var(--sa-font-sans) !important;
 }
 
-.glass-panel {
-    background: rgba(255, 255, 255, 0.7);
-    backdrop-filter: blur(15px);
-    -webkit-backdrop-filter: blur(15px);
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    border-radius: 24px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.03);
-    transform: translateZ(0);
-    -webkit-backface-visibility: hidden;
-    backface-visibility: hidden;
+/* ── Canonical KPI Dashboard ─────────────────────────────────── */
+.classes-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-bottom: 1.5rem;
 }
 
-/* Analytics Cards */
-.icon-circle {
-    width: 56px;
-    height: 56px;
-    border-radius: 16px;
+.perf-kpi-card {
+    background: var(--perf-surface);
+    border: 1px solid var(--perf-border);
+    border-radius: var(--perf-radius-lg);
+    padding: 1.25rem;
+    box-shadow: var(--perf-shadow-soft);
     display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.5rem;
-}
-
-/* Class Card Styling */
-.class-card {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 16px;
-    padding: 14px 20px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.02);
-    display: flex;
-    align-items: center;
+    flex-direction: column;
     justify-content: space-between;
-    gap: 12px;
-    transition: all 0.2s;
-    min-height: 72px;
+    min-height: 125px;
+    transition: var(--perf-transition);
+    position: relative;
+    overflow: hidden;
+    min-width: 0;
 }
-.class-card:hover {
+
+.perf-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--perf-shadow-hover);
     border-color: #cbd5e1;
 }
 
-.class-icon-wrapper {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-    background: #f8fafc;
-    color: #4f46e5;
+.perf-kpi-main {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 0.5rem;
+}
+
+.perf-kpi-details {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.perf-kpi-title {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #475569;
+    margin: 0;
+    line-height: 1.25;
+}
+
+.perf-kpi-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.1rem;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+    order: 2;
 }
 
-/* Modals Premium Styling */
+.perf-kpi-value {
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.35rem;
+}
+
+.perf-kpi-context {
+    font-size: 0.75rem;
+    color: #94a3b8;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 991.98px) {
+    .classes-kpi-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .classes-kpi-row {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 6px !important;
+        margin-bottom: 1rem !important;
+    }
+    .perf-kpi-card {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        padding: 8px 12px !important;
+        min-height: 0 !important;
+        border-radius: 12px !important;
+    }
+    .perf-kpi-main {
+        display: flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+        margin-bottom: 0 !important;
+    }
+    .perf-kpi-icon {
+        width: 30px !important;
+        height: 30px !important;
+        font-size: 0.8rem !important;
+        border-radius: 8px !important;
+        order: 1 !important;
+    }
+    .perf-kpi-details {
+        order: 2 !important;
+    }
+    .perf-kpi-title {
+        font-size: 0.82rem !important;
+        font-weight: 700 !important;
+        color: #1e293b !important;
+        line-height: 1.2 !important;
+    }
+    .perf-kpi-value {
+        font-size: 1.35rem !important;
+        font-weight: 800 !important;
+        margin: 0 !important;
+        line-height: 1 !important;
+    }
+    .perf-kpi-context {
+        display: none !important;
+    }
+}
+
+/* ── Glass Panel Container ───────────────────────────────────── */
+.glass-panel {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 20px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.02);
+    transition: all 0.2s ease;
+}
+
+.panel-section-icon {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+
+@media (min-width: 992px) {
+    .border-end-lg {
+        border-right: 1px solid #f1f5f9 !important;
+    }
+}
+
+/* ── Interactive Pill Badges ─────────────────────────────────── */
+.class-pill {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 6px 10px 6px 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    min-height: 44px;
+}
+.class-pill:hover {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    transform: translateY(-1px);
+}
+
+.class-pill-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    flex-shrink: 0;
+}
+
+.class-pill-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #1e293b;
+    white-space: nowrap;
+}
+
+.class-pill-btn {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    color: #64748b;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+    margin-left: 2px;
+}
+.class-pill-btn:hover {
+    background: var(--sa-primary, #4f46e5);
+    border-color: var(--sa-primary, #4f46e5);
+    color: #ffffff;
+}
+
+.class-pill.section-pill .class-pill-btn:hover {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+}
+
+/* ── Modals Clean Styling ────────────────────────────────────── */
 .modal-card {
     border: none;
     border-radius: var(--sa-modal-radius);
@@ -145,38 +341,4 @@
     font-size: var(--sa-text-sm);
     transition: all 0.2s;
     cursor: pointer;
-}
-
-.btn-rename-pill {
-    background: #eef2ff;
-    color: var(--sa-primary);
-    border: none;
-    border-radius: 50px;
-    padding: 8px 16px;
-    font-size: 0.8rem;
-    font-weight: 700;
-    transition: all 0.2s;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-.btn-rename-pill:hover {
-    background: var(--sa-primary);
-    color: #fff;
-    transform: translateY(-1px);
-}
-
-.btn-add-main {
-    background: var(--sa-primary);
-    color: white;
-    border-radius: var(--sa-radius-pill);
-    padding: 0.52rem 1.05rem;
-    font-weight: var(--sa-weight-semibold);
-    box-shadow: var(--sa-shadow-action);
-    border: 1px solid var(--sa-primary);
-    transition: all 0.3s;
-}
-.btn-add-main:hover {
-    background: var(--sa-primary-hover);
-    border-color: var(--sa-primary-hover);
-    color: white;
 }

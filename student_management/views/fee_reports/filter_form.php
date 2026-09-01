@@ -6,13 +6,16 @@
  */
 ?>
 <!-- Filters Section -->
-<div class="card border-0 shadow-sm rounded-4 mb-4">
-    <div class="card-body px-3 py-2.5 px-md-4 py-md-3">
+<div class="fee-report-controls mb-4">
+    <div class="fee-report-controls-body">
         <form id="reportFilterForm" class="fee-report-filter-bar" data-fee-reports-submit="filter">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
 
-            <!-- Quick Filter Pills -->
-            <div class="fee-report-quick-filters">
+            <div class="fee-report-filter-label">
+                <i class="fas fa-calendar-range"></i>
+                <span>Reporting period</span>
+            </div>
+            <div class="fee-report-quick-filters" aria-label="Quick reporting periods">
                 <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn sa-btn <?php echo $filter == 'this_week' ? 'active' : ''; ?>" data-fee-reports-filter="this_week">This Week</button>
                 <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn sa-btn <?php echo $filter == 'this_month' ? 'active' : ''; ?>" data-fee-reports-filter="this_month">This Month</button>
                 <button type="button" class="btn btn-light border-0 text-secondary fw-bold rounded-pill filter-btn sa-btn <?php echo $filter == 'this_year' ? 'active' : ''; ?>" data-fee-reports-filter="this_year">This Year</button>
@@ -32,7 +35,6 @@
                 </div>
             </div>
 
-            <!-- Submit Action -->
             <div class="fee-report-submit-wrap">
                 <button type="submit" class="btn btn-primary rounded-pill shadow-sm fw-bold fee-report-gen-btn sa-btn-primary">
                     <i class="fas fa-sync-alt me-1"></i><span>Generate</span>

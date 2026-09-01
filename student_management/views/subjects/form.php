@@ -10,7 +10,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 <div class="col-md-4">
     <div class="glass-panel h-100">
         <h5 class="fw-bold mb-3 text-dark"><i class="fas fa-plus-circle me-2 text-primary"></i>Add Subject</h5>
-        <form method="POST" class="js-add-subject-form">
+        <form method="POST" class="js-add-subject-form" data-ajax-self>
             <input type="hidden" name="action" value="add_subject">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
             
@@ -52,6 +52,35 @@ if (!defined('SCHOLARAIMS_ROOT')) {
             <div class="mb-4">
                 <label class="form-label small fw-bold text-muted">Subject Name</label>
                 <input type="text" name="subject_name" class="form-control rounded-pill bg-light border-0" required placeholder="e.g. Mathematics">
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label small fw-bold text-muted">Subject Code <span class="fw-normal">(Optional)</span></label>
+                <input type="text" name="code" class="form-control rounded-pill bg-light border-0 text-uppercase" maxlength="20" pattern="[A-Za-z0-9-]+" placeholder="e.g. MATH-101">
+                <div class="form-text small">Letters, numbers, and hyphens only.</div>
+            </div>
+
+            <div class="row g-2 mb-4">
+                <div class="col-12">
+                    <label class="form-label small fw-bold text-muted">Subject Type</label>
+                    <select name="subject_type" class="form-select rounded-pill bg-light border-0">
+                        <option value="theory">Theory</option>
+                        <option value="practical">Practical</option>
+                        <option value="both">Theory &amp; Practical</option>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label small fw-bold text-muted">Credit Hours</label>
+                    <input type="number" name="credit_hours" class="form-control rounded-pill bg-light border-0" min="1" max="20" step="1" placeholder="e.g. 3">
+                </div>
+                <div class="col-6">
+                    <label class="form-label small fw-bold text-muted">Weekly Periods</label>
+                    <input type="number" name="weekly_periods" class="form-control rounded-pill bg-light border-0" min="1" max="30" step="1" placeholder="e.g. 4">
+                </div>
+                <div class="col-12">
+                    <label class="form-label small fw-bold text-muted">Assigned Teacher <span class="fw-normal">(Optional)</span></label>
+                    <select name="teacher_id" class="form-select rounded-pill bg-light border-0"><option value="">Unassigned</option><?php foreach ($subject_teachers as $teacher): ?><option value="<?php echo (int)$teacher['id']; ?>"><?php echo htmlspecialchars($teacher['name']); ?></option><?php endforeach; ?></select>
+                </div>
             </div>
             
             <button type="submit" class="btn btn-primary w-100 rounded-pill shadow-sm fw-bold">
