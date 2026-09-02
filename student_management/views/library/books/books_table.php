@@ -99,7 +99,7 @@
                             <td class="book-cell-location" data-label="Location / Rack">
                                 <span class="lib-field-label">Location</span>
                                 <span class="lib-field-value">
-                                    <span class="badge-rack"><i class="fas fa-map-marker-alt"></i> <?= htmlspecialchars($b['location_rack'] ?: 'Unassigned', ENT_QUOTES, 'UTF-8') ?></span>
+                                    <span class="badge-rack"><i class="ti ti-map-pin"></i> <?= htmlspecialchars($b['location_rack'] ?: 'Unassigned', ENT_QUOTES, 'UTF-8') ?></span>
                                 </span>
                                 <span class="lib-mob-price fw-bold text-dark"><?= ((float)$b['price'] > 0) ? 'Rs. ' . number_format($b['price'], 2) : '<span class="text-muted">Free</span>' ?></span>
                             </td>
@@ -123,13 +123,13 @@
                                        data-id="<?= $b['id'] ?>"
                                        data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
                                        title="Stock Movement Audit History">
-                                        <i class="fas fa-history text-info"></i><span class="lib-btn-label">Audit</span>
+                                        <i class="ti ti-history text-info"></i><span class="lib-btn-label">Audit</span>
                                     </button>
                                     <button type="button" class="action-btn js-btn-resv-queue lib-book-btn-queue"
                                        data-id="<?= $b['id'] ?>"
                                        data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
                                        title="Reservation Queue">
-                                        <i class="fas fa-user-clock text-warning"></i><span class="lib-btn-label">Queue</span>
+                                        <i class="ti ti-user-clock text-warning"></i><span class="lib-btn-label">Queue</span>
                                     </button>
                                     <button type="button" class="action-btn js-btn-edit-book lib-book-btn-edit"
                                        data-id="<?= $b['id'] ?>"
@@ -146,13 +146,13 @@
                                        data-source="<?= htmlspecialchars($b['book_source'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                        data-source_detail="<?= htmlspecialchars($b['source_detail'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                        title="Edit Details">
-                                        <i class="fas fa-edit"></i><span class="lib-btn-label">Edit</span>
+                                        <i class="ti ti-pencil"></i><span class="lib-btn-label">Edit</span>
                                     </button>
                                     <button type="button" class="action-btn delete js-btn-delete-book lib-book-btn-delete"
                                        data-id="<?= $b['id'] ?>"
                                        data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
                                        title="Remove Book">
-                                        <i class="fas fa-trash-alt"></i><span class="lib-btn-label">Delete</span>
+                                        <i class="ti ti-trash"></i><span class="lib-btn-label">Delete</span>
                                     </button>
                                 </div>
                             </td>

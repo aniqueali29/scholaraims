@@ -440,11 +440,17 @@
 <!-- 7. STOCK ADJUSTMENT AUDIT HISTORY MODAL -->
 <div class="modal fade" id="stockHistoryModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content rounded-4 border-0 shadow">
-            <div class="modal-header border-bottom py-3">
-                <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
-                    <i class="fas fa-history text-info"></i> Stock Movement Audit Trail
-                </h5>
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header border-bottom py-3 px-4 bg-light">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="lib-avatar-badge bg-primary text-white" style="width: 36px; height: 36px;">
+                        <i class="ti ti-history"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0">Stock Movement Audit Trail</h5>
+                        <div class="text-muted small">Immutable ledger of all inventory adjustments, acquisitions, and audit reconciliations.</div>
+                    </div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
@@ -454,16 +460,16 @@
                         <strong class="text-dark fs-6" id="stockHistoryBookTitle">Loading...</strong>
                     </div>
                     <div class="badge bg-white text-dark border px-3 py-2 rounded-pill shadow-xs">
-                        <i class="fas fa-shield-alt text-success me-1"></i> Permanent Audit Log
+                        <i class="ti ti-shield-check text-success me-1"></i> Permanent Audit Log
                     </div>
                 </div>
 
                 <div class="table-responsive border rounded-3" style="max-height: 380px; overflow-y: auto;">
-                    <table class="table table-sm table-hover align-middle mb-0 font-monospace small">
-                        <thead class="table-light sticky-top">
+                    <table class="lib-table table-hover align-middle mb-0">
+                        <thead>
                             <tr>
                                 <th>Date / Time</th>
-                                <th>Action / Mode</th>
+                                <th>Action Mode</th>
                                 <th class="text-center">Delta</th>
                                 <th>Total Stock</th>
                                 <th>Available</th>
@@ -481,8 +487,8 @@
                     </table>
                 </div>
             </div>
-            <div class="modal-footer border-top px-4 py-3">
-                <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+            <div class="modal-footer border-top px-4 py-3 bg-light">
+                <button type="button" class="btn btn-light fw-bold rounded-pill px-4" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -491,11 +497,17 @@
 <!-- 8. RESERVATION QUEUE MODAL -->
 <div class="modal fade" id="reservationQueueModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content rounded-4 border-0 shadow">
-            <div class="modal-header border-bottom py-3">
-                <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
-                    <i class="fas fa-user-clock text-warning"></i> Active Reservation Queue (FIFO)
-                </h5>
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header border-bottom py-3 px-4 bg-light">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="lib-avatar-badge bg-warning text-white" style="width: 36px; height: 36px;">
+                        <i class="ti ti-user-clock"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0">Active Reservation Queue (FIFO)</h5>
+                        <div class="text-muted small">First-In-First-Out waiting queue with automated 48-hour pickup window management.</div>
+                    </div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
@@ -505,18 +517,18 @@
                         <strong class="text-dark fs-6" id="resvQueueBookTitle">Loading...</strong>
                     </div>
                     <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1.5 rounded-pill" id="resvQueueAvailableBadge">
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1.5 rounded-pill fw-bold" id="resvQueueAvailableBadge">
                             0 Available
                         </span>
-                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1.5 rounded-pill" id="resvQueueCountBadge">
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1.5 rounded-pill fw-bold" id="resvQueueCountBadge">
                             0 in Queue
                         </span>
                     </div>
                 </div>
 
                 <div class="table-responsive border rounded-3" style="max-height: 380px; overflow-y: auto;">
-                    <table class="table table-sm table-hover align-middle mb-0 font-monospace small">
-                        <thead class="table-light sticky-top">
+                    <table class="lib-table table-hover align-middle mb-0">
+                        <thead>
                             <tr>
                                 <th style="width: 50px;">Pos</th>
                                 <th>Patron / Borrower</th>
@@ -537,8 +549,8 @@
                     </table>
                 </div>
             </div>
-            <div class="modal-footer border-top px-4 py-3">
-                <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+            <div class="modal-footer border-top px-4 py-3 bg-light">
+                <button type="button" class="btn btn-light fw-bold rounded-pill px-4" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>

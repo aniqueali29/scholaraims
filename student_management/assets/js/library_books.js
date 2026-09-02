@@ -700,7 +700,7 @@
         $('#stockHistoryBookTitle').text(bookTitle);
         $('#stockHistoryTableBody').html(`
             <tr>
-                <td colspan="7" class="text-center py-4 text-muted">
+                <td colspan="7" class="lib-empty-state text-center py-4">
                     <div class="spinner-border spinner-border-sm text-primary me-2"></div> Loading audit history...
                 </td>
             </tr>
@@ -719,8 +719,9 @@
                 if (resp.history.length === 0) {
                     $('#stockHistoryTableBody').html(`
                         <tr>
-                            <td colspan="7" class="text-center py-4 text-muted">
-                                <i class="fas fa-info-circle me-1"></i> No prior stock movement entries found for this title.
+                            <td colspan="7" class="lib-empty-state text-center py-4 text-muted">
+                                <div class="lib-empty-icon mb-2" style="width: 48px; height: 48px; font-size: 1.5rem;"><i class="ti ti-history"></i></div>
+                                <div>No prior stock movement entries recorded for this title.</div>
                             </td>
                         </tr>
                     `);
@@ -731,18 +732,18 @@
                 resp.history.forEach(row => {
                     let modeBadge = 'bg-light text-dark';
                     let deltaSign = '+';
-                    let deltaBadge = 'bg-success-subtle text-success';
+                    let deltaBadge = 'bg-success-subtle text-success border border-success-subtle';
 
                     if (row.adjustment_mode === 'deduct') {
                         modeBadge = 'bg-danger-subtle text-danger border border-danger-subtle';
                         deltaSign = '-';
-                        deltaBadge = 'bg-danger-subtle text-danger';
+                        deltaBadge = 'bg-danger-subtle text-danger border border-danger-subtle';
                     } else if (row.adjustment_mode === 'add') {
                         modeBadge = 'bg-success-subtle text-success border border-success-subtle';
                     } else if (row.adjustment_mode === 'set') {
                         modeBadge = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
                         deltaSign = '';
-                        deltaBadge = 'bg-warning-subtle text-warning-emphasis';
+                        deltaBadge = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
                     } else if (row.adjustment_mode === 'import') {
                         modeBadge = 'bg-info-subtle text-info border border-info-subtle';
                     } else if (row.adjustment_mode === 'initial') {
@@ -753,10 +754,10 @@
                     html += `
                         <tr>
                             <td class="text-muted small">${escapeHtml(dt)}</td>
-                            <td><span class="badge ${modeBadge} rounded-pill px-2 py-1 text-uppercase">${escapeHtml(row.adjustment_mode)}</span></td>
-                            <td class="text-center"><span class="badge ${deltaBadge} px-2 py-0.5">${deltaSign}${row.quantity_adjusted}</span></td>
-                            <td>${row.previous_total_qty} &rarr; <strong class="text-dark">${row.new_total_qty}</strong></td>
-                            <td>${row.previous_available_qty} &rarr; <strong class="text-dark">${row.new_available_qty}</strong></td>
+                            <td><span class="badge ${modeBadge} rounded-pill px-2.5 py-1 text-uppercase fw-bold">${escapeHtml(row.adjustment_mode)}</span></td>
+                            <td class="text-center"><span class="badge ${deltaBadge} rounded-pill px-2.5 py-1 fw-bold">${deltaSign}${row.quantity_adjusted}</span></td>
+                            <td><span class="text-muted">${row.previous_total_qty}</span> &rarr; <strong class="text-dark">${row.new_total_qty}</strong></td>
+                            <td><span class="text-muted">${row.previous_available_qty}</span> &rarr; <strong class="text-dark">${row.new_available_qty}</strong></td>
                             <td class="text-dark small">${escapeHtml(row.reason)}</td>
                             <td class="text-muted small">${escapeHtml(row.adjusted_by)}</td>
                         </tr>
@@ -767,7 +768,7 @@
                 $('#stockHistoryTableBody').html(`
                     <tr>
                         <td colspan="7" class="text-center py-4 text-danger">
-                            <i class="fas fa-exclamation-triangle me-1"></i> Failed to load stock history.
+                            <i class="ti ti-alert-triangle me-1"></i> Failed to load stock history.
                         </td>
                     </tr>
                 `);
@@ -776,7 +777,7 @@
             $('#stockHistoryTableBody').html(`
                 <tr>
                     <td colspan="7" class="text-center py-4 text-danger">
-                        <i class="fas fa-plug me-1"></i> Server connection failed.
+                        <i class="ti ti-plug me-1"></i> Server connection failed.
                     </td>
                 </tr>
             `);
@@ -795,7 +796,7 @@
         if (bookTitle) $('#resvQueueBookTitle').text(bookTitle);
         $('#resvQueueTableBody').html(`
             <tr>
-                <td colspan="7" class="text-center py-4 text-muted">
+                <td colspan="7" class="lib-empty-state text-center py-4">
                     <div class="spinner-border spinner-border-sm text-warning me-2"></div> Loading reservation queue...
                 </td>
             </tr>
@@ -818,8 +819,9 @@
                 if (resp.queue.length === 0) {
                     $('#resvQueueTableBody').html(`
                         <tr>
-                            <td colspan="7" class="text-center py-4 text-muted">
-                                <i class="fas fa-check-circle text-success me-1"></i> No active or waiting reservations for this title.
+                            <td colspan="7" class="lib-empty-state text-center py-4 text-muted">
+                                <div class="lib-empty-icon mb-2" style="width: 48px; height: 48px; font-size: 1.5rem;"><i class="ti ti-circle-check text-success"></i></div>
+                                <div>No active or waiting reservations for this title.</div>
                             </td>
                         </tr>
                     `);
@@ -833,38 +835,38 @@
 
                     if (row.status === 'notified') {
                         if (row.is_expired) {
-                            statusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1"><i class="fas fa-clock me-1"></i>Holding Expired</span>';
+                            statusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-clock-off me-1"></i>Holding Expired</span>';
                             holdingCol = '<span class="text-danger fw-bold small">Expired</span>';
                         } else {
-                            statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="fas fa-bell me-1"></i>Ready / Notified</span>';
-                            holdingCol = `<span class="text-success fw-bold small"><i class="fas fa-hourglass-half me-1"></i>${row.hours_remaining}h left</span>`;
+                            statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-bell-ringing me-1"></i>Ready / Notified</span>';
+                            holdingCol = `<span class="text-success fw-bold small"><i class="ti ti-hourglass-empty me-1"></i>${row.hours_remaining}h left</span>`;
                         }
                     } else {
-                        statusBadge = '<span class="badge bg-light text-dark border px-2 py-1"><i class="fas fa-spinner fa-spin-pulse me-1"></i>Waiting</span>';
+                        statusBadge = '<span class="badge bg-light text-muted border px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-clock me-1"></i>Waiting</span>';
                     }
 
                     const dt = row.reservation_date ? row.reservation_date.substring(0, 16) : '';
                     const metaSub = row.borrower_type === 'student'
-                        ? `Roll: ${escapeHtml(row.roll_number || 'N/A')} • ${escapeHtml(row.dept_name || '')}`
-                        : `Staff • ${escapeHtml(row.requester_email || '')}`;
+                        ? `Roll: ${escapeHtml(row.roll_number || 'N/A')} &bull; ${escapeHtml(row.dept_name || '')}`
+                        : `Staff &bull; ${escapeHtml(row.requester_email || '')}`;
 
                     html += `
                         <tr>
                             <td class="text-center fw-bold text-dark">#${row.queue_position}</td>
                             <td>
                                 <strong class="text-dark d-block">${escapeHtml(row.requester_name)}</strong>
-                                <span class="badge bg-light text-dark border">${escapeHtml(row.borrower_type)}</span>
+                                <span class="badge bg-light text-dark border rounded-pill px-2 py-0.5 small">${escapeHtml(row.borrower_type)}</span>
                             </td>
                             <td class="text-muted small">${metaSub}</td>
                             <td class="text-muted small">${escapeHtml(dt)}</td>
                             <td>${statusBadge}</td>
                             <td>${holdingCol}</td>
                             <td class="text-end pe-3">
-                                <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2.5 rounded-pill js-btn-cancel-resv"
+                                <button type="button" class="btn btn-sm btn-outline-danger py-1 px-3 rounded-pill js-btn-cancel-resv fw-bold"
                                    data-id="${row.id}"
                                    data-patron="${escapeHtml(row.requester_name)}"
                                    title="Cancel Reservation">
-                                    <i class="fas fa-times me-1"></i> Cancel
+                                    <i class="ti ti-x me-1"></i> Cancel
                                 </button>
                             </td>
                         </tr>
@@ -875,7 +877,7 @@
                 $('#resvQueueTableBody').html(`
                     <tr>
                         <td colspan="7" class="text-center py-4 text-danger">
-                            <i class="fas fa-exclamation-triangle me-1"></i> Failed to load reservation queue.
+                            <i class="ti ti-alert-triangle me-1"></i> Failed to load reservation queue.
                         </td>
                     </tr>
                 `);
@@ -884,7 +886,7 @@
             $('#resvQueueTableBody').html(`
                 <tr>
                     <td colspan="7" class="text-center py-4 text-danger">
-                        <i class="fas fa-plug me-1"></i> Server connection failed.
+                        <i class="ti ti-plug me-1"></i> Server connection failed.
                     </td>
                 </tr>
             `);

@@ -22,29 +22,29 @@
                 <?php if (empty($sessions)): ?>
                     <tr>
                         <td colspan="8" class="lib-empty-state text-center py-5">
-                            <div class="lib-empty-icon mb-3"><i class="fas fa-clipboard-list fa-3x text-muted"></i></div>
+                            <div class="lib-empty-icon mb-3"><i class="ti ti-clipboard-list"></i></div>
                             <h5 class="fw-bold text-dark mb-1">No Audit Sessions Recorded</h5>
                             <p class="text-muted mb-3">Start a physical stock-take session to audit shelf racks and reconcile inventory.</p>
-                            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3.5 py-1.5" data-bs-toggle="modal" data-bs-target="#newAuditSessionModal">
-                                <i class="ti ti-plus me-1"></i> Start First Audit Session
+                            <button type="button" class="btn-add-main sa-btn-primary" data-bs-toggle="modal" data-bs-target="#newAuditSessionModal">
+                                <i class="ti ti-plus"></i> Start First Audit Session
                             </button>
                         </td>
                     </tr>
                 <?php else: ?>
                     <?php foreach ($sessions as $s): 
-                        $statusClass = 'bg-primary-subtle text-primary border border-primary-subtle';
+                        $statusClass = 'status-pending';
                         $statusText = 'In Progress';
                         if ($s['status'] === 'completed') {
-                            $statusClass = 'bg-success-subtle text-success border border-success-subtle';
+                            $statusClass = 'status-approved';
                             $statusText = 'Completed';
                         } elseif ($s['status'] === 'cancelled') {
-                            $statusClass = 'bg-secondary-subtle text-secondary border border-secondary-subtle';
+                            $statusClass = 'status-rejected';
                             $statusText = 'Cancelled';
                         }
 
                         $scopeText = 'Entire Catalog';
                         if (!empty($s['target_rack']) && !empty($s['target_category'])) {
-                            $scopeText = "Rack: " . htmlspecialchars($s['target_rack']) . " • " . htmlspecialchars($s['target_category']);
+                            $scopeText = "Rack: " . htmlspecialchars($s['target_rack']) . " &bull; " . htmlspecialchars($s['target_category']);
                         } elseif (!empty($s['target_rack'])) {
                             $scopeText = "Rack: " . htmlspecialchars($s['target_rack']);
                         } elseif (!empty($s['target_category'])) {
@@ -54,13 +54,13 @@
                         <tr>
                             <td>
                                 <strong class="text-dark d-block"><?= htmlspecialchars($s['session_name']) ?></strong>
-                                <span class="text-muted small"><i class="fas fa-filter me-1 text-primary"></i> <?= $scopeText ?></span>
+                                <span class="text-muted small"><i class="ti ti-filter text-primary me-1"></i> <?= $scopeText ?></span>
                             </td>
                             <td>
                                 <div class="text-dark small"><?= htmlspecialchars($s['created_by']) ?></div>
-                                <div class="text-muted small"><?= date('d M Y H:i', strtotime($s['created_at'])) ?></div>
+                                <div class="text-muted small"><?= date('d M Y, h:i A', strtotime($s['created_at'])) ?></div>
                             </td>
-                            <td><span class="badge <?= $statusClass ?> rounded-pill px-2.5 py-1"><?= $statusText ?></span></td>
+                            <td><span class="status-badge <?= $statusClass ?>"><?= $statusText ?></span></td>
                             <td class="fw-bold text-dark"><?= (int)$s['total_expected_books'] ?></td>
                             <td class="fw-bold text-primary"><?= (int)$s['total_scanned_copies'] ?></td>
                             <td>
@@ -69,14 +69,14 @@
                             </td>
                             <td>
                                 <?php if ((int)$s['total_discrepancies'] > 0): ?>
-                                    <span class="badge bg-warning-subtle text-warning-emphasis px-2 py-1"><?= (int)$s['total_discrepancies'] ?> Discrepancies</span>
+                                    <span class="badge bg-warning-subtle text-warning-emphasis px-2.5 py-1 rounded-pill fw-bold"><?= (int)$s['total_discrepancies'] ?> Discrepancies</span>
                                 <?php else: ?>
-                                    <span class="badge bg-light text-muted border px-2 py-1">0 Discrepancies</span>
+                                    <span class="badge bg-light text-muted border px-2.5 py-1 rounded-pill">0 Discrepancies</span>
                                 <?php endif; ?>
                             </td>
                             <td class="text-end pe-4">
-                                <a href="library_audit.php?session_id=<?= (int)$s['id'] ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1">
-                                    <i class="fas fa-desktop me-1"></i> <?= ($s['status'] === 'in_progress') ? 'Open Terminal' : 'View Audit' ?>
+                                <a href="library_audit.php?session_id=<?= (int)$s['id'] ?>" class="btn-header-nav py-1 px-3" style="font-size: 0.82rem;">
+                                    <i class="ti ti-device-desktop"></i> <?= ($s['status'] === 'in_progress') ? 'Open Terminal' : 'View Audit' ?>
                                 </a>
                             </td>
                         </tr>

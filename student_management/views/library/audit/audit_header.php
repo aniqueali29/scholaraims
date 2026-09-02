@@ -8,8 +8,8 @@ ob_start();
 ?>
 <div class="d-flex gap-2 justify-content-md-end flex-wrap align-items-center">
     <?php if ($active_session_id > 0): ?>
-        <a href="library_audit.php" class="btn btn-outline-secondary rounded-pill px-3 py-2 text-nowrap shadow-sm">
-            <i class="fas fa-arrow-left me-1.5"></i> All Audit Sessions
+        <a href="library_audit.php" class="btn-header-nav">
+            <i class="ti ti-arrow-left"></i> All Audit Sessions
         </a>
     <?php endif; ?>
     <button type="button" class="btn-add-main sa-btn-primary" data-bs-toggle="modal" data-bs-target="#newAuditSessionModal">
