@@ -788,8 +788,8 @@ class TimetableService {
                 // Log context
                 $sub_log = $is_break ? ($break_label ?: 'Break') : 'Unknown Subject';
                 if (!$is_break && $subject_id > 0) {
-                    $gs = $this->conn->prepare("SELECT subject_name FROM subjects WHERE id = ?");
-                    $gs->bind_param("i", $subject_id);
+                    $gs = $this->conn->prepare("SELECT subject_name FROM subjects WHERE id = ? AND institution_id = ?");
+                    $gs->bind_param("ii", $subject_id, $this->institution_id);
                     $gs->execute();
                     $sub_log = $gs->get_result()->fetch_assoc()['subject_name'] ?? 'Unknown Subject';
                     $gs->close();
@@ -806,8 +806,8 @@ class TimetableService {
 
                 $staff_log = 'TBA';
                 if ($staff_id > 0) {
-                    $gst = $this->conn->prepare("SELECT name FROM users WHERE id = ?");
-                    $gst->bind_param("i", $staff_id);
+                    $gst = $this->conn->prepare("SELECT name FROM users WHERE id = ? AND institution_id = ?");
+                    $gst->bind_param("ii", $staff_id, $this->institution_id);
                     $gst->execute();
                     $staff_log = $gst->get_result()->fetch_assoc()['name'] ?? 'Unknown Staff';
                     $gst->close();
@@ -1036,15 +1036,15 @@ class TimetableService {
             $skipped_subject = 0;
             $skipped_conflict = 0;
 
-            $check_conflict_stmt_sec = $this->conn->prepare("SELECT id FROM timetables 
-                WHERE institution_id=? AND day_of_week=? 
+            $check_conflict_stmt_sec = $this->conn->prepare("SELECT id FROM timetables
+                WHERE institution_id=? AND (session_id = ? OR ? = -1) AND day_of_week=?
                 AND ((class_name=? AND (section=? OR section IS NULL OR section = '') AND start_time < ? AND end_time > ?)
                   OR (staff_id = ? AND staff_id > 0 AND start_time < ? AND end_time > ?)
                   OR (room_number = ? AND room_number != '' AND start_time < ? AND end_time > ?)
                 ) LIMIT 1");
 
-            $check_conflict_stmt_all = $this->conn->prepare("SELECT id FROM timetables 
-                WHERE institution_id=? AND day_of_week=? 
+            $check_conflict_stmt_all = $this->conn->prepare("SELECT id FROM timetables
+                WHERE institution_id=? AND (session_id = ? OR ? = -1) AND day_of_week=?
                 AND ((class_name=? AND start_time < ? AND end_time > ?)
                   OR (staff_id = ? AND staff_id > 0 AND start_time < ? AND end_time > ?)
                   OR (room_number = ? AND room_number != '' AND start_time < ? AND end_time > ?)
@@ -1083,16 +1083,16 @@ class TimetableService {
                 $s_day = $slot['day_of_week'];
 
                 if ($to_section !== '') {
-                    $check_conflict_stmt_sec->bind_param("isssssisssss", 
-                        $this->institution_id, $s_day, 
+                    $check_conflict_stmt_sec->bind_param("iiisssssisssss",
+                        $this->institution_id, $this->active_session_id, $this->active_session_id, $s_day,
                         $to_class, $to_section, $s_end, $s_start,
                         $s_staff, $s_end, $s_start,
                         $s_room, $s_end, $s_start
                     );
                     $check_stmt = $check_conflict_stmt_sec;
                 } else {
-                    $check_conflict_stmt_all->bind_param("issssisssss", 
-                        $this->institution_id, $s_day, 
+                    $check_conflict_stmt_all->bind_param("iiissssisssss",
+                        $this->institution_id, $this->active_session_id, $this->active_session_id, $s_day,
                         $to_class, $s_end, $s_start,
                         $s_staff, $s_end, $s_start,
                         $s_room, $s_end, $s_start
@@ -1163,8 +1163,8 @@ class TimetableService {
             return ['status' => 'error', 'message' => 'Invalid day specified.'];
         }
 
-        $q = $this->conn->prepare("SELECT t.class_name, t.start_time, t.end_time, t.staff_id, t.room_number, t.section, t.technology_id, s.technology_id AS subject_technology_id FROM timetables t LEFT JOIN subjects s ON s.id = t.subject_id AND s.institution_id = t.institution_id WHERE t.id=? AND t.institution_id=?");
-        $q->bind_param("ii", $slot_id, $this->institution_id);
+        $q = $this->conn->prepare("SELECT t.class_name, t.start_time, t.end_time, t.staff_id, t.room_number, t.section, t.technology_id, s.technology_id AS subject_technology_id FROM timetables t LEFT JOIN subjects s ON s.id = t.subject_id AND s.institution_id = t.institution_id WHERE t.id=? AND t.institution_id=? AND (t.session_id = ? OR ? = -1)");
+        $q->bind_param("iiii", $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
         $q->execute();
         $res = $q->get_result();
         if ($res->num_rows === 0) {
@@ -1186,9 +1186,9 @@ class TimetableService {
         $tech_id = (int)$slot_data['technology_id'];
         
         // Check class overlap
-        $ov_stmt = $this->conn->prepare("SELECT id FROM timetables WHERE institution_id=? AND class_name=? AND day_of_week=? AND start_time < ? AND end_time > ? AND id != ? AND (technology_id = ? OR technology_id IS NULL OR ? IS NULL) AND (section = ? OR section IS NULL OR section = '' OR ? IS NULL)");
+        $ov_stmt = $this->conn->prepare("SELECT id FROM timetables WHERE institution_id=? AND (session_id = ? OR ? = -1) AND class_name=? AND day_of_week=? AND start_time < ? AND end_time > ? AND id != ? AND (technology_id = ? OR technology_id IS NULL OR ? IS NULL) AND (section = ? OR section IS NULL OR section = '' OR ? IS NULL)");
         $sec_val = $section;
-        $ov_stmt->bind_param("issssiiiss", $this->institution_id, $class_name, $new_day, $end, $start, $slot_id, $tech_id, $tech_id, $sec_val, $sec_val);
+        $ov_stmt->bind_param("iiissssiiiss", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name, $new_day, $end, $start, $slot_id, $tech_id, $tech_id, $sec_val, $sec_val);
         $ov_stmt->execute();
         if ($ov_stmt->get_result()->num_rows > 0) {
             $ov_stmt->close();
@@ -1198,8 +1198,8 @@ class TimetableService {
 
         // Check teacher overlap
         if ($staff_id > 0) {
-            $t_stmt = $this->conn->prepare("SELECT id FROM timetables WHERE institution_id=? AND staff_id=? AND day_of_week=? AND start_time < ? AND end_time > ? AND id != ?");
-            $t_stmt->bind_param("iisssi", $this->institution_id, $staff_id, $new_day, $end, $start, $slot_id);
+            $t_stmt = $this->conn->prepare("SELECT id FROM timetables WHERE institution_id=? AND (session_id = ? OR ? = -1) AND staff_id=? AND day_of_week=? AND start_time < ? AND end_time > ? AND id != ?");
+            $t_stmt->bind_param("iiiisssi", $this->institution_id, $this->active_session_id, $this->active_session_id, $staff_id, $new_day, $end, $start, $slot_id);
             $t_stmt->execute();
             if ($t_stmt->get_result()->num_rows > 0) {
                 $t_stmt->close();
@@ -1210,8 +1210,8 @@ class TimetableService {
 
         // Check room overlap
         if (!empty($room)) {
-             $r_stmt = $this->conn->prepare("SELECT id FROM timetables WHERE institution_id=? AND room_number=? AND day_of_week=? AND start_time < ? AND end_time > ? AND id != ?");
-             $r_stmt->bind_param("issssi", $this->institution_id, $room, $new_day, $end, $start, $slot_id);
+             $r_stmt = $this->conn->prepare("SELECT id FROM timetables WHERE institution_id=? AND (session_id = ? OR ? = -1) AND room_number=? AND day_of_week=? AND start_time < ? AND end_time > ? AND id != ?");
+             $r_stmt->bind_param("iiissssi", $this->institution_id, $this->active_session_id, $this->active_session_id, $room, $new_day, $end, $start, $slot_id);
              $r_stmt->execute();
              if ($r_stmt->get_result()->num_rows > 0) {
                  $room_esc = htmlspecialchars($room, ENT_QUOTES, 'UTF-8');
@@ -1221,8 +1221,8 @@ class TimetableService {
              $r_stmt->close();
         }
 
-        $stmt = $this->conn->prepare("UPDATE timetables SET day_of_week = ? WHERE id = ? AND institution_id = ?");
-        $stmt->bind_param("sii", $new_day, $slot_id, $this->institution_id);
+        $stmt = $this->conn->prepare("UPDATE timetables SET day_of_week = ? WHERE id = ? AND institution_id = ? AND (session_id = ? OR ? = -1)");
+        $stmt->bind_param("siiii", $new_day, $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
         
         if ($stmt->execute()) {
             $get_sub = $this->conn->prepare("SELECT t.class_name, COALESCE(s.subject_name, t.break_label) as subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id WHERE t.id = ? AND t.institution_id = ?");
