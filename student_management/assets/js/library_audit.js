@@ -64,8 +64,9 @@
             condition: condition,
             csrf_token: getAuditCsrf()
         }, function(resp) {
-            input.prop('disabled', false).val('').focus();
-            if (resp.success) {
+            input.prop('disabled', false).focus();
+            if (resp && resp.success) {
+                input.val('');
                 $('#auditLastScanFeedbackText').text(resp.message);
                 $('#auditLastScanFeedback').removeClass('d-none').css('display', 'flex');
                 notify(resp.message, 'success');
@@ -76,11 +77,13 @@
                     });
                 }, 4000);
             } else {
-                notify(resp.message || 'Scan rejected.', 'danger');
+                input.select();
+                notify((resp && resp.message) ? resp.message : 'Scan rejected.', 'danger');
             }
-        }, 'json').fail(function() {
-            input.prop('disabled', false).focus();
-            notify('Server connection failed during scan.', 'danger');
+        }, 'json').fail(function(xhr) {
+            input.prop('disabled', false).select();
+            const errMsg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Server connection failed during scan.';
+            notify(errMsg, 'danger');
         });
     }
 

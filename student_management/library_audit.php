@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     if ($action === 'create_session') {
         $result = LibraryService::createAuditSession($conn, $inst_id, $_POST, $admin_email);
-        libraryAuditJson($result, $result['success'] ? 200 : 400);
+        libraryAuditJson($result, 200);
     }
 
     if ($action === 'scan_item') {
@@ -67,14 +67,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $code = trim((string)($_POST['code'] ?? ''));
         $condition = trim((string)($_POST['condition'] ?? 'good'));
         $result = LibraryService::scanAuditItem($conn, $inst_id, $sessionId, $code, $condition, $admin_email);
-        libraryAuditJson($result, $result['success'] ? 200 : 400);
+        libraryAuditJson($result, 200);
     }
 
     if ($action === 'get_session_details') {
         $sessionId = (int)($_POST['session_id'] ?? 0);
         $filter = (string)($_POST['filter'] ?? 'all');
         $result = LibraryService::getAuditSessionDetails($conn, $inst_id, $sessionId, $filter);
-        libraryAuditJson($result, $result['success'] ? 200 : 400);
+        libraryAuditJson($result, 200);
     }
 
     if ($action === 'reconcile_session') {
@@ -82,10 +82,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $actions = json_decode((string)($_POST['actions_json'] ?? '{}'), true) ?: [];
         $reason = trim((string)($_POST['reason'] ?? 'Physical stock audit reconciliation'));
         $result = LibraryService::reconcileAuditDiscrepancies($conn, $inst_id, $sessionId, $actions, $reason, $admin_email);
-        libraryAuditJson($result, $result['success'] ? 200 : 400);
+        libraryAuditJson($result, 200);
     }
 
-    libraryAuditJson(['success' => false, 'message' => 'Invalid action specified.'], 400);
+    libraryAuditJson(['success' => false, 'message' => 'Invalid action specified.'], 200);
 }
 
 // 2. Data for View Presentation
