@@ -221,7 +221,7 @@
                 const modal = bootstrap.Modal.getInstance(modalEl);
                 if (modal) modal.hide();
                 notify(resp.message, 'success');
-                const targetUrl = `library_audit.php?session_id=${sessionId}`;
+                const targetUrl = 'library_audit.php';
                 if (typeof loadModule === 'function') loadModule(targetUrl);
                 else window.location.href = targetUrl;
             } else {

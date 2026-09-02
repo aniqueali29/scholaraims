@@ -26,6 +26,7 @@
     'library_analytics': 'library-analytics',
     'library_books': 'library-books',
     'library_transactions': 'library-transactions',
+    'library_audit': 'library-audit',
     'staff_library': 'staff-library',
     'fees': 'finance',
     'fee_invoices': 'invoices',
