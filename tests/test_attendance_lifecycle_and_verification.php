@@ -115,6 +115,30 @@ try {
     $stmt->execute(); $studentA4 = (int)$conn->insert_id;
     $stmt->close();
 
+    // Secondary session for Tenant A to test cross-session rejection within same tenant
+    $sessNameA2 = 'Session A2 ' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
+    $stmt->bind_param('iss', $tenantA, $sessNameA2, $sessNameA2);
+    $stmt->execute();
+    $sessA2 = (int)$conn->insert_id;
+    $stmt->close();
+
+    // Student A (Section B) - Same tenant and active session, different section
+    $rollSecB = 'R-SECB-' . $suffix; $nameSecB = 'Student Section B';
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, 'B', 'active')");
+    $stmt->bind_param('iisss', $tenantA, $sessA, $rollSecB, $nameSecB, $className);
+    $stmt->execute();
+    $studentA_secB = (int)$conn->insert_id;
+    $stmt->close();
+
+    // Student A (Other Session) - Same tenant, different academic session
+    $rollOtherSess = 'R-SESS2-' . $suffix; $nameOtherSess = 'Student Inactive Session';
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, 'active')");
+    $stmt->bind_param('iissss', $tenantA, $sessA2, $rollOtherSess, $nameOtherSess, $className, $sectionA);
+    $stmt->execute();
+    $studentA_otherSess = (int)$conn->insert_id;
+    $stmt->close();
+
     // Student for Tenant B
     $rollB = 'RB-' . $suffix; $nameB1 = 'Foreign Student';
     $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, 'active')");
@@ -210,6 +234,28 @@ try {
     // CASE 4: Multi-Roll Batch Marking & Auto-Mark Remaining Absent
     // -----------------------------------------------------------------
     echo "--- Case 4: Multi-Roll Batch Marking & Auto-Mark Remaining Absent ---\n";
+    // 4.1 Verify markMultiRoll rejects/ignores same-tenant students outside selected section
+    $resWrongSecId = $serviceA->markMultiRoll([], [$studentA_secB], $today, $subjA, $className, $sectionA, 'present');
+    att_test_assert(($resWrongSecId['count'] ?? -1) === 0, "markMultiRoll marked a student from Section B when target was Section A (ID branch).");
+
+    $resWrongSecRoll = $serviceA->markMultiRoll([$rollSecB], [], $today, $subjA, $className, $sectionA, 'present');
+    att_test_assert(($resWrongSecRoll['count'] ?? -1) === 0, "markMultiRoll marked a student from Section B when target was Section A (Roll branch).");
+
+    // 4.2 Verify markMultiRoll rejects/ignores same-tenant students outside active session
+    $resWrongSessId = $serviceA->markMultiRoll([], [$studentA_otherSess], $today, $subjA, $className, $sectionA, 'present');
+    att_test_assert(($resWrongSessId['count'] ?? -1) === 0, "markMultiRoll marked a student from different session (ID branch).");
+
+    $resWrongSessRoll = $serviceA->markMultiRoll([$rollOtherSess], [], $today, $subjA, $className, $sectionA, 'present');
+    att_test_assert(($resWrongSessRoll['count'] ?? -1) === 0, "markMultiRoll marked a student from different session (Roll branch).");
+
+    // Confirm no attendance records created for the wrong cohort students
+    $chkCohort = $conn->prepare("SELECT COUNT(*) as cnt FROM attendance WHERE student_id IN (?, ?) AND subject_id = ? AND date = ?");
+    $chkCohort->bind_param('iiss', $studentA_secB, $studentA_otherSess, $subjA, $today);
+    $chkCohort->execute();
+    $cntCohort = (int)$chkCohort->get_result()->fetch_assoc()['cnt'];
+    $chkCohort->close();
+    att_test_assert($cntCohort === 0, "Unexpected attendance records found for wrong cohort students.");
+
     // Student 4 is still unmarked for today on subjA.
     $unmarkedCount = $serviceA->getUnmarkedCount($today, $subjA, $className, $sectionA, 0);
     att_test_assert($unmarkedCount === 1, "Expected 1 unmarked student (studentA4), got {$unmarkedCount}");
@@ -225,7 +271,7 @@ try {
     $s4Stmt->close();
     att_test_assert($s4Row['status'] === 'absent', "Remaining student was not marked absent.");
     att_test_assert($s4Row['remarks'] === 'Auto Absent Check', "Remarks mismatch on remaining absent.");
-    echo "  [PASS] Remaining unmarked student detected and auto-marked absent\n";
+    echo "  [PASS] Multi-roll strictly rejected wrong-section and wrong-session students, and remaining unmarked student detected and auto-marked absent\n";
 
     // -----------------------------------------------------------------
     // CASE 5: Daily Gate / Kiosk Scanning Lifecycle
@@ -270,7 +316,7 @@ try {
     // Students A2, A3, A4 do not have global_attendance records for today.
     $bulkAbsRes = $serviceA->bulkMarkAbsentsForDate($today, $emailA, $kioskSettings);
     att_test_assert(($bulkAbsRes['success'] ?? false) === true, "bulkMarkAbsentsForDate failed: " . ($bulkAbsRes['message'] ?? ''));
-    att_test_assert(($bulkAbsRes['count'] ?? 0) === 3, "Expected 3 students marked absent (A2, A3, A4), got {$bulkAbsRes['count']}");
+    att_test_assert(($bulkAbsRes['count'] ?? 0) === 4, "Expected 4 students marked absent (A2, A3, A4, SecB), got {$bulkAbsRes['count']}");
 
     // Retrieve one of the created absent log IDs
     $logStmt = $conn->prepare("SELECT id FROM global_attendance WHERE student_id = ? AND att_date = ? AND institution_id = ?");
@@ -315,6 +361,17 @@ try {
     $scanQr1 = AttendanceService::markQRAttendance($conn, $qrToken, $studentA1, $adminUserA, $tenantA, $sessA);
     att_test_assert(($scanQr1['success'] ?? false) === true, "markQRAttendance failed: " . ($scanQr1['error'] ?? ''));
     att_test_assert(($scanQr1['already'] ?? true) === false, "First QR scan reported already marked.");
+
+    // Assert that markQRAttendance recorded correct class_name and section
+    $qrRecStmt = $conn->prepare("SELECT class_name, section, status FROM attendance WHERE student_id = ? AND subject_id = ? AND date = ? AND institution_id = ?");
+    $qrRecStmt->bind_param('iisi', $studentA1, $qrSubjId, $today, $tenantA);
+    $qrRecStmt->execute();
+    $qrRecRow = $qrRecStmt->get_result()->fetch_assoc();
+    $qrRecStmt->close();
+    att_test_assert($qrRecRow !== null, "QR attendance record was not inserted in attendance table.");
+    att_test_assert($qrRecRow['class_name'] === $className, "QR attendance row class_name mismatch: expected {$className}, got '{$qrRecRow['class_name']}'");
+    att_test_assert($qrRecRow['section'] === $sectionA, "QR attendance row section mismatch: expected {$sectionA}, got '{$qrRecRow['section']}'");
+    att_test_assert($qrRecRow['status'] === 'present', "QR attendance row status is not present.");
 
     // Student A1 scans same QR code again: anti-replay test
     $scanQr2 = AttendanceService::markQRAttendance($conn, $qrToken, $studentA1, $adminUserA, $tenantA, $sessA);

@@ -2320,8 +2320,26 @@ class AttendanceService {
                 foreach ($studentIds as $s_id) {
                     $s_id = (int)$s_id;
                     $q = "SELECT id, class_name, section FROM students WHERE id = ? AND institution_id = ? AND status = 'active'";
+                    $params = [$s_id, $this->institution_id];
+                    $types = "ii";
+                    if (!empty($className)) {
+                        $q .= " AND class_name = ?";
+                        $params[] = $className;
+                        $types .= "s";
+                    }
+                    if (!empty($section)) {
+                        $q .= " AND section = ?";
+                        $params[] = $section;
+                        $types .= "s";
+                    }
+                    if ($this->session_id != -1) {
+                        $q .= " AND session_id = ?";
+                        $params[] = $this->session_id;
+                        $types .= "i";
+                    }
+
                     $st = $this->conn->prepare($q);
-                    $st->bind_param("ii", $s_id, $this->institution_id);
+                    $st->bind_param($types, ...$params);
                     $st->execute();
                     $sdata = $st->get_result()->fetch_assoc();
                     $st->close();
@@ -2335,6 +2353,8 @@ class AttendanceService {
                         $mark_stmt->execute();
                         $mark_stmt->close();
                         $marked_count++;
+                    } else {
+                        $failed_entries[] = (string)$s_id;
                     }
                 }
             } else {
@@ -2350,6 +2370,8 @@ class AttendanceService {
                     $params = [$this->institution_id, $roll, $strippedRoll];
                     $types = "iss";
                     if (!empty($className)) { $q .= " AND class_name = ?"; $params[] = $className; $types .= "s"; }
+                    if (!empty($section)) { $q .= " AND section = ?"; $params[] = $section; $types .= "s"; }
+                    if ($this->session_id != -1) { $q .= " AND session_id = ?"; $params[] = $this->session_id; $types .= "i"; }
 
                     $st = $this->conn->prepare($q);
                     $st->bind_param($types, ...$params);
@@ -2730,12 +2752,12 @@ class AttendanceService {
             }
 
             $stmt = $conn->prepare("INSERT INTO attendance 
-                                    (institution_id, session_id, student_id, subject_id, date, status, check_in_time, marked_by) 
-                                    VALUES (?, ?, ?, ?, ?, 'present', ?, ?)");
+                                    (institution_id, session_id, class_name, section, student_id, subject_id, date, status, check_in_time, marked_by)
+                                    VALUES (?, ?, ?, ?, ?, ?, ?, 'present', ?, ?)");
             if (!$stmt) {
                 throw new Exception("Database error saving attendance.");
             }
-            $stmt->bind_param("iiiissi", $institution_id, $active_session_id, $student_id, $subject_id, $today, $now, $user_id);
+            $stmt->bind_param("iissiissi", $institution_id, $active_session_id, $class_name, $section, $student_id, $subject_id, $today, $now, $user_id);
             $stmt->execute();
             $stmt->close();
 
