@@ -250,6 +250,14 @@ $activeSessionName = (string)($institution['active_session'] ?? 'Active');
                   <span class="hide-menu">Book Transactions</span>
                 </a>
               </li>
+              <li class="sidebar-item">
+                <a class="sidebar-link" href="library_audit.php" data-module="library_audit.php">
+                  <span>
+                    <i class="ti ti-clipboard-check"></i>
+                  </span>
+                  <span class="hide-menu">Stock & Shelf Audits</span>
+                </a>
+              </li>
               <?php endif; ?>
               <li class="sidebar-item">
                 <a class="sidebar-link" href="staff_library.php" data-module="staff_library.php">

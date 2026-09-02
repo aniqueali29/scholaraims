@@ -288,7 +288,7 @@ Use `E2E_TEST_` or `DEV_TEST_` data and remove it during teardown. Do not run de
 | **2** | **Bulk selection, category/rack relocation, stock invariants, safe 0-transaction deletion, 2-step CSV import** | ✅ **COMPLETED** | `tests/test_library_bulk_and_import.php` (42/42)<br>`specs/26_library_bulk_and_import.spec.js` (3/3) |
 | **3** | **Low-stock controls, stock adjustment audit history, reservation queue detail & auto-promotion** | ✅ **COMPLETED** | `tests/test_library_inventory_controls.php` (33/33)<br>`specs/27_library_inventory_controls.spec.js` (3/3) |
 | **4** | **Barcode / ISBN desk scanner workflow & fast-track circulation desk** | ✅ **COMPLETED** | `tests/test_library_desk_scanner.php` (28/28)<br>`specs/28_library_desk_scanner.spec.js` (3/3) |
-| **5** | Physical stock-take & shelf audit reconciliation sessions | ⏳ *Planned next* | Audit session tests |
+| **5** | **Physical stock-take & shelf audit reconciliation sessions** | ✅ **COMPLETED** | `tests/test_library_stock_audit.php` (28/28)<br>`specs/29_library_stock_audit.spec.js` (3/3) |
 | **6** | Optional copy-level barcode inventory (decision gate) | ⏳ *Under review* | Schema migration & copy tests |
 
 ---
@@ -343,6 +343,19 @@ Use `E2E_TEST_` or `DEV_TEST_` data and remove it during teardown. Do not run de
   - `LibraryService::quickDeskIssue()` enforces available stock, row locks (`SELECT ... FOR UPDATE`), duplicate loan prevention, and reservation priority.
   - Automatically fulfills active reservations when the queued patron borrows their held copy.
   - Decrements `available_qty` and records an immutable stock adjustment audit entry.
+
+### Milestone 5 — Physical Stock-Take & Shelf Audit Reconciliation Sessions (Completed)
+- **Scoped Audit Sessions (`library_audit_sessions` & `library_audit_session_items`)**:
+  - Migration `m034_library_stock_audit_sessions.php` adds session and item tables with tenant isolation.
+  - Allows scoping audits to a specific shelf rack, category, or entire catalog with an initial expected quantity snapshot.
+- **Non-Destructive Live Scanner Terminal**:
+  - USB scanner stream tracks scanned copies without altering live inventory during the physical count.
+  - Dynamically classifies items as `matched`, `missing`, `surplus`, `unexpected` (uncataloged barcodes), or `damaged`.
+  - Dynamic KPI cards, progress bar, and category tabs (`all`, `missing`, `matched`, `surplus`, `unexpected`, `damaged`).
+- **Safe Transactional Reconciliation (`reconcileAuditDiscrepancies`)**:
+  - Reviews discrepancies and applies verified physical counts with row locks (`SELECT ... FOR UPDATE`).
+  - Writes permanent stock adjustment audit entries to `library_stock_adjustments`.
+  - Marks the session as `completed` with full audit traceability.
 
 
 

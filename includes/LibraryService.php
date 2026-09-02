@@ -697,7 +697,21 @@ class LibraryService {
     }
 
     /**
-     * Get distinct book acquisition sources
+     * Get a single book record by ID with tenant isolation
+     */
+    public static function getBookById(mysqli $conn, int $inst_id, int $book_id): ?array {
+        if ($book_id <= 0) return null;
+        $stmt = $conn->prepare("SELECT * FROM library_books WHERE id = ? AND institution_id = ? LIMIT 1");
+        if (!$stmt) return null;
+        $stmt->bind_param("ii", $book_id, $inst_id);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $res ?: null;
+    }
+
+    /**
+     * Fast Barcode / ISBN Scan Resolution for Books
      */
     public static function getSources(mysqli $conn, int $inst_id): array {
         $stmt = $conn->prepare("SELECT DISTINCT book_source FROM library_books WHERE institution_id = ? AND book_source IS NOT NULL AND book_source != '' ORDER BY book_source ASC");
@@ -2714,6 +2728,458 @@ class LibraryService {
             'transaction_id' => $transaction_id,
             'fine_amount'    => $fine_amount
         ], $admin_email, $inst_name);
+    }
+
+    /**
+     * Create a new physical stock audit session
+     */
+    public static function createAuditSession(mysqli $conn, int $inst_id, array $data, string $admin_email): array {
+        $name = trim((string)($data['session_name'] ?? ''));
+        if ($name === '') {
+            $name = 'Physical Stock Audit — ' . date('d M Y H:i');
+        }
+
+        $rack = trim((string)($data['target_rack'] ?? ''));
+        if ($rack === 'all' || $rack === '') $rack = null;
+
+        $category = trim((string)($data['target_category'] ?? ''));
+        if ($category === 'all' || $category === '') $category = null;
+
+        $notes = trim((string)($data['notes'] ?? ''));
+
+        // Query targeted catalog books
+        $sql = "SELECT id, isbn, title, available_qty, total_qty FROM library_books WHERE institution_id = ?";
+        $params = [$inst_id];
+        $types = "i";
+
+        if ($rack !== null) {
+            $sql .= " AND location_rack = ?";
+            $params[] = $rack;
+            $types .= "s";
+        }
+        if ($category !== null) {
+            $sql .= " AND category = ?";
+            $params[] = $category;
+            $types .= "s";
+        }
+
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Database error preparing audit query.'];
+        }
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $targetBooks = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $totalExpected = count($targetBooks);
+
+        $insSession = $conn->prepare("
+            INSERT INTO library_audit_sessions 
+            (institution_id, session_name, target_rack, target_category, total_expected_books, total_missing_titles, total_discrepancies, notes, created_by) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        if (!$insSession) {
+            return ['success' => false, 'message' => 'Database error creating audit session.'];
+        }
+
+        $insSession->bind_param("isssiiiss", $inst_id, $name, $rack, $category, $totalExpected, $totalExpected, $totalExpected, $notes, $admin_email);
+        $insSession->execute();
+        $sessionId = (int)$conn->insert_id;
+        $insSession->close();
+
+        // Populate session items snapshot
+        if (!empty($targetBooks)) {
+            $insItem = $conn->prepare("
+                INSERT INTO library_audit_session_items 
+                (institution_id, session_id, book_id, scanned_isbn, scanned_title, expected_qty, scanned_qty, discrepancy_qty, item_status) 
+                VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'missing')
+            ");
+            foreach ($targetBooks as $tb) {
+                $bId = (int)$tb['id'];
+                $isbn = $tb['isbn'] ?: 'N/A';
+                $title = $tb['title'];
+                $expQty = (int)$tb['available_qty'];
+                $discQty = -$expQty;
+                $insItem->bind_param("iiissii", $inst_id, $sessionId, $bId, $isbn, $title, $expQty, $discQty);
+                $insItem->execute();
+            }
+            $insItem->close();
+        }
+
+        if (function_exists('logAdminAction')) {
+            logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_AUDIT_CREATE', "Created audit session #$sessionId \"$name\" ($totalExpected expected books)");
+        }
+
+        return [
+            'success'        => true,
+            'session_id'     => $sessionId,
+            'total_expected' => $totalExpected,
+            'message'        => "Audit session #$sessionId initialized with $totalExpected expected book(s)."
+        ];
+    }
+
+    /**
+     * Live scan input during an audit session (Non-destructive to live catalog)
+     */
+    public static function scanAuditItem(mysqli $conn, int $inst_id, int $session_id, string $code, string $condition = 'good', string $admin_email = ''): array {
+        $rawCode = trim($code);
+        if ($rawCode === '' || $session_id <= 0) {
+            return ['success' => false, 'message' => 'Invalid barcode or session.'];
+        }
+
+        $cleanIsbn = str_replace(['-', ' ', '_'], '', $rawCode);
+        $numericId = ctype_digit($rawCode) ? (int)$rawCode : 0;
+
+        // Check if session is active
+        $sStmt = $conn->prepare("SELECT id, status FROM library_audit_sessions WHERE id = ? AND institution_id = ?");
+        $sStmt->bind_param("ii", $session_id, $inst_id);
+        $sStmt->execute();
+        $session = $sStmt->get_result()->fetch_assoc();
+        $sStmt->close();
+
+        if (!$session || $session['status'] !== 'in_progress') {
+            return ['success' => false, 'message' => 'Audit session is not currently active.'];
+        }
+
+        // 1. Check if item exists in session items
+        $findItem = $conn->prepare("
+            SELECT i.* FROM library_audit_session_items i
+            WHERE i.session_id = ? AND i.institution_id = ?
+              AND (
+                  i.scanned_isbn = ?
+                  OR REPLACE(REPLACE(REPLACE(i.scanned_isbn, '-', ''), ' ', ''), '_', '') = ?
+                  OR (i.book_id = ? AND ? > 0)
+              )
+            LIMIT 1
+        ");
+        $findItem->bind_param("iissii", $session_id, $inst_id, $rawCode, $cleanIsbn, $numericId, $numericId);
+        $findItem->execute();
+        $item = $findItem->get_result()->fetch_assoc();
+        $findItem->close();
+
+        if ($item) {
+            // Existing item in snapshot
+            $itemId = (int)$item['id'];
+            $newScanned = (int)$item['scanned_qty'] + 1;
+            $expQty = (int)$item['expected_qty'];
+            $newDisc = $newScanned - $expQty;
+
+            $status = 'matched';
+            if ($condition === 'damaged') {
+                $status = 'damaged';
+            } elseif ($newScanned > $expQty) {
+                $status = 'surplus';
+            } elseif ($newScanned < $expQty) {
+                $status = 'missing';
+            }
+
+            $updItem = $conn->prepare("
+                UPDATE library_audit_session_items 
+                SET scanned_qty = ?, discrepancy_qty = ?, item_status = ?, last_scanned_at = NOW() 
+                WHERE id = ? AND institution_id = ?
+            ");
+            $updItem->bind_param("iisii", $newScanned, $newDisc, $status, $itemId, $inst_id);
+            $updItem->execute();
+            $updItem->close();
+
+            $scannedTitle = $item['scanned_title'];
+        } else {
+            // Check if book exists in main catalog
+            $findBook = $conn->prepare("
+                SELECT id, isbn, title, available_qty FROM library_books
+                WHERE institution_id = ?
+                  AND (
+                      isbn = ?
+                      OR REPLACE(REPLACE(REPLACE(isbn, '-', ''), ' ', ''), '_', '') = ?
+                      OR (id = ? AND ? > 0)
+                  )
+                LIMIT 1
+            ");
+            $findBook->bind_param("issii", $inst_id, $rawCode, $cleanIsbn, $numericId, $numericId);
+            $findBook->execute();
+            $catBook = $findBook->get_result()->fetch_assoc();
+            $findBook->close();
+
+            if ($catBook) {
+                $bId = (int)$catBook['id'];
+                $scannedTitle = $catBook['title'];
+                $scannedIsbn = $catBook['isbn'] ?: $rawCode;
+                $status = ($condition === 'damaged') ? 'damaged' : 'surplus';
+            } else {
+                $bId = null;
+                $scannedTitle = "Uncataloged Barcode ($rawCode)";
+                $scannedIsbn = $rawCode;
+                $status = 'unexpected';
+            }
+
+            $insNew = $conn->prepare("
+                INSERT INTO library_audit_session_items 
+                (institution_id, session_id, book_id, scanned_isbn, scanned_title, expected_qty, scanned_qty, discrepancy_qty, item_status, last_scanned_at) 
+                VALUES (?, ?, ?, ?, ?, 0, 1, 1, ?, NOW())
+            ");
+            $insNew->bind_param("iiisss", $inst_id, $session_id, $bId, $scannedIsbn, $scannedTitle, $status);
+            $insNew->execute();
+            $itemId = (int)$conn->insert_id;
+            $insNew->close();
+            $newScanned = 1;
+            $expQty = 0;
+            $newDisc = 1;
+        }
+
+        // Recalculate session totals
+        self::recalculateAuditSessionTotals($conn, $inst_id, $session_id);
+
+        return [
+            'success'          => true,
+            'item_id'          => $itemId,
+            'title'            => $scannedTitle,
+            'scanned_qty'      => $newScanned,
+            'expected_qty'     => $expQty,
+            'discrepancy_qty'  => $newDisc,
+            'status'           => $status,
+            'message'          => "Recorded scan for \"$scannedTitle\" (Total scanned: $newScanned / Exp: $expQty)"
+        ];
+    }
+
+    /**
+     * Recalculate and update aggregate tallies for an audit session
+     */
+    private static function recalculateAuditSessionTotals(mysqli $conn, int $inst_id, int $session_id): void {
+        $stmt = $conn->prepare("
+            SELECT 
+                SUM(scanned_qty) as total_scanned,
+                COUNT(CASE WHEN item_status = 'matched' THEN 1 END) as total_matched,
+                COUNT(CASE WHEN item_status = 'missing' THEN 1 END) as total_missing,
+                COUNT(CASE WHEN item_status IN ('missing', 'surplus', 'unexpected', 'damaged') THEN 1 END) as total_discrepancies
+            FROM library_audit_session_items
+            WHERE session_id = ? AND institution_id = ?
+        ");
+        $stmt->bind_param("ii", $session_id, $inst_id);
+        $stmt->execute();
+        $totals = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        $scannedCopies = (int)($totals['total_scanned'] ?? 0);
+        $matchedTitles = (int)($totals['total_matched'] ?? 0);
+        $missingTitles = (int)($totals['total_missing'] ?? 0);
+        $discrepancies = (int)($totals['total_discrepancies'] ?? 0);
+
+        $upd = $conn->prepare("
+            UPDATE library_audit_sessions 
+            SET total_scanned_copies = ?, total_matched_titles = ?, total_missing_titles = ?, total_discrepancies = ? 
+            WHERE id = ? AND institution_id = ?
+        ");
+        $upd->bind_param("iiiiii", $scannedCopies, $matchedTitles, $missingTitles, $discrepancies, $session_id, $inst_id);
+        $upd->execute();
+        $upd->close();
+    }
+
+    /**
+     * Get detailed audit session data with items filtered by category/status
+     */
+    public static function getAuditSessionDetails(mysqli $conn, int $inst_id, int $session_id, string $filter = 'all'): array {
+        if ($session_id <= 0) return ['success' => false, 'message' => 'Invalid session ID.'];
+
+        $sStmt = $conn->prepare("SELECT * FROM library_audit_sessions WHERE id = ? AND institution_id = ?");
+        $sStmt->bind_param("ii", $session_id, $inst_id);
+        $sStmt->execute();
+        $session = $sStmt->get_result()->fetch_assoc();
+        $sStmt->close();
+
+        if (!$session) {
+            return ['success' => false, 'message' => 'Audit session not found.'];
+        }
+
+        $filter = strtolower(trim($filter));
+        $validFilters = ['all', 'matched', 'missing', 'surplus', 'unexpected', 'damaged', 'pending', 'reconciled'];
+        if (!in_array($filter, $validFilters, true)) $filter = 'all';
+
+        $sql = "SELECT * FROM library_audit_session_items WHERE session_id = ? AND institution_id = ?";
+        $params = [$session_id, $inst_id];
+        $types = "ii";
+
+        if ($filter !== 'all') {
+            if (in_array($filter, ['pending', 'reconciled', 'ignored'], true)) {
+                $sql .= " AND reconciliation_status = ?";
+                $params[] = $filter;
+                $types .= "s";
+            } else {
+                $sql .= " AND item_status = ?";
+                $params[] = $filter;
+                $types .= "s";
+            }
+        }
+        $sql .= " ORDER BY (CASE WHEN item_status = 'missing' THEN 1 WHEN item_status = 'surplus' THEN 2 WHEN item_status = 'damaged' THEN 3 ELSE 4 END), id ASC";
+
+        $iStmt = $conn->prepare($sql);
+        $iStmt->bind_param($types, ...$params);
+        $iStmt->execute();
+        $items = $iStmt->get_result()->fetch_all(MYSQLI_ASSOC) ?: [];
+        $iStmt->close();
+
+        $exp = max(1, (int)$session['total_expected_books']);
+        $matched = (int)$session['total_matched_titles'];
+        $progressPct = min(100, round(($matched / $exp) * 100, 1));
+
+        return [
+            'success'      => true,
+            'session'      => $session,
+            'progress_pct' => $progressPct,
+            'items'        => $items,
+            'filter'       => $filter
+        ];
+    }
+
+    /**
+     * Transactionally reconcile audit discrepancies and update live inventory
+     */
+    public static function reconcileAuditDiscrepancies(
+        mysqli $conn,
+        int $inst_id,
+        int $session_id,
+        array $actions,
+        string $reason,
+        string $admin_email
+    ): array {
+        if ($session_id <= 0) return ['success' => false, 'message' => 'Invalid session ID.'];
+
+        $sStmt = $conn->prepare("SELECT id, session_name, status FROM library_audit_sessions WHERE id = ? AND institution_id = ?");
+        $sStmt->bind_param("ii", $session_id, $inst_id);
+        $sStmt->execute();
+        $session = $sStmt->get_result()->fetch_assoc();
+        $sStmt->close();
+
+        if (!$session || $session['status'] !== 'in_progress') {
+            return ['success' => false, 'message' => 'Audit session is not in progress or already finalized.'];
+        }
+
+        if (trim($reason) === '') {
+            $reason = 'Physical stock audit reconciliation';
+        }
+
+        $conn->begin_transaction();
+        try {
+            // Fetch all items for this session
+            $getItems = $conn->prepare("SELECT * FROM library_audit_session_items WHERE session_id = ? AND institution_id = ?");
+            $getItems->bind_param("ii", $session_id, $inst_id);
+            $getItems->execute();
+            $items = $getItems->get_result()->fetch_all(MYSQLI_ASSOC);
+            $getItems->close();
+
+            $reconciledCount = 0;
+            $updItem = $conn->prepare("UPDATE library_audit_session_items SET reconciliation_status = ?, reconciliation_note = ? WHERE id = ? AND institution_id = ?");
+            $lockBook = $conn->prepare("SELECT id, title, total_qty, available_qty FROM library_books WHERE id = ? AND institution_id = ? FOR UPDATE");
+            $updBook = $conn->prepare("UPDATE library_books SET total_qty = ?, available_qty = ? WHERE id = ? AND institution_id = ?");
+
+            foreach ($items as $it) {
+                $itemId = (int)$it['id'];
+                $bId = (int)($it['book_id'] ?? 0);
+                $action = $actions[$itemId] ?? 'accept_scan'; // default accept_scan or ignore
+
+                if ($action === 'accept_scan' && $bId > 0) {
+                    $lockBook->bind_param("ii", $bId, $inst_id);
+                    $lockBook->execute();
+                    $bRow = $lockBook->get_result()->fetch_assoc();
+
+                    if ($bRow) {
+                        $prevTot = (int)$bRow['total_qty'];
+                        $prevAvail = (int)$bRow['available_qty'];
+                        $scanned = (int)$it['scanned_qty'];
+                        $exp = (int)$it['expected_qty'];
+                        $diff = $scanned - $exp;
+
+                        // New quantities
+                        $newAvail = max(0, $prevAvail + $diff);
+                        $newTot = max($newAvail, $prevTot + $diff);
+
+                        $updBook->bind_param("iiii", $newTot, $newAvail, $bId, $inst_id);
+                        $updBook->execute();
+
+                        // Log stock adjustment
+                        self::logStockAdjustment(
+                            $conn, $inst_id, $bId, 'manual_edit', abs($diff),
+                            $prevTot, $newTot, $prevAvail, $newAvail,
+                            "Session #$session_id reconciliation: $reason", $admin_email
+                        );
+                    }
+
+                    $recStatus = 'reconciled';
+                    $note = "Adjusted live stock to match verified scan count ($scanned)";
+                } else {
+                    $recStatus = 'ignored';
+                    $note = "Discrepancy reviewed and acknowledged without catalog mutation";
+                }
+
+                $updItem->bind_param("ssii", $recStatus, $note, $itemId, $inst_id);
+                $updItem->execute();
+                $reconciledCount++;
+            }
+
+            $lockBook->close();
+            $updBook->close();
+            $updItem->close();
+
+            // Mark session as completed
+            $finSession = $conn->prepare("UPDATE library_audit_sessions SET status = 'completed', completed_at = NOW() WHERE id = ? AND institution_id = ?");
+            $finSession->bind_param("ii", $session_id, $inst_id);
+            $finSession->execute();
+            $finSession->close();
+
+            $conn->commit();
+
+            if (function_exists('logAdminAction')) {
+                logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_AUDIT_RECONCILE', "Finalized and reconciled audit session #$session_id ($reconciledCount items reconciled). Reason: $reason");
+            }
+
+            return [
+                'success' => true,
+                'message' => "Audit session #$session_id successfully finalized and reconciled into live inventory."
+            ];
+        } catch (Throwable $e) {
+            $conn->rollback();
+            return ['success' => false, 'message' => 'Reconciliation failed: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Get list of historical and active audit sessions
+     */
+    public static function getAuditSessionsList(mysqli $conn, int $inst_id, int $page = 1, int $per_page = 10): array {
+        $page = max(1, $page);
+        $per_page = in_array($per_page, [10, 25, 50, 100], true) ? $per_page : 10;
+        $offset = ($page - 1) * $per_page;
+
+        $cStmt = $conn->prepare("SELECT COUNT(*) as c FROM library_audit_sessions WHERE institution_id = ?");
+        $cStmt->bind_param("i", $inst_id);
+        $cStmt->execute();
+        $totalRecords = (int)($cStmt->get_result()->fetch_assoc()['c'] ?? 0);
+        $cStmt->close();
+
+        $totalPages = max(1, (int)ceil($totalRecords / $per_page));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $per_page;
+
+        $stmt = $conn->prepare("
+            SELECT s.*
+            FROM library_audit_sessions s
+            WHERE s.institution_id = ?
+            ORDER BY s.id DESC
+            LIMIT ? OFFSET ?
+        ");
+        $stmt->bind_param("iii", $inst_id, $per_page, $offset);
+        $stmt->execute();
+        $sessions = $stmt->get_result()->fetch_all(MYSQLI_ASSOC) ?: [];
+        $stmt->close();
+
+        return [
+            'sessions'      => $sessions,
+            'total_records' => $totalRecords,
+            'total_pages'   => $totalPages,
+            'current_page'  => $page,
+            'per_page'      => $per_page
+        ];
     }
 }
 
