@@ -279,6 +279,349 @@
             notify(format === 'pdf' ? 'Opening PDF in new tab...' : 'Opening CSV in new tab...', 'success');
         }
     });
+
+    // =========================================================================
+    // 12. Circulation Desk Scanner Workstation (Milestone 4)
+    // =========================================================================
+    let resolvedDeskBook = null;
+    let resolvedDeskBorrower = null;
+
+    function getDeskCsrf() {
+        return $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
+    }
+
+    function updateDeskIssueState() {
+        const btn = $('#btnDeskQuickIssue');
+        const note = $('#deskIssueValidationNote');
+
+        if (!resolvedDeskBook && !resolvedDeskBorrower) {
+            btn.prop('disabled', true);
+            note.html('<span class="text-muted">Scan both a book and a patron to enable quick checkout.</span>');
+            return;
+        }
+
+        if (!resolvedDeskBook) {
+            btn.prop('disabled', true);
+            note.html('<span class="text-warning"><i class="fas fa-barcode me-1"></i> Scan or enter a book ISBN / barcode to proceed.</span>');
+            return;
+        }
+
+        if (!resolvedDeskBorrower) {
+            btn.prop('disabled', true);
+            note.html('<span class="text-warning"><i class="fas fa-id-card me-1"></i> Scan or enter patron ID / roll number to proceed.</span>');
+            return;
+        }
+
+        // Check Book Availability
+        if (resolvedDeskBook.available_qty <= 0) {
+            btn.prop('disabled', true);
+            note.html('<span class="text-danger fw-bold"><i class="fas fa-ban me-1"></i> Cannot issue: book is currently out of stock (0 copies).</span>');
+            return;
+        }
+
+        // Check Borrower Eligibility
+        if (!resolvedDeskBorrower.can_borrow) {
+            btn.prop('disabled', true);
+            const reason = resolvedDeskBorrower.reasons_cannot_borrow && resolvedDeskBorrower.reasons_cannot_borrow[0]
+                ? resolvedDeskBorrower.reasons_cannot_borrow[0]
+                : 'Patron has reached loan limit or has overdue books.';
+            note.html(`<span class="text-danger fw-bold"><i class="fas fa-ban me-1"></i> ${escapeHtml(reason)}</span>`);
+            return;
+        }
+
+        // Check if borrower already holds this specific book
+        if (Array.isArray(resolvedDeskBorrower.active_loans)) {
+            const alreadyHolds = resolvedDeskBorrower.active_loans.some(l => parseInt(l.book_id, 10) === resolvedDeskBook.id);
+            if (alreadyHolds) {
+                btn.prop('disabled', true);
+                note.html('<span class="text-danger fw-bold"><i class="fas fa-ban me-1"></i> Patron already has an active loan of this book title.</span>');
+                return;
+            }
+        }
+
+        // All checks passed
+        btn.prop('disabled', false);
+        note.html('<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i> Ready for instant checkout.</span>');
+    }
+
+    function resolveDeskBook(code) {
+        if (!code || !code.trim()) return;
+        const input = $('#deskScanBookInput');
+        input.prop('disabled', true);
+
+        $.post(getEndpoint('library_transactions.php'), {
+            action: 'scan_resolve_book',
+            code: code.trim(),
+            csrf_token: getDeskCsrf()
+        }, function(resp) {
+            input.prop('disabled', false).focus();
+            if (resp.success && resp.found && resp.book) {
+                resolvedDeskBook = resp.book;
+                $('#deskBookEmptyState').hide();
+                $('#deskBookResolvedState').fadeIn(150);
+
+                $('#deskBookTitle').text(resp.book.title);
+                $('#deskBookAuthor').text(`${resp.book.author} (${resp.book.publish_year || 'N/A'})`);
+                $('#deskBookIsbn').text(resp.book.isbn);
+                $('#deskBookRack').text(resp.book.location_rack);
+                $('#deskBookCategory').text(resp.book.category);
+
+                let badgeClass = 'bg-success-subtle text-success border border-success-subtle';
+                let badgeText = `${resp.book.available_qty} / ${resp.book.total_qty} in Stock`;
+                if (resp.book.stock_status === 'out_of_stock') {
+                    badgeClass = 'bg-danger-subtle text-danger border border-danger-subtle';
+                    badgeText = `Out of Stock (0 / ${resp.book.total_qty})`;
+                } else if (resp.book.stock_status === 'low_stock') {
+                    badgeClass = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                    badgeText = `Low Stock (${resp.book.available_qty} / ${resp.book.total_qty})`;
+                }
+                $('#deskBookStockBadge').attr('class', `badge ${badgeClass}`).text(badgeText);
+
+                if (Array.isArray(resp.reservation_queue) && resp.reservation_queue.length > 0) {
+                    const first = resp.reservation_queue[0];
+                    $('#deskBookReservationText').text(`${resp.reservation_queue.length} patron(s) in reservation queue. Next in line: ${first.requester_name}`);
+                    $('#deskBookReservationAlert').show();
+                } else {
+                    $('#deskBookReservationAlert').hide();
+                }
+
+                notify(`Book resolved: "${resp.book.title}"`, 'success');
+            } else {
+                resolvedDeskBook = null;
+                $('#deskBookResolvedState').hide();
+                $('#deskBookEmptyState').show();
+                notify(resp.message || 'Book barcode not found in catalog.', 'danger');
+            }
+            updateDeskIssueState();
+        }, 'json').fail(function() {
+            input.prop('disabled', false).focus();
+            notify('Server connection failed while resolving book.', 'danger');
+        });
+    }
+
+    function resolveDeskBorrower(code) {
+        if (!code || !code.trim()) return;
+        const input = $('#deskScanBorrowerInput');
+        input.prop('disabled', true);
+
+        $.post(getEndpoint('library_transactions.php'), {
+            action: 'scan_resolve_borrower',
+            code: code.trim(),
+            csrf_token: getDeskCsrf()
+        }, function(resp) {
+            input.prop('disabled', false).focus();
+            if (resp.success && resp.found && resp.borrower) {
+                resolvedDeskBorrower = resp;
+                $('#deskBorrowerEmptyState').hide();
+                $('#deskBorrowerResolvedState').fadeIn(150);
+
+                $('#deskBorrowerName').text(resp.borrower.name);
+                $('#deskBorrowerSubtext').text(`${capitalizeFirst(resp.borrower_type)} • ${resp.borrower.department || resp.borrower.class_info || 'General'}`);
+                $('#deskBorrowerIdentifierBadge').text(`ID: ${resp.borrower.identifier}`);
+                $('#deskBorrowerEmailBadge').text(`Email: ${resp.borrower.email}`);
+
+                $('#deskBorrowerLoansBadge').text(`${resp.active_loans_count} / ${resp.max_loans_allowed} Active Loans`);
+
+                if (resp.overdue_count > 0) {
+                    $('#deskBorrowerOverdueText').text(`Patron has ${resp.overdue_count} overdue book(s)! Return required.`);
+                    $('#deskBorrowerOverdueAlert').show();
+                } else {
+                    $('#deskBorrowerOverdueAlert').hide();
+                }
+
+                // Render Active Loans
+                if (Array.isArray(resp.active_loans) && resp.active_loans.length > 0) {
+                    let loansHtml = '';
+                    resp.active_loans.forEach(loan => {
+                        const statusBadge = loan.is_overdue
+                            ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-0.5">${loan.overdue_days}d Overdue</span>`
+                            : `<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-0.5">Active</span>`;
+
+                        loansHtml += `
+                            <tr>
+                                <td><strong class="text-dark">${escapeHtml(loan.title)}</strong></td>
+                                <td class="text-muted small">${escapeHtml(loan.isbn || 'N/A')}</td>
+                                <td class="text-muted small">${loan.issue_date}</td>
+                                <td class="text-muted small">${loan.due_date}</td>
+                                <td>${statusBadge}</td>
+                                <td class="text-end pe-3">
+                                    <button type="button" class="btn btn-sm btn-outline-success py-0.5 px-2.5 rounded-pill js-btn-desk-quick-return"
+                                       data-id="${loan.id}"
+                                       data-title="${escapeHtml(loan.title)}"
+                                       data-overdue="${loan.is_overdue ? '1' : '0'}"
+                                       data-overdue-days="${loan.overdue_days || 0}">
+                                        <i class="fas fa-undo me-1"></i> Return
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                    $('#deskPatronLoansTableBody').html(loansHtml);
+                    $('#deskPatronLoansCount').text(`${resp.active_loans.length} active loan(s)`);
+                    $('#deskPatronLoansSection').slideDown(150);
+                } else {
+                    $('#deskPatronLoansTableBody').html('');
+                    $('#deskPatronLoansSection').slideUp(150);
+                }
+
+                notify(`Patron resolved: "${resp.borrower.name}"`, 'success');
+            } else {
+                resolvedDeskBorrower = null;
+                $('#deskBorrowerResolvedState').hide();
+                $('#deskBorrowerEmptyState').show();
+                $('#deskPatronLoansSection').slideUp(150);
+                notify(resp.message || 'Patron identifier not found.', 'danger');
+            }
+            updateDeskIssueState();
+        }, 'json').fail(function() {
+            input.prop('disabled', false).focus();
+            notify('Server connection failed while resolving borrower.', 'danger');
+        });
+    }
+
+    // Keydown listeners for scanner inputs (Enter triggers scan resolution)
+    $(document).off('keydown', '#deskScanBookInput').on('keydown', '#deskScanBookInput', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            resolveDeskBook($(this).val());
+        }
+    });
+
+    $(document).off('keydown', '#deskScanBorrowerInput').on('keydown', '#deskScanBorrowerInput', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            resolveDeskBorrower($(this).val());
+        }
+    });
+
+    // Clear buttons
+    $(document).off('click', '#btnDeskClearBook').on('click', '#btnDeskClearBook', function(e) {
+        e.preventDefault();
+        $('#deskScanBookInput').val('').focus();
+        resolvedDeskBook = null;
+        $('#deskBookResolvedState').hide();
+        $('#deskBookEmptyState').show();
+        updateDeskIssueState();
+    });
+
+    $(document).off('click', '#btnDeskClearBorrower').on('click', '#btnDeskClearBorrower', function(e) {
+        e.preventDefault();
+        $('#deskScanBorrowerInput').val('').focus();
+        resolvedDeskBorrower = null;
+        $('#deskBorrowerResolvedState').hide();
+        $('#deskBorrowerEmptyState').show();
+        $('#deskPatronLoansSection').slideUp(150);
+        updateDeskIssueState();
+    });
+
+    // Fast-Track Return within Desk Modal
+    $(document).off('click', '.js-btn-desk-quick-return').on('click', '.js-btn-desk-quick-return', function(e) {
+        e.preventDefault();
+        const txId = $(this).data('id');
+        const title = $(this).data('title');
+        const isOverdue = $(this).data('overdue') === '1';
+        const overdueDays = parseInt($(this).data('overdue-days'), 10) || 0;
+        let fine = 0.00;
+        if (isOverdue && overdueDays > 0) {
+            fine = (overdueDays * 20.00).toFixed(2);
+        }
+
+        const doReturn = function() {
+            $.post(getEndpoint('library_transactions.php'), {
+                action: 'quick_desk_return',
+                transaction_id: txId,
+                fine_amount: fine,
+                csrf_token: getDeskCsrf()
+            }, function(resp) {
+                if (resp.success) {
+                    notify(resp.message, 'success');
+                    // Refresh borrower loans if present
+                    if (resolvedDeskBorrower && resolvedDeskBorrower.borrower) {
+                        resolveDeskBorrower(resolvedDeskBorrower.borrower.identifier || resolvedDeskBorrower.borrower.email);
+                    }
+                    // Refresh book status if this book was resolved
+                    if (resolvedDeskBook) {
+                        resolveDeskBook(resolvedDeskBook.isbn || resolvedDeskBook.id);
+                    }
+                } else {
+                    notify(resp.message || 'Return failed.', 'danger');
+                }
+            }, 'json').fail(function() {
+                notify('Server connection failed.', 'danger');
+            });
+        };
+
+        if (typeof smartConfirm === 'function') {
+            const prompt = isOverdue
+                ? `Confirm return of "${title}"? Late fine of Rs. ${fine} (${overdueDays} days overdue) will be recorded.`
+                : `Confirm return of "${title}"?`;
+            smartConfirm('Quick Return', prompt, doReturn);
+        } else {
+            doReturn();
+        }
+    });
+
+    // Complete Quick Issue
+    $(document).off('click', '#btnDeskQuickIssue').on('click', '#btnDeskQuickIssue', function(e) {
+        e.preventDefault();
+        if (!resolvedDeskBook || !resolvedDeskBorrower) return;
+
+        const btn = $(this);
+        const orig = btn.html();
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1.5"></i> Issuing...');
+
+        const dueDate = $('#deskIssueDueDate').val() || '';
+
+        $.post(getEndpoint('library_transactions.php'), {
+            action: 'quick_desk_issue',
+            book_id: resolvedDeskBook.id,
+            borrower_type: resolvedDeskBorrower.borrower_type,
+            borrower_id: resolvedDeskBorrower.borrower.id,
+            due_date: dueDate,
+            csrf_token: getDeskCsrf()
+        }, function(resp) {
+            btn.prop('disabled', false).html(orig);
+            if (resp.success) {
+                notify(resp.message, 'success');
+                // Clear book scan to prepare for next book
+                $('#deskScanBookInput').val('').focus();
+                resolvedDeskBook = null;
+                $('#deskBookResolvedState').hide();
+                $('#deskBookEmptyState').show();
+
+                // Refresh borrower loans to show newly issued book
+                if (resolvedDeskBorrower && resolvedDeskBorrower.borrower) {
+                    resolveDeskBorrower(resolvedDeskBorrower.borrower.identifier || resolvedDeskBorrower.borrower.email);
+                } else {
+                    updateDeskIssueState();
+                }
+            } else {
+                notify(resp.message || 'Failed to issue book.', 'danger');
+                updateDeskIssueState();
+            }
+        }, 'json').fail(function() {
+            btn.prop('disabled', false).html(orig);
+            notify('Server connection failed during issue.', 'danger');
+        });
+    });
+
+    // Focus book scanner on modal open
+    $(document).off('shown.bs.modal', '#scannerDeskModal').on('shown.bs.modal', '#scannerDeskModal', function() {
+        $('#deskScanBookInput').focus();
+    });
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function capitalizeFirst(str) {
+        if (!str) return '';
+        return str.charAt(0).toUpperCase() + str.slice(1);
+    }
 })();
-
-

@@ -177,3 +177,7 @@
         </div>
     </div>
 </div>
+
+<!-- 4. SCANNER WORKSTATION MODAL -->
+<?php require_once __DIR__ . '/scanner_desk_modal.php'; ?>
+

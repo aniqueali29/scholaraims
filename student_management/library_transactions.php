@@ -67,7 +67,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         libraryTransactionsJson($result, $result['success'] ? 200 : 400);
     }
 
-    libraryTransactionsJson(['success' => false, 'message' => 'Unknown action.'], 400);
+    // Milestone 4: Desk Scanner Book Resolution
+    if ($action === 'scan_resolve_book') {
+        $code = trim((string)($_POST['code'] ?? ''));
+        $result = LibraryService::resolveScanBook($conn, $inst_id, $code);
+        libraryTransactionsJson($result, $result['success'] ? 200 : 400);
+    }
+
+    // Milestone 4: Desk Scanner Borrower Resolution
+    if ($action === 'scan_resolve_borrower') {
+        $code = trim((string)($_POST['code'] ?? ''));
+        $result = LibraryService::resolveScanBorrower($conn, $inst_id, $code);
+        libraryTransactionsJson($result, $result['success'] ? 200 : 400);
+    }
+
+    // Milestone 4: Fast-Track Desk Issue
+    if ($action === 'quick_desk_issue') {
+        $bookId = (int)($_POST['book_id'] ?? 0);
+        $borrowerType = (string)($_POST['borrower_type'] ?? 'student');
+        $borrowerId = (int)($_POST['borrower_id'] ?? 0);
+        $dueDate = trim((string)($_POST['due_date'] ?? ''));
+        $result = LibraryService::quickDeskIssue($conn, $inst_id, $bookId, $borrowerType, $borrowerId, $dueDate, $admin_email, $inst_name);
+        libraryTransactionsJson($result, $result['success'] ? 200 : 400);
+    }
+
+    // Milestone 4: Fast-Track Desk Return
+    if ($action === 'quick_desk_return') {
+        $txId = (int)($_POST['transaction_id'] ?? 0);
+        $fineAmount = floatval($_POST['fine_amount'] ?? 0);
+        $result = LibraryService::quickDeskReturn($conn, $inst_id, $txId, $fineAmount, $admin_email, $inst_name);
+        libraryTransactionsJson($result, $result['success'] ? 200 : 400);
+    }
+
+    libraryTransactionsJson(['success' => false, 'message' => 'Invalid action specified.'], 400);
 }
 
 // 2. Query Transactions via Service Layer

@@ -287,8 +287,8 @@ Use `E2E_TEST_` or `DEV_TEST_` data and remove it during teardown. Do not run de
 | **1** | **Advanced server-side search, multi-field filters, whitelisted sort, pagination, export limits** | ✅ **COMPLETED** | `tests/test_library_catalog_filters.php` (28/28)<br>`specs/25_library_catalog_filters.spec.js` (4/4) |
 | **2** | **Bulk selection, category/rack relocation, stock invariants, safe 0-transaction deletion, 2-step CSV import** | ✅ **COMPLETED** | `tests/test_library_bulk_and_import.php` (42/42)<br>`specs/26_library_bulk_and_import.spec.js` (3/3) |
 | **3** | **Low-stock controls, stock adjustment audit history, reservation queue detail & auto-promotion** | ✅ **COMPLETED** | `tests/test_library_inventory_controls.php` (33/33)<br>`specs/27_library_inventory_controls.spec.js` (3/3) |
-| **4** | Barcode / ISBN desk scanner workflow | ⏳ *Planned next* | Scanner E2E specs |
-| **5** | Physical stock-take & shelf audit reconciliation sessions | ⏳ *Planned* | Audit session tests |
+| **4** | **Barcode / ISBN desk scanner workflow & fast-track circulation desk** | ✅ **COMPLETED** | `tests/test_library_desk_scanner.php` (28/28)<br>`specs/28_library_desk_scanner.spec.js` (3/3) |
+| **5** | Physical stock-take & shelf audit reconciliation sessions | ⏳ *Planned next* | Audit session tests |
 | **6** | Optional copy-level barcode inventory (decision gate) | ⏳ *Under review* | Schema migration & copy tests |
 
 ---
@@ -330,6 +330,20 @@ Use `E2E_TEST_` or `DEV_TEST_` data and remove it during teardown. Do not run de
   - Reservation queue viewer (`#reservationQueueModal`) renders ordered FIFO positions (`#1`, `#2`, `#3`...), patron details, active countdown timer for the 48-hour holding window, and staff cancellation actions.
   - Automatic queue promotion: marking a book returned (`returnBook()` or `handleBulkAction('mark_returned')`) automatically notifies the earliest waiting patron and activates the 48-hour holding window.
   - Auto-succession: cancelling an active `notified` reservation automatically notifies the next waiting patron in line.
+
+### Milestone 4 — Barcode / ISBN Desk Scanner Workflow & Fast-Track Circulation (Completed)
+- **Dual Live Scanner Stream**:
+  - High-speed scanner listeners for USB barcode scanners (Enter terminator) and manual keyboard entry for Book ISBN/ID and Patron Roll No/Staff ID.
+  - Real-time catalog and borrower resolution without page reloads.
+- **Instant Book Intelligence & Patron Loan Cards**:
+  - Displays title, rack, category, availability, active loan counts, and reservation priority queue alerts.
+  - Displays patron active loans, max borrowing limits, overdue alerts, and unpaid fines.
+  - 1-Click Fast-Track Returns directly within the scanner workstation modal.
+- **Transactional Desk Checkout**:
+  - `LibraryService::quickDeskIssue()` enforces available stock, row locks (`SELECT ... FOR UPDATE`), duplicate loan prevention, and reservation priority.
+  - Automatically fulfills active reservations when the queued patron borrows their held copy.
+  - Decrements `available_qty` and records an immutable stock adjustment audit entry.
+
 
 
 ---
