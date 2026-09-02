@@ -53,15 +53,19 @@
                             <label class="form-label small fw-bold text-dark">Publish Year</label>
                             <input type="text" name="publish_year" class="form-control" placeholder="e.g. 2022">
                         </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-bold text-dark">Total Quantity (Copies) *</label>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-dark">Total Quantity *</label>
                             <input type="number" name="total_qty" class="form-control" value="1" min="1" required>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-dark">Low-Stock Alert Qty</label>
+                            <input type="number" name="low_stock_threshold" class="form-control" value="2" min="1" placeholder="2">
+                        </div>
+                        <div class="col-md-3">
                             <label class="form-label small fw-bold text-dark">Unit Price (PKR)</label>
                             <input type="number" step="0.01" name="price" class="form-control" placeholder="0.00">
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label small fw-bold text-dark">Acquisition Source</label>
                             <select name="book_source" class="form-select js-source-select">
                                 <option value="">-- Direct Purchase --</option>
@@ -132,15 +136,19 @@
                             <label class="form-label small fw-bold text-dark">Publish Year</label>
                             <input type="text" name="publish_year" id="edit_publish_year" class="form-control">
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label small fw-bold text-dark">Total Quantity *</label>
                             <input type="number" name="total_qty" id="edit_total_qty" class="form-control" min="1" required>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-dark">Low-Stock Alert Qty</label>
+                            <input type="number" name="low_stock_threshold" id="edit_low_stock_threshold" class="form-control" min="1" placeholder="2">
+                        </div>
+                        <div class="col-md-3">
                             <label class="form-label small fw-bold text-dark">Unit Price (PKR)</label>
                             <input type="number" step="0.01" name="price" id="edit_price" class="form-control">
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label small fw-bold text-dark">Acquisition Source</label>
                             <select name="book_source" id="edit_book_source" class="form-select js-source-select">
                                 <option value="">-- Direct Purchase --</option>
@@ -428,4 +436,112 @@
         </div>
     </div>
 </div>
+
+<!-- 7. STOCK ADJUSTMENT AUDIT HISTORY MODAL -->
+<div class="modal fade" id="stockHistoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom py-3">
+                <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
+                    <i class="fas fa-history text-info"></i> Stock Movement Audit Trail
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="p-3 bg-light rounded-3 mb-3 border d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <span class="text-muted small d-block">Book Title:</span>
+                        <strong class="text-dark fs-6" id="stockHistoryBookTitle">Loading...</strong>
+                    </div>
+                    <div class="badge bg-white text-dark border px-3 py-2 rounded-pill shadow-xs">
+                        <i class="fas fa-shield-alt text-success me-1"></i> Permanent Audit Log
+                    </div>
+                </div>
+
+                <div class="table-responsive border rounded-3" style="max-height: 380px; overflow-y: auto;">
+                    <table class="table table-sm table-hover align-middle mb-0 font-monospace small">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>Date / Time</th>
+                                <th>Action / Mode</th>
+                                <th class="text-center">Delta</th>
+                                <th>Total Stock</th>
+                                <th>Available</th>
+                                <th>Reason</th>
+                                <th>Logged By</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stockHistoryTableBody">
+                            <tr>
+                                <td colspan="7" class="text-center py-4 text-muted">
+                                    <div class="spinner-border spinner-border-sm text-primary me-2"></div> Loading audit history...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer border-top px-4 py-3">
+                <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 8. RESERVATION QUEUE MODAL -->
+<div class="modal fade" id="reservationQueueModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom py-3">
+                <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
+                    <i class="fas fa-user-clock text-warning"></i> Active Reservation Queue (FIFO)
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="p-3 bg-light rounded-3 mb-3 border d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <span class="text-muted small d-block">Book Title:</span>
+                        <strong class="text-dark fs-6" id="resvQueueBookTitle">Loading...</strong>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1.5 rounded-pill" id="resvQueueAvailableBadge">
+                            0 Available
+                        </span>
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1.5 rounded-pill" id="resvQueueCountBadge">
+                            0 in Queue
+                        </span>
+                    </div>
+                </div>
+
+                <div class="table-responsive border rounded-3" style="max-height: 380px; overflow-y: auto;">
+                    <table class="table table-sm table-hover align-middle mb-0 font-monospace small">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th style="width: 50px;">Pos</th>
+                                <th>Patron / Borrower</th>
+                                <th>Contact / Info</th>
+                                <th>Requested On</th>
+                                <th>Status</th>
+                                <th>Holding Window</th>
+                                <th class="text-end pe-3">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="resvQueueTableBody">
+                            <tr>
+                                <td colspan="7" class="text-center py-4 text-muted">
+                                    <div class="spinner-border spinner-border-sm text-warning me-2"></div> Loading reservation queue...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer border-top px-4 py-3">
+                <button type="button" class="btn btn-secondary fw-bold" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 

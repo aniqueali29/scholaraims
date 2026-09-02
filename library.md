@@ -286,8 +286,8 @@ Use `E2E_TEST_` or `DEV_TEST_` data and remove it during teardown. Do not run de
 |---|---|---|---|
 | **1** | **Advanced server-side search, multi-field filters, whitelisted sort, pagination, export limits** | ✅ **COMPLETED** | `tests/test_library_catalog_filters.php` (28/28)<br>`specs/25_library_catalog_filters.spec.js` (4/4) |
 | **2** | **Bulk selection, category/rack relocation, stock invariants, safe 0-transaction deletion, 2-step CSV import** | ✅ **COMPLETED** | `tests/test_library_bulk_and_import.php` (42/42)<br>`specs/26_library_bulk_and_import.spec.js` (3/3) |
-| **3** | Low-stock controls, stock adjustment audit history, reservation queue detail | ⏳ *Planned next* | Unit + E2E specs |
-| **4** | Barcode / ISBN desk scanner workflow | ⏳ *Planned* | Scanner E2E specs |
+| **3** | **Low-stock controls, stock adjustment audit history, reservation queue detail & auto-promotion** | ✅ **COMPLETED** | `tests/test_library_inventory_controls.php` (33/33)<br>`specs/27_library_inventory_controls.spec.js` (3/3) |
+| **4** | Barcode / ISBN desk scanner workflow | ⏳ *Planned next* | Scanner E2E specs |
 | **5** | Physical stock-take & shelf audit reconciliation sessions | ⏳ *Planned* | Audit session tests |
 | **6** | Optional copy-level barcode inventory (decision gate) | ⏳ *Under review* | Schema migration & copy tests |
 
@@ -315,6 +315,22 @@ Use `E2E_TEST_` or `DEV_TEST_` data and remove it during teardown. Do not run de
 - **Hardened Two-Step CSV Catalog Import**:
   - **Step 1 Validation**: Extension/MIME whitelist, 5 MB file size limit, 5,000 row batch limit, UTF-8 BOM removal, duplicate ISBN detection, formula injection defense (`=`, `+`, `-`, `@` sanitized).
   - **Step 2 Confirmed Import**: Strict server-side re-validation (never trusts client JSON payload), concurrency lock via `SELECT ... FOR UPDATE`, and duplicate strategies (`skip` vs `update_stock`).
+
+### Milestone 3 — Low-Stock Controls, Stock Audit History & Reservation Queue (Completed)
+- **Configurable Low-Stock Thresholds**:
+  - Added `low_stock_threshold INT NOT NULL DEFAULT 2` with index `idx_lib_books_low_stock` via migration `m033_library_inventory_controls_and_audit.php`.
+  - Catalog query dynamically triggers low-stock pills and filters when `available_qty <= COALESCE(NULLIF(low_stock_threshold, 0), 2) AND available_qty > 0`.
+  - Add & Edit book modals expose the threshold setting per title.
+- **Dedicated Stock Adjustment Audit Log (`library_stock_adjustments`)**:
+  - Captures every stock mutation: initial insertion, manual edits, bulk stock adjustments (`add`, `deduct`, `set`), and batch CSV imports.
+  - Records delta ($\pm$ qty), previous/new total quantities, previous/new available quantities, mandatory audit reason, and authenticated actor email.
+  - Interactive Stock Movement Audit Trail modal (`#stockHistoryModal`) with chronological timeline.
+- **FIFO Reservation Queue & Auto-Notification on Return**:
+  - Added `notified_at DATETIME NULL` and `expires_at DATETIME NULL` with index `idx_lib_resv_queue` to `library_reservations`.
+  - Reservation queue viewer (`#reservationQueueModal`) renders ordered FIFO positions (`#1`, `#2`, `#3`...), patron details, active countdown timer for the 48-hour holding window, and staff cancellation actions.
+  - Automatic queue promotion: marking a book returned (`returnBook()` or `handleBulkAction('mark_returned')`) automatically notifies the earliest waiting patron and activates the 48-hour holding window.
+  - Auto-succession: cancelling an active `notified` reservation automatically notifies the next waiting patron in line.
+
 
 ---
 

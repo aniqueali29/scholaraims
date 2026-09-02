@@ -154,6 +154,7 @@
         $('#edit_category').val(d.category);
         $('#edit_location_rack').val(d.location);
         $('#edit_total_qty').val(d.qty);
+        $('#edit_low_stock_threshold').val(d.threshold || 2);
         $('#edit_price').val(d.price);
         $('#edit_book_source').val(d.source).trigger('change');
         $('#edit_source_detail').val(d.source_detail);
@@ -686,4 +687,262 @@
             notify(format === 'pdf' ? 'Opening PDF in new tab...' : 'Opening CSV in new tab...', 'success');
         }
     });
+
+    // =========================================================================
+    // 14. Stock Adjustment Audit History Modal
+    // =========================================================================
+    $(document).off('click', '.js-btn-stock-history').on('click', '.js-btn-stock-history', function(e) {
+        e.preventDefault();
+        const bookId = $(this).data('id');
+        const bookTitle = $(this).data('title') || 'Book';
+        const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
+
+        $('#stockHistoryBookTitle').text(bookTitle);
+        $('#stockHistoryTableBody').html(`
+            <tr>
+                <td colspan="7" class="text-center py-4 text-muted">
+                    <div class="spinner-border spinner-border-sm text-primary me-2"></div> Loading audit history...
+                </td>
+            </tr>
+        `);
+
+        const modalEl = document.getElementById('stockHistoryModal');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.show();
+
+        $.post(getEndpoint('library_books.php'), {
+            action: 'get_stock_history',
+            book_id: bookId,
+            csrf_token: csrf
+        }, function(resp) {
+            if (resp.success && Array.isArray(resp.history)) {
+                if (resp.history.length === 0) {
+                    $('#stockHistoryTableBody').html(`
+                        <tr>
+                            <td colspan="7" class="text-center py-4 text-muted">
+                                <i class="fas fa-info-circle me-1"></i> No prior stock movement entries found for this title.
+                            </td>
+                        </tr>
+                    `);
+                    return;
+                }
+
+                let html = '';
+                resp.history.forEach(row => {
+                    let modeBadge = 'bg-light text-dark';
+                    let deltaSign = '+';
+                    let deltaBadge = 'bg-success-subtle text-success';
+
+                    if (row.adjustment_mode === 'deduct') {
+                        modeBadge = 'bg-danger-subtle text-danger border border-danger-subtle';
+                        deltaSign = '-';
+                        deltaBadge = 'bg-danger-subtle text-danger';
+                    } else if (row.adjustment_mode === 'add') {
+                        modeBadge = 'bg-success-subtle text-success border border-success-subtle';
+                    } else if (row.adjustment_mode === 'set') {
+                        modeBadge = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                        deltaSign = '';
+                        deltaBadge = 'bg-warning-subtle text-warning-emphasis';
+                    } else if (row.adjustment_mode === 'import') {
+                        modeBadge = 'bg-info-subtle text-info border border-info-subtle';
+                    } else if (row.adjustment_mode === 'initial') {
+                        modeBadge = 'bg-primary-subtle text-primary border border-primary-subtle';
+                    }
+
+                    const dt = row.created_at ? row.created_at.substring(0, 16) : '';
+                    html += `
+                        <tr>
+                            <td class="text-muted small">${escapeHtml(dt)}</td>
+                            <td><span class="badge ${modeBadge} rounded-pill px-2 py-1 text-uppercase">${escapeHtml(row.adjustment_mode)}</span></td>
+                            <td class="text-center"><span class="badge ${deltaBadge} px-2 py-0.5">${deltaSign}${row.quantity_adjusted}</span></td>
+                            <td>${row.previous_total_qty} &rarr; <strong class="text-dark">${row.new_total_qty}</strong></td>
+                            <td>${row.previous_available_qty} &rarr; <strong class="text-dark">${row.new_available_qty}</strong></td>
+                            <td class="text-dark small">${escapeHtml(row.reason)}</td>
+                            <td class="text-muted small">${escapeHtml(row.adjusted_by)}</td>
+                        </tr>
+                    `;
+                });
+                $('#stockHistoryTableBody').html(html);
+            } else {
+                $('#stockHistoryTableBody').html(`
+                    <tr>
+                        <td colspan="7" class="text-center py-4 text-danger">
+                            <i class="fas fa-exclamation-triangle me-1"></i> Failed to load stock history.
+                        </td>
+                    </tr>
+                `);
+            }
+        }, 'json').fail(function() {
+            $('#stockHistoryTableBody').html(`
+                <tr>
+                    <td colspan="7" class="text-center py-4 text-danger">
+                        <i class="fas fa-plug me-1"></i> Server connection failed.
+                    </td>
+                </tr>
+            `);
+        });
+    });
+
+    // =========================================================================
+    // 15. Reservation Queue Modal & Actions
+    // =========================================================================
+    let activeQueueBookId = 0;
+
+    function loadReservationQueue(bookId, bookTitle) {
+        activeQueueBookId = bookId;
+        const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
+
+        if (bookTitle) $('#resvQueueBookTitle').text(bookTitle);
+        $('#resvQueueTableBody').html(`
+            <tr>
+                <td colspan="7" class="text-center py-4 text-muted">
+                    <div class="spinner-border spinner-border-sm text-warning me-2"></div> Loading reservation queue...
+                </td>
+            </tr>
+        `);
+
+        $.post(getEndpoint('library_books.php'), {
+            action: 'get_reservation_queue',
+            book_id: bookId,
+            csrf_token: csrf
+        }, function(resp) {
+            if (resp.success && Array.isArray(resp.queue)) {
+                $('#resvQueueCountBadge').text(`${resp.queue.length} in Queue`);
+                if (resp.queue.length > 0) {
+                    const first = resp.queue[0];
+                    $('#resvQueueAvailableBadge').text(`${first.available_qty} / ${first.total_qty} Available`);
+                } else {
+                    $('#resvQueueAvailableBadge').text('0 Available');
+                }
+
+                if (resp.queue.length === 0) {
+                    $('#resvQueueTableBody').html(`
+                        <tr>
+                            <td colspan="7" class="text-center py-4 text-muted">
+                                <i class="fas fa-check-circle text-success me-1"></i> No active or waiting reservations for this title.
+                            </td>
+                        </tr>
+                    `);
+                    return;
+                }
+
+                let html = '';
+                resp.queue.forEach(row => {
+                    let statusBadge = '';
+                    let holdingCol = '<span class="text-muted">—</span>';
+
+                    if (row.status === 'notified') {
+                        if (row.is_expired) {
+                            statusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1"><i class="fas fa-clock me-1"></i>Holding Expired</span>';
+                            holdingCol = '<span class="text-danger fw-bold small">Expired</span>';
+                        } else {
+                            statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="fas fa-bell me-1"></i>Ready / Notified</span>';
+                            holdingCol = `<span class="text-success fw-bold small"><i class="fas fa-hourglass-half me-1"></i>${row.hours_remaining}h left</span>`;
+                        }
+                    } else {
+                        statusBadge = '<span class="badge bg-light text-dark border px-2 py-1"><i class="fas fa-spinner fa-spin-pulse me-1"></i>Waiting</span>';
+                    }
+
+                    const dt = row.reservation_date ? row.reservation_date.substring(0, 16) : '';
+                    const metaSub = row.borrower_type === 'student'
+                        ? `Roll: ${escapeHtml(row.roll_number || 'N/A')} • ${escapeHtml(row.dept_name || '')}`
+                        : `Staff • ${escapeHtml(row.requester_email || '')}`;
+
+                    html += `
+                        <tr>
+                            <td class="text-center fw-bold text-dark">#${row.queue_position}</td>
+                            <td>
+                                <strong class="text-dark d-block">${escapeHtml(row.requester_name)}</strong>
+                                <span class="badge bg-light text-dark border">${escapeHtml(row.borrower_type)}</span>
+                            </td>
+                            <td class="text-muted small">${metaSub}</td>
+                            <td class="text-muted small">${escapeHtml(dt)}</td>
+                            <td>${statusBadge}</td>
+                            <td>${holdingCol}</td>
+                            <td class="text-end pe-3">
+                                <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2.5 rounded-pill js-btn-cancel-resv"
+                                   data-id="${row.id}"
+                                   data-patron="${escapeHtml(row.requester_name)}"
+                                   title="Cancel Reservation">
+                                    <i class="fas fa-times me-1"></i> Cancel
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                $('#resvQueueTableBody').html(html);
+            } else {
+                $('#resvQueueTableBody').html(`
+                    <tr>
+                        <td colspan="7" class="text-center py-4 text-danger">
+                            <i class="fas fa-exclamation-triangle me-1"></i> Failed to load reservation queue.
+                        </td>
+                    </tr>
+                `);
+            }
+        }, 'json').fail(function() {
+            $('#resvQueueTableBody').html(`
+                <tr>
+                    <td colspan="7" class="text-center py-4 text-danger">
+                        <i class="fas fa-plug me-1"></i> Server connection failed.
+                    </td>
+                </tr>
+            `);
+        });
+    }
+
+    $(document).off('click', '.js-btn-resv-queue').on('click', '.js-btn-resv-queue', function(e) {
+        e.preventDefault();
+        const bookId = $(this).data('id');
+        const bookTitle = $(this).data('title') || 'Book';
+
+        const modalEl = document.getElementById('reservationQueueModal');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.show();
+
+        loadReservationQueue(bookId, bookTitle);
+    });
+
+    $(document).off('click', '.js-btn-cancel-resv').on('click', '.js-btn-cancel-resv', function(e) {
+        e.preventDefault();
+        const resvId = $(this).data('id');
+        const patron = $(this).data('patron') || 'patron';
+        const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
+
+        const doCancel = function() {
+            $.post(getEndpoint('library_books.php'), {
+                action: 'cancel_reservation',
+                reservation_id: resvId,
+                reason: 'Staff cancelled reservation',
+                csrf_token: csrf
+            }, function(resp) {
+                if (resp.success) {
+                    notify(resp.message, 'success');
+                    if (activeQueueBookId > 0) {
+                        loadReservationQueue(activeQueueBookId);
+                    }
+                } else {
+                    notify(resp.message || 'Could not cancel reservation.', 'danger');
+                }
+            }, 'json').fail(function() {
+                notify('Server connection failed.', 'danger');
+            });
+        };
+
+        if (typeof smartConfirm === 'function') {
+            smartConfirm('Cancel Reservation', `Cancel reservation for ${patron}?`, doCancel);
+        } else {
+            doCancel();
+        }
+    });
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
 })();

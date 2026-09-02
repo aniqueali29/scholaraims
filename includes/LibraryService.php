@@ -92,6 +92,7 @@ class LibraryService {
                         $book_id_to_restore = (int)$row['book_id'];
                         $stmt_upd_book->bind_param('ii', $book_id_to_restore, $inst_id);
                         $stmt_upd_book->execute();
+                        self::autoNotifyNextReservation($this->conn, $inst_id, $book_id_to_restore);
                     }
                     $updated++;
                 }
@@ -364,8 +365,14 @@ class LibraryService {
             $upd_b->execute();
             $upd_b->close();
 
+            $notified = self::autoNotifyNextReservation($conn, $inst_id, $book_id);
+
             $conn->commit();
-            return ['success' => true, 'message' => 'Book marked as returned.'];
+            $msg = 'Book marked as returned.';
+            if ($notified) {
+                $msg .= " Reservation queue notified for: {$notified['requester_name']} (Held for {$notified['holding_hours']}h).";
+            }
+            return ['success' => true, 'message' => $msg, 'notified_reservation' => $notified];
         } catch (Exception $e) {
             $conn->rollback();
             return ['success' => false, 'message' => $e->getMessage()];
@@ -493,7 +500,7 @@ class LibraryService {
             $where .= " AND available_qty > 0";
             $has_filters = true;
         } elseif ($stock_status === 'low_stock') {
-            $where .= " AND available_qty <= 2 AND available_qty > 0";
+            $where .= " AND available_qty <= COALESCE(NULLIF(low_stock_threshold, 0), 2) AND available_qty > 0";
             $has_filters = true;
         } elseif ($stock_status === 'out_of_stock') {
             $where .= " AND available_qty = 0";
@@ -614,7 +621,7 @@ class LibraryService {
         if ($stock_status === 'available') {
             $where .= " AND available_qty > 0";
         } elseif ($stock_status === 'low_stock') {
-            $where .= " AND available_qty <= 2 AND available_qty > 0";
+            $where .= " AND available_qty <= COALESCE(NULLIF(low_stock_threshold, 0), 2) AND available_qty > 0";
         } elseif ($stock_status === 'out_of_stock') {
             $where .= " AND available_qty = 0";
         }
@@ -714,6 +721,7 @@ class LibraryService {
         $category = trim($post['category'] ?? '');
         $location_rack = trim($post['location_rack'] ?? '');
         $quantity = max(1, intval($post['total_qty'] ?? $post['quantity'] ?? 1));
+        $low_stock_threshold = max(1, intval($post['low_stock_threshold'] ?? 2));
         $price = max(0, (float)($post['price'] ?? 0));
         $book_source = trim($post['book_source'] ?? '');
         $source_detail = trim($post['source_detail'] ?? '');
@@ -722,13 +730,21 @@ class LibraryService {
             return ['success' => false, 'message' => 'Title and Author are required fields.'];
         }
 
-        $stmt = $conn->prepare("INSERT INTO library_books (institution_id, title, author, isbn, publisher, publish_year, category, location_rack, total_qty, available_qty, price, book_source, source_detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt = $conn->prepare("INSERT INTO library_books (institution_id, title, author, isbn, publisher, publish_year, category, location_rack, total_qty, available_qty, low_stock_threshold, price, book_source, source_detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if (!$stmt) return ['success' => false, 'message' => 'Database error.'];
-        $stmt->bind_param("isssssssiidss", $inst_id, $title, $author, $isbn, $publisher, $publish_year, $category, $location_rack, $quantity, $quantity, $price, $book_source, $source_detail);
+        $stmt->bind_param("isssssssiiidss", $inst_id, $title, $author, $isbn, $publisher, $publish_year, $category, $location_rack, $quantity, $quantity, $low_stock_threshold, $price, $book_source, $source_detail);
         $res = $stmt->execute();
+        $newBookId = (int)$conn->insert_id;
         $stmt->close();
 
-        return ['success' => $res, 'message' => $res ? 'Book added to catalog successfully.' : 'Failed to add book.'];
+        if ($res && $newBookId > 0) {
+            self::logStockAdjustment($conn, $inst_id, $newBookId, 'initial', $quantity, 0, $quantity, 0, $quantity, 'Initial catalog stock', $admin_email);
+            if (function_exists('logAdminAction')) {
+                logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_BOOK_ADD', "Added new book \"$title\" (ID: $newBookId) with initial stock of $quantity");
+            }
+        }
+
+        return ['success' => $res, 'book_id' => $newBookId, 'message' => $res ? 'Book added to catalog successfully.' : 'Failed to add book.'];
     }
 
     /**
@@ -743,6 +759,7 @@ class LibraryService {
         $publish_year = trim($post['publish_year'] ?? '');
         $category = trim($post['category'] ?? '');
         $total_qty = max(1, intval($post['total_qty'] ?? 1));
+        $low_stock_threshold = max(1, intval($post['low_stock_threshold'] ?? 2));
         $location_rack = trim($post['location_rack'] ?? '');
         $price = max(0, (float)($post['price'] ?? 0));
         $book_source = trim($post['book_source'] ?? '');
@@ -767,11 +784,16 @@ class LibraryService {
 
         $new_available = $total_qty - $borrowed;
 
-        $stmt = $conn->prepare("UPDATE library_books SET title = ?, author = ?, isbn = ?, publisher = ?, publish_year = ?, category = ?, location_rack = ?, total_qty = ?, available_qty = ?, price = ?, book_source = ?, source_detail = ? WHERE id = ? AND institution_id = ?");
+        $stmt = $conn->prepare("UPDATE library_books SET title = ?, author = ?, isbn = ?, publisher = ?, publish_year = ?, category = ?, location_rack = ?, total_qty = ?, available_qty = ?, low_stock_threshold = ?, price = ?, book_source = ?, source_detail = ? WHERE id = ? AND institution_id = ?");
         if (!$stmt) return ['success' => false, 'message' => 'Database error.'];
-        $stmt->bind_param("sssssssiidssii", $title, $author, $isbn, $publisher, $publish_year, $category, $location_rack, $total_qty, $new_available, $price, $book_source, $source_detail, $id, $inst_id);
+        $stmt->bind_param("sssssssiidssiii", $title, $author, $isbn, $publisher, $publish_year, $category, $location_rack, $total_qty, $new_available, $low_stock_threshold, $price, $book_source, $source_detail, $id, $inst_id);
         $res = $stmt->execute();
         $stmt->close();
+
+        if ($res && ((int)$row['total_qty'] !== $total_qty || (int)$row['available_qty'] !== $new_available)) {
+            $delta = $total_qty - (int)$row['total_qty'];
+            self::logStockAdjustment($conn, $inst_id, $id, 'manual_edit', $delta, (int)$row['total_qty'], $total_qty, (int)$row['available_qty'], $new_available, 'Manual inventory details update', $admin_email);
+        }
 
         return ['success' => $res, 'message' => $res ? 'Book details updated successfully.' : 'Failed to update book.'];
     }
@@ -1541,6 +1563,8 @@ class LibraryService {
 
                 $stmtUpdate->bind_param("iiii", $newTotal, $newAvail, $bookId, $inst_id);
                 $stmtUpdate->execute();
+
+                self::logStockAdjustment($conn, $inst_id, $bookId, $mode, abs($newTotal - $currTotal), $currTotal, $newTotal, $currAvail, $newAvail, $reason, $admin_email);
             }
             $stmtUpdate->close();
 
@@ -1938,8 +1962,11 @@ class LibraryService {
 
                 if ($existingId !== null) {
                     if ($duplicateStrategy === 'update_stock') {
+                        $prevTot = (int)($chkRes['total_qty'] ?? 0);
+                        $prevAvail = (int)($chkRes['available_qty'] ?? 0);
                         $stmtUpdateStock->bind_param("iisis", $total_qty, $avail_qty, $rack, $existingId, $inst_id);
                         $stmtUpdateStock->execute();
+                        self::logStockAdjustment($conn, $inst_id, $existingId, 'import', $total_qty, $prevTot, ($prevTot + $total_qty), $prevAvail, ($prevAvail + $avail_qty), "CSV import duplicate stock update", $admin_email);
                         $updated++;
                     } else {
                         $skipped++;
@@ -1947,6 +1974,8 @@ class LibraryService {
                 } else {
                     $stmtInsert->bind_param("isssssssiidss", $inst_id, $title, $author, $isbn, $publisher, $publish_year, $category, $rack, $total_qty, $avail_qty, $price, $source, $detail);
                     $stmtInsert->execute();
+                    $newBookId = (int)$conn->insert_id;
+                    self::logStockAdjustment($conn, $inst_id, $newBookId, 'import', $total_qty, 0, $total_qty, 0, $avail_qty, "CSV import new title", $admin_email);
                     $inserted++;
                 }
             }
@@ -2033,6 +2062,251 @@ class LibraryService {
 
         fclose($output);
         exit;
+    }
+
+    /**
+     * Log an immutable stock movement / adjustment record
+     */
+    public static function logStockAdjustment(
+        mysqli $conn,
+        int $inst_id,
+        int $book_id,
+        string $mode,
+        int $qtyAdjusted,
+        int $prevTotal,
+        int $newTotal,
+        int $prevAvail,
+        int $newAvail,
+        string $reason,
+        string $actorEmail
+    ): bool {
+        $mode = strtolower(trim($mode));
+        $validModes = ['add', 'deduct', 'set', 'import', 'initial', 'manual_edit'];
+        if (!in_array($mode, $validModes, true)) {
+            $mode = 'manual_edit';
+        }
+        $stmt = $conn->prepare("
+            INSERT INTO library_stock_adjustments 
+            (institution_id, book_id, adjustment_mode, quantity_adjusted, previous_total_qty, new_total_qty, previous_available_qty, new_available_qty, reason, adjusted_by) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        if (!$stmt) return false;
+        $stmt->bind_param("iisiiiiiss", $inst_id, $book_id, $mode, $qtyAdjusted, $prevTotal, $newTotal, $prevAvail, $newAvail, $reason, $actorEmail);
+        $res = $stmt->execute();
+        $stmt->close();
+        return (bool)$res;
+    }
+
+    /**
+     * Get stock adjustment history for a specific book
+     */
+    public static function getStockAdjustmentHistory(mysqli $conn, int $inst_id, int $book_id, int $limit = 50): array {
+        if ($book_id <= 0) return [];
+        $limit = max(1, min(100, $limit));
+        $stmt = $conn->prepare("
+            SELECT a.*, b.title as book_title
+            FROM library_stock_adjustments a
+            JOIN library_books b ON b.id = a.book_id AND b.institution_id = a.institution_id
+            WHERE a.institution_id = ? AND a.book_id = ?
+            ORDER BY a.id DESC
+            LIMIT ?
+        ");
+        if (!$stmt) return [];
+        $stmt->bind_param("iii", $inst_id, $book_id, $limit);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $res ?: [];
+    }
+
+    /**
+     * Get ordered reservation queue for a specific book with computed FIFO positions
+     */
+    public static function getReservationQueue(mysqli $conn, int $inst_id, int $book_id): array {
+        if ($book_id <= 0) return [];
+        
+        $stmt = $conn->prepare("
+            SELECT r.*,
+                   CASE 
+                       WHEN r.borrower_type = 'student' THEN s.name 
+                       WHEN r.borrower_type = 'staff' THEN u.name 
+                       ELSE 'Unknown' 
+                   END as requester_name,
+                   CASE 
+                       WHEN r.borrower_type = 'student' THEN s.roll_no 
+                       ELSE NULL 
+                   END as roll_number,
+                   CASE 
+                       WHEN r.borrower_type = 'student' THEN COALESCE(d.name, '') 
+                       ELSE NULL 
+                   END as dept_name,
+                   CASE 
+                       WHEN r.borrower_type = 'student' THEN s.email 
+                       WHEN r.borrower_type = 'staff' THEN u.email 
+                       ELSE NULL 
+                   END as requester_email,
+                   b.title as book_title,
+                   b.available_qty,
+                   b.total_qty
+            FROM library_reservations r
+            JOIN library_books b ON b.id = r.book_id AND b.institution_id = r.institution_id
+            LEFT JOIN students s ON (r.borrower_type = 'student' AND r.student_id = s.id AND s.institution_id = r.institution_id)
+            LEFT JOIN departments d ON (s.department_id = d.id AND d.institution_id = s.institution_id)
+            LEFT JOIN users u ON (r.borrower_type = 'staff' AND r.staff_id = u.id AND u.institution_id = r.institution_id)
+            WHERE r.institution_id = ? AND r.book_id = ? AND r.status IN ('waiting', 'notified')
+            ORDER BY (CASE WHEN r.status = 'notified' THEN 0 ELSE 1 END), r.reservation_date ASC, r.id ASC
+        ");
+        if (!$stmt) return [];
+        $stmt->bind_param("ii", $inst_id, $book_id);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $now = time();
+        $position = 1;
+        $queue = [];
+        foreach ($rows as $row) {
+            $row['queue_position'] = $position++;
+            $isExpired = false;
+            $hoursLeft = null;
+            if ($row['status'] === 'notified' && !empty($row['expires_at'])) {
+                $expTime = strtotime($row['expires_at']);
+                if ($expTime < $now) {
+                    $isExpired = true;
+                    $hoursLeft = 0;
+                } else {
+                    $hoursLeft = round(($expTime - $now) / 3600, 1);
+                }
+            }
+            $row['is_expired'] = $isExpired;
+            $row['hours_remaining'] = $hoursLeft;
+            $queue[] = $row;
+        }
+        return $queue;
+    }
+
+    /**
+     * Auto-notify next waiting reservation patron on book return
+     */
+    public static function autoNotifyNextReservation(mysqli $conn, int $inst_id, int $book_id, int $holdingHours = 48): ?array {
+        if ($book_id <= 0) return null;
+
+        // Check if available stock > 0
+        $bStmt = $conn->prepare("SELECT available_qty, title FROM library_books WHERE id = ? AND institution_id = ?");
+        if (!$bStmt) return null;
+        $bStmt->bind_param("ii", $book_id, $inst_id);
+        $bStmt->execute();
+        $book = $bStmt->get_result()->fetch_assoc();
+        $bStmt->close();
+
+        if (!$book || (int)$book['available_qty'] <= 0) {
+            return null;
+        }
+
+        // Check if there is already a 'notified' reservation holding a copy
+        $activeNotifiedStmt = $conn->prepare("SELECT COUNT(*) as c FROM library_reservations WHERE institution_id = ? AND book_id = ? AND status = 'notified' AND (expires_at IS NULL OR expires_at > NOW())");
+        $activeNotifiedStmt->bind_param("ii", $inst_id, $book_id);
+        $activeNotifiedStmt->execute();
+        $activeNotifiedCount = (int)($activeNotifiedStmt->get_result()->fetch_assoc()['c'] ?? 0);
+        $activeNotifiedStmt->close();
+
+        if ($activeNotifiedCount >= (int)$book['available_qty']) {
+            return null; // All currently available copies already assigned to notified patrons
+        }
+
+        // Find the earliest 'waiting' reservation (FIFO)
+        $nextStmt = $conn->prepare("
+            SELECT r.id, r.borrower_type, r.student_id, r.staff_id,
+                   CASE WHEN r.borrower_type = 'student' THEN s.name WHEN r.borrower_type = 'staff' THEN u.name ELSE 'Patron' END as requester_name
+            FROM library_reservations r
+            LEFT JOIN students s ON (r.borrower_type = 'student' AND r.student_id = s.id AND s.institution_id = r.institution_id)
+            LEFT JOIN users u ON (r.borrower_type = 'staff' AND r.staff_id = u.id AND u.institution_id = r.institution_id)
+            WHERE r.institution_id = ? AND r.book_id = ? AND r.status = 'waiting'
+            ORDER BY r.reservation_date ASC, r.id ASC
+            LIMIT 1
+        ");
+        if (!$nextStmt) return null;
+        $nextStmt->bind_param("ii", $inst_id, $book_id);
+        $nextStmt->execute();
+        $nextRes = $nextStmt->get_result()->fetch_assoc();
+        $nextStmt->close();
+
+        if (!$nextRes) {
+            return null; // No waiting reservations
+        }
+
+        $resId = (int)$nextRes['id'];
+        $updRes = $conn->prepare("
+            UPDATE library_reservations 
+            SET status = 'notified', notified_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL ? HOUR) 
+            WHERE id = ? AND institution_id = ? AND status = 'waiting'
+        ");
+        if (!$updRes) return null;
+        $updRes->bind_param("iii", $holdingHours, $resId, $inst_id);
+        $updRes->execute();
+        $affected = $updRes->affected_rows;
+        $updRes->close();
+
+        if ($affected > 0) {
+            return [
+                'reservation_id' => $resId,
+                'book_id'        => $book_id,
+                'book_title'     => $book['title'],
+                'requester_name' => $nextRes['requester_name'],
+                'holding_hours'  => $holdingHours
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Cancel an active or waiting reservation
+     */
+    public static function cancelReservation(mysqli $conn, int $inst_id, int $reservation_id, string $reason, string $admin_email): array {
+        if ($reservation_id <= 0) {
+            return ['success' => false, 'message' => 'Invalid reservation ID.'];
+        }
+
+        $getStmt = $conn->prepare("SELECT r.book_id, r.status, b.title FROM library_reservations r JOIN library_books b ON b.id = r.book_id WHERE r.id = ? AND r.institution_id = ?");
+        $getStmt->bind_param("ii", $reservation_id, $inst_id);
+        $getStmt->execute();
+        $resRow = $getStmt->get_result()->fetch_assoc();
+        $getStmt->close();
+
+        if (!$resRow) {
+            return ['success' => false, 'message' => 'Reservation record not found.'];
+        }
+
+        $prevStatus = $resRow['status'];
+        $book_id = (int)$resRow['book_id'];
+        $title = $resRow['title'];
+
+        $upd = $conn->prepare("UPDATE library_reservations SET status = 'cancelled' WHERE id = ? AND institution_id = ? AND status IN ('waiting', 'notified')");
+        $upd->bind_param("ii", $reservation_id, $inst_id);
+        $upd->execute();
+        $affected = $upd->affected_rows;
+        $upd->close();
+
+        if ($affected <= 0) {
+            return ['success' => false, 'message' => 'Reservation is already fulfilled or cancelled.'];
+        }
+
+        if (function_exists('logAdminAction')) {
+            logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_RESERVATION_CANCEL', "Cancelled reservation #$reservation_id for \"$title\". Reason: $reason");
+        }
+
+        // If cancelled reservation was 'notified', notify the next waiting patron
+        $nextNotified = null;
+        if ($prevStatus === 'notified') {
+            $nextNotified = self::autoNotifyNextReservation($conn, $inst_id, $book_id);
+        }
+
+        return [
+            'success'       => true,
+            'message'       => 'Reservation cancelled successfully.',
+            'next_notified' => $nextNotified
+        ];
     }
 }
 

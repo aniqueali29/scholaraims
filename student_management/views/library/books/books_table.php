@@ -47,12 +47,13 @@
                     <?php foreach ($books as $b): 
                         $total = (int)$b['total_qty'];
                         $avail = (int)$b['available_qty'];
+                        $threshold = max(1, (int)($b['low_stock_threshold'] ?? 2));
                         $stockClass = 'status-in-stock';
                         $stockText = "$avail / $total Available";
                         if ($avail <= 0) {
                             $stockClass = 'status-out-of-stock';
                             $stockText = "Out of Stock (0/$total)";
-                        } elseif ($avail <= 2) {
+                        } elseif ($avail <= $threshold) {
                             $stockClass = 'status-low-stock';
                             $stockText = "Low Stock ($avail/$total)";
                         }
@@ -117,7 +118,19 @@
                                 </div>
                             </td>
                             <td class="text-end pe-4 book-cell-actions" data-label="Actions">
-                                <div class="d-flex gap-2 justify-content-end lib-book-action-buttons">
+                                <div class="d-flex gap-1.5 justify-content-end lib-book-action-buttons">
+                                    <button type="button" class="action-btn js-btn-stock-history lib-book-btn-history"
+                                       data-id="<?= $b['id'] ?>"
+                                       data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
+                                       title="Stock Movement Audit History">
+                                        <i class="fas fa-history text-info"></i><span class="lib-btn-label">Audit</span>
+                                    </button>
+                                    <button type="button" class="action-btn js-btn-resv-queue lib-book-btn-queue"
+                                       data-id="<?= $b['id'] ?>"
+                                       data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
+                                       title="Reservation Queue">
+                                        <i class="fas fa-user-clock text-warning"></i><span class="lib-btn-label">Queue</span>
+                                    </button>
                                     <button type="button" class="action-btn js-btn-edit-book lib-book-btn-edit"
                                        data-id="<?= $b['id'] ?>"
                                        data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
@@ -128,6 +141,7 @@
                                        data-category="<?= htmlspecialchars($b['category'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                        data-location="<?= htmlspecialchars($b['location_rack'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                        data-qty="<?= $b['total_qty'] ?>"
+                                       data-threshold="<?= (int)($b['low_stock_threshold'] ?? 2) ?>"
                                        data-price="<?= $b['price'] ?>"
                                        data-source="<?= htmlspecialchars($b['book_source'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                        data-source_detail="<?= htmlspecialchars($b['source_detail'] ?? '', ENT_QUOTES, 'UTF-8') ?>"

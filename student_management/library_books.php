@@ -121,7 +121,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         libraryBooksJson($result, $result['success'] ? 200 : 400);
     }
 
-    libraryBooksJson(['success' => false, 'message' => 'Unknown action.'], 400);
+    // Phase 3 / Milestone 3: Stock Adjustment Audit History
+    if ($action === 'get_stock_history') {
+        $book_id = (int)($_POST['book_id'] ?? 0);
+        $history = LibraryService::getStockAdjustmentHistory($conn, $inst_id, $book_id);
+        libraryBooksJson(['success' => true, 'history' => $history]);
+    }
+
+    // Phase 3 / Milestone 3: Reservation Queue Details
+    if ($action === 'get_reservation_queue') {
+        $book_id = (int)($_POST['book_id'] ?? 0);
+        $queue = LibraryService::getReservationQueue($conn, $inst_id, $book_id);
+        libraryBooksJson(['success' => true, 'queue' => $queue]);
+    }
+
+    // Phase 3 / Milestone 3: Cancel Active/Waiting Reservation
+    if ($action === 'cancel_reservation') {
+        $resv_id = (int)($_POST['reservation_id'] ?? 0);
+        $reason = trim((string)($_POST['reason'] ?? 'Staff cancellation'));
+        $result = LibraryService::cancelReservation($conn, $inst_id, $resv_id, $reason, $admin_email);
+        libraryBooksJson($result, $result['success'] ? 200 : 400);
+    }
+
+    libraryBooksJson(['success' => false, 'message' => 'Invalid action specified.'], 400);
 }
 
 // 2. Query Catalog Data via Service Layer

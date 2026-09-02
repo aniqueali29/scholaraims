@@ -876,6 +876,7 @@ CREATE TABLE `library_books` (
   `location_rack` varchar(100) DEFAULT NULL,
   `total_qty` int(11) NOT NULL DEFAULT 1,
   `available_qty` int(11) NOT NULL DEFAULT 1,
+  `low_stock_threshold` int(11) NOT NULL DEFAULT 2,
   `price` decimal(10,2) NOT NULL DEFAULT 0.00,
   `book_source` varchar(50) DEFAULT NULL,
   `source_detail` varchar(255) DEFAULT NULL,
@@ -898,8 +899,31 @@ CREATE TABLE `library_reservations` (
   `staff_id` int(11) DEFAULT NULL,
   `reservation_date` datetime DEFAULT current_timestamp(),
   `status` enum('waiting','notified','fulfilled','cancelled') DEFAULT 'waiting',
+  `notified_at` datetime DEFAULT NULL,
+  `expires_at` datetime DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `library_stock_adjustments`
+--
+
+CREATE TABLE `library_stock_adjustments` (
+  `id` int(11) NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `book_id` int(11) NOT NULL,
+  `adjustment_mode` enum('add','deduct','set','import','initial','manual_edit') NOT NULL,
+  `quantity_adjusted` int(11) NOT NULL,
+  `previous_total_qty` int(11) NOT NULL,
+  `new_total_qty` int(11) NOT NULL,
+  `previous_available_qty` int(11) NOT NULL,
+  `new_available_qty` int(11) NOT NULL,
+  `reason` varchar(255) NOT NULL,
+  `adjusted_by` varchar(191) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -1906,13 +1930,23 @@ ALTER TABLE `library_books`
   ADD KEY `idx_library_books_inst_title` (`institution_id`, `title`),
   ADD KEY `idx_library_books_inst_isbn` (`institution_id`, `isbn`),
   ADD KEY `idx_library_books_inst_category` (`institution_id`, `category`),
-  ADD KEY `idx_library_books_inst_rack` (`institution_id`, `location_rack`);
+  ADD KEY `idx_library_books_inst_rack` (`institution_id`, `location_rack`),
+  ADD KEY `idx_lib_books_low_stock` (`institution_id`, `low_stock_threshold`, `available_qty`);
 
 --
 -- Indexes for table `library_reservations`
 --
 ALTER TABLE `library_reservations`
-  ADD PRIMARY KEY (`id`);
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_lib_resv_queue` (`institution_id`, `book_id`, `status`, `reservation_date`);
+
+--
+-- Indexes for table `library_stock_adjustments`
+--
+ALTER TABLE `library_stock_adjustments`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_inst_book_created` (`institution_id`, `book_id`, `created_at`),
+  ADD KEY `idx_inst_created` (`institution_id`, `created_at`);
 
 --
 -- Indexes for table `library_transactions`
@@ -2400,6 +2434,12 @@ ALTER TABLE `library_books`
 -- AUTO_INCREMENT for table `library_reservations`
 --
 ALTER TABLE `library_reservations`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `library_stock_adjustments`
+--
+ALTER TABLE `library_stock_adjustments`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
