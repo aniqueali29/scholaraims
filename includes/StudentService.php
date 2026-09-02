@@ -6,6 +6,7 @@
 
 require_once(__DIR__ . '/student_security_helpers.php');
 require_once(__DIR__ . '/audit_helpers.php');
+require_once(__DIR__ . '/GradingEngine.php');
 
 class StudentService {
     private mysqli $conn;
@@ -537,10 +538,24 @@ class StudentService {
         $cleanIds = array_filter(array_map('intval', $selectedIds), fn($id) => $id > 0);
         if (empty($cleanIds)) return ['status' => 'error', 'message' => 'No students selected'];
 
+        $promotedBy = null;
+        if (!empty($userEmail)) {
+            $uStmt = $this->conn->prepare("SELECT id FROM users WHERE email = ? AND institution_id = ? LIMIT 1");
+            if ($uStmt) {
+                $uStmt->bind_param("si", $userEmail, $this->institutionId);
+                $uStmt->execute();
+                $uRow = $uStmt->get_result()->fetch_assoc();
+                if ($uRow) $promotedBy = (int)$uRow['id'];
+                $uStmt->close();
+            }
+        }
+
         $this->conn->begin_transaction();
         try {
-            $ins_log = $this->conn->prepare("INSERT INTO student_promotion_history (institution_id, student_id, from_class, from_section, to_class, to_section, action_type, promotion_date, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $today = date('Y-m-d');
+            $ins_log = $this->conn->prepare("INSERT INTO student_promotion_history (institution_id, student_id, from_class, from_section, to_class, to_section, action_type, session_id, promoted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            if (!$ins_log) {
+                throw new RuntimeException("Failed to prepare promotion log query: " . $this->conn->error);
+            }
             $successCount = 0;
 
             foreach ($cleanIds as $sId) {
@@ -554,6 +569,7 @@ class StudentService {
 
                 $fromClass = $sData['class_name'];
                 $fromSection = $sData['section'];
+                $promoSessionId = $targetSessionId;
 
                 if ($promoteType === 'graduate') {
                     $upd = $this->conn->prepare("UPDATE students SET status = 'graduated' WHERE id = ? AND institution_id = ?");
@@ -564,19 +580,18 @@ class StudentService {
                     $act = 'graduate';
                     $toC = 'Alumni';
                     $toS = '';
-                    $notes = "Marked as Alumni/Graduated";
-                } elseif ($promoteType === 'readmit') {
-                    $upd = $this->conn->prepare("UPDATE students SET status = 'active', class_name = ?, section = ?, session_id = ? WHERE id = ? AND institution_id = ?");
+                    $promoSessionId = null;
+                } elseif ($promoteType === 'demo') {
+                    $upd = $this->conn->prepare("UPDATE students SET class_name = ?, section = ?, session_id = ? WHERE id = ? AND institution_id = ?");
                     $upd->bind_param("ssiii", $targetClass, $targetSection, $targetSessionId, $sId, $this->institutionId);
                     $upd->execute();
                     $upd->close();
 
-                    $act = 'readmit';
+                    $act = 'demo';
                     $toC = $targetClass;
                     $toS = $targetSection;
-                    $notes = "Re-admitted to Class $targetClass ($targetSection)";
                 } else {
-                    $upd = $this->conn->prepare("UPDATE students SET class_name = ?, section = ?, session_id = ? WHERE id = ? AND institution_id = ?");
+                    $upd = $this->conn->prepare("UPDATE students SET status = 'active', class_name = ?, section = ?, session_id = ? WHERE id = ? AND institution_id = ?");
                     $upd->bind_param("ssiii", $targetClass, $targetSection, $targetSessionId, $sId, $this->institutionId);
                     $upd->execute();
                     $upd->close();
@@ -584,10 +599,9 @@ class StudentService {
                     $act = 'promote';
                     $toC = $targetClass;
                     $toS = $targetSection;
-                    $notes = "Promoted from $fromClass to $targetClass";
                 }
 
-                $ins_log->bind_param("iisssssss", $this->institutionId, $sId, $fromClass, $fromSection, $toC, $toS, $act, $today, $notes);
+                $ins_log->bind_param("iisssssii", $this->institutionId, $sId, $fromClass, $fromSection, $toC, $toS, $act, $promoSessionId, $promotedBy);
                 $ins_log->execute();
                 $successCount++;
             }

@@ -956,7 +956,7 @@ class AdmissionsService {
         }
 
         $classes = [];
-        $c_stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' UNION SELECT DISTINCT class_name FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 AND class_name != '' ORDER BY class_name");
+        $c_stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' AND status = 'active' UNION SELECT DISTINCT class_name FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 AND class_name != '' ORDER BY class_name");
         if ($c_stmt) {
             $c_stmt->bind_param("ii", $this->institutionId, $this->institutionId);
             $c_stmt->execute();

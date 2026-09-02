@@ -207,9 +207,9 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 ### 4.2 Student lifecycle and admissions
 
 - [x] Admissions intake funnel, conversion tracking, program seat quotas, concurrency locking with `FOR UPDATE`, tenant-safe joins, and quota UI widget (`m036`, `tests/test_admissions_funnel_and_quotas.php`, `specs/30_admissions_lifecycle_and_quotas.spec.js`).
-- [ ] Public application, document upload/review, reviewer assignment, approval/rejection, enrollment conversion, account creation, and notification.
-- [ ] Student create/edit/archive/promotion, dossiers, admit cards, ID cards, and session transitions.
-- [ ] Verify admissions class options exclude archived-only subject catalog entries.
+- [x] Public application, document upload/review, reviewer assignment, approval/rejection, enrollment conversion, account creation, and notification (`specs/31_student_lifecycle_admissions_flow.spec.js`, `tests/test_registration_submission.php`, `tests/test_admissions_enrollment.php`).
+- [x] Student create/edit/archive/promotion, dossiers, admit cards, ID cards, and session transitions (`tests/test_student_lifecycle.php`, `tests/test_student_promotion_and_dossier.php`, `student_verify.php`, `print_admit_card.php`).
+- [x] Verify admissions class options exclude archived-only subject catalog entries (`includes/AdmissionsService.php`, `tests/test_admissions_catalog_scoping.php`).
 
 ### 4.3 Finance
 
