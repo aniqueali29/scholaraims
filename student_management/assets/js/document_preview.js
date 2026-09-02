@@ -92,7 +92,9 @@
     const csvRowCount = document.getElementById('csvVisibleRowCount');
 
     if (csvSearchInput && csvTable) {
-        csvSearchInput.addEventListener('input', function () {
+        csvSearchInput.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
             const query = this.value.toLowerCase().trim();
             const rows = csvTable.querySelectorAll('tbody tr');
             let visibleCount = 0;

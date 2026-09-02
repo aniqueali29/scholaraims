@@ -150,7 +150,7 @@
 }
 
 /* Stat cards */
-.stat-card {
+.db-wrap .stat-card {
     display: flex;
     flex-direction: column;
 }

@@ -228,4 +228,48 @@ test.describe('Phase 13 — Repeated SPA Module Initialization & Event Listener 
     await expect.poll(() => downloadRequests).toBe(1);
     await expect(page.getByText('No uploaded attachments found.', { exact: true })).toHaveCount(1);
   });
+
+  test('09.03: Portal search waits for Enter while Individual Attendance remains live', async ({ page }) => {
+    await auth.login(credentials.admin.email, credentials.admin.password);
+    await page.goto('student_management/index.php?module=students.php', { waitUntil: 'domcontentloaded' });
+
+    const studentSearch = page.locator('#liveSearch');
+    await expect(studentSearch).toBeVisible();
+
+    let studentSearchRequests = 0;
+    page.on('request', request => {
+      if (request.method() === 'GET' && request.url().includes('/student_management/students.php?')) {
+        studentSearchRequests++;
+      }
+    });
+
+    await studentSearch.fill(`E2E_ENTER_ONLY_${Date.now()}`);
+    await page.waitForTimeout(650);
+    expect(studentSearchRequests).toBe(0);
+
+    await Promise.all([
+      page.waitForResponse(response => response.url().includes('/student_management/students.php?') && response.status() === 200),
+      studentSearch.press('Enter')
+    ]);
+    expect(studentSearchRequests).toBe(1);
+
+    await Promise.all([
+      page.waitForResponse(response => response.url().includes('/student_management/attendance.php') && response.status() === 200),
+      page.evaluate(() => window.loadModule('attendance.php'))
+    ]);
+
+    const individualSearch = page.locator('#studentSearch');
+    await expect(individualSearch).toBeVisible();
+
+    let individualSearchRequests = 0;
+    page.on('request', request => {
+      const body = request.postData() || '';
+      if (request.method() === 'POST' && request.url().includes('/student_management/attendance_ajax.php') && body.includes('search_student')) {
+        individualSearchRequests++;
+      }
+    });
+
+    await individualSearch.fill(`E2E_LIVE_${Date.now()}`);
+    await expect.poll(() => individualSearchRequests, { timeout: 3000 }).toBe(1);
+  });
 });

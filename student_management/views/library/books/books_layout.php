@@ -14,6 +14,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <?php include(__DIR__ . '/books_header.php'); ?>
     <?php include(__DIR__ . '/books_toolbar.php'); ?>
     <?php include(__DIR__ . '/books_table.php'); ?>
+    <?php include(__DIR__ . '/books_bulk_toolbar.php'); ?>
     <?php include(__DIR__ . '/books_modals.php'); ?>
 </div>
 

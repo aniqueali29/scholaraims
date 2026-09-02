@@ -21,6 +21,9 @@ ob_start();
             </button></li>
         </ul>
     </div>
+    <button type="button" class="btn btn-outline-primary rounded-pill px-3 py-2 text-nowrap shadow-sm sa-btn-import" data-bs-toggle="modal" data-bs-target="#importBooksModal">
+        <i class="fas fa-file-import me-1.5"></i> Import Books
+    </button>
     <button type="button" class="btn-add-main sa-btn-primary" data-bs-toggle="modal" data-bs-target="#addBookModal">
         <i class="ti ti-plus"></i> Add Book
     </button>

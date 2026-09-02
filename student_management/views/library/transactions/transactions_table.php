@@ -43,7 +43,7 @@
                     ?>
                         <tr>
                             <td class="ps-3 ps-md-4">
-                                <div class="d-flex align-items-center gap-2.5">
+                                <div class="d-flex align-items-center gap-3">
                                     <div class="lib-avatar-badge flex-shrink-0"><i class="fas fa-book"></i></div>
                                     <div>
                                         <div class="fw-bold text-dark text-truncate" style="max-width: 220px;" title="<?= htmlspecialchars($t['book_title'] ?? $t['title'] ?? '') ?>"><?= htmlspecialchars($t['book_title'] ?? $t['title'] ?? 'Untitled Book') ?></div>

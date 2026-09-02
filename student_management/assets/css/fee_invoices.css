@@ -221,6 +221,269 @@
     background-color: #f1f5f9;
 }
 
+/* Student financial ledger */
+.ledger-modal .modal-dialog {
+    max-width: 900px;
+}
+
+.ledger-modal .modal-content {
+    border: 0;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 28px 70px rgba(15, 23, 42, 0.28);
+}
+
+.ledger-modal-header {
+    padding: 20px 24px;
+    border-bottom: 1px solid #e8edf4;
+    background: #fff;
+}
+
+.ledger-student-identity,
+.ledger-summary-card,
+.ledger-footer-actions {
+    display: flex;
+    align-items: center;
+}
+
+.ledger-student-identity {
+    min-width: 0;
+    gap: 14px;
+}
+
+.ledger-student-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    color: #2563eb;
+    background: #eff6ff;
+    font-size: 1.15rem;
+}
+
+.ledger-student-copy {
+    min-width: 0;
+}
+
+.ledger-eyebrow,
+.ledger-summary-label {
+    display: block;
+    color: #64748b;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+}
+
+.ledger-student-copy .modal-title {
+    margin: 2px 0;
+    color: #172033;
+    font-size: 1.1rem;
+    font-weight: 750;
+    line-height: 1.25;
+}
+
+.ledger-student-copy > span:last-child {
+    display: block;
+    color: #64748b;
+    font-size: 0.8rem;
+}
+
+.ledger-modal .modal-body {
+    padding: 0;
+    background: #f8fafc;
+}
+
+.ledger-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    padding: 20px 24px;
+}
+
+.ledger-summary-card {
+    min-width: 0;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.ledger-summary-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+}
+
+.ledger-summary-card strong {
+    display: block;
+    margin-top: 3px;
+    color: #172033;
+    font-size: clamp(1rem, 2vw, 1.28rem);
+    font-weight: 750;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.ledger-summary-billed .ledger-summary-icon { color: #2563eb; background: #eff6ff; }
+.ledger-summary-paid .ledger-summary-icon { color: #059669; background: #ecfdf5; }
+.ledger-summary-balance .ledger-summary-icon { color: #dc2626; background: #fef2f2; }
+.ledger-summary-paid strong { color: #047857; }
+.ledger-summary-balance strong { color: #b91c1c; }
+
+.ledger-tabs {
+    gap: 6px;
+    margin: 0 24px;
+    padding: 4px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #eef2f7;
+}
+
+.ledger-tabs .nav-item {
+    flex: 1 1 0;
+}
+
+.ledger-tabs .nav-link {
+    width: 100%;
+    min-height: 40px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: #64748b;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.ledger-tabs .nav-link.active {
+    color: #1d4ed8;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+.ledger-tab-content {
+    padding: 16px 24px 22px;
+}
+
+.ledger-table-wrap {
+    max-height: 330px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.ledger-table {
+    min-width: 700px;
+    margin: 0;
+    font-size: 0.78rem;
+}
+
+.ledger-table thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.ledger-table thead th {
+    padding: 12px 14px;
+    border-bottom: 1px solid #dbe3ee;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 0.66rem;
+    font-weight: 750;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.ledger-table tbody td {
+    padding: 12px 14px !important;
+    border-color: #eef2f7;
+}
+
+.ledger-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.ledger-modal-footer {
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 24px;
+    border-top: 1px solid #e8edf4;
+    background: #fff;
+}
+
+.ledger-footer-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #94a3b8;
+    font-size: 0.72rem;
+}
+
+.ledger-footer-actions {
+    gap: 8px;
+}
+
+.ledger-footer-actions .btn {
+    min-height: 38px;
+    padding: 8px 16px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+@media (max-width: 767.98px) {
+    .ledger-modal .modal-dialog {
+        margin: 10px;
+    }
+
+    .ledger-summary {
+        grid-template-columns: 1fr;
+        gap: 8px;
+        padding: 16px;
+    }
+
+    .ledger-summary-card {
+        padding: 12px 14px;
+    }
+
+    .ledger-tabs {
+        margin: 0 16px;
+    }
+
+    .ledger-tab-content {
+        padding: 12px 16px 16px;
+    }
+
+    .ledger-modal-footer {
+        align-items: stretch;
+        flex-direction: column;
+        padding: 12px 16px;
+    }
+
+    .ledger-footer-note {
+        justify-content: center;
+    }
+
+    .ledger-footer-actions,
+    .ledger-footer-actions .btn {
+        flex: 1 1 0;
+    }
+}
+
 /* ==========================================================================
    3. Toolbar & Floating Actions Bar
    ========================================================================== */
@@ -231,7 +494,7 @@
     flex-wrap: wrap;
     width: 100% !important;
     flex: 1 1 100%;
-    padding-bottom: 6px;
+    padding-bottom: 0;
     overflow: visible !important;
     position: relative;
     z-index: 10;
@@ -333,7 +596,7 @@
     .invoice-filter-toolbar .form-control {
         font-size: 0.8rem !important;
         padding-top: 6px !important;
-        padding-bottom: 6px !important;
+        padding-bottom: 8px !important;
     }
     .invoice-filter-toolbar .btn {
         font-size: 0.8rem !important;

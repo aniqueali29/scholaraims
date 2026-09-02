@@ -148,9 +148,11 @@ if (quizSearchInput) {
         }
     };
 
-    quizSearchInput.addEventListener('input', filterQuizList);
-    quizSearchInput.addEventListener('keyup', filterQuizList);
-    quizSearchInput.addEventListener('change', filterQuizList);
+    quizSearchInput.addEventListener('keydown', function(e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        filterQuizList();
+    });
     window.filterQuizList = filterQuizList;
 }
 

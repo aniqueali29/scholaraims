@@ -685,7 +685,9 @@
         });
     });
 
-    $(document).on('input keyup change', '#studentSearchInput', function() {
+    $(document).on('keydown', '#studentSearchInput', function(e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
         const q = $(this).val().toLowerCase().trim();
         let visibleCount = 0;
         let totalCount = 0;

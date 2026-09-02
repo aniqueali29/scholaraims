@@ -38,4 +38,4 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     </div>
 </div>
 
-<script src="assets/js/student_library.js"></script>
+<script src="assets/js/student_library.js?v=<?php echo getAssetVersion(); ?>"></script>

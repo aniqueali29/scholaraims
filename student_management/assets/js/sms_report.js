@@ -1,6 +1,6 @@
 /**
  * ScholarAIMS - SMS & Communication Timeline Report Script
- * Handles recipient auto-suggest, debounced searches, and seamless timeline navigation.
+ * Handles submitted recipient searches and seamless timeline navigation.
  */
 
 (function() {
@@ -16,15 +16,14 @@
             .replace(/'/g, '&#039;');
     }
 
-    // Auto-search suggestions
+    // Search suggestions are loaded only when Enter is pressed.
     const input = document.getElementById('reportRecipientSearch');
     const suggestions = document.getElementById('reportSearchSuggestions');
-    let searchTimer = null;
-
     if (input && suggestions) {
-        input.addEventListener('input', function() {
+        input.addEventListener('keydown', function(e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
             const query = this.value.trim();
-            clearTimeout(searchTimer);
 
             const clearBtn = document.querySelector('.btn-search-clear');
             if (clearBtn) {
@@ -36,8 +35,7 @@
                 return;
             }
 
-            searchTimer = setTimeout(() => {
-                fetch('../api/global_search.php?q=' + encodeURIComponent(query))
+            fetch('../api/global_search.php?q=' + encodeURIComponent(query))
                     .then(r => r.json())
                     .then(res => {
                         if (Array.isArray(res) && res.length > 0) {
@@ -100,7 +98,6 @@
                     .catch(() => {
                         suggestions.style.display = 'none';
                     });
-            }, 300);
         });
 
         // Click outside closes suggestions
@@ -110,10 +107,6 @@
             }
         });
 
-        // Trigger input if prefilled
-        if (input.value.trim().length >= 2) {
-            input.dispatchEvent(new Event('input'));
-        }
     }
 
     // Delegated Event Handlers

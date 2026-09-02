@@ -1010,8 +1010,8 @@ window.FinanceModule = window.FinanceModule || {};
 
         const instName = escapeHtml(window.institutionName || 'ScholarAIMS');
         const instAddr = escapeHtml(window.institutionAddress || 'Official Student Statement');
-        const logoUrl = window.institutionLogo ? (window.institutionLogo.startsWith('http') ? window.institutionLogo : (window.location.origin + '/' + window.institutionLogo.replace(/^\.\.\//, ''))) : '';
-        const instLogo = logoUrl ? `<img src="${escapeHtml(logoUrl)}" class="inst-logo" alt="" onerror="this.style.display='none'">` : `<div class="inst-brand-text" style="font-size: 18px; font-weight: 800; color: #4338ca; text-transform: uppercase;">${instName}</div>`;
+        const logoUrl = window.institutionLogo ? new URL(window.institutionLogo, window.location.href).href : '';
+        const instLogo = logoUrl ? `<img src="${escapeHtml(logoUrl)}" class="inst-logo" alt="" onerror="this.style.display='none'">` : '';
         const cspNonce = document.querySelector('script[nonce]')?.nonce || document.querySelector('style[nonce]')?.nonce || '';
 
         const htmlPayload = `<!DOCTYPE html>
@@ -1022,98 +1022,109 @@ window.FinanceModule = window.FinanceModule || {};
     <style nonce="${cspNonce}">
         @page { size: A4 portrait; margin: 12mm 15mm; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #1e293b; background: #ffffff; padding: 32px 36px; font-size: 13px; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        .statement-wrap { max-width: 820px; margin: 0 auto; }
-        .header-section { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 18px; margin-bottom: 22px; }
-        .doc-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; margin-bottom: 4px; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #1e293b; background: #eef2f7; padding: 42px 24px; font-size: 13px; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .preview-actions { max-width: 960px; margin: 0 auto 12px; display: flex; justify-content: flex-end; gap: 8px; }
+        .preview-actions button { min-height: 38px; padding: 8px 16px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; color: #334155; font: inherit; font-weight: 700; cursor: pointer; }
+        .preview-actions .primary { border-color: #2563eb; background: #2563eb; color: #fff; }
+        .statement-wrap { max-width: 960px; margin: 0 auto; padding: 42px 48px 32px; border: 1px solid #dbe3ee; border-radius: 8px; background: #fff; box-shadow: 0 18px 45px rgba(15, 23, 42, 0.12); }
+        .header-section { display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; border-bottom: 3px solid #172554; padding-bottom: 24px; margin-bottom: 0; }
+        .doc-heading { text-align: right; }
+        .doc-kicker { margin-bottom: 5px; color: #64748b; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+        .doc-title { font-size: 27px; font-weight: 750; color: #0f172a; letter-spacing: -0.7px; margin-bottom: 4px; }
         .doc-subtitle { color: #64748b; font-size: 12px; }
-        .inst-info-box { text-align: right; }
-        .inst-brand-text { font-size: 18px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: -0.3px; }
-        .inst-logo { max-height: 55px; max-width: 180px; object-fit: contain; }
+        .inst-info-box { display: flex; align-items: center; gap: 12px; max-width: 420px; text-align: left; }
+        .inst-brand-text { font-size: 17px; font-weight: 750; color: #0f172a; line-height: 1.25; }
+        .inst-logo { max-height: 52px; max-width: 150px; object-fit: contain; }
         .inst-addr { font-size: 11px; color: #64748b; margin-top: 3px; }
-        .info-grid { display: flex; gap: 16px; margin-bottom: 22px; width: 100%; }
-        .info-card { flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; }
-        .info-card.inst { text-align: right; }
-        .info-label { font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; margin-bottom: 3px; }
-        .info-value { font-size: 15px; font-weight: 700; color: #0f172a; }
+        .info-grid { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 0; margin-bottom: 0; border-bottom: 1px solid #e2e8f0; width: 100%; }
+        .info-card { min-width: 0; }
+        .info-card.statement-meta { flex: 0 0 auto; text-align: right; }
+        .info-label { font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.7px; margin-bottom: 4px; }
+        .info-value { font-size: 16px; font-weight: 750; color: #0f172a; }
         .info-sub { font-size: 12px; color: #475569; margin-top: 2px; }
-        .summary-box { display: flex; gap: 14px; margin-bottom: 24px; width: 100%; }
-        .summary-card { flex: 1; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; }
-        .summary-card.billed { background: #f8fafc; }
-        .summary-card.paid { background: #f0fdf4; border-color: #bbf7d0; }
-        .summary-card.balance { background: #fef2f2; border-color: #fecaca; }
+        .summary-box { display: flex; margin: 24px 0 30px; width: 100%; border: 1px solid #dbe3ee; border-radius: 12px; background: #f8fafc; overflow: hidden; }
+        .summary-card { flex: 1; padding: 17px 20px; border-right: 1px solid #dbe3ee; }
+        .summary-card:last-child { border-right: 0; }
         .summary-card .s-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px; }
-        .summary-card .s-val { font-size: 19px; font-weight: 800; color: #0f172a; }
-        .summary-card.paid .s-val { color: #059669; }
-        .summary-card.balance .s-val { color: #dc2626; }
-        .section-title { font-size: 12.5px; font-weight: 800; text-transform: uppercase; color: #1e293b; letter-spacing: 0.5px; margin-top: 22px; margin-bottom: 10px; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 12px; }
-        th { background: #f8fafc !important; color: #475569; font-weight: 700; text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; padding: 9px 12px; border: 1px solid #e2e8f0; text-align: left; }
-        td { padding: 9px 12px; border: 1px solid #e2e8f0; color: #1e293b; vertical-align: middle; }
-        tr:nth-child(even) td { background: #fcfdfe; }
+        .summary-card .s-val { font-size: 20px; font-weight: 750; color: #0f172a; }
+        .summary-card.paid .s-val { color: #047857; }
+        .summary-card.balance .s-val { color: #b91c1c; }
+        .section-title { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 750; color: #0f172a; margin-top: 26px; margin-bottom: 9px; }
+        .section-title::after { content: ''; height: 1px; flex: 1; background: #e2e8f0; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 22px; font-size: 12px; }
+        th { background: #f8fafc !important; color: #64748b; font-weight: 700; text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.6px; padding: 10px 12px; border-top: 1px solid #dbe3ee; border-bottom: 1px solid #dbe3ee; text-align: left; }
+        td { padding: 11px 12px; border-bottom: 1px solid #e8edf4; color: #334155; vertical-align: middle; }
         .text-end, th.text-end, td.text-end { text-align: right !important; }
         .text-center, th.text-center, td.text-center { text-align: center !important; }
         .text-muted { color: #64748b; }
         .fw-bold { font-weight: 700; }
         .badge, .inv-status, [class*="bg-danger"], [class*="bg-success"], [class*="bg-warning"], [class*="bg-light"] { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
-        .text-danger, [class*="bg-danger"], [class*="status-unpaid"] { background: #fee2e2 !important; color: #b91c1c !important; }
-        .text-success, [class*="bg-success"], [class*="status-paid"] { background: #dcfce7 !important; color: #15803d !important; }
-        .text-warning, [class*="bg-warning"], [class*="status-partial"] { background: #fef3c7 !important; color: #b45309 !important; }
+        .badge.text-danger, [class*="bg-danger"], [class*="status-unpaid"] { background: #fee2e2 !important; color: #b91c1c !important; }
+        .badge.text-success, [class*="bg-success"], [class*="status-paid"] { background: #dcfce7 !important; color: #15803d !important; }
+        .badge.text-warning, [class*="bg-warning"], [class*="status-partial"] { background: #fef3c7 !important; color: #b45309 !important; }
+        .text-success { color: #047857 !important; }
         .border { border: 1px solid #cbd5e1; }
-        .footer-note { font-size: 11px; color: #94a3b8; text-align: center; margin-top: 36px; border-top: 1px solid #e2e8f0; padding-top: 16px; line-height: 1.6; }
-        @media print { body { padding: 0; } .no-print { display: none !important; } }
+        .footer-note { display: flex; justify-content: space-between; gap: 24px; font-size: 10.5px; color: #94a3b8; margin-top: 34px; border-top: 1px solid #e2e8f0; padding-top: 15px; line-height: 1.5; }
+        .footer-note strong { color: #64748b; }
+        @media (max-width: 700px) { body { padding: 0; } .preview-actions { padding: 10px; margin: 0; } .statement-wrap { padding: 24px 18px; border-right: 0; border-left: 0; border-radius: 0; } .header-section, .info-grid, .summary-box, .footer-note { flex-direction: column; } .doc-heading, .info-card.statement-meta { text-align: left; } .inst-info-box { max-width: none; } .info-card, .summary-card { width: 100%; } .summary-card { border-right: 0; border-bottom: 1px solid #dbe3ee; } .summary-card:last-child { border-bottom: 0; } }
+        @media print { body { padding: 0; background: #fff; } .no-print { display: none !important; } .statement-wrap { max-width: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; } }
     </style>
 </head>
 <body>
-    <div class="statement-wrap" style="max-width: 820px; margin: 0 auto;">
-        <div class="header-section" style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 18px; margin-bottom: 22px;">
-            <div>
-                <h1 class="doc-title" style="font-size: 24px; font-weight: 800; color: #0f172a; margin-bottom: 4px;">Account Statement</h1>
-                <p class="doc-subtitle" style="color: #64748b; font-size: 12px;">Report generated on ${new Date().toLocaleDateString('en-US', { dateStyle: 'long' })}</p>
-            </div>
-            <div class="inst-info-box" style="text-align: right;">
+    <div class="preview-actions no-print">
+        <button type="button" onclick="window.close()">Close preview</button>
+        <button type="button" class="primary" onclick="window.print()">Print statement</button>
+    </div>
+    <div class="statement-wrap">
+        <div class="header-section">
+            <div class="inst-info-box">
                 ${instLogo}
-                <div class="inst-addr" style="font-size: 11px; color: #64748b; margin-top: 3px;">${instAddr}</div>
+                <div><div class="inst-brand-text">${instName}</div><div class="inst-addr">${instAddr}</div></div>
+            </div>
+            <div class="doc-heading">
+                <div class="doc-kicker">Official financial record</div>
+                <h1 class="doc-title">Account Statement</h1>
+                <p class="doc-subtitle">Issued ${new Date().toLocaleDateString('en-US', { dateStyle: 'long' })}</p>
             </div>
         </div>
 
-        <div class="info-grid" style="display: flex; gap: 16px; margin-bottom: 22px; width: 100%;">
-            <div class="info-card" style="flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px;">
-                <div class="info-label" style="font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; margin-bottom: 3px;">Prepared For</div>
-                <div class="info-value" style="font-size: 15px; font-weight: 700; color: #0f172a;">${student}</div>
-                <div class="info-sub" style="font-size: 12px; color: #475569; margin-top: 2px;">${meta}</div>
+        <div class="info-grid">
+            <div class="info-card">
+                <div class="info-label">Statement for</div>
+                <div class="info-value">${student}</div>
+                <div class="info-sub">${meta}</div>
             </div>
-            <div class="info-card inst" style="flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: right;">
-                <div class="info-label" style="font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; margin-bottom: 3px;">Issuing Authority</div>
-                <div class="info-value" style="font-size: 15px; font-weight: 700; color: #0f172a;">${instName}</div>
-                <div class="info-sub" style="font-size: 12px; color: #475569; margin-top: 2px;">Student Financial Records</div>
-            </div>
-        </div>
-
-        <div class="summary-box" style="display: flex; gap: 14px; margin-bottom: 24px; width: 100%;">
-            <div class="summary-card billed" style="flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px;">
-                <div class="s-label" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px;">Total Billed</div>
-                <div class="s-val" style="font-size: 19px; font-weight: 800; color: #0f172a;">${totalBilled}</div>
-            </div>
-            <div class="summary-card paid" style="flex: 1; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px 16px;">
-                <div class="s-label" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px;">Total Paid</div>
-                <div class="s-val" style="font-size: 19px; font-weight: 800; color: #059669;">${totalPaid}</div>
-            </div>
-            <div class="summary-card balance" style="flex: 1; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 14px 16px;">
-                <div class="s-label" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px;">Outstanding Balance</div>
-                <div class="s-val" style="font-size: 19px; font-weight: 800; color: #dc2626;">${balance}</div>
+            <div class="info-card statement-meta">
+                <div class="info-label">Statement period</div>
+                <div class="info-value">All transactions</div>
+                <div class="info-sub">Currency: ${escapeHtml(window.INST_CURRENCY_CODE || 'PKR')}</div>
             </div>
         </div>
 
-        <div class="section-title" style="font-size: 12.5px; font-weight: 800; text-transform: uppercase; color: #1e293b; margin-top: 22px; margin-bottom: 10px;">Invoice History</div>
+        <div class="summary-box">
+            <div class="summary-card billed">
+                <div class="s-label">Total billed</div>
+                <div class="s-val">${totalBilled}</div>
+            </div>
+            <div class="summary-card paid">
+                <div class="s-label">Payments received</div>
+                <div class="s-val">${totalPaid}</div>
+            </div>
+            <div class="summary-card balance">
+                <div class="s-label">Amount outstanding</div>
+                <div class="s-val">${balance}</div>
+            </div>
+        </div>
+
+        <div class="section-title">Invoice history</div>
         ${invoicesTable ? invoicesTable.outerHTML : '<p style="color: #64748b;">No invoices recorded.</p>'}
 
-        <div class="section-title" style="font-size: 12.5px; font-weight: 800; text-transform: uppercase; color: #1e293b; margin-top: 22px; margin-bottom: 10px;">Transaction Receipts</div>
+        <div class="section-title">Payment activity</div>
         ${paymentsTable ? paymentsTable.outerHTML : '<p style="color: #64748b;">No payment records found.</p>'}
 
-        <div class="footer-note" style="font-size: 11px; color: #94a3b8; text-align: center; margin-top: 36px; border-top: 1px solid #e2e8f0; padding-top: 16px;">
-            This is a computer-generated account statement and does not require a physical signature.<br>
-            <strong>ScholarAIMS Finance Management System</strong> | Generated on ${new Date().toLocaleString()}
+        <div class="footer-note">
+            <span>This computer-generated statement is valid without a physical signature.</span>
+            <span><strong>ScholarAIMS Finance</strong><br>Generated ${new Date().toLocaleString()}</span>
         </div>
     </div>
 </body>
@@ -1160,7 +1171,7 @@ window.FinanceModule = window.FinanceModule || {};
     if (window.FinanceInvoiceClickHandler) document.removeEventListener('click', window.FinanceInvoiceClickHandler);
     if (window.FinanceInvoiceSubmitHandler) document.removeEventListener('submit', window.FinanceInvoiceSubmitHandler, true);
     if (window.FinanceInvoiceChangeHandler) document.removeEventListener('change', window.FinanceInvoiceChangeHandler);
-    if (window.FinanceInvoiceInputHandler) document.removeEventListener('input', window.FinanceInvoiceInputHandler);
+    if (window.FinanceInvoiceSearchKeyHandler) document.removeEventListener('keydown', window.FinanceInvoiceSearchKeyHandler);
 
     window.FinanceInvoiceClickHandler = function(e) {
         const trigger = e.target.closest('[data-fee-action]');
@@ -1229,15 +1240,22 @@ window.FinanceModule = window.FinanceModule || {};
         if (el.id === 'feeTypeSelect') return window.autoFillInvoice(el);
     };
 
-    window.FinanceInvoiceInputHandler = function(e) {
-        if (e.target.id === 'invoiceSearch') return window.searchInvoices(e);
-        if (e.target.id === 'stdSearchInput') return window.filterStudents(e.target);
+    window.FinanceInvoiceSearchKeyHandler = function(e) {
+        if (e.key !== 'Enter') return;
+        if (e.target.id === 'invoiceSearch') {
+            e.preventDefault();
+            return window.searchInvoices(e);
+        }
+        if (e.target.id === 'stdSearchInput') {
+            e.preventDefault();
+            return window.filterStudents(e.target);
+        }
     };
 
     document.addEventListener('click', window.FinanceInvoiceClickHandler);
     document.addEventListener('submit', window.FinanceInvoiceSubmitHandler, true);
     document.addEventListener('change', window.FinanceInvoiceChangeHandler);
-    document.addEventListener('input', window.FinanceInvoiceInputHandler);
+    document.addEventListener('keydown', window.FinanceInvoiceSearchKeyHandler);
 
     // Restore focus if search is populated
     if (document.getElementById('invoiceSearch')) {

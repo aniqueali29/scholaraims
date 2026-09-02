@@ -10,7 +10,6 @@
     window.getCsrf = window.getCsrf || ((form) => form ? (form.querySelector('input[name=csrf_token]')?.value || window.currentCsrfToken) : (window.currentCsrfToken || ''));
     var _modAdd, _modEdit;
 
-    let searchTimer;
     const triggerStaffSearch = () => {
         if ($('.modal.show').length > 0) return;
         loadStaffList(1);
@@ -19,15 +18,8 @@
     $(document).on('keydown', '#staffSearchInput', function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();
-            clearTimeout(searchTimer);
             triggerStaffSearch();
         }
-    });
-
-    $(document).on('input keyup', '#staffSearchInput', function(e) {
-        if (e.key === 'Enter') return;
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(triggerStaffSearch, 800);
     });
 
     $(document).on('change', '#roleFilter, #deptFilter', function() {

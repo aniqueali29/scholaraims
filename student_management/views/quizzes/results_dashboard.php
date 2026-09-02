@@ -475,8 +475,10 @@ $quizResultsHeaderMeta = ob_get_clean();
         });
     });
 
-    ['input', 'keyup', 'change'].forEach(evt => {
-        searchInput?.addEventListener(evt, () => applyFilters(true));
+    searchInput?.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        applyFilters(true);
     });
     window.filterQuizResults = () => applyFilters(true);
 

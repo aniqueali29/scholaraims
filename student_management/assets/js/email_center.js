@@ -338,10 +338,10 @@
     document.getElementById('ecRecordType')?.addEventListener('change', resetAndApplyFilters);
     document.getElementById('ecRecordStatus')?.addEventListener('change', resetAndApplyFilters);
     document.getElementById('ecPageSize')?.addEventListener('change', resetAndApplyFilters);
-    let searchTimer;
-    document.getElementById('ecRecordSearch')?.addEventListener('input', () => {
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(resetAndApplyFilters, 150);
+    document.getElementById('ecRecordSearch')?.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        resetAndApplyFilters();
     });
 
     loadRecords();

@@ -11,7 +11,6 @@
     var scanTimeout;
     var isProcessing = false;
     var currentLogPage = 1;
-    var logSearchTimer;
     var selectedDate = document.getElementById('selectedDate')?.value || new Date().toISOString().slice(0, 10);
 
     function getCsrfToken() {
@@ -67,15 +66,8 @@
 
         document.addEventListener('keyup', function (e) {
             const el = e.target.closest('[data-global-attendance-keyup]');
-            if (!el) return;
-
-            if (el.dataset.globalAttendanceKeyup === 'log-search') handleLogSearch(e);
-            if (el.dataset.globalAttendanceKeyup === 'manual-search') searchStudents(el.value);
-        });
-
-        document.addEventListener('input', function (e) {
-            const el = e.target.closest('[data-global-attendance-keyup]');
-            if (!el) return;
+            if (!el || e.key !== 'Enter') return;
+            e.preventDefault();
 
             if (el.dataset.globalAttendanceKeyup === 'log-search') handleLogSearch(e);
             if (el.dataset.globalAttendanceKeyup === 'manual-search') searchStudents(el.value);
@@ -312,11 +304,8 @@
     };
 
     function handleLogSearch(event) {
-        clearTimeout(logSearchTimer);
-        logSearchTimer = setTimeout(() => {
-            currentLogPage = 1;
-            refreshLogs();
-        }, 400);
+        currentLogPage = 1;
+        refreshLogs();
     }
 
     function clearLogSearch() {

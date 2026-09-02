@@ -887,15 +887,20 @@
             }
         });
 
-        document.addEventListener('input', function (e) {
-            if (e.target.closest('.js-filter-modal-table')) filterModalTable();
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter') return;
+            if (e.target.id === 'modal-search') {
+                e.preventDefault();
+                filterModalTable();
+            }
             if (e.target.id === 'record-search') {
+                e.preventDefault();
                 applyHistoryFilters(true);
             }
         });
 
         document.addEventListener('change', function (e) {
-            if (e.target.closest('.js-filter-modal-table')) filterModalTable();
+            if (e.target.closest('.js-filter-modal-table') && e.target.id !== 'modal-search') filterModalTable();
             if (e.target.id === 'attPageSizeSelect') {
                 state.pageSize = e.target.value;
                 applyHistoryFilters(true);

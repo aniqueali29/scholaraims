@@ -216,7 +216,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 
             <!-- Filters Group -->
             <div class="filters-group">
-                <select id="classFilter" class="filter-select">
+                <select id="classFilter" class="filter-select" aria-label="Filter by class">
                     <option value="">All Classes</option>
                     <?php foreach ($classes as $class): ?>
                         <option value="<?php echo htmlspecialchars($class); ?>" <?php echo $class_filter === $class ? 'selected' : ''; ?>>
@@ -225,7 +225,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <?php endforeach; ?>
                 </select>
 
-                <select id="sectionFilter" class="filter-select">
+                <select id="sectionFilter" class="filter-select" aria-label="Filter by section">
                     <option value="">All Sections</option>
                     <?php foreach ($sections as $section): ?>
                         <option value="<?php echo htmlspecialchars($section); ?>" <?php echo $section_filter === $section ? 'selected' : ''; ?>>
@@ -234,7 +234,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <?php endforeach; ?>
                 </select>
 
-                <select id="statusFilter" class="filter-select">
+                <select id="statusFilter" class="filter-select" aria-label="Filter by student status">
                     <option value="active" <?php echo $status_filter === 'active' ? 'selected' : ''; ?>>Active</option>
                     <option value="suspended" <?php echo $status_filter === 'suspended' ? 'selected' : ''; ?>>Suspended</option>
                     <option value="graduated" <?php echo $status_filter === 'graduated' ? 'selected' : ''; ?>>Graduated</option>
@@ -242,7 +242,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                 </select>
 
                 <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-                <select id="techFilter" class="filter-select">
+                <select id="techFilter" class="filter-select" aria-label="Filter by technology">
                     <option value="">All Techs</option>
                     <?php foreach ($all_technologies as $tech): ?>
                         <?php if (!$is_restricted_role || in_array($tech['id'], $user_tech_ids)): ?>
@@ -254,7 +254,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                 </select>
                 <?php endif; ?>
 
-                <select id="studentLimitFilter" class="filter-select">
+                <select id="studentLimitFilter" class="filter-select" aria-label="Students per page">
                     <option value="12" <?php echo $students_limit === 12 ? 'selected' : ''; ?>>12 / page</option>
                     <option value="24" <?php echo $students_limit === 24 ? 'selected' : ''; ?>>24 / page</option>
                     <option value="48" <?php echo $students_limit === 48 ? 'selected' : ''; ?>>48 / page</option>
@@ -263,10 +263,10 @@ require_once __DIR__ . '/../layout/page_header.php';
             </div>
 
             <!-- Search (Single Row Right) -->
-            <div class="search-wrap ms-auto">
+            <div class="search-wrap">
                 <div class="search-box position-relative d-inline-flex align-items-center">
                     <i class="fas fa-search search-icon"></i>
-                    <input type="text" id="liveSearch" class="search-input search-input-clearable" placeholder="Search name or roll no..." value="<?php echo htmlspecialchars($search_roll, ENT_QUOTES, 'UTF-8'); ?>">
+                    <input type="text" id="liveSearch" class="search-input search-input-clearable" aria-label="Search students" placeholder="Search name or roll no..." value="<?php echo htmlspecialchars($search_roll, ENT_QUOTES, 'UTF-8'); ?>">
                 </div>
             </div>
         </div>

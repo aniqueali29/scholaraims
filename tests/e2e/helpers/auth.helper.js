@@ -58,7 +58,7 @@ class AuthHelper {
       return true;
     }
 
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
       await this.page.fill('#exampleInputEmail1', email);
       await this.page.fill('#exampleInputPassword1', password);
 
@@ -74,7 +74,8 @@ class AuthHelper {
       const alertDanger = this.page.locator('.alert-danger');
       if (await alertDanger.isVisible().catch(() => false)) {
         const errorText = await alertDanger.innerText();
-        if (errorText.toLowerCase().includes('captcha') && attempt < 2) {
+        const isCaptchaError = errorText.toLowerCase().includes('captcha') || errorText.toLowerCase().includes('security verification') || errorText.toLowerCase().includes('verification');
+        if (isCaptchaError && attempt < 3) {
           await this.page.waitForTimeout(500);
           continue;
         }

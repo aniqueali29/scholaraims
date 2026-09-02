@@ -448,14 +448,146 @@ class LibraryService {
     }
 
     /**
-     * Get paginated books list with search and category filtering
+     * Get paginated books list with multi-field search, rack/source/stock status filtering, and whitelisted sorting
      */
     public static function getBooksList(mysqli $conn, int $inst_id, array $filters): array {
-        $search = $filters['search'] ?? '';
-        $category = $filters['category'] ?? '';
+        $search = trim((string)($filters['search'] ?? ''));
+        $category = trim((string)($filters['category'] ?? ''));
+        $rack = trim((string)($filters['rack'] ?? $filters['location_rack'] ?? ''));
+        $source = trim((string)($filters['book_source'] ?? (($filters['source'] ?? '') !== 'library_books' ? ($filters['source'] ?? '') : '')));
+        $stock_status = trim((string)($filters['stock_status'] ?? 'all'));
+        $sort_by = trim((string)($filters['sort_by'] ?? ''));
+
         $page = max(1, (int)($filters['page'] ?? 1));
         $per_page = max(1, (int)($filters['per_page'] ?? 10));
+
+        $where = "WHERE institution_id = ?";
+        $params = [$inst_id];
+        $types = "i";
+
+        $has_filters = false;
+
+        if ($category !== '') {
+            $where .= " AND category = ?";
+            $params[] = $category;
+            $types .= "s";
+            $has_filters = true;
+        }
+
+        if ($rack !== '') {
+            $where .= " AND location_rack = ?";
+            $params[] = $rack;
+            $types .= "s";
+            $has_filters = true;
+        }
+
+        if ($source !== '') {
+            $where .= " AND book_source = ?";
+            $params[] = $source;
+            $types .= "s";
+            $has_filters = true;
+        }
+
+        // Whitelist stock status filter
+        if ($stock_status === 'available') {
+            $where .= " AND available_qty > 0";
+            $has_filters = true;
+        } elseif ($stock_status === 'low_stock') {
+            $where .= " AND available_qty <= 2 AND available_qty > 0";
+            $has_filters = true;
+        } elseif ($stock_status === 'out_of_stock') {
+            $where .= " AND available_qty = 0";
+            $has_filters = true;
+        }
+
+        if ($search !== '') {
+            $where .= " AND (title LIKE ? OR author LIKE ? OR isbn LIKE ? OR publisher LIKE ? OR location_rack LIKE ? OR category LIKE ?)";
+            $like = "%$search%";
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $types .= "ssssss";
+            $has_filters = true;
+        }
+
+        // Count total matching records
+        $stmt_cnt = $conn->prepare("SELECT COUNT(*) as total FROM library_books $where");
+        if (!$stmt_cnt) {
+            return [
+                'books'               => [],
+                'total_records'       => 0,
+                'total_pages'         => 1,
+                'current_page'        => 1,
+                'per_page'            => $per_page,
+                'has_filters_applied' => $has_filters
+            ];
+        }
+        $stmt_cnt->bind_param($types, ...$params);
+        $stmt_cnt->execute();
+        $total_records = (int)($stmt_cnt->get_result()->fetch_assoc()['total'] ?? 0);
+        $stmt_cnt->close();
+
+        // Calculate pages and clamp page to avoid empty rendering
+        $total_pages = max(1, (int)ceil($total_records / $per_page));
+        $page = min($page, $total_pages);
         $offset = ($page - 1) * $per_page;
+
+        // Whitelisted sorting map
+        $sortMap = [
+            'title_asc'          => 'title ASC, id DESC',
+            'title_desc'         => 'title DESC, id DESC',
+            'newest'             => 'id DESC',
+            'oldest'             => 'id ASC',
+            'isbn_asc'           => 'isbn ASC, id DESC',
+            'rack_asc'           => 'location_rack ASC, id DESC',
+            'available_qty_asc'  => 'available_qty ASC, id DESC',
+            'available_qty_desc' => 'available_qty DESC, id DESC',
+        ];
+        $orderBy = $sortMap[$sort_by] ?? 'id DESC';
+
+        $sql = "SELECT * FROM library_books $where ORDER BY $orderBy LIMIT ? OFFSET ?";
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            return [
+                'books'               => [],
+                'total_records'       => $total_records,
+                'total_pages'         => $total_pages,
+                'current_page'        => $page,
+                'per_page'            => $per_page,
+                'has_filters_applied' => $has_filters
+            ];
+        }
+        $types .= "ii";
+        $params[] = $per_page;
+        $params[] = $offset;
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $books = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        return [
+            'books'               => $books,
+            'total_records'       => $total_records,
+            'total_pages'         => $total_pages,
+            'current_page'        => $page,
+            'per_page'            => $per_page,
+            'has_filters_applied' => $has_filters
+        ];
+    }
+
+    /**
+     * Get books list for CSV/PDF exports with optional safety limit and offset
+     */
+    public static function getBooksForExport(mysqli $conn, int $inst_id, array $filters = [], int $limit = 0, int $offset = 0): array {
+        $search = trim((string)($filters['search'] ?? ''));
+        $category = trim((string)($filters['category'] ?? ''));
+        $rack = trim((string)($filters['rack'] ?? $filters['location_rack'] ?? ''));
+        $source = trim((string)($filters['book_source'] ?? (($filters['source'] ?? '') !== 'library_books' ? ($filters['source'] ?? '') : '')));
+        $stock_status = trim((string)($filters['stock_status'] ?? 'all'));
+        $sort_by = trim((string)($filters['sort_by'] ?? ''));
 
         $where = "WHERE institution_id = ?";
         $params = [$inst_id];
@@ -467,51 +599,107 @@ class LibraryService {
             $types .= "s";
         }
 
+        if ($rack !== '') {
+            $where .= " AND location_rack = ?";
+            $params[] = $rack;
+            $types .= "s";
+        }
+
+        if ($source !== '') {
+            $where .= " AND book_source = ?";
+            $params[] = $source;
+            $types .= "s";
+        }
+
+        if ($stock_status === 'available') {
+            $where .= " AND available_qty > 0";
+        } elseif ($stock_status === 'low_stock') {
+            $where .= " AND available_qty <= 2 AND available_qty > 0";
+        } elseif ($stock_status === 'out_of_stock') {
+            $where .= " AND available_qty = 0";
+        }
+
         if ($search !== '') {
-            $where .= " AND (title LIKE ? OR author LIKE ? OR isbn LIKE ?)";
+            $where .= " AND (title LIKE ? OR author LIKE ? OR isbn LIKE ? OR publisher LIKE ? OR location_rack LIKE ? OR category LIKE ?)";
             $like = "%$search%";
             $params[] = $like;
             $params[] = $like;
             $params[] = $like;
-            $types .= "sss";
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $types .= "ssssss";
         }
 
-        $stmt_cnt = $conn->prepare("SELECT COUNT(*) as total FROM library_books $where");
-        $stmt_cnt->bind_param($types, ...$params);
-        $stmt_cnt->execute();
-        $total_records = (int)($stmt_cnt->get_result()->fetch_assoc()['total'] ?? 0);
-        $stmt_cnt->close();
+        $sortMap = [
+            'title_asc'          => 'title ASC, id DESC',
+            'title_desc'         => 'title DESC, id DESC',
+            'newest'             => 'id DESC',
+            'oldest'             => 'id ASC',
+            'isbn_asc'           => 'isbn ASC, id DESC',
+            'rack_asc'           => 'location_rack ASC, id DESC',
+            'available_qty_asc'  => 'available_qty ASC, id DESC',
+            'available_qty_desc' => 'available_qty DESC, id DESC',
+        ];
+        $orderBy = $sortMap[$sort_by] ?? 'id DESC';
 
-        $total_pages = max(1, (int)ceil($total_records / $per_page));
+        $sql = "SELECT * FROM library_books $where ORDER BY $orderBy";
+        if ($limit > 0) {
+            $sql .= " LIMIT ? OFFSET ?";
+            $types .= "ii";
+            $params[] = $limit;
+            $params[] = max(0, $offset);
+        }
 
-        $sql = "SELECT * FROM library_books $where ORDER BY id DESC LIMIT ? OFFSET ?";
         $stmt = $conn->prepare($sql);
-        $types .= "ii";
-        $params[] = $per_page;
-        $params[] = $offset;
+        if (!$stmt) {
+            return [];
+        }
         $stmt->bind_param($types, ...$params);
         $stmt->execute();
         $books = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
 
-        return [
-            'books'         => $books,
-            'total_records' => $total_records,
-            'total_pages'   => $total_pages
-        ];
+        return $books;
     }
 
     /**
      * Get distinct book categories
      */
     public static function getCategories(mysqli $conn, int $inst_id): array {
-        $stmt = $conn->prepare("SELECT DISTINCT category FROM library_books WHERE institution_id = ? AND category != '' ORDER BY category ASC");
+        $stmt = $conn->prepare("SELECT DISTINCT category FROM library_books WHERE institution_id = ? AND category IS NOT NULL AND category != '' ORDER BY category ASC");
         if (!$stmt) return [];
         $stmt->bind_param("i", $inst_id);
         $stmt->execute();
         $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         return array_column($res, 'category');
+    }
+
+    /**
+     * Get distinct book rack/shelf locations
+     */
+    public static function getRacks(mysqli $conn, int $inst_id): array {
+        $stmt = $conn->prepare("SELECT DISTINCT location_rack FROM library_books WHERE institution_id = ? AND location_rack IS NOT NULL AND location_rack != '' ORDER BY location_rack ASC");
+        if (!$stmt) return [];
+        $stmt->bind_param("i", $inst_id);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return array_column($res, 'location_rack');
+    }
+
+    /**
+     * Get distinct book acquisition sources
+     */
+    public static function getSources(mysqli $conn, int $inst_id): array {
+        $stmt = $conn->prepare("SELECT DISTINCT book_source FROM library_books WHERE institution_id = ? AND book_source IS NOT NULL AND book_source != '' ORDER BY book_source ASC");
+        if (!$stmt) return [];
+        $stmt->bind_param("i", $inst_id);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return array_column($res, 'book_source');
     }
 
     /**
@@ -589,22 +777,47 @@ class LibraryService {
     }
 
     /**
-     * Delete book from inventory
+     * Delete book from inventory (Strict data-integrity rule: 0 transaction history and 0 reservations)
      */
     public static function deleteBook(mysqli $conn, int $inst_id, int $book_id, string $admin_email): array {
         if ($book_id <= 0) {
             return ['success' => false, 'message' => 'Invalid book ID.'];
         }
 
-        $chk = $conn->prepare("SELECT COUNT(*) as active FROM library_transactions WHERE book_id = ? AND institution_id = ? AND status = 'issued'");
-        $chk->bind_param("ii", $book_id, $inst_id);
-        $chk->execute();
-        $active = (int)($chk->get_result()->fetch_assoc()['active'] ?? 0);
-        $chk->close();
+        // 1. Guard against any historical transaction (ANY status: issued, returned, lost, overdue)
+        $txStmt = $conn->prepare("SELECT COUNT(*) as tx_count FROM library_transactions WHERE book_id = ? AND institution_id = ?");
+        $txStmt->bind_param("ii", $book_id, $inst_id);
+        $txStmt->execute();
+        $txCount = (int)($txStmt->get_result()->fetch_assoc()['tx_count'] ?? 0);
+        $txStmt->close();
 
-        if ($active > 0) {
-            return ['success' => false, 'message' => 'Cannot delete book: Copies are currently issued to borrowers.'];
+        if ($txCount > 0) {
+            return [
+                'success' => false,
+                'message' => 'Cannot delete book: Historical lending transactions exist. Books with transaction records cannot be deleted to preserve audit and fine traceability.'
+            ];
         }
+
+        // 2. Guard against any reservation history (ANY status: waiting, notified, fulfilled, cancelled)
+        $resStmt = $conn->prepare("SELECT COUNT(*) as res_count FROM library_reservations WHERE book_id = ? AND institution_id = ?");
+        $resStmt->bind_param("ii", $book_id, $inst_id);
+        $resStmt->execute();
+        $resCount = (int)($resStmt->get_result()->fetch_assoc()['res_count'] ?? 0);
+        $resStmt->close();
+
+        if ($resCount > 0) {
+            return [
+                'success' => false,
+                'message' => 'Cannot delete book: Reservation records exist for this book.'
+            ];
+        }
+
+        // Fetch title for audit trail
+        $bStmt = $conn->prepare("SELECT title FROM library_books WHERE id = ? AND institution_id = ?");
+        $bStmt->bind_param("ii", $book_id, $inst_id);
+        $bStmt->execute();
+        $bTitle = $bStmt->get_result()->fetch_assoc()['title'] ?? "ID $book_id";
+        $bStmt->close();
 
         $stmt = $conn->prepare("DELETE FROM library_books WHERE id = ? AND institution_id = ?");
         if (!$stmt) return ['success' => false, 'message' => 'Database error.'];
@@ -612,7 +825,11 @@ class LibraryService {
         $res = $stmt->execute();
         $stmt->close();
 
-        return ['success' => $res, 'message' => $res ? 'Book deleted successfully.' : 'Failed to delete book.'];
+        if ($res && function_exists('logAdminAction')) {
+            logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_BOOK_DELETE', "Deleted book record \"$bTitle\" (ID: $book_id) with 0 transaction history");
+        }
+
+        return ['success' => (bool)$res, 'message' => $res ? 'Book deleted successfully.' : 'Failed to delete book.'];
     }
 
     /**
@@ -1155,4 +1372,668 @@ class LibraryService {
             'recent_tx'    => $recent_tx
         ];
     }
+
+    /**
+     * Bulk Update Category for Selected Books
+     */
+    public static function bulkUpdateCategory(mysqli $conn, int $inst_id, array $ids, string $category, string $admin_email): array {
+        $ids = array_values(array_filter(array_map('intval', $ids), fn($id) => $id > 0));
+        $category = trim($category);
+        if (empty($ids)) {
+            return ['success' => false, 'message' => 'No valid books selected.'];
+        }
+        if ($category === '') {
+            return ['success' => false, 'message' => 'Please provide a valid category name.'];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $sql = "UPDATE library_books SET category = ? WHERE institution_id = ? AND id IN ($placeholders)";
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Database error preparing category update.'];
+        }
+
+        $types = "si" . str_repeat("i", count($ids));
+        $params = array_merge([$category, $inst_id], $ids);
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $updated = $stmt->affected_rows;
+        $stmt->close();
+
+        if (function_exists('logAdminAction')) {
+            logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_BULK_CATEGORY', "Updated category to '$category' for " . count($ids) . " book(s)");
+        }
+
+        return [
+            'success' => true,
+            'message' => "Successfully updated category to '$category' for " . count($ids) . " book(s)."
+        ];
+    }
+
+    /**
+     * Bulk Update Rack/Location for Selected Books
+     */
+    public static function bulkUpdateRack(mysqli $conn, int $inst_id, array $ids, string $rack, string $admin_email): array {
+        $ids = array_values(array_filter(array_map('intval', $ids), fn($id) => $id > 0));
+        $rack = trim($rack);
+        if (empty($ids)) {
+            return ['success' => false, 'message' => 'No valid books selected.'];
+        }
+        if ($rack === '') {
+            return ['success' => false, 'message' => 'Please provide a valid rack or shelf location.'];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $sql = "UPDATE library_books SET location_rack = ? WHERE institution_id = ? AND id IN ($placeholders)";
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Database error preparing rack update.'];
+        }
+
+        $types = "si" . str_repeat("i", count($ids));
+        $params = array_merge([$rack, $inst_id], $ids);
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $updated = $stmt->affected_rows;
+        $stmt->close();
+
+        if (function_exists('logAdminAction')) {
+            logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_BULK_RACK', "Updated rack location to '$rack' for " . count($ids) . " book(s)");
+        }
+
+        return [
+            'success' => true,
+            'message' => "Successfully updated shelf rack location to '$rack' for " . count($ids) . " book(s)."
+        ];
+    }
+
+    /**
+     * Sanitize String for Formula Injection Defense (=, +, -, @ triggers)
+     */
+    public static function sanitizeCsvValue(string $val): string {
+        $val = trim($val);
+        if ($val !== '' && in_array($val[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            if (!is_numeric($val)) {
+                return "'" . $val;
+            }
+        }
+        return $val;
+    }
+
+    /**
+     * Bulk Stock Adjustment with Mandatory Reason & Audit Trail
+     */
+    public static function bulkAdjustStock(mysqli $conn, int $inst_id, array $ids, string $mode, int $amount, string $reason, string $admin_email): array {
+        $ids = array_values(array_filter(array_map('intval', $ids), fn($id) => $id > 0));
+        $mode = strtolower(trim($mode));
+        $reason = trim($reason);
+
+        if (empty($ids)) {
+            return ['success' => false, 'message' => 'No valid books selected.'];
+        }
+        if (!in_array($mode, ['add', 'deduct', 'set'], true)) {
+            return ['success' => false, 'message' => 'Invalid stock adjustment mode selected.'];
+        }
+        if ($amount < 0 || ($mode !== 'set' && $amount === 0)) {
+            return ['success' => false, 'message' => 'Stock adjustment quantity must be greater than zero.'];
+        }
+        if (strlen($reason) < 3) {
+            return ['success' => false, 'message' => 'A mandatory adjustment reason is required (min 3 characters).'];
+        }
+
+        $conn->begin_transaction();
+        try {
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $selectSql = "SELECT id, title, total_qty, available_qty FROM library_books WHERE institution_id = ? AND id IN ($placeholders) FOR UPDATE";
+            $stmtSelect = $conn->prepare($selectSql);
+            $types = "i" . str_repeat("i", count($ids));
+            $params = array_merge([$inst_id], $ids);
+            $stmtSelect->bind_param($types, ...$params);
+            $stmtSelect->execute();
+            $books = $stmtSelect->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmtSelect->close();
+
+            $stmtUpdate = $conn->prepare("UPDATE library_books SET total_qty = ?, available_qty = ? WHERE id = ? AND institution_id = ?");
+            $auditChanges = [];
+
+            foreach ($books as $b) {
+                $bookId = (int)$b['id'];
+                $currTotal = (int)$b['total_qty'];
+                $currAvail = (int)$b['available_qty'];
+                $borrowed = max(0, $currTotal - $currAvail);
+
+                if ($mode === 'add') {
+                    $newTotal = $currTotal + $amount;
+                    $newAvail = $currAvail + $amount;
+                } elseif ($mode === 'deduct') {
+                    if (($currTotal - $amount) < $borrowed) {
+                        $conn->rollback();
+                        $maxDeductible = max(0, $currTotal - $borrowed);
+                        return [
+                            'success' => false,
+                            'message' => "Cannot deduct $amount copies from \"{$b['title']}\" because $borrowed copies are currently on loan (maximum deductible is $maxDeductible)."
+                        ];
+                    }
+                    $newTotal = $currTotal - $amount;
+                    $newAvail = max(0, $currAvail - $amount);
+                } else { // 'set'
+                    if ($amount < $borrowed) {
+                        $conn->rollback();
+                        return [
+                            'success' => false,
+                            'message' => "Cannot set total stock of \"{$b['title']}\" to $amount because $borrowed copies are currently on loan."
+                        ];
+                    }
+                    $newTotal = $amount;
+                    $newAvail = max(0, $newTotal - $borrowed);
+                }
+
+                // Invariant verification: total_qty >= available_qty >= 0
+                if ($newTotal < $newAvail || $newAvail < 0 || $newTotal < 0) {
+                    $conn->rollback();
+                    return [
+                        'success' => false,
+                        'message' => "Invalid stock state computed for \"{$b['title']}\" (Total: $newTotal, Available: $newAvail)."
+                    ];
+                }
+
+                $auditChanges[] = "Book #$bookId (\"{$b['title']}\"): total {$currTotal}->{$newTotal}, avail {$currAvail}->{$newAvail}";
+
+                $stmtUpdate->bind_param("iiii", $newTotal, $newAvail, $bookId, $inst_id);
+                $stmtUpdate->execute();
+            }
+            $stmtUpdate->close();
+
+            $conn->commit();
+
+            if (function_exists('logAdminAction')) {
+                $changesStr = implode('; ', array_slice($auditChanges, 0, 5));
+                if (count($auditChanges) > 5) $changesStr .= " and " . (count($auditChanges) - 5) . " more";
+                logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_BULK_STOCK_ADJUST', "Adjusted stock ($mode $amount) for " . count($ids) . " book(s) (IDs: " . implode(',', $ids) . "). Reason: $reason | Changes: $changesStr");
+            }
+
+            return [
+                'success' => true,
+                'message' => "Successfully adjusted stock for " . count($ids) . " book(s)."
+            ];
+        } catch (Throwable $e) {
+            $conn->rollback();
+            return ['success' => false, 'message' => 'Failed to adjust stock: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Safe Bulk Deletion of Books (Strict data-integrity: 0 historical transactions and 0 reservations)
+     */
+    public static function bulkDeleteBooks(mysqli $conn, int $inst_id, array $ids, string $admin_email): array {
+        $ids = array_values(array_filter(array_map('intval', $ids), fn($id) => $id > 0));
+        if (empty($ids)) {
+            return ['success' => false, 'message' => 'No valid books selected for deletion.'];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+
+        // 1. Guard against ANY historical transactions (ANY status: issued, returned, lost, overdue)
+        $loanSql = "SELECT DISTINCT b.title FROM library_transactions t JOIN library_books b ON b.id = t.book_id WHERE t.institution_id = ? AND t.book_id IN ($placeholders)";
+        $stmtLoan = $conn->prepare($loanSql);
+        $types = "i" . str_repeat("i", count($ids));
+        $params = array_merge([$inst_id], $ids);
+        $stmtLoan->bind_param($types, ...$params);
+        $stmtLoan->execute();
+        $loanRes = $stmtLoan->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmtLoan->close();
+
+        if (!empty($loanRes)) {
+            $titles = array_column($loanRes, 'title');
+            $sample = implode('", "', array_slice($titles, 0, 3));
+            $more = count($titles) > 3 ? " and " . (count($titles) - 3) . " more" : "";
+            return [
+                'success' => false,
+                'message' => "Cannot delete selected books because historical lending transaction(s) exist for: \"$sample\"$more. Books with transaction history cannot be deleted to preserve audit and fine traceability."
+            ];
+        }
+
+        // 2. Guard against ANY reservations (ANY status: waiting, notified, fulfilled, cancelled)
+        $resSql = "SELECT DISTINCT b.title FROM library_reservations r JOIN library_books b ON b.id = r.book_id WHERE r.institution_id = ? AND r.book_id IN ($placeholders)";
+        $stmtRes = $conn->prepare($resSql);
+        if ($stmtRes) {
+            $stmtRes->bind_param($types, ...$params);
+            $stmtRes->execute();
+            $resvRes = $stmtRes->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmtRes->close();
+
+            if (!empty($resvRes)) {
+                $titles = array_column($resvRes, 'title');
+                $sample = implode('", "', array_slice($titles, 0, 3));
+                $more = count($titles) > 3 ? " and " . (count($titles) - 3) . " more" : "";
+                return [
+                    'success' => false,
+                    'message' => "Cannot delete selected books because reservation record(s) exist for: \"$sample\"$more."
+                ];
+            }
+        }
+
+        // 3. Execute Delete in Transaction
+        $conn->begin_transaction();
+        try {
+            $delSql = "DELETE FROM library_books WHERE institution_id = ? AND id IN ($placeholders)";
+            $stmtDel = $conn->prepare($delSql);
+            $stmtDel->bind_param($types, ...$params);
+            $stmtDel->execute();
+            $deleted = $stmtDel->affected_rows;
+            $stmtDel->close();
+
+            $conn->commit();
+
+            if (function_exists('logAdminAction')) {
+                logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_BULK_DELETE', "Deleted $deleted book catalog record(s) (IDs: " . implode(',', $ids) . ") with 0 transaction/reservation history");
+            }
+
+            return [
+                'success' => true,
+                'message' => "Successfully removed $deleted book(s) from the catalog."
+            ];
+        } catch (Throwable $e) {
+            $conn->rollback();
+            return ['success' => false, 'message' => 'Failed to delete books: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Two-Step CSV Import: Step 1 Dry-Run Validation
+     */
+    public static function validateBooksCsv(mysqli $conn, int $inst_id, array $fileInfo): array {
+        if (!isset($fileInfo['tmp_name']) || (!is_uploaded_file($fileInfo['tmp_name']) && !file_exists($fileInfo['tmp_name']))) {
+            return ['success' => false, 'message' => 'No valid CSV file uploaded.'];
+        }
+
+        // 1. File size limit: 5 MB
+        $maxBytes = 5 * 1024 * 1024;
+        if (($fileInfo['size'] ?? 0) > $maxBytes) {
+            return ['success' => false, 'message' => 'File size exceeds maximum allowed limit (5 MB).'];
+        }
+
+        // 2. Extension validation
+        $ext = strtolower(pathinfo($fileInfo['name'] ?? 'catalog.csv', PATHINFO_EXTENSION));
+        if ($ext !== 'csv') {
+            return ['success' => false, 'message' => 'Invalid file extension. Only .csv files are permitted.'];
+        }
+
+        // 3. MIME type validation
+        $allowedMimes = [
+            'text/csv',
+            'text/plain',
+            'application/vnd.ms-excel',
+            'text/x-csv',
+            'application/csv',
+            'application/x-csv',
+            'text/comma-separated-values',
+            'text/x-comma-separated-values',
+            'application/octet-stream'
+        ];
+        if (function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $mime = finfo_file($finfo, $fileInfo['tmp_name']);
+                finfo_close($finfo);
+                if ($mime && !in_array($mime, $allowedMimes, true)) {
+                    return ['success' => false, 'message' => "Invalid file MIME type ($mime). Expected text/csv."];
+                }
+            }
+        }
+
+        $handle = fopen($fileInfo['tmp_name'], 'r');
+        if (!$handle) {
+            return ['success' => false, 'message' => 'Unable to read uploaded CSV file.'];
+        }
+
+        // Fetch existing ISBNs for this institution for duplicate check
+        $stmtExisting = $conn->prepare("SELECT id, isbn, title, total_qty, available_qty FROM library_books WHERE institution_id = ? AND isbn IS NOT NULL AND isbn != ''");
+        $stmtExisting->bind_param("i", $inst_id);
+        $stmtExisting->execute();
+        $existingRows = $stmtExisting->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmtExisting->close();
+
+        $existingCatalogIsbns = [];
+        foreach ($existingRows as $er) {
+            $cleanIsbn = strtoupper(preg_replace('/[^0-9X]/i', '', $er['isbn']));
+            if ($cleanIsbn !== '') {
+                $existingCatalogIsbns[$cleanIsbn] = $er;
+            }
+        }
+
+        // Read header line
+        $rawHeader = fgetcsv($handle);
+        if (!$rawHeader) {
+            fclose($handle);
+            return ['success' => false, 'message' => 'The uploaded CSV file is empty.'];
+        }
+
+        // Remove UTF-8 BOM if present
+        if (isset($rawHeader[0])) {
+            $rawHeader[0] = preg_replace('/^\xEF\xBB\xBF/', '', $rawHeader[0]);
+        }
+
+        $headerMap = [];
+        foreach ($rawHeader as $idx => $h) {
+            $cleanH = strtolower(trim(str_replace([' ', '-', '_'], '', $h)));
+            $headerMap[$cleanH] = $idx;
+        }
+
+        // Required field: title
+        $titleIdx = $headerMap['title'] ?? $headerMap['booktitle'] ?? null;
+        if ($titleIdx === null) {
+            fclose($handle);
+            return ['success' => false, 'message' => 'CSV file is missing the required "Title" column header.'];
+        }
+
+        $authorIdx    = $headerMap['author'] ?? $headerMap['authors'] ?? null;
+        $isbnIdx      = $headerMap['isbn'] ?? $headerMap['isbncode'] ?? $headerMap['code'] ?? null;
+        $pubIdx       = $headerMap['publisher'] ?? null;
+        $yearIdx      = $headerMap['year'] ?? $headerMap['publishyear'] ?? $headerMap['publishedyear'] ?? null;
+        $catIdx       = $headerMap['category'] ?? $headerMap['genre'] ?? null;
+        $rackIdx      = $headerMap['rack'] ?? $headerMap['locationrack'] ?? $headerMap['location'] ?? $headerMap['shelf'] ?? null;
+        $totalQtyIdx  = $headerMap['totalqty'] ?? $headerMap['qty'] ?? $headerMap['quantity'] ?? $headerMap['total'] ?? null;
+        $availQtyIdx  = $headerMap['availableqty'] ?? $headerMap['available'] ?? null;
+        $priceIdx     = $headerMap['price'] ?? $headerMap['cost'] ?? null;
+        $sourceIdx    = $headerMap['source'] ?? $headerMap['booksource'] ?? null;
+        $detailIdx    = $headerMap['sourcedetail'] ?? $headerMap['detail'] ?? null;
+
+        $rows = [];
+        $fileIsbns = [];
+        $rowNum = 1;
+        $validCount = 0;
+        $warningCount = 0;
+        $errorCount = 0;
+
+        while (($data = fgetcsv($handle)) !== false) {
+            $rowNum++;
+            if (empty(array_filter($data, fn($v) => trim((string)$v) !== ''))) {
+                continue; // Skip entirely blank rows
+            }
+
+            $title = self::sanitizeCsvValue(trim((string)($data[$titleIdx] ?? '')));
+            $author = $authorIdx !== null ? self::sanitizeCsvValue(trim((string)($data[$authorIdx] ?? ''))) : '';
+            $rawIsbn = $isbnIdx !== null ? self::sanitizeCsvValue(trim((string)($data[$isbnIdx] ?? ''))) : '';
+            $publisher = $pubIdx !== null ? self::sanitizeCsvValue(trim((string)($data[$pubIdx] ?? ''))) : '';
+            $year = $yearIdx !== null ? self::sanitizeCsvValue(trim((string)($data[$yearIdx] ?? ''))) : '';
+            $category = $catIdx !== null ? self::sanitizeCsvValue(trim((string)($data[$catIdx] ?? ''))) : '';
+            $rack = $rackIdx !== null ? self::sanitizeCsvValue(trim((string)($data[$rackIdx] ?? ''))) : '';
+            
+            $rawTotalQty = $totalQtyIdx !== null ? trim((string)($data[$totalQtyIdx] ?? '')) : '1';
+            $rawAvailQty = $availQtyIdx !== null ? trim((string)($data[$availQtyIdx] ?? '')) : '';
+            
+            $rawPrice = $priceIdx !== null ? trim((string)($data[$priceIdx] ?? '')) : '0.00';
+            $source = $sourceIdx !== null ? self::sanitizeCsvValue(trim((string)($data[$sourceIdx] ?? ''))) : 'purchase';
+            $detail = $detailIdx !== null ? self::sanitizeCsvValue(trim((string)($data[$detailIdx] ?? ''))) : '';
+
+            $issues = [];
+            $status = 'valid';
+
+            // 1. Title validation
+            if ($title === '') {
+                $status = 'error';
+                $issues[] = 'Title is required';
+            } elseif (strlen($title) > 255) {
+                $status = 'error';
+                $issues[] = 'Title exceeds maximum 255 characters';
+            }
+
+            // 2. Quantity validation
+            $totalQty = is_numeric($rawTotalQty) ? (int)$rawTotalQty : 1;
+            if ($totalQty < 1) {
+                $status = 'error';
+                $issues[] = 'Total quantity must be at least 1';
+            }
+            $availQty = ($rawAvailQty !== '' && is_numeric($rawAvailQty)) ? (int)$rawAvailQty : $totalQty;
+            if ($availQty < 0) {
+                $status = 'error';
+                $issues[] = 'Available quantity cannot be negative';
+            } elseif ($availQty > $totalQty) {
+                $status = 'error';
+                $issues[] = 'Available quantity cannot exceed total quantity';
+            }
+
+            // 3. Price validation
+            $price = is_numeric($rawPrice) ? (float)$rawPrice : 0.00;
+            if ($price < 0) {
+                $price = 0.00;
+            }
+
+            // 4. ISBN normalization & duplicate checks
+            $cleanIsbn = strtoupper(preg_replace('/[^0-9X]/i', '', $rawIsbn));
+            $isCatalogDuplicate = false;
+            $matchedExistingTitle = '';
+
+            if ($cleanIsbn !== '') {
+                if (isset($fileIsbns[$cleanIsbn])) {
+                    if ($status !== 'error') $status = 'warning';
+                    $issues[] = "Duplicate ISBN within file (row {$fileIsbns[$cleanIsbn]})";
+                } else {
+                    $fileIsbns[$cleanIsbn] = $rowNum;
+                }
+
+                if (isset($existingCatalogIsbns[$cleanIsbn])) {
+                    $isCatalogDuplicate = true;
+                    $matchedExistingTitle = $existingCatalogIsbns[$cleanIsbn]['title'];
+                    if ($status !== 'error') $status = 'warning';
+                    $issues[] = "Existing ISBN in catalog: \"$matchedExistingTitle\"";
+                }
+            }
+
+            if ($status === 'valid') $validCount++;
+            elseif ($status === 'warning') $warningCount++;
+            elseif ($status === 'error') $errorCount++;
+
+            $rows[] = [
+                'row_number'           => $rowNum,
+                'status'               => $status,
+                'issues'               => $issues,
+                'title'                => $title,
+                'author'               => $author,
+                'isbn'                 => $rawIsbn,
+                'clean_isbn'           => $cleanIsbn,
+                'publisher'            => $publisher,
+                'publish_year'         => $year,
+                'category'             => $category,
+                'location_rack'        => $rack,
+                'total_qty'            => $totalQty,
+                'available_qty'        => $availQty,
+                'price'                => $price,
+                'book_source'          => $source !== '' ? strtolower(str_replace(' ', '_', $source)) : 'purchase',
+                'source_detail'        => $detail,
+                'is_catalog_duplicate' => $isCatalogDuplicate,
+                'existing_title'       => $matchedExistingTitle
+            ];
+
+            if ($rowNum > 5000) {
+                break; // 5000 rows max sanity limit per batch
+            }
+        }
+        fclose($handle);
+
+        return [
+            'success' => true,
+            'summary' => [
+                'total_rows'   => count($rows),
+                'valid_rows'   => $validCount,
+                'warning_rows' => $warningCount,
+                'error_rows'   => $errorCount
+            ],
+            'rows' => $rows
+        ];
+    }
+
+    /**
+     * Two-Step CSV Import: Step 2 Confirmed Transactional Import (With Complete Server-Side Re-validation)
+     */
+    public static function executeBooksImport(mysqli $conn, int $inst_id, array $rows, string $duplicateStrategy, string $admin_email): array {
+        if (empty($rows)) {
+            return ['success' => false, 'message' => 'No rows provided for import.'];
+        }
+        $duplicateStrategy = in_array($duplicateStrategy, ['skip', 'update_stock'], true) ? $duplicateStrategy : 'skip';
+
+        $conn->begin_transaction();
+        try {
+            $stmtInsert = $conn->prepare("
+                INSERT INTO library_books 
+                (institution_id, title, author, isbn, publisher, publish_year, category, location_rack, total_qty, available_qty, price, book_source, source_detail) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+
+            $stmtUpdateStock = $conn->prepare("
+                UPDATE library_books 
+                SET total_qty = total_qty + ?, available_qty = available_qty + ?, location_rack = COALESCE(NULLIF(?, ''), location_rack) 
+                WHERE id = ? AND institution_id = ?
+            ");
+
+            $stmtCheckIsbn = $conn->prepare("SELECT id, total_qty, available_qty FROM library_books WHERE institution_id = ? AND isbn = ? FOR UPDATE");
+
+            $inserted = 0;
+            $updated = 0;
+            $skipped = 0;
+
+            foreach ($rows as $r) {
+                // Strict Server-Side Re-Validation & Sanitization (Never blindly trust client JSON)
+                $rawTitle = strip_tags(trim((string)($r['title'] ?? '')));
+                if ($rawTitle === '' || strlen($rawTitle) > 255) {
+                    $skipped++;
+                    continue;
+                }
+                $title = self::sanitizeCsvValue($rawTitle);
+
+                $author       = self::sanitizeCsvValue(strip_tags(trim((string)($r['author'] ?? ''))));
+                $isbn         = self::sanitizeCsvValue(strip_tags(trim((string)($r['isbn'] ?? ''))));
+                $publisher    = self::sanitizeCsvValue(strip_tags(trim((string)($r['publisher'] ?? ''))));
+                $publish_year = self::sanitizeCsvValue(strip_tags(trim((string)($r['publish_year'] ?? ''))));
+                $category     = self::sanitizeCsvValue(strip_tags(trim((string)($r['category'] ?? ''))));
+                $rack         = self::sanitizeCsvValue(strip_tags(trim((string)($r['location_rack'] ?? ''))));
+                
+                $total_qty    = (int)($r['total_qty'] ?? 1);
+                if ($total_qty < 1) {
+                    $skipped++;
+                    continue;
+                }
+                $rawAvail = (int)($r['available_qty'] ?? $total_qty);
+                if ($rawAvail < 0 || $rawAvail > $total_qty) {
+                    $skipped++;
+                    continue;
+                }
+                $avail_qty    = $rawAvail;
+                $price        = max(0.00, floatval($r['price'] ?? 0));
+                
+                $rawSource    = strtolower(trim((string)($r['book_source'] ?? 'purchase')));
+                $source       = in_array($rawSource, ['purchase', 'donation', 'grant', 'vendor', 'other'], true) ? $rawSource : 'purchase';
+                $detail       = self::sanitizeCsvValue(strip_tags(trim((string)($r['source_detail'] ?? ''))));
+
+                $existingId = null;
+                if ($isbn !== '') {
+                    $stmtCheckIsbn->bind_param("is", $inst_id, $isbn);
+                    $stmtCheckIsbn->execute();
+                    $chkRes = $stmtCheckIsbn->get_result()->fetch_assoc();
+                    if ($chkRes) {
+                        $existingId = (int)$chkRes['id'];
+                    }
+                }
+
+                if ($existingId !== null) {
+                    if ($duplicateStrategy === 'update_stock') {
+                        $stmtUpdateStock->bind_param("iisis", $total_qty, $avail_qty, $rack, $existingId, $inst_id);
+                        $stmtUpdateStock->execute();
+                        $updated++;
+                    } else {
+                        $skipped++;
+                    }
+                } else {
+                    $stmtInsert->bind_param("isssssssiidss", $inst_id, $title, $author, $isbn, $publisher, $publish_year, $category, $rack, $total_qty, $avail_qty, $price, $source, $detail);
+                    $stmtInsert->execute();
+                    $inserted++;
+                }
+            }
+
+            $stmtInsert->close();
+            $stmtUpdateStock->close();
+            $stmtCheckIsbn->close();
+
+            $conn->commit();
+
+            if (function_exists('logAdminAction')) {
+                logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_CSV_IMPORT', "Batch import completed (Strategy: $duplicateStrategy): $inserted new books inserted, $updated stock updated, $skipped skipped | Total rows evaluated: " . count($rows));
+            }
+
+            return [
+                'success'  => true,
+                'inserted' => $inserted,
+                'updated'  => $updated,
+                'skipped'  => $skipped,
+                'message'  => "Import completed: $inserted new book(s) added, $updated existing record(s) updated, $skipped skipped."
+            ];
+        } catch (Throwable $e) {
+            $conn->rollback();
+            return ['success' => false, 'message' => 'Import transaction failed: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Download Standard CSV Import Template
+     */
+    public static function downloadBooksCsvTemplate(): void {
+        if (ob_get_level()) ob_clean();
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="library_books_import_template.csv"');
+        
+        $output = fopen('php://output', 'w');
+        // Add UTF-8 BOM
+        fputs($output, "\xEF\xBB\xBF");
+
+        fputcsv($output, [
+            'Title',
+            'Author',
+            'ISBN',
+            'Publisher',
+            'Year',
+            'Category',
+            'Location / Rack',
+            'Total Qty',
+            'Available Qty',
+            'Price',
+            'Source',
+            'Source Detail'
+        ]);
+
+        fputcsv($output, [
+            'Design Patterns: Elements of Reusable Object-Oriented Software',
+            'Erich Gamma, Richard Helm, Ralph Johnson, John Vlissides',
+            '978-0201633610',
+            'Addison-Wesley',
+            '1994',
+            'Computer Science',
+            'Rack CS-01',
+            '5',
+            '5',
+            '4500.00',
+            'purchase',
+            'Annual Department Budget 2026'
+        ]);
+
+        fputcsv($output, [
+            'Clean Architecture: A Craftsman\'s Guide',
+            'Robert C. Martin',
+            '978-0134494166',
+            'Prentice Hall',
+            '2017',
+            'Software Engineering',
+            'Rack CS-02',
+            '3',
+            '3',
+            '3800.00',
+            'donation',
+            'Donated by Alumni Association'
+        ]);
+
+        fclose($output);
+        exit;
+    }
 }
+
+

@@ -65,9 +65,10 @@
             }
         });
 
-        document.addEventListener('input', function(event) {
+        document.addEventListener('keydown', function(event) {
             const searchInput = event.target.closest('#announcementSearch');
-            if (!searchInput) return;
+            if (!searchInput || event.key !== 'Enter') return;
+            event.preventDefault();
 
             const filter = searchInput.value.toLowerCase().trim();
             const cards = document.querySelectorAll('.announcement-card');

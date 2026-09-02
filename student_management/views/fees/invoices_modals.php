@@ -405,45 +405,56 @@ if (!defined('CSP_NONCE')) exit;
 </div>
 
 <!-- Student Ledger Modal -->
-<div class="modal fade" id="ledgerModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
-            <div class="modal-header bg-white border-bottom py-4 px-4">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="bg-light rounded-circle d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;"><i class="fas fa-user-graduate text-secondary fs-4"></i></div>
-                    <div>
-                        <h5 class="modal-title fw-bold mb-0 text-dark" id="ledgerStudentName">Account Statement</h5>
-                        <span class="small text-muted" id="ledgerStudentMeta">Student Financial Ledger</span>
+<div class="modal fade ledger-modal" id="ledgerModal" tabindex="-1" aria-labelledby="ledgerStudentName" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header ledger-modal-header">
+                <div class="ledger-student-identity">
+                    <div class="ledger-student-avatar"><i class="fas fa-user-graduate" aria-hidden="true"></i></div>
+                    <div class="ledger-student-copy">
+                        <span class="ledger-eyebrow">Student financial ledger</span>
+                        <h5 class="modal-title" id="ledgerStudentName">Account Statement</h5>
+                        <span id="ledgerStudentMeta">Student account details</span>
                     </div>
                 </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close ledger"></button>
             </div>
-            <div class="modal-body p-0">
-                <div class="p-4 border-bottom bg-white">
-                    <div class="row g-4">
-                        <div class="col-md-4"><div class="ps-3 border-start border-3 border-secondary"><div class="small text-muted fw-bold text-uppercase mb-1" style="font-size: 0.7rem;">Total Billed</div><div class="h4 fw-bold mb-0 text-dark" id="lgTotalBilled"><?php echo INST_CURRENCY_CODE; ?> 0</div></div></div>
-                        <div class="col-md-4"><div class="ps-3 border-start border-3 border-success"><div class="small text-muted fw-bold text-uppercase mb-1" style="font-size: 0.7rem;">Paid Amount</div><div class="h4 fw-bold text-success mb-0" id="lgTotalPaid"><?php echo INST_CURRENCY_CODE; ?> 0</div></div></div>
-                        <div class="col-md-4"><div class="ps-3 border-start border-3 border-danger"><div class="small text-muted fw-bold text-uppercase mb-1" style="font-size: 0.7rem;">Balance Due</div><div class="h4 fw-bold text-danger mb-0" id="lgBalance"><?php echo INST_CURRENCY_CODE; ?> 0</div></div></div>
+            <div class="modal-body">
+                <section class="ledger-summary" aria-label="Account summary">
+                    <div class="ledger-summary-card ledger-summary-billed">
+                        <span class="ledger-summary-icon"><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i></span>
+                        <div><span class="ledger-summary-label">Total billed</span><strong id="lgTotalBilled"><?php echo INST_CURRENCY_CODE; ?> 0</strong></div>
                     </div>
-                </div>
-                <div class="px-4 border-bottom bg-light">
-                    <ul class="nav nav-pills nav-justified gap-2 py-3">
-                        <li class="nav-item"><button class="nav-link active rounded-pill small fw-bold text-uppercase" data-bs-toggle="tab" data-bs-target="#tab-invoices" role="tab">All Invoices</button></li>
-                        <li class="nav-item"><button class="nav-link rounded-pill small fw-bold text-uppercase" data-bs-toggle="tab" data-bs-target="#tab-payments" role="tab">Payment History</button></li>
-                    </ul>
-                </div>
-                <div class="tab-content">
-                    <div class="tab-pane fade show active" id="tab-invoices" role="tabpanel">
-                        <div class="p-4 bg-white"><div class="table-responsive"><table id="ledgerTable" class="table table-sm table-hover align-middle border-0"><thead class="text-secondary small fw-bold text-uppercase" style="background: #f8fafc;"><tr><th class="py-3 ps-3">Date</th><th class="py-3">Title</th><th class="py-3 text-end">Billed</th><th class="py-3 text-end">Discount</th><th class="py-3 text-end">Paid</th><th class="py-3 text-center pe-3">Status</th></tr></thead><tbody id="ledgerTableBody"></tbody></table></div></div>
+                    <div class="ledger-summary-card ledger-summary-paid">
+                        <span class="ledger-summary-icon"><i class="fas fa-circle-check" aria-hidden="true"></i></span>
+                        <div><span class="ledger-summary-label">Amount paid</span><strong id="lgTotalPaid"><?php echo INST_CURRENCY_CODE; ?> 0</strong></div>
                     </div>
-                    <div class="tab-pane fade" id="tab-payments" role="tabpanel">
-                        <div class="p-4 bg-white"><div class="table-responsive"><table id="ledgerPaymentTable" class="table table-sm table-hover align-middle border-0"><thead class="text-secondary small fw-bold text-uppercase" style="background: #f8fafc;"><tr><th class="py-3 ps-3">Date/Time</th><th class="py-3">Invoice Ref</th><th class="py-3">Method</th><th class="py-3 text-end pe-3">Amount</th></tr></thead><tbody id="ledgerPaymentBody"></tbody></table></div></div>
+                    <div class="ledger-summary-card ledger-summary-balance">
+                        <span class="ledger-summary-icon"><i class="fas fa-wallet" aria-hidden="true"></i></span>
+                        <div><span class="ledger-summary-label">Balance due</span><strong id="lgBalance"><?php echo INST_CURRENCY_CODE; ?> 0</strong></div>
+                    </div>
+                </section>
+
+                <ul class="nav ledger-tabs" id="ledgerTabs" role="tablist">
+                    <li class="nav-item" role="presentation"><button type="button" class="nav-link active" id="ledgerInvoicesTab" data-bs-toggle="tab" data-bs-target="#tab-invoices" role="tab" aria-controls="tab-invoices" aria-selected="true"><i class="fas fa-receipt" aria-hidden="true"></i>Invoices</button></li>
+                    <li class="nav-item" role="presentation"><button type="button" class="nav-link" id="ledgerPaymentsTab" data-bs-toggle="tab" data-bs-target="#tab-payments" role="tab" aria-controls="tab-payments" aria-selected="false"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i>Payment history</button></li>
+                </ul>
+
+                <div class="tab-content ledger-tab-content" id="ledgerTabContent">
+                    <div class="tab-pane fade show active" id="tab-invoices" role="tabpanel" aria-labelledby="ledgerInvoicesTab" tabindex="0">
+                        <div class="table-responsive ledger-table-wrap"><table id="ledgerTable" class="table ledger-table align-middle"><thead><tr><th>Date</th><th>Invoice title</th><th class="text-end">Billed</th><th class="text-end">Discount</th><th class="text-end">Paid</th><th class="text-center">Status</th></tr></thead><tbody id="ledgerTableBody"></tbody></table></div>
+                    </div>
+                    <div class="tab-pane fade" id="tab-payments" role="tabpanel" aria-labelledby="ledgerPaymentsTab" tabindex="0">
+                        <div class="table-responsive ledger-table-wrap"><table id="ledgerPaymentTable" class="table ledger-table align-middle"><thead><tr><th>Date</th><th>Invoice reference</th><th>Method</th><th class="text-end">Amount</th></tr></thead><tbody id="ledgerPaymentBody"></tbody></table></div>
                     </div>
                 </div>
             </div>
-            <div class="modal-footer bg-white border-top py-3">
-                <button class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Close</button>
-                <button class="btn btn-primary rounded-pill px-4" data-fee-action="print-ledger"><i class="fas fa-print me-2"></i>Print Ledger</button>
+            <div class="modal-footer ledger-modal-footer">
+                <span class="ledger-footer-note"><i class="fas fa-shield-halved" aria-hidden="true"></i>Institution-verified financial record</span>
+                <div class="ledger-footer-actions">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" data-fee-action="print-ledger"><i class="fas fa-print" aria-hidden="true"></i>Print ledger</button>
+                </div>
             </div>
         </div>
     </div>

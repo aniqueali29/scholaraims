@@ -110,18 +110,10 @@
         }
     };
 
-    // Live Search Logic (SPA Delegated Listeners)
-    let studentSearchTimer = null;
-    $(document).on('input', '#liveSearch', function() {
-        clearTimeout(studentSearchTimer);
-        studentSearchTimer = setTimeout(function() {
-            window.filterStudents(1);
-        }, 400);
-    });
+    // Search only when explicitly submitted with Enter.
     $(document).on('keydown', '#liveSearch', function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();
-            clearTimeout(studentSearchTimer);
             window.filterStudents(1);
         }
     });
@@ -581,7 +573,9 @@
                 // Add search listener
                 const searchInput = document.getElementById('perfStudentSearch');
                 if (searchInput) {
-                    searchInput.addEventListener('input', function() {
+                    searchInput.addEventListener('keydown', function(e) {
+                        if (e.key !== 'Enter') return;
+                        e.preventDefault();
                         const term = this.value.toLowerCase();
                         document.querySelectorAll('.roster-row').forEach(row => {
                             const txt = row.innerText.toLowerCase();

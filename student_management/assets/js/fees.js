@@ -1527,11 +1527,12 @@
         document.addEventListener('input', function(e) {
             if (e.target.matches('#planItemsContainer .plan-item-amt') && typeof window.recalcPlanTotal === 'function') window.recalcPlanTotal();
             if (e.target.matches('[data-fees-input="reset-fee-dropdown"]')) window.resetFeeDropdown(e.target);
-            if (e.target.matches('#stdSearchInput')) window.filterStudents(e.target);
         });
 
-        document.addEventListener('focusin', function(e) {
-            if (e.target.matches('#stdSearchInput')) window.filterStudents(e.target);
+        document.addEventListener('keydown', function(e) {
+            if (!e.target.matches('#stdSearchInput') || e.key !== 'Enter') return;
+            e.preventDefault();
+            window.filterStudents(e.target);
         });
     }
 

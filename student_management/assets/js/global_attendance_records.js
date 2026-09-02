@@ -715,7 +715,9 @@
 
         const searchInput = document.getElementById('g-table-search');
         if (searchInput) {
-            searchInput.oninput = function () {
+            searchInput.onkeydown = function (e) {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
                 filterGTable(true);
             };
         }
@@ -774,9 +776,12 @@
         }
 
         // Modal Search & Filter Inputs
-        $(document).off('input.globalModalFilter change.globalModalFilter').on('input.globalModalFilter change.globalModalFilter', '.js-filter-global-modal-table', function () {
+        $(document).off('keydown.globalModalFilter', '#global-modal-search').on('keydown.globalModalFilter', '#global-modal-search', function(e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
             filterGlobalModalTable();
         });
+        $(document).off('change.globalModalFilter', '.js-filter-global-modal-table').on('change.globalModalFilter', '.js-filter-global-modal-table:not(#global-modal-search)', filterGlobalModalTable);
 
         // Initial Load
         loadGlobalHistory();

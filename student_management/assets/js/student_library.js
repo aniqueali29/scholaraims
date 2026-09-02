@@ -13,8 +13,8 @@
     }
 
     function applyStudentLibFilters() {
-        const search = encodeURIComponent(document.getElementById('studLibSearch')?.value || '');
-        const cat = encodeURIComponent(document.getElementById('studLibCat')?.value || '');
+        const search = encodeURIComponent(document.getElementById('libSearch')?.value || '');
+        const cat = encodeURIComponent(document.getElementById('libCategory')?.value || '');
 
         if (typeof loadModule === 'function') {
             loadModule('student_library.php?search=' + search + '&category=' + cat);
@@ -22,7 +22,7 @@
     }
 
     function reserveBook(bookId) {
-        const csrfToken = getLibraryPage()?.dataset.csrfToken || '';
+        const csrfToken = getLibraryPage()?.dataset.csrfToken || document.body.dataset.csrfToken || '';
 
         const doReserve = function() {
             $.ajax({
@@ -67,7 +67,7 @@
             return;
         }
 
-        const resBtn = e.target.closest('.js-btn-reserve-book[data-book-id]');
+        const resBtn = e.target.closest('.js-reserve-btn[data-book-id]');
         if (resBtn) {
             const bookId = parseInt(resBtn.dataset.bookId, 10);
             if (bookId) reserveBook(bookId);
@@ -77,6 +77,19 @@
     document.addEventListener('submit', function(e) {
         if (e.target?.matches('#studentLibFilter')) {
             e.preventDefault();
+            applyStudentLibFilters();
+        }
+    });
+
+    document.addEventListener('keydown', function(e) {
+        if (e.target?.matches('#libSearch') && e.key === 'Enter') {
+            e.preventDefault();
+            applyStudentLibFilters();
+        }
+    });
+
+    document.addEventListener('change', function(e) {
+        if (e.target?.matches('#libCategory')) {
             applyStudentLibFilters();
         }
     });

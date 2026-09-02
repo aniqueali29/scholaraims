@@ -101,12 +101,8 @@
         // Listen for input changes to toggle clear button
         input.addEventListener('input', updateClearState);
         input.addEventListener('change', updateClearState);
-        input.addEventListener('keyup', (e) => {
+        input.addEventListener('keyup', () => {
             updateClearState();
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                triggerSearchExecution(input);
-            }
         });
 
         input.addEventListener('keydown', (e) => {
@@ -118,14 +114,6 @@
                 input.dispatchEvent(new Event('change', { bubbles: true }));
                 triggerSearchReset(input);
                 return;
-            }
-            if (e.key === 'Enter') {
-                // Prevent full page reload if inside a generic form
-                const form = input.closest('form');
-                if (form && !form.dataset.nativeSubmit) {
-                    e.preventDefault();
-                }
-                triggerSearchExecution(input);
             }
         });
 
@@ -414,10 +402,11 @@
         }
         if (e.key === 'Enter') {
             const form = input.closest('form');
-            if (form && !form.dataset.nativeSubmit) {
+            const hasExplicitSearch = typeof input.dataset.onSearch === 'string';
+            if (hasExplicitSearch || (form && form.id === 'filterForm')) {
                 e.preventDefault();
+                triggerSearchExecution(input);
             }
-            triggerSearchExecution(input);
         }
     }, true);
 

@@ -1,3 +1,12 @@
+:root {
+    --sa-primary: #0b5ed7;
+    --sa-control-border: #dbe5f0;
+    --sa-radius-pill: 999px;
+    --sa-input-height: 42px;
+    --sa-input-radius: 10px;
+    --sa-focus-ring: 0 0 0 3px rgba(13, 110, 253, 0.14);
+}
+
          .navbar .navbar-brand-wrapper,
          nav.navbar .navbar-brand-wrapper {
              background: var(--header-bg) !important;
@@ -140,13 +149,21 @@
          }
          .sidebar .nav .nav-item.active > .nav-link,
          .sidebar .nav .nav-item.active > .nav-link:hover {
-             background: var(--brand) !important;
+             background: var(--brand, #4361ee) !important;
              color: #fff !important;
          }
          .sidebar .nav .nav-item.active > .nav-link .menu-title,
          .sidebar .nav .nav-item.active > .nav-link i.menu-icon,
          .sidebar .nav .nav-item.active > .nav-link:hover .menu-title,
          .sidebar .nav .nav-item.active > .nav-link:hover i.menu-icon {
+             color: #fff !important;
+         }
+         body:has(#content-area .student-quizzes-page) .sidebar .nav a[href="#quizzes"] {
+             background: var(--brand, #4361ee) !important;
+             color: #fff !important;
+         }
+         body:has(#content-area .student-quizzes-page) .sidebar .nav a[href="#quizzes"] .menu-title,
+         body:has(#content-area .student-quizzes-page) .sidebar .nav a[href="#quizzes"] i.menu-icon {
              color: #fff !important;
          }
          .sidebar .nav .nav-item .nav-link i.menu-icon {

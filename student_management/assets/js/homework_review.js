@@ -156,8 +156,10 @@
             });
         }
 
-        ['input', 'keyup', 'change'].forEach(evt => {
-            subSearchInput?.addEventListener(evt, () => applyFilters(true));
+        subSearchInput?.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            applyFilters(true);
         });
         window.filterSubmissions = () => applyFilters(true);
 

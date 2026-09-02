@@ -1,5 +1,7 @@
 /**
  * ScholarAIMS Library Books Catalog Client Handler
+ * Supports multi-field server-side search, category/rack/stock filters, whitelisted sorting, pagination,
+ * Phase 2 Bulk Operations (Category, Rack, Stock Adjust, Safe Delete, Export), and Two-Step CSV Import.
  */
 
 (function() {
@@ -17,76 +19,117 @@
         if (typeof window.showToast === 'function') window.showToast(message, type);
     }
 
-    function getActiveCategory() {
-        if ($('#bookCategorySelect').length) {
-            return $('#bookCategorySelect').val() || '';
-        }
-        return $('.lib-cat-pill.active').data('category') || '';
+    function getFilterState() {
+        return {
+            search: ($('#bookSearchInput').val() || '').trim(),
+            category: ($('#bookCategorySelect').val() || '').trim(),
+            rack: ($('#bookRackSelect').val() || '').trim(),
+            book_source: ($('#bookSourceSelect').val() || '').trim(),
+            stock_status: ($('#bookStockSelect').val() || 'all').trim(),
+            sort_by: ($('#bookSortSelect').val() || 'newest').trim(),
+            per_page: ($('#bookPerPageSelect').val() || '10').trim()
+        };
     }
 
-    // 1. Category Filter Dropdown & Pills
-    $(document).off('change', '#bookCategorySelect').on('change', '#bookCategorySelect', function() {
-        const cat = $(this).val();
-        const search = $('#bookSearchInput').val();
-        const perPage = $('#bookPerPageSelect').val();
-        loadBookCatalog(1, search, cat, perPage);
-    });
+    function loadBookCatalog(page = 1, overrides = {}) {
+        const state = Object.assign({}, getFilterState(), overrides);
+        const params = new URLSearchParams();
 
-    $(document).off('click', '.lib-cat-pill').on('click', '.lib-cat-pill', function(e) {
-        e.preventDefault();
-        const cat = $(this).data('category');
-        const search = $('#bookSearchInput').val();
-        const perPage = $('#bookPerPageSelect').val();
-        loadBookCatalog(1, search, cat, perPage);
-    });
+        params.set('page', page);
+        if (state.search) params.set('search', state.search);
+        if (state.category) params.set('category', state.category);
+        if (state.rack) params.set('rack', state.rack);
+        if (state.book_source) params.set('book_source', state.book_source);
+        if (state.stock_status && state.stock_status !== 'all') params.set('stock_status', state.stock_status);
+        if (state.sort_by && state.sort_by !== 'newest') params.set('sort_by', state.sort_by);
+        if (state.per_page && state.per_page !== '10') params.set('per_page', state.per_page);
 
-    // 2. Search Box with Debounce
-    let searchTimer = null;
-    $(document).off('input', '#bookSearchInput').on('input', '#bookSearchInput', function() {
-        clearTimeout(searchTimer);
-        const search = $(this).val();
-        const cat = getActiveCategory();
-        const perPage = $('#bookPerPageSelect').val();
-        searchTimer = setTimeout(() => {
-            loadBookCatalog(1, search, cat, perPage);
-        }, 350);
-    });
+        const queryString = params.toString();
+        const target = getEndpoint(`library_books.php${queryString ? '?' + queryString : ''}`);
 
-    $(document).off('click', '#clearSearchBtn').on('click', '#clearSearchBtn', function() {
-        const cat = getActiveCategory();
-        const perPage = $('#bookPerPageSelect').val();
-        loadBookCatalog(1, '', cat, perPage);
-    });
-
-    // 3. Per Page Selector
-    $(document).off('change', '#bookPerPageSelect').on('change', '#bookPerPageSelect', function() {
-        const search = $('#bookSearchInput').val();
-        const cat = getActiveCategory();
-        loadBookCatalog(1, search, cat, $(this).val());
-    });
-
-    // 4. Pagination Links
-    $(document).off('click', '.js-book-page-btn').on('click', '.js-book-page-btn', function(e) {
-        e.preventDefault();
-        const page = $(this).data('page');
-        if (!page) return;
-        const search = $('#bookSearchInput').val();
-        const cat = getActiveCategory();
-        const perPage = $('#bookPerPageSelect').val();
-        loadBookCatalog(page, search, cat, perPage);
-    });
-
-    function loadBookCatalog(page, search, cat, perPage) {
-        const query = `page=${page}&search=${encodeURIComponent(search || '')}&category=${encodeURIComponent(cat || '')}&per_page=${perPage || 10}`;
-        const target = getEndpoint(`library_books.php?${query}`);
         if (typeof loadModule === 'function') {
-            loadModule(`library_books.php?${query}`);
+            loadModule(`library_books.php${queryString ? '?' + queryString : ''}`);
         } else {
             window.location.href = target;
         }
     }
 
+    // =========================================================================
+    // 1. Search Box: Triggers only on Enter
+    // =========================================================================
+    $(document).off('keydown', '#bookSearchInput').on('keydown', '#bookSearchInput', function(e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        loadBookCatalog(1);
+    });
+
+    $(document).off('click', '#clearSearchBtn').on('click', '#clearSearchBtn', function(e) {
+        e.preventDefault();
+        $('#bookSearchInput').val('');
+        loadBookCatalog(1, { search: '' });
+    });
+
+    // =========================================================================
+    // 2. Filter Dropdowns
+    // =========================================================================
+    $(document).off('change', '#bookCategorySelect').on('change', '#bookCategorySelect', function() {
+        loadBookCatalog(1);
+    });
+
+    $(document).off('change', '#bookRackSelect').on('change', '#bookRackSelect', function() {
+        loadBookCatalog(1);
+    });
+
+    $(document).off('change', '#bookSourceSelect').on('change', '#bookSourceSelect', function() {
+        loadBookCatalog(1);
+    });
+
+    $(document).off('change', '#bookStockSelect').on('change', '#bookStockSelect', function() {
+        loadBookCatalog(1);
+    });
+
+    $(document).off('change', '#bookSortSelect').on('change', '#bookSortSelect', function() {
+        loadBookCatalog(1);
+    });
+
+    $(document).off('change', '#bookPerPageSelect').on('change', '#bookPerPageSelect', function() {
+        loadBookCatalog(1);
+    });
+
+    // =========================================================================
+    // 3. Clear All Filters
+    // =========================================================================
+    $(document).off('click', '#clearFiltersBtn, #emptyResetFiltersBtn').on('click', '#clearFiltersBtn, #emptyResetFiltersBtn', function(e) {
+        e.preventDefault();
+        $('#bookSearchInput').val('');
+        $('#bookCategorySelect').val('');
+        $('#bookRackSelect').val('');
+        $('#bookSourceSelect').val('');
+        $('#bookStockSelect').val('all');
+        $('#bookSortSelect').val('newest');
+        loadBookCatalog(1, {
+            search: '',
+            category: '',
+            rack: '',
+            book_source: '',
+            stock_status: 'all',
+            sort_by: 'newest'
+        });
+    });
+
+    // =========================================================================
+    // 4. Pagination Links
+    // =========================================================================
+    $(document).off('click', '.js-book-page-btn').on('click', '.js-book-page-btn', function(e) {
+        e.preventDefault();
+        const page = parseInt($(this).data('page'), 10);
+        if (!page || isNaN(page)) return;
+        loadBookCatalog(page);
+    });
+
+    // =========================================================================
     // 5. Source Detail Display Toggle
+    // =========================================================================
     $(document).off('change', '.js-source-select').on('change', '.js-source-select', function() {
         const row = $(this).closest('form').find('.js-source-detail-row');
         if ($(this).val()) {
@@ -96,7 +139,9 @@
         }
     });
 
+    // =========================================================================
     // 6. Edit Book Populate
+    // =========================================================================
     $(document).off('click', '.js-btn-edit-book').on('click', '.js-btn-edit-book', function(e) {
         e.preventDefault();
         const d = $(this).data();
@@ -117,12 +162,14 @@
         modal.show();
     });
 
-    // 7. Delete Book Action
+    // =========================================================================
+    // 7. Delete Book Action (Single)
+    // =========================================================================
     $(document).off('click', '.js-btn-delete-book').on('click', '.js-btn-delete-book', function(e) {
         e.preventDefault();
         const bookId = $(this).data('id');
         const bookTitle = $(this).data('title');
-        const csrf = $('input[name="csrf_token"]').first().val();
+        const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
 
         const doDelete = function() {
             $.post(getEndpoint('library_books.php'), {
@@ -149,7 +196,9 @@
         }
     });
 
+    // =========================================================================
     // 8. Add Book Form Submission
+    // =========================================================================
     $(document).off('submit', '#addBookForm').on('submit', '#addBookForm', function(e) {
         e.preventDefault();
         const btn = $('#saveAddBookBtn');
@@ -174,7 +223,9 @@
         });
     });
 
+    // =========================================================================
     // 9. Edit Book Form Submission
+    // =========================================================================
     $(document).off('submit', '#editBookForm').on('submit', '#editBookForm', function(e) {
         e.preventDefault();
         const btn = $('#saveEditBookBtn');
@@ -199,13 +250,224 @@
         });
     });
 
-    // 10. Export to CSV/PDF
-    $(document).off('click', '[data-library-action="export"]').on('click', '[data-library-action="export"]', function(e) {
+    // =========================================================================
+    // 10. Bulk Selection & Floating Toolbar State (Phase 2)
+    // =========================================================================
+    const selectedBookIds = new Set();
+
+    function updateBulkToolbar() {
+        const count = selectedBookIds.size;
+        $('#bulkSelectedCount').text(count);
+
+        const totalVisible = $('.js-book-checkbox').length;
+        if (totalVisible > 0) {
+            const checkedCount = $('.js-book-checkbox:checked').length;
+            const selectAllEl = document.getElementById('selectAllBooks');
+            if (selectAllEl) {
+                selectAllEl.checked = checkedCount === totalVisible;
+                selectAllEl.indeterminate = checkedCount > 0 && checkedCount < totalVisible;
+            }
+        }
+
+        const toolbar = $('#libraryBulkToolbar');
+        if (count > 0) {
+            toolbar.show();
+            setTimeout(() => toolbar.addClass('active'), 10);
+        } else {
+            toolbar.removeClass('active');
+            setTimeout(() => {
+                if (!toolbar.hasClass('active')) toolbar.hide();
+            }, 350);
+        }
+    }
+
+    $(document).off('change', '#selectAllBooks').on('change', '#selectAllBooks', function() {
+        const isChecked = $(this).prop('checked');
+        $('.js-book-checkbox').each(function() {
+            $(this).prop('checked', isChecked);
+            const id = parseInt($(this).val(), 10);
+            if (isChecked) {
+                selectedBookIds.add(id);
+            } else {
+                selectedBookIds.delete(id);
+            }
+        });
+        updateBulkToolbar();
+    });
+
+    $(document).off('change', '.js-book-checkbox').on('change', '.js-book-checkbox', function() {
+        const id = parseInt($(this).val(), 10);
+        if ($(this).prop('checked')) {
+            selectedBookIds.add(id);
+        } else {
+            selectedBookIds.delete(id);
+        }
+        updateBulkToolbar();
+    });
+
+    $(document).off('click', '#bulkBtnClear').on('click', '#bulkBtnClear', function(e) {
         e.preventDefault();
-        const format = $(this).data('format') || 'csv';
-        const source = $(this).data('source');
+        selectedBookIds.clear();
+        $('.js-book-checkbox').prop('checked', false);
+        const selectAllEl = document.getElementById('selectAllBooks');
+        if (selectAllEl) {
+            selectAllEl.checked = false;
+            selectAllEl.indeterminate = false;
+        }
+        updateBulkToolbar();
+    });
+
+    // =========================================================================
+    // 11. Bulk Action Modal Triggers & Submissions (Phase 2)
+    // =========================================================================
+    
+    // Bulk Category
+    $(document).off('click', '#bulkBtnCategory').on('click', '#bulkBtnCategory', function(e) {
+        e.preventDefault();
+        if (selectedBookIds.size === 0) return;
+        const idsArr = Array.from(selectedBookIds);
+        $('#bulk_cat_ids').val(idsArr.join(','));
+        $('#bulkCatCount').text(idsArr.length);
+        const modal = new bootstrap.Modal(document.getElementById('bulkCategoryModal'));
+        modal.show();
+    });
+
+    $(document).off('submit', '#bulkCategoryForm').on('submit', '#bulkCategoryForm', function(e) {
+        e.preventDefault();
+        const btn = $('#saveBulkCategoryBtn');
+        const orig = btn.html();
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Applying...');
+
+        $.post(getEndpoint('library_books.php'), $(this).serialize(), function(resp) {
+            btn.prop('disabled', false).html(orig);
+            if (resp.success) {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('bulkCategoryModal'));
+                if (modal) modal.hide();
+                notify(resp.message, 'success');
+                if (typeof loadModule === 'function') loadModule('library_books.php');
+                else window.location.reload();
+            } else {
+                notify(resp.message || 'Category update failed.', 'danger');
+            }
+        }, 'json').fail(function() {
+            btn.prop('disabled', false).html(orig);
+            notify('Server connection failed.', 'danger');
+        });
+    });
+
+    // Bulk Rack
+    $(document).off('click', '#bulkBtnRack').on('click', '#bulkBtnRack', function(e) {
+        e.preventDefault();
+        if (selectedBookIds.size === 0) return;
+        const idsArr = Array.from(selectedBookIds);
+        $('#bulk_rack_ids').val(idsArr.join(','));
+        $('#bulkRackCount').text(idsArr.length);
+        const modal = new bootstrap.Modal(document.getElementById('bulkRackModal'));
+        modal.show();
+    });
+
+    $(document).off('submit', '#bulkRackForm').on('submit', '#bulkRackForm', function(e) {
+        e.preventDefault();
+        const btn = $('#saveBulkRackBtn');
+        const orig = btn.html();
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Updating...');
+
+        $.post(getEndpoint('library_books.php'), $(this).serialize(), function(resp) {
+            btn.prop('disabled', false).html(orig);
+            if (resp.success) {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('bulkRackModal'));
+                if (modal) modal.hide();
+                notify(resp.message, 'success');
+                if (typeof loadModule === 'function') loadModule('library_books.php');
+                else window.location.reload();
+            } else {
+                notify(resp.message || 'Rack update failed.', 'danger');
+            }
+        }, 'json').fail(function() {
+            btn.prop('disabled', false).html(orig);
+            notify('Server connection failed.', 'danger');
+        });
+    });
+
+    // Bulk Stock Adjust
+    $(document).off('click', '#bulkBtnStock').on('click', '#bulkBtnStock', function(e) {
+        e.preventDefault();
+        if (selectedBookIds.size === 0) return;
+        const idsArr = Array.from(selectedBookIds);
+        $('#bulk_stock_ids').val(idsArr.join(','));
+        $('#bulkStockCount').text(idsArr.length);
+        $('#bulk_stock_reason').val('');
+        const modal = new bootstrap.Modal(document.getElementById('bulkStockModal'));
+        modal.show();
+    });
+
+    $(document).off('submit', '#bulkStockForm').on('submit', '#bulkStockForm', function(e) {
+        e.preventDefault();
+        const btn = $('#saveBulkStockBtn');
+        const orig = btn.html();
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Adjusting...');
+
+        $.post(getEndpoint('library_books.php'), $(this).serialize(), function(resp) {
+            btn.prop('disabled', false).html(orig);
+            if (resp.success) {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('bulkStockModal'));
+                if (modal) modal.hide();
+                notify(resp.message, 'success');
+                if (typeof loadModule === 'function') loadModule('library_books.php');
+                else window.location.reload();
+            } else {
+                notify(resp.message || 'Stock adjustment failed.', 'danger');
+            }
+        }, 'json').fail(function() {
+            btn.prop('disabled', false).html(orig);
+            notify('Server connection failed.', 'danger');
+        });
+    });
+
+    // Bulk Delete
+    $(document).off('click', '#bulkBtnDelete').on('click', '#bulkBtnDelete', function(e) {
+        e.preventDefault();
+        if (selectedBookIds.size === 0) return;
+        const idsArr = Array.from(selectedBookIds);
         const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
-        
+
+        const doBulkDelete = function() {
+            $.post(getEndpoint('library_books.php'), {
+                action: 'bulk_delete_books',
+                ids: idsArr.join(','),
+                csrf_token: csrf
+            }, function(resp) {
+                if (resp.success) {
+                    notify(resp.message, 'success');
+                    selectedBookIds.clear();
+                    if (typeof loadModule === 'function') loadModule('library_books.php');
+                    else window.location.reload();
+                } else {
+                    notify(resp.message || 'Bulk deletion failed.', 'danger');
+                }
+            }, 'json').fail(function() {
+                notify('Server connection failed.', 'danger');
+            });
+        };
+
+        if (typeof smartConfirm === 'function') {
+            smartConfirm('Delete Selected Books', `Are you sure you want to permanently remove ${idsArr.length} selected book(s) from the catalog? This operation cannot be undone.`, doBulkDelete);
+        } else {
+            notify('Confirmation dialog unavailable.', 'danger');
+        }
+    });
+
+    // Bulk Export Selected
+    $(document).off('click', '#bulkExportCsvBtn, #bulkExportPdfBtn').on('click', '#bulkExportCsvBtn, #bulkExportPdfBtn', function(e) {
+        e.preventDefault();
+        if (selectedBookIds.size === 0) {
+            notify('No books selected for export.', 'warning');
+            return;
+        }
+        const format = $(this).attr('id') === 'bulkExportPdfBtn' ? 'pdf' : 'csv';
+        const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
+        const idsArr = Array.from(selectedBookIds);
+
         const previewForm = document.createElement('form');
         previewForm.method = 'POST';
         previewForm.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
@@ -220,14 +482,199 @@
             previewForm.appendChild(input);
         };
 
-        const search = $('#bookSearchInput').val() || '';
-        const category = getActiveCategory() || '';
-        
+        addInput('source', 'library_books');
+        addInput('doc_type', format);
+        addInput('csrf_token', csrf);
+        addInput('ids', idsArr.join(','));
+
+        document.body.appendChild(previewForm);
+        previewForm.submit();
+        document.body.removeChild(previewForm);
+
+        notify(`Opening ${format.toUpperCase()} export for ${idsArr.length} selected books...`, 'success');
+    });
+
+    // =========================================================================
+    // 12. Two-Step CSV Catalog Import (Phase 2)
+    // =========================================================================
+    let parsedImportRows = [];
+
+    $(document).off('change', '#importCsvFileInput').on('change', '#importCsvFileInput', function() {
+        const hasFile = (this.files && this.files.length > 0);
+        $('#btnValidateImport').prop('disabled', !hasFile);
+    });
+
+    // Step 1: Preview & Validate Uploaded CSV
+    $(document).off('click', '#btnValidateImport').on('click', '#btnValidateImport', function(e) {
+        e.preventDefault();
+        const fileInput = document.getElementById('importCsvFileInput');
+        if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+            notify('Please select a CSV file first.', 'warning');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('action', 'validate_import_csv');
+        formData.append('csv_file', fileInput.files[0]);
+        formData.append('csrf_token', $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '');
+
+        const btn = $(this);
+        const orig = btn.html();
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Validating...');
+
+        $.ajax({
+            url: getEndpoint('library_books.php'),
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            success: function(resp) {
+                btn.prop('disabled', false).html(orig);
+                if (resp.success) {
+                    parsedImportRows = resp.rows || [];
+                    const summary = resp.summary || {};
+
+                    $('#kpiTotalRows').text(summary.total_rows || 0);
+                    $('#kpiValidRows').text(summary.valid_rows || 0);
+                    $('#kpiWarningRows').text(summary.warning_rows || 0);
+                    $('#kpiErrorRows').text(summary.error_rows || 0);
+
+                    // Populate preview table
+                    const tbody = $('#importPreviewTableBody');
+                    tbody.empty();
+
+                    const displayLimit = Math.min(parsedImportRows.length, 100);
+                    $('#previewTableNotice').text(`Showing first ${displayLimit} of ${parsedImportRows.length} rows`);
+
+                    for (let i = 0; i < displayLimit; i++) {
+                        const r = parsedImportRows[i];
+                        let badgeClass = 'bg-success-subtle text-success border border-success-subtle';
+                        let badgeText = 'Valid';
+
+                        if (r.status === 'warning') {
+                            badgeClass = 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                            badgeText = 'Warning';
+                        } else if (r.status === 'error') {
+                            badgeClass = 'bg-danger-subtle text-danger border border-danger-subtle';
+                            badgeText = 'Error';
+                        }
+
+                        const issuesHtml = (r.issues && r.issues.length > 0)
+                            ? r.issues.map(iss => `<span class="badge ${badgeClass} me-1 py-0.5">${iss}</span>`).join('')
+                            : '<span class="text-muted">Clean</span>';
+
+                        const tr = $(`
+                            <tr>
+                                <td>${r.row_number}</td>
+                                <td><span class="badge ${badgeClass} rounded-pill py-1 px-2 fw-semibold">${badgeText}</span></td>
+                                <td class="fw-semibold text-dark">${r.title || '—'}</td>
+                                <td>${r.author || '—'}</td>
+                                <td>${r.isbn || '—'}</td>
+                                <td>${r.category || '—'}</td>
+                                <td>${r.location_rack || '—'}</td>
+                                <td>${r.available_qty}/${r.total_qty}</td>
+                                <td>${issuesHtml}</td>
+                            </tr>
+                        `);
+                        tbody.append(tr);
+                    }
+
+                    // Switch view to Step 2
+                    $('#importStepUpload').slideUp(200);
+                    $('#importStepPreview').slideDown(200);
+                    $('#btnBackToUpload').show();
+                    $('#btnConfirmImport').show().prop('disabled', parsedImportRows.length === 0 || summary.valid_rows + summary.warning_rows === 0);
+                } else {
+                    notify(resp.message || 'CSV validation failed.', 'danger');
+                }
+            },
+            error: function() {
+                btn.prop('disabled', false).html(orig);
+                notify('Server connection failed while validating file.', 'danger');
+            }
+        });
+    });
+
+    // Step 2: Back to Upload View
+    $(document).off('click', '#btnBackToUpload').on('click', '#btnBackToUpload', function(e) {
+        e.preventDefault();
+        $('#importStepPreview').slideUp(200);
+        $('#importStepUpload').slideDown(200);
+        $('#btnBackToUpload').hide();
+        $('#btnConfirmImport').hide();
+    });
+
+    // Step 2: Confirm & Execute Import Batch
+    $(document).off('click', '#btnConfirmImport').on('click', '#btnConfirmImport', function(e) {
+        e.preventDefault();
+        if (!parsedImportRows || parsedImportRows.length === 0) {
+            notify('No validated rows found to import.', 'warning');
+            return;
+        }
+
+        const strategy = $('#importDuplicateStrategy').val() || 'skip';
+        const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
+
+        const btn = $(this);
+        const orig = btn.html();
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Importing...');
+
+        $.post(getEndpoint('library_books.php'), {
+            action: 'confirm_import_csv',
+            rows_json: JSON.stringify(parsedImportRows),
+            duplicate_strategy: strategy,
+            csrf_token: csrf
+        }, function(resp) {
+            btn.prop('disabled', false).html(orig);
+            if (resp.success) {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('importBooksModal'));
+                if (modal) modal.hide();
+                notify(resp.message, 'success');
+                if (typeof loadModule === 'function') loadModule('library_books.php');
+                else window.location.reload();
+            } else {
+                notify(resp.message || 'Import failed.', 'danger');
+            }
+        }, 'json').fail(function() {
+            btn.prop('disabled', false).html(orig);
+            notify('Server connection failed while importing catalog.', 'danger');
+        });
+    });
+
+    // =========================================================================
+    // 13. Export to CSV/PDF (General Filtered Export)
+    // =========================================================================
+    $(document).off('click', '[data-library-action="export"]').on('click', '[data-library-action="export"]', function(e) {
+        e.preventDefault();
+        const format = $(this).data('format') || 'csv';
+        const source = $(this).data('source');
+        const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
+        const state = getFilterState();
+
+        const previewForm = document.createElement('form');
+        previewForm.method = 'POST';
+        previewForm.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
+        previewForm.target = 'scholaraims_library_preview';
+        previewForm.style.display = 'none';
+
+        const addInput = (name, value) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            previewForm.appendChild(input);
+        };
+
         addInput('source', source);
         addInput('doc_type', format);
         addInput('csrf_token', csrf);
-        addInput('search', search);
-        addInput('category', category);
+        addInput('search', state.search);
+        addInput('category', state.category);
+        addInput('rack', state.rack);
+        addInput('book_source', state.book_source);
+        addInput('stock_status', state.stock_status);
+        addInput('sort_by', state.sort_by);
 
         document.body.appendChild(previewForm);
         previewForm.submit();
@@ -240,5 +687,3 @@
         }
     });
 })();
-
-

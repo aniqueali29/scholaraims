@@ -54,8 +54,6 @@
         copyText(hash, 'SHA-256 Checksum copied to clipboard!');
     }
 
-    let backupSearchTimer = null;
-
     function submitBackupSearch() {
         const query = ($('#logSearchInput').val() || '').trim();
         const activeTab = document.querySelector('#backupConsoleTabContent .tab-pane.show.active')?.id === 'pane-audit'
@@ -466,15 +464,9 @@
         confirmDeleteBackup($(this).data('file'), $(this));
     });
 
-    $(document).off('input', '.js-filter-backup-logs').on('input', '.js-filter-backup-logs', function() {
-        clearTimeout(backupSearchTimer);
-        backupSearchTimer = setTimeout(submitBackupSearch, 300);
-    });
-
     $(document).off('keydown', '.js-filter-backup-logs').on('keydown', '.js-filter-backup-logs', function(event) {
         if (event.key === 'Enter') {
             event.preventDefault();
-            clearTimeout(backupSearchTimer);
             submitBackupSearch();
         }
     });

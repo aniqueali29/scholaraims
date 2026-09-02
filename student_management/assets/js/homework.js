@@ -270,9 +270,11 @@
                 }
             };
 
-            searchInput.addEventListener('input', filterHomework);
-            searchInput.addEventListener('keyup', filterHomework);
-            searchInput.addEventListener('change', filterHomework);
+            searchInput.addEventListener('keydown', function(e) {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                filterHomework();
+            });
             window.filterHomeworkList = filterHomework;
         }
 

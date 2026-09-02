@@ -9,7 +9,10 @@
         <table class="lib-table lib-books-table">
             <thead>
                 <tr>
-                    <th class="ps-4 book-col-title">Book Title &amp; Author</th>
+                    <th class="ps-3 pe-2 text-center book-col-select" style="width: 44px;">
+                        <input type="checkbox" id="selectAllBooks" class="form-check-input shadow-none" title="Select all visible books">
+                    </th>
+                    <th class="book-col-title">Book Title &amp; Author</th>
                     <th class="book-col-isbn">ISBN / Identifier</th>
                     <th class="book-col-category">Category</th>
                     <th class="book-col-location">Location / Rack</th>
@@ -21,10 +24,23 @@
             <tbody>
                 <?php if (empty($books)): ?>
                     <tr class="lib-empty-row">
-                        <td colspan="7" class="lib-empty-state">
-                            <i class="fas fa-book-open"></i>
-                            <h5>No Books Found</h5>
-                            <p>No books match your active search or category filters.</p>
+                        <td colspan="8" class="lib-empty-state text-center py-5">
+                            <div class="lib-empty-icon mb-3">
+                                <i class="fas fa-book-open"></i>
+                            </div>
+                            <?php if (!empty($has_filters)): ?>
+                                <h5 class="fw-bold text-dark mb-1">No Matching Books Found</h5>
+                                <p class="text-muted mb-3">No library catalog items match your active search or filter criteria.</p>
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5" id="emptyResetFiltersBtn">
+                                    <i class="ti ti-filter-off me-1"></i> Reset Active Filters
+                                </button>
+                            <?php else: ?>
+                                <h5 class="fw-bold text-dark mb-1">Library Catalog is Empty</h5>
+                                <p class="text-muted mb-3">No books have been added to your institution's catalog yet.</p>
+                                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3.5 py-1.5" data-bs-toggle="modal" data-bs-target="#addBookModal">
+                                    <i class="ti ti-plus me-1"></i> Add First Book
+                                </button>
+                            <?php endif; ?>
                         </td>
                     </tr>
                 <?php else: ?>
@@ -41,43 +57,48 @@
                             $stockText = "Low Stock ($avail/$total)";
                         }
                     ?>
-                        <tr class="lib-book-row">
-                            <td class="ps-4 book-cell-title" data-label="Book Title & Author">
+                        <tr class="lib-book-row" data-id="<?= (int)$b['id'] ?>">
+                            <td class="ps-3 pe-2 text-center align-middle book-cell-select">
+                                <input type="checkbox" class="form-check-input js-book-checkbox shadow-none" value="<?= (int)$b['id'] ?>" data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>" title="Select this book">
+                            </td>
+                            <td class="book-cell-title" data-label="Book Title & Author">
                                 <div class="lib-book-title-row">
-                                    <div class="d-flex align-items-center gap-2 lib-book-heading-wrap">
+                                    <div class="d-flex align-items-center gap-3 lib-book-heading-wrap">
                                         <div class="lib-avatar-badge"><i class="fas fa-book"></i></div>
-                                        <div class="fw-bold text-dark lib-book-heading"><?= htmlspecialchars($b['title']) ?></div>
+                                        <div>
+                                            <div class="fw-bold text-dark lib-book-heading"><?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?></div>
+                                            <div class="text-muted small lib-book-subtext">
+                                                <span class="lib-book-author"><?= htmlspecialchars($b['author'] ?: 'Unknown Author', ENT_QUOTES, 'UTF-8') ?></span>
+                                                <?php if (!empty($b['publish_year'])): ?>
+                                                    <span class="lib-book-meta-dot">•</span> <span class="lib-book-year"><?= htmlspecialchars($b['publish_year'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                <?php endif; ?>
+                                                <span class="lib-mob-meta-inline">
+                                                    <span class="lib-book-meta-dot">•</span>
+                                                    <span class="lib-mob-isbn">ISBN: <?= htmlspecialchars($b['isbn'] ?: 'N/A', ENT_QUOTES, 'UTF-8') ?></span>
+                                                    <span class="badge bg-light text-dark border ms-1 lib-mob-category"><?= htmlspecialchars($b['category'] ?: 'General', ENT_QUOTES, 'UTF-8') ?></span>
+                                                </span>
+                                            </div>
+                                        </div>
                                     </div>
                                     <span class="status-badge <?= $stockClass ?> lib-stock-pill-mob"><?= $stockText ?></span>
-                                </div>
-                                <div class="text-muted small lib-book-subtext">
-                                    <span class="lib-book-author"><?= htmlspecialchars($b['author'] ?: 'Unknown Author') ?></span>
-                                    <?php if (!empty($b['publish_year'])): ?>
-                                        <span class="lib-book-meta-dot">•</span> <span class="lib-book-year"><?= htmlspecialchars($b['publish_year']) ?></span>
-                                    <?php endif; ?>
-                                    <span class="lib-mob-meta-inline">
-                                        <span class="lib-book-meta-dot">•</span>
-                                        <span class="lib-mob-isbn">ISBN: <?= htmlspecialchars($b['isbn'] ?: 'N/A') ?></span>
-                                        <span class="badge bg-light text-dark border ms-1 lib-mob-category"><?= htmlspecialchars($b['category'] ?: 'General') ?></span>
-                                    </span>
                                 </div>
                             </td>
                             <td class="book-cell-isbn" data-label="ISBN / Identifier">
                                 <span class="lib-field-label">ISBN</span>
                                 <span class="lib-field-value">
-                                    <strong class="text-primary lib-isbn-code"><?= htmlspecialchars($b['isbn'] ?: 'N/A') ?></strong>
+                                    <strong class="text-primary lib-isbn-code"><?= htmlspecialchars($b['isbn'] ?: 'N/A', ENT_QUOTES, 'UTF-8') ?></strong>
                                 </span>
                             </td>
                             <td class="book-cell-category" data-label="Category">
                                 <span class="lib-field-label">Category</span>
                                 <span class="lib-field-value">
-                                    <span class="badge bg-light text-dark border lib-category-badge"><?= htmlspecialchars($b['category'] ?: 'General') ?></span>
+                                    <span class="badge bg-light text-dark border lib-category-badge"><?= htmlspecialchars($b['category'] ?: 'General', ENT_QUOTES, 'UTF-8') ?></span>
                                 </span>
                             </td>
                             <td class="book-cell-location" data-label="Location / Rack">
                                 <span class="lib-field-label">Location</span>
                                 <span class="lib-field-value">
-                                    <span class="badge-rack"><i class="fas fa-map-marker-alt"></i> <?= htmlspecialchars($b['location_rack'] ?: 'Unassigned') ?></span>
+                                    <span class="badge-rack"><i class="fas fa-map-marker-alt"></i> <?= htmlspecialchars($b['location_rack'] ?: 'Unassigned', ENT_QUOTES, 'UTF-8') ?></span>
                                 </span>
                                 <span class="lib-mob-price fw-bold text-dark"><?= ((float)$b['price'] > 0) ? 'Rs. ' . number_format($b['price'], 2) : '<span class="text-muted">Free</span>' ?></span>
                             </td>
@@ -91,7 +112,7 @@
                                         <?= ((float)$b['price'] > 0) ? 'Rs. ' . number_format($b['price'], 2) : '<span class="text-muted">Free / Grant</span>' ?>
                                     </div>
                                     <?php if (!empty($b['book_source'])): ?>
-                                        <div class="text-muted lib-source-subtext"><?= htmlspecialchars(ucfirst($b['book_source'])) ?>: <?= htmlspecialchars($b['source_detail']) ?></div>
+                                        <div class="text-muted lib-source-subtext"><?= htmlspecialchars(ucfirst($b['book_source']), ENT_QUOTES, 'UTF-8') ?><?= !empty($b['source_detail']) ? ': ' . htmlspecialchars($b['source_detail'], ENT_QUOTES, 'UTF-8') : '' ?></div>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -99,23 +120,23 @@
                                 <div class="d-flex gap-2 justify-content-end lib-book-action-buttons">
                                     <button type="button" class="action-btn js-btn-edit-book lib-book-btn-edit"
                                        data-id="<?= $b['id'] ?>"
-                                       data-title="<?= htmlspecialchars($b['title']) ?>"
-                                       data-author="<?= htmlspecialchars($b['author']) ?>"
-                                       data-isbn="<?= htmlspecialchars($b['isbn']) ?>"
-                                       data-publisher="<?= htmlspecialchars($b['publisher']) ?>"
-                                       data-publish_year="<?= htmlspecialchars($b['publish_year']) ?>"
-                                       data-category="<?= htmlspecialchars($b['category']) ?>"
-                                       data-location="<?= htmlspecialchars($b['location_rack']) ?>"
+                                       data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
+                                       data-author="<?= htmlspecialchars($b['author'], ENT_QUOTES, 'UTF-8') ?>"
+                                       data-isbn="<?= htmlspecialchars($b['isbn'], ENT_QUOTES, 'UTF-8') ?>"
+                                       data-publisher="<?= htmlspecialchars($b['publisher'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                       data-publish_year="<?= htmlspecialchars($b['publish_year'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                       data-category="<?= htmlspecialchars($b['category'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                       data-location="<?= htmlspecialchars($b['location_rack'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                        data-qty="<?= $b['total_qty'] ?>"
                                        data-price="<?= $b['price'] ?>"
-                                       data-source="<?= htmlspecialchars($b['book_source']) ?>"
-                                       data-source_detail="<?= htmlspecialchars($b['source_detail']) ?>"
+                                       data-source="<?= htmlspecialchars($b['book_source'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                       data-source_detail="<?= htmlspecialchars($b['source_detail'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                        title="Edit Details">
                                         <i class="fas fa-edit"></i><span class="lib-btn-label">Edit</span>
                                     </button>
                                     <button type="button" class="action-btn delete js-btn-delete-book lib-book-btn-delete"
                                        data-id="<?= $b['id'] ?>"
-                                       data-title="<?= htmlspecialchars($b['title']) ?>"
+                                       data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
                                        title="Remove Book">
                                         <i class="fas fa-trash-alt"></i><span class="lib-btn-label">Delete</span>
                                     </button>
@@ -128,11 +149,11 @@
         </table>
     </div>
 
-    <!-- Pagination Footer (Matches Admissions) -->
+    <!-- Pagination Footer -->
     <?php if ($total_pages > 1): ?>
         <div class="d-flex justify-content-between align-items-center p-3 border-top flex-wrap gap-2">
             <span class="admissions-pagination-info">
-                Showing page <strong><?= $current_page ?></strong> of <strong><?= $total_pages ?></strong> (<?= $total_records ?> total books)
+                Showing page <strong><?= $current_page ?></strong> of <strong><?= $total_pages ?></strong> (<?= number_format($total_records) ?> total books)
             </span>
             <div class="d-flex gap-2">
                 <?php if ($current_page > 1): ?>

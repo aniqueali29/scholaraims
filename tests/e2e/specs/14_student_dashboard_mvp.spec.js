@@ -74,14 +74,87 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
   });
 
   test('14.01b: Quiz rows and QR scanner render without contract or layout errors', async ({ page }) => {
-    await page.goto('student_management/student_portal.php#quizzes', { waitUntil: 'domcontentloaded' });
+    await page.goto('portal#quizzes', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.student-quizzes-page')).toBeVisible({ timeout: 10000 });
+    const quizSidebarItem = page.locator('#sidebar a[href="#quizzes"]').locator('..');
+    await page.evaluate(() => {
+      const link = document.querySelector('#sidebar a[href="#quizzes"]');
+      link?.classList.remove('active');
+      link?.closest('.nav-item')?.classList.remove('active');
+    });
+    await expect(quizSidebarItem.locator('.nav-link')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(quizSidebarItem.locator('.nav-link')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(page.locator('#content-area')).not.toContainText('PHP Error:');
+    const quizTable = page.locator('.student-quizzes-page .table-custom').first();
+    await expect(quizTable).toBeVisible();
+    await expect(quizTable.locator('th').first()).toHaveCSS('padding', '15px');
 
     await page.goto('student_management/student_portal.php#scan', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.student-scan-page')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('#qr-reader-container')).toHaveCSS('background-color', 'rgb(248, 250, 252)');
     await expect(page.locator('#scan-result-feedback')).toBeAttached();
+    await expect.poll(() => page.locator('#qr-reader').evaluate(element => element.childElementCount)).toBeGreaterThan(0);
+
+    await page.evaluate(() => window.loadModule('student_overview.php'));
+    await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
+    await page.evaluate(() => window.loadModule('student_scan.php'));
+    await expect(page.locator('.student-scan-page')).toBeVisible({ timeout: 10000 });
+    await expect.poll(() => page.locator('#qr-reader').evaluate(element => element.childElementCount)).toBeGreaterThan(0);
+  });
+
+  test('14.01c: Student KPI cards keep their horizontal layout after dashboard navigation', async ({ page }) => {
+    await page.goto('student_management/student_portal.php#overview', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.student-overview-page')).toBeVisible({ timeout: 10000 });
+
+    const modules = [
+      ['student_attendance.php?type=daily', '.student-attendance-page .stat-card'],
+      ['student_performance.php', '.student-performance-page .stat-card'],
+      ['student_homework.php', '.student-homework-page .stat-card']
+    ];
+
+    for (const [module, selector] of modules) {
+      await page.evaluate(target => window.loadModule(target), module);
+      const card = page.locator(selector).first();
+      await expect(card).toBeVisible({ timeout: 10000 });
+      await expect(card).toHaveCSS('flex-direction', 'row');
+    }
+  });
+
+  test('14.01d: Homework actions render as visible buttons', async ({ page }) => {
+    await page.goto('student_management/student_portal.php#homework', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.student-homework-page')).toBeVisible({ timeout: 10000 });
+
+    const actionButtons = page.locator('.student-homework-page .action-wrapper .action-btn');
+    await expect(actionButtons.first()).toBeVisible();
+    await expect(actionButtons.first()).toHaveCSS('width', '36px');
+    await expect(actionButtons.first()).toHaveCSS('height', '36px');
+    await expect(actionButtons.first()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(actionButtons.first()).toHaveAttribute('aria-label', /assignment/i);
+
+    await page.getByRole('button', { name: 'View assignment' }).first().click();
+    await expect(page.locator('#viewAssignmentModal')).toBeVisible();
+    await page.locator('#viewAssignmentModal .btn-close').click();
+
+    const submitButton = page.getByRole('button', { name: 'Submit assignment' }).first();
+    if (await submitButton.count()) {
+      await submitButton.click();
+      await expect(page.locator('#submitAssignmentModal')).toBeVisible();
+      await expect(page.locator('#submitLink')).toHaveCSS('border-top-width', '1px');
+      await expect(page.locator('#submitLink')).toHaveCSS('border-top-style', 'solid');
+      await expect(page.locator('#submitLink')).toHaveCSS('border-top-color', 'rgb(219, 229, 240)');
+      await expect(page.locator('#submitText')).toHaveCSS('border-top-width', '1px');
+    }
+  });
+
+  test('14.01e: Student library reserve action opens its confirmation', async ({ page }) => {
+    await page.goto('portal#library', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.student-library-page')).toBeVisible({ timeout: 10000 });
+
+    const reserveButton = page.locator('.student-library-page .js-reserve-btn').first();
+    test.skip(await reserveButton.count() === 0, 'No checked-out book is available to reserve in the fixture.');
+    await reserveButton.click();
+    await expect(page.locator('#smartConfirmModal')).toBeVisible();
+    await expect(page.locator('#smartConfirmModal')).toContainText('Reserve Book');
   });
 
   // ──────────────────────────────────────────────────────────────────────────

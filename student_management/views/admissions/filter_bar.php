@@ -86,11 +86,11 @@ if (!defined('CSP_NONCE')) exit;
             <?php endforeach; ?>
         </select>
     </div>
-    <div class="d-flex gap-2">
+    <div class="filter-actions">
         <button type="submit" class="btn-filter">
             <i class="fas fa-filter me-2"></i>Filter
         </button>
-        <button type="button" class="btn-reset" data-admissions-action="reset-filters" title="Reset Filters">
+        <button type="button" class="btn-reset" data-admissions-action="reset-filters" title="Reset Filters" aria-label="Reset filters">
             <i class="fas fa-undo-alt"></i>
         </button>
     </div>

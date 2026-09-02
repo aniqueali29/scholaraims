@@ -261,12 +261,10 @@
             }
         });
 
-        let searchDebounce = null;
-        document.addEventListener('input', function(e) {
-            if (e.target.id === 'smsQueueSearch') {
-                clearTimeout(searchDebounce);
-                searchDebounce = setTimeout(filterTableRows, 200);
-            }
+        document.addEventListener('keydown', function(e) {
+            if (e.target.id !== 'smsQueueSearch' || e.key !== 'Enter') return;
+            e.preventDefault();
+            filterTableRows();
         });
 
         document.addEventListener('submit', function(e) {

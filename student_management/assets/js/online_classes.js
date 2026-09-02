@@ -206,9 +206,11 @@
                 }
             };
 
-            ocSearchInput.addEventListener('input', filterOnlineClasses, { signal });
-            ocSearchInput.addEventListener('keyup', filterOnlineClasses, { signal });
-            ocSearchInput.addEventListener('change', filterOnlineClasses, { signal });
+            ocSearchInput.addEventListener('keydown', function(e) {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                filterOnlineClasses();
+            }, { signal });
             window.filterOnlineClassesList = filterOnlineClasses;
         }
 

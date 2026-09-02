@@ -338,7 +338,9 @@
 
 <script nonce="<?= CSP_NONCE; ?>">
 // Filter settings by search input
-document.getElementById('cgSettingsSearch')?.addEventListener('input', function() {
+document.getElementById('cgSettingsSearch')?.addEventListener('keydown', function(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
     const query = this.value.toLowerCase().trim();
     const rows = document.querySelectorAll('.cg-setting-row');
     if (!query) {

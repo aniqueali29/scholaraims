@@ -372,7 +372,7 @@
               const newScript = document.createElement("script");
               if (nonce) newScript.setAttribute('nonce', nonce);
               if (script.src) {
-                  const existingScript = Array.from(document.scripts).some(existing => existing.src === script.src);
+                  const existingScript = Array.from(document.scripts).some(existing => existing !== script && existing.src === script.src);
                   if (existingScript) return;
                   newScript.src = script.src;
                   newScript.async = false;

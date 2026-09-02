@@ -34,7 +34,6 @@
     var allStudentsData = [];
     var perfCurrentPage = 1;
     var perfPageSize = 10;
-    var debounceTimeout = null;
 
     window.updateFiltersDynamic = function() {
         const sessEl = document.getElementById('filter-session');
@@ -574,12 +573,12 @@
         updateFiltersDynamic();
     });
 
-    $(document).on('input', '#rosterSearch', function() {
-        clearTimeout(debounceTimeout);
-        debounceTimeout = setTimeout(() => {
+    $(document).on('keydown', '#rosterSearch', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
             perfCurrentPage = 1;
             renderPerformanceView();
-        }, 300);
+        }
     });
 
     $(document).on('click', '#kpiCardRisk, #btnOpenRiskPolicyModal', function(e) {

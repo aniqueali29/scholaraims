@@ -676,7 +676,6 @@ class PreviewService {
             if ($res) $submissions = $res->fetch_all(MYSQLI_ASSOC);
             $stmt->close();
         }
-
         if (!empty($submissions)) {
             $nameStmt = $this->conn->prepare("SELECT field_value FROM reg_submission_data WHERE submission_id = ? AND (field_name LIKE '%name%' OR field_name LIKE '%full_name%') LIMIT 1");
             foreach ($submissions as &$row) {
@@ -763,7 +762,7 @@ class PreviewService {
             'summary_cards' => [
                 ['label' => 'Total Submissions', 'value' => (string)count($rows)],
             ],
-            'pdf_columns' => array_slice($columns, 0, 8), // Only show first 8 columns for PDF so it fits
+            'pdf_columns' => array_slice($columns, 0, 8),
             'filters' => $params
         ];
     }
@@ -771,21 +770,24 @@ class PreviewService {
     private function resolveLibraryBooksData(string $docType, array $params, string $institutionName): array {
         require_once(__DIR__ . '/LibraryService.php');
         $filters = [
-            'search' => $params['search'] ?? '',
-            'category' => $params['category'] ?? '',
-            'page' => 1,
-            'per_page' => 2000
+            'search'       => $params['search'] ?? '',
+            'category'     => $params['category'] ?? '',
+            'rack'         => $params['rack'] ?? $params['location_rack'] ?? '',
+            'book_source'  => $params['book_source'] ?? '',
+            'stock_status' => $params['stock_status'] ?? 'all',
+            'sort_by'      => $params['sort_by'] ?? '',
         ];
-        $catalog = LibraryService::getBooksList($this->conn, $this->institutionId, $filters);
-        $rows = $catalog['books'] ?? [];
+        // Enforce a deliberate 2,000 safety cap for PDF generation to protect print/DOMPDF renderers from memory exhaustion; allow large exports for CSV
+        $exportLimit = ($docType === 'pdf') ? 2000 : 50000;
+        $rows = LibraryService::getBooksForExport($this->conn, $this->institutionId, $filters, $exportLimit);
 
         $columns = [
-            ['key' => 'accession_no', 'label' => 'Acc No'],
+            ['key' => 'id', 'label' => 'ID'],
             ['key' => 'title', 'label' => 'Title'],
             ['key' => 'author', 'label' => 'Author'],
             ['key' => 'isbn', 'label' => 'ISBN'],
             ['key' => 'category', 'label' => 'Category'],
-            ['key' => 'location_rack', 'label' => 'Location'],
+            ['key' => 'location_rack', 'label' => 'Location / Rack'],
             ['key' => 'total_qty', 'label' => 'Total Qty'],
             ['key' => 'available_qty', 'label' => 'Available']
         ];
@@ -852,9 +854,8 @@ class PreviewService {
         require_once(__DIR__ . '/LibraryService.php');
         $reportData = LibraryService::getAnalyticalReportData($this->conn, $this->institutionId);
         $kpi = $reportData['kpi'] ?? [];
-        $rows = $reportData['recent_tx'] ?? []; // Export recent transactions for analytics export
+        $rows = $reportData['recent_tx'] ?? [];
 
-        // Map 'title' to 'book_title'
         foreach ($rows as &$row) {
             $row['book_title'] = $row['title'] ?? '';
         }
@@ -903,7 +904,6 @@ class PreviewService {
             ['key' => 'status', 'label' => 'Status', 'type' => 'status']
         ];
 
-        // Format dates and numbers
         foreach ($rows as &$row) {
             $row['payment_date'] = date('Y-m-d', strtotime($row['payment_date'] ?? $row['created_at']));
             $row['net_salary'] = number_format((float)$row['net_salary'], 2);

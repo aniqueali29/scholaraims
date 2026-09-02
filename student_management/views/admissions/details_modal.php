@@ -28,21 +28,38 @@ if (!defined('CSP_NONCE')) exit;
         </div>
         <div class="details-footer">
             <input type="hidden" id="currentSubId">
-            <div class="d-flex flex-wrap gap-3 w-100 justify-content-end align-items-center">
-                <select id="admissionReviewer" class="enroll-input document-status-select" aria-label="Assigned reviewer">
-                    <option value="0">Unassigned</option>
-                    <?php foreach ($reviewers as $reviewer): ?>
-                        <option value="<?php echo (int)$reviewer['id']; ?>"><?php echo htmlspecialchars($reviewer['name'], ENT_QUOTES, 'UTF-8'); ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <button class="btn-status-action border text-primary" data-admissions-action="save-reviewer">Assign</button>
-                <select id="documentStatus" class="enroll-input document-status-select" aria-label="Document verification status">
-                    <option value="pending">Documents Pending</option>
-                    <option value="complete">Documents Complete</option>
-                    <option value="verified">Documents Verified</option>
-                    <option value="failed">Verification Failed</option>
-                </select>
-                <button class="btn-status-action border text-primary" data-admissions-action="save-document-status">Save Documents</button>
+            <div class="admission-footer-workflow">
+                <div class="admission-footer-controls">
+                    <div class="admission-footer-field">
+                        <label for="admissionReviewer"><i class="fas fa-user-shield"></i> Assigned reviewer</label>
+                        <div class="admission-footer-input-group">
+                            <select id="admissionReviewer" class="enroll-input document-status-select">
+                                <option value="0">Unassigned</option>
+                                <?php foreach ($reviewers as $reviewer): ?>
+                                    <option value="<?php echo (int)$reviewer['id']; ?>"><?php echo htmlspecialchars($reviewer['name'], ENT_QUOTES, 'UTF-8'); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <button type="button" class="btn-status-action admission-action-secondary" data-admissions-action="save-reviewer">
+                                <i class="fas fa-user-check"></i><span>Assign</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="admission-footer-field">
+                        <label for="documentStatus"><i class="fas fa-file-circle-check"></i> Document review</label>
+                        <div class="admission-footer-input-group">
+                            <select id="documentStatus" class="enroll-input document-status-select">
+                                <option value="pending">Documents Pending</option>
+                                <option value="complete">Documents Complete</option>
+                                <option value="verified">Documents Verified</option>
+                                <option value="failed">Verification Failed</option>
+                            </select>
+                            <button type="button" class="btn-status-action admission-action-secondary" data-admissions-action="save-document-status">
+                                <i class="fas fa-floppy-disk"></i><span>Save</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="admission-footer-decisions">
                 <!-- Rejection Dropdown Block -->
                 <div id="rejectActionBlock" class="reject-action-block">
                     <select id="rejectionReason" class="enroll-input rejection-reason-select">
@@ -54,18 +71,19 @@ if (!defined('CSP_NONCE')) exit;
                         <option value="Duplicate application">Duplicate application</option>
                         <option value="Other">Other</option>
                     </select>
-                    <button class="btn-status-action reject btn-reject-confirm" data-admissions-action="trigger-reject">Confirm</button>
-                    <button class="btn-status-action border text-secondary btn-reject-cancel" data-admissions-action="cancel-reject">Cancel</button>
+                    <button type="button" class="btn-status-action reject btn-reject-confirm" data-admissions-action="trigger-reject"><i class="fas fa-ban"></i> Confirm rejection</button>
+                    <button type="button" class="btn-status-action admission-action-secondary btn-reject-cancel" data-admissions-action="cancel-reject">Cancel</button>
                 </div>
                 
                 <!-- Main Action Buttons -->
-                <button id="btnStartReview" class="btn-status-action border text-primary" data-admissions-action="start-review">Start Review</button>
-                <button id="btnApprove" class="btn-status-action border text-success" data-admissions-action="approve-application">Approve Application</button>
-                <button id="btnMarkDuplicate" class="btn-status-action reject" data-admissions-action="mark-duplicate">Mark Duplicate</button>
-                <button id="btnRejectInit" class="btn-status-action reject" data-admissions-action="show-reject">Reject Application</button>
-                <button id="btnConvert" class="btn-convert" data-admissions-action="open-enrollment">
+                <button type="button" id="btnStartReview" class="btn-status-action admission-action-primary" data-admissions-action="start-review"><i class="fas fa-play"></i> Start Review</button>
+                <button type="button" id="btnApprove" class="btn-status-action approve" data-admissions-action="approve-application"><i class="fas fa-check"></i> Approve Application</button>
+                <button type="button" id="btnMarkDuplicate" class="btn-status-action admission-action-warning" data-admissions-action="mark-duplicate"><i class="fas fa-copy"></i> Mark Duplicate</button>
+                <button type="button" id="btnRejectInit" class="btn-status-action reject" data-admissions-action="show-reject"><i class="fas fa-ban"></i> Reject Application</button>
+                <button type="button" id="btnConvert" class="btn-convert" data-admissions-action="open-enrollment">
                     <i class="fas fa-user-check"></i> Convert to Student
                 </button>
+                </div>
             </div>
         </div>
     </div>

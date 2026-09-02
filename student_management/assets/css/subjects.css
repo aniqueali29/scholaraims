@@ -15,6 +15,113 @@
     margin-bottom: 20px;
 }
 
+.subject-list-toolbar {
+    display: grid;
+    gap: 14px;
+}
+
+.subject-list-header,
+.subject-list-actions {
+    display: flex;
+    align-items: center;
+}
+
+.subject-list-header {
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.subject-list-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.subject-list-actions .btn {
+    min-height: 36px;
+    padding: 7px 13px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    line-height: 1;
+}
+
+.subject-search-wrap {
+    position: relative;
+}
+
+.subject-search-wrap > i {
+    position: absolute;
+    top: 50%;
+    left: 14px;
+    z-index: 1;
+    color: #94a3b8;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.subject-search-wrap .form-control,
+.subject-filter-grid .form-select {
+    min-height: 42px;
+    border: 1px solid #dbe3ef;
+    border-radius: 10px;
+    background-color: #f8fafc;
+    color: #334155;
+    font-size: 0.82rem;
+    box-shadow: none;
+}
+
+.subject-search-wrap .form-control {
+    padding-left: 40px;
+}
+
+.subject-search-wrap .form-control:focus,
+.subject-filter-grid .form-select:focus {
+    border-color: #2563eb;
+    background-color: #fff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.subject-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (max-width: 1199.98px) {
+    .subject-filter-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 575.98px) {
+    .glass-panel {
+        padding: 18px;
+    }
+
+    .subject-list-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .subject-list-actions,
+    .subject-list-actions .btn {
+        width: 100%;
+    }
+
+    .subject-list-actions {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .subject-filter-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 .subject-card {
     background: #fff;
     border-radius: 14px;

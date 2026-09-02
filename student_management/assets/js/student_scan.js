@@ -91,11 +91,8 @@
         const resultDiv = document.getElementById('scan-result-feedback');
         if (resultDiv) resultDiv.innerHTML = '';
 
-        try {
-            if (window.html5QrcodeScanner) {
-                window.html5QrcodeScanner.clear();
-            }
-        } catch (e) {}
+        const previousScanner = window.html5QrcodeScanner;
+        window.html5QrcodeScanner = null;
 
         function onScanSuccess(decodedText) {
             window.html5QrcodeScanner.clear();
@@ -127,17 +124,29 @@
                 });
         }
 
-        window.html5QrcodeScanner = new Html5QrcodeScanner(
-            'qr-reader',
-            { fps: 10, qrbox: { width: 250, height: 250 } },
-            false
-        );
-        let cameraErrorShown = false;
-        window.html5QrcodeScanner.render(onScanSuccess, function(errorMessage) {
-            if (cameraErrorShown || !/NotAllowedError|NotReadableError|OverconstrainedError|Permission denied/i.test(String(errorMessage))) return;
-            cameraErrorShown = true;
-            if (resultDiv) showError(resultDiv, 'Camera Unavailable', 'Allow camera access in your browser, then select Scan Again.');
-        });
+        function renderScanner() {
+            if (!page.isConnected || !document.getElementById('qr-reader')) return;
+
+            window.html5QrcodeScanner = new Html5QrcodeScanner(
+                'qr-reader',
+                { fps: 10, qrbox: { width: 250, height: 250 } },
+                false
+            );
+            let cameraErrorShown = false;
+            window.html5QrcodeScanner.render(onScanSuccess, function(errorMessage) {
+                if (cameraErrorShown || !/NotAllowedError|NotReadableError|OverconstrainedError|Permission denied/i.test(String(errorMessage))) return;
+                cameraErrorShown = true;
+                if (resultDiv) showError(resultDiv, 'Camera Unavailable', 'Allow camera access in your browser, then select Scan Again.');
+            });
+        }
+
+        let cleanup = Promise.resolve();
+        if (previousScanner) {
+            try {
+                cleanup = Promise.resolve(previousScanner.clear()).catch(() => {});
+            } catch (e) {}
+        }
+        cleanup.then(renderScanner);
     }
 
     loadQrLibrary(initScanner);

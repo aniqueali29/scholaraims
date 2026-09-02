@@ -100,10 +100,12 @@ if (!$isAjax): ?>
     <?php include(__DIR__ . '/views/fees/invoices_header.php'); ?>
 
     <!-- Invoice Table Card -->
-    <div class="card border-0 shadow-sm rounded-4">
-        <div class="card-body p-4">
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="card-body p-0">
             <!-- Filter Toolbar Partial -->
-            <?php include(__DIR__ . '/views/fees/invoices_toolbar.php'); ?>
+            <div class="p-4 pb-2">
+                <?php include(__DIR__ . '/views/fees/invoices_toolbar.php'); ?>
+            </div>
 
             <!-- Table and Pagination Partial -->
             <?php include(__DIR__ . '/views/fees/invoices_table.php'); ?>

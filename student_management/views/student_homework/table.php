@@ -59,9 +59,13 @@
                                 <td class="text-end">
                                     <div class="action-wrapper">
                                         <?php if (($hw['sub_status'] ?? '') !== 'approved'): ?>
-                                            <i class="fas fa-upload action-btn js-btn-open-submit" data-hw="<?php echo $safeData; ?>" title="Upload"></i>
+                                            <button type="button" class="action-btn action-btn-upload js-btn-open-submit" data-hw="<?php echo $safeData; ?>" title="Submit assignment" aria-label="Submit assignment">
+                                                <i class="fas fa-upload" aria-hidden="true"></i>
+                                            </button>
                                         <?php endif; ?>
-                                        <i class="far fa-eye action-btn js-btn-view-assignment" data-hw="<?php echo $safeData; ?>" title="View"></i>
+                                        <button type="button" class="action-btn action-btn-view js-btn-view-assignment" data-hw="<?php echo $safeData; ?>" title="View assignment" aria-label="View assignment">
+                                            <i class="far fa-eye" aria-hidden="true"></i>
+                                        </button>
                                     </div>
                                 </td>
                             </tr>

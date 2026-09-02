@@ -41,15 +41,13 @@
     });
 
     // 2. Search Box
-    let txSearchTimer = null;
-    $(document).off('input', '#txSearchInput').on('input', '#txSearchInput', function() {
-        clearTimeout(txSearchTimer);
+    $(document).off('keydown', '#txSearchInput').on('keydown', '#txSearchInput', function(e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
         const search = $(this).val();
         const status = getActiveStatus();
         const perPage = $('#txPerPageSelect').val();
-        txSearchTimer = setTimeout(() => {
-            loadTxList(1, status, search, perPage);
-        }, 350);
+        loadTxList(1, status, search, perPage);
     });
 
     $(document).off('click', '#clearTxSearchBtn').on('click', '#clearTxSearchBtn', function() {

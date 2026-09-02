@@ -1902,7 +1902,11 @@ ALTER TABLE `institutions`
 --
 ALTER TABLE `library_books`
   ADD PRIMARY KEY (`id`),
-  ADD KEY `institution_id` (`institution_id`);
+  ADD KEY `institution_id` (`institution_id`),
+  ADD KEY `idx_library_books_inst_title` (`institution_id`, `title`),
+  ADD KEY `idx_library_books_inst_isbn` (`institution_id`, `isbn`),
+  ADD KEY `idx_library_books_inst_category` (`institution_id`, `category`),
+  ADD KEY `idx_library_books_inst_rack` (`institution_id`, `location_rack`);
 
 --
 -- Indexes for table `library_reservations`

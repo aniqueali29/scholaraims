@@ -9,14 +9,21 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 ?>
 <div class="<?php echo $can_manage_subjects ? 'col-md-8' : 'col-12'; ?>">
     <div class="glass-panel h-100">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-            <h5 class="fw-bold mb-0 text-dark text-nowrap">Existing Subjects</h5>
-            <div class="d-flex flex-wrap gap-2 flex-grow-1 flex-md-grow-0 justify-content-md-end">
-                <?php if ($can_manage_subjects): ?><button type="button" class="btn btn-sm btn-outline-primary rounded-pill" data-bs-toggle="modal" data-bs-target="#cloneSubjectsModal"><i class="fas fa-copy me-1"></i>Clone</button><?php endif; ?>
-                <?php if ($can_manage_subjects): ?><button type="button" class="btn btn-sm btn-outline-primary rounded-pill" data-bs-toggle="modal" data-bs-target="#importSubjectsModal"><i class="fas fa-file-import me-1"></i>Import</button><?php endif; ?>
-                <a class="btn btn-sm btn-outline-primary rounded-pill" href="<?php echo htmlspecialchars($subject_export_url, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-file-csv me-1"></i>Export</a>
-                <input type="search" class="form-control form-control-sm rounded-pill border-0 bg-light" id="subjectSearch" value="<?php echo htmlspecialchars($search_filter, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Search subjects..." aria-label="Search subjects; press Enter to apply">
-                <select class="form-select flex-grow-1 w-auto form-select-sm rounded-pill border-0 bg-light fw-bold text-secondary js-filter-subjects" id="classFilter">
+        <div class="subject-list-toolbar mb-4">
+            <div class="subject-list-header">
+                <h5 class="fw-bold mb-0 text-dark">Existing Subjects</h5>
+                <div class="subject-list-actions">
+                    <?php if ($can_manage_subjects): ?><button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#cloneSubjectsModal"><i class="fas fa-copy"></i><span>Clone</span></button><?php endif; ?>
+                    <?php if ($can_manage_subjects): ?><button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#importSubjectsModal"><i class="fas fa-file-import"></i><span>Import</span></button><?php endif; ?>
+                    <a class="btn btn-outline-primary" href="<?php echo htmlspecialchars($subject_export_url, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-file-csv"></i><span>Export</span></a>
+                </div>
+            </div>
+            <div class="subject-search-wrap">
+                <i class="fas fa-search" aria-hidden="true"></i>
+                <input type="search" class="form-control" id="subjectSearch" value="<?php echo htmlspecialchars($search_filter, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Search subjects by name or code..." aria-label="Search subjects; press Enter to apply">
+            </div>
+            <div class="subject-filter-grid">
+                <select class="form-select js-filter-subjects" id="classFilter" aria-label="Filter by class">
                     <option value="">All Classes</option>
                     <?php foreach ($all_classes as $c): ?>
                         <option value="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>> 
@@ -24,7 +31,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                         </option>
                     <?php endforeach; ?>
                 </select>
-                <select class="form-select flex-grow-1 w-auto form-select-sm rounded-pill border-0 bg-light fw-bold text-secondary js-filter-subjects" id="techFilter">
+                <select class="form-select js-filter-subjects" id="techFilter" aria-label="Filter by technology">
                     <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Technologies'; ?></option>
                     <?php foreach ($all_technologies as $tech): ?>
                         <option value="<?php echo (int)$tech['id']; ?>" <?php echo (string)$technology_filter === (string)$tech['id'] ? 'selected' : ''; ?>>
@@ -32,7 +39,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                         </option>
                     <?php endforeach; ?>
                 </select>
-                <select class="form-select flex-grow-1 w-auto form-select-sm rounded-pill border-0 bg-light fw-bold text-secondary js-filter-subjects" id="sectionFilter">
+                <select class="form-select js-filter-subjects" id="sectionFilter" aria-label="Filter by section">
                     <option value="">All Sections</option>
                     <?php foreach ($all_sections as $s): ?>
                         <option value="<?php echo htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $section_filter === $s ? 'selected' : ''; ?>> 
@@ -40,12 +47,12 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                         </option>
                     <?php endforeach; ?>
                 </select>
-                <select class="form-select flex-grow-1 w-auto form-select-sm rounded-pill border-0 bg-light fw-bold text-secondary js-filter-subjects" id="archiveFilter">
+                <select class="form-select js-filter-subjects" id="archiveFilter" aria-label="Filter by subject status">
                     <option value="active" <?php echo $archive_filter === 'active' ? 'selected' : ''; ?>>Active Subjects</option>
                     <option value="archived" <?php echo $archive_filter === 'archived' ? 'selected' : ''; ?>>Archived Subjects</option>
                 </select>
                 <?php if ($can_manage_subjects): ?>
-                    <select class="form-select flex-grow-1 w-auto form-select-sm rounded-pill border-0 bg-light fw-bold text-secondary js-filter-subjects" id="teacherFilter" aria-label="Filter by assigned teacher">
+                    <select class="form-select js-filter-subjects" id="teacherFilter" aria-label="Filter by assigned teacher">
                         <option value="">All Teachers</option>
                         <option value="unassigned" <?php echo $assigned_teacher_filter === -1 ? 'selected' : ''; ?>>Unassigned</option>
                         <?php foreach ($subject_teachers as $teacher): ?>

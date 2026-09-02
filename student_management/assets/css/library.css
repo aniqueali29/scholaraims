@@ -198,7 +198,7 @@
 }
 
 .lib-filter-select {
-    min-width: 180px;
+    min-width: 140px;
 }
 
 .lib-filter-select:focus,
@@ -207,6 +207,26 @@
     border-color: var(--lib-primary) !important;
     box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12) !important;
     color: #1e293b;
+}
+
+.lib-btn-clear-filters {
+    font-size: 0.82rem;
+    font-weight: 600;
+    height: 40px;
+    border-color: var(--lib-border) !important;
+    color: #64748b !important;
+    transition: all 0.2s ease;
+}
+
+.lib-btn-clear-filters:hover {
+    background: #fee2e2 !important;
+    border-color: #fca5a5 !important;
+    color: #b91c1c !important;
+}
+
+.lib-results-count {
+    font-size: 0.85rem;
+    color: #64748b;
 }
 
 /* Stock Badges */
@@ -1322,13 +1342,71 @@
 /* ==========================================================================
    Header Dropdown & Action Menu Visibility
    ========================================================================== */
-.sa-page-header-actions,
-.sa-page-header-actions .dropdown,
-.sa-page-header-actions > .d-flex {
-    overflow: visible !important;
-}
-
 .sa-export-menu {
     z-index: 1080 !important;
 }
+
+/* ==========================================================================
+   Library Floating Bulk Action Toolbar (Phase 2)
+   ========================================================================== */
+.lib-bulk-floating-toolbar {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(120px);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(226, 232, 240, 0.85);
+    box-shadow: 0 12px 36px -4px rgba(15, 23, 42, 0.18), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+    border-radius: 50px;
+    padding: 8px 16px;
+    z-index: 1040;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.lib-bulk-floating-toolbar.active {
+    transform: translateX(-50%) translateY(0);
+    opacity: 1;
+    pointer-events: all;
+}
+
+.lib-bulk-toolbar-inner .btn {
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+}
+
+.lib-bulk-toolbar-inner .btn:hover {
+    transform: translateY(-1px);
+}
+
+@media (max-width: 768px) {
+    .lib-bulk-floating-toolbar {
+        bottom: 12px;
+        left: 4vw;
+        width: 92vw;
+        max-width: 92vw;
+        transform: translateY(120px);
+        border-radius: 16px;
+        padding: 8px 10px;
+    }
+    .lib-bulk-floating-toolbar.active {
+        transform: translateY(0);
+    }
+    .lib-bulk-toolbar-inner {
+        display: flex;
+        justify-content: space-between;
+        gap: 4px;
+        width: 100%;
+    }
+    .lib-bulk-toolbar-inner .btn {
+        padding: 5px 8px;
+        font-size: 0.74rem;
+    }
+}
+
 

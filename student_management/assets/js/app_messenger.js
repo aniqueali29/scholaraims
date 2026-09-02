@@ -221,7 +221,9 @@
   window.sendCustomSms = sendCustomSms;
 
   // Handle student search in SMS modal
-  $(document).on('input', '#smsStudentSearch', function () {
+  $(document).on('keydown', '#smsStudentSearch', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
     const val = $(this).val().trim();
     const suggestions = $('#smsSearchSuggestions');
     if (recipientSearchRequest) recipientSearchRequest.abort();
