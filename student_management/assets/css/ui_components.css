@@ -43,10 +43,11 @@
   --bs-primary-rgb: 11, 94, 215;
 }
 
+#main-wrapper :where(a, button, input, select, textarea, [tabindex]):focus,
 #main-wrapper :where(a, button, input, select, textarea, [tabindex]):focus-visible,
+#module-content :where(a, button, input, select, textarea, [tabindex]):focus,
 #module-content :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 3px solid #1d4ed8 !important;
-  outline-offset: 2px;
+  outline: none !important;
 }
 
 #main-wrapper .sa-btn,

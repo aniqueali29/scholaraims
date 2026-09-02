@@ -1535,5 +1535,24 @@
     }
 }
 
+/* ==========================================================================
+   Clean Clickable & Focus States (Zero Harsh Blue Outline)
+   ========================================================================== */
+.library-audit-page-wrap :where(a, button, input, select, textarea, [tabindex]),
+.library-audit-page-wrap :where(a, button, input, select, textarea, [tabindex]):focus,
+.library-audit-page-wrap :where(a, button, input, select, textarea, [tabindex]):focus-visible,
+.lib-cat-pill:focus,
+.lib-cat-pill:focus-visible,
+.btn-add-main:focus,
+.btn-add-main:focus-visible,
+.btn-header-nav:focus,
+.btn-header-nav:focus-visible,
+.action-btn:focus,
+.action-btn:focus-visible,
+.audit-scan-btn:focus,
+.audit-scan-btn:focus-visible {
+    outline: none !important;
+}
+
 
 
