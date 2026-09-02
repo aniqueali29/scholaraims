@@ -54,11 +54,10 @@ test.describe('Phase 4.2 — Student Lifecycle, Admissions Verification & Tracki
     await expect(notFoundWarning).toBeVisible({ timeout: 5000 });
 
     // 2. Positive lookup: approved application with admit card link
-    if (fixture?.approvedRef) {
-      await page.goto(`registration-portal/verify.php?ref_id=${encodeURIComponent(fixture.approvedRef)}`, { waitUntil: 'domcontentloaded' });
-      await expect(page.getByText(/Application Approved/i)).toBeVisible({ timeout: 5000 });
-      await expect(page.locator('.btn-admit-card')).toBeVisible();
-    }
+    expect(fixture?.approvedRef).toBeTruthy();
+    await page.goto(`registration-portal/verify.php?ref_id=${encodeURIComponent(fixture.approvedRef)}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText(/Application Approved/i)).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.btn-admit-card')).toBeVisible();
 
     errorMonitor.assertNoErrors('31.01 Public Tracking Lookup');
   });
@@ -74,7 +73,8 @@ test.describe('Phase 4.2 — Student Lifecycle, Admissions Verification & Tracki
     await auth.login(credentials.admin.email, credentials.admin.password);
 
     // Navigate with deterministic search filter for our pending fixture
-    const targetRef = fixture?.pendingRef || '';
+    expect(fixture?.pendingRef).toBeTruthy();
+    const targetRef = fixture.pendingRef;
     await page.goto(`student_management/student_admissions.php?search=${encodeURIComponent(targetRef)}`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.admissions-container')).toBeVisible({ timeout: 10000 });
 
@@ -119,7 +119,8 @@ test.describe('Phase 4.2 — Student Lifecycle, Admissions Verification & Tracki
     await auth.login(credentials.admin.email, credentials.admin.password);
 
     // Navigate with deterministic search filter for our approved fixture
-    const targetRef = fixture?.approvedRef || '';
+    expect(fixture?.approvedRef).toBeTruthy();
+    const targetRef = fixture.approvedRef;
     await page.goto(`student_management/student_admissions.php?search=${encodeURIComponent(targetRef)}`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.admissions-container')).toBeVisible({ timeout: 10000 });
 
