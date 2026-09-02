@@ -2722,7 +2722,7 @@ class AttendanceService {
 
             $stmt = $conn->prepare("SELECT id, name, roll_no FROM students 
                                     WHERE id = ? AND institution_id = ? AND session_id = ? 
-                                    AND class_name = ? AND section = ?");
+                                    AND class_name = ? AND section = ? AND status = 'active'");
             if (!$stmt) {
                 throw new Exception("Database error checking student profile.");
             }
@@ -2796,7 +2796,7 @@ class AttendanceService {
             throw new Exception('Invalid or expired QR Code.');
         }
 
-        $stu_stmt = $conn->prepare("SELECT class_name, section FROM students WHERE id = ? AND institution_id = ? AND (session_id = ? OR ? = -1)");
+        $stu_stmt = $conn->prepare("SELECT class_name, section FROM students WHERE id = ? AND institution_id = ? AND (session_id = ? OR ? = -1) AND status = 'active'");
         if (!$stu_stmt) throw new Exception('Student profile check failed.');
         $stu_stmt->bind_param("iiii", $student_id, $institution_id, $active_session_id, $active_session_id);
         $stu_stmt->execute();
