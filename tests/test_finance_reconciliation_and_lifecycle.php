@@ -294,7 +294,26 @@ try {
     fin_test_assert((int)$lfRow['late_fee_applied'] === 1, "Late fee applied flag was not set to 1.");
     fin_test_assert(abs((float)$lfRow['late_fee_amount'] - 25.00) < 0.01, "Late fee amount column was not recorded (expected 25.00, got {$lfRow['late_fee_amount']}).");
     fin_test_assert(abs((float)$lfRow['total_amount'] - 675.00) < 0.01, "Total amount not increased by late fee (expected 675.00, got {$lfRow['total_amount']}).");
-    echo "  [PASS] Late fee penalty applied and recorded late_fee_amount column for audit tracking\n";
+    echo "  [PASS] Fixed late fee penalty applied and recorded late_fee_amount column for audit tracking\n";
+
+    // Test percentage-based late fee: 10% on 100.00 must equal 10.00 (not 11.00)
+    $pctInvRes = $feeServiceA->createInvoice($studentA2, 'Percentage Test Fee', 100.00, $pastDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
+    fin_test_assert(($pctInvRes['status'] ?? '') === 'success', "Failed to create percentage test invoice");
+    $pctInvId = (int)$pctInvRes['invoice_id'];
+
+    $conn->query("UPDATE global_attendance_settings SET late_fee_type = 'percentage', late_fee_value = 10.00, late_fee_grace_days = 0 WHERE institution_id = {$tenantA}");
+    $applyPctRes = $feeServiceA->applyLateFees($adminUserA, $uEmailA, null);
+    fin_test_assert(($applyPctRes['status'] ?? '') === 'success', "Apply percentage late fees failed: " . ($applyPctRes['message'] ?? ''));
+
+    $pctChk = $conn->prepare("SELECT total_amount, late_fee_applied, late_fee_amount FROM fee_invoices WHERE id = ?");
+    $pctChk->bind_param('i', $pctInvId);
+    $pctChk->execute();
+    $pctRow = $pctChk->get_result()->fetch_assoc();
+    $pctChk->close();
+    fin_test_assert((int)$pctRow['late_fee_applied'] === 1, "Percentage late fee not applied");
+    fin_test_assert(abs((float)$pctRow['late_fee_amount'] - 10.00) < 0.01, "Percentage late fee computed from updated amount (expected 10.00, got {$pctRow['late_fee_amount']}).");
+    fin_test_assert(abs((float)$pctRow['total_amount'] - 110.00) < 0.01, "Total amount mismatch for percentage late fee (expected 110.00, got {$pctRow['total_amount']}).");
+    echo "  [PASS] Percentage late fee (10% on 100.00) safely recorded 10.00 late_fee_amount and 110.00 total_amount\n";
 
     // -----------------------------------------------------------------
     // CASE 7: Multi-tier Payments & Voiding

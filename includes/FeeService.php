@@ -2275,8 +2275,8 @@ class FeeService {
 
             if ($fee_type === 'percentage') {
                 $upd_sql = "UPDATE fee_invoices
-                            SET total_amount = total_amount + ROUND(total_amount * (? / 100), 2),
-                                late_fee_amount = ROUND(total_amount * (? / 100), 2),
+                            SET late_fee_amount = ROUND(total_amount * (? / 100), 2),
+                                total_amount = total_amount + ROUND(total_amount * (? / 100), 2),
                                 late_fee_applied = 1
                             WHERE institution_id = ?
                               AND (session_id = ? OR ? IS NULL)
@@ -2287,8 +2287,8 @@ class FeeService {
                 $upd_stmt->bind_param("ddiiiis", $fee_val, $fee_val, $this->institutionId, $this->activeSessionId, $this->activeSessionId, $grace_days, $curr_date);
             } else {
                 $upd_sql = "UPDATE fee_invoices
-                            SET total_amount = total_amount + ?,
-                                late_fee_amount = ?,
+                            SET late_fee_amount = ?,
+                                total_amount = total_amount + ?,
                                 late_fee_applied = 1
                             WHERE institution_id = ?
                               AND (session_id = ? OR ? IS NULL)
