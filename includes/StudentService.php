@@ -96,7 +96,8 @@ class StudentService {
     /**
      * Synchronize user account details
      */
-    public function syncUserAccountInfo(string $username, string $rollNo, array $data): bool {
+    public function syncUserAccountInfo(?string $username, string $rollNo, array $data): bool {
+        $username = (string)($username ?? '');
         if (empty($username) && empty($rollNo)) return false;
         
         $update_fields = [];
@@ -168,6 +169,16 @@ class StudentService {
         }
         
         $fee_plan_id = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
+        if ($fee_plan_id !== null && $fee_plan_id > 0) {
+            $planStmt = $this->conn->prepare("SELECT id FROM fee_plans WHERE id = ? AND institution_id = ? LIMIT 1");
+            $planStmt->bind_param("ii", $fee_plan_id, $this->institutionId);
+            $planStmt->execute();
+            if ($planStmt->get_result()->num_rows === 0) {
+                $planStmt->close();
+                return ['status' => 'error', 'message' => 'Invalid fee plan selected.'];
+            }
+            $planStmt->close();
+        }
         $enrollment_date = !empty($postData['enrollment_date']) ? $postData['enrollment_date'] : date('Y-m-d');
         $student_image = 'student_default.png';
 
@@ -282,6 +293,16 @@ class StudentService {
             $technology_id = $userTechId;
         }
         $fee_plan_id = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
+        if ($fee_plan_id !== null && $fee_plan_id > 0) {
+            $planStmt = $this->conn->prepare("SELECT id FROM fee_plans WHERE id = ? AND institution_id = ? LIMIT 1");
+            $planStmt->bind_param("ii", $fee_plan_id, $this->institutionId);
+            $planStmt->execute();
+            if ($planStmt->get_result()->num_rows === 0) {
+                $planStmt->close();
+                return ['status' => 'error', 'message' => 'Invalid fee plan selected.'];
+            }
+            $planStmt->close();
+        }
 
         if (empty($roll_no) || strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
             return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only).'];

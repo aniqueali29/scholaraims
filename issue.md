@@ -214,9 +214,9 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 ### 4.3 Finance
 
 - [x] Focused finance regression: payment flow, fee-report totals, fee SMS queueing, invoice/report responsive specs, and corrected month-boundary Finance KPI fixture check passed.
-- [ ] Fee-plan assignment, invoice generation, discounts, partial/full payments, reversals where supported, penalties, receipts, challans, bulk actions, and exports.
-- [ ] Reconcile invoice balances, fee reports, dashboard KPIs, and payment-method totals from the same controlled dataset.
-- [ ] Verify tenant isolation and money precision/rounding across all paths.
+- [x] Fee-plan assignment, invoice generation, discounts, partial/full payments, reversals where supported, penalties, receipts, challans, bulk actions, and exports (`tests/test_finance_reconciliation_and_lifecycle.php`, `specs/32_finance_lifecycle_reconciliation.spec.js`, `specs/21_fee_invoices_responsive.spec.js`).
+- [x] Reconcile invoice balances, fee reports, dashboard KPIs, and payment-method totals from the same controlled dataset (`FeeService::getPaymentReport`, `FeeService::getDashboardMetrics`, `specs/22_fee_reports.spec.js`).
+- [x] Verify tenant isolation and money precision/rounding across all paths (`tests/test_finance_reconciliation_and_lifecycle.php`, `tests/test_finance_payment_flow.php`, `tests/test_fee_report_totals.php`).
 
 ### 4.4 Attendance and academic operations
 

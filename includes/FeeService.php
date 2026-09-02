@@ -371,6 +371,11 @@ class FeeService {
             $ins_item->close();
             if ($valid_items === 0) throw new Exception("No valid fee items were provided.");
 
+            $sum_stmt = $this->conn->prepare("UPDATE fee_plans SET total_amount = (SELECT COALESCE(SUM(amount), 0) FROM fee_plan_items WHERE plan_id = ?) WHERE id = ? AND institution_id = ?");
+            $sum_stmt->bind_param("iii", $planId, $planId, $this->institutionId);
+            $sum_stmt->execute();
+            $sum_stmt->close();
+
             $this->conn->commit();
             logAdminAction($this->conn, $this->institutionId, $userEmail, $log_action, $log_msg . " | Items: $valid_items");
             return ['status' => 'success', 'message' => 'Fee plan saved successfully'];
@@ -467,10 +472,11 @@ class FeeService {
             $p_stmt->execute();
             $plan_data = $p_stmt->get_result()->fetch_assoc();
             $p_stmt->close();
-            if ($plan_data) {
-                if (empty($title)) $title = $plan_data['name'];
-                if ($amount <= 0) $amount = floatval($plan_data['total_amount']);
+            if (!$plan_data) {
+                return ['status' => 'error', 'message' => 'Invalid fee plan selected'];
             }
+            if (empty($title)) $title = $plan_data['name'];
+            if ($amount <= 0) $amount = floatval($plan_data['total_amount']);
         }
 
         if (empty($title) || strlen($title) > 255) return ['status' => 'error', 'message' => 'Invoice title is required (max 255 chars)'];
@@ -1785,7 +1791,7 @@ class FeeService {
 
             $b_types = ''; $b_params = [];
             foreach ($batch as $row) {
-                $b_types .= "iiissdsss";
+                $b_types .= "iiiissdss";
                 $b_params[] = $row['institution_id'];
                 $b_params[] = $row['session_id'];
                 $b_params[] = $row['student_id'];
@@ -1929,8 +1935,8 @@ class FeeService {
             $types = str_repeat('i', count($sanitized_ids)) . 'i';
             $params = array_merge($sanitized_ids, [$this->institutionId]);
 
-            // Select unpaid invoices to mark paid
-            $sel = $this->conn->prepare("SELECT id, total_amount, paid_amount FROM fee_invoices WHERE id IN ($placeholders) AND institution_id = ? AND status != 'paid' FOR UPDATE");
+            // Select unpaid invoices to mark paid with session and student identity
+            $sel = $this->conn->prepare("SELECT id, session_id, student_id, total_amount, paid_amount FROM fee_invoices WHERE id IN ($placeholders) AND institution_id = ? AND status != 'paid' FOR UPDATE");
             $sel->bind_param($types, ...$params);
             $sel->execute();
             $res = $sel->get_result();
@@ -1939,18 +1945,20 @@ class FeeService {
             $sel->close();
 
             $count = 0;
-            $now_str = (new DateTime('now', $this->instTz))->format('Y-m-d H:i:s');
+            $curr_date = (new DateTime('now', $this->instTz))->format('Y-m-d');
 
             $upd = $this->conn->prepare("UPDATE fee_invoices SET paid_amount = total_amount, status = 'paid' WHERE id = ? AND institution_id = ?");
-            $ins_pay = $this->conn->prepare("INSERT INTO fee_payments (institution_id, invoice_id, amount, payment_method, recorded_by, payment_date) VALUES (?, ?, ?, 'cash', ?, ?)");
+            $ins_pay = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, recorded_by, payment_date, status) VALUES (?, ?, ?, ?, ?, 'cash', ?, ?, 'captured')");
 
             foreach ($unpaid_invoices as $inv) {
-                $rem = floatval($inv['total_amount']) - floatval($inv['paid_amount']);
+                $rem = round(floatval($inv['total_amount']) - floatval($inv['paid_amount']), 2);
                 if ($rem > 0) {
                     $upd->bind_param("ii", $inv['id'], $this->institutionId);
                     $upd->execute();
 
-                    $ins_pay->bind_param("iidss", $this->institutionId, $inv['id'], $rem, $userEmail, $now_str);
+                    $sess_id = !empty($inv['session_id']) ? (int)$inv['session_id'] : $this->activeSessionId;
+                    $stud_id = !empty($inv['student_id']) ? (int)$inv['student_id'] : null;
+                    $ins_pay->bind_param("iiiidis", $this->institutionId, $sess_id, $inv['id'], $stud_id, $rem, $userId, $curr_date);
                     $ins_pay->execute();
                     $count++;
                 }
@@ -2267,24 +2275,28 @@ class FeeService {
 
             if ($fee_type === 'percentage') {
                 $upd_sql = "UPDATE fee_invoices
-                            SET total_amount = total_amount + ROUND(total_amount * (? / 100), 2), late_fee_applied = 1
+                            SET total_amount = total_amount + ROUND(total_amount * (? / 100), 2),
+                                late_fee_amount = ROUND(total_amount * (? / 100), 2),
+                                late_fee_applied = 1
                             WHERE institution_id = ?
                               AND (session_id = ? OR ? IS NULL)
                               AND status != 'paid'
                               AND late_fee_applied = 0
                               AND DATE_ADD(due_date, INTERVAL ? DAY) < ?";
                 $upd_stmt = $this->conn->prepare($upd_sql);
-                $upd_stmt->bind_param("diiiis", $fee_val, $this->institutionId, $this->activeSessionId, $this->activeSessionId, $grace_days, $curr_date);
+                $upd_stmt->bind_param("ddiiiis", $fee_val, $fee_val, $this->institutionId, $this->activeSessionId, $this->activeSessionId, $grace_days, $curr_date);
             } else {
                 $upd_sql = "UPDATE fee_invoices
-                            SET total_amount = total_amount + ?, late_fee_applied = 1
+                            SET total_amount = total_amount + ?,
+                                late_fee_amount = ?,
+                                late_fee_applied = 1
                             WHERE institution_id = ?
                               AND (session_id = ? OR ? IS NULL)
                               AND status != 'paid'
                               AND late_fee_applied = 0
                               AND DATE_ADD(due_date, INTERVAL ? DAY) < ?";
                 $upd_stmt = $this->conn->prepare($upd_sql);
-                $upd_stmt->bind_param("diiiis", $fee_val, $this->institutionId, $this->activeSessionId, $this->activeSessionId, $grace_days, $curr_date);
+                $upd_stmt->bind_param("ddiiiis", $fee_val, $fee_val, $this->institutionId, $this->activeSessionId, $this->activeSessionId, $grace_days, $curr_date);
             }
             $upd_stmt->execute();
             $applied_count = $upd_stmt->affected_rows;
