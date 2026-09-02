@@ -109,13 +109,13 @@ try {
     $scanB3 = LibraryService::scanAuditItem($conn, $inst1_id, $session1_id, '978-0777888999', 'good', 'auditor@example.invalid');
     assertTest($scanB3['success'] === true && $scanB3['status'] === 'surplus' && $scanB3['expected_qty'] === 0, "Book 3 (from another rack) identified as 'surplus' copy");
 
-    // Scan an uncataloged barcode -> Should appear as 'unexpected'
+    // Scan an uncataloged barcode -> Should be rejected
     $scanUncataloged = LibraryService::scanAuditItem($conn, $inst1_id, $session1_id, 'UNKNOWN_BARCODE_888', 'good', 'auditor@example.invalid');
-    assertTest($scanUncataloged['success'] === true && $scanUncataloged['status'] === 'unexpected', "Uncataloged barcode identified as 'unexpected'");
+    assertTest($scanUncataloged['success'] === false && strpos($scanUncataloged['message'], 'not found') !== false, "Non-existent barcode is strictly rejected with error");
 
     // Check updated KPI metrics
     $detAfter = LibraryService::getAuditSessionDetails($conn, $inst1_id, $session1_id);
-    assertTest((int)$detAfter['session']['total_scanned_copies'] === 7, "Total scanned copies is 7 (4 Book 1 + 1 Book 2 + 1 Book 3 + 1 Unexpected)");
+    assertTest((int)$detAfter['session']['total_scanned_copies'] === 6, "Total scanned copies is 6 (4 Book 1 + 1 Book 2 + 1 Book 3)");
     assertTest((int)$detAfter['session']['total_matched_titles'] === 1, "Matched titles is 1 (Book 1)");
     assertTest($detAfter['progress_pct'] == 50.0, "Progress percentage is 50.0% (1 of 2 expected titles matched)");
 

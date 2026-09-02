@@ -55,7 +55,7 @@
                 <div class="modal-footer border-top px-4 py-3 bg-light">
                     <button type="button" class="btn btn-light fw-bold rounded-pill px-3" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary fw-bold rounded-pill px-4" id="btnCreateSessionSubmit">
-                        <i class="ti ti-play me-1"></i> Initialize Stock-Take
+                        <i class="ti ti-player-play me-1"></i> Initialize Stock-Take
                     </button>
                 </div>
             </form>
@@ -69,7 +69,7 @@
         <div class="modal-content rounded-4 border-0 shadow-lg">
             <div class="modal-header border-bottom py-3 px-4 bg-light">
                 <h5 class="modal-title fw-bold text-success d-flex align-items-center gap-2">
-                    <i class="ti ti-check-double text-success"></i> Confirm Inventory Reconciliation
+                    <i class="ti ti-checks text-success"></i> Confirm Inventory Reconciliation
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>

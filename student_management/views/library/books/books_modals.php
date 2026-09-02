@@ -501,7 +501,7 @@
             <div class="modal-header border-bottom py-3 px-4 bg-light">
                 <div class="d-flex align-items-center gap-2">
                     <div class="lib-avatar-badge bg-warning text-white" style="width: 36px; height: 36px;">
-                        <i class="ti ti-user-clock"></i>
+                        <i class="ti ti-clock-hour-4"></i>
                     </div>
                     <div>
                         <h5 class="modal-title fw-bold text-dark mb-0">Active Reservation Queue (FIFO)</h5>

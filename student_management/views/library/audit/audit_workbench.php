@@ -35,8 +35,8 @@ $isCompleted = ($s['status'] === 'completed');
             </div>
             
             <?php if (!$isCompleted): ?>
-                <button type="button" class="btn-add-main btn-export-csv" id="btnOpenReconcileModal" data-bs-toggle="modal" data-bs-target="#reconcileModal">
-                    <i class="ti ti-check-double"></i> Review &amp; Reconcile Live Stock
+                <button type="button" class="btn btn-success fw-bold rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#reconcileModal">
+                    <i class="ti ti-checks"></i> Review &amp; Reconcile Live Stock
                 </button>
             <?php endif; ?>
         </div>
@@ -159,9 +159,6 @@ $isCompleted = ($s['status'] === 'completed');
                 </button>
                 <button class="lib-cat-pill <?= ($activeFilter === 'surplus') ? 'active' : '' ?>" data-filter="surplus">
                     <i class="ti ti-plus text-warning"></i> Surplus Copies
-                </button>
-                <button class="lib-cat-pill <?= ($activeFilter === 'unexpected') ? 'active' : '' ?>" data-filter="unexpected">
-                    <i class="ti ti-help text-info"></i> Unexpected Barcodes
                 </button>
                 <button class="lib-cat-pill <?= ($activeFilter === 'damaged') ? 'active' : '' ?>" data-filter="damaged">
                     <i class="ti ti-alert-triangle text-dark"></i> Damaged

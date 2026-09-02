@@ -2908,10 +2908,10 @@ class LibraryService {
                 $scannedIsbn = $catBook['isbn'] ?: $rawCode;
                 $status = ($condition === 'damaged') ? 'damaged' : 'surplus';
             } else {
-                $bId = null;
-                $scannedTitle = "Uncataloged Barcode ($rawCode)";
-                $scannedIsbn = $rawCode;
-                $status = 'unexpected';
+                return [
+                    'success' => false,
+                    'message' => "Scan Rejected: Barcode / ISBN '{$rawCode}' was not found in the library catalog."
+                ];
             }
 
             $insNew = $conn->prepare("

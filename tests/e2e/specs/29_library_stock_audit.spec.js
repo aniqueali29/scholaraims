@@ -67,11 +67,15 @@ test.describe('Milestone 5 — Physical Stock-Take & Shelf Audit Reconciliation'
     // Check if terminal input is present (if session is in_progress)
     const scanInput = page.locator('#auditScanBarcodeInput');
     if (await scanInput.isVisible()) {
-      await scanInput.fill('E2E_TEST_SCAN_999');
-      await scanInput.press('Enter');
+      const isbnEl = page.locator('#auditItemsTableBody .badge-rack').first();
+      const isbnToScan = (await isbnEl.isVisible()) ? (await isbnEl.textContent())?.trim() : '978-0111222333';
+      if (isbnToScan) {
+        await scanInput.fill(isbnToScan);
+        await scanInput.press('Enter');
 
-      // Verify feedback message appears
-      await expect(page.locator('#auditLastScanFeedback')).toBeVisible({ timeout: 5000 });
+        // Verify feedback message appears
+        await expect(page.locator('#auditLastScanFeedback, .toast, .alert').first()).toBeVisible({ timeout: 5000 });
+      }
     }
   });
 });

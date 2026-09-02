@@ -106,7 +106,7 @@
                                             <i class="ti ti-ban"></i>
                                         </button>
                                     <?php else: ?>
-                                        <span class="closed-badge"><i class="ti ti-check-double text-success"></i> Closed</span>
+                                        <span class="closed-badge"><i class="ti ti-checks text-success"></i> Closed</span>
                                     <?php endif; ?>
                                 </div>
                             </td>

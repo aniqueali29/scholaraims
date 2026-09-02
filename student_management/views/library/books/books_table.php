@@ -129,7 +129,7 @@
                                        data-id="<?= $b['id'] ?>"
                                        data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
                                        title="Reservation Queue">
-                                        <i class="ti ti-user-clock text-warning"></i><span class="lib-btn-label">Queue</span>
+                                        <i class="ti ti-clock-hour-4 text-warning"></i><span class="lib-btn-label">Queue</span>
                                     </button>
                                     <button type="button" class="action-btn js-btn-edit-book lib-book-btn-edit"
                                        data-id="<?= $b['id'] ?>"
