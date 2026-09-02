@@ -67,9 +67,14 @@
             input.prop('disabled', false).val('').focus();
             if (resp.success) {
                 $('#auditLastScanFeedbackText').text(resp.message);
-                $('#auditLastScanFeedback').fadeIn(100).delay(2500).fadeOut(200);
+                $('#auditLastScanFeedback').removeClass('d-none').css('display', 'flex');
                 notify(resp.message, 'success');
                 refreshAuditWorkbench(sessionId);
+                setTimeout(function() {
+                    $('#auditLastScanFeedback').fadeOut(300, function() {
+                        $(this).addClass('d-none').css('display', '');
+                    });
+                }, 4000);
             } else {
                 notify(resp.message || 'Scan rejected.', 'danger');
             }

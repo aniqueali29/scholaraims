@@ -106,35 +106,40 @@ $isCompleted = ($s['status'] === 'completed');
 
     <!-- Live Scanner Terminal (Only when In Progress) -->
     <?php if (!$isCompleted): ?>
-        <div class="lib-filter-card p-4 mb-4">
-            <div class="row g-3 align-items-center">
-                <div class="col-md-7">
-                    <label class="form-label small fw-bold text-dark mb-1 d-flex justify-content-between align-items-center">
-                        <span><i class="ti ti-barcode text-primary me-1"></i> Live USB Barcode Scanner Terminal</span>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-0.5 rounded-pill small">
-                            <i class="ti ti-bolt me-1"></i> Scanner Active
+        <div class="audit-scanner-box p-4 mb-4">
+            <div class="row g-4 align-items-center">
+                <div class="col-lg-8">
+                    <label class="form-label small fw-bold text-dark mb-2 d-flex justify-content-between align-items-center">
+                        <span class="d-flex align-items-center gap-1.5"><i class="ti ti-barcode text-primary fs-5"></i> <span>Live USB Barcode &amp; ISBN Scanner</span></span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill small fw-semibold d-inline-flex align-items-center gap-1.5">
+                            <span class="scanner-live-dot"></span> Scanner Ready &amp; Listening
                         </span>
                     </label>
-                    <div class="input-group">
-                        <span class="input-group-text bg-white border-end-0 text-muted"><i class="ti ti-barcode"></i></span>
-                        <input type="text" id="auditScanBarcodeInput" class="form-control border-start-0 ps-0 shadow-none font-monospace fs-6" placeholder="Scan or type Book ISBN / Barcode..." autocomplete="off">
-                        <button type="button" class="btn btn-primary px-4 fw-bold" id="btnSubmitAuditScan">
-                            <i class="ti ti-arrow-down me-1"></i> Scan Copy
+                    <div class="audit-input-group">
+                        <i class="ti ti-scan position-absolute text-muted fs-5" style="left: 18px; z-index: 5; pointer-events: none;"></i>
+                        <input type="text" id="auditScanBarcodeInput" class="form-control audit-scanner-input font-monospace" placeholder="Scan barcode with handheld gun or type ISBN..." autocomplete="off">
+                        <button type="button" class="btn btn-primary audit-scan-btn px-4 fw-bold" id="btnSubmitAuditScan">
+                            <i class="ti ti-arrow-down-circle me-1.5"></i> Scan Copy
                         </button>
                     </div>
-                    <div class="form-text small text-muted">Point handheld USB scanner and pull trigger, or press <strong>Enter</strong> after typing.</div>
+                    <div class="d-flex align-items-center gap-2 mt-2 text-muted small">
+                        <i class="ti ti-info-circle text-primary"></i>
+                        <span>Point handheld scanner and pull trigger, or type and press <kbd class="bg-light text-dark border px-1.5 py-0.5 rounded small">Enter ↵</kbd></span>
+                    </div>
                 </div>
-                <div class="col-md-5">
-                    <label class="form-label small fw-bold text-dark mb-1"><i class="ti ti-notes text-secondary me-1"></i> Copy Physical Condition</label>
-                    <select id="auditScanConditionSelect" class="form-select rounded-pill">
+                <div class="col-lg-4">
+                    <label class="form-label small fw-bold text-dark mb-2 d-flex align-items-center gap-1.5">
+                        <i class="ti ti-notes text-secondary fs-5"></i> <span>Physical Condition Tag</span>
+                    </label>
+                    <select id="auditScanConditionSelect" class="form-select audit-condition-select">
                         <option value="good" selected>Good Condition (Normal)</option>
                         <option value="damaged">Damaged / Worn Copy</option>
                     </select>
-                    <div class="form-text small text-muted">Damaged scans are flagged for preservation review.</div>
+                    <div class="form-text small text-muted mt-2">Flagged copies are logged for library repair or write-off review.</div>
                 </div>
             </div>
-            <div id="auditLastScanFeedback" class="mt-3 alert alert-success py-2 px-3 small fw-bold rounded-3 shadow-xs" style="display: none;">
-                <i class="ti ti-circle-check me-1"></i> <span id="auditLastScanFeedbackText"></span>
+            <div id="auditLastScanFeedback" class="mt-3 alert alert-success py-2.5 px-3 small fw-bold rounded-3 shadow-xs d-none align-items-center gap-2">
+                <i class="ti ti-circle-check fs-5"></i> <span id="auditLastScanFeedbackText"></span>
             </div>
         </div>
     <?php endif; ?>
@@ -182,10 +187,10 @@ $isCompleted = ($s['status'] === 'completed');
                 <tbody id="auditItemsTableBody">
                     <?php if (empty($items)): ?>
                         <tr>
-                            <td colspan="8" class="lib-empty-state">
-                                <div class="lib-empty-icon"><i class="ti ti-inbox"></i></div>
-                                <h5>No Items in this Filter</h5>
-                                <p>No audit records match the selected category view.</p>
+                            <td colspan="8" class="text-center py-5 text-muted">
+                                <div class="lib-empty-icon mb-2" style="width: 48px; height: 48px; font-size: 1.5rem;"><i class="ti ti-inbox"></i></div>
+                                <h6 class="fw-bold text-dark mb-1">No Items in this Filter</h6>
+                                <p class="small text-muted mb-0">No audit records match the selected category view.</p>
                             </td>
                         </tr>
                     <?php else: ?>
