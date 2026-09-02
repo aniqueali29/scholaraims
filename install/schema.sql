@@ -1482,7 +1482,7 @@ CREATE TABLE `student_promotion_history` (
   `from_section` varchar(50) DEFAULT NULL,
   `to_class` varchar(50) DEFAULT NULL,
   `to_section` varchar(50) DEFAULT NULL,
-  `action_type` enum('promote','graduate','demo') DEFAULT 'promote',
+  `action_type` enum('promote','graduate','demo','readmit') DEFAULT 'promote',
   `session_id` int(11) DEFAULT NULL,
   `promotion_date` timestamp NOT NULL DEFAULT current_timestamp(),
   `promoted_by` int(11) DEFAULT NULL,

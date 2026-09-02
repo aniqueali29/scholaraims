@@ -1,11 +1,31 @@
 // @ts-check
 'use strict';
 const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('child_process');
+const path = require('path');
 const { ErrorMonitor } = require('../helpers/error-monitor');
 const { AuthHelper, getTestCredentials } = require('../helpers/auth.helper');
 
+const credentials = getTestCredentials();
+const fixtureScript = path.resolve(__dirname, '../setup_admissions_fixtures.php');
+const phpBinary = process.env.PHP_BINARY || 'C:\\xampp\\php\\php.exe';
+const prefix = `ADM${Date.now().toString(36).toUpperCase()}`;
+let fixture;
+
+function runFixture(action) {
+  return JSON.parse(execFileSync(phpBinary, [fixtureScript, action, credentials.admin.email, prefix], { encoding: 'utf8' }).trim());
+}
+
 test.describe('Phase 4.2 — Student Lifecycle, Admissions Verification & Tracking Flow', () => {
-  const credentials = getTestCredentials();
+  test.beforeAll(() => {
+    if (!credentials.admin.email || !credentials.admin.password) return;
+    fixture = runFixture('setup');
+  });
+
+  test.afterAll(() => {
+    if (!credentials.admin.email || !credentials.admin.password) return;
+    runFixture('cleanup');
+  });
 
   // ──────────────────────────────────────────────────────────────────────────
   // 31.01 — Public Application Status Tracking & Admit Card Verification
@@ -17,7 +37,7 @@ test.describe('Phase 4.2 — Student Lifecycle, Admissions Verification & Tracki
 
     // Verify brand header and search input
     await expect(page.locator('.track-brand-title')).toBeVisible({ timeout: 10000 });
-    const refInput = page.locator('input[name="ref_id"], input[name="ref"], #ref_id');
+    const refInput = page.locator('input[name="ref_id"]');
     await expect(refInput).toBeVisible();
 
     // Verify zero CDN links
@@ -25,16 +45,20 @@ test.describe('Phase 4.2 — Student Lifecycle, Admissions Verification & Tracki
     expect(html).not.toContain('cdnjs.cloudflare.com');
     expect(html).not.toContain('fonts.googleapis.com');
 
-    // Search for a non-existent reference ID
-    await refInput.fill('NON_EXISTENT_REF_99999');
-    const searchBtn = page.locator('button[type="submit"], .btn-search, .btn-primary');
-    await searchBtn.click();
-
+    // 1. Negative lookup: non-existent reference
+    await refInput.fill('NON-EXISTENT-99');
+    await page.locator('button[type="submit"]').click();
     await page.waitForLoadState('domcontentloaded');
 
-    // Should display not found warning
     const notFoundWarning = page.getByText(/No application record found/i);
     await expect(notFoundWarning).toBeVisible({ timeout: 5000 });
+
+    // 2. Positive lookup: approved application with admit card link
+    if (fixture?.approvedRef) {
+      await page.goto(`registration-portal/verify.php?ref_id=${encodeURIComponent(fixture.approvedRef)}`, { waitUntil: 'domcontentloaded' });
+      await expect(page.getByText(/Application Approved/i)).toBeVisible({ timeout: 5000 });
+      await expect(page.locator('.btn-admit-card')).toBeVisible();
+    }
 
     errorMonitor.assertNoErrors('31.01 Public Tracking Lookup');
   });
@@ -49,29 +73,37 @@ test.describe('Phase 4.2 — Student Lifecycle, Admissions Verification & Tracki
     const auth = new AuthHelper(page);
     await auth.login(credentials.admin.email, credentials.admin.password);
 
-    await page.goto('student_management/student_admissions.php', { waitUntil: 'domcontentloaded' });
+    // Navigate with deterministic search filter for our pending fixture
+    const targetRef = fixture?.pendingRef || '';
+    await page.goto(`student_management/student_admissions.php?search=${encodeURIComponent(targetRef)}`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.admissions-container')).toBeVisible({ timeout: 10000 });
 
-    // Open first submission details
-    const viewButtons = page.locator('button[data-admissions-action="view-submission"]');
-    if (await viewButtons.count() > 0) {
-      await viewButtons.first().click();
+    // Strict assertion: review button MUST exist for our fixture
+    const viewButton = page.locator(`button[data-admissions-action="view-submission"][data-ref-id="${targetRef}"]`);
+    await viewButton.scrollIntoViewIfNeeded();
+    await expect(viewButton).toBeVisible({ timeout: 8000 });
+    await viewButton.click();
 
-      // Verify details modal
-      const detailsModal = page.locator('#detailsModal');
-      await expect(detailsModal).toBeVisible({ timeout: 5000 });
+    // Verify details modal opens
+    const detailsModal = page.locator('#detailsModal');
+    await expect(detailsModal).toBeVisible({ timeout: 5000 });
 
-      // Verify reviewer select exists
-      const reviewerSelect = page.locator('#submissionReviewerSelect, select[name="assigned_reviewer"]');
-      if (await reviewerSelect.count() > 0) {
-        await expect(reviewerSelect.first()).toBeVisible();
-      }
+    // Verify reviewer select is rendered inside modal
+    const reviewerSelect = page.locator('#admissionReviewer');
+    await expect(reviewerSelect).toBeVisible();
 
-      // Close modal
-      const closeBtn = page.locator('button[data-admissions-action="close-details"], .admissions-modal-close');
-      await closeBtn.first().click();
-      await expect(detailsModal).not.toBeVisible();
-    }
+    // Verify document status select is rendered
+    const docStatusSelect = page.locator('#documentStatus');
+    await expect(docStatusSelect).toBeVisible();
+
+    // Verify review workflow action buttons are rendered
+    await expect(page.locator('#btnStartReview')).toBeVisible();
+    await expect(page.locator('#btnRejectInit')).toBeVisible();
+
+    // Close modal cleanly
+    const closeBtn = page.locator('button[data-admissions-action="close-details"]');
+    await closeBtn.click();
+    await expect(detailsModal).not.toBeVisible();
 
     errorMonitor.assertNoErrors('31.02 Admissions Review Drawer');
   });
@@ -86,32 +118,43 @@ test.describe('Phase 4.2 — Student Lifecycle, Admissions Verification & Tracki
     const auth = new AuthHelper(page);
     await auth.login(credentials.admin.email, credentials.admin.password);
 
-    await page.goto('student_management/student_admissions.php', { waitUntil: 'domcontentloaded' });
+    // Navigate with deterministic search filter for our approved fixture
+    const targetRef = fixture?.approvedRef || '';
+    await page.goto(`student_management/student_admissions.php?search=${encodeURIComponent(targetRef)}`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.admissions-container')).toBeVisible({ timeout: 10000 });
 
-    // Check if there is an approved submission ready to enroll
-    const enrollButtons = page.locator('button[data-admissions-action="open-enroll"]');
-    if (await enrollButtons.count() > 0) {
-      await enrollButtons.first().click();
+    // Open approved application details modal
+    const viewButton = page.locator(`button[data-admissions-action="view-submission"][data-ref-id="${targetRef}"]`);
+    await viewButton.scrollIntoViewIfNeeded();
+    await expect(viewButton).toBeVisible({ timeout: 8000 });
+    await viewButton.click();
 
-      const enrollModal = page.locator('#enrollModal');
-      await expect(enrollModal).toBeVisible({ timeout: 5000 });
+    // Details modal opens
+    const detailsModal = page.locator('#detailsModal');
+    await expect(detailsModal).toBeVisible({ timeout: 5000 });
 
-      // Verify class options select exists and is populated
-      const classSelect = page.locator('#ef_class');
-      await expect(classSelect).toBeVisible();
+    // For approved applications, the convert to enrollment button appears
+    const convertBtn = page.locator('#btnConvert');
+    await expect(convertBtn).toBeVisible({ timeout: 5000 });
+    await convertBtn.click();
 
-      // Verify department and technology selects
-      const deptSelect = page.locator('#ef_dept');
-      const techSelect = page.locator('#ef_tech');
-      await expect(deptSelect).toBeVisible();
-      await expect(techSelect).toBeVisible();
+    // Verify enrollment modal opens
+    const enrollModal = page.locator('#enrollModal');
+    await expect(enrollModal).toBeVisible({ timeout: 5000 });
 
-      // Close modal
-      const closeEnrollBtn = page.locator('button[data-admissions-action="close-enroll"]');
-      await closeEnrollBtn.first().click();
-      await expect(enrollModal).not.toBeVisible();
-    }
+    // Verify class, department, and technology selects are populated
+    const classSelect = page.locator('#ef_class');
+    await expect(classSelect).toBeVisible();
+
+    const deptSelect = page.locator('#ef_dept');
+    const techSelect = page.locator('#ef_tech');
+    await expect(deptSelect).toBeVisible();
+    await expect(techSelect).toBeVisible();
+
+    // Close modal cleanly
+    const closeEnrollBtn = page.locator('#enrollModal .admissions-modal-close');
+    await closeEnrollBtn.click();
+    await expect(enrollModal).not.toBeVisible();
 
     errorMonitor.assertNoErrors('31.03 Finalize Enrollment Modal');
   });

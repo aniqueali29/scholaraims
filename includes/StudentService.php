@@ -538,6 +538,22 @@ class StudentService {
         $cleanIds = array_filter(array_map('intval', $selectedIds), fn($id) => $id > 0);
         if (empty($cleanIds)) return ['status' => 'error', 'message' => 'No students selected'];
 
+        // Strict tenant-scoping: target academic session must belong to this institution
+        if ($promoteType !== 'graduate') {
+            if (!$targetSessionId) {
+                return ['status' => 'error', 'message' => 'Target academic session is required.'];
+            }
+            $sessStmt = $this->conn->prepare("SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
+            $sessStmt->bind_param("ii", $targetSessionId, $this->institutionId);
+            $sessStmt->execute();
+            $validSession = $sessStmt->get_result()->num_rows === 1;
+            $sessStmt->close();
+
+            if (!$validSession) {
+                return ['status' => 'error', 'message' => 'Invalid target academic session.'];
+            }
+        }
+
         $promotedBy = null;
         if (!empty($userEmail)) {
             $uStmt = $this->conn->prepare("SELECT id FROM users WHERE email = ? AND institution_id = ? LIMIT 1");
@@ -581,6 +597,15 @@ class StudentService {
                     $toC = 'Alumni';
                     $toS = '';
                     $promoSessionId = null;
+                } elseif ($promoteType === 'readmit') {
+                    $upd = $this->conn->prepare("UPDATE students SET status = 'active', class_name = ?, section = ?, session_id = ? WHERE id = ? AND institution_id = ?");
+                    $upd->bind_param("ssiii", $targetClass, $targetSection, $targetSessionId, $sId, $this->institutionId);
+                    $upd->execute();
+                    $upd->close();
+
+                    $act = 'readmit';
+                    $toC = $targetClass;
+                    $toS = $targetSection;
                 } elseif ($promoteType === 'demo') {
                     $upd = $this->conn->prepare("UPDATE students SET class_name = ?, section = ?, session_id = ? WHERE id = ? AND institution_id = ?");
                     $upd->bind_param("ssiii", $targetClass, $targetSection, $targetSessionId, $sId, $this->institutionId);

@@ -55,6 +55,15 @@ try {
     $sessionIds[] = $sess2026Id;
     $stmt->close();
 
+    // 3b. Create academic session in foreign institution
+    $foreignSessName = 'DEV_TEST Foreign Session ' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
+    $stmt->bind_param('iss', $foreignInstId, $foreignSessName, $foreignSessName);
+    promote_assert($stmt->execute(), 'Failed to create foreign session');
+    $foreignSessId = (int)$stmt->insert_id;
+    $sessionIds[] = $foreignSessId;
+    $stmt->close();
+
     // 4. Create department and technology
     $deptName = 'DEV_TEST Dept ' . $suffix;
     $stmt = $conn->prepare("INSERT INTO departments (institution_id, name) VALUES (?, ?)");
@@ -119,13 +128,22 @@ try {
     $stmt->close();
 
     // 6. Execute bulk promote:
-    // Promote Student 1 to class2, section B, Session 2026
+    // 6a. Negative test: Foreign session rejection guard (P1)
+    $foreignPromoRes = $service->bulkPromote([$s1Id], 'promote', $class2, 'B', $foreignSessId, 'dev-test-admin@example.invalid');
+    promote_assert(($foreignPromoRes['status'] ?? '') === 'error', 'bulkPromote unexpectedly allowed foreign academic session');
+    promote_assert(stripos($foreignPromoRes['message'] ?? '', 'Invalid target academic session') !== false, 'Expected invalid target session error message');
+
+    // 6b. Promote Student 1 to class2, section B, Session 2026
     $promoteRes = $service->bulkPromote([$s1Id], 'promote', $class2, 'B', $sess2026Id, 'dev-test-admin@example.invalid');
     promote_assert(($promoteRes['status'] ?? '') === 'success', 'bulkPromote failed for student 1: ' . ($promoteRes['message'] ?? ''));
 
-    // Graduate Student 2
+    // 6c. Graduate Student 2
     $gradRes = $service->bulkPromote([$s2Id], 'graduate', null, null, null, 'dev-test-admin@example.invalid');
     promote_assert(($gradRes['status'] ?? '') === 'success', 'bulkPromote graduate failed for student 2: ' . ($gradRes['message'] ?? ''));
+
+    // 6d. Re-admit Student 2 into class1, section C, Session 2026 (P2)
+    $readmitRes = $service->bulkPromote([$s2Id], 'readmit', $class1, 'C', $sess2026Id, 'dev-test-admin@example.invalid');
+    promote_assert(($readmitRes['status'] ?? '') === 'success', 'bulkPromote readmit failed for student 2: ' . ($readmitRes['message'] ?? ''));
 
     // 7. Verify updated records in database
     $stmt = $conn->prepare("SELECT class_name, section, session_id, status FROM students WHERE id = ?");
@@ -139,13 +157,16 @@ try {
     promote_assert((int)$s1Data['session_id'] === $sess2026Id, "Student 1 session_id expected $sess2026Id, got {$s1Data['session_id']}");
     promote_assert($s1Data['status'] === 'active', "Student 1 status expected 'active', got '{$s1Data['status']}'");
 
-    $stmt = $conn->prepare("SELECT class_name, status FROM students WHERE id = ?");
+    $stmt = $conn->prepare("SELECT class_name, section, session_id, status FROM students WHERE id = ?");
     $stmt->bind_param('i', $s2Id);
     $stmt->execute();
     $s2Data = $stmt->get_result()->fetch_assoc();
     $stmt->close();
 
-    promote_assert($s2Data['status'] === 'graduated', "Student 2 status expected 'graduated', got '{$s2Data['status']}'");
+    promote_assert($s2Data['status'] === 'active', "Re-admitted Student 2 status expected 'active', got '{$s2Data['status']}'");
+    promote_assert($s2Data['class_name'] === $class1, "Re-admitted Student 2 class_name expected '$class1', got '{$s2Data['class_name']}'");
+    promote_assert($s2Data['section'] === 'C', "Re-admitted Student 2 section expected 'C', got '{$s2Data['section']}'");
+    promote_assert((int)$s2Data['session_id'] === $sess2026Id, "Re-admitted Student 2 session_id expected $sess2026Id, got {$s2Data['session_id']}");
 
     // 8. Verify promotion history
     $history = $service->getPromotionHistory(false, null);
@@ -155,9 +176,13 @@ try {
     promote_assert($hStudent1[0]['to_class'] === $class2, "History to_class expected '$class2'");
     promote_assert($hStudent1[0]['action_type'] === 'promote', "History action_type expected 'promote', got '" . ($hStudent1[0]['action_type'] ?? 'null') . "'");
 
-    $hStudent2 = array_values(array_filter($history, fn($h) => (int)$h['student_id'] === $s2Id));
-    promote_assert(count($hStudent2) === 1, "Expected 1 promotion history entry for Student 2");
-    promote_assert($hStudent2[0]['action_type'] === 'graduate', "History action_type expected 'graduate'");
+    $hStudent2Grad = array_values(array_filter($history, fn($h) => (int)$h['student_id'] === $s2Id && $h['action_type'] === 'graduate'));
+    promote_assert(count($hStudent2Grad) === 1, "Expected 1 'graduate' promotion history entry for Student 2");
+
+    $hStudent2Readmit = array_values(array_filter($history, fn($h) => (int)$h['student_id'] === $s2Id && $h['action_type'] === 'readmit'));
+    promote_assert(count($hStudent2Readmit) === 1, "Expected 1 'readmit' promotion history entry for Student 2");
+    promote_assert($hStudent2Readmit[0]['to_class'] === $class1, "Re-admit history to_class expected '$class1'");
+    promote_assert($hStudent2Readmit[0]['to_section'] === 'C', "Re-admit history to_section expected 'C'");
 
     // 9. Verify getStudent360Profile for promoted student
     $profile = $service->getStudent360Profile($s1Id);
