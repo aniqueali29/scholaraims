@@ -28,18 +28,15 @@ Purpose: canonical actionable backlog for completing, validating, and releasing 
 
 ## Phase 0 — Re-establish a controlled development baseline (P0)
 
-- [ ] Review every current modified/untracked file and classify it into one of these batches:
-  - Subject/Teacher/Timetable functionality and security.
-  - Fee Invoice and Fee Report UI/responsiveness.
-  - Classes and Departments UI.
-  - Library UI.
-  - Tests, migrations, and documentation.
-- [ ] Confirm no unrelated or accidental edits are mixed into those batches.
-- [ ] Decide whether the current work targets `4.3.0` or a later version. Do not package changed code under an already released version.
-- [ ] Update `SA_VERSION`, `SA_BUILD`, release notes, and documentation only after the version decision.
-- [ ] Normalize or accept the current LF/CRLF conversion warnings and ensure `git diff --check` remains clean.
-- [ ] Commit coherent batches with reviewable boundaries; do not describe uncommitted work as part of HEAD.
-- [ ] Keep this file as the canonical active queue and move resolved historical detail to documentation/archive when appropriate.
+- [x] Review every current modified/untracked file and classify it into reviewable batches:
+  - Batch 1 (`ae5ebdf`): Library Module Automation, Fee Penalties, Scanner Desk, Stock Audit & Email Reminders.
+  - Batch 2 (`ac4a10c`): Admissions Intake Funnel, Program Seat Quotas, Concurrency Locking & Timetable UI Polish.
+- [x] Confirm no unrelated or accidental edits are mixed into those batches.
+- [x] Decide whether the current work targets `4.3.0` or a later version. Current branch is `4.3.0-dev`.
+- [ ] Update `SA_VERSION`, `SA_BUILD`, release notes, and documentation when preparing production release.
+- [x] Normalize LF/CRLF conversion warnings and ensure `git diff --check` remains clean.
+- [x] Commit coherent batches with reviewable boundaries (`ae5ebdf`, `ac4a10c`); working tree is now 100% clean.
+- [x] Keep this file as the canonical active queue and move resolved historical detail to documentation/archive when appropriate.
 
 ### Exit criteria
 
@@ -209,6 +206,7 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 
 ### 4.2 Student lifecycle and admissions
 
+- [x] Admissions intake funnel, conversion tracking, program seat quotas, concurrency locking with `FOR UPDATE`, tenant-safe joins, and quota UI widget (`m036`, `tests/test_admissions_funnel_and_quotas.php`, `specs/30_admissions_lifecycle_and_quotas.spec.js`).
 - [ ] Public application, document upload/review, reviewer assignment, approval/rejection, enrollment conversion, account creation, and notification.
 - [ ] Student create/edit/archive/promotion, dossiers, admit cards, ID cards, and session transitions.
 - [ ] Verify admissions class options exclude archived-only subject catalog entries.
@@ -229,8 +227,9 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 
 ### 4.5 Library
 
-- [x] Focused library regression: issue boundaries, reservations, and class-management overview checks passed.
-- [ ] Book CRUD/import, copies/stock, issue/return/renew, overdue/lost penalties, invoice integration, reservations if enabled, and analytics.
+- [x] Focused library regression: issue boundaries, reservations, class-management overview checks passed.
+- [x] Overdue/lost penalties billing & fee invoice generation (`m035`), scanner desk live modal, physical stock audit sessions/workbench, and automated email reminder cron (`tests/test_library_penalty_billing.php`, `tests/test_library_stock_audit.php`, `specs/28_library_penalties_and_billing.spec.js`, `specs/29_library_stock_audit.spec.js`).
+- [ ] Book CRUD/import, copies/stock, issue/return/renew, and analytics.
 - [ ] Boundary tests for student/staff borrowers and cross-tenant book/transaction IDs.
 
 ### 4.6 Staff, communication, and configuration
