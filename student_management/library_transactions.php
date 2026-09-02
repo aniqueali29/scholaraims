@@ -67,6 +67,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         libraryTransactionsJson($result, $result['success'] ? 200 : 400);
     }
 
+    if ($action === 'report_damage') {
+        $result = LibraryService::reportBookDamage($conn, $inst_id, $_POST, $admin_email, $inst_name);
+        libraryTransactionsJson($result, $result['success'] ? 200 : 400);
+    }
+
     // Milestone 4: Desk Scanner Book Resolution
     if ($action === 'scan_resolve_book') {
         $code = trim((string)($_POST['code'] ?? ''));

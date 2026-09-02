@@ -144,6 +144,10 @@ try {
     $b2Check = LibraryService::getBookById($conn, $inst1_id, $book2_id);
     assertTest((int)$b2Check['available_qty'] === 1 && (int)$b2Check['total_qty'] === 1, "Book 2 inventory safely reconciled to 1 copy (was 2)");
 
+    // Verify Book 3 (out-of-scope surplus from Rack DS-02) was NOT corrupted by rack reconciliation
+    $b3Check = LibraryService::getBookById($conn, $inst1_id, $book3_id);
+    assertTest((int)$b3Check['available_qty'] === 5 && (int)$b3Check['total_qty'] === 5, "Book 3 (out-of-scope surplus) inventory preserved at 5 copies without location exception corruption");
+
     // Verify stock adjustment audit entry was recorded in library_stock_adjustments
     $adjStmt = $conn->prepare("SELECT * FROM library_stock_adjustments WHERE book_id = ? AND institution_id = ? ORDER BY id DESC LIMIT 1");
     $adjStmt->bind_param("ii", $book2_id, $inst1_id);
@@ -156,6 +160,142 @@ try {
     $finalSession = LibraryService::getAuditSessionDetails($conn, $inst1_id, $session1_id);
     assertTest($finalSession['session']['status'] === 'completed' && !empty($finalSession['session']['completed_at']), "Audit session status is now 'completed' with timestamp");
 
+    // Verify double-reconciliation / race protection: second attempt must be safely rejected under row lock
+    $secondRecon = LibraryService::reconcileAuditDiscrepancies($conn, $inst1_id, $session1_id, $reconcileActions, 'Duplicate attempt', 'auditor@example.invalid');
+    assertTest($secondRecon['success'] === false && strpos($secondRecon['message'], 'not in progress') !== false, "Concurrent / duplicate reconciliation attempt is safely rejected");
+
+    // =========================================================================
+    // Test 5: Mid-Audit Circulation Safety (Active Loans During Audit Window)
+    // =========================================================================
+    // Setup Students & Book 4: Total 5, Available 5, 0 Loans
+    $r1 = 'R' . rand(1000, 9999);
+    $r2 = 'R' . rand(1000, 9999);
+    $conn->query("INSERT INTO students (institution_id, name, roll_no, email, status) VALUES ($inst1_id, '{$prefix}Audit Student 1', '$r1', '{$prefix}stu1@example.invalid', 'active')");
+    $student_id = (int)$conn->insert_id;
+    assertTest($student_id > 0, "Student 1 created ($student_id)");
+
+    $conn->query("INSERT INTO students (institution_id, name, roll_no, email, status) VALUES ($inst1_id, '{$prefix}Audit Student 2', '$r2', '{$prefix}stu2@example.invalid', 'active')");
+    $student2_id = (int)$conn->insert_id;
+    assertTest($student2_id > 0 && $student2_id !== $student_id, "Student 2 created ($student2_id)");
+
+    $b4 = LibraryService::addBook($conn, $inst1_id, [
+        'title'               => "{$prefix}Distributed Systems & Concurrency",
+        'author'              => 'Author D',
+        'isbn'                => '978-0999000111',
+        'category'            => 'Distributed Computing',
+        'location_rack'       => 'Rack DIST-01',
+        'total_qty'           => 5,
+        'low_stock_threshold' => 1
+    ], 'admin@example.invalid');
+    $book4_id = (int)$b4['book_id'];
+
+    // Start Audit Session 2 targeting Rack DIST-01 (expected on shelf: 5)
+    $sess2 = LibraryService::createAuditSession($conn, $inst1_id, [
+        'session_name'    => "{$prefix}Distributed Rack Mid-Audit",
+        'target_rack'     => 'Rack DIST-01',
+        'target_category' => 'all'
+    ], 'auditor@example.invalid');
+    $session2_id = (int)$sess2['session_id'];
+
+    // Simulate Circulation during audit: 2 copies checked out / issued
+    $issueRes = LibraryService::issueBook($conn, $inst1_id, [
+        'book_id'       => $book4_id,
+        'borrower_type' => 'student',
+        'student_id'    => $student_id,
+        'due_date'      => date('Y-m-d', strtotime('+14 days'))
+    ], 'circ@example.invalid', 'Test Inst');
+    assertTest($issueRes['success'] === true, "Mid-audit circulation: Issued copy 1 to student 1");
+
+    $issueRes2 = LibraryService::issueBook($conn, $inst1_id, [
+        'book_id'       => $book4_id,
+        'borrower_type' => 'student',
+        'student_id'    => $student2_id,
+        'due_date'      => date('Y-m-d', strtotime('+14 days'))
+    ], 'circ@example.invalid', 'Test Inst');
+    assertTest($issueRes2['success'] === true, "Mid-audit circulation: Issued copy 2 to student 2 (Available live stock now 3, 2 active loans)");
+
+    // Staff physical audit on shelf counts remaining 3 copies
+    for ($i = 1; $i <= 3; $i++) {
+        LibraryService::scanAuditItem($conn, $inst1_id, $session2_id, '978-0999000111', 'good', 'auditor@example.invalid');
+    }
+
+    // Reconcile Audit Session 2
+    $det2 = LibraryService::getAuditSessionDetails($conn, $inst1_id, $session2_id);
+    $recActions2 = [];
+    foreach ($det2['items'] as $it) {
+        $recActions2[$it['id']] = 'accept_scan';
+    }
+    $reconResult2 = LibraryService::reconcileAuditDiscrepancies($conn, $inst1_id, $session2_id, $recActions2, 'Mid-audit shelf count', 'auditor@example.invalid');
+    assertTest($reconResult2['success'] === true, "Mid-audit audit session reconciled");
+
+    // Verify Book 4 inventory math: available = 3 (shelf verified), total = 5 (3 shelf + 2 active loans)
+    $b4Check = LibraryService::getBookById($conn, $inst1_id, $book4_id);
+    assertTest((int)$b4Check['available_qty'] === 3, "Book 4 available stock is exactly 3 physical shelf copies");
+    assertTest((int)$b4Check['total_qty'] === 5, "Book 4 total inventory remains exactly 5 (3 shelf + 2 active loans in circulation)");
+
+    // =========================================================================
+    // Test 6: Full-Catalog Physical Audit Surplus Legitimate Inventory Addition
+    // =========================================================================
+    // Create Book 5: total 2, available 0 (both 2 copies issued out to student 1 & student 2)
+    $b5 = LibraryService::addBook($conn, $inst1_id, [
+        'title'               => "{$prefix}Foundations of Full Catalog Audit",
+        'author'              => 'Author E',
+        'isbn'                => '978-0888000222',
+        'category'            => 'General Science',
+        'location_rack'       => 'Rack GS-01',
+        'total_qty'           => 2,
+        'low_stock_threshold' => 1
+    ], 'admin@example.invalid');
+    $book5_id = (int)$b5['book_id'];
+
+    // Issue both copies out
+    LibraryService::issueBook($conn, $inst1_id, [
+        'book_id'       => $book5_id,
+        'borrower_type' => 'student',
+        'student_id'    => $student_id,
+        'due_date'      => date('Y-m-d', strtotime('+14 days'))
+    ], 'circ@example.invalid', 'Test Inst');
+
+    LibraryService::issueBook($conn, $inst1_id, [
+        'book_id'       => $book5_id,
+        'borrower_type' => 'student',
+        'student_id'    => $student2_id,
+        'due_date'      => date('Y-m-d', strtotime('+14 days'))
+    ], 'circ@example.invalid', 'Test Inst');
+
+    $b5Pre = LibraryService::getBookById($conn, $inst1_id, $book5_id);
+    assertTest((int)$b5Pre['available_qty'] === 0 && (int)$b5Pre['total_qty'] === 2, "Book 5 initialized with 0 available on shelf and 2 active loans");
+
+    // Initialize Full-Catalog Audit Session (target_rack = all, target_category = all)
+    $sess3 = LibraryService::createAuditSession($conn, $inst1_id, [
+        'session_name'    => "{$prefix}Full-Catalog Physical Stocktake",
+        'target_rack'     => 'all',
+        'target_category' => 'all'
+    ], 'auditor@example.invalid');
+    $session3_id = (int)$sess3['session_id'];
+
+    $det3Init = LibraryService::getAuditSessionDetails($conn, $inst1_id, $session3_id);
+    assertTest($det3Init['is_scoped_audit'] === false, "Session 3 is verified as full-catalog audit (is_scoped_audit = false)");
+
+    // During full physical stocktake, staff discovers 1 extra physical copy on a shelf and scans it
+    $scanRes = LibraryService::scanAuditItem($conn, $inst1_id, $session3_id, '978-0888000222', 'good', 'auditor@example.invalid');
+    assertTest($scanRes['success'] === true, "Scanned unexpected surplus physical copy during full-catalog audit");
+
+    // Reconcile Session 3
+    $det3 = LibraryService::getAuditSessionDetails($conn, $inst1_id, $session3_id);
+    $recActions3 = [];
+    foreach ($det3['items'] as $it) {
+        $recActions3[$it['id']] = 'accept_scan';
+    }
+    $reconResult3 = LibraryService::reconcileAuditDiscrepancies($conn, $inst1_id, $session3_id, $recActions3, 'Full audit surplus accepted', 'auditor@example.invalid');
+    assertTest($reconResult3['success'] === true, "Full-catalog audit session reconciled");
+
+    // Book 5 must now have 1 verified shelf copy and total_qty increased to 3 (1 shelf + 2 active loans)
+    $b5Post = LibraryService::getBookById($conn, $inst1_id, $book5_id);
+    assertTest((int)$b5Post['available_qty'] === 1, "Book 5 available shelf copies reconciled to 1");
+    assertTest((int)$b5Post['total_qty'] === 3, "Book 5 total inventory increased from 2 to 3 (1 verified shelf + 2 active loans)");
+
+
 } catch (Throwable $e) {
     $failed = true;
     echo "\n❌ FAIL: " . $e->getMessage() . "\n";
@@ -164,6 +304,8 @@ try {
     if ($inst1_id > 0 || $inst2_id > 0) {
         $conn->query("DELETE FROM library_audit_session_items WHERE institution_id IN ($inst1_id, $inst2_id)");
         $conn->query("DELETE FROM library_audit_sessions WHERE institution_id IN ($inst1_id, $inst2_id)");
+        $conn->query("DELETE FROM library_transactions WHERE institution_id IN ($inst1_id, $inst2_id)");
+        $conn->query("DELETE FROM students WHERE institution_id IN ($inst1_id, $inst2_id)");
         $conn->query("DELETE FROM library_stock_adjustments WHERE institution_id IN ($inst1_id, $inst2_id)");
         $conn->query("DELETE FROM library_books WHERE institution_id IN ($inst1_id, $inst2_id)");
         $conn->query("DELETE FROM institutions WHERE id IN ($inst1_id, $inst2_id)");

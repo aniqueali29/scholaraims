@@ -719,9 +719,10 @@
                 if (resp.history.length === 0) {
                     $('#stockHistoryTableBody').html(`
                         <tr>
-                            <td colspan="7" class="lib-empty-state text-center py-4 text-muted">
-                                <div class="lib-empty-icon mb-2" style="width: 48px; height: 48px; font-size: 1.5rem;"><i class="ti ti-history"></i></div>
-                                <div>No prior stock movement entries recorded for this title.</div>
+                            <td colspan="7" class="lib-modal-empty-state text-center">
+                                <div class="lib-modal-empty-icon"><i class="ti ti-history"></i></div>
+                                <strong>No Stock Movements Yet</strong>
+                                <span>No prior stock movement entries recorded for this title.</span>
                             </td>
                         </tr>
                     `);
@@ -785,18 +786,20 @@
     });
 
     // =========================================================================
-    // 15. Reservation Queue Modal & Actions
+    // 15. Reservation Queue & History Audit Trail Modals
     // =========================================================================
     let activeQueueBookId = 0;
+    let activeQueueBookTitle = '';
 
     function loadReservationQueue(bookId, bookTitle) {
         activeQueueBookId = bookId;
+        if (bookTitle) activeQueueBookTitle = bookTitle;
         const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
 
-        if (bookTitle) $('#resvQueueBookTitle').text(bookTitle);
+        if (activeQueueBookTitle) $('#resvQueueBookTitle').text(activeQueueBookTitle);
         $('#resvQueueTableBody').html(`
             <tr>
-                <td colspan="7" class="lib-empty-state text-center py-4">
+                <td colspan="7" class="text-center py-4 text-muted">
                     <div class="spinner-border spinner-border-sm text-warning me-2"></div> Loading reservation queue...
                 </td>
             </tr>
@@ -812,6 +815,10 @@
                 if (resp.queue.length > 0) {
                     const first = resp.queue[0];
                     $('#resvQueueAvailableBadge').text(`${first.available_qty} / ${first.total_qty} Available`);
+                    if (first.book_title && !activeQueueBookTitle) {
+                        activeQueueBookTitle = first.book_title;
+                        $('#resvQueueBookTitle').text(first.book_title);
+                    }
                 } else {
                     $('#resvQueueAvailableBadge').text('0 Available');
                 }
@@ -819,9 +826,12 @@
                 if (resp.queue.length === 0) {
                     $('#resvQueueTableBody').html(`
                         <tr>
-                            <td colspan="7" class="lib-empty-state text-center py-4 text-muted">
-                                <div class="lib-empty-icon mb-2" style="width: 48px; height: 48px; font-size: 1.5rem;"><i class="ti ti-circle-check text-success"></i></div>
-                                <div>No active or waiting reservations for this title.</div>
+                            <td colspan="7" class="text-center py-5">
+                                <div class="lib-empty-icon mb-3" style="width:60px;height:60px;font-size:1.75rem;margin:0 auto;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#ecfdf5;color:#059669;">
+                                    <i class="ti ti-circle-check"></i>
+                                </div>
+                                <h6 class="fw-bold text-dark mb-1">No Active Reservations</h6>
+                                <p class="text-muted small mb-0">No patrons are currently waiting or holding a copy for this book.</p>
                             </td>
                         </tr>
                     `);
@@ -831,33 +841,38 @@
                 let html = '';
                 resp.queue.forEach(row => {
                     let statusBadge = '';
-                    let holdingCol = '<span class="text-muted">—</span>';
+                    let holdingCol = '<span class="text-muted small">Pending availability</span>';
 
                     if (row.status === 'notified') {
                         if (row.is_expired) {
-                            statusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-clock-off me-1"></i>Holding Expired</span>';
-                            holdingCol = '<span class="text-danger fw-bold small">Expired</span>';
+                            statusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-clock-off me-1"></i>Hold Expired</span>';
+                            holdingCol = '<span class="text-danger fw-bold small"><i class="ti ti-alert-triangle me-1"></i>Expired</span>';
                         } else {
-                            statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-bell-ringing me-1"></i>Ready / Notified</span>';
-                            holdingCol = `<span class="text-success fw-bold small"><i class="ti ti-hourglass-empty me-1"></i>${row.hours_remaining}h left</span>`;
+                            statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-bell-ringing me-1"></i>Ready for Pickup</span>';
+                            const expSub = row.expires_at ? `<div class="text-muted extra-small" style="font-size:0.75rem;">Expires: ${escapeHtml(row.expires_at.substring(0, 16))}</div>` : '';
+                            holdingCol = `<div class="text-success fw-bold small"><i class="ti ti-hourglass-empty me-1"></i>${row.hours_remaining}h left</div>${expSub}`;
                         }
                     } else {
-                        statusBadge = '<span class="badge bg-light text-muted border px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-clock me-1"></i>Waiting</span>';
+                        statusBadge = '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-clock me-1"></i>Waiting (FIFO)</span>';
                     }
 
-                    const dt = row.reservation_date ? row.reservation_date.substring(0, 16) : '';
-                    const metaSub = row.borrower_type === 'student'
-                        ? `Roll: ${escapeHtml(row.roll_number || 'N/A')} &bull; ${escapeHtml(row.dept_name || '')}`
-                        : `Staff &bull; ${escapeHtml(row.requester_email || '')}`;
+                    const dt = row.reservation_date ? row.reservation_date.substring(0, 16) : '—';
+                    const roleBadge = row.borrower_type === 'student'
+                        ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5 rounded-pill small"><i class="ti ti-school me-1"></i>Student</span>'
+                        : '<span class="badge px-2 py-0.5 rounded-pill small" style="background:#f3e8ff;color:#7e22ce;border:1px solid #e9d5ff;"><i class="ti ti-user me-1"></i>Staff</span>';
+
+                    const contactHtml = row.borrower_type === 'student'
+                        ? `<div class="text-dark small fw-semibold">${escapeHtml(row.roll_number || 'N/A')}</div><div class="text-muted small">${escapeHtml(row.requester_email || (row.dept_name || ''))}</div>`
+                        : `<div class="text-dark small">${escapeHtml(row.requester_email || 'No email')}</div>`;
 
                     html += `
                         <tr>
-                            <td class="text-center fw-bold text-dark">#${row.queue_position}</td>
+                            <td class="text-center"><span class="badge bg-light text-dark border px-2.5 py-1 rounded-pill fw-bold">#${row.queue_position}</span></td>
                             <td>
                                 <strong class="text-dark d-block">${escapeHtml(row.requester_name)}</strong>
-                                <span class="badge bg-light text-dark border rounded-pill px-2 py-0.5 small">${escapeHtml(row.borrower_type)}</span>
+                                ${roleBadge}
                             </td>
-                            <td class="text-muted small">${metaSub}</td>
+                            <td>${contactHtml}</td>
                             <td class="text-muted small">${escapeHtml(dt)}</td>
                             <td>${statusBadge}</td>
                             <td>${holdingCol}</td>
@@ -893,6 +908,112 @@
         });
     }
 
+    function loadReservationHistory(bookId, bookTitle) {
+        activeQueueBookId = bookId;
+        if (bookTitle) activeQueueBookTitle = bookTitle;
+        const csrf = $('input[name="csrf_token"]').first().val() || $('meta[name="csrf-token"]').attr('content') || '';
+
+        if (activeQueueBookTitle) $('#resvHistoryBookTitle').text(activeQueueBookTitle);
+        $('#resvHistoryTableBody').html(`
+            <tr>
+                <td colspan="6" class="text-center py-4 text-muted">
+                    <div class="spinner-border spinner-border-sm text-primary me-2"></div> Loading reservation history...
+                </td>
+            </tr>
+        `);
+
+        $.post(getEndpoint('library_books.php'), {
+            action: 'get_reservation_history',
+            book_id: bookId,
+            csrf_token: csrf
+        }, function(resp) {
+            if (resp.success && Array.isArray(resp.history)) {
+                if (resp.history.length > 0 && resp.history[0].book_title && !activeQueueBookTitle) {
+                    activeQueueBookTitle = resp.history[0].book_title;
+                    $('#resvHistoryBookTitle').text(activeQueueBookTitle);
+                }
+
+                if (resp.history.length === 0) {
+                    $('#resvHistoryTableBody').html(`
+                        <tr>
+                            <td colspan="6" class="text-center py-5">
+                                <div class="lib-empty-icon mb-3" style="width:60px;height:60px;font-size:1.75rem;margin:0 auto;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#f1f5f9;color:#64748b;">
+                                    <i class="ti ti-notes-off"></i>
+                                </div>
+                                <h6 class="fw-bold text-dark mb-1">No Reservation History</h6>
+                                <p class="text-muted small mb-0">No historical or active reservation records found for this catalog entry.</p>
+                            </td>
+                        </tr>
+                    `);
+                    return;
+                }
+
+                let html = '';
+                resp.history.forEach(row => {
+                    let statusBadge = '';
+                    const st = row.display_status || row.status;
+
+                    if (st === 'waiting') {
+                        statusBadge = '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-clock me-1"></i>Waiting</span>';
+                    } else if (st === 'notified') {
+                        statusBadge = '<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-bell-ringing me-1"></i>Notified / Holding</span>';
+                    } else if (st === 'fulfilled') {
+                        statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-check me-1"></i>Fulfilled / Issued</span>';
+                    } else if (st === 'expired_released') {
+                        statusBadge = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-clock-off me-1"></i>Expired / Released</span>';
+                    } else if (st === 'cancelled') {
+                        statusBadge = '<span class="badge bg-light text-muted border px-2.5 py-1 rounded-pill fw-bold"><i class="ti ti-x me-1"></i>Cancelled</span>';
+                    } else {
+                        statusBadge = `<span class="badge bg-light text-dark border px-2.5 py-1 rounded-pill fw-bold">${escapeHtml(st)}</span>`;
+                    }
+
+                    const dt = row.reservation_date ? row.reservation_date.substring(0, 16) : '—';
+                    const notDt = row.notified_at ? row.notified_at.substring(0, 16) : '<span class="text-muted">—</span>';
+                    const expDt = row.expires_at ? row.expires_at.substring(0, 16) : '<span class="text-muted">—</span>';
+
+                    const roleBadge = row.borrower_type === 'student'
+                        ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5 rounded-pill small"><i class="ti ti-school me-1"></i>Student</span>'
+                        : '<span class="badge px-2 py-0.5 rounded-pill small" style="background:#f3e8ff;color:#7e22ce;border:1px solid #e9d5ff;"><i class="ti ti-user me-1"></i>Staff</span>';
+
+                    const contactHtml = row.borrower_type === 'student'
+                        ? `<div class="text-dark small fw-semibold">${escapeHtml(row.roll_number || 'N/A')}</div><div class="text-muted small">${escapeHtml(row.requester_email || (row.dept_name || ''))}</div>`
+                        : `<div class="text-dark small">${escapeHtml(row.requester_email || 'No email')}</div>`;
+
+                    html += `
+                        <tr>
+                            <td class="text-muted small">${escapeHtml(dt)}</td>
+                            <td>
+                                <strong class="text-dark d-block">${escapeHtml(row.requester_name)}</strong>
+                                ${roleBadge}
+                            </td>
+                            <td>${contactHtml}</td>
+                            <td>${statusBadge}</td>
+                            <td class="text-muted small">${notDt}</td>
+                            <td class="text-muted small">${expDt}</td>
+                        </tr>
+                    `;
+                });
+                $('#resvHistoryTableBody').html(html);
+            } else {
+                $('#resvHistoryTableBody').html(`
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-danger">
+                            <i class="ti ti-alert-triangle me-1"></i> Failed to load reservation history.
+                        </td>
+                    </tr>
+                `);
+            }
+        }, 'json').fail(function() {
+            $('#resvHistoryTableBody').html(`
+                <tr>
+                    <td colspan="6" class="text-center py-4 text-danger">
+                        <i class="ti ti-plug me-1"></i> Server connection failed.
+                    </td>
+                </tr>
+            `);
+        });
+    }
+
     $(document).off('click', '.js-btn-resv-queue').on('click', '.js-btn-resv-queue', function(e) {
         e.preventDefault();
         const bookId = $(this).data('id');
@@ -903,6 +1024,48 @@
         modal.show();
 
         loadReservationQueue(bookId, bookTitle);
+    });
+
+    $(document).off('click', '.js-btn-resv-history').on('click', '.js-btn-resv-history', function(e) {
+        e.preventDefault();
+        const bookId = $(this).data('id');
+        const bookTitle = $(this).data('title') || 'Book';
+
+        const modalEl = document.getElementById('reservationHistoryModal');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.show();
+
+        loadReservationHistory(bookId, bookTitle);
+    });
+
+    $(document).off('click', '.js-btn-switch-to-history').on('click', '.js-btn-switch-to-history', function(e) {
+        e.preventDefault();
+        const qModalEl = document.getElementById('reservationQueueModal');
+        if (qModalEl) {
+            const qModal = bootstrap.Modal.getInstance(qModalEl);
+            if (qModal) qModal.hide();
+        }
+
+        const hModalEl = document.getElementById('reservationHistoryModal');
+        const hModal = bootstrap.Modal.getOrCreateInstance(hModalEl);
+        hModal.show();
+
+        loadReservationHistory(activeQueueBookId, activeQueueBookTitle);
+    });
+
+    $(document).off('click', '.js-btn-switch-to-queue').on('click', '.js-btn-switch-to-queue', function(e) {
+        e.preventDefault();
+        const hModalEl = document.getElementById('reservationHistoryModal');
+        if (hModalEl) {
+            const hModal = bootstrap.Modal.getInstance(hModalEl);
+            if (hModal) hModal.hide();
+        }
+
+        const qModalEl = document.getElementById('reservationQueueModal');
+        const qModal = bootstrap.Modal.getOrCreateInstance(qModalEl);
+        qModal.show();
+
+        loadReservationQueue(activeQueueBookId, activeQueueBookTitle);
     });
 
     $(document).off('click', '.js-btn-cancel-resv').on('click', '.js-btn-cancel-resv', function(e) {

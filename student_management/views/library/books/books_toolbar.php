@@ -10,7 +10,7 @@ $endItem = min($current_page * $per_page, $total_records);
         <div class="d-flex flex-column gap-3">
             
             <!-- Filter Controls Grid -->
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2.5">
+            <div class="lib-books-toolbar-row d-flex align-items-center justify-content-between gap-2.5">
                 
                 <!-- Search Input: Triggers on Enter or Search Button Click -->
                 <div class="search-input-wrapper position-relative flex-grow-1" style="min-width: 240px; max-width: 380px;">
@@ -22,7 +22,7 @@ $endItem = min($current_page * $per_page, $total_records);
                 </div>
 
                 <!-- Dropdowns & Clear Controls -->
-                <div class="lib-toolbar-controls d-flex align-items-center gap-2 flex-wrap ms-auto">
+                <div class="lib-toolbar-controls d-flex align-items-center gap-2 ms-auto">
                     
                     <!-- Category Select -->
                     <select id="bookCategorySelect" class="form-select rounded-pill lib-filter-select" style="min-width: 155px; width: auto;" title="Filter by Category">

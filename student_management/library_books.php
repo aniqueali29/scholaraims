@@ -143,6 +143,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         libraryBooksJson($result, $result['success'] ? 200 : 400);
     }
 
+    // Reservation History / Audit Trail
+    if ($action === 'get_reservation_history') {
+        $book_id = (int)($_POST['book_id'] ?? 0);
+        $history = LibraryService::getReservationHistory($conn, $inst_id, $book_id);
+        libraryBooksJson(['success' => true, 'history' => $history]);
+    }
+
     libraryBooksJson(['success' => false, 'message' => 'Invalid action specified.'], 400);
 }
 

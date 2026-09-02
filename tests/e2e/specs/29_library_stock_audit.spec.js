@@ -10,15 +10,9 @@ test.describe('Milestone 5 — Physical Stock-Take & Shelf Audit Reconciliation'
     await new AuthHelper(page).login(credentials.admin.email, credentials.admin.password);
   });
 
-  test('29.01: Stock Audit button navigates to library_audit.php and renders sessions dashboard', async ({ page }) => {
-    await page.goto('student_management/index.php?module=library_books.php', { waitUntil: 'domcontentloaded' });
-    
-    // Check Stock Audit header button
-    const auditBtn = page.locator('#btnHeaderStockAudit');
-    await expect(auditBtn).toBeVisible({ timeout: 15000 });
-    await auditBtn.click();
+  test('29.01: Stock audit route renders sessions dashboard', async ({ page }) => {
+    await page.goto('student_management/index.php?module=library_audit.php', { waitUntil: 'domcontentloaded' });
 
-    // Verify navigation to library audit view
     await expect(page).toHaveURL(/library[-_]audit/);
     await expect(page.locator('.library-audit-page-wrap')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('.lib-table-card')).toBeVisible();
@@ -53,29 +47,36 @@ test.describe('Milestone 5 — Physical Stock-Take & Shelf Audit Reconciliation'
     await page.goto('student_management/index.php?module=library_audit.php', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.library-audit-page-wrap')).toBeVisible({ timeout: 15000 });
 
-    // Initialize or open first session if present
-    const firstTerminalBtn = page.locator('a[href*="session_id="]').first();
-    if (await firstTerminalBtn.isVisible()) {
-      await firstTerminalBtn.click();
-    } else {
-      await page.locator('button[data-bs-target="#newAuditSessionModal"]').first().click();
-      await page.locator('#btnCreateSessionSubmit').click();
-    }
+    // Initialize a fresh audit session specifically for live scanning test
+    const newBtn = page.locator('button[data-bs-target="#newAuditSessionModal"]').first();
+    await expect(newBtn).toBeVisible();
+    await newBtn.click();
 
+    const modal = page.locator('#newAuditSessionModal');
+    await expect(modal).toBeVisible();
+    await modal.locator('input[name="session_name"]').fill('E2E Live Scanner Test ' + Date.now());
+    await modal.locator('#btnCreateSessionSubmit').click();
+
+    // Strictly expect the active workbench and barcode input
     await expect(page.locator('#auditWorkbenchContainer')).toBeVisible({ timeout: 15000 });
-
-    // Check if terminal input is present (if session is in_progress)
     const scanInput = page.locator('#auditScanBarcodeInput');
-    if (await scanInput.isVisible()) {
-      const isbnEl = page.locator('#auditItemsTableBody .badge-rack').first();
-      const isbnToScan = (await isbnEl.isVisible()) ? (await isbnEl.textContent())?.trim() : '978-0111222333';
-      if (isbnToScan) {
-        await scanInput.fill(isbnToScan);
-        await scanInput.press('Enter');
+    await expect(scanInput).toBeVisible({ timeout: 15000 });
 
-        // Verify feedback message appears
-        await expect(page.locator('#auditLastScanFeedback, .toast, .alert').first()).toBeVisible({ timeout: 5000 });
-      }
-    }
+    // Extract ISBN from snapshot item table
+    const isbnEl = page.locator('#auditItemsTableBody .badge-rack').first();
+    await expect(isbnEl).toBeVisible({ timeout: 10000 });
+    const isbnToScan = (await isbnEl.textContent())?.trim();
+    expect(isbnToScan).toBeTruthy();
+
+    // Submit live barcode scan
+    await scanInput.fill(/** @type {string} */ (isbnToScan));
+    await scanInput.press('Enter');
+
+    // Strictly assert scan feedback is rendered
+    await expect(page.locator('#auditLastScanFeedback')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#auditLastScanFeedbackText')).toContainText('Recorded scan');
+
+    // Strictly assert scanned copy KPI counter incremented from 0
+    await expect(page.locator('#kpiScannedCopies')).not.toHaveText('0', { timeout: 10000 });
   });
 });

@@ -474,6 +474,7 @@ class InstitutionService {
             'SMTP_AUTH_SEC'   => isset($data['smtp_auth_sec']) ? 'true' : 'false',
             'SMTP_ENROLLMENT' => isset($data['smtp_enrollment']) ? 'true' : 'false',
             'SMTP_FINANCE'    => isset($data['smtp_finance']) ? 'true' : 'false',
+            'SMTP_LIBRARY'    => isset($data['smtp_library']) ? 'true' : 'false',
             'SMTP_STAFF_MGMT' => isset($data['smtp_staff_mgmt']) ? 'true' : 'false',
             'MAIL_MODE'       => in_array(($data['mail_mode'] ?? 'sync'), ['sync', 'queue', 'log'], true) ? $data['mail_mode'] : 'sync',
             'MAIL_HOST'       => trim($data['mail_host'] ?? ''),
@@ -506,6 +507,7 @@ class InstitutionService {
                     if ($k === 'MAIL_PASS' && empty($v)) continue;
                     $_ENV[$k] = $v;
                 }
+                $this->saveEmailTemplateOverrides($institutionId, $data['email_templates'] ?? [], $userEmail);
                 return ['success' => true, 'message' => 'SMTP settings updated successfully!'];
             } else {
                 return ['success' => false, 'message' => 'Failed to update .env file. Check server write permissions.'];
@@ -513,6 +515,38 @@ class InstitutionService {
         }
 
         return ['success' => false, 'message' => '.env configuration file not found.'];
+    }
+
+    private function saveEmailTemplateOverrides(int $institutionId, array $templates, string $userEmail): void {
+        if (empty($templates)) return;
+
+        $stmt = $this->conn->prepare("
+            INSERT INTO email_template_overrides
+                (institution_id, template_key, subject, intro, note, button_text, button_url, updated_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                subject = VALUES(subject),
+                intro = VALUES(intro),
+                note = VALUES(note),
+                button_text = VALUES(button_text),
+                button_url = VALUES(button_url),
+                updated_by = VALUES(updated_by)
+        ");
+        if (!$stmt) return;
+
+        foreach ($templates as $key => $tpl) {
+            $key = basename((string)$key);
+            if (!MailTemplate::loadDefault($key)) continue;
+            $subject = trim((string)($tpl['subject'] ?? ''));
+            $intro = trim((string)($tpl['intro'] ?? ''));
+            if ($subject === '' || $intro === '') continue;
+            $note = trim((string)($tpl['note'] ?? ''));
+            $buttonText = trim((string)($tpl['button_text'] ?? ''));
+            $buttonUrl = trim((string)($tpl['button_url'] ?? ''));
+            $stmt->bind_param('isssssss', $institutionId, $key, $subject, $intro, $note, $buttonText, $buttonUrl, $userEmail);
+            $stmt->execute();
+        }
+        $stmt->close();
     }
 
     /**

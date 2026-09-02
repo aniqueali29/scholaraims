@@ -118,42 +118,59 @@
                                 </div>
                             </td>
                             <td class="text-end pe-4 book-cell-actions" data-label="Actions">
-                                <div class="d-flex gap-1.5 justify-content-end lib-book-action-buttons">
-                                    <button type="button" class="action-btn js-btn-stock-history lib-book-btn-history"
-                                       data-id="<?= $b['id'] ?>"
-                                       data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
-                                       title="Stock Movement Audit History">
-                                        <i class="ti ti-history text-info"></i><span class="lib-btn-label">Audit</span>
+                                <div class="dropdown d-inline-block lib-book-action-menu">
+                                    <button type="button" class="action-btn lib-book-action-toggle dropdown-toggle no-caret" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Book actions">
+                                        <i class="ti ti-dots-vertical"></i>
                                     </button>
-                                    <button type="button" class="action-btn js-btn-resv-queue lib-book-btn-queue"
-                                       data-id="<?= $b['id'] ?>"
-                                       data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
-                                       title="Reservation Queue">
-                                        <i class="ti ti-clock-hour-4 text-warning"></i><span class="lib-btn-label">Queue</span>
-                                    </button>
-                                    <button type="button" class="action-btn js-btn-edit-book lib-book-btn-edit"
-                                       data-id="<?= $b['id'] ?>"
-                                       data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
-                                       data-author="<?= htmlspecialchars($b['author'], ENT_QUOTES, 'UTF-8') ?>"
-                                       data-isbn="<?= htmlspecialchars($b['isbn'], ENT_QUOTES, 'UTF-8') ?>"
-                                       data-publisher="<?= htmlspecialchars($b['publisher'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                                       data-publish_year="<?= htmlspecialchars($b['publish_year'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                                       data-category="<?= htmlspecialchars($b['category'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                                       data-location="<?= htmlspecialchars($b['location_rack'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                                       data-qty="<?= $b['total_qty'] ?>"
-                                       data-threshold="<?= (int)($b['low_stock_threshold'] ?? 2) ?>"
-                                       data-price="<?= $b['price'] ?>"
-                                       data-source="<?= htmlspecialchars($b['book_source'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                                       data-source_detail="<?= htmlspecialchars($b['source_detail'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                                       title="Edit Details">
-                                        <i class="ti ti-pencil"></i><span class="lib-btn-label">Edit</span>
-                                    </button>
-                                    <button type="button" class="action-btn delete js-btn-delete-book lib-book-btn-delete"
-                                       data-id="<?= $b['id'] ?>"
-                                       data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
-                                       title="Remove Book">
-                                        <i class="ti ti-trash"></i><span class="lib-btn-label">Delete</span>
-                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 py-2 lib-book-action-dropdown">
+                                        <li>
+                                            <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 js-btn-stock-history"
+                                               data-id="<?= $b['id'] ?>"
+                                               data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="ti ti-history text-info"></i> Stock audit trail
+                                            </button>
+                                        </li>
+                                        <li>
+                                            <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 js-btn-resv-queue"
+                                               data-id="<?= $b['id'] ?>"
+                                               data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="ti ti-clock-hour-4 text-warning"></i> Reservation queue
+                                            </button>
+                                        </li>
+                                        <li>
+                                            <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 js-btn-resv-history"
+                                               data-id="<?= $b['id'] ?>"
+                                               data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="ti ti-file-text text-secondary"></i> Reservation history
+                                            </button>
+                                        </li>
+                                        <li>
+                                            <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 js-btn-edit-book"
+                                               data-id="<?= $b['id'] ?>"
+                                               data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
+                                               data-author="<?= htmlspecialchars($b['author'], ENT_QUOTES, 'UTF-8') ?>"
+                                               data-isbn="<?= htmlspecialchars($b['isbn'], ENT_QUOTES, 'UTF-8') ?>"
+                                               data-publisher="<?= htmlspecialchars($b['publisher'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                               data-publish_year="<?= htmlspecialchars($b['publish_year'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                               data-category="<?= htmlspecialchars($b['category'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                               data-location="<?= htmlspecialchars($b['location_rack'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                               data-qty="<?= $b['total_qty'] ?>"
+                                               data-threshold="<?= (int)($b['low_stock_threshold'] ?? 2) ?>"
+                                               data-price="<?= $b['price'] ?>"
+                                               data-source="<?= htmlspecialchars($b['book_source'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                               data-source_detail="<?= htmlspecialchars($b['source_detail'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="ti ti-pencil text-primary"></i> Edit details
+                                            </button>
+                                        </li>
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        <li>
+                                            <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger js-btn-delete-book"
+                                               data-id="<?= $b['id'] ?>"
+                                               data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="ti ti-trash"></i> Delete book
+                                            </button>
+                                        </li>
+                                    </ul>
                                 </div>
                             </td>
                         </tr>

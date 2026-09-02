@@ -165,6 +165,33 @@
     justify-content: flex-end;
 }
 
+.lib-books-toolbar-row {
+    flex-wrap: nowrap;
+}
+
+.lib-books-toolbar-row .search-input-wrapper {
+    flex: 0 1 380px;
+    max-width: 380px !important;
+    min-width: 220px !important;
+}
+
+.lib-books-toolbar-row .lib-toolbar-controls {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+
+.lib-books-toolbar-row .lib-filter-select,
+.lib-books-toolbar-row .lib-per-page-select {
+    flex: 1 1 118px;
+    min-width: 0 !important;
+}
+
+.lib-books-toolbar-row #bookPerPageSelect {
+    flex-grow: 0;
+    min-width: 96px !important;
+}
+
 .lib-search-control {
     height: 40px;
     border-radius: 50px !important;
@@ -434,9 +461,17 @@
     margin-bottom: 24px;
 }
 
+.lib-books-card-container {
+    overflow: visible;
+}
+
 .lib-table-card .table-responsive {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+}
+
+.lib-books-card-container .table-responsive {
+    overflow: visible;
 }
 
 .lib-table {
@@ -603,6 +638,53 @@
 .lib-empty-state p {
     color: #64748b;
     font-size: 0.88rem;
+}
+
+.lib-modal-empty-state {
+    color: #64748b;
+    padding: 36px 20px 34px !important;
+}
+
+.lib-modal-empty-state .lib-modal-empty-icon {
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
+    color: #94a3b8;
+    display: inline-flex;
+    height: 64px;
+    justify-content: center;
+    margin-bottom: 14px;
+    width: 64px;
+}
+
+.lib-modal-empty-state-success .lib-modal-empty-icon {
+    background: #ecfdf5;
+    border-color: #bbf7d0;
+    color: #10b981;
+}
+
+.lib-modal-empty-state i {
+    color: inherit;
+    font-size: 2rem;
+    margin: 0;
+    opacity: 1;
+}
+
+.lib-modal-empty-state strong,
+.lib-modal-empty-state span {
+    display: block;
+}
+
+.lib-modal-empty-state strong {
+    color: #1e293b;
+    font-size: 0.98rem;
+    margin-bottom: 4px;
+}
+
+.lib-modal-empty-state span {
+    font-size: 0.86rem;
 }
 
 /* Pagination Info */
@@ -1122,6 +1204,16 @@
     .lib-filter-card .card-body {
         padding: 0 !important;
     }
+    .lib-books-toolbar-row {
+        align-items: stretch !important;
+        flex-direction: column !important;
+        gap: 8px !important;
+    }
+    .lib-books-toolbar-row .search-input-wrapper {
+        max-width: none !important;
+        min-width: 0 !important;
+        width: 100% !important;
+    }
     .lib-filter-select {
         height: 36px !important;
         font-size: 0.8rem !important;
@@ -1153,6 +1245,113 @@
         flex-shrink: 0 !important;
         padding: 0 18px 0 6px !important;
         font-size: 0.74rem !important;
+    }
+    #stockHistoryModal .modal-header,
+    #reservationQueueModal .modal-header,
+    #stockHistoryModal .modal-body,
+    #reservationQueueModal .modal-body,
+    #stockHistoryModal .modal-footer,
+    #reservationQueueModal .modal-footer {
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+    }
+    #stockHistoryModal .modal-header .d-flex,
+    #reservationQueueModal .modal-header .d-flex {
+        min-width: 0;
+    }
+    #stockHistoryModal .modal-title,
+    #reservationQueueModal .modal-title {
+        font-size: 1rem;
+    }
+    #stockHistoryModal .modal-header .text-muted,
+    #reservationQueueModal .modal-header .text-muted {
+        font-size: 0.78rem;
+        line-height: 1.35;
+    }
+    .scanner-desk-dialog {
+        max-width: calc(100vw - 16px);
+        margin: 8px auto;
+    }
+    .scanner-desk-content {
+        max-height: calc(100vh - 16px);
+    }
+    .scanner-desk-header,
+    .scanner-desk-body,
+    #scannerDeskModal .modal-footer {
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+    }
+    .scanner-desk-header {
+        align-items: flex-start;
+    }
+    .scanner-desk-title-wrap {
+        align-items: flex-start !important;
+    }
+    .scanner-desk-title-wrap .lib-avatar-badge {
+        width: 34px !important;
+        height: 34px !important;
+    }
+    .scanner-desk-title-wrap .modal-title {
+        font-size: 1rem;
+        line-height: 1.2;
+    }
+    .scanner-desk-title-wrap .text-muted {
+        font-size: 0.78rem;
+        line-height: 1.35;
+    }
+    .scanner-desk-header-actions .badge {
+        display: none;
+    }
+    .scanner-desk-body {
+        padding-top: 16px !important;
+        padding-bottom: 16px !important;
+    }
+    .scanner-desk-panel {
+        padding: 12px !important;
+    }
+    .scanner-desk-panel .form-label {
+        align-items: flex-start !important;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .scanner-desk-panel .input-group-text,
+    .scanner-desk-panel .btn {
+        padding-left: 12px !important;
+        padding-right: 12px !important;
+    }
+    .scanner-desk-result-card {
+        min-height: 116px;
+        padding: 12px !important;
+    }
+    .scanner-desk-empty {
+        min-height: 88px;
+        padding: 18px 12px;
+    }
+    .scanner-desk-empty i {
+        height: 46px;
+        width: 46px;
+    }
+    .scanner-desk-issue-section,
+    .scanner-desk-due-wrap {
+        align-items: stretch !important;
+        flex-direction: column;
+    }
+    .scanner-desk-due-wrap,
+    #btnDeskQuickIssue {
+        width: 100%;
+    }
+    #deskIssueDueDate {
+        width: 100%;
+    }
+    .lib-modal-empty-state {
+        padding: 28px 14px 30px !important;
+    }
+    .lib-modal-empty-state .lib-modal-empty-icon {
+        height: 56px;
+        width: 56px;
+    }
+    .lib-modal-empty-state i {
+        font-size: 1.75rem;
     }
 
     .lib-books-card-container {
@@ -1354,13 +1553,12 @@
     bottom: 24px;
     left: 50%;
     transform: translateX(-50%) translateY(120px);
-    background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(226, 232, 240, 0.85);
-    box-shadow: 0 12px 36px -4px rgba(15, 23, 42, 0.18), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
-    border-radius: 50px;
-    padding: 8px 16px;
+    background: #ffffff;
+    border: 1px solid #dbe4ef;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+    border-radius: 18px;
+    max-width: calc(100vw - 32px);
+    padding: 10px 12px;
     z-index: 1040;
     transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
     opacity: 0;
@@ -1373,39 +1571,134 @@
     pointer-events: all;
 }
 
+.lib-bulk-toolbar-inner {
+    flex-wrap: nowrap !important;
+    gap: 10px !important;
+    justify-content: center;
+}
+
+.lib-bulk-count-badge {
+    border-right-color: #e2e8f0 !important;
+    gap: 7px;
+    margin-right: 4px;
+}
+
+.lib-bulk-count-label {
+    line-height: 1;
+}
+
 .lib-bulk-toolbar-inner .btn {
+    align-items: center;
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #334155;
+    display: inline-flex;
     font-size: 0.82rem;
-    font-weight: 600;
+    font-weight: 700;
+    gap: 6px;
+    justify-content: center;
+    min-height: 34px;
+    min-width: 88px;
+    padding-left: 14px;
+    padding-right: 14px;
     white-space: nowrap;
     transition: all 0.2s ease;
 }
 
 .lib-bulk-toolbar-inner .btn:hover {
-    transform: translateY(-1px);
+    background: #eef2ff;
+    border-color: #c7d2fe;
+    color: #1d4ed8;
 }
 
-@media (max-width: 768px) {
+.lib-bulk-toolbar-inner #bulkBtnExportDrop {
+    background: #ecfdf5;
+    border-color: #bbf7d0;
+    color: #047857;
+}
+
+.lib-bulk-toolbar-inner #bulkBtnExportDrop:hover {
+    background: #d1fae5;
+    border-color: #86efac;
+    color: #065f46;
+}
+
+.lib-bulk-toolbar-inner #bulkBtnDelete {
+    background: #fff1f2;
+    border-color: #fecdd3;
+    color: #be123c;
+}
+
+.lib-bulk-toolbar-inner #bulkBtnDelete:hover {
+    background: #ffe4e6;
+    border-color: #fda4af;
+    color: #9f1239;
+}
+
+.lib-bulk-toolbar-inner .dropdown .btn {
+    min-width: 98px;
+}
+
+#bulkBtnClear {
+    background: transparent;
+    border-color: transparent;
+    color: #64748b;
+    min-width: 70px;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+#bulkBtnClear:hover {
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+    color: #334155;
+}
+
+@media (max-width: 991.98px) {
     .lib-bulk-floating-toolbar {
         bottom: 12px;
-        left: 4vw;
-        width: 92vw;
-        max-width: 92vw;
+        left: 12px;
+        max-width: none;
+        padding: 10px;
+        right: 12px;
         transform: translateY(120px);
-        border-radius: 16px;
-        padding: 8px 10px;
+        width: auto;
+        border-radius: 18px;
     }
     .lib-bulk-floating-toolbar.active {
         transform: translateY(0);
     }
     .lib-bulk-toolbar-inner {
-        display: flex;
-        justify-content: space-between;
-        gap: 4px;
+        display: grid !important;
+        gap: 8px !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        width: 100%;
+    }
+    .lib-bulk-count-badge {
+        border-right: 0 !important;
+        grid-column: 1 / -1;
+        justify-content: center;
+        margin-right: 0;
+        padding-right: 0 !important;
+    }
+    .lib-bulk-toolbar-inner .dropdown {
+        min-width: 0;
         width: 100%;
     }
     .lib-bulk-toolbar-inner .btn {
-        padding: 5px 8px;
-        font-size: 0.74rem;
+        font-size: 0.76rem;
+        min-width: 0;
+        padding: 6px 8px;
+        width: 100%;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .lib-bulk-toolbar-inner {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    #bulkBtnClear {
+        grid-column: 1 / -1;
     }
 }
 
@@ -1434,9 +1727,225 @@
     border-color: #d97706;
 }
 
+.lib-book-action-menu {
+    display: inline-flex;
+    justify-content: flex-end;
+}
+
+.lib-book-action-toggle {
+    background: #ffffff;
+    border-color: #e2e8f0;
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    color: #64748b;
+}
+
+.lib-book-action-toggle::after {
+    display: none;
+}
+
+.lib-book-action-dropdown {
+    border: 1px solid rgba(15, 23, 42, 0.08) !important;
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14), 0 4px 6px -2px rgba(15, 23, 42, 0.05) !important;
+    font-size: 0.85rem;
+    min-width: 210px;
+    z-index: 1070 !important;
+}
+
+.lib-book-action-dropdown .dropdown-item {
+    border-radius: 6px;
+    color: #334155;
+    font-size: 0.82rem;
+    font-weight: 500;
+    margin: 0 4px;
+    transition: all 0.15s ease;
+    width: calc(100% - 8px);
+}
+
+.lib-book-action-dropdown .dropdown-item:hover {
+    background-color: #f1f5f9;
+    color: #0f172a;
+}
+
+.lib-book-action-dropdown .dropdown-item.text-danger:hover {
+    background: #fff1f2;
+    color: #be123c !important;
+}
+
+.lib-book-action-dropdown .dropdown-item i {
+    font-size: 1rem;
+    width: 18px;
+}
+
+/* ==========================================================================
+   Milestone 4: Circulation Desk Scanner Modal
+   ========================================================================== */
+.scanner-desk-dialog {
+    max-width: min(1140px, calc(100vw - 32px));
+}
+
+.scanner-desk-content {
+    max-height: calc(100vh - 48px);
+    overflow: hidden;
+}
+
+.scanner-desk-header {
+    gap: 14px;
+}
+
+.scanner-desk-title-wrap {
+    min-width: 0;
+}
+
+.scanner-desk-title-wrap > div:last-child {
+    min-width: 0;
+}
+
+.scanner-desk-title-wrap .modal-title,
+.scanner-desk-title-wrap .text-muted {
+    overflow-wrap: anywhere;
+}
+
+.scanner-desk-header-actions {
+    flex-shrink: 0;
+}
+
+.scanner-desk-body {
+    overflow-y: auto;
+}
+
+.scanner-desk-panel,
+.scanner-desk-result-card,
+.scanner-desk-issue-section {
+    border-color: #dbe4ef !important;
+}
+
+.scanner-desk-panel .form-label {
+    gap: 10px;
+}
+
+.scanner-desk-panel .form-label > span:first-child {
+    min-width: 0;
+}
+
+.scanner-desk-panel .input-group {
+    flex-wrap: nowrap;
+}
+
+.scanner-desk-panel .form-control {
+    min-width: 0;
+}
+
+.scanner-desk-result-card {
+    min-height: 130px;
+}
+
+.scanner-desk-empty {
+    align-items: center;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    justify-content: center;
+    min-height: 96px;
+    padding: 22px 18px;
+}
+
+.scanner-desk-empty i {
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    color: #64748b;
+    display: inline-flex;
+    font-size: 1.55rem;
+    height: 52px;
+    justify-content: center;
+    margin-bottom: 10px;
+    width: 52px;
+}
+
+.scanner-desk-empty span {
+    line-height: 1.35;
+    max-width: 360px;
+}
+
+.scanner-desk-issue-section {
+    flex-wrap: nowrap;
+}
+
+.scanner-desk-due-wrap {
+    min-width: 0;
+}
+
+.scanner-desk-due-wrap #deskIssueValidationNote {
+    min-width: 0;
+}
+
+#btnDeskQuickIssue {
+    flex: 0 0 auto;
+}
+
 /* ==========================================================================
    Milestone 5: Shelf Audit & Scanner Terminal Styles
    ========================================================================== */
+.audit-sessions-card {
+    border-radius: 14px;
+}
+
+.audit-sessions-card .lib-empty-state {
+    padding: 52px 20px 58px !important;
+    vertical-align: middle;
+}
+
+.audit-sessions-card .lib-empty-icon {
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
+    color: #94a3b8;
+    display: inline-flex;
+    height: 72px;
+    justify-content: center;
+    margin-bottom: 18px;
+    width: 72px;
+}
+
+.audit-sessions-card .lib-empty-icon i {
+    color: inherit;
+    display: inline-flex;
+    font-size: 2.35rem;
+    margin: 0;
+    opacity: 1;
+}
+
+.audit-sessions-card .lib-empty-state h5 {
+    font-size: 1.05rem;
+}
+
+.audit-sessions-card .lib-empty-state p {
+    margin-left: auto;
+    margin-right: auto;
+    max-width: 460px;
+}
+
+.audit-sessions-card .btn-add-main {
+    min-height: 46px;
+    padding-inline: 30px;
+}
+
+.audit-mobile-label {
+    display: none;
+}
+
+.audit-sessions-table .audit-col-count,
+.audit-sessions-table .audit-cell-count {
+    padding-left: 12px;
+    padding-right: 12px;
+    text-align: center;
+    width: 120px;
+}
+
 .audit-scanner-box {
     background: #ffffff;
     border: 1.5px solid #e2e8f0;
@@ -1552,6 +2061,183 @@
 .audit-scan-btn:focus,
 .audit-scan-btn:focus-visible {
     outline: none !important;
+}
+
+@media (max-width: 1199.98px) {
+    .audit-sessions-card {
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+    }
+
+    .audit-sessions-card .lib-table-responsive {
+        overflow: visible !important;
+    }
+
+    .audit-sessions-table {
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        display: block;
+        min-width: 0;
+        overflow: visible;
+    }
+
+    .audit-sessions-table thead {
+        display: none;
+    }
+
+    .audit-sessions-table tbody {
+        display: grid;
+        gap: 10px;
+        width: 100%;
+    }
+
+    .audit-sessions-table tr {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        display: grid;
+        gap: 8px 14px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 12px;
+        width: 100%;
+    }
+
+    .audit-sessions-table td {
+        display: block;
+        min-width: 0;
+        padding: 0 !important;
+        width: 100%;
+    }
+
+    .audit-sessions-table .audit-col-count,
+    .audit-sessions-table .audit-cell-count {
+        text-align: left;
+        width: 100%;
+    }
+
+    .audit-sessions-table td {
+        border-bottom: 0;
+    }
+
+    .audit-mobile-label {
+        color: #64748b;
+        display: block;
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        margin-bottom: 3px;
+        text-transform: uppercase;
+    }
+
+    .audit-sessions-table td:first-child,
+    .audit-sessions-table td:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .audit-sessions-table td:last-child {
+        padding-top: 2px !important;
+        text-align: left !important;
+    }
+
+    .audit-sessions-table td:last-child .btn-header-nav {
+        justify-content: center;
+        width: 100%;
+    }
+
+    .audit-sessions-table .badge {
+        margin-bottom: 3px;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .audit-sessions-table tr {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .audit-sessions-card .lib-empty-state {
+        padding: 36px 16px 40px !important;
+    }
+
+    .audit-sessions-card .lib-empty-icon {
+        height: 60px;
+        width: 60px;
+    }
+
+    .audit-sessions-card .lib-empty-icon i {
+        font-size: 2rem;
+    }
+
+    .audit-sessions-card .btn-add-main {
+        justify-content: center;
+        width: 100%;
+    }
+}
+
+/* ==========================================================================
+   Reservation Queue & History Audit Trail Modal Styles
+   ========================================================================== */
+.lib-avatar-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+#reservationQueueModal .lib-table,
+#reservationHistoryModal .lib-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+#reservationQueueModal .lib-table thead th,
+#reservationHistoryModal .lib-table thead th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 10px 14px;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+#reservationQueueModal .lib-table tbody td,
+#reservationHistoryModal .lib-table tbody td {
+    padding: 12px 14px;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 0.86rem;
+    vertical-align: middle;
+}
+
+#reservationQueueModal .lib-table tbody tr:hover,
+#reservationHistoryModal .lib-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+.extra-small {
+    font-size: 0.75rem;
+    line-height: 1.2;
+}
+
+@media (max-width: 767.98px) {
+    #reservationQueueModal .modal-footer,
+    #reservationHistoryModal .modal-footer {
+        flex-direction: column-reverse;
+        gap: 10px;
+    }
+
+    #reservationQueueModal .modal-footer .btn,
+    #reservationHistoryModal .modal-footer .btn {
+        width: 100%;
+    }
 }
 
 

@@ -70,7 +70,12 @@ class MailService
         $data['institution_name'] = $data['institution_name'] ?? self::institutionName();
 
         try {
-            $rendered = MailTemplate::render($templateKey, $data);
+            $override = null;
+            $conn = self::db();
+            if ($conn && $institutionId) {
+                $override = MailTemplate::overrides($conn, $institutionId)[$templateKey] ?? null;
+            }
+            $rendered = MailTemplate::render($templateKey, $data, $override);
             $subject = $rendered['subject'];
             $html = $rendered['html'];
 

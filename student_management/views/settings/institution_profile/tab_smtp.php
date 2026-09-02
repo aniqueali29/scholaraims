@@ -18,6 +18,9 @@ $emailTemplateUsage = [
     'admission_rejected' => ['channel' => 'Online Admissions', 'usage' => 'Application rejected', 'tags' => ['institution_name', 'name', 'reason']],
     'fee_invoice' => ['channel' => 'Fee & Finance', 'usage' => 'Fee invoice', 'tags' => ['institution_name', 'student_name', 'roll_no', 'invoice_id', 'invoice_title', 'amount', 'due_date', 'login_url']],
     'payment_confirmation' => ['channel' => 'Fee & Finance', 'usage' => 'Payment receipt', 'tags' => ['student_name', 'invoice_id', 'invoice_title', 'amount_paid', 'status', 'payment_date']],
+    'library_reservation_available' => ['channel' => 'Library', 'usage' => 'Reserved book available', 'tags' => ['institution_name', 'patron_name', 'book_title', 'holding_hours', 'expires_at', 'library_url']],
+    'library_book_due_tomorrow' => ['channel' => 'Library', 'usage' => 'Book due tomorrow', 'tags' => ['institution_name', 'patron_name', 'book_title', 'due_date', 'library_url']],
+    'library_book_overdue' => ['channel' => 'Library', 'usage' => 'Book overdue', 'tags' => ['institution_name', 'patron_name', 'book_title', 'due_date', 'library_url']],
     'staff_credentials' => ['channel' => 'Staff Management', 'usage' => 'Staff onboarding', 'tags' => ['institution_name', 'name', 'role', 'username', 'email', 'setup_url', 'expires_in']],
     'staff_password_reset' => ['channel' => 'Staff Management', 'usage' => 'Staff password reset', 'tags' => ['institution_name', 'name', 'admin_name', 'email', 'reset_url', 'expires_in']],
     'custom_notification' => ['channel' => 'General', 'usage' => 'Manual/custom email', 'tags' => ['institution_name', 'subject', 'message_html']],
@@ -130,6 +133,17 @@ foreach ($emailTemplateUsage as $key => $meta) {
                             </div>
                             <label class="global-toggle-switch iph-toggle-small">
                                 <input type="checkbox" name="smtp_finance" value="true" <?php echo (($_ENV['SMTP_FINANCE'] ?? 'true') === 'true') ? 'checked' : ''; ?>>
+                                <span class="global-toggle-slider"></span>
+                            </label>
+                        </div>
+
+                        <div class="iph-toggle-card">
+                            <div>
+                                <div class="iph-toggle-title">Library</div>
+                                <div class="iph-toggle-desc">Reservations, reminders</div>
+                            </div>
+                            <label class="global-toggle-switch iph-toggle-small">
+                                <input type="checkbox" name="smtp_library" value="true" <?php echo (($_ENV['SMTP_LIBRARY'] ?? 'true') === 'true') ? 'checked' : ''; ?>>
                                 <span class="global-toggle-slider"></span>
                             </label>
                         </div>

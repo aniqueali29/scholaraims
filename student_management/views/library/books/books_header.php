@@ -21,9 +21,6 @@ ob_start();
             </button></li>
         </ul>
     </div>
-    <a href="library_audit.php" class="btn btn-outline-secondary rounded-pill px-3 py-2 text-nowrap shadow-sm" id="btnHeaderStockAudit">
-        <i class="ti ti-clipboard-check me-1.5 text-primary"></i> Stock Audit
-    </a>
     <button type="button" class="btn btn-outline-primary rounded-pill px-3 py-2 text-nowrap shadow-sm sa-btn-import" data-bs-toggle="modal" data-bs-target="#importBooksModal">
         <i class="ti ti-file-import me-1.5"></i> Import Books
     </button>

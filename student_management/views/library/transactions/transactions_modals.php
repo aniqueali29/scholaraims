@@ -125,10 +125,13 @@
                     <div id="overdueWarningBox" class="alert alert-warning py-2 px-3 small mt-3 mb-0" style="display: none;">
                         <i class="ti ti-alert-triangle me-1"></i> <span id="overdueWarningText"></span>
                     </div>
+                    <div class="form-text extra-small text-muted mt-2">
+                        <i class="ti ti-receipt me-1 text-primary"></i> For student borrowers, late fines are automatically billed to an unpaid fee invoice in Finance.
+                    </div>
                 </div>
                 <div class="modal-footer border-top px-4 py-3">
-                    <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-success fw-bold px-4" id="saveReturnBookBtn">
+                    <button type="button" class="btn btn-light fw-bold rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success fw-bold rounded-pill px-4" id="saveReturnBookBtn">
                         <i class="ti ti-check me-1"></i> Process Return
                     </button>
                 </div>
@@ -137,40 +140,59 @@
     </div>
 </div>
 
-<!-- 3. MARK LOST MODAL -->
+<!-- 3. MARK LOST / REPORT DAMAGE MODAL -->
 <div class="modal fade" id="markLostModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
-            <div class="modal-header border-bottom py-3">
+            <div class="modal-header border-bottom py-3 px-4">
                 <h5 class="modal-title fw-bold text-danger d-flex align-items-center gap-2">
                     <i class="ti ti-ban"></i> Report Book Lost / Damaged
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form id="markLostForm" method="POST" data-ajax-self onsubmit="return false;">
-                <input type="hidden" name="action" value="mark_lost">
+                <input type="hidden" name="action" id="lost_form_action" value="mark_lost">
                 <input type="hidden" name="id" id="lost_tx_id">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                
+
                 <div class="modal-body p-4">
-                    <div class="p-3 bg-light rounded-3 mb-3">
-                        <div class="fw-bold text-dark fs-6 mb-1" id="lost_book_title"></div>
-                        <div class="text-muted small">Borrower: <strong id="lost_borrower_name" class="text-dark"></strong></div>
+                    <div class="p-3 bg-light rounded-3 mb-3 border">
+                        <div class="fw-bold text-dark fs-6 mb-1" id="lost_book_title">—</div>
+                        <div class="text-muted small">Borrower: <strong id="lost_borrower_name" class="text-dark">—</strong></div>
+                        <div class="text-muted small" id="lost_catalog_price_line" style="display: none;">Catalog Unit Price: <strong id="lost_catalog_price_val" class="text-dark">Rs. 0.00</strong></div>
                     </div>
 
-                    <p class="text-muted small">
-                        Marking this book as lost will adjust the catalog quantity and record a replacement penalty fee for the borrower.
-                    </p>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-dark">Condition / Reason</label>
+                        <select name="condition_mode" id="lost_condition_mode" class="form-select rounded-3">
+                            <option value="irreparable" selected>Lost by Patron (Write-off catalog copy & bill replacement)</option>
+                            <option value="irreparable">Damaged Beyond Repair (Write-off copy & bill replacement)</option>
+                            <option value="repairable">Minor / Repairable Damage (Return copy to stock & bill damage fine)</option>
+                        </select>
+                    </div>
 
-                    <div>
-                        <label class="form-label small fw-bold text-dark">Penalty / Replacement Fee (PKR)</label>
-                        <input type="number" step="0.01" name="lost_penalty_fee" class="form-control" placeholder="e.g. 1500.00" required>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-dark d-flex justify-content-between align-items-center">
+                            <span>Penalty / Replacement Fee (PKR)</span>
+                            <span class="text-muted extra-small" id="lost_suggested_price_badge"></span>
+                        </label>
+                        <input type="number" step="0.01" name="lost_penalty_fee" id="lost_penalty_fee_input" class="form-control rounded-3" placeholder="e.g. 1500.00" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-dark">Incident / Damage Notes</label>
+                        <textarea name="notes" id="lost_notes_input" class="form-control rounded-3" rows="2" placeholder="Describe damage condition or loss circumstance (optional)..."></textarea>
+                    </div>
+
+                    <div class="alert alert-info py-2 px-3 small mb-0 rounded-3" id="lost_invoice_alert">
+                        <i class="ti ti-file-invoice me-1"></i>
+                        <span id="lost_invoice_notice">For student borrowers, an official receivable fee invoice will be automatically generated.</span>
                     </div>
                 </div>
                 <div class="modal-footer border-top px-4 py-3">
-                    <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-danger fw-bold px-4" id="saveMarkLostBtn">
-                        <i class="ti ti-ban me-1"></i> Confirm Lost
+                    <button type="button" class="btn btn-light fw-bold rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger fw-bold rounded-pill px-4" id="saveMarkLostBtn">
+                        <i class="ti ti-ban me-1"></i> Confirm & Bill
                     </button>
                 </div>
             </form>

@@ -84,14 +84,26 @@
                                 <?php if ((float)($t['lost_penalty_fee'] ?? 0) > 0): ?>
                                     <div class="text-danger fw-bold small mt-1 text-nowrap">Penalty: Rs. <?= number_format($t['lost_penalty_fee'], 2) ?></div>
                                 <?php endif; ?>
+                                <?php if (!empty($t['invoice_id'])): ?>
+                                    <?php
+                                        $invStatus = $t['invoice_status'] ?? 'unpaid';
+                                        $invBadgeClass = $invStatus === 'paid' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                                    ?>
+                                    <div class="mt-1">
+                                        <span class="badge <?= $invBadgeClass ?> rounded-pill extra-small" title="Finance Fee Invoice #<?= (int)$t['invoice_id'] ?>">
+                                            <i class="ti ti-receipt me-0.5"></i> Invoice #<?= (int)$t['invoice_id'] ?> (<?= ucfirst($invStatus) ?>)
+                                        </span>
+                                    </div>
+                                <?php endif; ?>
                             </td>
                             <td class="text-end pe-3 pe-md-4">
                                 <div class="d-flex gap-2 justify-content-end align-items-center text-nowrap">
-                                    <?php if (($t['status'] ?? '') === 'issued'): ?>
+                                    <?php if (($t['status'] ?? '') === 'issued' || ($t['status'] ?? '') === 'overdue'): ?>
                                         <button type="button" class="btn-action-return js-btn-return-book"
                                                 data-id="<?= $t['id'] ?>"
                                                 data-title="<?= htmlspecialchars($t['book_title'] ?? $t['title'] ?? '') ?>"
                                                 data-borrower="<?= htmlspecialchars($t['borrower_name'] ?? '') ?>"
+                                                data-borrower-type="<?= htmlspecialchars($t['borrower_type'] ?? 'student') ?>"
                                                 data-due="<?= $t['due_date'] ?? '' ?>"
                                                 data-is-overdue="<?= $isOverdue ? '1' : '0' ?>"
                                                 data-overdue-days="<?= $isOverdue ? $daysLate : 0 ?>"
@@ -102,7 +114,9 @@
                                                 data-id="<?= $t['id'] ?>"
                                                 data-title="<?= htmlspecialchars($t['book_title'] ?? $t['title'] ?? '') ?>"
                                                 data-borrower="<?= htmlspecialchars($t['borrower_name'] ?? '') ?>"
-                                                title="Mark as Lost / Damaged">
+                                                data-borrower-type="<?= htmlspecialchars($t['borrower_type'] ?? 'student') ?>"
+                                                data-price="<?= htmlspecialchars(number_format((float)($t['price'] ?? 0), 2, '.', '')) ?>"
+                                                title="Report Lost / Damaged">
                                             <i class="ti ti-ban"></i>
                                         </button>
                                     <?php else: ?>

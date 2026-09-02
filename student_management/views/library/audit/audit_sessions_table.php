@@ -3,16 +3,16 @@
  * View Partial: Library Stock Audit Sessions Table (Milestone 5)
  */
 ?>
-<div class="lib-table-card">
+<div class="lib-table-card audit-sessions-card">
     <div class="table-responsive lib-table-responsive">
-        <table class="lib-table">
+        <table class="lib-table audit-sessions-table">
             <thead>
                 <tr>
                     <th>Session Name & Target</th>
                     <th>Created By / Date</th>
                     <th>Status</th>
-                    <th>Expected Books</th>
-                    <th>Scanned Copies</th>
+                    <th class="audit-col-count">Expected Books</th>
+                    <th class="audit-col-count">Scanned Copies</th>
                     <th>Matched / Missing</th>
                     <th>Discrepancies</th>
                     <th class="text-end pe-4">Actions</th>
@@ -53,21 +53,25 @@
                     ?>
                         <tr>
                             <td>
+                                <span class="audit-mobile-label">Session</span>
                                 <strong class="text-dark d-block"><?= htmlspecialchars($s['session_name']) ?></strong>
                                 <span class="text-muted small"><i class="ti ti-filter text-primary me-1"></i> <?= $scopeText ?></span>
                             </td>
                             <td>
+                                <span class="audit-mobile-label">Created</span>
                                 <div class="text-dark small"><?= htmlspecialchars($s['created_by']) ?></div>
                                 <div class="text-muted small"><?= date('d M Y, h:i A', strtotime($s['created_at'])) ?></div>
                             </td>
-                            <td><span class="status-badge <?= $statusClass ?>"><?= $statusText ?></span></td>
-                            <td class="fw-bold text-dark"><?= (int)$s['total_expected_books'] ?></td>
-                            <td class="fw-bold text-primary"><?= (int)$s['total_scanned_copies'] ?></td>
+                            <td><span class="audit-mobile-label">Status</span><span class="status-badge <?= $statusClass ?>"><?= $statusText ?></span></td>
+                            <td class="fw-bold text-dark audit-cell-count"><span class="audit-mobile-label">Expected</span><?= (int)$s['total_expected_books'] ?></td>
+                            <td class="fw-bold text-primary audit-cell-count"><span class="audit-mobile-label">Scanned</span><?= (int)$s['total_scanned_copies'] ?></td>
                             <td>
+                                <span class="audit-mobile-label">Matched / Missing</span>
                                 <span class="badge bg-success-subtle text-success px-2 py-0.5 me-1"><?= (int)$s['total_matched_titles'] ?> Matched</span>
                                 <span class="badge bg-danger-subtle text-danger px-2 py-0.5"><?= (int)$s['total_missing_titles'] ?> Missing</span>
                             </td>
                             <td>
+                                <span class="audit-mobile-label">Discrepancies</span>
                                 <?php if ((int)$s['total_discrepancies'] > 0): ?>
                                     <span class="badge bg-warning-subtle text-warning-emphasis px-2.5 py-1 rounded-pill fw-bold"><?= (int)$s['total_discrepancies'] ?> Discrepancies</span>
                                 <?php else: ?>

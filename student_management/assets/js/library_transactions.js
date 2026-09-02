@@ -152,16 +152,50 @@
         modal.show();
     });
 
-    // 7. Mark Lost Modal Populate
+    // 7. Mark Lost / Report Damage Modal Populate
     $(document).off('click', '.js-btn-mark-lost').on('click', '.js-btn-mark-lost', function(e) {
         e.preventDefault();
         const d = $(this).data();
         $('#lost_tx_id').val(d.id);
-        $('#lost_book_title').text(d.title);
-        $('#lost_borrower_name').text(d.borrower);
+        $('#lost_book_title').text(d.title || 'Book');
+        $('#lost_borrower_name').text(d.borrower || 'Borrower');
+
+        const price = parseFloat(d.price) || 0;
+        if (price > 0) {
+            $('#lost_penalty_fee_input').val(price.toFixed(2));
+            $('#lost_catalog_price_val').text(`Rs. ${price.toFixed(2)}`);
+            $('#lost_catalog_price_line').show();
+            $('#lost_suggested_price_badge').text(`Catalog: Rs. ${price.toFixed(2)}`);
+        } else {
+            $('#lost_penalty_fee_input').val('');
+            $('#lost_catalog_price_line').hide();
+            $('#lost_suggested_price_badge').text('');
+        }
+
+        $('#lost_notes_input').val('');
+        $('#lost_condition_mode').val('irreparable');
+        $('#lost_form_action').val('mark_lost');
+        $('#saveMarkLostBtn').html('<i class="ti ti-ban me-1"></i> Confirm Lost & Bill');
+
+        if (d.borrowerType === 'staff') {
+            $('#lost_invoice_notice').text('Staff penalty recorded in audit log (no student fee invoice generated).');
+        } else {
+            $('#lost_invoice_notice').text('For student borrowers, an official receivable fee invoice will be automatically generated.');
+        }
 
         const modal = new bootstrap.Modal(document.getElementById('markLostModal'));
         modal.show();
+    });
+
+    $(document).off('change', '#lost_condition_mode').on('change', '#lost_condition_mode', function() {
+        const mode = $(this).val();
+        if (mode === 'repairable') {
+            $('#lost_form_action').val('report_damage');
+            $('#saveMarkLostBtn').removeClass('btn-danger').addClass('btn-warning').html('<i class="ti ti-tool me-1"></i> Confirm Damage Fine');
+        } else {
+            $('#lost_form_action').val('mark_lost');
+            $('#saveMarkLostBtn').removeClass('btn-warning').addClass('btn-danger').html('<i class="ti ti-ban me-1"></i> Confirm Lost & Bill');
+        }
     });
 
     // 8. Issue Book Form Submit
@@ -214,29 +248,44 @@
         });
     });
 
-    // 10. Mark Lost Form Submit
+    // 10. Mark Lost / Report Damage Form Submit
     $(document).off('submit', '#markLostForm').on('submit', '#markLostForm', function(e) {
         e.preventDefault();
-        const btn = $('#saveMarkLostBtn');
-        const orig = btn.html();
-        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Updating...');
+        const form = $(this);
+        const feeVal = parseFloat($('#lost_penalty_fee_input').val()) || 0;
+        const mode = $('#lost_condition_mode').val();
+        const promptMsg = mode === 'repairable'
+            ? `Assess a damage fine of PKR ${feeVal.toFixed(2)} and return this book copy to circulation?`
+            : `Write off this lost/damaged copy from inventory and bill PKR ${feeVal.toFixed(2)}?`;
 
-        $.post(getEndpoint('library_transactions.php'), $(this).serialize(), function(resp) {
-            btn.prop('disabled', false).html(orig);
-            if (resp.success) {
-                const modalEl = document.getElementById('markLostModal');
-                const modal = bootstrap.Modal.getInstance(modalEl);
-                if (modal) modal.hide();
-                notify(resp.message, 'success');
-                if (typeof loadModule === 'function') loadModule('library_transactions.php');
-                else window.location.reload();
-            } else {
-                notify(resp.message || 'Action failed', 'danger');
-            }
-        }, 'json').fail(function() {
-            btn.prop('disabled', false).html(orig);
-            notify('Server connection failed.', 'danger');
-        });
+        function doSubmit() {
+            const btn = $('#saveMarkLostBtn');
+            const orig = btn.html();
+            btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Updating...');
+
+            $.post(getEndpoint('library_transactions.php'), form.serialize(), function(resp) {
+                btn.prop('disabled', false).html(orig);
+                if (resp.success) {
+                    const modalEl = document.getElementById('markLostModal');
+                    const modal = bootstrap.Modal.getInstance(modalEl);
+                    if (modal) modal.hide();
+                    notify(resp.message, 'success');
+                    if (typeof loadModule === 'function') loadModule('library_transactions.php');
+                    else window.location.reload();
+                } else {
+                    notify(resp.message || 'Action failed', 'danger');
+                }
+            }, 'json').fail(function() {
+                btn.prop('disabled', false).html(orig);
+                notify('Server connection failed.', 'danger');
+            });
+        }
+
+        if (typeof smartConfirm === 'function') {
+            smartConfirm(promptMsg, doSubmit);
+        } else {
+            doSubmit();
+        }
     });
 
     // 11. Export to CSV/PDF

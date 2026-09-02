@@ -7,6 +7,7 @@ $s = $sessionDetails['session'];
 $items = $sessionDetails['items'];
 $progressPct = $sessionDetails['progress_pct'];
 $activeFilter = $sessionDetails['filter'];
+$isScopedAudit = !empty($sessionDetails['is_scoped_audit']);
 $isCompleted = ($s['status'] === 'completed');
 ?>
 <div class="mb-4" id="auditWorkbenchContainer" data-session-id="<?= (int)$s['id'] ?>">
@@ -224,12 +225,21 @@ $isCompleted = ($s['status'] === 'completed');
                                         <span class="badge bg-light text-dark border px-2.5 py-1 rounded-pill"><?= htmlspecialchars(ucfirst($it['reconciliation_status'])) ?></span>
                                     <?php else: ?>
                                         <select class="form-select form-select-sm rounded-pill js-recon-action-select d-inline-block" data-item-id="<?= (int)$it['id'] ?>" style="width: auto; min-width: 170px;">
-                                            <option value="accept_scan" <?= ($it['reconciliation_status'] === 'reconciled' || $it['reconciliation_status'] === 'pending') ? 'selected' : '' ?>>
-                                                Accept Scanned (<?= (int)$it['scanned_qty'] ?>)
-                                            </option>
-                                            <option value="ignore" <?= ($it['reconciliation_status'] === 'ignored') ? 'selected' : '' ?>>
-                                                Keep Catalog Expected (<?= (int)$it['expected_qty'] ?>)
-                                            </option>
+                                            <?php if ((int)$it['expected_qty'] === 0 && $isScopedAudit): ?>
+                                                <option value="accept_scan" <?= ($it['reconciliation_status'] === 'reconciled' || $it['reconciliation_status'] === 'pending') ? 'selected' : '' ?>>
+                                                    Acknowledge Exception (<?= (int)$it['scanned_qty'] ?>)
+                                                </option>
+                                                <option value="ignore" <?= ($it['reconciliation_status'] === 'ignored') ? 'selected' : '' ?>>
+                                                    Ignore Exception
+                                                </option>
+                                            <?php else: ?>
+                                                <option value="accept_scan" <?= ($it['reconciliation_status'] === 'reconciled' || $it['reconciliation_status'] === 'pending') ? 'selected' : '' ?>>
+                                                    Accept Scanned (<?= (int)$it['scanned_qty'] ?>)
+                                                </option>
+                                                <option value="ignore" <?= ($it['reconciliation_status'] === 'ignored') ? 'selected' : '' ?>>
+                                                    Keep Catalog Expected (<?= (int)$it['expected_qty'] ?>)
+                                                </option>
+                                            <?php endif; ?>
                                         </select>
                                     <?php endif; ?>
                                 </td>

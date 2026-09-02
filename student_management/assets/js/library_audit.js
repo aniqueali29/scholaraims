@@ -165,7 +165,7 @@
                             <tr class="audit-item-row" data-item-id="${it.id}" data-status="${escapeHtml(it.item_status)}">
                                 <td class="text-muted small">${rowNum++}</td>
                                 <td><strong class="text-dark d-block">${escapeHtml(it.scanned_title || 'Unknown Title')}</strong></td>
-                                <td><span class="badge bg-light text-dark border">${escapeHtml(it.scanned_isbn)}</span></td>
+                                <td><span class="badge-rack font-monospace">${escapeHtml(it.scanned_isbn)}</span></td>
                                 <td class="text-center fw-bold text-dark">${it.expected_qty}</td>
                                 <td class="text-center fw-bold text-primary">${it.scanned_qty}</td>
                                 <td class="text-center ${diffClass}">${diffText}</td>
@@ -173,10 +173,10 @@
                                 <td>
                                     <select class="form-select form-select-sm js-recon-action-select" data-item-id="${it.id}" style="min-width: 170px;">
                                         <option value="accept_scan" ${it.reconciliation_status === 'reconciled' || it.reconciliation_status === 'pending' ? 'selected' : ''}>
-                                            Accept Scanned (${it.scanned_qty})
+                                            ${(it.expected_qty == 0 && resp.is_scoped_audit) ? 'Acknowledge Exception (' + it.scanned_qty + ')' : 'Accept Scanned (' + it.scanned_qty + ')'}
                                         </option>
                                         <option value="ignore" ${it.reconciliation_status === 'ignored' ? 'selected' : ''}>
-                                            Keep Catalog Expected (${it.expected_qty})
+                                            ${(it.expected_qty == 0 && resp.is_scoped_audit) ? 'Ignore Exception' : 'Keep Catalog Expected (' + it.expected_qty + ')'}
                                         </option>
                                     </select>
                                 </td>
@@ -206,31 +206,48 @@
             if (id) actions[id] = action;
         });
 
-        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1.5"></i> Reconciling...');
+        function doReconcile() {
+            btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1.5"></i> Reconciling...');
 
-        $.post(getEndpoint('library_audit.php'), {
-            action: 'reconcile_session',
-            session_id: sessionId,
-            reason: reason,
-            actions_json: JSON.stringify(actions),
-            csrf_token: getAuditCsrf()
-        }, function(resp) {
-            btn.prop('disabled', false).html(orig);
-            if (resp.success) {
-                const modalEl = document.getElementById('reconcileModal');
-                const modal = bootstrap.Modal.getInstance(modalEl);
-                if (modal) modal.hide();
-                notify(resp.message, 'success');
-                const targetUrl = 'library_audit.php';
-                if (typeof loadModule === 'function') loadModule(targetUrl);
-                else window.location.href = targetUrl;
-            } else {
-                notify(resp.message || 'Reconciliation failed.', 'danger');
-            }
-        }, 'json').fail(function() {
-            btn.prop('disabled', false).html(orig);
-            notify('Server connection failed during reconciliation.', 'danger');
-        });
+            $.post(getEndpoint('library_audit.php'), {
+                action: 'reconcile_session',
+                session_id: sessionId,
+                reason: reason,
+                actions_json: JSON.stringify(actions),
+                csrf_token: getAuditCsrf()
+            }, function(resp) {
+                btn.prop('disabled', false).html(orig);
+                if (resp.success) {
+                    const modalEl = document.getElementById('reconcileModal');
+                    const modal = bootstrap.Modal.getInstance(modalEl);
+                    if (modal) modal.hide();
+                    notify(resp.message, 'success');
+                    const targetUrl = 'library_audit.php';
+                    if (typeof loadModule === 'function') loadModule(targetUrl);
+                    else window.location.href = targetUrl;
+                } else {
+                    notify(resp.message || 'Reconciliation failed.', 'danger');
+                }
+            }, 'json').fail(function() {
+                btn.prop('disabled', false).html(orig);
+                notify('Server connection failed during reconciliation.', 'danger');
+            });
+        }
+
+        if (typeof smartConfirm === 'function') {
+            smartConfirm('Are you sure you want to finalize this stock audit session and apply all inventory adjustments to the live catalog?', doReconcile);
+        } else {
+            doReconcile();
+        }
+    });
+
+    // 6. SPA Pagination and Navigation for Audit Sessions
+    $(document).off('click', '.audit-sessions-card .admissions-pagination-prev, .audit-sessions-card .admissions-pagination-next').on('click', '.audit-sessions-card .admissions-pagination-prev, .audit-sessions-card .admissions-pagination-next', function(e) {
+        const href = $(this).attr('href');
+        if (href && typeof loadModule === 'function') {
+            e.preventDefault();
+            loadModule(href);
+        }
     });
 
     // Auto-focus barcode input on workbench load

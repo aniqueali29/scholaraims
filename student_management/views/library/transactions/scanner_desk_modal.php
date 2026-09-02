@@ -5,12 +5,12 @@
  */
 ?>
 <div class="modal fade" id="scannerDeskModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
-        <div class="modal-content rounded-4 border-0 shadow-lg">
+    <div class="modal-dialog modal-xl modal-dialog-centered scanner-desk-dialog">
+        <div class="modal-content rounded-4 border-0 shadow-lg scanner-desk-content">
             
             <!-- Modal Header -->
-            <div class="modal-header border-bottom py-3 px-4 bg-light">
-                <div class="d-flex align-items-center gap-2.5">
+            <div class="modal-header border-bottom py-3 px-4 bg-light scanner-desk-header">
+                <div class="d-flex align-items-center gap-2.5 scanner-desk-title-wrap">
                     <div class="lib-avatar-badge bg-primary text-white" style="width: 38px; height: 38px; font-size: 1rem;">
                         <i class="ti ti-barcode"></i>
                     </div>
@@ -19,7 +19,7 @@
                         <div class="text-muted small">Instant barcode/ISBN lookup, loan limits, priority reservations, and fast checkout.</div>
                     </div>
                 </div>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 scanner-desk-header-actions">
                     <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 rounded-pill shadow-xs">
                         <i class="ti ti-bolt me-1"></i> Fast-Track Active
                     </span>
@@ -28,14 +28,14 @@
             </div>
 
             <!-- Modal Body -->
-            <div class="modal-body p-4">
+            <div class="modal-body p-4 scanner-desk-body">
                 
                 <!-- Dual Scanner Input Stream -->
-                <div class="row g-3 mb-4">
+                <div class="row g-3 mb-3 scanner-desk-scan-row">
                     
                     <!-- Book Scanner Input -->
                     <div class="col-md-6">
-                        <div class="p-3 rounded-3 border bg-light">
+                        <div class="scanner-desk-panel p-3 rounded-3 border bg-light">
                             <label class="form-label small fw-bold text-dark d-flex justify-content-between align-items-center mb-1.5">
                                 <span><i class="ti ti-book text-primary me-1.5"></i> 1. Book Barcode / ISBN Scan</span>
                                 <span class="badge bg-white text-muted border small">Auto-Detect</span>
@@ -51,7 +51,7 @@
 
                     <!-- Borrower Scanner Input -->
                     <div class="col-md-6">
-                        <div class="p-3 rounded-3 border bg-light">
+                        <div class="scanner-desk-panel p-3 rounded-3 border bg-light">
                             <label class="form-label small fw-bold text-dark d-flex justify-content-between align-items-center mb-1.5">
                                 <span><i class="ti ti-id text-warning me-1.5"></i> 2. Patron Barcode / Roll No Scan</span>
                                 <span class="badge bg-white text-muted border small">Auto-Detect</span>
@@ -68,13 +68,13 @@
                 </div>
 
                 <!-- Dual Intelligence Cards -->
-                <div class="row g-3 mb-4">
+                <div class="row g-3 mb-3 scanner-desk-card-row">
                     
                     <!-- Book Information Card -->
                     <div class="col-md-6">
-                        <div class="card h-100 border rounded-3 p-3.5 bg-white shadow-xs" id="deskBookCard">
-                            <div id="deskBookEmptyState" class="text-center py-4 text-muted">
-                                <i class="ti ti-book-2 fa-2x mb-2 text-black-50 d-block" style="font-size: 2rem;"></i>
+                        <div class="card h-100 border rounded-3 p-3.5 bg-white shadow-xs scanner-desk-result-card" id="deskBookCard">
+                            <div id="deskBookEmptyState" class="scanner-desk-empty text-center text-muted">
+                                <i class="ti ti-book-2"></i>
                                 <div class="fw-semibold text-dark small">No Book Scanned</div>
                                 <span class="small text-muted">Scan an ISBN barcode above to load book inventory and reservations.</span>
                             </div>
@@ -100,9 +100,9 @@
 
                     <!-- Patron Information Card -->
                     <div class="col-md-6">
-                        <div class="card h-100 border rounded-3 p-3.5 bg-white shadow-xs" id="deskBorrowerCard">
-                            <div id="deskBorrowerEmptyState" class="text-center py-4 text-muted">
-                                <i class="ti ti-user-circle fa-2x mb-2 text-black-50 d-block" style="font-size: 2rem;"></i>
+                        <div class="card h-100 border rounded-3 p-3.5 bg-white shadow-xs scanner-desk-result-card" id="deskBorrowerCard">
+                            <div id="deskBorrowerEmptyState" class="scanner-desk-empty text-center text-muted">
+                                <i class="ti ti-user-circle"></i>
                                 <div class="fw-semibold text-dark small">No Patron Scanned</div>
                                 <span class="small text-muted">Scan a student or staff barcode above to view active loans and loan limits.</span>
                             </div>
@@ -153,8 +153,8 @@
                 </div>
 
                 <!-- Issue Execution Section -->
-                <div id="deskIssueActionSection" class="p-3.5 rounded-3 border bg-light-subtle d-flex justify-content-between align-items-center flex-wrap gap-3">
-                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                <div id="deskIssueActionSection" class="scanner-desk-issue-section p-3.5 rounded-3 border bg-light-subtle d-flex justify-content-between align-items-center gap-3">
+                    <div class="scanner-desk-due-wrap d-flex align-items-end gap-3">
                         <div>
                             <label class="form-label small fw-bold text-dark mb-1">Return Due Date</label>
                             <input type="date" id="deskIssueDueDate" class="form-control form-control-sm rounded-pill" value="<?= date('Y-m-d', strtotime('+14 days')) ?>" min="<?= date('Y-m-d') ?>">

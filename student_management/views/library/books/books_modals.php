@@ -496,7 +496,7 @@
 
 <!-- 8. RESERVATION QUEUE MODAL -->
 <div class="modal fade" id="reservationQueueModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow-lg">
             <div class="modal-header border-bottom py-3 px-4 bg-light">
                 <div class="d-flex align-items-center gap-2">
@@ -505,7 +505,7 @@
                     </div>
                     <div>
                         <h5 class="modal-title fw-bold text-dark mb-0">Active Reservation Queue (FIFO)</h5>
-                        <div class="text-muted small">First-In-First-Out waiting queue with automated 48-hour pickup window management.</div>
+                        <div class="text-muted small">First-In-First-Out waiting list with automated 48-hour pickup window management.</div>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -526,15 +526,15 @@
                     </div>
                 </div>
 
-                <div class="table-responsive border rounded-3" style="max-height: 380px; overflow-y: auto;">
+                <div class="table-responsive border rounded-3" style="max-height: 400px; overflow-y: auto;">
                     <table class="lib-table table-hover align-middle mb-0">
                         <thead>
                             <tr>
-                                <th style="width: 50px;">Pos</th>
+                                <th style="width: 60px;" class="text-center">Queue #</th>
                                 <th>Patron / Borrower</th>
-                                <th>Contact / Info</th>
+                                <th>Contact / Roll No</th>
                                 <th>Requested On</th>
-                                <th>Status</th>
+                                <th>Queue Status</th>
                                 <th>Holding Window</th>
                                 <th class="text-end pe-3">Actions</th>
                             </tr>
@@ -549,11 +549,73 @@
                     </table>
                 </div>
             </div>
-            <div class="modal-footer border-top px-4 py-3 bg-light">
+            <div class="modal-footer border-top px-4 py-3 bg-light justify-content-between">
+                <button type="button" class="btn btn-outline-primary fw-bold rounded-pill px-3 js-btn-switch-to-history" id="btnResvQueueToHistory">
+                    <i class="ti ti-history me-1"></i> Full Reservation History
+                </button>
                 <button type="button" class="btn btn-light fw-bold rounded-pill px-4" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
 </div>
 
+<!-- 9. RESERVATION HISTORY & AUDIT TRAIL MODAL -->
+<div class="modal fade" id="reservationHistoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-header border-bottom py-3 px-4 bg-light">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="lib-avatar-badge bg-primary text-white" style="width: 36px; height: 36px;">
+                        <i class="ti ti-history"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0">Reservation History & Audit Trail</h5>
+                        <div class="text-muted small">Complete lifecycle ledger of all reservations, notifications, fulfillment, and releases.</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="p-3 bg-light rounded-3 mb-3 border d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <span class="text-muted small d-block">Book Title:</span>
+                        <strong class="text-dark fs-6" id="resvHistoryBookTitle">Loading...</strong>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-white text-dark border px-3 py-2 rounded-pill shadow-xs">
+                            <i class="ti ti-shield-check text-primary me-1"></i> Tenant-Scoped Audit Log
+                        </span>
+                    </div>
+                </div>
 
+                <div class="table-responsive border rounded-3" style="max-height: 400px; overflow-y: auto;">
+                    <table class="lib-table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Requested Date</th>
+                                <th>Patron / Borrower</th>
+                                <th>Contact / Roll No</th>
+                                <th>Lifecycle Status</th>
+                                <th>Notified Date</th>
+                                <th>Hold Expiry</th>
+                            </tr>
+                        </thead>
+                        <tbody id="resvHistoryTableBody">
+                            <tr>
+                                <td colspan="6" class="text-center py-4 text-muted">
+                                    <div class="spinner-border spinner-border-sm text-primary me-2"></div> Loading reservation history...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer border-top px-4 py-3 bg-light justify-content-between">
+                <button type="button" class="btn btn-outline-warning fw-bold rounded-pill px-3 js-btn-switch-to-queue" id="btnResvHistoryToQueue">
+                    <i class="ti ti-clock-hour-4 me-1"></i> Active Reservation Queue
+                </button>
+                <button type="button" class="btn btn-light fw-bold rounded-pill px-4" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>

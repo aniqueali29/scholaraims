@@ -176,15 +176,24 @@ class LibraryService {
                        b.title as book_title,
                        b.title,
                        b.isbn,
+                       b.price,
                        b.location_rack,
                        COALESCE(s.name, u.name) as borrower_name,
                        COALESCE(s.roll_no, u.role) as borrower_identifier,
                        s.roll_no as student_roll,
-                       u.email as borrower_email
+                       u.email as borrower_email,
+                       fi.id as invoice_id,
+                       fi.status as invoice_status,
+                       fi.total_amount as invoice_amount,
+                       fi.paid_amount as invoice_paid
                 FROM library_transactions t
-                JOIN library_books b ON t.book_id = b.id
-                LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student'
-                LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff'
+                JOIN library_books b ON t.book_id = b.id AND t.institution_id = b.institution_id
+                LEFT JOIN students s ON t.student_id = s.id AND t.borrower_type = 'student' AND s.institution_id = t.institution_id
+                LEFT JOIN users u ON t.staff_id = u.id AND t.borrower_type = 'staff' AND u.institution_id = t.institution_id
+                LEFT JOIN fee_invoices fi ON (
+                    fi.id = t.fee_invoice_id
+                    AND fi.institution_id = t.institution_id
+                )
                 $where
                 ORDER BY t.id DESC LIMIT ? OFFSET ?";
         $stmt = $conn->prepare($sql);
@@ -330,11 +339,12 @@ class LibraryService {
     }
 
     /**
-     * Return book transaction
+     * Return book transaction with automated fine invoice generation
      */
     public static function returnBook(mysqli $conn, int $inst_id, array $post, string $admin_email, string $inst_name): array {
         $tx_id = (int)($post['transaction_id'] ?? $post['id'] ?? 0);
-        $fine_amount = floatval($post['fine_amount'] ?? 0);
+        $fine_amount = max(0, floatval($post['fine_amount'] ?? 0));
+        $notes = trim((string)($post['notes'] ?? ''));
         $today = date('Y-m-d');
 
         if ($tx_id <= 0) {
@@ -343,57 +353,8 @@ class LibraryService {
 
         $conn->begin_transaction();
         try {
-            $tx_stmt = $conn->prepare("SELECT book_id, status FROM library_transactions WHERE id = ? AND institution_id = ? FOR UPDATE");
-            $tx_stmt->bind_param("ii", $tx_id, $inst_id);
-            $tx_stmt->execute();
-            $tx = $tx_stmt->get_result()->fetch_assoc();
-            $tx_stmt->close();
-
-            if (!$tx || $tx['status'] !== 'issued') {
-                throw new Exception("Transaction not found or book already returned.");
-            }
-
-            $book_id = (int)$tx['book_id'];
-
-            $upd_tx = $conn->prepare("UPDATE library_transactions SET status = 'returned', return_date = ?, fine_amount = ? WHERE id = ? AND institution_id = ?");
-            $upd_tx->bind_param("sdii", $today, $fine_amount, $tx_id, $inst_id);
-            $upd_tx->execute();
-            $upd_tx->close();
-
-            $upd_b = $conn->prepare("UPDATE library_books SET available_qty = available_qty + 1 WHERE id = ? AND institution_id = ?");
-            $upd_b->bind_param("ii", $book_id, $inst_id);
-            $upd_b->execute();
-            $upd_b->close();
-
-            $notified = self::autoNotifyNextReservation($conn, $inst_id, $book_id);
-
-            $conn->commit();
-            $msg = 'Book marked as returned.';
-            if ($notified) {
-                $msg .= " Reservation queue notified for: {$notified['requester_name']} (Held for {$notified['holding_hours']}h).";
-            }
-            return ['success' => true, 'message' => $msg, 'notified_reservation' => $notified];
-        } catch (Exception $e) {
-            $conn->rollback();
-            return ['success' => false, 'message' => $e->getMessage()];
-        }
-    }
-
-    /**
-     * Mark book lost transaction
-     */
-    public static function markBookLost(mysqli $conn, int $inst_id, array $post, string $admin_email): array {
-        $tx_id = (int)($post['transaction_id'] ?? $post['id'] ?? 0);
-        $penalty = floatval($post['lost_penalty_fee'] ?? 0);
-
-        if ($tx_id <= 0) {
-            return ['success' => false, 'message' => 'Invalid transaction ID.'];
-        }
-
-        $conn->begin_transaction();
-        try {
             $tx_stmt = $conn->prepare("
-                SELECT t.id, t.status, t.borrower_type, t.student_id, b.title AS book_title, s.session_id
+                SELECT t.book_id, t.status, t.borrower_type, t.student_id, b.title AS book_title, s.session_id
                 FROM library_transactions t
                 JOIN library_books b ON b.id = t.book_id AND b.institution_id = t.institution_id
                 LEFT JOIN students s ON s.id = t.student_id AND s.institution_id = t.institution_id
@@ -405,14 +366,136 @@ class LibraryService {
             $tx = $tx_stmt->get_result()->fetch_assoc();
             $tx_stmt->close();
 
-            if (!$tx || $tx['status'] !== 'issued') {
-                throw new Exception('Unable to mark book as lost.');
+            if (!$tx || !in_array($tx['status'], ['issued', 'overdue'], true)) {
+                throw new Exception("Transaction not found or book already returned.");
             }
 
-            $stmt = $conn->prepare("UPDATE library_transactions SET status = 'lost', lost_penalty_fee = ? WHERE id = ? AND institution_id = ?");
-            $stmt->bind_param("dii", $penalty, $tx_id, $inst_id);
+            $book_id = (int)$tx['book_id'];
+
+            if ($notes !== '') {
+                $upd_tx = $conn->prepare("UPDATE library_transactions SET status = 'returned', return_date = ?, fine_amount = ?, notes = ? WHERE id = ? AND institution_id = ?");
+                $upd_tx->bind_param("sdsii", $today, $fine_amount, $notes, $tx_id, $inst_id);
+            } else {
+                $upd_tx = $conn->prepare("UPDATE library_transactions SET status = 'returned', return_date = ?, fine_amount = ? WHERE id = ? AND institution_id = ?");
+                $upd_tx->bind_param("sdii", $today, $fine_amount, $tx_id, $inst_id);
+            }
+            $upd_tx->execute();
+            $upd_tx->close();
+
+            $upd_b = $conn->prepare("UPDATE library_books SET available_qty = available_qty + 1 WHERE id = ? AND institution_id = ?");
+            $upd_b->bind_param("ii", $book_id, $inst_id);
+            $upd_b->execute();
+            $upd_b->close();
+
+            // Auto-generate fee invoice for student overdue fines
+            $invoiceCreated = false;
+            $studentId = (int)($tx['student_id'] ?? 0);
+            if ($tx['borrower_type'] === 'student' && $studentId > 0 && $fine_amount > 0) {
+                $sessionId = (int)($tx['session_id'] ?? 0);
+                $feePlanId = null;
+                $dueDate = date('Y-m-d');
+                $title = substr('Library Overdue Fine #' . $tx_id . ' - ' . ($tx['book_title'] ?? 'Book'), 0, 255);
+                $consumerNumber = date('ym') . str_pad((string)$studentId, 6, '0', STR_PAD_LEFT) . bin2hex(random_bytes(3));
+                $token = bin2hex(random_bytes(32));
+
+                $inv = $conn->prepare("
+                    INSERT INTO fee_invoices
+                        (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, token, email_sent)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, 0)
+                ");
+                $inv->bind_param("iiiissdss", $inst_id, $sessionId, $studentId, $feePlanId, $title, $dueDate, $fine_amount, $consumerNumber, $token);
+                $inv->execute();
+                $invoiceId = (int)$conn->insert_id;
+                $inv->close();
+                $invoiceCreated = true;
+
+                $updTxInv = $conn->prepare("UPDATE library_transactions SET fee_invoice_id = ? WHERE id = ? AND institution_id = ?");
+                $updTxInv->bind_param("iii", $invoiceId, $tx_id, $inst_id);
+                $updTxInv->execute();
+                $updTxInv->close();
+
+                if (function_exists('logAdminAction')) {
+                    logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_FINE_INVOICE', "Created overdue fine invoice #$invoiceId for transaction #$tx_id (Amount: $fine_amount)");
+                }
+            }
+
+            $notified = self::autoNotifyNextReservation($conn, $inst_id, $book_id);
+
+            $conn->commit();
+            $msg = 'Book marked as returned.';
+            if ($invoiceCreated) {
+                $msg .= " Overdue fine invoice created (Rs. " . number_format($fine_amount, 2) . ").";
+            }
+            if ($notified) {
+                $msg .= " Reservation queue notified for: {$notified['requester_name']} (Held for {$notified['holding_hours']}h).";
+            }
+            return [
+                'success'              => true,
+                'message'              => $msg,
+                'notified_reservation' => $notified,
+                'invoice_created'      => $invoiceCreated
+            ];
+        } catch (Exception $e) {
+            $conn->rollback();
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Mark book lost transaction with inventory deduction and fee invoice generation
+     */
+    public static function markBookLost(mysqli $conn, int $inst_id, array $post, string $admin_email): array {
+        $tx_id = (int)($post['transaction_id'] ?? $post['id'] ?? 0);
+        $penalty = max(0, floatval($post['lost_penalty_fee'] ?? 0));
+        $notes = trim((string)($post['notes'] ?? ''));
+
+        if ($tx_id <= 0) {
+            return ['success' => false, 'message' => 'Invalid transaction ID.'];
+        }
+
+        $conn->begin_transaction();
+        try {
+            $tx_stmt = $conn->prepare("
+                SELECT t.id, t.book_id, t.status, t.borrower_type, t.student_id,
+                       b.title AS book_title, b.total_qty, b.available_qty, s.session_id
+                FROM library_transactions t
+                JOIN library_books b ON b.id = t.book_id AND b.institution_id = t.institution_id
+                LEFT JOIN students s ON s.id = t.student_id AND s.institution_id = t.institution_id
+                WHERE t.id = ? AND t.institution_id = ?
+                FOR UPDATE
+            ");
+            $tx_stmt->bind_param("ii", $tx_id, $inst_id);
+            $tx_stmt->execute();
+            $tx = $tx_stmt->get_result()->fetch_assoc();
+            $tx_stmt->close();
+
+            if (!$tx || !in_array($tx['status'], ['issued', 'overdue'], true)) {
+                throw new Exception('Unable to mark book as lost. Transaction is not currently active.');
+            }
+
+            $bookId = (int)$tx['book_id'];
+            $oldTotal = (int)$tx['total_qty'];
+            $newTotal = max(0, $oldTotal - 1);
+            $avail = (int)$tx['available_qty'];
+
+            $txNotes = $notes !== '' ? $notes : 'Reported lost by borrower';
+            $stmt = $conn->prepare("UPDATE library_transactions SET status = 'lost', lost_penalty_fee = ?, notes = ? WHERE id = ? AND institution_id = ?");
+            $stmt->bind_param("dsii", $penalty, $txNotes, $tx_id, $inst_id);
             $stmt->execute();
             $stmt->close();
+
+            // Decrement total inventory quantity as the book is written off
+            $updBook = $conn->prepare("UPDATE library_books SET total_qty = ? WHERE id = ? AND institution_id = ?");
+            $updBook->bind_param("iii", $newTotal, $bookId, $inst_id);
+            $updBook->execute();
+            $updBook->close();
+
+            // Log stock movement audit trail
+            self::logStockAdjustment(
+                $conn, $inst_id, $bookId, 'deduct', 1,
+                $oldTotal, $newTotal, $avail, $avail,
+                "Lost book write-off (Tx #$tx_id)", $admin_email
+            );
 
             $invoiceCreated = false;
             $studentId = (int)($tx['student_id'] ?? 0);
@@ -431,9 +514,14 @@ class LibraryService {
                 ");
                 $inv->bind_param("iiiissdss", $inst_id, $sessionId, $studentId, $feePlanId, $title, $dueDate, $penalty, $consumerNumber, $token);
                 $inv->execute();
-                $invoiceId = $conn->insert_id;
+                $invoiceId = (int)$conn->insert_id;
                 $inv->close();
                 $invoiceCreated = true;
+
+                $updTxInv = $conn->prepare("UPDATE library_transactions SET fee_invoice_id = ? WHERE id = ? AND institution_id = ?");
+                $updTxInv->bind_param("iii", $invoiceId, $tx_id, $inst_id);
+                $updTxInv->execute();
+                $updTxInv->close();
 
                 if (function_exists('logAdminAction')) {
                     logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_LOST_PENALTY_INVOICE', "Created invoice #$invoiceId for lost book transaction #$tx_id (Amount: $penalty)");
@@ -442,8 +530,9 @@ class LibraryService {
 
             $conn->commit();
             return [
-                'success' => true,
-                'message' => $invoiceCreated ? 'Book marked as lost and penalty invoice created.' : 'Book marked as lost.',
+                'success'         => true,
+                'message'         => $invoiceCreated ? 'Book marked as lost and penalty invoice created.' : 'Book marked as lost.',
+                'invoice_created' => $invoiceCreated
             ];
         } catch (Throwable $e) {
             $conn->rollback();
@@ -452,6 +541,27 @@ class LibraryService {
             }
             return ['success' => false, 'message' => $e->getMessage()];
         }
+    }
+
+    /**
+     * Report damaged book with repairable vs irreparable condition handling
+     */
+    public static function reportBookDamage(mysqli $conn, int $inst_id, array $post, string $admin_email, string $inst_name = 'ScholarAIMS Library'): array {
+        $conditionMode = trim((string)($post['condition_mode'] ?? 'irreparable')); // 'repairable' or 'irreparable'
+        $damageFee = max(0, floatval($post['damage_fee'] ?? $post['lost_penalty_fee'] ?? 0));
+        $notes = trim((string)($post['notes'] ?? ''));
+
+        if ($conditionMode === 'repairable') {
+            // Book is returned to active circulation with repairable damage fine
+            $post['fine_amount'] = $damageFee;
+            $post['notes'] = $notes !== '' ? "Returned (Repairable damage): $notes" : "Returned with repairable damage fee";
+            return self::returnBook($conn, $inst_id, $post, $admin_email, $inst_name);
+        }
+
+        // Irreparable damage -> write off copy from catalog and bill replacement fee
+        $post['lost_penalty_fee'] = $damageFee;
+        $post['notes'] = $notes !== '' ? "Damaged beyond repair: $notes" : "Damaged beyond repair";
+        return self::markBookLost($conn, $inst_id, $post, $admin_email);
     }
 
     /**
@@ -1149,21 +1259,14 @@ class LibraryService {
             $book_title = $tx['title'];
             $formatted_due = date('l, F j, Y', strtotime($due_date));
 
-            if ($is_overdue) {
-                $subject = "⚠️ OVERDUE BOOK: Please return $book_title immediately";
-                $body = "Dear **$recipient_name**,\n\nOur records indicate that you have an overdue library book from **$inst_name**.\n\n"
-                      . "📖 **Title:** $book_title\n"
-                      . "📅 **Due Date:** $formatted_due (Past Due)\n\n"
-                      . "Please return this book immediately to the library to avoid any further overdue fines or penalties.\n\nThank you.";
-            } else {
-                $subject = "⏰ Reminder: Library book due tomorrow ($book_title)";
-                $body = "Dear **$recipient_name**,\n\nThis is a friendly reminder from **$inst_name** that your library book is due tomorrow.\n\n"
-                      . "📖 **Title:** $book_title\n"
-                      . "📅 **Due Date:** $formatted_due (Tomorrow)\n\n"
-                      . "Please ensure the book is returned on time to avoid overdue fines.\n\nThank you for using our library services!";
-            }
-
-            if (EmailService::sendCustomEmail($recipient_email, $subject, $body, $inst_name)) {
+            $templateKey = $is_overdue ? 'library_book_overdue' : 'library_book_due_tomorrow';
+            if (EmailService::sendTemplate($tx_inst_id, $recipient_email, $templateKey, [
+                'institution_name' => $inst_name,
+                'patron_name' => $recipient_name,
+                'book_title' => $book_title,
+                'due_date' => $formatted_due,
+                'library_url' => EmailService::getAppBaseUrl('student_management/student_library.php'),
+            ], 'LIBRARY')) {
                 $upd = $conn->prepare("UPDATE library_transactions SET last_reminder_sent = NOW() WHERE id = ? AND institution_id = ?");
                 if ($upd) {
                     $tx_id = (int)$tx['id'];
@@ -2134,10 +2237,66 @@ class LibraryService {
     }
 
     /**
+     * Release expired reservation holds so the next waiting patron can move forward.
+     */
+    public static function releaseExpiredReservationHolds(mysqli $conn, int $inst_id, int $book_id = 0): int {
+        $sql = "
+            UPDATE library_reservations
+            SET status = 'cancelled'
+            WHERE institution_id = ?
+              AND status = 'notified'
+              AND expires_at IS NOT NULL
+              AND expires_at <= NOW()
+        ";
+        $types = 'i';
+        $params = [$inst_id];
+        if ($book_id > 0) {
+            $sql .= " AND book_id = ?";
+            $types .= 'i';
+            $params[] = $book_id;
+        }
+
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) return 0;
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $released = max(0, $stmt->affected_rows);
+        $stmt->close();
+        return $released;
+    }
+
+    public static function processExpiredReservationHolds(mysqli $conn): int {
+        $stmt = $conn->prepare("
+            SELECT DISTINCT institution_id, book_id
+            FROM library_reservations
+            WHERE status = 'notified'
+              AND expires_at IS NOT NULL
+              AND expires_at <= NOW()
+        ");
+        if (!$stmt) return 0;
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $released = 0;
+        foreach ($rows as $row) {
+            $instId = (int)$row['institution_id'];
+            $bookId = (int)$row['book_id'];
+            $released += self::releaseExpiredReservationHolds($conn, $instId, $bookId);
+            self::autoNotifyNextReservation($conn, $instId, $bookId, 48, false);
+        }
+        return $released;
+    }
+
+    /**
      * Get ordered reservation queue for a specific book with computed FIFO positions
      */
     public static function getReservationQueue(mysqli $conn, int $inst_id, int $book_id): array {
         if ($book_id <= 0) return [];
+
+        if (self::releaseExpiredReservationHolds($conn, $inst_id, $book_id) > 0) {
+            self::autoNotifyNextReservation($conn, $inst_id, $book_id, 48, false);
+        }
         
         $stmt = $conn->prepare("
             SELECT r.*,
@@ -2200,10 +2359,92 @@ class LibraryService {
     }
 
     /**
+     * Get complete reservation history & audit trail for a specific book (all statuses: waiting, notified, fulfilled, cancelled, expired)
+     * Note: This is a read-only query and does NOT mutate state or release holds.
+     */
+    public static function getReservationHistory(mysqli $conn, int $inst_id, int $book_id, int $limit = 100): array {
+        if ($book_id <= 0) return [];
+        $limit = max(1, min(200, $limit));
+
+        $stmt = $conn->prepare("
+            SELECT r.*,
+                   CASE
+                       WHEN r.borrower_type = 'student' THEN s.name
+                       WHEN r.borrower_type = 'staff' THEN u.name
+                       ELSE 'Unknown'
+                   END as requester_name,
+                   CASE
+                       WHEN r.borrower_type = 'student' THEN s.roll_no
+                       ELSE NULL
+                   END as roll_number,
+                   CASE
+                       WHEN r.borrower_type = 'student' THEN COALESCE(d.name, '')
+                       ELSE NULL
+                   END as dept_name,
+                   CASE
+                       WHEN r.borrower_type = 'student' THEN s.email
+                       WHEN r.borrower_type = 'staff' THEN u.email
+                       ELSE NULL
+                   END as requester_email,
+                   b.title as book_title,
+                   b.available_qty,
+                   b.total_qty
+            FROM library_reservations r
+            JOIN library_books b ON b.id = r.book_id AND b.institution_id = r.institution_id
+            LEFT JOIN students s ON (r.borrower_type = 'student' AND r.student_id = s.id AND s.institution_id = r.institution_id)
+            LEFT JOIN departments d ON (s.department_id = d.id AND d.institution_id = s.institution_id)
+            LEFT JOIN users u ON (r.borrower_type = 'staff' AND r.staff_id = u.id AND u.institution_id = r.institution_id)
+            WHERE r.institution_id = ? AND r.book_id = ?
+            ORDER BY r.id DESC
+            LIMIT ?
+        ");
+        if (!$stmt) return [];
+        $stmt->bind_param("iii", $inst_id, $book_id, $limit);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $now = time();
+        $history = [];
+        foreach ($rows as $row) {
+            $isExpired = false;
+            $hoursLeft = null;
+            if (!empty($row['expires_at'])) {
+                $expTime = strtotime($row['expires_at']);
+                if ($expTime < $now) {
+                    $isExpired = true;
+                    $hoursLeft = 0;
+                } else {
+                    $hoursLeft = round(($expTime - $now) / 3600, 1);
+                }
+            }
+            $row['is_expired'] = $isExpired;
+            $row['hours_remaining'] = $hoursLeft;
+
+            // Determine friendly display status (recognizing automatically expired/released holds vs manual cancellations)
+            $displayStatus = $row['status'];
+            if ($row['status'] === 'cancelled' && !empty($row['notified_at']) && !empty($row['expires_at'])) {
+                $expTime = strtotime($row['expires_at']);
+                $updTime = !empty($row['updated_at']) ? strtotime($row['updated_at']) : 0;
+                // Only classify as expired_released if cancellation timestamp is at or after the expiry timestamp
+                if ($updTime > 0 && $updTime >= $expTime) {
+                    $displayStatus = 'expired_released';
+                }
+            }
+            $row['display_status'] = $displayStatus;
+            $history[] = $row;
+        }
+        return $history;
+    }
+
+    /**
      * Auto-notify next waiting reservation patron on book return
      */
-    public static function autoNotifyNextReservation(mysqli $conn, int $inst_id, int $book_id, int $holdingHours = 48): ?array {
+    public static function autoNotifyNextReservation(mysqli $conn, int $inst_id, int $book_id, int $holdingHours = 48, bool $releaseExpired = true): ?array {
         if ($book_id <= 0) return null;
+        if ($releaseExpired) {
+            self::releaseExpiredReservationHolds($conn, $inst_id, $book_id);
+        }
 
         // Check if available stock > 0
         $bStmt = $conn->prepare("SELECT available_qty, title FROM library_books WHERE id = ? AND institution_id = ?");
@@ -2231,7 +2472,8 @@ class LibraryService {
         // Find the earliest 'waiting' reservation (FIFO)
         $nextStmt = $conn->prepare("
             SELECT r.id, r.borrower_type, r.student_id, r.staff_id,
-                   CASE WHEN r.borrower_type = 'student' THEN s.name WHEN r.borrower_type = 'staff' THEN u.name ELSE 'Patron' END as requester_name
+                   CASE WHEN r.borrower_type = 'student' THEN s.name WHEN r.borrower_type = 'staff' THEN u.name ELSE 'Patron' END as requester_name,
+                   CASE WHEN r.borrower_type = 'student' THEN s.email WHEN r.borrower_type = 'staff' THEN u.email ELSE NULL END as requester_email
             FROM library_reservations r
             LEFT JOIN students s ON (r.borrower_type = 'student' AND r.student_id = s.id AND s.institution_id = r.institution_id)
             LEFT JOIN users u ON (r.borrower_type = 'staff' AND r.staff_id = u.id AND u.institution_id = r.institution_id)
@@ -2262,12 +2504,25 @@ class LibraryService {
         $updRes->close();
 
         if ($affected > 0) {
+            $emailQueued = false;
+            if (!empty($nextRes['requester_email']) && filter_var($nextRes['requester_email'], FILTER_VALIDATE_EMAIL)) {
+                require_once __DIR__ . '/email_service.php';
+                $emailQueued = EmailService::sendTemplate($inst_id, $nextRes['requester_email'], 'library_reservation_available', [
+                    'patron_name' => $nextRes['requester_name'],
+                    'book_title' => $book['title'],
+                    'holding_hours' => (string)$holdingHours,
+                    'expires_at' => date('d M Y, h:i A', strtotime("+{$holdingHours} hours")),
+                    'library_url' => EmailService::getAppBaseUrl('student_management/student_library.php'),
+                ], 'LIBRARY');
+            }
+
             return [
                 'reservation_id' => $resId,
                 'book_id'        => $book_id,
                 'book_title'     => $book['title'],
                 'requester_name' => $nextRes['requester_name'],
-                'holding_hours'  => $holdingHours
+                'holding_hours'  => $holdingHours,
+                'email_queued'   => $emailQueued
             ];
         }
 
@@ -2821,7 +3076,7 @@ class LibraryService {
     }
 
     /**
-     * Live scan input during an audit session (Non-destructive to live catalog)
+     * Live scan input during an audit session (Non-destructive to live catalog, transactional & concurrency-safe)
      */
     public static function scanAuditItem(mysqli $conn, int $inst_id, int $session_id, string $code, string $condition = 'good', string $admin_email = ''): array {
         $rawCode = trim($code);
@@ -2832,115 +3087,125 @@ class LibraryService {
         $cleanIsbn = str_replace(['-', ' ', '_'], '', $rawCode);
         $numericId = ctype_digit($rawCode) ? (int)$rawCode : 0;
 
-        // Check if session is active
-        $sStmt = $conn->prepare("SELECT id, status FROM library_audit_sessions WHERE id = ? AND institution_id = ?");
-        $sStmt->bind_param("ii", $session_id, $inst_id);
-        $sStmt->execute();
-        $session = $sStmt->get_result()->fetch_assoc();
-        $sStmt->close();
+        $conn->begin_transaction();
+        try {
+            // Lock and verify session row under transaction
+            $sStmt = $conn->prepare("SELECT id, status FROM library_audit_sessions WHERE id = ? AND institution_id = ? FOR UPDATE");
+            $sStmt->bind_param("ii", $session_id, $inst_id);
+            $sStmt->execute();
+            $session = $sStmt->get_result()->fetch_assoc();
+            $sStmt->close();
 
-        if (!$session || $session['status'] !== 'in_progress') {
-            return ['success' => false, 'message' => 'Audit session is not currently active.'];
-        }
-
-        // 1. Check if item exists in session items
-        $findItem = $conn->prepare("
-            SELECT i.* FROM library_audit_session_items i
-            WHERE i.session_id = ? AND i.institution_id = ?
-              AND (
-                  i.scanned_isbn = ?
-                  OR REPLACE(REPLACE(REPLACE(i.scanned_isbn, '-', ''), ' ', ''), '_', '') = ?
-                  OR (i.book_id = ? AND ? > 0)
-              )
-            LIMIT 1
-        ");
-        $findItem->bind_param("iissii", $session_id, $inst_id, $rawCode, $cleanIsbn, $numericId, $numericId);
-        $findItem->execute();
-        $item = $findItem->get_result()->fetch_assoc();
-        $findItem->close();
-
-        if ($item) {
-            // Existing item in snapshot
-            $itemId = (int)$item['id'];
-            $newScanned = (int)$item['scanned_qty'] + 1;
-            $expQty = (int)$item['expected_qty'];
-            $newDisc = $newScanned - $expQty;
-
-            $status = 'matched';
-            if ($condition === 'damaged') {
-                $status = 'damaged';
-            } elseif ($newScanned > $expQty) {
-                $status = 'surplus';
-            } elseif ($newScanned < $expQty) {
-                $status = 'missing';
+            if (!$session || $session['status'] !== 'in_progress') {
+                $conn->rollback();
+                return ['success' => false, 'message' => 'Audit session is not currently active.'];
             }
 
-            $updItem = $conn->prepare("
-                UPDATE library_audit_session_items 
-                SET scanned_qty = ?, discrepancy_qty = ?, item_status = ?, last_scanned_at = NOW() 
-                WHERE id = ? AND institution_id = ?
-            ");
-            $updItem->bind_param("iisii", $newScanned, $newDisc, $status, $itemId, $inst_id);
-            $updItem->execute();
-            $updItem->close();
-
-            $scannedTitle = $item['scanned_title'];
-        } else {
-            // Check if book exists in main catalog
-            $findBook = $conn->prepare("
-                SELECT id, isbn, title, available_qty FROM library_books
-                WHERE institution_id = ?
+            // 1. Check if item exists in session items with FOR UPDATE
+            $findItem = $conn->prepare("
+                SELECT i.* FROM library_audit_session_items i
+                WHERE i.session_id = ? AND i.institution_id = ?
                   AND (
-                      isbn = ?
-                      OR REPLACE(REPLACE(REPLACE(isbn, '-', ''), ' ', ''), '_', '') = ?
-                      OR (id = ? AND ? > 0)
+                      i.scanned_isbn = ?
+                      OR REPLACE(REPLACE(REPLACE(i.scanned_isbn, '-', ''), ' ', ''), '_', '') = ?
+                      OR (i.book_id = ? AND ? > 0)
                   )
-                LIMIT 1
+                LIMIT 1 FOR UPDATE
             ");
-            $findBook->bind_param("issii", $inst_id, $rawCode, $cleanIsbn, $numericId, $numericId);
-            $findBook->execute();
-            $catBook = $findBook->get_result()->fetch_assoc();
-            $findBook->close();
+            $findItem->bind_param("iissii", $session_id, $inst_id, $rawCode, $cleanIsbn, $numericId, $numericId);
+            $findItem->execute();
+            $item = $findItem->get_result()->fetch_assoc();
+            $findItem->close();
 
-            if ($catBook) {
-                $bId = (int)$catBook['id'];
-                $scannedTitle = $catBook['title'];
-                $scannedIsbn = $catBook['isbn'] ?: $rawCode;
-                $status = ($condition === 'damaged') ? 'damaged' : 'surplus';
+            if ($item) {
+                // Existing item in snapshot
+                $itemId = (int)$item['id'];
+                $newScanned = (int)$item['scanned_qty'] + 1;
+                $expQty = (int)$item['expected_qty'];
+                $newDisc = $newScanned - $expQty;
+
+                $status = 'matched';
+                if ($condition === 'damaged') {
+                    $status = 'damaged';
+                } elseif ($newScanned > $expQty) {
+                    $status = 'surplus';
+                } elseif ($newScanned < $expQty) {
+                    $status = 'missing';
+                }
+
+                $updItem = $conn->prepare("
+                    UPDATE library_audit_session_items
+                    SET scanned_qty = ?, discrepancy_qty = ?, item_status = ?, last_scanned_at = NOW()
+                    WHERE id = ? AND institution_id = ?
+                ");
+                $updItem->bind_param("iisii", $newScanned, $newDisc, $status, $itemId, $inst_id);
+                $updItem->execute();
+                $updItem->close();
+
+                $scannedTitle = $item['scanned_title'];
             } else {
-                return [
-                    'success' => false,
-                    'message' => "Scan Rejected: Barcode / ISBN '{$rawCode}' was not found in the library catalog."
-                ];
+                // Check if book exists in main catalog with FOR UPDATE
+                $findBook = $conn->prepare("
+                    SELECT id, isbn, title, available_qty FROM library_books
+                    WHERE institution_id = ?
+                      AND (
+                          isbn = ?
+                          OR REPLACE(REPLACE(REPLACE(isbn, '-', ''), ' ', ''), '_', '') = ?
+                          OR (id = ? AND ? > 0)
+                      )
+                    LIMIT 1 FOR UPDATE
+                ");
+                $findBook->bind_param("issii", $inst_id, $rawCode, $cleanIsbn, $numericId, $numericId);
+                $findBook->execute();
+                $catBook = $findBook->get_result()->fetch_assoc();
+                $findBook->close();
+
+                if ($catBook) {
+                    $bId = (int)$catBook['id'];
+                    $scannedTitle = $catBook['title'];
+                    $scannedIsbn = $catBook['isbn'] ?: $rawCode;
+                    $status = ($condition === 'damaged') ? 'damaged' : 'surplus';
+                } else {
+                    $conn->rollback();
+                    return [
+                        'success' => false,
+                        'message' => "Scan Rejected: Barcode / ISBN '{$rawCode}' was not found in the library catalog."
+                    ];
+                }
+
+                $insNew = $conn->prepare("
+                    INSERT INTO library_audit_session_items
+                    (institution_id, session_id, book_id, scanned_isbn, scanned_title, expected_qty, scanned_qty, discrepancy_qty, item_status, last_scanned_at)
+                    VALUES (?, ?, ?, ?, ?, 0, 1, 1, ?, NOW())
+                ");
+                $insNew->bind_param("iiisss", $inst_id, $session_id, $bId, $scannedIsbn, $scannedTitle, $status);
+                $insNew->execute();
+                $itemId = (int)$conn->insert_id;
+                $insNew->close();
+                $newScanned = 1;
+                $expQty = 0;
+                $newDisc = 1;
             }
 
-            $insNew = $conn->prepare("
-                INSERT INTO library_audit_session_items 
-                (institution_id, session_id, book_id, scanned_isbn, scanned_title, expected_qty, scanned_qty, discrepancy_qty, item_status, last_scanned_at) 
-                VALUES (?, ?, ?, ?, ?, 0, 1, 1, ?, NOW())
-            ");
-            $insNew->bind_param("iiisss", $inst_id, $session_id, $bId, $scannedIsbn, $scannedTitle, $status);
-            $insNew->execute();
-            $itemId = (int)$conn->insert_id;
-            $insNew->close();
-            $newScanned = 1;
-            $expQty = 0;
-            $newDisc = 1;
+            // Recalculate session totals within the transaction
+            self::recalculateAuditSessionTotals($conn, $inst_id, $session_id);
+
+            $conn->commit();
+
+            return [
+                'success'          => true,
+                'item_id'          => $itemId,
+                'title'            => $scannedTitle,
+                'scanned_qty'      => $newScanned,
+                'expected_qty'     => $expQty,
+                'discrepancy_qty'  => $newDisc,
+                'status'           => $status,
+                'message'          => "Recorded scan for \"$scannedTitle\" (Total scanned: $newScanned / Exp: $expQty)"
+            ];
+        } catch (Throwable $e) {
+            $conn->rollback();
+            return ['success' => false, 'message' => 'Scan processing failed: ' . $e->getMessage()];
         }
-
-        // Recalculate session totals
-        self::recalculateAuditSessionTotals($conn, $inst_id, $session_id);
-
-        return [
-            'success'          => true,
-            'item_id'          => $itemId,
-            'title'            => $scannedTitle,
-            'scanned_qty'      => $newScanned,
-            'expected_qty'     => $expQty,
-            'discrepancy_qty'  => $newDisc,
-            'status'           => $status,
-            'message'          => "Recorded scan for \"$scannedTitle\" (Total scanned: $newScanned / Exp: $expQty)"
-        ];
     }
 
     /**
@@ -3022,13 +3287,15 @@ class LibraryService {
         $exp = max(1, (int)$session['total_expected_books']);
         $matched = (int)$session['total_matched_titles'];
         $progressPct = min(100, round(($matched / $exp) * 100, 1));
+        $isScopedAudit = (!empty($session['target_rack']) && $session['target_rack'] !== 'all') || (!empty($session['target_category']) && $session['target_category'] !== 'all');
 
         return [
-            'success'      => true,
-            'session'      => $session,
-            'progress_pct' => $progressPct,
-            'items'        => $items,
-            'filter'       => $filter
+            'success'         => true,
+            'session'         => $session,
+            'is_scoped_audit' => $isScopedAudit,
+            'progress_pct'    => $progressPct,
+            'items'           => $items,
+            'filter'          => $filter
         ];
     }
 
@@ -3045,24 +3312,26 @@ class LibraryService {
     ): array {
         if ($session_id <= 0) return ['success' => false, 'message' => 'Invalid session ID.'];
 
-        $sStmt = $conn->prepare("SELECT id, session_name, status FROM library_audit_sessions WHERE id = ? AND institution_id = ?");
-        $sStmt->bind_param("ii", $session_id, $inst_id);
-        $sStmt->execute();
-        $session = $sStmt->get_result()->fetch_assoc();
-        $sStmt->close();
-
-        if (!$session || $session['status'] !== 'in_progress') {
-            return ['success' => false, 'message' => 'Audit session is not in progress or already finalized.'];
-        }
-
         if (trim($reason) === '') {
             $reason = 'Physical stock audit reconciliation';
         }
 
         $conn->begin_transaction();
         try {
-            // Fetch all items for this session
-            $getItems = $conn->prepare("SELECT * FROM library_audit_session_items WHERE session_id = ? AND institution_id = ?");
+            // Lock and verify session row under transaction to prevent concurrent double-reconciliation
+            $sStmt = $conn->prepare("SELECT id, session_name, target_rack, target_category, status FROM library_audit_sessions WHERE id = ? AND institution_id = ? FOR UPDATE");
+            $sStmt->bind_param("ii", $session_id, $inst_id);
+            $sStmt->execute();
+            $session = $sStmt->get_result()->fetch_assoc();
+            $sStmt->close();
+
+            if (!$session || $session['status'] !== 'in_progress') {
+                $conn->rollback();
+                return ['success' => false, 'message' => 'Audit session is not in progress or already finalized.'];
+            }
+
+            // Fetch all items for this session with FOR UPDATE
+            $getItems = $conn->prepare("SELECT * FROM library_audit_session_items WHERE session_id = ? AND institution_id = ? FOR UPDATE");
             $getItems->bind_param("ii", $session_id, $inst_id);
             $getItems->execute();
             $items = $getItems->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -3071,12 +3340,15 @@ class LibraryService {
             $reconciledCount = 0;
             $updItem = $conn->prepare("UPDATE library_audit_session_items SET reconciliation_status = ?, reconciliation_note = ? WHERE id = ? AND institution_id = ?");
             $lockBook = $conn->prepare("SELECT id, title, total_qty, available_qty FROM library_books WHERE id = ? AND institution_id = ? FOR UPDATE");
+            $countLoans = $conn->prepare("SELECT COUNT(*) AS active_loans FROM library_transactions WHERE book_id = ? AND institution_id = ? AND status IN ('issued', 'overdue')");
             $updBook = $conn->prepare("UPDATE library_books SET total_qty = ?, available_qty = ? WHERE id = ? AND institution_id = ?");
+            $isScopedAudit = (!empty($session['target_rack']) && $session['target_rack'] !== 'all') || (!empty($session['target_category']) && $session['target_category'] !== 'all');
 
             foreach ($items as $it) {
                 $itemId = (int)$it['id'];
-                $bId = (int)($it['book_id'] ?? 0);
+                $bId = (int)$it['book_id'];
                 $action = $actions[$itemId] ?? 'accept_scan'; // default accept_scan or ignore
+                $expQty = (int)$it['expected_qty'];
 
                 if ($action === 'accept_scan' && $bId > 0) {
                     $lockBook->bind_param("ii", $bId, $inst_id);
@@ -3086,27 +3358,49 @@ class LibraryService {
                     if ($bRow) {
                         $prevTot = (int)$bRow['total_qty'];
                         $prevAvail = (int)$bRow['available_qty'];
-                        $scanned = (int)$it['scanned_qty'];
-                        $exp = (int)$it['expected_qty'];
-                        $diff = $scanned - $exp;
+                        $scannedShelf = (int)$it['scanned_qty'];
 
-                        // New quantities
-                        $newAvail = max(0, $prevAvail + $diff);
-                        $newTot = max($newAvail, $prevTot + $diff);
+                        // If expected_qty is 0 in a scoped audit, this is a location exception.
+                        // Do NOT mutate the book's catalog quantities. Preserve its home inventory.
+                        if ($expQty === 0 && $isScopedAudit) {
+                            $recStatus = 'reconciled';
+                            $note = "Location exception: $scannedShelf copy(ies) verified on audited shelf outside catalog home location; catalog inventory preserved ($prevTot total, $prevAvail available)";
+                        } else {
+                            // In-scope audit item OR full-catalog audit (where extra physical copies found legitimately increment inventory)
+                            // Query active loans at the exact moment of reconciliation to prevent circulation drift
+                            $countLoans->bind_param("ii", $bId, $inst_id);
+                            $countLoans->execute();
+                            $loanRow = $countLoans->get_result()->fetch_assoc();
+                            $activeLoans = (int)($loanRow['active_loans'] ?? 0);
 
-                        $updBook->bind_param("iiii", $newTot, $newAvail, $bId, $inst_id);
-                        $updBook->execute();
+                            // Physical shelf availability is verified by the audit count
+                            $newAvail = max(0, $scannedShelf);
+                            // True total catalog inventory is verified shelf copies + active loans in circulation
+                            $newTot = max($newAvail, $scannedShelf + $activeLoans);
 
-                        // Log stock adjustment
-                        self::logStockAdjustment(
-                            $conn, $inst_id, $bId, 'manual_edit', abs($diff),
-                            $prevTot, $newTot, $prevAvail, $newAvail,
-                            "Session #$session_id reconciliation: $reason", $admin_email
-                        );
+                            $qtyDiff = abs($newTot - $prevTot);
+
+                            if ($newTot !== $prevTot || $newAvail !== $prevAvail) {
+                                $updBook->bind_param("iiii", $newTot, $newAvail, $bId, $inst_id);
+                                $updBook->execute();
+
+                                // Log stock adjustment
+                                self::logStockAdjustment(
+                                    $conn, $inst_id, $bId, 'manual_edit', max(1, $qtyDiff),
+                                    $prevTot, $newTot, $prevAvail, $newAvail,
+                                    "Session #$session_id reconciliation: $reason (Shelf: $scannedShelf, Loans: $activeLoans)", $admin_email
+                                );
+                            }
+
+                            $recStatus = 'reconciled';
+                            $note = ($newTot === $prevTot && $newAvail === $prevAvail)
+                                ? "Verified exact inventory match (Shelf: $scannedShelf, Loans: $activeLoans)"
+                                : "Reconciled live stock to physical scan (Shelf: $scannedShelf, Loans: $activeLoans, New Total: $newTot)";
+                        }
+                    } else {
+                        $recStatus = 'ignored';
+                        $note = "Discrepancy reviewed and acknowledged without catalog mutation";
                     }
-
-                    $recStatus = 'reconciled';
-                    $note = "Adjusted live stock to match verified scan count ($scanned)";
                 } else {
                     $recStatus = 'ignored';
                     $note = "Discrepancy reviewed and acknowledged without catalog mutation";
@@ -3117,6 +3411,7 @@ class LibraryService {
                 $reconciledCount++;
             }
 
+            $countLoans->close();
             $lockBook->close();
             $updBook->close();
             $updItem->close();
