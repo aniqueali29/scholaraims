@@ -221,7 +221,7 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 ### 4.4 Attendance and academic operations
 
 - [x] Focused academic regression: attendance batch, grading/performance boundary, online-class scheduling, homework/quiz ownership, and 7/7 academic audience/timetable browser workflows passed.
-- [ ] Subject attendance, daily/gate attendance, QR scanning, record corrections, exports, and attendance analytics.
+- [x] Subject attendance, daily/gate attendance, QR scanning, record corrections, exports, and attendance analytics (`tests/test_attendance_lifecycle_and_verification.php`, `specs/33_attendance_lifecycle_and_verification.spec.js`, `tests/test_attendance_batch.php`).
 - [ ] Timetable create/edit/copy/delete/drag/drop, repeated days, room/teacher/class conflicts, print view, and restricted program scope.
 - [ ] Homework, online classes, quizzes, grading setup, performance entry, student results, and historical archived-subject visibility.
 

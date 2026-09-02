@@ -1,0 +1,111 @@
+// @ts-check
+const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('child_process');
+const path = require('path');
+const { AuthHelper, getTestCredentials } = require('../helpers/auth.helper');
+const { ErrorMonitor } = require('../helpers/error-monitor');
+
+const credentials = getTestCredentials();
+const prefix = `E2E_TEST_ATT_${Date.now().toString(36).toUpperCase()}_`;
+const fixtureScript = path.resolve(__dirname, '../setup_attendance_fixtures.php');
+const phpBinary = process.env.PHP_BINARY || 'C:\\xampp\\php\\php.exe';
+let fixture;
+
+function runFixture(action) {
+  return JSON.parse(execFileSync(phpBinary, [fixtureScript, action, credentials.admin.email, prefix], { encoding: 'utf8' }).trim());
+}
+
+test.describe('Phase 4.4 Track 4.4.1 — Attendance Engines & Verification', () => {
+  test.beforeAll(() => {
+    if (!credentials.admin?.email || !credentials.admin?.password) return;
+    fixture = runFixture('setup');
+  });
+
+  test.afterAll(() => {
+    if (fixture) runFixture('cleanup');
+  });
+
+  test('33.01: Subject attendance register loads filter controls, mode switch tabs, and summary sidebar without errors', async ({ page }) => {
+    test.skip(!credentials.admin?.email || !credentials.admin?.password, 'Admin test credentials not configured');
+    expect(fixture?.studentId).toBeGreaterThan(0);
+
+    const errorMonitor = new ErrorMonitor(page);
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.admin.email, credentials.admin.password);
+
+    // Open subject attendance register via app shell with class filter
+    await page.goto(`student_management/index.php?module=attendance.php&class=${encodeURIComponent(fixture.className)}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.attendance-page-wrap')).toBeVisible({ timeout: 15000 });
+
+    // Verify tabs bar
+    const tabsBar = page.locator('#attendanceTabs');
+    await expect(tabsBar).toBeVisible();
+    await expect(page.locator('#manual-tab')).toBeVisible();
+    await expect(page.locator('#individual-tab')).toBeVisible();
+    await expect(page.locator('#qr-tab')).toBeVisible();
+
+    // Verify manual mode content area
+    await expect(page.locator('#manual-mode')).toBeVisible();
+
+    // Verify date navigation and filter bar in header
+    await expect(page.locator('.attendance-page-wrap select[name="class"]').or(page.locator('#classSelect')).or(page.locator('select').first())).toBeVisible();
+
+    errorMonitor.assertNoErrors('33.01 Subject Attendance Register');
+  });
+
+  test('33.02: Daily kiosk and scanner dashboard loads viewfinder, card input, and live KPI stats chips', async ({ page }) => {
+    test.skip(!credentials.admin?.email || !credentials.admin?.password, 'Admin test credentials not configured');
+    expect(fixture?.studentId).toBeGreaterThan(0);
+
+    const errorMonitor = new ErrorMonitor(page);
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.admin.email, credentials.admin.password);
+
+    // Open global kiosk attendance via app shell
+    await page.goto('student_management/index.php?module=global_attendance.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.kiosk-page-wrap')).toBeVisible({ timeout: 15000 });
+
+    // Verify scanner card and input element
+    const scannerWrapper = page.locator('#scannerWrapper');
+    await expect(scannerWrapper).toBeVisible();
+
+    const qrInput = page.locator('#qrInput');
+    await expect(qrInput).toBeAttached();
+
+    // Verify KPI stats dashboard cards
+    const statsRow = page.locator('#statsRow');
+    await expect(statsRow).toBeVisible();
+    await expect(page.locator('#stat-total')).toBeVisible();
+
+    errorMonitor.assertNoErrors('33.02 Daily Kiosk Scanner Dashboard');
+  });
+
+  test('33.03: Smart QR attendance tab switches cleanly and exposes session controls', async ({ page }) => {
+    test.skip(!credentials.admin?.email || !credentials.admin?.password, 'Admin test credentials not configured');
+    expect(fixture?.studentId).toBeGreaterThan(0);
+
+    const errorMonitor = new ErrorMonitor(page);
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.admin.email, credentials.admin.password);
+
+    await page.goto('student_management/index.php?module=attendance.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.attendance-page-wrap')).toBeVisible({ timeout: 15000 });
+
+    // Click on Smart QR Mode tab
+    const qrTab = page.locator('#qr-tab');
+    await qrTab.click();
+
+    // Verify QR mode pane becomes active
+    const qrPane = page.locator('#qr-mode');
+    await expect(qrPane).toBeVisible({ timeout: 5000 });
+
+    // Verify QR setup configuration inputs
+    const qrSetup = page.locator('#qrSetup');
+    await expect(qrSetup).toBeVisible();
+
+    const startBtn = qrSetup.locator('button[data-attendance-action="start-qr"]');
+    await expect(startBtn).toBeVisible();
+
+    errorMonitor.assertNoErrors('33.03 Smart QR Attendance Tab');
+  });
+});

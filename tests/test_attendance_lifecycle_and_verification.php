@@ -1,0 +1,382 @@
+<?php
+/**
+ * ScholarAIMS - Comprehensive Attendance Lifecycle & Verification Test Suite
+ * Phase 4.4 Track 4.4.1: Attendance Engines & Verification
+ */
+
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/AttendanceService.php';
+
+function att_test_assert(bool $condition, string $message): void {
+    if (!$condition) {
+        throw new RuntimeException("FAIL: " . $message);
+    }
+}
+
+$suffix = strtoupper(bin2hex(random_bytes(4)));
+$prefix = 'DEV_TEST_ATT_' . $suffix;
+$emailA = 'dev_att_a_' . strtolower($suffix) . '@example.invalid';
+$emailB = 'dev_att_b_' . strtolower($suffix) . '@example.invalid';
+
+$tenantA = 0;
+$exitCode = 0;
+$tenantB = 0;
+$sessA = 0;
+$sessB = 0;
+$adminUserA = 0;
+$studentA1 = 0;
+$studentA2 = 0;
+$studentA3 = 0;
+$studentA4 = 0;
+$studentB1 = 0;
+$subjA = 0;
+$subjB = 0;
+
+echo "=== Running Phase 4.4 Track 4.4.1 Attendance Engines & Verification Suite ===\n";
+
+try {
+    // 1. Create Isolated Tenant A
+    $nameA = 'Attendance Institute A ' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status) VALUES (?, ?, 'approved')");
+    $stmt->bind_param('ss', $nameA, $emailA);
+    $stmt->execute();
+    $tenantA = (int)$conn->insert_id;
+    $stmt->close();
+
+    // 2. Create Isolated Tenant B
+    $nameB = 'Attendance Institute B ' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status) VALUES (?, ?, 'approved')");
+    $stmt->bind_param('ss', $nameB, $emailB);
+    $stmt->execute();
+    $tenantB = (int)$conn->insert_id;
+    $stmt->close();
+
+    // Sessions
+    $sessNameA = 'Session A ' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
+    $stmt->bind_param('iss', $tenantA, $sessNameA, $sessNameA);
+    $stmt->execute();
+    $sessA = (int)$conn->insert_id;
+    $stmt->close();
+
+    $sessNameB = 'Session B ' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
+    $stmt->bind_param('iss', $tenantB, $sessNameB, $sessNameB);
+    $stmt->execute();
+    $sessB = (int)$conn->insert_id;
+    $stmt->close();
+
+    // Update active_session_id
+    $conn->query("UPDATE institutions SET active_session_id = {$sessA} WHERE id = {$tenantA}");
+    $conn->query("UPDATE institutions SET active_session_id = {$sessB} WHERE id = {$tenantB}");
+
+    // Admin User for Tenant A
+    $stmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role) VALUES (?, ?, ?, 'hash', 'institution_admin')");
+    $uNameA = 'admin_att_' . strtolower($suffix);
+    $stmt->bind_param('iss', $tenantA, $uNameA, $emailA);
+    $stmt->execute();
+    $adminUserA = (int)$conn->insert_id;
+    $stmt->close();
+
+    // Subjects
+    $className = 'Class-10';
+    $sectionA = 'A';
+    $subjNameA = 'Mathematics ' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section) VALUES (?, ?, ?, ?)");
+    $stmt->bind_param('isss', $tenantA, $subjNameA, $className, $sectionA);
+    $stmt->execute();
+    $subjA = (int)$conn->insert_id;
+    $stmt->close();
+
+    $subjNameB = 'Physics ' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section) VALUES (?, ?, ?, ?)");
+    $stmt->bind_param('isss', $tenantB, $subjNameB, $className, $sectionA);
+    $stmt->execute();
+    $subjB = (int)$conn->insert_id;
+    $stmt->close();
+
+    // Students for Tenant A (4 students in Class-10 Section A)
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status, parent_phone) VALUES (?, ?, ?, ?, ?, ?, 'active', '+923001234567')");
+    
+    $roll1 = 'R1-' . $suffix; $name1 = 'Student One';
+    $stmt->bind_param('iissss', $tenantA, $sessA, $roll1, $name1, $className, $sectionA);
+    $stmt->execute(); $studentA1 = (int)$conn->insert_id;
+
+    $roll2 = 'R2-' . $suffix; $name2 = 'Student Two';
+    $stmt->bind_param('iissss', $tenantA, $sessA, $roll2, $name2, $className, $sectionA);
+    $stmt->execute(); $studentA2 = (int)$conn->insert_id;
+
+    $roll3 = 'R3-' . $suffix; $name3 = 'Student Three';
+    $stmt->bind_param('iissss', $tenantA, $sessA, $roll3, $name3, $className, $sectionA);
+    $stmt->execute(); $studentA3 = (int)$conn->insert_id;
+
+    $roll4 = 'R4-' . $suffix; $name4 = 'Student Four';
+    $stmt->bind_param('iissss', $tenantA, $sessA, $roll4, $name4, $className, $sectionA);
+    $stmt->execute(); $studentA4 = (int)$conn->insert_id;
+    $stmt->close();
+
+    // Student for Tenant B
+    $rollB = 'RB-' . $suffix; $nameB1 = 'Foreign Student';
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, 'active')");
+    $stmt->bind_param('iissss', $tenantB, $sessB, $rollB, $nameB1, $className, $sectionA);
+    $stmt->execute();
+    $studentB1 = (int)$conn->insert_id;
+    $stmt->close();
+
+    // Instantiate AttendanceService
+    $serviceA = new AttendanceService($conn, $tenantA, $sessA, $adminUserA);
+    $serviceB = new AttendanceService($conn, $tenantB, $sessB, 0);
+
+    $today = date('Y-m-d');
+
+    // -----------------------------------------------------------------
+    // CASE 1: Subject Attendance Batch & Summary Statistics
+    // -----------------------------------------------------------------
+    echo "--- Case 1: Subject Attendance Batch & Summary Statistics ---\n";
+    $batchData = [
+        $studentA1 => 'present',
+        $studentA2 => 'late',
+        $studentA3 => 'absent'
+        // studentA4 is left unmarked
+    ];
+    $remarksData = [
+        $studentA2 => 'Traffic delay'
+    ];
+
+    $batchRes = $serviceA->markAttendanceBatch($today, $subjA, $batchData, $remarksData);
+    att_test_assert(($batchRes['success'] ?? false) === true, "Batch attendance marking failed: " . ($batchRes['message'] ?? ''));
+    att_test_assert((int)($batchRes['marked'] ?? 0) === 3, "Expected 3 marked records.");
+
+    // Verify stats
+    $stats = $serviceA->getAttendanceStats($today, $subjA, $className, $sectionA);
+    att_test_assert((int)$stats['total'] === 4, "Stats total should be 4 (got {$stats['total']})");
+    att_test_assert((int)$stats['present'] === 1, "Stats present should be 1 (got {$stats['present']})");
+    att_test_assert((int)$stats['late'] === 1, "Stats late should be 1 (got {$stats['late']})");
+    att_test_assert((int)$stats['absent'] === 1, "Stats absent should be 1 (got {$stats['absent']})");
+    att_test_assert((int)$stats['remaining'] === 1, "Stats remaining should be 1 (got {$stats['remaining']})");
+    echo "  [PASS] Batch attendance saved and getAttendanceStats correctly calculated breakdown (1 present, 1 late, 1 absent, 1 remaining)\n";
+
+    // -----------------------------------------------------------------
+    // CASE 2: Multi-Tenant Foreign Subject Rejection
+    // -----------------------------------------------------------------
+    echo "--- Case 2: Multi-Tenant Foreign Subject Rejection ---\n";
+    // 2.1 markIndividual with foreign subject
+    $indForeign = $serviceA->markIndividual($studentA1, 'present', '', $today, $subjB);
+    att_test_assert(($indForeign['success'] ?? true) === false, "markIndividual accepted foreign subject ID from Tenant B.");
+
+    // 2.2 markMultiRoll with foreign subject
+    $multiForeign = $serviceA->markMultiRoll([$roll1], [$studentA1], $today, $subjB, $className, $sectionA, 'present');
+    att_test_assert(($multiForeign['success'] ?? true) === false, "markMultiRoll accepted foreign subject ID from Tenant B.");
+
+    // 2.3 markRemainingAbsent with foreign subject
+    $remForeignRejected = false;
+    try {
+        $serviceA->markRemainingAbsent($today, $subjB, $className, $sectionA, 0);
+    } catch (Throwable $e) {
+        $remForeignRejected = true;
+    }
+    att_test_assert($remForeignRejected, "markRemainingAbsent did not reject foreign subject ID from Tenant B.");
+
+    // 2.4 createQrSession with foreign subject
+    $qrForeignRejected = false;
+    try {
+        $serviceA->createQrSession($className, $sectionA, $subjB, 0, 'localhost', '/student_management');
+    } catch (Throwable $e) {
+        $qrForeignRejected = true;
+    }
+    att_test_assert($qrForeignRejected, "createQrSession did not reject foreign subject ID from Tenant B.");
+    echo "  [PASS] Strict fail-closed tenant validation rejected foreign subject ID across markIndividual, markMultiRoll, markRemainingAbsent, and createQrSession\n";
+
+    // -----------------------------------------------------------------
+    // CASE 3: Individual Attendance Corrections & Remarks
+    // -----------------------------------------------------------------
+    echo "--- Case 3: Individual Attendance Corrections & Remarks ---\n";
+    // Change studentA3 from absent to present with remarks
+    $corrRes = $serviceA->markIndividual($studentA3, 'present', 'Corrected by admin with medical excuse', $today, $subjA);
+    att_test_assert(($corrRes['success'] ?? false) === true, "markIndividual failed: " . ($corrRes['message'] ?? ''));
+
+    $recStmt = $conn->prepare("SELECT status, remarks, check_in_time FROM attendance WHERE student_id = ? AND subject_id = ? AND date = ? AND institution_id = ?");
+    $recStmt->bind_param('iisi', $studentA3, $subjA, $today, $tenantA);
+    $recStmt->execute();
+    $recRow = $recStmt->get_result()->fetch_assoc();
+    $recStmt->close();
+
+    att_test_assert($recRow['status'] === 'present', "Status was not updated to present (got {$recRow['status']})");
+    att_test_assert($recRow['remarks'] === 'Corrected by admin with medical excuse', "Remarks were not preserved.");
+    att_test_assert(!empty($recRow['check_in_time']), "Check-in time was not populated on correction to present.");
+    echo "  [PASS] Individual attendance record corrected and ON DUPLICATE KEY UPDATE updated status, check-in time, and remarks\n";
+
+    // -----------------------------------------------------------------
+    // CASE 4: Multi-Roll Batch Marking & Auto-Mark Remaining Absent
+    // -----------------------------------------------------------------
+    echo "--- Case 4: Multi-Roll Batch Marking & Auto-Mark Remaining Absent ---\n";
+    // Student 4 is still unmarked for today on subjA.
+    $unmarkedCount = $serviceA->getUnmarkedCount($today, $subjA, $className, $sectionA, 0);
+    att_test_assert($unmarkedCount === 1, "Expected 1 unmarked student (studentA4), got {$unmarkedCount}");
+
+    // Mark remaining absent
+    $markedRem = $serviceA->markRemainingAbsent($today, $subjA, $className, $sectionA, 0, 'Auto Absent Check');
+    att_test_assert($markedRem === 1, "Expected 1 remaining student marked absent, got {$markedRem}");
+
+    $s4Stmt = $conn->prepare("SELECT status, remarks FROM attendance WHERE student_id = ? AND subject_id = ? AND date = ? AND institution_id = ?");
+    $s4Stmt->bind_param('iisi', $studentA4, $subjA, $today, $tenantA);
+    $s4Stmt->execute();
+    $s4Row = $s4Stmt->get_result()->fetch_assoc();
+    $s4Stmt->close();
+    att_test_assert($s4Row['status'] === 'absent', "Remaining student was not marked absent.");
+    att_test_assert($s4Row['remarks'] === 'Auto Absent Check', "Remarks mismatch on remaining absent.");
+    echo "  [PASS] Remaining unmarked student detected and auto-marked absent\n";
+
+    // -----------------------------------------------------------------
+    // CASE 5: Daily Gate / Kiosk Scanning Lifecycle
+    // -----------------------------------------------------------------
+    echo "--- Case 5: Daily Gate / Kiosk Scanning Lifecycle ---\n";
+    // Setup kiosk settings for tenant A
+    $kioskSettings = [
+        'enable_scanning'  => 1,
+        'checkin_start'    => '00:00:00',
+        'checkin_end'      => '23:59:59',
+        'late_starts_at'   => '23:59:00',
+        'checkout_start'   => null,
+        'checkout_end'     => null,
+        'messaging_mode'   => 'sms',
+        'enable_sms'       => 0,
+        'working_days'     => 'Mon,Tue,Wed,Thu,Fri,Sat,Sun'
+    ];
+
+    $scanRes1 = $serviceA->processKioskScan($roll1, $today, $kioskSettings, 'institution_admin');
+    att_test_assert(($scanRes1['success'] ?? false) === true, "First kiosk scan failed: " . ($scanRes1['message'] ?? ''));
+    att_test_assert(($scanRes1['checkin'] ?? false) === true, "Scan was not marked as checkin.");
+
+    // Verify row in global_attendance
+    $gaStmt = $conn->prepare("SELECT checkin_time, status FROM global_attendance WHERE student_id = ? AND att_date = ? AND institution_id = ?");
+    $gaStmt->bind_param('isi', $studentA1, $today, $tenantA);
+    $gaStmt->execute();
+    $gaRow = $gaStmt->get_result()->fetch_assoc();
+    $gaStmt->close();
+    att_test_assert(!empty($gaRow['checkin_time']), "global_attendance checkin_time missing.");
+    att_test_assert($gaRow['status'] === 'present', "global_attendance status is not present.");
+
+    // Re-scan same student immediately: must detect already checked in (anti-duplicate)
+    $scanRes2 = $serviceA->processKioskScan($roll1, $today, $kioskSettings, 'institution_admin');
+    att_test_assert(($scanRes2['success'] ?? false) === true, "Second scan failed completely.");
+    att_test_assert(($scanRes2['already'] ?? false) === true, "Second scan did not trigger anti-duplicate 'already' response.");
+    echo "  [PASS] Kiosk scan created global_attendance checkin and throttle guard prevented duplicate checkin\n";
+
+    // -----------------------------------------------------------------
+    // CASE 6: Automated Absentee Background Engine & Log Deletion
+    // -----------------------------------------------------------------
+    echo "--- Case 6: Automated Absentee Background Engine & Log Deletion ---\n";
+    // Students A2, A3, A4 do not have global_attendance records for today.
+    $bulkAbsRes = $serviceA->bulkMarkAbsentsForDate($today, $emailA, $kioskSettings);
+    att_test_assert(($bulkAbsRes['success'] ?? false) === true, "bulkMarkAbsentsForDate failed: " . ($bulkAbsRes['message'] ?? ''));
+    att_test_assert(($bulkAbsRes['count'] ?? 0) === 3, "Expected 3 students marked absent (A2, A3, A4), got {$bulkAbsRes['count']}");
+
+    // Retrieve one of the created absent log IDs
+    $logStmt = $conn->prepare("SELECT id FROM global_attendance WHERE student_id = ? AND att_date = ? AND institution_id = ?");
+    $logStmt->bind_param('isi', $studentA2, $today, $tenantA);
+    $logStmt->execute();
+    $logId = (int)$logStmt->get_result()->fetch_assoc()['id'];
+    $logStmt->close();
+    att_test_assert($logId > 0, "Could not find global_attendance log for student A2.");
+
+    // Delete attendance log
+    $delLog = $serviceA->deleteAttendanceLog($logId, $emailA);
+    att_test_assert(($delLog['success'] ?? false) === true, "deleteAttendanceLog failed: " . ($delLog['message'] ?? ''));
+
+    // Verify record removed
+    $chkDel = $conn->prepare("SELECT id FROM global_attendance WHERE id = ? AND institution_id = ?");
+    $chkDel->bind_param('ii', $logId, $tenantA);
+    $chkDel->execute();
+    $delRemaining = $chkDel->get_result()->num_rows;
+    $chkDel->close();
+    att_test_assert($delRemaining === 0, "Deleted log record still present in global_attendance.");
+    echo "  [PASS] Bulk absentee engine marked non-checked-in students absent, and deleteAttendanceLog cleared record safely\n";
+
+    // -----------------------------------------------------------------
+    // CASE 7: QR Attendance Session Lifecycle & Anti-Replay Guard
+    // -----------------------------------------------------------------
+    echo "--- Case 7: QR Attendance Session Lifecycle & Anti-Replay Guard ---\n";
+    // Create new session on a fresh subject
+    $qrSubjName = 'Chemistry ' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section) VALUES (?, ?, ?, ?)");
+    $stmt->bind_param('isss', $tenantA, $qrSubjName, $className, $sectionA);
+    $stmt->execute();
+    $qrSubjId = (int)$conn->insert_id;
+    $stmt->close();
+
+    $qrSession = $serviceA->createQrSession($className, $sectionA, $qrSubjId, 0, 'localhost', '/student_management');
+    att_test_assert(($qrSession['success'] ?? false) === true, "createQrSession failed");
+    $qrToken = $qrSession['token'] ?? '';
+    att_test_assert(strlen($qrToken) === 32, "QR token format invalid (expected 32 hex chars)");
+
+    // Student A1 scans QR code (use unique test remote address for rate limiter)
+    $_SERVER['REMOTE_ADDR'] = '10.99.' . mt_rand(1, 250) . '.' . mt_rand(1, 250);
+    $scanQr1 = AttendanceService::markQRAttendance($conn, $qrToken, $studentA1, $adminUserA, $tenantA, $sessA);
+    att_test_assert(($scanQr1['success'] ?? false) === true, "markQRAttendance failed: " . ($scanQr1['error'] ?? ''));
+    att_test_assert(($scanQr1['already'] ?? true) === false, "First QR scan reported already marked.");
+
+    // Student A1 scans same QR code again: anti-replay test
+    $scanQr2 = AttendanceService::markQRAttendance($conn, $qrToken, $studentA1, $adminUserA, $tenantA, $sessA);
+    att_test_assert(($scanQr2['success'] ?? false) === true, "Second QR scan failed: " . ($scanQr2['error'] ?? ''));
+    att_test_assert(($scanQr2['already'] ?? false) === true, "Second QR scan did not return anti-replay 'already' response.");
+
+    // Tenant B student attempts to scan Tenant A's QR session
+    $foreignQr = AttendanceService::markQRAttendance($conn, $qrToken, $studentB1, 0, $tenantB, $sessB);
+    att_test_assert(($foreignQr['success'] ?? true) === false, "Cross-tenant QR scan was accepted for foreign student.");
+    echo "  [PASS] QR session created, marked attendance, prevented replay duplicate, and rejected cross-tenant scans\n";
+
+    // -----------------------------------------------------------------
+    // CASE 8: Attendance Export Data Integrity
+    // -----------------------------------------------------------------
+    echo "--- Case 8: Attendance Export Data Integrity ---\n";
+    $exportData = $serviceA->getAttendanceExportData([
+        'start_date' => $today,
+        'end_date'   => $today,
+        'class_name' => $className,
+        'section'    => $sectionA,
+        'subject_id' => $subjA
+    ]);
+
+    $rows = $exportData['rows'] ?? [];
+    att_test_assert(count($rows) >= 4, "Export rows count mismatch (expected >= 4 rows, got " . count($rows) . ")");
+
+    $foundRolls = array_column($rows, 'roll_no');
+    att_test_assert(in_array($roll1, $foundRolls, true), "Student roll 1 not found in export.");
+    att_test_assert(in_array($roll2, $foundRolls, true), "Student roll 2 not found in export.");
+    att_test_assert(in_array($roll3, $foundRolls, true), "Student roll 3 not found in export.");
+    att_test_assert(in_array($roll4, $foundRolls, true), "Student roll 4 not found in export.");
+    echo "  [PASS] getAttendanceExportData accurately retrieved attendance records matching class and subject filters\n";
+
+    echo "\n🎉 ALL 8 ATTENDANCE ENGINE & VERIFICATION CASES PASSED SUCCESSFULLY!\n";
+
+} catch (Throwable $e) {
+    echo "\nTEST EXCEPTION: " . $e->getMessage() . " in " . $e->getFile() . ":" . $e->getLine() . "\n";
+    echo $e->getTraceAsString() . "\n";
+    $exitCode = 1;
+} finally {
+    // Teardown
+    if ($tenantA > 0) {
+        $conn->query("DELETE FROM attendance WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM global_attendance WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM global_attendance_settings WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM attendance_sessions WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM sms_queue WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM students WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM subjects WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM users WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM institutions WHERE id = {$tenantA}");
+    }
+    if ($tenantB > 0) {
+        $conn->query("DELETE FROM attendance WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM global_attendance WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM attendance_sessions WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM students WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM subjects WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM institutions WHERE id = {$tenantB}");
+    }
+}
+
+exit($exitCode);

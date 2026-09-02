@@ -1685,6 +1685,32 @@ class AttendanceService {
             throw new Exception('Class name is required.');
         }
 
+        if ($subjectId > 0) {
+            $subjStmt = $this->conn->prepare("SELECT id FROM subjects WHERE id = ? AND institution_id = ? AND COALESCE(is_archived, 0) = 0 LIMIT 1");
+            if ($subjStmt) {
+                $subjStmt->bind_param("ii", $subjectId, $this->institution_id);
+                $subjStmt->execute();
+                $validSubj = $subjStmt->get_result()->num_rows === 1;
+                $subjStmt->close();
+                if (!$validSubj) {
+                    throw new Exception('Selected subject is unavailable or unauthorized.');
+                }
+            }
+        }
+
+        if ($technologyId > 0) {
+            $techStmt = $this->conn->prepare("SELECT t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ? LIMIT 1");
+            if ($techStmt) {
+                $techStmt->bind_param("ii", $technologyId, $this->institution_id);
+                $techStmt->execute();
+                $validTech = $techStmt->get_result()->num_rows === 1;
+                $techStmt->close();
+                if (!$validTech) {
+                    throw new Exception('Selected technology is unavailable or unauthorized.');
+                }
+            }
+        }
+
         $token = bin2hex(random_bytes(16));
         $time_query = $this->conn->query("SELECT DATE_ADD(NOW(), INTERVAL 30 MINUTE) as exp");
         $time_row = $time_query ? $time_query->fetch_assoc() : ['exp' => date('Y-m-d H:i:s', time() + 1800)];
@@ -1774,11 +1800,11 @@ class AttendanceService {
         $searchTerm = "%$queryStr%";
         $sql = "SELECT s.id, s.name, s.roll_no, s.class_name, s.section, a.status as current_status
                 FROM students s 
-                LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ? AND a.subject_id = ?
+                LEFT JOIN attendance a ON a.student_id = s.id AND a.date = ? AND a.subject_id = ? AND a.institution_id = ?
                 WHERE s.institution_id = ? AND s.status = 'active'";
 
-        $params = [$searchDate, $subjectId, $this->institution_id];
-        $types = "sii";
+        $params = [$searchDate, $subjectId, $this->institution_id, $this->institution_id];
+        $types = "siii";
 
         if ($this->session_id != -1) {
             $sql .= " AND s.session_id = ?";
@@ -1844,6 +1870,19 @@ class AttendanceService {
 
         if (!$studentId) {
             return ['success' => false, 'message' => 'Invalid ID'];
+        }
+
+        if ($subjectId > 0) {
+            $subjStmt = $this->conn->prepare("SELECT id FROM subjects WHERE id = ? AND institution_id = ? AND COALESCE(is_archived, 0) = 0 LIMIT 1");
+            if ($subjStmt) {
+                $subjStmt->bind_param("ii", $subjectId, $this->institution_id);
+                $subjStmt->execute();
+                $validSubj = $subjStmt->get_result()->num_rows === 1;
+                $subjStmt->close();
+                if (!$validSubj) {
+                    return ['success' => false, 'message' => 'Selected subject is unavailable or unauthorized.'];
+                }
+            }
         }
 
         $check_stmt = $this->conn->prepare("SELECT class_name, section FROM students WHERE id = ? AND institution_id = ? AND (session_id = ? OR ? = -1)");
@@ -2070,6 +2109,19 @@ class AttendanceService {
             throw new Exception('Class name is required to mark remaining students.');
         }
 
+        if ($subjectId > 0) {
+            $subjStmt = $this->conn->prepare("SELECT id FROM subjects WHERE id = ? AND institution_id = ? AND COALESCE(is_archived, 0) = 0 LIMIT 1");
+            if ($subjStmt) {
+                $subjStmt->bind_param("ii", $subjectId, $this->institution_id);
+                $subjStmt->execute();
+                $validSubj = $subjStmt->get_result()->num_rows === 1;
+                $subjStmt->close();
+                if (!$validSubj) {
+                    throw new Exception('Selected subject is unavailable or unauthorized.');
+                }
+            }
+        }
+
         $check_in_time = null;
         $status = 'absent';
 
@@ -2242,6 +2294,19 @@ class AttendanceService {
     public function markMultiRoll(array $rolls, array $studentIds, string $date, int $subjectId, string $className, string $section, string $status): array {
         $allowed = ['present', 'absent', 'late', 'excused'];
         if (!in_array($status, $allowed, true)) $status = 'present';
+
+        if ($subjectId > 0) {
+            $subjStmt = $this->conn->prepare("SELECT id FROM subjects WHERE id = ? AND institution_id = ? AND COALESCE(is_archived, 0) = 0 LIMIT 1");
+            if ($subjStmt) {
+                $subjStmt->bind_param("ii", $subjectId, $this->institution_id);
+                $subjStmt->execute();
+                $validSubj = $subjStmt->get_result()->num_rows === 1;
+                $subjStmt->close();
+                if (!$validSubj) {
+                    return ['success' => false, 'message' => 'Selected subject is unavailable or unauthorized.'];
+                }
+            }
+        }
 
         $this->conn->begin_transaction();
         try {
@@ -2600,6 +2665,7 @@ class AttendanceService {
             return ['success' => false, 'error' => "Too many scan attempts. Please wait " . $limit_check['reset_in'] . " seconds."];
         }
 
+        require_once(__DIR__ . '/app_context.php');
         $check = checkInstitutionApproval($conn);
         if (!$check['approved']) {
             return ['success' => false, 'error' => $check['message']];
@@ -2708,12 +2774,16 @@ class AttendanceService {
             throw new Exception('Invalid or expired QR Code.');
         }
 
-        $stu_stmt = $conn->prepare("SELECT class_name, section FROM students WHERE id = ?");
+        $stu_stmt = $conn->prepare("SELECT class_name, section FROM students WHERE id = ? AND institution_id = ? AND (session_id = ? OR ? = -1)");
         if (!$stu_stmt) throw new Exception('Student profile check failed.');
-        $stu_stmt->bind_param("i", $student_id);
+        $stu_stmt->bind_param("iiii", $student_id, $institution_id, $active_session_id, $active_session_id);
         $stu_stmt->execute();
         $studentVal = $stu_stmt->get_result()->fetch_assoc();
         $stu_stmt->close();
+
+        if (!$studentVal) {
+            throw new Exception('Student record not found or not in active session.');
+        }
 
         if ($studentVal['class_name'] !== $session['class_name']) {
             throw new Exception('Class mismatch. You are in ' . $studentVal['class_name']);
@@ -2728,9 +2798,10 @@ class AttendanceService {
         $status = 'present';
         $remarks = 'Smart QR Mode';
 
-        $chk_att = $conn->prepare("SELECT id, status FROM attendance WHERE student_id = ? AND date = ? AND subject_id = ?");
+        $chk_att = $conn->prepare("SELECT id, status FROM attendance WHERE student_id = ? AND date = ? AND subject_id = ? AND institution_id = ?");
         if (!$chk_att) throw new Exception('Attendance query error.');
-        $chk_att->bind_param("iss", $student_id, $date, $session['subject_id']);
+        $subj_id = (int)$session['subject_id'];
+        $chk_att->bind_param("isii", $student_id, $date, $subj_id, $institution_id);
         $chk_att->execute();
         $resING = $chk_att->get_result();
 
@@ -2741,8 +2812,8 @@ class AttendanceService {
                 throw new Exception('Attendance already marked as ' . strtoupper($existing['status']));
             }
             if ($existing['status'] === 'absent') {
-                $upd_stmt = $conn->prepare("UPDATE attendance SET status = 'present', check_in_time = ?, remarks = ?, marked_by = ? WHERE id = ?");
-                $upd_stmt->bind_param("ssii", $time, $remarks, $user_id, $existing['id']);
+                $upd_stmt = $conn->prepare("UPDATE attendance SET status = 'present', check_in_time = ?, remarks = ?, marked_by = ? WHERE id = ? AND institution_id = ?");
+                $upd_stmt->bind_param("ssiii", $time, $remarks, $user_id, $existing['id'], $institution_id);
                 if (!$upd_stmt->execute()) {
                     $upd_stmt->close();
                     throw new Exception("Update failed.");
