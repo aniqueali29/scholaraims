@@ -28,13 +28,13 @@ class HomeworkService {
 
         $stmt = $this->conn->prepare("SELECT id FROM subjects
                                      WHERE id = ? AND institution_id = ? AND class_name = ?
+                                       AND COALESCE(is_archived, 0) = 0
                                        AND (? IS NULL OR technology_id IS NULL OR technology_id = 0 OR technology_id = ?)
                                        AND (? = '' OR section IS NULL OR section = '' OR section = ?)");
         $stmt->bind_param('iisiiss', $subjectId, $this->institution_id, $className, $technologyId, $technologyId, $section, $section);
         $stmt->execute();
         $valid = (bool)$stmt->get_result()->fetch_assoc();
         $stmt->close();
-
         return $valid ? null : 'Selected subject does not belong to this class.';
     }
 

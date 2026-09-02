@@ -309,7 +309,7 @@ class PerformanceService {
             'total_exams' => 0, // Backward compatibility
             'avg_percentage' => $gradingMetrics['academic_average'],
             'coverage' => $gradingMetrics['assessment_coverage'],
-            'earned_points' => $gradingMetrics['earned_points']
+            'earned_points' => $gradingMetrics['earned_points'] ?? 0
         ];
 
         // 4. Subject-wise performance breakdown
@@ -320,7 +320,7 @@ class PerformanceService {
         if (!empty($studentSubjMetrics)) {
             $subjIds = array_keys($studentSubjMetrics);
             $idList = implode(',', array_map('intval', $subjIds));
-            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE id IN ($idList)");
+            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE institution_id = " . intval($institution_id) . " AND id IN ($idList)");
             $subjectNames = [];
             if ($s_res) {
                 while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
@@ -566,17 +566,27 @@ class PerformanceService {
         $stmt->close();
 
         // 2. Chart Data (Average per Subject)
-        $student_session = 1; // Fallback for quick portal view
+        $institution_id = 0;
+        $student_session = 1;
+        $student_stmt = $conn->prepare("SELECT institution_id, session_id FROM students WHERE id = ? LIMIT 1");
+        if ($student_stmt) {
+            $student_stmt->bind_param("i", $student_id);
+            $student_stmt->execute();
+            if ($s_row = $student_stmt->get_result()->fetch_assoc()) {
+                $institution_id = (int)($s_row['institution_id'] ?? 0);
+                $student_session = (int)($s_row['session_id'] ?? 1);
+            }
+            $student_stmt->close();
+        }
+
         $chart_data = ['labels' => [], 'data' => []];
-        
-        $institution_id = 0; // Institution ID is omitted from signature, passing 0 for global fallback scheme resolution
         $subjectMetrics = GradingEngine::computeBulkSubjectMetrics($conn, [$student_id], $institution_id, $student_session);
         $studentSubjMetrics = $subjectMetrics[$student_id] ?? [];
-        
+
         if (!empty($studentSubjMetrics)) {
             $subjIds = array_keys($studentSubjMetrics);
             $idList = implode(',', array_map('intval', $subjIds));
-            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE id IN ($idList)");
+            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE institution_id = " . intval($institution_id) . " AND id IN ($idList)");
             $subjectNames = [];
             if ($s_res) {
                 while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
@@ -589,8 +599,7 @@ class PerformanceService {
             }
         }
 
-        $student_session = 1; // Fallback for quick portal view
-        $metrics = GradingEngine::computeAcademicMetrics($conn, $student_id, 0, $student_session);
+        $metrics = GradingEngine::computeAcademicMetrics($conn, $student_id, $institution_id, $student_session);
         
         $weighted_index = $metrics['academic_average'];
         $exam_raw = $metrics['academic_average']; // for legacy fallback
@@ -1288,14 +1297,19 @@ class PerformanceService {
      * Get complete student performance overview including exam history, subject averages, and weighted composite KPIs
      */
     public static function getStudentPerformanceOverview(mysqli $conn, int $student_id): array {
-        // 1. Get Student Class for Breadcrumb
+        // 1. Get Student Class and Scope Context
         $class_name = 'Class';
-        $stmt = $conn->prepare("SELECT class_name FROM students WHERE id = ?");
+        $institution_id = 0;
+        $student_session = 1;
+        $stmt = $conn->prepare("SELECT class_name, institution_id, session_id FROM students WHERE id = ?");
         if ($stmt) {
             $stmt->bind_param("i", $student_id);
             $stmt->execute();
-            $row = $stmt->get_result()->fetch_assoc();
-            $class_name = $row['class_name'] ?? 'Class';
+            if ($row = $stmt->get_result()->fetch_assoc()) {
+                $class_name = $row['class_name'] ?? 'Class';
+                $institution_id = (int)($row['institution_id'] ?? 0);
+                $student_session = (int)($row['session_id'] ?? 1);
+            }
             $stmt->close();
         }
 
@@ -1318,16 +1332,13 @@ class PerformanceService {
 
         // 3. Prepare Chart Data (Average per Subject)
         $chart_data = ['labels' => [], 'data' => []];
-        $institution_id = 0; // Global fallback for institution scope
-        $student_session = 1; // Default fallback session
-        
         $subjectMetrics = GradingEngine::computeBulkSubjectMetrics($conn, [$student_id], $institution_id, $student_session);
         $studentSubjMetrics = $subjectMetrics[$student_id] ?? [];
-        
+
         if (!empty($studentSubjMetrics)) {
             $subjIds = array_keys($studentSubjMetrics);
             $idList = implode(',', array_map('intval', $subjIds));
-            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE id IN ($idList)");
+            $s_res = $conn->query("SELECT id, subject_name FROM subjects WHERE institution_id = " . intval($institution_id) . " AND id IN ($idList)");
             $subjectNames = [];
             if ($s_res) {
                 while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
