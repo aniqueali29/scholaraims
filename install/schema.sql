@@ -1248,6 +1248,7 @@ CREATE TABLE `reg_submissions` (
   `document_status` enum('pending','complete','verified','failed') NOT NULL DEFAULT 'pending',
   `assigned_to_user_id` int(11) DEFAULT NULL,
   `assigned_at` timestamp NULL DEFAULT NULL,
+  `technology_id` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `payment_status` varchar(20) DEFAULT 'Unpaid',
   `payment_method` varchar(50) DEFAULT NULL,
@@ -1538,6 +1539,7 @@ CREATE TABLE `technologies` (
   `name` varchar(100) NOT NULL,
   `coordinator_id` int(11) DEFAULT NULL,
   `description` text DEFAULT NULL,
+  `seat_capacity` int(10) unsigned NOT NULL DEFAULT 0,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -2082,7 +2084,8 @@ ALTER TABLE `reg_submissions`
   ADD KEY `idx_sub_session_status` (`session_id`,`status`),
   ADD KEY `idx_reg_submission_student` (`student_id`),
   ADD KEY `idx_reg_submission_archive` (`session_id`,`archived_at`,`status`),
-  ADD KEY `idx_reg_submission_assignee` (`session_id`,`assigned_to_user_id`,`status`);
+  ADD KEY `idx_reg_submission_assignee` (`session_id`,`assigned_to_user_id`,`status`),
+  ADD KEY `idx_reg_submission_tech` (`session_id`,`technology_id`,`status`);
 
 --
 -- Indexes for table `reg_submission_data`
@@ -2797,7 +2800,8 @@ ALTER TABLE `reg_form_steps`
 --
 ALTER TABLE `reg_submissions`
   ADD CONSTRAINT `fk_reg_submission_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_reg_submission_assignee` FOREIGN KEY (`assigned_to_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL;
+  ADD CONSTRAINT `fk_reg_submission_assignee` FOREIGN KEY (`assigned_to_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_reg_submission_tech` FOREIGN KEY (`technology_id`) REFERENCES `technologies` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `reg_submission_data`

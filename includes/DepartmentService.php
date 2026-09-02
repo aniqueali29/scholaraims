@@ -53,16 +53,16 @@ class DepartmentService {
             }
             if ($active_sess_id <= 0) $active_sess_id = -1;
 
-            $ts = $conn->prepare("SELECT t.id, t.name, t.coordinator_id, t.description, 
-                (SELECT name FROM users WHERE id=t.coordinator_id LIMIT 1) as coord_name, 
-                (SELECT COUNT(id) FROM students WHERE technology_id=t.id AND (? = -1 OR session_id = ?)) as student_count 
+            $ts = $conn->prepare("SELECT t.id, t.name, t.coordinator_id, t.description, t.seat_capacity,
+                (SELECT name FROM users WHERE id=t.coordinator_id LIMIT 1) as coord_name,
+                (SELECT COUNT(id) FROM students WHERE technology_id=t.id AND (? = -1 OR session_id = ?)) as student_count
                 FROM technologies t WHERE t.dept_id=? ORDER BY t.name ASC");
-            $ts->bind_param("iii", $active_sess_id, $active_sess_id, $dept_row['id']); 
-            $ts->execute(); 
+            $ts->bind_param("iii", $active_sess_id, $active_sess_id, $dept_row['id']);
+            $ts->execute();
             $tr = $ts->get_result();
-            while ($t = $tr->fetch_assoc()) { 
-                $dept_row['technologies'][] = $t; 
-                $total_techs++; 
+            while ($t = $tr->fetch_assoc()) {
+                $dept_row['technologies'][] = $t;
+                $total_techs++;
                 $total_students += (int)$t['student_count'];
             }
             $ts->close();
@@ -73,8 +73,8 @@ class DepartmentService {
 
         $staff_users = [];
         $ss = $conn->prepare("SELECT id, name, role FROM users WHERE institution_id=? AND role IN ('admin','teacher','hod','coordinator','institution_admin') ORDER BY name ASC");
-        $ss->bind_param("i", $institution_id); 
-        $ss->execute(); 
+        $ss->bind_param("i", $institution_id);
+        $ss->execute();
         $sr = $ss->get_result();
         while ($row = $sr->fetch_assoc()) $staff_users[] = $row;
         $ss->close();
@@ -108,6 +108,7 @@ class DepartmentService {
         $stmt = $conn->prepare("INSERT INTO departments (institution_id, name, hod_id, description) VALUES (?, ?, ?, ?)");
         $stmt->bind_param("isis", $institution_id, $name, $hod_id, $description);
         if ($stmt->execute()) {
+            $newId = (int)$conn->insert_id;
             $hod_log = 'None';
             if ($hod_id) {
                 $gh = $conn->prepare("SELECT name FROM users WHERE id = ?");
@@ -118,7 +119,7 @@ class DepartmentService {
             }
             logAdminAction($conn, $institution_id, $user_email, "DEPT_ADD", "Created department: $name | HoD: $hod_log");
             $stmt->close();
-            return ['status' => 'success', 'message' => "Department \"$name\" created!"];
+            return ['status' => 'success', 'message' => "Department \"$name\" created!", 'id' => $newId];
         }
         $err = $conn->error;
         $stmt->close();
@@ -196,7 +197,7 @@ class DepartmentService {
     /**
      * Add a technology program under a department.
      */
-    public static function addTechnology(mysqli $conn, int $institution_id, int $dept_id, string $name, ?int $coordinator_id, string $description, string $user_email): array {
+    public static function addTechnology(mysqli $conn, int $institution_id, int $dept_id, string $name, ?int $coordinator_id, string $description, string $user_email, int $seat_capacity = 0): array {
         if (empty($name) || $dept_id <= 0) {
             return ['status' => 'error', 'message' => 'Technology name and department are required.'];
         }
@@ -211,9 +212,11 @@ class DepartmentService {
         }
         $chk->close();
 
-        $stmt = $conn->prepare("INSERT INTO technologies (dept_id, name, coordinator_id, description) VALUES (?, ?, ?, ?)");
-        $stmt->bind_param("isis", $dept_id, $name, $coordinator_id, $description);
+        $seat_capacity = max(0, $seat_capacity);
+        $stmt = $conn->prepare("INSERT INTO technologies (dept_id, name, coordinator_id, description, seat_capacity) VALUES (?, ?, ?, ?, ?)");
+        $stmt->bind_param("isisi", $dept_id, $name, $coordinator_id, $description, $seat_capacity);
         if ($stmt->execute()) {
+            $newTechId = (int)$conn->insert_id;
             $dept_log = 'Unknown Dept';
             $gd = $conn->prepare("SELECT name FROM departments WHERE id = ?");
             $gd->bind_param("i", $dept_id);
@@ -229,9 +232,9 @@ class DepartmentService {
                 $coord_log = $gc->get_result()->fetch_assoc()['name'] ?? 'None';
                 $gc->close();
             }
-            logAdminAction($conn, $institution_id, $user_email, "TECH_ADD", "Added technology: $name to Dept: $dept_log | Coordinator: $coord_log");
+            logAdminAction($conn, $institution_id, $user_email, "TECH_ADD", "Added technology: $name to Dept: $dept_log | Coordinator: $coord_log | Capacity: $seat_capacity");
             $stmt->close();
-            return ['status' => 'success', 'message' => "Technology \"$name\" added!"];
+            return ['status' => 'success', 'message' => "Technology \"$name\" added!", 'id' => $newTechId];
         }
         $err = $conn->error;
         $stmt->close();
@@ -241,18 +244,19 @@ class DepartmentService {
     /**
      * Edit a technology program.
      */
-    public static function editTechnology(mysqli $conn, int $institution_id, int $tech_id, string $name, ?int $coordinator_id, string $description, string $user_email): array {
+    public static function editTechnology(mysqli $conn, int $institution_id, int $tech_id, string $name, ?int $coordinator_id, string $description, string $user_email, int $seat_capacity = 0): array {
         if (empty($name) || $tech_id <= 0) {
             return ['status' => 'error', 'message' => 'Technology name is required.'];
         }
 
+        $seat_capacity = max(0, $seat_capacity);
         $stmt = $conn->prepare("
             UPDATE technologies t
             JOIN departments d ON t.dept_id = d.id
-            SET t.name=?, t.coordinator_id=?, t.description=?
+            SET t.name=?, t.coordinator_id=?, t.description=?, t.seat_capacity=?
             WHERE t.id=? AND d.institution_id=?
         ");
-        $stmt->bind_param("sisii", $name, $coordinator_id, $description, $tech_id, $institution_id);
+        $stmt->bind_param("sisiii", $name, $coordinator_id, $description, $seat_capacity, $tech_id, $institution_id);
         if ($stmt->execute()) {
             $get_ctx = $conn->prepare("SELECT d.name as dept_name FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
             $get_ctx->bind_param("ii", $tech_id, $institution_id);
@@ -371,10 +375,10 @@ class DepartmentService {
             return self::$techCache[$institution_id];
         }
         $technologies = [];
-        $stmt = $conn->prepare("SELECT t.id, t.dept_id, t.name 
-                                FROM technologies t 
-                                JOIN departments d ON t.dept_id = d.id 
-                                WHERE d.institution_id = ? 
+        $stmt = $conn->prepare("SELECT t.id, t.dept_id, t.name
+                                FROM technologies t
+                                JOIN departments d ON t.dept_id = d.id
+                                WHERE d.institution_id = ?
                                 ORDER BY t.name ASC");
         if ($stmt) {
             $stmt->bind_param("i", $institution_id);

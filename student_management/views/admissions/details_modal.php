@@ -17,6 +17,28 @@ if (!defined('CSP_NONCE')) exit;
         <div class="details-body">
             <div id="admissionDuplicatePanel" class="admission-duplicate-panel is-hidden"></div>
             <div id="modalDataContent"><!-- Dynamic data injected here --></div>
+
+            <!-- Program Seat Quota Banner -->
+            <div id="modalQuotaBanner" class="alert alert-info py-2 px-3 my-3 d-flex align-items-center justify-content-between is-hidden">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fas fa-chart-pie text-primary fs-5"></i>
+                    <div>
+                        <div class="fw-bold text-dark" id="modalQuotaProgramName">Program</div>
+                        <div class="small text-muted" id="modalQuotaStatus">Capacity: 0 | Enrolled: 0 | Reserved: 0</div>
+                    </div>
+                </div>
+                <span class="badge bg-white text-dark border px-2 py-1 fw-bold" id="modalQuotaAvailableBadge">0 Seats Open</span>
+            </div>
+
+            <!-- Document Inspection & Verification Drawer -->
+            <div id="modalDocumentsPanel" class="admission-documents-panel mb-3 is-hidden">
+                <div class="d-flex align-items-center justify-content-between mb-2 pb-1 border-bottom">
+                    <h6 class="mb-0 fw-bold text-dark"><i class="fas fa-file-invoice text-primary me-2"></i>Uploaded Applicant Documents</h6>
+                    <span class="badge bg-light text-dark border" id="modalDocumentsCount">0 Files</span>
+                </div>
+                <div id="modalDocumentsList" class="row g-2"></div>
+            </div>
+
             <div class="admission-review-history">
                 <h6 class="admission-history-title"><i class="fas fa-clock-rotate-left"></i> Activity &amp; Internal Notes</h6>
                 <div class="admission-note-compose">
@@ -74,7 +96,7 @@ if (!defined('CSP_NONCE')) exit;
                     <button type="button" class="btn-status-action reject btn-reject-confirm" data-admissions-action="trigger-reject"><i class="fas fa-ban"></i> Confirm rejection</button>
                     <button type="button" class="btn-status-action admission-action-secondary btn-reject-cancel" data-admissions-action="cancel-reject">Cancel</button>
                 </div>
-                
+
                 <!-- Main Action Buttons -->
                 <button type="button" id="btnStartReview" class="btn-status-action admission-action-primary" data-admissions-action="start-review"><i class="fas fa-play"></i> Start Review</button>
                 <button type="button" id="btnApprove" class="btn-status-action approve" data-admissions-action="approve-application"><i class="fas fa-check"></i> Approve Application</button>

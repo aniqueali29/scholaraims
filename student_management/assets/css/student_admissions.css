@@ -164,13 +164,13 @@
     font-size: 1.5rem;
 }
 
-.admissions-card { 
-    background: white; 
-    border-radius: 20px; 
-    border: 1px solid #f1f5f9; 
-    box-shadow: 0 1px 3px rgba(0,0,0,0.02); 
-    margin-bottom: 20px; 
-    overflow: hidden; 
+.admissions-card {
+    background: white;
+    border-radius: 20px;
+    border: 1px solid #f1f5f9;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+    margin-bottom: 20px;
+    overflow: hidden;
 }
 
 .btn-add-main {
@@ -178,7 +178,7 @@
     color: white;
     border-radius: 50px;
     padding: 10px 24px;
-    font-weight: 600; 
+    font-weight: 600;
     box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.3);
     border: none;
     transition: all 0.3s;
@@ -228,7 +228,7 @@
 .admissions-table td { padding: 18px 20px; border-bottom: 1px solid #f1f5f9; font-size: 0.9rem; color: #1e293b; font-weight: 500; white-space: nowrap; vertical-align: middle; }
 .admissions-table tr:hover { background: #f8fbff; }
 
-.action-btn { 
+.action-btn {
     width: 36px; height: 36px; border-radius: 10px; border: 1px solid #f1f5f9;
     background: #fff; color: #94a3b8; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s;
     text-decoration: none;
@@ -316,7 +316,7 @@
 .filter-group { min-width: 0; }
 .filter-group-narrow { max-width: none; }
 .filter-label { font-size: 0.65rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; display: block; }
-.filter-input { 
+.filter-input {
     width: 100%; height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid #dbe3ef;
     background: #fff; font-size: 0.86rem; font-weight: 500; color: #1e293b; outline: none; transition: all 0.2s;
 }
@@ -567,4 +567,539 @@
     .filter-bar { grid-template-columns: 1fr; padding: 18px; }
     .filter-actions { width: 100%; }
     .btn-filter { flex: 1; }
+}
+
+/* Admissions Funnel & Quota Analytics Enhancement */
+.admissions-funnel-card {
+    background: linear-gradient(180deg, #ffffff 0%, #fbfcfe 100%);
+    border: 1px solid rgba(226, 232, 240, 0.9) !important;
+}
+
+/* ────────────────────────────────────────────────────────────────
+   Admissions Intake Funnel Pipeline Card
+   ──────────────────────────────────────────────────────────────── */
+.admissions-funnel-card {
+    background: var(--perf-surface);
+    border: 1px solid var(--perf-border) !important;
+    border-radius: 18px !important;
+    box-shadow: var(--perf-shadow-soft) !important;
+    transition: var(--perf-transition);
+    overflow: hidden;
+}
+
+.admissions-funnel-card:hover {
+    box-shadow: var(--perf-shadow-hover) !important;
+}
+
+.funnel-header-icon-box {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    box-shadow: 0 4px 10px rgba(79, 70, 229, 0.25);
+    flex-shrink: 0;
+}
+
+.funnel-yield-badge {
+    display: inline-flex;
+    align-items: center;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    border-radius: 20px;
+    padding: 5px 14px;
+    font-size: 0.8rem;
+    position: relative;
+    box-shadow: 0 2px 5px rgba(5, 150, 105, 0.06);
+}
+
+.funnel-yield-pulse {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #10b981;
+    margin-right: 8px;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+    animation: funnelPulse 2s infinite;
+}
+
+@keyframes funnelPulse {
+    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+    70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+.funnel-drop-badge {
+    display: inline-flex;
+    align-items: center;
+    background: #fff1f2;
+    border: 1px solid #fecdd3;
+    border-radius: 20px;
+    padding: 5px 14px;
+    font-size: 0.8rem;
+}
+
+.funnel-pipeline-row {
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.funnel-step {
+    flex: 1;
+    min-width: 0;
+}
+
+.funnel-step-inner {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 14px 16px;
+    transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+}
+
+.funnel-step:hover .funnel-step-inner {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 22px -4px rgba(0, 0, 0, 0.06);
+    border-color: #cbd5e1;
+}
+
+.funnel-step-5.is-enrolled .funnel-step-inner {
+    background: linear-gradient(180deg, #ffffff 0%, #f5f3ff 100%);
+    border-color: #c7d2fe;
+    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.09);
+}
+
+.funnel-step-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.funnel-stage-num {
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #94a3b8;
+    text-transform: uppercase;
+}
+
+.funnel-step-icon {
+    font-size: 0.95rem;
+    opacity: 0.85;
+}
+
+.funnel-step-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #475569;
+    margin-bottom: 2px;
+}
+
+.funnel-step-count {
+    font-size: 1.65rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    margin-bottom: 10px;
+}
+
+.funnel-step-badge-wrap {
+    margin-bottom: 10px;
+}
+
+.funnel-step-badge-wrap .badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 8px;
+}
+
+.funnel-step-progress {
+    height: 4px;
+    background: #f1f5f9;
+    border-radius: 2px;
+    overflow: hidden;
+    width: 100%;
+    margin-top: auto;
+}
+
+.funnel-step-bar {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.funnel-connector {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 2px;
+    flex-shrink: 0;
+}
+
+.funnel-connector-disc {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #94a3b8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    transition: all 0.2s;
+}
+
+.funnel-step:hover + .funnel-connector .funnel-connector-disc {
+    border-color: #94a3b8;
+    color: #475569;
+    background: #ffffff;
+    transform: scale(1.08);
+}
+
+/* ────────────────────────────────────────────────────────────────
+   Program Seat Quota Widget Styling
+   ──────────────────────────────────────────────────────────────── */
+.admissions-quota-section {
+    background: var(--perf-surface);
+    border: 1px solid var(--perf-border) !important;
+    border-radius: 18px !important;
+    box-shadow: var(--perf-shadow-soft) !important;
+    transition: var(--perf-transition);
+}
+
+.quota-header-icon-box {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #0284c7 0%, #06b6d4 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    box-shadow: 0 4px 10px rgba(2, 132, 199, 0.25);
+    flex-shrink: 0;
+}
+
+.quota-search-input-wrap {
+    position: relative;
+    width: 240px;
+}
+
+.quota-search-input {
+    width: 100%;
+    height: 36px;
+    padding: 0 30px 0 32px;
+    border-radius: 20px;
+    border: 1px solid #e2e8f0;
+    font-size: 0.8rem;
+    background: #f8fafc;
+    transition: all 0.2s;
+}
+
+.quota-search-input:focus {
+    background: #ffffff;
+    border-color: #6366f1;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.quota-search-icon {
+    position: absolute;
+    left: 11px;
+    top: 11px;
+    font-size: 0.75rem;
+    color: #94a3b8;
+    pointer-events: none;
+}
+
+.quota-search-clear {
+    position: absolute;
+    right: 8px;
+    top: 7px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 1.05rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+}
+
+.quota-search-clear:hover {
+    color: #475569;
+}
+
+.quota-toggle-btn {
+    font-size: 0.78rem;
+    padding: 6px 14px !important;
+    transition: all 0.2s;
+}
+
+.quota-chip-btn {
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #475569;
+    border-radius: 20px;
+    padding: 4px 12px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+}
+
+.quota-chip-btn:hover {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #1e293b;
+}
+
+.quota-chip-btn.active {
+    background: #4f46e5;
+    color: #ffffff;
+    border-color: #4f46e5;
+    box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
+}
+
+.quota-chip-btn .chip-count {
+    background: #f1f5f9;
+    color: #64748b;
+    border-radius: 10px;
+    padding: 1px 6px;
+    font-size: 0.68rem;
+    margin-left: 5px;
+    font-weight: 700;
+    transition: all 0.15s ease;
+}
+
+.quota-chip-btn.active .chip-count {
+    background: rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+}
+
+.quota-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+}
+
+.quota-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px -4px rgba(0, 0, 0, 0.06) !important;
+    border-color: #cbd5e1;
+}
+
+.quota-card.is-full-card {
+    border-color: #fecdd3;
+    background: #fffdfd;
+}
+
+.quota-card.is-limited-card {
+    border-color: #e0e7ff;
+}
+
+.quota-card-title-wrap {
+    min-width: 0;
+    max-width: 65%;
+}
+
+.quota-tech-name {
+    font-size: 0.88rem;
+    color: #1e293b;
+    letter-spacing: -0.01em;
+}
+
+.quota-dept-tag {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.7rem;
+    color: #64748b;
+    background: #f1f5f9;
+    border-radius: 6px;
+    padding: 1px 7px;
+    font-weight: 500;
+    max-width: 100%;
+}
+
+.quota-pill {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 20px;
+    padding: 3px 9px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.quota-pill-unlimited {
+    background: #f8fafc;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+}
+
+.quota-pill-available {
+    background: #ecfdf5;
+    color: #059669;
+    border: 1px solid #a7f3d0;
+}
+
+.quota-pill-warning {
+    background: #fffbeb;
+    color: #d97706;
+    border: 1px solid #fde68a;
+}
+
+.quota-pill-full {
+    background: #fef2f2;
+    color: #dc2626;
+    border: 1px solid #fecaca;
+}
+
+.quota-progress-track {
+    height: 7px;
+    background: #e2e8f0;
+    border-radius: 4px;
+    overflow: hidden;
+    display: flex;
+}
+
+.quota-bar-enrolled {
+    background: linear-gradient(90deg, #4f46e5 0%, #6366f1 100%);
+    height: 100%;
+    transition: width 0.3s;
+}
+
+.quota-bar-reserved {
+    background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 100%);
+    height: 100%;
+    transition: width 0.3s;
+}
+
+.quota-numbers {
+    font-size: 0.75rem;
+}
+
+.quota-unlimited-notice {
+    font-size: 0.75rem;
+    display: flex;
+    align-items: center;
+}
+
+.quota-stat-pill {
+    font-size: 0.74rem;
+    font-weight: 500;
+}
+
+.quota-card-extra.is-hidden {
+    display: none !important;
+}
+
+.admission-documents-panel {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 14px 16px;
+}
+
+.bg-primary-subtle {
+    background-color: #eef2ff !important;
+}
+.text-primary-subtle {
+    color: #4338ca !important;
+}
+.border-primary-subtle {
+    border-color: #c7d2fe !important;
+}
+.bg-success-subtle {
+    background-color: #f0fdf4 !important;
+}
+.border-success-subtle {
+    border-color: #bbf7d0 !important;
+}
+.bg-warning-subtle {
+    background-color: #fffbeb !important;
+}
+.border-warning-subtle {
+    border-color: #fef08a !important;
+}
+.bg-danger-subtle {
+    background-color: #fef2f2 !important;
+}
+.border-danger-subtle {
+    border-color: #fecaca !important;
+}
+
+/* ────────────────────────────────────────────────────────────────
+   Responsive Media Queries for Admissions Components
+   ──────────────────────────────────────────────────────────────── */
+@media (max-width: 1199.98px) {
+    .funnel-pipeline-row {
+        gap: 6px;
+    }
+    .funnel-step-inner {
+        padding: 12px 14px;
+    }
+    .funnel-step-count {
+        font-size: 1.45rem;
+    }
+}
+
+@media (max-width: 991.98px) {
+    .funnel-pipeline-row {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+    }
+    .funnel-step-5.is-enrolled {
+        grid-column: span 2;
+    }
+    .funnel-connector {
+        display: none !important;
+    }
+    .quota-search-input-wrap {
+        width: 100%;
+    }
+}
+
+@media (max-width: 576px) {
+    .funnel-pipeline-row {
+        grid-template-columns: 1fr;
+    }
+    .funnel-step-5.is-enrolled {
+        grid-column: auto;
+    }
+    .funnel-card-header, .funnel-track-wrap, .quota-widget-header {
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+    }
+    .quota-filter-chips {
+        overflow-x: auto;
+        padding-bottom: 6px;
+        flex-wrap: nowrap !important;
+    }
+    .quota-chip-btn {
+        flex-shrink: 0;
+    }
 }

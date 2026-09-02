@@ -68,18 +68,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $resp = DepartmentService::deleteDepartment($conn, $institution_id, $id, $user_email);
                 break;
             case 'add_technology':
-                $dept_id     = (int)($_POST['dept_id'] ?? 0);
-                $name        = trim($_POST['tech_name'] ?? '');
-                $code        = trim($_POST['tech_code'] ?? '');
-                $duration    = (int)($_POST['duration_years'] ?? 4);
-                $resp = DepartmentService::addTechnology($conn, $institution_id, $dept_id, $name, $code, $duration, $user_email);
+                $dept_id        = (int)($_POST['dept_id'] ?? 0);
+                $name           = trim($_POST['tech_name'] ?? '');
+                $coordinator_id = !empty($_POST['coordinator_id']) ? (int)$_POST['coordinator_id'] : null;
+                $description    = trim($_POST['description'] ?? '');
+                $seat_capacity  = max(0, (int)($_POST['seat_capacity'] ?? 0));
+                $resp = DepartmentService::addTechnology($conn, $institution_id, $dept_id, $name, $coordinator_id, $description, $user_email, $seat_capacity);
                 break;
             case 'edit_technology':
-                $id          = (int)($_POST['tech_id'] ?? 0);
-                $name        = trim($_POST['tech_name'] ?? '');
-                $code        = trim($_POST['tech_code'] ?? '');
-                $duration    = (int)($_POST['duration_years'] ?? 4);
-                $resp = DepartmentService::editTechnology($conn, $institution_id, $id, $name, $code, $duration, $user_email);
+                $id             = (int)($_POST['tech_id'] ?? 0);
+                $name           = trim($_POST['tech_name'] ?? '');
+                $coordinator_id = !empty($_POST['coordinator_id']) ? (int)$_POST['coordinator_id'] : null;
+                $description    = trim($_POST['description'] ?? '');
+                $seat_capacity  = max(0, (int)($_POST['seat_capacity'] ?? 0));
+                $resp = DepartmentService::editTechnology($conn, $institution_id, $id, $name, $coordinator_id, $description, $user_email, $seat_capacity);
                 break;
             case 'delete_technology':
                 $id = (int)($_POST['tech_id'] ?? 0);

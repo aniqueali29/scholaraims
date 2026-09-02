@@ -62,9 +62,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $submissionId = intval($_POST['id'] ?? $_POST['submission_id'] ?? 0);
 
     if ($action === 'update_status') {
-        $result = $admissionsService->updateStatus($submissionId, trim($_POST['status'] ?? 'pending'), $_POST['reason'] ?? null, $userEmail);
+        $targetTechId = isset($_POST['technology_id']) ? (int)$_POST['technology_id'] : null;
+        $overrideQuota = !empty($_POST['override_quota']);
+        $result = $admissionsService->updateStatus($submissionId, trim($_POST['status'] ?? 'pending'), $_POST['reason'] ?? null, $userEmail, $targetTechId, $overrideQuota);
         header('Content-Type: application/json');
         echo json_encode($result);
+        exit;
+    }
+
+    if ($action === 'get_funnel') {
+        $result = $admissionsService->getAdmissionsFunnel($_POST);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => true, 'funnel' => $result]);
+        exit;
+    }
+
+    if ($action === 'get_quotas') {
+        $sessFilter = isset($_POST['session_id']) ? (int)$_POST['session_id'] : $active_session_id;
+        $result = $admissionsService->getProgramSeatQuotas($sessFilter);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => true, 'quotas' => $result]);
         exit;
     }
 
@@ -147,6 +164,8 @@ $date_to            = $overview['date_to'];
 $score_min          = $overview['score_min'];
 $score_max          = $overview['score_max'];
 $session_filter     = $overview['session_filter'];
+$funnel             = $overview['funnel'] ?? [];
+$seat_quotas        = $overview['seat_quotas'] ?? [];
 
 if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -171,6 +190,9 @@ if (!$isAjax): ?>
 
     <!-- KPI Analytics Cards Partial -->
     <?php include(__DIR__ . '/views/admissions/stats_cards.php'); ?>
+
+    <!-- Program Seat Quota Widget Partial -->
+    <?php include(__DIR__ . '/views/admissions/quota_widget.php'); ?>
 
     <!-- Filter Bar Partial -->
     <?php include(__DIR__ . '/views/admissions/filter_bar.php'); ?>

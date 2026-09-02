@@ -44,8 +44,8 @@
             </div>
 
             <div class="d-flex align-items-center gap-2">
-                <div class="dropdown">
-                    <button class="card-menu-btn" data-bs-toggle="dropdown">
+                <div class="dropdown dept-action-menu">
+                    <button type="button" class="card-menu-btn" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Department actions">
                         <i class="fas fa-ellipsis-v"></i>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-premium dropdown-menu-end shadow-lg">
@@ -85,10 +85,10 @@
                             </div>
                         </div>
                         <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-2">
-                            <button class="btn-action-dim edit-btn js-open-edit-tech" title="Edit Program" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-coordinator-id="<?php echo htmlspecialchars((string)($tech['coordinator_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($tech['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                            <button type="button" class="btn-action-dim edit-btn js-open-edit-tech" title="Edit Program" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-coordinator-id="<?php echo htmlspecialchars((string)($tech['coordinator_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($tech['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                                 <i class="fas fa-pencil-alt" style="font-size: 0.75rem;"></i>
                             </button>
-                            <button class="btn-action-dim delete-btn js-delete-tech" title="Delete Program" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-student-count="<?php echo $tech['student_count']; ?>">
+                            <button type="button" class="btn-action-dim delete-btn js-delete-tech" title="Delete Program" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-student-count="<?php echo $tech['student_count']; ?>">
                                 <i class="fas fa-times" style="font-size: 0.85rem;"></i>
                             </button>
                         </div>

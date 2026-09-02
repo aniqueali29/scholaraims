@@ -43,6 +43,19 @@ if (!defined('CSP_NONCE')) exit;
                     <div class="enroll-input-group">
                         <label class="enroll-label">Technology/Course</label>
                         <select name="technology_id" id="ef_tech" class="enroll-input" required></select>
+                        <div class="enroll-quota-feedback mt-1 is-hidden" id="enrollSeatQuotaNotice">
+                            <span class="badge bg-light text-dark border px-2 py-1" id="enrollSeatQuotaBadge" style="font-size: 0.72rem;">
+                                <i class="fas fa-chart-pie text-primary me-1"></i><span id="enrollSeatQuotaText">Seats: Available</span>
+                            </span>
+                        </div>
+                        <div class="mt-1 is-hidden" id="enrollSeatQuotaOverrideWrap">
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" name="override_quota" id="ef_override_quota" value="1">
+                                <label class="form-check-label text-danger small fw-bold" for="ef_override_quota" style="font-size: 0.72rem;">
+                                    Override seat quota limit
+                                </label>
+                            </div>
+                        </div>
                     </div>
                     <div class="enroll-input-group">
                         <label class="enroll-label">Phone Number</label>

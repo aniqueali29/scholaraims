@@ -307,8 +307,81 @@
                             </div>
                         </div>`;
                 });
+
+                if (uniqueFields.size === 0) {
+                    html += '<div class="col-12"><div class="text-muted small py-2">No custom form fields recorded for this applicant.</div></div>';
+                }
                 html += '</div>';
                 content.innerHTML = html;
+
+                // Render documents panel if documents exist
+                const docsPanel = document.getElementById('modalDocumentsPanel');
+                const docsList = document.getElementById('modalDocumentsList');
+                const docsCountEl = document.getElementById('modalDocumentsCount');
+                if (docsPanel && docsList) {
+                    const docs = result.documents || [];
+                    if (docs.length > 0) {
+                        if (docsCountEl) docsCountEl.textContent = `${docs.length} File${docs.length > 1 ? 's' : ''}`;
+                        docsList.innerHTML = docs.map(d => {
+                            const isImg = d.is_image;
+                            const isPdf = d.is_pdf;
+                            const icon = isImg ? 'fa-file-image text-primary' : (isPdf ? 'fa-file-pdf text-danger' : 'fa-file-lines text-secondary');
+                            const viewUrl = `../api/view_attachment.php?file=${encodeURIComponent(d.file_path)}`;
+                            return `
+                                <div class="col-md-6">
+                                    <div class="card p-2 border rounded-3 h-100 bg-light-subtle d-flex flex-row align-items-center justify-content-between">
+                                        <div class="d-flex align-items-center gap-2 text-truncate me-2">
+                                            <i class="fas ${icon} fa-2x"></i>
+                                            <div class="text-truncate">
+                                                <div class="fw-bold small text-truncate" title="${escapeHtml(d.label)}">${escapeHtml(d.label)}</div>
+                                                <div class="text-muted" style="font-size: 0.72rem;">${escapeHtml((d.extension || 'file').toUpperCase())}</div>
+                                            </div>
+                                        </div>
+                                        <a href="${viewUrl}" target="_blank" class="btn btn-sm btn-outline-primary px-2 py-1 text-nowrap" style="font-size: 0.75rem;">
+                                            <i class="fas fa-arrow-up-right-from-square me-1"></i>Inspect
+                                        </a>
+                                    </div>
+                                </div>`;
+                        }).join('');
+                        showElement(docsPanel);
+                    } else {
+                        hideElement(docsPanel);
+                    }
+                }
+
+                // Render program quota banner if available
+                const quotaBanner = document.getElementById('modalQuotaBanner');
+                const progNameEl = document.getElementById('modalQuotaProgramName');
+                const progStatusEl = document.getElementById('modalQuotaStatus');
+                const progBadgeEl = document.getElementById('modalQuotaAvailableBadge');
+                if (quotaBanner && result.program_quota) {
+                    const pq = result.program_quota;
+                    if (progNameEl) progNameEl.textContent = `${pq.technology_name} (Program Intake)`;
+                    if (progStatusEl) {
+                        if (pq.seat_capacity > 0) {
+                            progStatusEl.textContent = `Capacity: ${pq.seat_capacity} | Enrolled: ${pq.enrolled_count} | Reserved: ${pq.reserved_count}`;
+                        } else {
+                            progStatusEl.textContent = `Enrolled: ${pq.enrolled_count} | Open Enrollment (No Seat Cap)`;
+                        }
+                    }
+                    if (progBadgeEl) {
+                        if (pq.seat_capacity > 0) {
+                            if (pq.is_at_capacity) {
+                                progBadgeEl.className = 'badge bg-danger text-white border px-2 py-1 fw-bold';
+                                progBadgeEl.innerHTML = '<i class="fas fa-lock me-1"></i>Intake Full (0 Seats)';
+                            } else {
+                                progBadgeEl.className = 'badge bg-white text-success border border-success-subtle px-2 py-1 fw-bold';
+                                progBadgeEl.textContent = `${pq.available_seats} Seats Available (${pq.occupancy_pct}% Filled)`;
+                            }
+                        } else {
+                            progBadgeEl.className = 'badge bg-white text-primary border px-2 py-1 fw-bold';
+                            progBadgeEl.textContent = 'Unlimited Capacity';
+                        }
+                    }
+                    showElement(quotaBanner);
+                } else if (quotaBanner) {
+                    hideElement(quotaBanner);
+                }
             } else {
                 content.innerHTML = `<div class="alert alert-danger rounded-4">${escapeHtml(result.message || 'Failed to load details')}</div>`;
             }
@@ -649,6 +722,37 @@
                 const dynamicContainer = document.getElementById('dynamicFieldsContainer');
                 if (dynamicContainer) dynamicContainer.innerHTML = extraHtml;
 
+                function updateEnrollQuotaNotice() {
+                    const noticeEl = document.getElementById('enrollSeatQuotaNotice');
+                    const textEl = document.getElementById('enrollSeatQuotaText');
+                    const badgeEl = document.getElementById('enrollSeatQuotaBadge');
+                    const overrideWrap = document.getElementById('enrollSeatQuotaOverrideWrap');
+                    const selTechId = Number(techSelect?.value) || 0;
+                    if (!selTechId || !window.allAdmissionsTechs) {
+                        if (noticeEl) hideElement(noticeEl);
+                        if (overrideWrap) hideElement(overrideWrap);
+                        return;
+                    }
+                    const t = window.allAdmissionsTechs.find(item => item.id == selTechId);
+                    if (noticeEl && t) {
+                        showElement(noticeEl);
+                        const cap = Number(t.seat_capacity) || 0;
+                        if (cap > 0) {
+                            textEl.textContent = `Program Intake: ${cap} Seats Maximum`;
+                            badgeEl.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1';
+                            badgeEl.textContent = `${cap} Max Seats`;
+                        } else {
+                            textEl.textContent = 'Open Intake (No Program Seat Limit)';
+                            badgeEl.className = 'badge bg-secondary-subtle text-secondary border px-2 py-1';
+                            badgeEl.textContent = 'Unlimited';
+                        }
+                    }
+                }
+                if (techSelect) {
+                    techSelect.addEventListener('change', updateEnrollQuotaNotice);
+                    updateEnrollQuotaNotice();
+                }
+
                 const enrollModal = document.getElementById('enrollModal');
                 showElement(enrollModal);
             } else {
@@ -696,6 +800,10 @@
                 window.refreshAdmissions();
             } else {
                 showToastMsg(result.message || 'Enrollment failed', 'error');
+                if (result.message && result.message.includes('capacity')) {
+                    const overrideWrap = document.getElementById('enrollSeatQuotaOverrideWrap');
+                    if (overrideWrap) showElement(overrideWrap);
+                }
                 btn.disabled = false;
                 btn.innerHTML = original;
             }
@@ -764,6 +872,150 @@
             kpi.click();
         }
     }, admissionsEventOptions);
+
+    // ────────────────────────────────────────────────────────────────
+    // Program Seat Quotas Interactive Controls (Search, Filter, Expand)
+    // ────────────────────────────────────────────────────────────────
+    function initQuotaWidgetControls() {
+        const searchInput = document.getElementById('quotaProgramSearch');
+        const clearBtn = document.getElementById('quotaSearchClear');
+        const toggleBtn = document.getElementById('toggleAllQuotasBtn');
+        const resetBtn = document.getElementById('quotaResetFiltersBtn');
+        const filterBtns = document.querySelectorAll('[data-quota-filter]');
+        const cardCols = document.querySelectorAll('.quota-card-col');
+        const noMatch = document.getElementById('quotaNoMatchState');
+        if (!cardCols.length) return;
+
+        let currentFilter = 'all';
+        let currentQuery = '';
+        let isExpanded = false;
+
+        function applyQuotaFiltering() {
+            let visibleCount = 0;
+            const query = currentQuery.toLowerCase().trim();
+
+            cardCols.forEach(col => {
+                const techName = col.dataset.techName || '';
+                const deptName = col.dataset.deptName || '';
+                const cap = parseInt(col.dataset.cap || '0', 10);
+                const alloc = parseInt(col.dataset.alloc || '0', 10);
+                const pct = parseFloat(col.dataset.pct || '0');
+                const isFull = col.dataset.isFull === '1';
+                const isExtra = col.classList.contains('quota-card-extra');
+
+                // Check text query
+                const matchesQuery = !query || techName.includes(query) || deptName.includes(query);
+
+                // Check chip filter
+                let matchesChip = true;
+                if (currentFilter === 'limited') {
+                    matchesChip = cap > 0;
+                } else if (currentFilter === 'near_capacity') {
+                    matchesChip = isFull || (cap > 0 && pct >= 80);
+                } else if (currentFilter === 'active') {
+                    matchesChip = alloc > 0;
+                }
+
+                const matchesCriteria = matchesQuery && matchesChip;
+
+                // Collapsed state logic: If searching or filtering, reveal all matches; otherwise obey isExpanded
+                let shouldShow = false;
+                if (matchesCriteria) {
+                    if (query || currentFilter !== 'all' || isExpanded || !isExtra) {
+                        shouldShow = true;
+                    }
+                }
+
+                if (shouldShow) {
+                    col.classList.remove('is-hidden');
+                    visibleCount++;
+                } else {
+                    col.classList.add('is-hidden');
+                }
+            });
+
+            if (noMatch) {
+                if (visibleCount === 0) {
+                    noMatch.classList.remove('is-hidden');
+                } else {
+                    noMatch.classList.add('is-hidden');
+                }
+            }
+
+            if (toggleBtn) {
+                if (query || currentFilter !== 'all') {
+                    toggleBtn.style.display = 'none';
+                } else {
+                    toggleBtn.style.display = '';
+                    const textEl = toggleBtn.querySelector('.quota-toggle-text');
+                    const iconEl = toggleBtn.querySelector('i');
+                    if (isExpanded) {
+                        if (textEl) textEl.textContent = 'Show Less';
+                        if (iconEl) iconEl.className = 'fas fa-angles-up me-1';
+                    } else {
+                        if (textEl) textEl.textContent = `Show All (${cardCols.length})`;
+                        if (iconEl) iconEl.className = 'fas fa-angles-down me-1';
+                    }
+                }
+            }
+
+            if (clearBtn) {
+                if (query) clearBtn.classList.remove('is-hidden');
+                else clearBtn.classList.add('is-hidden');
+            }
+        }
+
+        if (searchInput) {
+            searchInput.addEventListener('input', function() {
+                currentQuery = this.value;
+                applyQuotaFiltering();
+            });
+        }
+
+        if (clearBtn) {
+            clearBtn.addEventListener('click', function() {
+                if (searchInput) searchInput.value = '';
+                currentQuery = '';
+                applyQuotaFiltering();
+                if (searchInput) searchInput.focus();
+            });
+        }
+
+        if (toggleBtn) {
+            toggleBtn.addEventListener('click', function() {
+                isExpanded = !isExpanded;
+                toggleBtn.dataset.expanded = isExpanded ? '1' : '0';
+                applyQuotaFiltering();
+            });
+        }
+
+        filterBtns.forEach(btn => {
+            btn.addEventListener('click', function() {
+                filterBtns.forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                currentFilter = this.dataset.quotaFilter || 'all';
+                applyQuotaFiltering();
+            });
+        });
+
+        if (resetBtn) {
+            resetBtn.addEventListener('click', function() {
+                if (searchInput) searchInput.value = '';
+                currentQuery = '';
+                currentFilter = 'all';
+                filterBtns.forEach(b => {
+                    if (b.dataset.quotaFilter === 'all') b.classList.add('active');
+                    else b.classList.remove('active');
+                });
+                isExpanded = false;
+                applyQuotaFiltering();
+            });
+        }
+
+        applyQuotaFiltering();
+    }
+
+    initQuotaWidgetControls();
 
 })();
 
