@@ -654,6 +654,10 @@ class BackupEngine {
             }
         }
 
+        if (empty($added)) {
+            $zip->addFromString('uploads/.placeholder', '');
+        }
+
         return $zip->close();
     }
 
