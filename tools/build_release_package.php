@@ -77,7 +77,7 @@ $excludedPatterns = [
     '^skills-lock\.json$',
     '^package-lock\.json$',
     '^production\.md$',
-    '^(issue|issues|index_issues|session|security|modernization|moderization|walkthrough|implementation_plan|RELEASE_CHECKLIST|AGENTS|POST_OPTIMIZATION_FINAL_AUDIT|features_dashboard)\.md$',
+    '^(issue|issues|index_issues|session|security|modernization|moderization|walkthrough|implementation_plan|RELEASE_CHECKLIST|AGENTS|POST_OPTIMIZATION_FINAL_AUDIT|features_dashboard|subject|teacher|subject_batch)\.md$',
     '^docs',
     '^dist',
     '^tests',

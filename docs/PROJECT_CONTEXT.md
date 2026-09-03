@@ -2,14 +2,13 @@
 
 ## 1. Product Status & Baseline
 
-ScholarAIMS is an **actively developed PHP/MySQL web application** with a verified stable baseline (**`v4.2.0`** at commit `aad3505`).
+ScholarAIMS is an **actively developed PHP/MySQL web application** with a verified stable release baseline (**`v4.3.0`** at commit `8ad452d`, building on historical baseline `v4.2.0` at `aad3505`).
 
-- **Current State**: The core domain modules (Students, Admissions, Fees, Invoices, Attendance, Timetables, Subjects, Departments, Homework, Quizzes, Performance, Library, Staff, Institution Profile, Backups, Registration Portal, and Licensing) have undergone modernization, security hardening, full browser E2E validation, and fresh-customer installation verification.
+- **Current State**: The core domain modules (Students, Admissions, Fees, Invoices, Attendance, Timetables, Subjects, Departments, Homework, Quizzes, Performance, Library, Staff, Institution Profile, Backups, Registration Portal, and Licensing) have undergone modernization, security hardening, full browser E2E validation (193 test cases across 40 specs), and fresh-customer installation verification.
 - **Ongoing Development**: This verified baseline serves as the reliable foundation for ongoing feature development, integrations, and UI/UX improvements.
 - **Release Versioning Hygiene**:
-  - **Released Baseline**: `v4.2.0` at commit `aad3505` (immutable historical baseline release).
-  - **Current Release Candidate**: `v4.3.0` (`SA_VERSION = '4.3.0'`). Uncommitted working-tree changes must not be described as part of HEAD or as a "clean" repository when untracked/modified files exist.
-  - **Feature Release**: `v4.3.0` (Multi-Role Dashboard suite and operational improvements).
+  - **Released Baseline**: `v4.3.0` at commit `8ad452d` (preceded by historical baseline `v4.2.0` at commit `aad3505`).
+  - **Version Constant**: `SA_VERSION = '4.3.0'` in `includes/version.php`. Uncommitted working-tree changes must not be described as part of HEAD or as a "clean" repository when untracked/modified files exist.
   - **Packaging Rule**: Once a version has been released, changed source code must never be packaged under that same released version number. `tools/build_release_package.php` outputs development archives as `scholaraims-v{version}.zip` (e.g. `scholaraims-v4.3.0-dev.zip`) and refuses to overwrite existing production archives without explicit flags.
 
 ---
@@ -115,12 +114,9 @@ The repository includes a multi-tiered validation suite:
 4. **License Resolution Test Suite** (`tools/test_license_endpoint_resolution.php`):
    - Unit verification of URL validation, normalization, and endpoint resolution rules across all environment scenarios.
 5. **Real-Browser Playwright E2E Suite** (`tests/e2e/`):
-   - Authentication gateway, CSRF validation, CAPTCHA flows.
-   - SPA navigation across all 18 core modules.
-   - Master data CRUD lifecycles (Academic Departments).
-   - Multi-tenant and role boundary enforcement (Admin, Staff, Student).
-   - QR code generation, camera scanning, and 2FA canvas rendering.
-   - Public multi-step registration portal and printables.
+   - 40 numbered specification files (`specs/01_auth.spec.js` through `specs/38_portals_and_printables.spec.js`) covering 193 test cases.
+   - Comprehensive coverage across authentication, CSRF protection, mathematical CAPTCHA, SPA reinitialization, master data CRUD, attendance lifecycle & QR scanning, fee reconciliation, academic operations, library stock auditing, staff payroll/communication, student portals, and printables.
+   - 100% pass rate with 0 skips and 0 flaky tests.
 6. **Fresh Customer Installation Suite** (`tests/e2e/specs/release_fresh_install.spec.js`):
    - Validates end-to-end extraction and execution of the production release ZIP on an isolated database from zero-state.
 

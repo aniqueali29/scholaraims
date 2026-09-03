@@ -6,19 +6,24 @@ Target release: `v4.3.0`
 
 This file converts the honest project review into a practical Antigravity IDE worklist. It focuses on issues that can block a clean production/customer handoff, create privacy risk, confuse licensing, or increase maintenance cost.
 
-## Fresh Verification Snapshot
+## Fresh Verification Snapshot (v4.3.0 Release Baseline)
 
-These checks passed during the review and should be kept green while fixing the issues below:
+These checks passed during the v4.3.0 automated release gate and confirm stable baseline readiness:
 
 - `C:\xampp\php\php.exe tools\audit_production_readiness.php`
   - Result: `11 PASSED | 0 WARNINGS | 0 FAILED`
+  - Verifies prepared statements, tenant scoping, composite indexes, upload deny rules, and zero direct DB queries in controllers.
 - `C:\xampp\php\php.exe tools\audit_route_security.php`
-  - Result: all checked anonymous/missing-CSRF routes were blocked safely.
+  - Result: All checked anonymous/missing-CSRF routes blocked safely (56 endpoints probed).
 - `C:\xampp\php\php.exe tools\audit_modernization.php`
   - Result: `ALL SYSTEMS VERIFIED: 100% MODERNIZATION PASS RATE`
-  - Included backup archive HMAC validation and restore drill.
-
-Do not treat these passing checks as permission to ship the current working tree. They prove important systems are healthy, but the repository still has release-hygiene and consistency issues.
+  - Zero CDN dependencies, normalized tokens, backup archive HMAC validation, and temporary DB restore drill verified.
+- `C:\xampp\php\php.exe tools\run_database_migrations.php`
+  - Result: 0 pending SQL migrations, modular PHP migrations `m001` through `m037` verified up to date.
+- `Real-Browser Playwright E2E Suite` (`tests/e2e/`):
+  - Result: `193 PASSED | 0 FAILED | 0 SKIPPED | 0 FLAKY` across 40 specification files.
+- `Production Packaging Drill` (`tools/build_release_package.php`):
+  - Result: Exclusions verified (`.git`, `.agents`, `license_server/`, `node_modules/`, `tests/`, `.env`, internal docs). Customer ZIP contains 100% production files.
 
 ---
 

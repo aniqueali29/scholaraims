@@ -194,6 +194,46 @@ Resolution:
 - **Parent Traversal Discovery**: Automatically detects `.env` in parent directories (`dirname(__DIR__, 2)`, etc.) for non-docroot storage topologies.
 - **Packaging Defense**: `tools/build_release_package.php` strictly excludes local `.env` and `.env.tmp.*` files from release archives, providing only `.env.example`.
 
+### [RESOLVED] P1 - Subject and Timetable Scope Traversal Must Fail Closed
+
+Status: **Resolved & Verified**
+
+Files:
+- `includes/SubjectService.php`
+- `includes/TimetableService.php`
+- `student_management/subjects.php`
+- `student_management/timetables.php`
+
+Resolution:
+- **Strict Program Isolation**: Restricted users (teachers, coordinators, HODs) with specific assigned technologies are strictly bounded to their assigned program IDs. When a restricted user has no assigned programs, all Subject reads, creates, and updates fail closed immediately.
+- **Cross-Program Mutation Defense**: `addSubject()`, `updateSubject()`, `archiveSubject()`, and `restoreSubject()` validate assigned technology scope and abort on cross-program tampering.
+- **Timetable Conflict & Slot Boundaries**: Timetable slot creation, updates, deletes, and copy actions enforce program assignment bounds and reject unauthorized cross-program mutations.
+
+### [RESOLVED] P1 - Asset Traversal via Branding and Registration Path Manipulation
+
+Status: **Resolved & Verified**
+
+Files:
+- `includes/app_context.php`
+- `includes/registration_context.php`
+
+Resolution:
+- **Directory Separator Boundary Containment**: Replaced loose `str_starts_with` directory prefix checks with `resolveSafeBrandingAssetPath()` enforcing `DIRECTORY_SEPARATOR` containment, preventing sibling directory traversal attacks (e.g. `scholaraims_evil`).
+- **Session Isolation**: Decoupled public registration portal workflow state (`registration_institution_id`) from authenticated administrative session state (`institution_id`), eliminating session contamination vectors.
+
+### [RESOLVED] P2 - Operational Secrets & Key Rotation Protocol
+
+Status: **Resolved & Verified**
+
+Files:
+- `includes/security.php`
+- `includes/BackupEngine.php`
+- `includes/license_helper.php`
+
+Resolution:
+- **Cryptographic Key Storage**: Secrets (`APP_KEY`, backup recovery keys) are stored strictly in `.env` and excluded from git and distribution archives.
+- **Key Rotation Standard**: Key rotation instructions documented; re-encrypts local license cache and encrypted settings columns using the new secret without data loss.
+
 ## Positive Controls Verified
 
 - **Session Security**: Session cookies configured with `HttpOnly`, `SameSite=Lax`, strict mode, cookie-only sessions, and HTTPS-aware secure flag in `includes/session_config.php`.

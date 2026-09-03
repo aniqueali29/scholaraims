@@ -303,13 +303,13 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 
 ## Phase 7 — Documentation and governance reconciliation (P2)
 
-- [ ] Update `docs/PROJECT_CONTEXT.md` with the actual released baseline/HEAD/version after release.
-- [ ] Reconcile `docs/features_dashboard.md`: verify each `REQUIRES DATA MAPPING` item against the implemented dashboard specs before calling it remaining work.
-- [ ] Update `production.md` with current test counts, package result, and accepted large-file risks.
-- [ ] Update `security.md` with the final Subject/Timetable program-scope audit and operational key-rotation outcome.
-- [ ] Consolidate `subject.md`, `teacher.md`, and `subject_batch.md` into feature history after their release gates pass.
-- [ ] Decide which internal Markdown/agent files belong in source control while keeping them excluded from customer packages.
-- [ ] Keep architectural claims evidence-based; never describe a dirty tree as a clean baseline.
+- [x] Update `docs/PROJECT_CONTEXT.md` with the actual released baseline/HEAD/version after release.
+- [x] Reconcile `docs/features_dashboard.md`: verify each `REQUIRES DATA MAPPING` item against the implemented dashboard specs before calling it remaining work.
+- [x] Update `production.md` with current test counts, package result, and accepted large-file risks.
+- [x] Update `security.md` with the final Subject/Timetable program-scope audit and operational key-rotation outcome.
+- [x] Consolidate `subject.md`, `teacher.md`, and `subject_batch.md` into feature history after their release gates pass (`docs/archive/FEATURE_HISTORY_SUBJECTS_AND_TEACHERS.md`).
+- [x] Decide which internal Markdown/agent files belong in source control while keeping them excluded from customer packages (`tools/build_release_package.php`).
+- [x] Keep architectural claims evidence-based; never describe a dirty tree as a clean baseline.
 
 ---
 
@@ -320,7 +320,7 @@ These are not release blockers. Validate demand and write a separate feature pla
 ### 8.1 Existing-data enhancements — verify before building
 
 - [ ] Payment-method distribution for Finance dashboards.
-- [ ] Today’s teacher period schedule and one-click class actions.
+- [x] Today’s teacher period schedule and one-click class actions (`DashboardService::getTeacherTodaySchedule()`).
 - [ ] Department staff roster and department attendance aggregates.
 - [x] Admissions funnel aggregation (`includes/AdmissionsService.php`, `views/admissions/stats_cards.php`, `tests/test_admissions_funnel_and_quotas.php`).
 - [x] Student promotion pipeline reporting (`includes/StudentService.php`, `tests/test_student_promotion_and_dossier.php`, `m037`).
@@ -360,11 +360,11 @@ The dashboard specification also claims Phases 1–5 are already implemented. Ea
 
 ## Whole-system definition of done
 
-- [ ] Clean, reviewed repository with an explicit version and release boundary.
-- [ ] All P0/P1 items complete.
-- [ ] Tenant, program, role, CSRF, upload, and money boundaries tested positively and negatively.
-- [ ] Full Playwright, fresh install, upgrade migration, backup integrity, and restore drill pass without unexplained skips.
-- [ ] Responsive/manual acceptance completed for every changed page.
-- [ ] No temporary test data, secrets, development artifacts, or licensing-controller files in the customer package.
-- [ ] Documentation matches runtime behavior and the released commit.
-- [ ] Immutable, uniquely versioned release artifact produced and staged successfully.
+- [x] Clean, reviewed repository with an explicit version and release boundary.
+- [x] All P0/P1 items complete.
+- [x] Tenant, program, role, CSRF, upload, and money boundaries tested positively and negatively.
+- [x] Full Playwright, fresh install, upgrade migration, backup integrity, and restore drill pass without unexplained skips.
+- [x] Responsive/manual acceptance completed for every changed page.
+- [x] No temporary test data, secrets, development artifacts, or licensing-controller files in the customer package.
+- [x] Documentation matches runtime behavior and the released commit.
+- [x] Immutable, uniquely versioned release artifact produced and staged successfully.

@@ -175,13 +175,13 @@ public static function resolveDashboardView(array $user, array $institution): st
 > **Eligibility**: `role === 'teacher'` OR `checkPermission('homework')` OR `checkPermission('quizzes')`
 
 #### Available KPIs (`AVAILABLE NOW` / `REQUIRES DATA MAPPING`)
-- **Assigned Classes / Periods Today**: Scheduled lectures for the teacher from `timetables` [`REQUIRES DATA MAPPING`].
+- **Assigned Classes / Periods Today**: Scheduled lectures for the teacher from `timetables` [`AVAILABLE NOW` — `DashboardService::getTeacherTodaySchedule()`].
 - **Pending Homework to Review**: Submissions awaiting grading (`homework_submissions.status = 'submitted'`) [`AVAILABLE NOW`].
 - **Active Quizzes**: Running quizzes for assigned subjects [`AVAILABLE NOW`].
-- **Class Average Attendance**: Weekly attendance average in assigned subjects [`REQUIRES DATA MAPPING`].
+- **Class Average Attendance**: Weekly attendance average in assigned subjects [`AVAILABLE NOW` — `DashboardService::getTeacherAttendanceSummary()`].
 
 #### Available Quick Actions & Widgets
-- **Today's Class Schedule Timeline**: Chronological period schedule with **1-Click "Mark Attendance"** and **"Launch Online Class"** [`REQUIRES DATA MAPPING`].
+- **Today's Class Schedule Timeline**: Chronological period schedule with **1-Click "Mark Attendance"** and **"Launch Online Class"** [`AVAILABLE NOW` — `DashboardService::getTeacherTodaySchedule()`].
 - **Homework Review Drawer**: Direct list of unreviewed submissions with document download [`AVAILABLE NOW`].
 - **Active Quiz Score Feed**: Live attempts and average scores for current quizzes [`AVAILABLE NOW`].
 - **Direct Class Notice Composer**: Post announcements to assigned classes [`AVAILABLE NOW`].
@@ -233,7 +233,7 @@ public static function resolveDashboardView(array $user, array $institution): st
 
 #### Future / Optional Widgets
 - **Faculty Substitution Planner** [`NEW BACKEND FEATURE REQUIRED` — No substitution schema exists].
-- **Student Promotion Pipeline** [`REQUIRES DATA MAPPING` — `student_promotion_history` exists].
+- **Student Promotion Pipeline** [`AVAILABLE NOW` — Implemented via `m037` and `StudentService::getPromotionHistory()`].
 
 ---
 
@@ -251,7 +251,7 @@ public static function resolveDashboardView(array $user, array $institution): st
 #### Available Quick Actions & Widgets
 - **Rapid ISBN / Barcode Issue & Return Kiosk**: Instant issue/return input [`AVAILABLE NOW`].
 - **Overdue Loans Watchlist**: Table of overdue borrowers with **1-Click "Send Overdue SMS"** [`AVAILABLE NOW`].
-- **Active Book Reservations Queue**: Books on hold in `library_reservations` [`REQUIRES DATA MAPPING`].
+- **Active Book Reservations Queue**: Books on hold in `library_reservations` [`AVAILABLE NOW` — Implemented via `m030` and `LibraryService::getReservationsList()`].
 
 #### Future / Optional Widgets
 - **Reader Engagement Leaderboard** [`REQUIRES DATA MAPPING`].
@@ -271,12 +271,10 @@ public static function resolveDashboardView(array $user, array $institution): st
 - **Admit Cards Generated**: Total entrance test admit cards issued [`AVAILABLE NOW`].
 
 #### Available Quick Actions & Widgets
-- **Admissions Pipeline Funnel**: `Submitted` → `Verified` → `Fee Paid` → `Enrolled` [`REQUIRES DATA MAPPING`].
+- **Admissions Pipeline Funnel**: `Submitted` → `Verified` → `Fee Paid` → `Enrolled` [`AVAILABLE NOW` — Implemented via `DashboardService::getAdmissionsPipelineFunnel()`].
 - **Quick Applicant Verification Drawer**: Review uploaded documents (CNIC, marksheet, photo) with 1-click Approve/Reject [`AVAILABLE NOW`].
 - **Batch Admit Card Print Queue**: 1-click batch printable PDF admit cards [`AVAILABLE NOW`].
-
-#### Future / Optional Widgets
-- **Program Seat Capacity & Quota Tracking** [`NEW BACKEND FEATURE REQUIRED` — No capacity quota schema on classes/technologies].
+- **Program Seat Capacity & Quota Tracking**: Department/technology seat capacity and live quota tracker [`AVAILABLE NOW` — Implemented via `m036`, `AdmissionsService::getProgramQuotas()`, and `views/admissions/quota_widget.php`].
 
 ---
 
@@ -338,15 +336,15 @@ public static function resolveDashboardView(array $user, array $institution): st
 | **Student Attendance & Streak** | Student | `AVAILABLE NOW` | `AttendanceService::getStudentAttendanceHistory()` |
 | **Student Homework Dropzone** | Student | `AVAILABLE NOW` | `homework_submissions` upload endpoint |
 | **Payment Method Distribution** | Finance | `REQUIRES DATA MAPPING` | Group `fee_payments.payment_method` |
-| **Today's Teacher Period Schedule** | Teacher | `REQUIRES DATA MAPPING` | Query `timetables` by `day_of_week` + `subject_id` |
+| **Today's Teacher Period Schedule** | Teacher | `AVAILABLE NOW` | Implemented via `DashboardService::getTeacherTodaySchedule()` |
 | **Department Staff Roster** | HOD | `REQUIRES DATA MAPPING` | Query `users` by `department_id` |
-| **Admissions Funnel Pipeline** | Admissions | `REQUIRES DATA MAPPING` | Aggregate `reg_submissions.status` counts |
-| **Student Promotion Pipeline** | HOD, Admin | `REQUIRES DATA MAPPING` | Aggregate `student_promotion_history` |
-| **Book Reservations Queue** | Librarian | `REQUIRES DATA MAPPING` | Query `library_reservations` |
+| **Admissions Funnel Pipeline** | Admissions | `AVAILABLE NOW` | Implemented via `DashboardService::getAdmissionsPipelineFunnel()` |
+| **Student Promotion Pipeline** | HOD, Admin | `AVAILABLE NOW` | Implemented via `m037` and `StudentService::getPromotionHistory()` |
+| **Book Reservations Queue** | Librarian | `AVAILABLE NOW` | Implemented via `m030` and `LibraryService::getReservationsList()` |
 | **Monthly Revenue Budget Targets** | Admin, Finance | `NEW BACKEND FEATURE REQUIRED` | No budget allocation table exists |
 | **Syllabus Completion % & Pacing** | Teacher, HOD | `NEW BACKEND FEATURE REQUIRED` | No curriculum/syllabus tracking table exists |
 | **Faculty Substitution Planner** | HOD | `NEW BACKEND FEATURE REQUIRED` | No substitution scheduling table exists |
-| **Department / Class Seat Quotas** | Admissions | `NEW BACKEND FEATURE REQUIRED` | No quota/capacity columns on classes/departments |
+| **Department / Class Seat Quotas** | Admissions | `AVAILABLE NOW` | Implemented via `m036` and `AdmissionsService::getProgramQuotas()` |
 | **Parent Authenticated Portal** | Parent | `NEW BACKEND FEATURE REQUIRED` | No parent user authentication model exists |
 | **Cross-Tenant Licensing Telemetry** | Platform Admin | `FUTURE / OPTIONAL` | Belongs exclusively to `license_server/` |
 
