@@ -18,6 +18,7 @@ if (!in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'], tru
 
 $institution_id = (int)($_SESSION['institution_id'] ?? 0);
 $roles = RoleService::syncAndGetRoles($conn, $institution_id);
+$staff_counts = RoleService::getRoleStaffCounts($conn, $institution_id);
 $full_modules_list = RoleService::getModuleCatalog();
 ?>
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time() ?>">

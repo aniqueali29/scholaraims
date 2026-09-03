@@ -233,23 +233,44 @@ class AuthService {
             }
         }
 
-        $final_role = !empty($db_role) ? $db_role : 'admin';
-        if ($is_student) {
-            $privileged_roles = ['admin', 'institution_admin', 'super_admin', 'teacher', 'staff'];
-            if (!in_array($db_role, $privileged_roles)) {
-                $final_role = 'student';
-            }
+        $final_role = !empty($db_role) ? $db_role : 'staff';
+        if ($db_role === 'student' || ($is_student && empty($db_role))) {
+            $final_role = 'student';
         }
 
-        // Permissions Resolution
+        // Permissions Resolution (aligned with app_context.php)
         $parsed_permissions = [];
-        if ($permissions !== null && $permissions !== '') {
-            $parsed_permissions = explode(',', $permissions);
+        if (in_array($final_role, ['super_admin', 'owner', 'institution_admin', 'admin'], true)) {
+            $parsed_permissions = ['all'];
+        } elseif ($permissions !== null && $permissions !== '') {
+            $parsed_permissions = array_values(array_filter(array_map('trim', explode(',', $permissions))));
         } else {
-            if ($db_role == 'staff' || $db_role == 'teacher') {
-                $parsed_permissions = ['students', 'attendance', 'performance', 'subjects', 'homework', 'quizzes', 'fees', 'announcements'];
-            } else {
-                $parsed_permissions = ['all'];
+            // Priority 2: Centralized Dynamic Roles Table (roles.permissions)
+            $r_stmt = $this->conn->prepare("SELECT permissions FROM roles WHERE role_slug = ? AND institution_id = ? LIMIT 1");
+            if ($r_stmt) {
+                $r_stmt->bind_param("si", $final_role, $institution_id);
+                $r_stmt->execute();
+                $r_res = $r_stmt->get_result();
+                if ($r_row = $r_res->fetch_assoc()) {
+                    $raw_perms = trim((string)($r_row['permissions'] ?? ''));
+                    if ($raw_perms !== '') {
+                        $parsed_permissions = array_values(array_filter(array_map('trim', explode(',', $raw_perms))));
+                    }
+                }
+                $r_stmt->close();
+            }
+
+            // Priority 3: Hardcoded Fallback Platform Defaults
+            if (empty($parsed_permissions)) {
+                if (in_array($final_role, ['staff', 'teacher', 'hod', 'coordinator'], true)) {
+                    $parsed_permissions = ['students', 'attendance', 'performance', 'subjects', 'homework', 'quizzes', 'online_classes', 'announcements'];
+                } elseif ($final_role === 'accountant') {
+                    $parsed_permissions = ['finance', 'fee_invoices'];
+                } elseif ($final_role === 'operator') {
+                    $parsed_permissions = ['registration_form', 'registration_records', 'admit_card_builder', 'id_card_builder', 'announcements'];
+                } else {
+                    $parsed_permissions = []; // Fail-closed! Custom roles without configured permissions NEVER receive 'all'
+                }
             }
         }
 

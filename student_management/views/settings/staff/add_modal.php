@@ -1,93 +1,258 @@
 <?php
 /**
  * ScholarAIMS - Add Staff Modal Partial
+ * Modern SaaS UI with pinned tab navigation, compact profile upload,
+ * and clear separation of Account, Personal/Payroll, and Permissions.
  */
 if (!defined('CSP_NONCE')) exit;
 ?>
 <!-- Add Staff Modal -->
-<div class="modal fade" id="addStaffModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-        <form id="addStaffForm" data-staff-submit="add-staff" class="modal-content modal-card shadow-lg border-0">
+<div class="modal fade" id="addStaffModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="addStaffModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form id="addStaffForm" data-staff-submit="add-staff" class="modal-content shadow-lg">
             <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
-            <div class="modal-header-clean bg-white p-4 d-flex justify-content-between align-items-center flex-shrink-0">
-                <h5 class="fw-bold mb-0 text-slate-800"><i class="ti ti-user-plus me-2 text-primary"></i>Add Staff Member</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body-clean modal-body p-4 pt-2">
-                <label class="avatar-upload-container staff-avatar-upload mb-4 mx-auto d-block" for="add_staff_photo_input">
-                    <div class="avatar-upload-preview staff-avatar-preview border rounded-circle d-flex align-items-center justify-content-center overflow-hidden" id="add_staff_photo_preview">
-                        <i class="ti ti-camera fs-6 text-slate-300"></i>
+
+            <!-- Modal Header -->
+            <div class="modal-header-clean d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-2.5">
+                    <div class="rounded-3 bg-primary bg-opacity-10 text-primary p-2 d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
+                        <i class="ti ti-user-plus fs-5"></i>
                     </div>
-                    <input type="file" id="add_staff_photo_input" name="profile_photo" class="d-none" accept="image/*" data-staff-change="preview-avatar" data-preview="add_staff_photo_preview">
-                </label>
-                
-                <div class="row g-3">
-                    <div class="col-md-6"><label class="small fw-bold">Full Name *</label><input type="text" name="name" class="form-control rounded-3" placeholder="e.g. John Doe" required></div>
-                    <div class="col-md-6"><label class="small fw-bold">Email Address *</label><input type="email" name="email" class="form-control rounded-3" placeholder="name@example.com" autocomplete="off" required></div>
-                    <div class="col-md-6"><label class="small fw-bold">Phone Number *</label><input type="tel" name="phone" id="add_staff_phone" class="form-control rounded-3" required></div>
-                    <div class="col-12"><div class="alert alert-info py-2 px-3 mb-0 small">A secure one-time password setup link will be emailed to this staff member. No password is sent by email.</div></div>
-                    <div class="col-md-4">
-                        <label class="small fw-bold">Account Role *</label>
-                        <select name="role" id="add_role" class="form-select rounded-3" required>
-                            <?php foreach($dynamic_roles as $slug => $name): 
-                                if (in_array($slug, ['super_admin', 'institution_admin'])) continue;
-                            ?>
-                                <option value="<?= htmlspecialchars($slug) ?>" <?= $slug == 'teacher' ? 'selected' : '' ?>><?= htmlspecialchars($name) ?></option>
-                            <?php endforeach; ?>
-                        </select>
+                    <div>
+                        <h5 class="fw-bold mb-0 text-slate-800" id="addStaffModalLabel" style="font-size: 1.05rem;">Add Staff Member</h5>
+                        <div class="text-muted" style="font-size: 0.75rem;">Create personnel profile, configure access roles, and assign departments</div>
                     </div>
-                    <div class="col-md-4"><label class="small fw-bold">Designation</label><input type="text" name="designation" class="form-control rounded-3" placeholder="e.g. Senior Teacher"></div>
-                    <div class="col-md-4"><label class="small fw-bold">Employment Type</label><select name="employment_type" class="form-select rounded-3"><option value="Full-time">Full Time</option><option value="Part-time">Part Time</option><option value="Contract">Contract</option><option value="Intern">Intern</option></select></div>
-                    <div class="col-md-6"><label class="small fw-bold">Base Salary</label><input type="number" name="base_salary" class="form-control rounded-3" placeholder="e.g. 50000"></div>
-                    <div class="col-md-6"><label class="small fw-bold">Joining Date</label><input type="date" name="joining_date" class="form-control rounded-3" value="<?= date('Y-m-d') ?>"></div>
-                    <div class="col-md-6"><label class="small fw-bold">CNIC</label><input type="text" name="cnic" class="form-control rounded-3" placeholder="XXXXX-XXXXXXX-X"></div>
-                    <div class="col-md-3"><label class="small fw-bold">Date of Birth</label><input type="date" name="dob" class="form-control rounded-3"></div>
-                    <div class="col-md-3"><label class="small fw-bold">Gender</label><select name="gender" class="form-select rounded-3"><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option></select></div>
-                    <div class="col-md-6"><label class="small fw-bold">Bank Account</label><input type="text" name="bank_account" class="form-control rounded-3" placeholder="Account No or IBAN"></div>
-                    <div class="col-md-6">
-                        <label class="small fw-bold">Primary Department *</label>
-                        <select name="department_tech" id="add_department_tech" class="form-select rounded-3" required data-staff-change="filter-tech" data-target="add_tech_select">
-                            <option value="">-- Select Department --</option>
-                            <?php foreach($departments_tree as $d): ?>
-                                <option value="<?= $d['id'] ?>|0"><?= htmlspecialchars($d['name']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="small fw-bold">Assigned Technologies</label>
-                        <select name="technology_ids[]" id="add_tech_select" class="form-select rounded-3 tech-select2" multiple="multiple">
-                            <?php foreach($departments_tree as $d): ?>
-                                <optgroup label="<?= htmlspecialchars($d['name']) ?>" data-dept-id="<?= $d['id'] ?>">
-                                    <?php foreach($d['technologies'] as $tech): ?>
-                                        <option value="<?= $tech['id'] ?>"><?= htmlspecialchars($tech['name']) ?></option>
-                                    <?php endforeach; ?>
-                                </optgroup>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-md-6"><label class="small fw-bold">Emergency Contact</label><input type="text" name="emergency_contact" class="form-control rounded-3" placeholder="Name or Relation (Optional)"></div>
-                    <div class="col-6"><label class="small fw-bold">Qualifications</label><input type="text" name="qualifications" class="form-control rounded-3" placeholder="e.g. MS Computer Science"></div>
-                    <div class="col-6"><label class="small fw-bold">Subjects/Skills</label><input type="text" name="subjects" class="form-control rounded-3" placeholder="e.g. Physics, Math"></div>
-                    <div class="col-md-12"><label class="small fw-bold">Address</label><textarea name="address" class="form-control rounded-3" placeholder="Full residential address" rows="2"></textarea></div>
                 </div>
-                <hr>
-                <p class="text-muted small mb-3 fw-bold">Access Permissions</p>
-                <div class="row g-2">
-                    <?php foreach($full_modules_list as $key => $label): ?>
-                    <div class="col-6">
-                        <label class="p-3 bg-light rounded-3 border d-block w-100 staff-clickable" for="add_p_<?= $key ?>">
-                            <div class="form-check m-0">
-                                <input class="form-check-input access-perm staff-clickable" type="checkbox" name="permissions[]" value="<?= $key ?>" id="add_p_<?= $key ?>">
-                                <span class="form-check-label small fw-bold ms-1 staff-clickable"><?= $label ?></span>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <!-- Pinned Tabs Navigation -->
+            <div class="modal-nav-bar">
+                <ul class="nav nav-pills staff-modal-nav-pills d-flex w-100" role="tablist">
+                    <li class="nav-item flex-fill text-center" role="presentation">
+                        <button class="nav-link active w-100 py-2 px-3 fw-semibold small" id="add-details-tab-btn" data-bs-toggle="pill" data-bs-target="#add-details-tab" type="button" role="tab" aria-controls="add-details-tab" aria-selected="true">
+                            <i class="ti ti-user me-1"></i>Account & Role
+                        </button>
+                    </li>
+                    <li class="nav-item flex-fill text-center" role="presentation">
+                        <button class="nav-link w-100 py-2 px-3 fw-semibold small" id="add-personal-tab-btn" data-bs-toggle="pill" data-bs-target="#add-personal-tab" type="button" role="tab" aria-controls="add-personal-tab" aria-selected="false">
+                            <i class="ti ti-id me-1"></i>Personal & Payroll
+                        </button>
+                    </li>
+                    <li class="nav-item flex-fill text-center" role="presentation">
+                        <button class="nav-link w-100 py-2 px-3 fw-semibold small" id="add-permissions-tab-btn" data-bs-toggle="pill" data-bs-target="#add-permissions-tab" type="button" role="tab" aria-controls="add-permissions-tab" aria-selected="false">
+                            <i class="ti ti-shield-lock me-1"></i>Access Permissions
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- Modal Body with Scrollable Tab Panes -->
+            <div class="modal-body-clean modal-body">
+                <div class="tab-content" id="addStaffTabContent">
+
+                    <!-- TAB 1: Account, Role & Assignment -->
+                    <div class="tab-pane fade show active" id="add-details-tab" role="tabpanel" aria-labelledby="add-details-tab-btn">
+                        <!-- Compact Photo Upload Strip -->
+                        <div class="staff-compact-photo-card d-flex align-items-center gap-3 mb-3">
+                            <div class="staff-compact-avatar position-relative" id="add_staff_photo_preview" title="Click to upload photograph" onclick="document.getElementById('add_staff_photo_input').click()">
+                                <i class="ti ti-camera fs-5 text-muted"></i>
                             </div>
-                        </label>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="d-flex align-items-center gap-2 mb-1">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0.5 px-2.5 rounded-pill" style="font-size: 0.75rem;" onclick="document.getElementById('add_staff_photo_input').click()">
+                                        <i class="ti ti-upload me-1"></i>Upload Photo
+                                    </button>
+                                    <span class="text-muted small" style="font-size: 0.72rem;">JPG, PNG, or WEBP (Max 2MB)</span>
+                                </div>
+                                <div class="text-muted" style="font-size: 0.72rem;">Optional profile photograph shown in staff directories and ID cards.</div>
+                            </div>
+                            <input type="file" id="add_staff_photo_input" name="profile_photo" class="d-none" accept="image/*" data-staff-change="preview-avatar" data-preview="add_staff_photo_preview">
+                        </div>
+
+                        <!-- Core Identity Details -->
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Full Name <span class="text-danger">*</span></label>
+                                <input type="text" name="name" class="form-control rounded-3" placeholder="e.g. John Doe" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Email Address <span class="text-danger">*</span></label>
+                                <input type="email" name="email" class="form-control rounded-3" placeholder="name@example.com" autocomplete="off" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Phone Number <span class="text-danger">*</span></label>
+                                <input type="tel" name="phone" id="add_staff_phone" class="form-control rounded-3" placeholder="0300 1234567" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Employment Type</label>
+                                <select name="employment_type" id="add_employment_type" class="form-select rounded-3">
+                                    <option value="">-- Select Employment Type --</option>
+                                    <option value="Full-time">Full Time</option>
+                                    <option value="Part-time">Part Time</option>
+                                    <option value="Contract">Contract</option>
+                                    <option value="Intern">Intern</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <div class="alert alert-info py-2 px-3 mb-0 small d-flex align-items-center gap-2 rounded-3 border-0" style="background: #eff6ff; color: #1e40af;">
+                                    <i class="ti ti-mail-fast fs-5 flex-shrink-0 text-primary"></i>
+                                    <span>A secure one-time password setup link will be emailed to this staff member. No password is sent by email.</span>
+                                </div>
+                            </div>
+
+                            <!-- Role & Official Designation Section -->
+                            <div class="col-12">
+                                <div class="staff-field-divider"><span>Role & Designation Configuration</span></div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Account Role <span class="text-danger">*</span></label>
+                                <select name="role" id="add_role" class="form-select rounded-3" required>
+                                    <?php foreach($dynamic_roles as $slug => $name):
+                                        if (in_array($slug, ['super_admin', 'institution_admin'])) continue;
+                                    ?>
+                                        <option value="<?= htmlspecialchars($slug) ?>" <?= $slug == 'teacher' ? 'selected' : '' ?>><?= htmlspecialchars($name) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div class="form-text text-muted small mt-1"><i class="ti ti-lock me-1"></i>Controls permissions and module access.</div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Designation</label>
+                                <select name="designation" id="add_designation" class="form-select rounded-3">
+                                    <option value="">-- Select Designation --</option>
+                                    <?php foreach($available_designations as $desig): ?>
+                                        <option value="<?= htmlspecialchars($desig) ?>"><?= htmlspecialchars($desig) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div class="form-text text-muted small mt-1"><i class="ti ti-badge me-1"></i>Official job title shown in staff records & rosters.</div>
+                            </div>
+
+                            <div class="col-12 d-none staff-mismatch-alert-container" id="add_role_mismatch_container">
+                                <div class="alert alert-light border py-1.5 px-3 mb-0 small text-muted d-flex align-items-center gap-2 rounded-3">
+                                    <i class="ti ti-info-circle text-primary fs-5 flex-shrink-0"></i>
+                                    <span>Permissions follow Account Role. Designation is only the displayed job title.</span>
+                                </div>
+                            </div>
+
+                            <!-- Department & Academic Assignment Section -->
+                            <div class="col-12">
+                                <div class="staff-field-divider"><span>Department & Programs Assignment</span></div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Primary Department <span class="text-danger">*</span></label>
+                                <select name="department_tech" id="add_department_tech" class="form-select rounded-3" required data-staff-change="filter-tech" data-target="add_tech_select">
+                                    <option value="">-- Select Department --</option>
+                                    <?php foreach($departments_tree as $d): ?>
+                                        <option value="<?= $d['id'] ?>|0"><?= htmlspecialchars($d['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Assigned Technologies / Programs</label>
+                                <select name="technology_ids[]" id="add_tech_select" class="form-select rounded-3 tech-select2" multiple="multiple">
+                                    <?php foreach($departments_tree as $d): ?>
+                                        <optgroup label="<?= htmlspecialchars($d['name']) ?>" data-dept-id="<?= $d['id'] ?>">
+                                            <?php foreach($d['technologies'] as $tech): ?>
+                                                <option value="<?= $tech['id'] ?>"><?= htmlspecialchars($tech['name']) ?></option>
+                                            <?php endforeach; ?>
+                                        </optgroup>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
                     </div>
-                    <?php endforeach; ?>
+
+                    <!-- TAB 2: Personal, Financial & Qualifications -->
+                    <div class="tab-pane fade" id="add-personal-tab" role="tabpanel" aria-labelledby="add-personal-tab-btn">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Base Salary</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light text-muted small">PKR</span>
+                                    <input type="number" name="base_salary" class="form-control" placeholder="e.g. 50000">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Joining Date</label>
+                                <input type="date" name="joining_date" class="form-control rounded-3" value="<?= date('Y-m-d') ?>">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">CNIC / National ID</label>
+                                <input type="text" name="cnic" class="form-control rounded-3" placeholder="XXXXX-XXXXXXX-X">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Bank Account / IBAN</label>
+                                <input type="text" name="bank_account" class="form-control rounded-3" placeholder="Account No or IBAN">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-slate-700 mb-1">Date of Birth</label>
+                                <input type="date" name="dob" class="form-control rounded-3">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-slate-700 mb-1">Gender</label>
+                                <select name="gender" id="add_gender" class="form-select rounded-3">
+                                    <option value="">-- Select Gender --</option>
+                                    <option value="Male">Male</option>
+                                    <option value="Female">Female</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-slate-700 mb-1">Emergency Contact</label>
+                                <input type="text" name="emergency_contact" class="form-control rounded-3" placeholder="Name / Phone">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Qualifications</label>
+                                <input type="text" name="qualifications" class="form-control rounded-3" placeholder="e.g. MS Computer Science">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Subjects / Skills</label>
+                                <input type="text" name="subjects" class="form-control rounded-3" placeholder="e.g. Physics, Calculus">
+                            </div>
+                            <div class="col-md-12">
+                                <label class="small fw-bold text-slate-700 mb-1">Residential Address</label>
+                                <textarea name="address" class="form-control rounded-3" placeholder="Full residential street address" rows="2"></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 3: Access Permissions Matrix -->
+                    <div class="tab-pane fade" id="add-permissions-tab" role="tabpanel" aria-labelledby="add-permissions-tab-btn">
+                        <div class="p-2.5 px-3 bg-light border rounded-3 mb-3 small text-muted d-flex align-items-center gap-2">
+                            <i class="ti ti-info-circle fs-5 text-primary flex-shrink-0"></i>
+                            <span>Permissions are pre-selected based on the chosen <strong>Account Role</strong>. You can customize them below for this staff member.</span>
+                        </div>
+                        <div class="row g-2.5">
+                            <?php foreach($full_modules_list as $key => $label): ?>
+                            <div class="col-md-6">
+                                <label class="p-3 bg-white rounded-3 border d-block w-100 staff-perm-card staff-clickable" for="add_p_<?= $key ?>">
+                                    <div class="form-check m-0 d-flex align-items-center">
+                                        <input class="form-check-input access-perm staff-clickable me-2" type="checkbox" name="permissions[]" value="<?= $key ?>" id="add_p_<?= $key ?>">
+                                        <span class="form-check-label small fw-bold text-slate-700 staff-clickable"><?= $label ?></span>
+                                    </div>
+                                </label>
+                            </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+
                 </div>
             </div>
-            <div class="modal-footer bg-light p-4 pt-3 flex-shrink-0 d-flex justify-content-end gap-2 border-top-0">
-                <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold">Create Personnel Account</button>
+
+            <!-- Modal Footer -->
+            <div class="modal-footer d-flex justify-content-between align-items-center">
+                <div class="text-muted small">
+                    <span class="text-danger fw-bold">*</span> Required fields
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-light rounded-pill px-4 border" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm">
+                        <i class="ti ti-check me-1"></i>Create Personnel Account
+                    </button>
+                </div>
             </div>
         </form>
     </div>

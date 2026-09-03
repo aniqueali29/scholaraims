@@ -64,7 +64,12 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                     </tr>
                 </thead>
                 <tbody class="border-0">
-                    <?php foreach ($staff_members as $staff): ?>
+                    <?php foreach ($staff_members as $staff):
+                        $rawDesig = trim((string)($staff['designation'] ?? ''));
+                        $rawEmp   = trim((string)($staff['employment_type'] ?? ''));
+                        $desigText = !empty($rawDesig) ? $rawDesig : (!empty($staff['role']) ? ucfirst(str_replace('_', ' ', $staff['role'])) : 'Faculty Member');
+                        $empText   = !empty($rawEmp) ? ucfirst(str_replace('_', '-', $rawEmp)) : 'Full-time';
+                    ?>
                         <tr class="staff-row">
                             <td class="ps-3 py-3">
                                 <div class="d-flex align-items-center gap-3">
@@ -111,6 +116,7 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                     </div>
                                     <div class="staff-cell-min">
                                         <div class="fw-bold text-slate-900 text-truncate staff-name"><?= htmlspecialchars($staff['name']) ?></div>
+                                        <div class="small fw-600 text-slate-600 text-truncate staff-primary-title" title="Official Job Title"><i class="ti ti-briefcase me-1 text-slate-400" style="font-size:0.75rem;"></i><?= htmlspecialchars($desigText) ?></div>
                                         <div class="text-slate-400 small text-truncate"><?= htmlspecialchars($staff['email']) ?></div>
                                     </div>
                                 </div>
@@ -150,12 +156,6 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                 ?>
                             </td>
                             <td>
-                                <?php 
-                                    $rawDesig = trim((string)($staff['designation'] ?? ''));
-                                    $rawEmp   = trim((string)($staff['employment_type'] ?? ''));
-                                    $desigText = !empty($rawDesig) ? $rawDesig : (!empty($staff['role']) ? ucfirst(str_replace('_', ' ', $staff['role'])) : 'Faculty Member');
-                                    $empText   = !empty($rawEmp) ? ucfirst(str_replace('_', '-', $rawEmp)) : 'Full-time';
-                                ?>
                                 <div class="small fw-700 text-slate-700 text-uppercase staff-designation"><?= htmlspecialchars($desigText) ?></div>
                                 <div class="text-slate-400 staff-employment" style="font-size:0.75rem;"><?= htmlspecialchars($empText) ?></div>
                             </td>

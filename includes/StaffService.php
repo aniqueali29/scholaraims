@@ -22,7 +22,7 @@ class StaffService {
         'edit_past_attendance' => 'Edit Past Attendance (Action)',
         'performance'          => 'Performance',
         'homework'             => 'Homework',
-        'online_classes'       => 'Online Classes', 
+        'online_classes'       => 'Online Classes',
         'quizzes'              => 'Quizzes',
         'registration_form'    => 'Registration Form',
         'registration_records' => 'Registration Records',
@@ -167,10 +167,12 @@ class StaffService {
             'staff_limit'         => $staffLimit,
             'can_add_more'        => $canAddMore,
             'is_pro'              => $isPro,
-            'departments_tree'    => $departmentsTree,
-            'dynamic_roles'       => $dynamicRoles,
-            'full_modules_list'   => self::FULL_MODULES_LIST,
-            'filters'             => [
+            'departments_tree'          => $departmentsTree,
+            'dynamic_roles'             => $dynamicRoles,
+            'role_default_designations' => $this->getRoleDefaultDesignations($institutionId),
+            'available_designations'    => $this->getAvailableDesignations($institutionId),
+            'full_modules_list'         => self::FULL_MODULES_LIST,
+            'filters'                   => [
                 'role'   => $roleFilter,
                 'dept'   => $deptFilter,
                 'search' => $search,
@@ -185,7 +187,7 @@ class StaffService {
      */
     public function createStaff(int $institutionId, array $data, ?array $files, string $userEmail, array $institution): array {
         $planDetails = $this->getInstitutionPlanDetails($institutionId);
-        
+
         // Count staff
         $countStmt = $this->conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'student')");
         $countStmt->bind_param("i", $institutionId);
@@ -203,12 +205,22 @@ class StaffService {
         $phone          = trim($data['phone'] ?? '');
         $departmentTech = $data['department_tech'] ?? '';
         $designation    = trim($data['designation'] ?? '');
-        $employmentType = trim($data['employment_type'] ?? 'Full-time');
+        if ($designation === '') {
+            $roleDefaults = $this->getRoleDefaultDesignations($institutionId);
+            $designation = $roleDefaults[$role] ?? (!empty($role) ? ucfirst(str_replace('_', ' ', $role)) : '');
+        }
+        $employmentType = trim($data['employment_type'] ?? '');
+        if ($employmentType === '') {
+            $employmentType = 'Full-time';
+        }
         $baseSalary     = !empty($data['base_salary']) ? (float)$data['base_salary'] : 0.00;
         $joiningDate    = !empty($data['joining_date']) ? $data['joining_date'] : date('Y-m-d');
         $cnic           = trim($data['cnic'] ?? '');
         $dob            = !empty($data['dob']) ? $data['dob'] : null;
-        $gender         = trim($data['gender'] ?? 'Other');
+        $gender         = trim($data['gender'] ?? '');
+        if ($gender === '') {
+            $gender = 'Other';
+        }
         $bankAccount    = trim($data['bank_account'] ?? '');
         $emergency      = trim($data['emergency_contact'] ?? '');
         $address        = trim($data['address'] ?? '');
@@ -265,7 +277,7 @@ class StaffService {
 
         $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("INSERT INTO users (institution_id, name, email, password, role, phone, department_id, designation, employment_type, base_salary, joining_date, cnic, dob, gender, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, permissions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
-        $stmt->bind_param("isssssissdsssssssssss", 
+        $stmt->bind_param("isssssissdsssssssssss",
             $institutionId, $name, $email, $hashedPassword, $role, $phone,
             $deptId, $designation, $employmentType, $baseSalary, $joiningDate,
             $cnic, $dob, $gender, $bankAccount, $emergency, $address, $qualifications,
@@ -345,12 +357,22 @@ class StaffService {
         $phone          = trim($data['phone'] ?? '');
         $departmentTech = $data['department_tech'] ?? '';
         $designation    = trim($data['designation'] ?? '');
-        $employmentType = trim($data['employment_type'] ?? 'Full-time');
+        if ($designation === '') {
+            $roleDefaults = $this->getRoleDefaultDesignations($institutionId);
+            $designation = $roleDefaults[$role] ?? (!empty($role) ? ucfirst(str_replace('_', ' ', $role)) : '');
+        }
+        $employmentType = trim($data['employment_type'] ?? '');
+        if ($employmentType === '') {
+            $employmentType = 'Full-time';
+        }
         $baseSalary     = !empty($data['base_salary']) ? (float)$data['base_salary'] : 0.00;
         $joiningDate    = !empty($data['joining_date']) ? $data['joining_date'] : $currUser['joining_date'];
         $cnic           = trim($data['cnic'] ?? '');
         $dob            = !empty($data['dob']) ? $data['dob'] : null;
-        $gender         = trim($data['gender'] ?? 'Other');
+        $gender         = trim($data['gender'] ?? '');
+        if ($gender === '') {
+            $gender = 'Other';
+        }
         $bankAccount    = trim($data['bank_account'] ?? '');
         $emergency      = trim($data['emergency_contact'] ?? '');
         $address        = trim($data['address'] ?? '');
@@ -633,15 +655,19 @@ class StaffService {
         ];
 
         // Check if defined in DB roles table
-        $stmt = $this->conn->prepare("SELECT default_permissions FROM roles WHERE institution_id = ? AND role_slug = ? LIMIT 1");
-        $stmt->bind_param("is", $institutionId, $roleSlug);
-        $stmt->execute();
-        $res = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
+        $stmt = $this->conn->prepare("SELECT permissions FROM roles WHERE institution_id = ? AND role_slug = ? LIMIT 1");
+        if ($stmt) {
+            $stmt->bind_param("is", $institutionId, $roleSlug);
+            $stmt->execute();
+            $res = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
 
-        if ($res && !empty($res['default_permissions'])) {
-            $perms = json_decode($res['default_permissions'], true);
-            if (is_array($perms)) return $perms;
+            if ($res && isset($res['permissions']) && $res['permissions'] !== '') {
+                if ($res['permissions'] === 'all') {
+                    return array_keys(self::FULL_MODULES_LIST);
+                }
+                return array_values(array_filter(explode(',', $res['permissions'])));
+            }
         }
 
         return $roleDefaultPermissions[$roleSlug] ?? [];
@@ -696,6 +722,76 @@ class StaffService {
         $roleStmt->close();
 
         return $dynamicRoles;
+    }
+
+    /**
+     * Get default designation mapping for all roles in an institution
+     */
+    public function getRoleDefaultDesignations(int $institutionId): array {
+        $defaults = [
+            'admin'       => 'Administrator',
+            'principal'   => 'Principal',
+            'teacher'     => 'Teacher / Lecturer',
+            'staff'       => 'Office Staff',
+            'hod'         => 'Head of Department',
+            'coordinator' => 'Program Coordinator',
+            'accountant'  => 'Accountant',
+            'operator'    => 'Data Entry Operator'
+        ];
+
+        $stmt = $this->conn->prepare("SELECT role_slug, default_designation FROM roles WHERE institution_id = ?");
+        if ($stmt) {
+            $stmt->bind_param("i", $institutionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            if ($res && $res->num_rows > 0) {
+                while ($row = $res->fetch_assoc()) {
+                    $slug = strtolower($row['role_slug']);
+                    if (!empty($row['default_designation'])) {
+                        $defaults[$slug] = $row['default_designation'];
+                    }
+                }
+            }
+            $stmt->close();
+        }
+
+        return $defaults;
+    }
+
+    /**
+     * Get all available designations for an institution:
+     * Combines role default designations with distinct designations currently used by staff.
+     */
+    public function getAvailableDesignations(int $institutionId): array {
+        $designations = [];
+
+        // 1. Collect from role default designations
+        $roleDefaults = $this->getRoleDefaultDesignations($institutionId);
+        foreach ($roleDefaults as $title) {
+            $title = trim((string)$title);
+            if ($title !== '') {
+                $designations[$title] = true;
+            }
+        }
+
+        // 2. Collect from existing staff members in this institution
+        $stmt = $this->conn->prepare("SELECT DISTINCT designation FROM users WHERE institution_id = ? AND designation IS NOT NULL AND TRIM(designation) != '' ORDER BY designation ASC");
+        if ($stmt) {
+            $stmt->bind_param("i", $institutionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $title = trim((string)$row['designation']);
+                if ($title !== '') {
+                    $designations[$title] = true;
+                }
+            }
+            $stmt->close();
+        }
+
+        $list = array_keys($designations);
+        sort($list, SORT_STRING | SORT_FLAG_CASE);
+        return $list;
     }
 
     private function isAssignableStaffRole(int $institutionId, string $role): bool {
@@ -765,8 +861,8 @@ class StaffService {
      */
     public static function getSalarySlipData(mysqli $conn, int $id, int $institution_id): ?array {
         $stmt = $conn->prepare("SELECT p.*, p.base_salary as basic_salary, p.user_id as staff_user_id, u.name as staff_name, u.role as staff_role, u.email as staff_email, i.institution_name, i.logo_path, i.address, i.phone as inst_phone
-                                FROM staff_payroll p 
-                                JOIN users u ON p.user_id = u.id 
+                                FROM staff_payroll p
+                                JOIN users u ON p.user_id = u.id
                                 JOIN institutions i ON p.institution_id = i.id
                                 WHERE p.id = ? AND p.institution_id = ?");
         if (!$stmt) return null;
@@ -781,10 +877,10 @@ class StaffService {
      * Fetch all institution payroll records for export
      */
     public static function getPayrollExportData(mysqli $conn, int $institution_id): array {
-        $stmt = $conn->prepare("SELECT p.*, u.name as staff_name, u.role as staff_role, u.email as staff_email 
-                                FROM staff_payroll p 
-                                JOIN users u ON p.user_id = u.id 
-                                WHERE p.institution_id = ? 
+        $stmt = $conn->prepare("SELECT p.*, u.name as staff_name, u.role as staff_role, u.email as staff_email
+                                FROM staff_payroll p
+                                JOIN users u ON p.user_id = u.id
+                                WHERE p.institution_id = ?
                                 ORDER BY p.payment_date DESC");
         if (!$stmt) return [];
         $stmt->bind_param("i", $institution_id);
@@ -833,6 +929,56 @@ class StaffService {
     }
 
     /**
+     * Resolve a user's avatar URL with fallback to default placeholder
+     *
+     * @param array $user User data row containing id, email, and optional profile_photo
+     * @param string $pathPrefix Prefix for relative paths (e.g. '' or '../')
+     * @return string Valid avatar URL or default placeholder
+     */
+    public static function resolveUserAvatarUrl(array $user, string $pathPrefix = ''): string {
+        $userId = (int)($user['id'] ?? 0);
+        if ($userId <= 0) {
+            return $pathPrefix . 'assets/img/user-placeholder.png';
+        }
+
+        $avatarDir = __DIR__ . '/../uploads/avatars/';
+        $uploadsDir = __DIR__ . '/../uploads/';
+        $hasCustom = false;
+        $mtime = 0;
+
+        // 1. Check profile_photo from users table
+        $profilePhoto = trim((string)($user['profile_photo'] ?? ''));
+        if (!empty($profilePhoto) && !in_array(strtolower($profilePhoto), ['staff', 'default', 'none', 'avatar', 'user', 'user-placeholder.png', 'placeholder.png'], true)) {
+            $baseName = basename($profilePhoto);
+            if (is_file($avatarDir . $baseName)) {
+                $hasCustom = true;
+                $mtime = filemtime($avatarDir . $baseName) ?: 0;
+            } elseif (is_file($uploadsDir . $baseName)) {
+                $hasCustom = true;
+                $mtime = filemtime($uploadsDir . $baseName) ?: 0;
+            }
+        }
+
+        // 2. Check email hash
+        if (!$hasCustom && !empty($user['email'])) {
+            $hash = md5($user['email']);
+            foreach (['jpg', 'jpeg', 'png', 'gif', 'webp'] as $ext) {
+                if (is_file($avatarDir . $hash . '.' . $ext)) {
+                    $hasCustom = true;
+                    $mtime = filemtime($avatarDir . $hash . '.' . $ext) ?: 0;
+                    break;
+                }
+            }
+        }
+
+        if ($hasCustom) {
+            return $pathPrefix . 'api/view_avatar.php?user_id=' . $userId . ($mtime > 0 ? '&v=' . rawurlencode((string)$mtime) : '');
+        }
+
+        return $pathPrefix . 'assets/img/user-placeholder.png';
+    }
+
+    /**
      * Securely stream user profile avatar with RBAC and path traversal guards
      */
     public static function serveUserAvatar(mysqli $conn, int $institutionId, int $targetUserId, int $sessionUserId, string $role): void {
@@ -841,12 +987,12 @@ class StaffService {
             exit('Invalid avatar request');
         }
 
-        if ($targetUserId !== $sessionUserId && !in_array($role, ['admin', 'owner', 'super_admin', 'institution_admin'], true)) {
+        if ($targetUserId !== $sessionUserId && !in_array($role, ['admin', 'owner', 'super_admin', 'institution_admin', 'teacher', 'staff', 'accountant', 'principal', 'hod', 'coordinator'], true)) {
             http_response_code(403);
             exit('Access denied');
         }
 
-        $stmt = $conn->prepare('SELECT email FROM users WHERE id = ? AND institution_id = ? LIMIT 1');
+        $stmt = $conn->prepare('SELECT email, profile_photo FROM users WHERE id = ? AND institution_id = ? LIMIT 1');
         if (!$stmt) {
             http_response_code(500);
             exit('Database error');
@@ -856,24 +1002,41 @@ class StaffService {
         $user = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
-        if (!$user || empty($user['email'])) {
+        if (!$user) {
             http_response_code(404);
             exit('Avatar not found');
         }
 
         $avatarDir = realpath(__DIR__ . '/../uploads/avatars');
-        if (!$avatarDir) {
-            http_response_code(404);
-            exit('Avatar not found');
+        $uploadsDir = realpath(__DIR__ . '/../uploads');
+        $target = null;
+
+        // 1. Check profile_photo from users table (uploaded staff avatar)
+        $profilePhoto = trim((string)($user['profile_photo'] ?? ''));
+        if (!empty($profilePhoto) && !in_array(strtolower($profilePhoto), ['staff', 'default', 'none', 'avatar', 'user', 'user-placeholder.png', 'placeholder.png'], true)) {
+            $baseName = basename($profilePhoto);
+            if ($avatarDir && is_file($avatarDir . DIRECTORY_SEPARATOR . $baseName)) {
+                $candidate = realpath($avatarDir . DIRECTORY_SEPARATOR . $baseName);
+                if ($candidate && strpos($candidate, $avatarDir . DIRECTORY_SEPARATOR) === 0) {
+                    $target = $candidate;
+                }
+            } elseif ($uploadsDir && is_file($uploadsDir . DIRECTORY_SEPARATOR . $baseName)) {
+                $candidate = realpath($uploadsDir . DIRECTORY_SEPARATOR . $baseName);
+                if ($candidate && strpos($candidate, $uploadsDir . DIRECTORY_SEPARATOR) === 0) {
+                    $target = $candidate;
+                }
+            }
         }
 
-        $hash = md5($user['email']);
-        $target = null;
-        foreach (['jpg', 'jpeg', 'png', 'gif', 'webp'] as $ext) {
-            $candidate = realpath($avatarDir . DIRECTORY_SEPARATOR . $hash . '.' . $ext);
-            if ($candidate && strpos($candidate, $avatarDir . DIRECTORY_SEPARATOR) === 0 && is_file($candidate)) {
-                $target = $candidate;
-                break;
+        // 2. Fall back to hashed email avatar
+        if (!$target && !empty($user['email']) && $avatarDir) {
+            $hash = md5($user['email']);
+            foreach (['jpg', 'jpeg', 'png', 'gif', 'webp'] as $ext) {
+                $candidate = realpath($avatarDir . DIRECTORY_SEPARATOR . $hash . '.' . $ext);
+                if ($candidate && strpos($candidate, $avatarDir . DIRECTORY_SEPARATOR) === 0 && is_file($candidate)) {
+                    $target = $candidate;
+                    break;
+                }
             }
         }
 

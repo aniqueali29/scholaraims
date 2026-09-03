@@ -56,6 +56,7 @@
     REVERSE_SHORT_NAMES[MODULE_SHORT_NAMES[key]] = key + '.php';
   }
   REVERSE_SHORT_NAMES['sms-report'] = 'sms_report.php';
+  REVERSE_SHORT_NAMES['role-designation'] = 'settings/role_management.php';
 
   const TRANSIENT_QUERY_KEYS = new Set(['activated', 'sync_license', 'sync']);
 

@@ -3,7 +3,7 @@
  * ScholarAIMS - Role-Based Access Control (RBAC) & Authority Permissions Service
  * 
  * Manages institutional authority roles, system role auto-seeding & permission syncing,
- * 24-module permission matrix validation, custom role lifecycle, and audit logging.
+ * 24-module permission matrix validation, custom role lifecycle, default designations, and audit logging.
  */
 
 require_once __DIR__ . '/app_context.php';
@@ -50,18 +50,18 @@ class RoleService {
     }
 
     /**
-     * 8 System Roles definitions & default permissions.
+     * 8 System Roles definitions & default permissions + suggested official designations.
      */
     public static function getSystemRolesMap(): array {
         return [
-            'admin'       => ['name' => 'Admin', 'perms' => 'all'],
-            'principal'   => ['name' => 'Principal', 'perms' => 'all'],
-            'teacher'     => ['name' => 'Teacher', 'perms' => 'students,attendance,homework,performance,online_classes,quizzes'],
-            'staff'       => ['name' => 'Staff', 'perms' => 'students,attendance'],
-            'hod'         => ['name' => 'HOD', 'perms' => 'students,attendance,manage_classes,subjects'],
-            'coordinator' => ['name' => 'Coordinator', 'perms' => 'students,attendance,timetable,subjects'],
-            'accountant'  => ['name' => 'Accountant', 'perms' => 'finance,fee_invoices,audit_logs'],
-            'operator'    => ['name' => 'Operator', 'perms' => 'students,attendance,registration_records']
+            'admin'       => ['name' => 'Admin', 'perms' => 'all', 'default_designation' => 'Administrator'],
+            'principal'   => ['name' => 'Principal', 'perms' => 'all', 'default_designation' => 'Principal'],
+            'teacher'     => ['name' => 'Teacher', 'perms' => 'students,attendance,homework,performance,online_classes,quizzes', 'default_designation' => 'Teacher / Lecturer'],
+            'staff'       => ['name' => 'Staff', 'perms' => 'students,attendance', 'default_designation' => 'Office Staff'],
+            'hod'         => ['name' => 'HOD', 'perms' => 'students,attendance,manage_classes,subjects', 'default_designation' => 'Head of Department'],
+            'coordinator' => ['name' => 'Coordinator', 'perms' => 'students,attendance,timetable,subjects', 'default_designation' => 'Program Coordinator'],
+            'accountant'  => ['name' => 'Accountant', 'perms' => 'finance,fee_invoices,audit_logs', 'default_designation' => 'Accountant'],
+            'operator'    => ['name' => 'Operator', 'perms' => 'students,attendance,registration_records', 'default_designation' => 'Data Entry Operator']
         ];
     }
 
@@ -81,8 +81,8 @@ class RoleService {
         $systemRolesMap = self::getSystemRolesMap();
         $needsRefresh = false;
 
-        $insStmt = $conn->prepare("INSERT INTO roles (institution_id, role_name, role_slug, permissions, is_system) VALUES (?, ?, ?, ?, 1)");
-        $updStmt = $conn->prepare("UPDATE roles SET role_name = ?, permissions = ? WHERE id = ? AND institution_id = ?");
+        $insStmt = $conn->prepare("INSERT INTO roles (institution_id, role_name, role_slug, permissions, default_designation, is_system) VALUES (?, ?, ?, ?, ?, 1)");
+        $updStmt = $conn->prepare("UPDATE roles SET role_name = ?, permissions = ?, default_designation = ? WHERE id = ? AND institution_id = ?");
 
         $conn->begin_transaction();
         try {
@@ -95,18 +95,21 @@ class RoleService {
                     }
                 }
 
+                $defDesig = $data['default_designation'] ?? null;
                 if (!$exists) {
                     if ($insStmt) {
-                        $insStmt->bind_param("isss", $institutionId, $data['name'], $slug, $data['perms']);
+                        $insStmt->bind_param("issss", $institutionId, $data['name'], $slug, $data['perms'], $defDesig);
                         $insStmt->execute();
                         $needsRefresh = true;
                     }
                 } else {
                     foreach ($roles as $r) {
                         if ($r['role_slug'] === $slug && (int)$r['is_system'] === 1) {
-                            if ($r['permissions'] !== $data['perms'] || $r['role_name'] !== $data['name']) {
+                            $currDesig = $r['default_designation'] ?? '';
+                            if ($r['permissions'] !== $data['perms'] || $r['role_name'] !== $data['name'] || empty($currDesig)) {
+                                $targetDesig = !empty($currDesig) ? $currDesig : $defDesig;
                                 if ($updStmt) {
-                                    $updStmt->bind_param("ssii", $data['name'], $data['perms'], $r['id'], $institutionId);
+                                    $updStmt->bind_param("sssii", $data['name'], $data['perms'], $targetDesig, $r['id'], $institutionId);
                                     $updStmt->execute();
                                     $needsRefresh = true;
                                 }
@@ -140,9 +143,13 @@ class RoleService {
     /**
      * Create a new custom authority role.
      */
-    public static function createRole(mysqli $conn, int $institutionId, string $name, string $slug, string $userEmail): array {
+    public static function createRole(mysqli $conn, int $institutionId, string $name, string $slug, string $userEmail, ?string $defaultDesignation = null): array {
         $name = trim($name);
         $slug = trim($slug);
+        $defaultDesignation = $defaultDesignation !== null ? trim($defaultDesignation) : null;
+        if ($defaultDesignation === '') {
+            $defaultDesignation = null;
+        }
 
         // Slug Format Validation
         if (!preg_match('/^[a-z0-9_]{3,20}$/', $slug)) {
@@ -170,14 +177,15 @@ class RoleService {
         }
         $chk->close();
 
-        $stmt = $conn->prepare("INSERT INTO roles (institution_id, role_name, role_slug, permissions, is_system) VALUES (?, ?, ?, '', 0)");
+        $stmt = $conn->prepare("INSERT INTO roles (institution_id, role_name, role_slug, permissions, default_designation, is_system) VALUES (?, ?, ?, '', ?, 0)");
         if (!$stmt) {
             return ['success' => false, 'message' => 'Database error', 'code' => 500];
         }
-        $stmt->bind_param("iss", $institutionId, $name, $slug);
+        $stmt->bind_param("isss", $institutionId, $name, $slug, $defaultDesignation);
         if ($stmt->execute()) {
             $stmt->close();
-            logAdminAction($conn, $institutionId, $userEmail, "ROLE_CREATE", "Created new custom role: $name (Slug: $slug)");
+            $logMsg = "Created new custom role: $name (Slug: $slug" . ($defaultDesignation ? ", Default Title: $defaultDesignation" : "") . ")";
+            logAdminAction($conn, $institutionId, $userEmail, "ROLE_CREATE", $logMsg);
             return ['success' => true, 'message' => 'Role created successfully. You can now configure permissions.'];
         }
         $stmt->close();
@@ -202,25 +210,74 @@ class RoleService {
     }
 
     /**
+     * Alias for getRoleForEdit.
+     */
+    public static function getRole(mysqli $conn, int $institutionId, int $roleId): ?array {
+        return self::getRoleForEdit($conn, $institutionId, $roleId);
+    }
+
+    /**
+     * Get count of assigned staff per role slug for an institution.
+     */
+    public static function getRoleStaffCounts(mysqli $conn, int $institutionId): array {
+        $counts = [];
+        $stmt = $conn->prepare("SELECT role, COUNT(*) as staff_count FROM users WHERE institution_id = ? AND role IS NOT NULL AND TRIM(role) != '' GROUP BY role");
+        if ($stmt) {
+            $stmt->bind_param("i", $institutionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $counts[strtolower((string)$row['role'])] = (int)$row['staff_count'];
+            }
+            $stmt->close();
+        }
+        return $counts;
+    }
+
+    /**
      * Render the HTML checkbox grid for role permission configuration modal.
      */
     public static function renderRoleEditHtml(array $role): string {
         $currentPerms = explode(',', (string)($role['permissions'] ?? ''));
         $fullModulesList = self::getModuleCatalog();
         $roleName = htmlspecialchars((string)($role['role_name'] ?? 'Role'));
+        $defaultDesig = htmlspecialchars((string)($role['default_designation'] ?? ''));
+        $isSystem = (int)($role['is_system'] ?? 0) === 1;
 
-        $html = "<div class='text-muted small mb-4'>Managing authority for: <b>{$roleName}</b></div>";
+        $html = "<div class='text-muted small mb-3'>Configuring authority & designation for: <b class='text-slate-800'>{$roleName}</b></div>";
+
+        $html .= "<div class='mb-4 p-3 bg-light rounded-3 border'>";
+        $html .= "<label class='form-label small fw-bold mb-1' for='edit_role_default_desig'><i class='ti ti-briefcase text-primary me-1'></i>Official Designation</label>";
+        $html .= "<input type='text' name='default_designation' id='edit_role_default_desig' class='form-control rounded-3' value='{$defaultDesig}' placeholder='e.g. Senior Lecturer' required>";
+        $html .= "<div class='text-muted small mt-1'>Official job title assigned to staff under this role across staff profiles, rosters, and ID cards.</div>";
+        $html .= "</div>";
+
+        if ($isSystem) {
+            $html .= "<div class='alert alert-light border small text-muted mb-3 py-2 px-3 rounded-3 d-flex align-items-center gap-2'>";
+            $html .= "<i class='ti ti-info-circle text-primary fs-5 flex-shrink-0'></i>";
+            $html .= "<span>System role core permissions are protected. Official designation title is fully customizable.</span>";
+            $html .= "</div>";
+        }
+
+        $html .= "<div class='d-flex justify-content-between align-items-center mb-2'>";
+        $html .= "<div class='fw-bold small text-slate-700'>Module Permissions</div>";
+        if (!$isSystem) {
+            $html .= "<button type='button' class='btn btn-link btn-sm text-decoration-none p-0 fs-xs' id='toggleAllRolePerms'>Select All</button>";
+        }
+        $html .= "</div>";
+
         $html .= "<div class='row g-2'>";
 
         foreach ($fullModulesList as $key => $label) {
             $checked = in_array($key, $currentPerms, true) || in_array('all', $currentPerms, true) ? 'checked' : '';
+            $disabledAttr = $isSystem ? 'disabled' : '';
             $sKey = htmlspecialchars($key);
             $sLabel = htmlspecialchars($label);
 
             $html .= "<div class='col-6'>";
             $html .= "<label class='p-3 bg-light rounded-3 border d-block w-100 mb-0 cursor-pointer' for='edit_role_p_{$sKey}'>";
             $html .= "<div class='form-check m-0'>";
-            $html .= "<input class='form-check-input' type='checkbox' name='permissions[]' value='{$sKey}' id='edit_role_p_{$sKey}' {$checked}>";
+            $html .= "<input class='form-check-input role-perm-cb' type='checkbox' name='permissions[]' value='{$sKey}' id='edit_role_p_{$sKey}' {$checked} {$disabledAttr}>";
             $html .= "<span class='form-check-label small fw-bold ms-1'>{$sLabel}</span>";
             $html .= "</div>";
             $html .= "</label>";
@@ -232,9 +289,9 @@ class RoleService {
     }
 
     /**
-     * Update permissions for a custom role with whitelist validation.
+     * Update permissions & default designation for a custom role with whitelist validation.
      */
-    public static function updatePermissions(mysqli $conn, int $institutionId, int $roleId, array $submittedPerms, string $userEmail): array {
+    public static function updatePermissions(mysqli $conn, int $institutionId, int $roleId, array $submittedPerms, string $userEmail, ?string $defaultDesignation = null): array {
         if ($roleId <= 0) {
             return ['success' => false, 'message' => 'Role ID missing', 'code' => 400];
         }
@@ -243,34 +300,65 @@ class RoleService {
         $validPerms = array_intersect($submittedPerms, $allowedModules);
         $perms = implode(',', $validPerms);
 
-        // Ownership Verification & System Role Immutability Guard (is_system = 0)
-        $stmt = $conn->prepare("UPDATE roles SET permissions = ? WHERE id = ? AND institution_id = ? AND is_system = 0");
+        $defaultDesignation = $defaultDesignation !== null ? trim($defaultDesignation) : null;
+        if ($defaultDesignation === '') {
+            $defaultDesignation = null;
+        }
+
+        // Check if role exists and whether it is a system role
+        $rStmt = $conn->prepare("SELECT role_name, is_system, permissions, default_designation FROM roles WHERE id = ? AND institution_id = ?");
+        if (!$rStmt) {
+            return ['success' => false, 'message' => 'Database error', 'code' => 500];
+        }
+        $rStmt->bind_param("ii", $roleId, $institutionId);
+        $rStmt->execute();
+        $rData = $rStmt->get_result()->fetch_assoc();
+        $rStmt->close();
+
+        if (!$rData) {
+            return ['success' => false, 'message' => 'Role not found.', 'code' => 404];
+        }
+
+        $isSystem = (int)($rData['is_system'] ?? 0) === 1;
+        $rName = $rData['role_name'] ?? 'Role';
+
+        if ($isSystem) {
+            // For system roles, permissions are strictly immutable (protected)
+            // However, official designation title is customizable per institution if provided and changed
+            if ($defaultDesignation !== null && $defaultDesignation !== ($rData['default_designation'] ?? null)) {
+                $stmt = $conn->prepare("UPDATE roles SET default_designation = ? WHERE id = ? AND institution_id = ? AND is_system = 1");
+                if (!$stmt) {
+                    return ['success' => false, 'message' => 'Database error', 'code' => 500];
+                }
+                $stmt->bind_param("sii", $defaultDesignation, $roleId, $institutionId);
+                $stmt->execute();
+                $stmt->close();
+                $logMsg = "Updated designation for system role: $rName (ID: $roleId) to '$defaultDesignation'";
+                logAdminAction($conn, $institutionId, $userEmail, "ROLE_PERM_UPDATE", $logMsg);
+                return ['success' => true, 'message' => 'Role designation updated successfully.'];
+            }
+
+            return ['success' => false, 'message' => 'Update failed: Target role is a protected system role or not found.', 'code' => 403];
+        }
+
+        // Custom role: update both permissions and default_designation
+        $stmt = $conn->prepare("UPDATE roles SET permissions = ?, default_designation = ? WHERE id = ? AND institution_id = ? AND is_system = 0");
         if (!$stmt) {
             return ['success' => false, 'message' => 'Database error', 'code' => 500];
         }
-        $stmt->bind_param("sii", $perms, $roleId, $institutionId);
+        $stmt->bind_param("ssii", $perms, $defaultDesignation, $roleId, $institutionId);
         if ($stmt->execute()) {
             if ($stmt->affected_rows === 0) {
-                $stmt->close();
-                return ['success' => false, 'message' => 'Update failed: Target role is a protected system role or not found.', 'code' => 403];
+                if (($rData['permissions'] ?? '') === $perms && ($rData['default_designation'] ?? null) === $defaultDesignation) {
+                    $stmt->close();
+                    return ['success' => true, 'message' => 'No changes were made. Role configuration is already up to date.'];
+                }
             }
             $stmt->close();
 
-            // Fetch role name for audit logging
-            $rName = 'Unknown Role';
-            $rStmt = $conn->prepare("SELECT role_name FROM roles WHERE id = ? AND institution_id = ?");
-            if ($rStmt) {
-                $rStmt->bind_param("ii", $roleId, $institutionId);
-                $rStmt->execute();
-                $rData = $rStmt->get_result()->fetch_assoc();
-                if ($rData) {
-                    $rName = $rData['role_name'];
-                }
-                $rStmt->close();
-            }
-
-            logAdminAction($conn, $institutionId, $userEmail, "ROLE_PERM_UPDATE", "Updated permissions for role: $rName (ID: $roleId). New set: [$perms]");
-            return ['success' => true, 'message' => 'Permissions updated successfully. All users under this role will now be restricted by these rules.'];
+            $logMsg = "Updated permissions for role: $rName (ID: $roleId). New set: [$perms]" . ($defaultDesignation ? ", Designation: $defaultDesignation" : "");
+            logAdminAction($conn, $institutionId, $userEmail, "ROLE_PERM_UPDATE", $logMsg);
+            return ['success' => true, 'message' => 'Permissions and designation updated successfully.'];
         }
         $stmt->close();
 

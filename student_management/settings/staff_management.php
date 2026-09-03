@@ -52,10 +52,12 @@ $current_staff_count = $overview['current_staff_count'];
 $staff_limit         = $overview['staff_limit'];
 $can_add_more        = $overview['can_add_more'];
 $is_pro              = $overview['is_pro'];
-$departments_tree    = $overview['departments_tree'];
-$dynamic_roles       = $overview['dynamic_roles'];
-$full_modules_list   = $overview['full_modules_list'];
-$filters             = $overview['filters'];
+$departments_tree          = $overview['departments_tree'];
+$dynamic_roles             = $overview['dynamic_roles'];
+$role_default_designations = $overview['role_default_designations'] ?? [];
+$available_designations    = $overview['available_designations'] ?? [];
+$full_modules_list         = $overview['full_modules_list'];
+$filters                   = $overview['filters'];
 
 $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest';
 ?>
@@ -98,6 +100,7 @@ $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP
 <script nonce="<?= CSP_NONCE ?>">
     window.currentStaffSort = <?= json_encode($filters['sort']) ?>;
     window.currentStaffOrder = <?= json_encode($filters['order']) ?>;
+    window.roleDefaultDesignations = <?= json_encode($role_default_designations) ?>;
 </script>
 <script src="assets/vendors/intl-tel-input/js/intlTelInput.min.js"></script>
 <script src="assets/js/staff_management.js?v=<?php echo getAssetVersion(); ?>"></script>

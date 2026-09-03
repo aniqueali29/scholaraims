@@ -38,9 +38,10 @@ if ($is_mutation) {
 switch ($action) {
     case 'add_role':
         header('Content-Type: application/json');
-        $name = trim($_POST['role_name'] ?? '');
-        $slug = trim($_POST['role_slug'] ?? '');
-        $res  = RoleService::createRole($conn, $institution_id, $name, $slug, $user_email);
+        $name  = trim($_POST['role_name'] ?? '');
+        $slug  = trim($_POST['role_slug'] ?? '');
+        $desig = isset($_POST['default_designation']) ? trim($_POST['default_designation']) : null;
+        $res   = RoleService::createRole($conn, $institution_id, $name, $slug, $user_email, $desig);
         http_response_code($res['code'] ?? 200);
         echo json_encode($res);
         exit;
@@ -54,7 +55,8 @@ switch ($action) {
         header('Content-Type: application/json');
         $id = intval($_POST['role_id'] ?? 0);
         $submitted_perms = is_array($_POST['permissions'] ?? null) ? $_POST['permissions'] : [];
-        $res = RoleService::updatePermissions($conn, $institution_id, $id, $submitted_perms, $user_email);
+        $desig = isset($_POST['default_designation']) ? trim($_POST['default_designation']) : null;
+        $res = RoleService::updatePermissions($conn, $institution_id, $id, $submitted_perms, $user_email, $desig);
         http_response_code($res['code'] ?? 200);
         echo json_encode($res);
         exit;

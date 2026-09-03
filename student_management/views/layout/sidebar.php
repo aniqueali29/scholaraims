@@ -487,7 +487,7 @@ $activeSessionName = (string)($institution['active_session'] ?? 'Active');
                     <span>
                       <i class="ti ti-shield-lock"></i>
                     </span>
-                    <span class="hide-menu">Role Configuration</span>
+                    <span class="hide-menu">Role & Designation</span>
                   </a>
                 </li>
               <?php endif; ?>

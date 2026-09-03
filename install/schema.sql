@@ -1306,6 +1306,7 @@ CREATE TABLE `roles` (
   `role_name` varchar(100) DEFAULT NULL,
   `role_slug` varchar(100) DEFAULT NULL,
   `permissions` text DEFAULT NULL,
+  `default_designation` varchar(100) DEFAULT NULL,
   `is_system` tinyint(4) DEFAULT 0,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
@@ -1595,7 +1596,7 @@ CREATE TABLE `users` (
   `reputation` int(11) DEFAULT 0,
   `username` varchar(50) DEFAULT NULL,
   `verification_token` varchar(255) DEFAULT NULL,
-  `role` enum('admin','principal','teacher','student','parent','staff','institution_admin','hod','coordinator','accountant','operator','other') NOT NULL DEFAULT 'staff',
+  `role` varchar(50) NOT NULL DEFAULT 'staff',
   `base_salary` decimal(10,2) DEFAULT 0.00,
   `department_id` int(11) DEFAULT NULL,
   `technology_id` int(11) DEFAULT NULL,

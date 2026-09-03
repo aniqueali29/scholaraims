@@ -74,16 +74,18 @@
         const idInput = document.getElementById('edit_role_id_val');
         if (idInput) idInput.value = id;
 
-        // UI Guard for System Roles
+        // UI Configuration for Roles & Designations
         const modalTitle = document.querySelector('#editRoleModal h5');
         const saveBtn = document.querySelector('#editRoleForm button[type="submit"]');
 
-        if (isSystem) {
-            if (modalTitle) modalTitle.innerHTML = '<i class="fas fa-lock me-2 text-muted"></i>System Role Permissions <span class="badge bg-light text-muted fw-normal ms-2">Read-Only</span>';
-            if (saveBtn) saveBtn.classList.add('d-none');
-        } else {
-            if (modalTitle) modalTitle.innerText = 'Configure Role Permissions';
-            if (saveBtn) saveBtn.classList.remove('d-none');
+        if (modalTitle) {
+            modalTitle.innerHTML = isSystem
+                ? '<i class="ti ti-shield-lock me-2 text-primary"></i>Configure Role & Designation <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-normal ms-2 small">System Role</span>'
+                : '<i class="ti ti-sparkles me-2 text-success"></i>Configure Role & Designation <span class="badge bg-success-subtle text-success border border-success-subtle fw-normal ms-2 small">Custom Role</span>';
+        }
+        if (saveBtn) {
+            saveBtn.classList.remove('d-none');
+            saveBtn.innerText = 'Save Role & Designation';
         }
 
         if (window.jQuery && $('#editRoleModal').length) {
@@ -220,6 +222,17 @@
         window.roleManagementDelegatedEventsBound = true;
 
         document.addEventListener('click', function(e) {
+            if (e.target && e.target.id === 'toggleAllRolePerms') {
+                e.preventDefault();
+                const container = document.getElementById('roleEditContent');
+                if (!container) return;
+                const checkboxes = container.querySelectorAll('.role-perm-cb:not(:disabled)');
+                const allChecked = Array.from(checkboxes).length > 0 && Array.from(checkboxes).every(cb => cb.checked);
+                checkboxes.forEach(cb => cb.checked = !allChecked);
+                e.target.textContent = allChecked ? 'Select All' : 'Deselect All';
+                return;
+            }
+
             const el = e.target.closest('[data-role-action]');
             if (!el) return;
 
