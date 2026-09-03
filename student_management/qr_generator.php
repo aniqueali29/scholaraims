@@ -30,7 +30,7 @@ if (!isModuleEnabled('qr_generator', $institution)) {
     echo "<script>if(typeof showToast === 'function') showToast('Module Disabled: Bulk QR Generator is currently inactive.', 'warning'); window.location.href='index.php';</script>";
     exit;
 }
-if (!checkPermission('qr_generator')) {
+if (!checkPermission('qr_generator') && !checkPermission('id_card_builder')) {
     http_response_code(403);
     die("Access denied.");
 }

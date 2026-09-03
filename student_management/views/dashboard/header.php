@@ -105,7 +105,7 @@ $viewMeta = match($dashView) {
                     <span>Billing Active</span>
                 </span>
 
-                <?php if (!empty($capabilities['can_finance']) || checkPermission('fees') || checkPermission('fee_invoices')): ?>
+                <?php if (!empty($capabilities['can_finance']) || checkPermission('finance') || checkPermission('fee_invoices')): ?>
                 <button type="button" 
                         class="hero-action-btn" 
                         data-dashboard-module="fees.php"
