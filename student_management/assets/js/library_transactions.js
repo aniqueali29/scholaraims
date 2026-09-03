@@ -152,6 +152,34 @@
         modal.show();
     });
 
+    // 6b. Renew Book Modal Populate
+    $(document).off('click', '.js-btn-renew-book').on('click', '.js-btn-renew-book', function(e) {
+        e.preventDefault();
+        const d = $(this).data();
+        $('#renew_tx_id').val(d.id);
+        $('#renew_book_title').text(d.title);
+        $('#renew_borrower_name').text(d.borrower);
+        $('#renew_current_due_date').text(d.due || 'N/A');
+        $('#renew_extension_days').val('14');
+        $('#renew_notes').val('');
+
+        if (d.isOverdue == '1') {
+            const days = parseInt(d.overdueDays) || 1;
+            const suggestedFine = (days * 20).toFixed(2);
+            $('#renew_fine_amount').val(suggestedFine);
+            $('#renewOverdueWarningText').text(`Book is ${days} day(s) overdue. Accrued late fine of Rs. ${suggestedFine} will be billed to borrower.`);
+            $('#renewOverdueWarningBox').show();
+            $('#renewFineInputRow').show();
+        } else {
+            $('#renew_fine_amount').val('0.00');
+            $('#renewOverdueWarningBox').hide();
+            $('#renewFineInputRow').hide();
+        }
+
+        const modal = new bootstrap.Modal(document.getElementById('renewBookModal'));
+        modal.show();
+    });
+
     // 7. Mark Lost / Report Damage Modal Populate
     $(document).off('click', '.js-btn-mark-lost').on('click', '.js-btn-mark-lost', function(e) {
         e.preventDefault();
@@ -241,6 +269,31 @@
                 else window.location.reload();
             } else {
                 notify(resp.message || 'Return failed', 'danger');
+            }
+        }, 'json').fail(function() {
+            btn.prop('disabled', false).html(orig);
+            notify('Server connection failed.', 'danger');
+        });
+    });
+
+    // 9b. Renew Book Form Submit
+    $(document).off('submit', '#renewBookForm').on('submit', '#renewBookForm', function(e) {
+        e.preventDefault();
+        const btn = $('#saveRenewBookBtn');
+        const orig = btn.html();
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Renewing...');
+
+        $.post(getEndpoint('library_transactions.php'), $(this).serialize(), function(resp) {
+            btn.prop('disabled', false).html(orig);
+            if (resp.success) {
+                const modalEl = document.getElementById('renewBookModal');
+                const modal = bootstrap.Modal.getInstance(modalEl);
+                if (modal) modal.hide();
+                notify(resp.message, 'success');
+                if (typeof loadModule === 'function') loadModule('library_transactions.php');
+                else window.location.reload();
+            } else {
+                notify(resp.message || 'Renewal failed', 'danger');
             }
         }, 'json').fail(function() {
             btn.prop('disabled', false).html(orig);

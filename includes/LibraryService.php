@@ -442,6 +442,172 @@ class LibraryService {
     }
 
     /**
+     * Renew an issued book loan
+     */
+    public static function renewBook(mysqli $conn, int $inst_id, array $post, string $admin_email, string $inst_name = 'ScholarAIMS Library'): array {
+        $tx_id = (int)($post['transaction_id'] ?? $post['id'] ?? 0);
+        $extension_days = max(1, min(60, (int)($post['extension_days'] ?? 14)));
+        $notes = trim((string)($post['notes'] ?? ''));
+
+        if ($tx_id <= 0) {
+            return ['success' => false, 'message' => 'Invalid transaction ID.'];
+        }
+
+        $conn->begin_transaction();
+        try {
+            $tx_stmt = $conn->prepare("
+                SELECT t.id, t.book_id, t.status, t.borrower_type, t.student_id, t.staff_id, t.due_date,
+                       COALESCE(t.fine_amount, 0) AS fine_amount, COALESCE(t.fee_invoice_id, 0) AS fee_invoice_id,
+                       b.title AS book_title, s.session_id
+                FROM library_transactions t
+                JOIN library_books b ON b.id = t.book_id AND b.institution_id = t.institution_id
+                LEFT JOIN students s ON s.id = t.student_id AND s.institution_id = t.institution_id
+                WHERE t.id = ? AND t.institution_id = ?
+                FOR UPDATE
+            ");
+            $tx_stmt->bind_param("ii", $tx_id, $inst_id);
+            $tx_stmt->execute();
+            $tx = $tx_stmt->get_result()->fetch_assoc();
+            $tx_stmt->close();
+
+            if (!$tx) {
+                throw new Exception("Transaction not found in this institution.");
+            }
+
+            if (!in_array($tx['status'], ['issued', 'overdue'], true)) {
+                throw new Exception("Only currently active or issued loans can be renewed.");
+            }
+
+            // Verify borrower is still active
+            if ($tx['borrower_type'] === 'student') {
+                $bStmt = $conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ? AND status = 'active'");
+                $bStmt->bind_param("ii", $tx['student_id'], $inst_id);
+            } else {
+                $bStmt = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 AND role NOT IN ('super_admin', 'institution_admin', 'student', 'parent')");
+                $bStmt->bind_param("ii", $tx['staff_id'], $inst_id);
+            }
+            $bStmt->execute();
+            $borrowerValid = (bool)$bStmt->get_result()->fetch_assoc();
+            $bStmt->close();
+
+            if (!$borrowerValid) {
+                throw new Exception("The borrower is no longer active in this institution.");
+            }
+
+            // Check if another borrower has reserved this book
+            $borrowerId = ($tx['borrower_type'] === 'student') ? (int)$tx['student_id'] : (int)$tx['staff_id'];
+            if ($tx['borrower_type'] === 'student') {
+                $resvStmt = $conn->prepare("
+                    SELECT id FROM library_reservations
+                    WHERE institution_id = ? AND book_id = ? AND status IN ('waiting', 'notified')
+                      AND NOT (borrower_type = 'student' AND student_id = ?)
+                    LIMIT 1
+                ");
+                $resvStmt->bind_param("iii", $inst_id, $tx['book_id'], $borrowerId);
+            } else {
+                $resvStmt = $conn->prepare("
+                    SELECT id FROM library_reservations
+                    WHERE institution_id = ? AND book_id = ? AND status IN ('waiting', 'notified')
+                      AND NOT (borrower_type = 'staff' AND staff_id = ?)
+                    LIMIT 1
+                ");
+                $resvStmt->bind_param("iii", $inst_id, $tx['book_id'], $borrowerId);
+            }
+            $resvStmt->execute();
+            $hasWaitingReservation = (bool)$resvStmt->get_result()->fetch_assoc();
+            $resvStmt->close();
+
+            if ($hasWaitingReservation) {
+                throw new Exception("Cannot renew: another borrower has reserved this book.");
+            }
+
+            $today = date('Y-m-d');
+            $isOverdue = ($tx['status'] === 'overdue' || $tx['due_date'] < $today);
+            $daysLate = $isOverdue ? max(1, (int)((strtotime($today) - strtotime($tx['due_date'])) / 86400)) : 0;
+
+            // Calculate accrued overdue fine: caller amount or default Rs. 20/day
+            $fineToBill = 0.0;
+            if ($isOverdue) {
+                $fineToBill = isset($post['fine_amount']) && is_numeric($post['fine_amount'])
+                    ? max(0, floatval($post['fine_amount']))
+                    : floatval($daysLate * 20.0);
+            }
+
+            $totalFine = floatval($tx['fine_amount']) + $fineToBill;
+            $invoiceCreated = false;
+            $invoiceId = (int)$tx['fee_invoice_id'] > 0 ? (int)$tx['fee_invoice_id'] : null;
+
+            // Auto-generate fee invoice for student overdue fine upon renewal
+            $studentId = (int)($tx['student_id'] ?? 0);
+            if ($isOverdue && $tx['borrower_type'] === 'student' && $studentId > 0 && $fineToBill > 0) {
+                $sessionId = (int)($tx['session_id'] ?? 0);
+                $feePlanId = null;
+                $invDueDate = date('Y-m-d');
+                $title = substr('Library Overdue Fine (Renewal) #' . $tx_id . ' - ' . ($tx['book_title'] ?? 'Book'), 0, 255);
+                $consumerNumber = date('ym') . str_pad((string)$studentId, 6, '0', STR_PAD_LEFT) . bin2hex(random_bytes(3));
+                $token = bin2hex(random_bytes(32));
+
+                $inv = $conn->prepare("
+                    INSERT INTO fee_invoices
+                        (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, token, email_sent)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, 0)
+                ");
+                $inv->bind_param("iiiissdss", $inst_id, $sessionId, $studentId, $feePlanId, $title, $invDueDate, $fineToBill, $consumerNumber, $token);
+                $inv->execute();
+                $invoiceId = (int)$conn->insert_id;
+                $inv->close();
+                $invoiceCreated = true;
+
+                if (function_exists('logAdminAction')) {
+                    logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_FINE_INVOICE', "Created overdue fine invoice #$invoiceId on renewal for transaction #$tx_id (Amount: $fineToBill)");
+                }
+            }
+
+            // Calculate new due date: if currently past due, extend from today; otherwise extend from current due date
+            $baseDate = $isOverdue ? $today : $tx['due_date'];
+            $newDueDate = date('Y-m-d', strtotime("$baseDate +{$extension_days} days"));
+
+            $fineNote = $fineToBill > 0 ? " | Accrued late fine: Rs. " . number_format($fineToBill, 2) . ($invoiceCreated ? " (Invoice #$invoiceId)" : "") : "";
+            $renewalNote = "\n[Renewed on " . date('Y-m-d H:i') . " by {$admin_email}, extended {$extension_days} days to {$newDueDate}{$fineNote}]" . ($notes !== '' ? " - " . $notes : '');
+
+            $upd = $conn->prepare("
+                UPDATE library_transactions
+                SET due_date = ?, status = 'issued', fine_amount = ?, fee_invoice_id = ?, notes = CONCAT(COALESCE(notes, ''), ?)
+                WHERE id = ? AND institution_id = ?
+            ");
+            $upd->bind_param("sdisii", $newDueDate, $totalFine, $invoiceId, $renewalNote, $tx_id, $inst_id);
+            $upd->execute();
+            $upd->close();
+
+            if (function_exists('logAdminAction')) {
+                logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_RENEW', "Renewed book '{$tx['book_title']}' for transaction #{$tx_id} to {$newDueDate}" . ($fineToBill > 0 ? " with late fine Rs. $fineToBill" : ""));
+            }
+
+            $conn->commit();
+
+            $msg = "Book loan renewed successfully until " . date('M d, Y', strtotime($newDueDate)) . ".";
+            if ($invoiceCreated) {
+                $msg .= " Accrued overdue fine billed to invoice #{$invoiceId} (Rs. " . number_format($fineToBill, 2) . ").";
+            } elseif ($fineToBill > 0) {
+                $msg .= " Accrued overdue fine of Rs. " . number_format($fineToBill, 2) . " recorded.";
+            }
+
+            return [
+                'success'         => true,
+                'message'         => $msg,
+                'new_due_date'    => $newDueDate,
+                'fine_amount'     => $fineToBill,
+                'total_fine'      => $totalFine,
+                'invoice_created' => $invoiceCreated,
+                'invoice_id'      => $invoiceId
+            ];
+        } catch (Exception $e) {
+            $conn->rollback();
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
      * Mark book lost transaction with inventory deduction and fee invoice generation
      */
     public static function markBookLost(mysqli $conn, int $inst_id, array $post, string $admin_email): array {
@@ -958,24 +1124,30 @@ class LibraryService {
             ];
         }
 
-        // Fetch title for audit trail
+        // Fetch title for audit trail and verify tenant ownership
         $bStmt = $conn->prepare("SELECT title FROM library_books WHERE id = ? AND institution_id = ?");
         $bStmt->bind_param("ii", $book_id, $inst_id);
         $bStmt->execute();
-        $bTitle = $bStmt->get_result()->fetch_assoc()['title'] ?? "ID $book_id";
+        $bRow = $bStmt->get_result()->fetch_assoc();
         $bStmt->close();
+
+        if (!$bRow) {
+            return ['success' => false, 'message' => 'Book not found in this institution.'];
+        }
+        $bTitle = $bRow['title'] ?? "ID $book_id";
 
         $stmt = $conn->prepare("DELETE FROM library_books WHERE id = ? AND institution_id = ?");
         if (!$stmt) return ['success' => false, 'message' => 'Database error.'];
         $stmt->bind_param("ii", $book_id, $inst_id);
         $res = $stmt->execute();
+        $deleted = ($res && $stmt->affected_rows > 0);
         $stmt->close();
 
-        if ($res && function_exists('logAdminAction')) {
+        if ($deleted && function_exists('logAdminAction')) {
             logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_BOOK_DELETE', "Deleted book record \"$bTitle\" (ID: $book_id) with 0 transaction history");
         }
 
-        return ['success' => (bool)$res, 'message' => $res ? 'Book deleted successfully.' : 'Failed to delete book.'];
+        return ['success' => $deleted, 'message' => $deleted ? 'Book deleted successfully.' : 'Failed to delete book.'];
     }
 
     /**
@@ -1632,6 +1804,11 @@ class LibraryService {
             $books = $stmtSelect->get_result()->fetch_all(MYSQLI_ASSOC);
             $stmtSelect->close();
 
+            if (empty($books)) {
+                $conn->rollback();
+                return ['success' => false, 'message' => 'No matching books found in this institution.', 'updated_count' => 0];
+            }
+
             $stmtUpdate = $conn->prepare("UPDATE library_books SET total_qty = ?, available_qty = ? WHERE id = ? AND institution_id = ?");
             $auditChanges = [];
 
@@ -1690,12 +1867,13 @@ class LibraryService {
             if (function_exists('logAdminAction')) {
                 $changesStr = implode('; ', array_slice($auditChanges, 0, 5));
                 if (count($auditChanges) > 5) $changesStr .= " and " . (count($auditChanges) - 5) . " more";
-                logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_BULK_STOCK_ADJUST', "Adjusted stock ($mode $amount) for " . count($ids) . " book(s) (IDs: " . implode(',', $ids) . "). Reason: $reason | Changes: $changesStr");
+                logAdminAction($conn, $inst_id, $admin_email, 'LIBRARY_BULK_STOCK_ADJUST', "Adjusted stock ($mode $amount) for " . count($books) . " book(s) (IDs: " . implode(',', $ids) . "). Reason: $reason | Changes: $changesStr");
             }
 
             return [
                 'success' => true,
-                'message' => "Successfully adjusted stock for " . count($ids) . " book(s)."
+                'message' => "Successfully adjusted stock for " . count($books) . " book(s).",
+                'updated_count' => count($books)
             ];
         } catch (Throwable $e) {
             $conn->rollback();

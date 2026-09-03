@@ -531,6 +531,30 @@
     box-shadow: 0 4px 12px rgba(5, 150, 105, 0.2);
 }
 
+.btn-action-renew {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 8px;
+    background: #eff6ff;
+    color: #2563eb;
+    border: 1px solid #bfdbfe;
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-decoration: none;
+}
+.btn-action-renew:hover {
+    background: #2563eb;
+    color: #ffffff;
+    border-color: #2563eb;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
+}
+
 .action-btn {
     width: 34px;
     height: 34px;

@@ -62,6 +62,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         libraryTransactionsJson($result, $result['success'] ? 200 : 400);
     }
 
+    if ($action === 'renew_book') {
+        $result = LibraryService::renewBook($conn, $inst_id, $_POST, $admin_email, $inst_name);
+        libraryTransactionsJson($result, $result['success'] ? 200 : 400);
+    }
+
     if ($action === 'mark_lost') {
         $result = LibraryService::markBookLost($conn, $inst_id, $_POST, $admin_email);
         libraryTransactionsJson($result, $result['success'] ? 200 : 400);

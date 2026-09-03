@@ -14,7 +14,7 @@
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="issueBookForm" method="POST" data-ajax-self onsubmit="return false;">
+            <form id="issueBookForm" method="POST" data-ajax-self>
                 <input type="hidden" name="action" value="issue_book">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                 
@@ -99,7 +99,7 @@
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="returnBookForm" method="POST" data-ajax-self onsubmit="return false;">
+            <form id="returnBookForm" method="POST" data-ajax-self>
                 <input type="hidden" name="action" value="return_book">
                 <input type="hidden" name="id" id="return_tx_id">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
@@ -150,7 +150,7 @@
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="markLostForm" method="POST" data-ajax-self onsubmit="return false;">
+            <form id="markLostForm" method="POST" data-ajax-self>
                 <input type="hidden" name="action" id="lost_form_action" value="mark_lost">
                 <input type="hidden" name="id" id="lost_tx_id">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
@@ -193,6 +193,72 @@
                     <button type="button" class="btn btn-light fw-bold rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-danger fw-bold rounded-pill px-4" id="saveMarkLostBtn">
                         <i class="ti ti-ban me-1"></i> Confirm & Bill
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 3. RENEW BOOK MODAL -->
+<div class="modal fade" id="renewBookModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-bottom py-3">
+                <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
+                    <i class="ti ti-refresh text-primary"></i> Renew Book Loan
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="renewBookForm" method="POST" data-ajax-self>
+                <input type="hidden" name="action" value="renew_book">
+                <input type="hidden" name="id" id="renew_tx_id">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+
+                <div class="modal-body p-4">
+                    <div class="p-3 bg-light rounded-3 mb-3">
+                        <div class="fw-bold text-dark fs-6 mb-1" id="renew_book_title"></div>
+                        <div class="text-muted small">Borrower: <strong id="renew_borrower_name" class="text-dark"></strong></div>
+                        <div class="text-muted small">Current Due Date: <span id="renew_current_due_date" class="fw-semibold text-primary"></span></div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-dark">Extend Loan Period *</label>
+                            <select name="extension_days" id="renew_extension_days" class="form-select" required>
+                                <option value="7">+7 Days</option>
+                                <option value="14" selected>+14 Days (Standard)</option>
+                                <option value="21">+21 Days</option>
+                                <option value="30">+30 Days (One Month)</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-dark">Renewal Note (Optional)</label>
+                            <textarea name="notes" id="renew_notes" class="form-control rounded-3" rows="2" placeholder="Reason for extension..."></textarea>
+                        </div>
+                    </div>
+
+                    <div id="renewOverdueWarningBox" class="alert alert-warning py-2 px-3 small mt-3 mb-0" style="display: none;">
+                        <i class="ti ti-alert-triangle me-1"></i> <span id="renewOverdueWarningText"></span>
+                    </div>
+
+                    <div class="col-12 mt-3" id="renewFineInputRow" style="display: none;">
+                        <label class="form-label small fw-bold text-dark">Accrued Overdue Late Fine (PKR)</label>
+                        <input type="number" step="0.01" name="fine_amount" id="renew_fine_amount" class="form-control" value="0.00">
+                        <div class="form-text extra-small text-muted">
+                            <i class="ti ti-receipt me-1 text-primary"></i> For student borrowers, overdue late fines are billed to an official fee invoice upon renewal.
+                        </div>
+                    </div>
+
+                    <div class="alert alert-info py-2 px-3 small mt-3 mb-0 rounded-3">
+                        <i class="ti ti-info-circle me-1"></i>
+                        Renewals will extend the due date and verify no other borrower has reserved this book.
+                    </div>
+                </div>
+                <div class="modal-footer border-top px-4 py-3">
+                    <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-bold px-4" id="saveRenewBookBtn">
+                        <i class="ti ti-refresh me-1"></i> Confirm Renewal
                     </button>
                 </div>
             </form>

@@ -1,8 +1,8 @@
 # ScholarAIMS Whole-System Remaining Work Plan
 
-Snapshot date: **2026-09-01**  
-Current HEAD: **`4220ac1`** (`Improve portal layouts and admission workflows`)  
-Working version: **`4.3.0-dev`**  
+Snapshot date: **2026-09-03**
+Current HEAD: **`265f867`** (`feat(academics): seal Track 4.4.3 academic operations, multi-tenant grading and verification suite`)
+Working version: **`4.3.0-dev`**
 Purpose: canonical actionable backlog for completing, validating, and releasing the current ScholarAIMS development line.
 
 ## Current evidence
@@ -229,8 +229,8 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 
 - [x] Focused library regression: issue boundaries, reservations, class-management overview checks passed.
 - [x] Overdue/lost penalties billing & fee invoice generation (`m035`), scanner desk live modal, physical stock audit sessions/workbench, and automated email reminder cron (`tests/test_library_penalty_billing.php`, `tests/test_library_stock_audit.php`, `specs/28_library_penalties_and_billing.spec.js`, `specs/29_library_stock_audit.spec.js`).
-- [ ] Book CRUD/import, copies/stock, issue/return/renew, and analytics.
-- [ ] Boundary tests for student/staff borrowers and cross-tenant book/transaction IDs.
+- [x] Book CRUD/import, copies/stock, issue/return/renew, and analytics (`tests/test_library_operations_and_verification.php`, `specs/36_library_operations_and_verification.spec.js`, `tests/test_library_bulk_and_import.php`, `tests/test_library_catalog_filters.php`, `tests/test_library_inventory_controls.php`).
+- [x] Boundary tests for student/staff borrowers and cross-tenant book/transaction IDs (`tests/test_library_operations_and_verification.php`, `tests/test_library_issue_boundary.php`, `tests/test_library_reservation_flow.php`, `tests/test_library_desk_scanner.php`).
 
 ### 4.6 Staff, communication, and configuration
 

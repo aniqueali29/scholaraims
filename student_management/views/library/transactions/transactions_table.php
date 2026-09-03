@@ -110,6 +110,17 @@
                                                 title="Process Return">
                                             <i class="ti ti-arrow-back-up"></i> Return
                                         </button>
+                                        <button type="button" class="btn-action-renew js-btn-renew-book"
+                                                data-id="<?= $t['id'] ?>"
+                                                data-title="<?= htmlspecialchars($t['book_title'] ?? $t['title'] ?? '') ?>"
+                                                data-borrower="<?= htmlspecialchars($t['borrower_name'] ?? '') ?>"
+                                                data-borrower-type="<?= htmlspecialchars($t['borrower_type'] ?? 'student') ?>"
+                                                data-due="<?= $t['due_date'] ?? '' ?>"
+                                                data-is-overdue="<?= $isOverdue ? '1' : '0' ?>"
+                                                data-overdue-days="<?= $isOverdue ? $daysLate : 0 ?>"
+                                                title="Renew Loan">
+                                            <i class="ti ti-refresh"></i> Renew
+                                        </button>
                                         <button type="button" class="action-btn delete js-btn-mark-lost"
                                                 data-id="<?= $t['id'] ?>"
                                                 data-title="<?= htmlspecialchars($t['book_title'] ?? $t['title'] ?? '') ?>"
