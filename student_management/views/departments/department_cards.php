@@ -32,6 +32,16 @@
                         <span class="badge rounded-pill px-3 py-1.5" style="background: <?php echo $pal[2]; ?>; color: <?php echo $pal[0]; ?>; font-weight:800; font-size: 0.75rem;">
                             <?php echo count($dept['technologies']); ?> Programs Total
                         </span>
+                        <span class="badge rounded-pill px-3 py-1.5 bg-light text-dark fw-bold" style="font-size: 0.75rem; border: 1px solid #e2e8f0;">
+                            <i class="fas fa-chalkboard-teacher me-1 text-primary"></i> <?php echo (int)($dept['faculty_count'] ?? 0); ?> Faculty
+                        </span>
+                        <?php
+                        $att_rate = floatval($dept['attendance_rate'] ?? 0);
+                        $att_badge_class = $att_rate >= 80 ? 'bg-success-subtle text-success border-success-subtle' : ($att_rate >= 70 ? 'bg-warning-subtle text-warning border-warning-subtle' : 'bg-danger-subtle text-danger border-danger-subtle');
+                        ?>
+                        <span class="badge rounded-pill px-3 py-1.5 border <?php echo $att_badge_class; ?> fw-bold" style="font-size: 0.75rem;">
+                            <i class="fas fa-user-check me-1"></i> <?php echo number_format($att_rate, 1); ?>% Attendance
+                        </span>
                     </div>
                     <div class="d-flex align-items-center gap-2 mt-1">
                         <i class="fas fa-user-shield text-muted" style="font-size: 0.8rem;"></i>
@@ -44,11 +54,17 @@
             </div>
 
             <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold js-open-dept-roster" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" data-hod-name="<?php echo htmlspecialchars($dept['hod_name'] ?? 'None', ENT_QUOTES, 'UTF-8'); ?>">
+                    <i class="fas fa-users me-1"></i> Staff Roster
+                </button>
                 <div class="dropdown dept-action-menu">
                     <button type="button" class="card-menu-btn" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Department actions">
                         <i class="fas fa-ellipsis-v"></i>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-premium dropdown-menu-end shadow-lg">
+                        <li><button type="button" class="dropdown-item dropdown-item-premium js-open-dept-roster" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" data-hod-name="<?php echo htmlspecialchars($dept['hod_name'] ?? 'None', ENT_QUOTES, 'UTF-8'); ?>">
+                            <i class="fas fa-users text-info"></i> View Staff Roster
+                        </button></li>
                         <li><button type="button" class="dropdown-item dropdown-item-premium js-open-add-tech" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
                             <i class="fas fa-plus-circle text-success"></i> Add Program
                         </button></li>

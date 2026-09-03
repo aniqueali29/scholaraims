@@ -122,8 +122,8 @@
     function confirmDeleteDept(id, name) {
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm(
-                'Delete Department?', 
-                `Are you sure you want to remove "${name}" and all its data? All programs must be removed first.`, 
+                'Delete Department?',
+                `Are you sure you want to remove "${name}" and all its data? All programs must be removed first.`,
                 () => processDeleteDept(id)
             );
         } else {
@@ -155,8 +155,8 @@
         if (studentCount > 0) {
             if (typeof window.smartConfirm === 'function') {
                 window.smartConfirm(
-                    'Action Blocked', 
-                    `There are ${studentCount} students currently enrolled in "${name}". You must reassign or remove them before deleting this program.`, 
+                    'Action Blocked',
+                    `There are ${studentCount} students currently enrolled in "${name}". You must reassign or remove them before deleting this program.`,
                     null
                 );
             } else {
@@ -167,8 +167,8 @@
 
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm(
-                'Remove Program?', 
-                `Are you sure you want to permanently remove the "${name}" program?`, 
+                'Remove Program?',
+                `Are you sure you want to permanently remove the "${name}" program?`,
                 () => processDeleteTech(id)
             );
         } else {
@@ -201,6 +201,13 @@
         window.departmentHandlersBound = true;
 
         document.addEventListener('click', function(e) {
+            const openRoster = e.target.closest('.js-open-dept-roster');
+            if (openRoster) {
+                e.preventDefault();
+                openDepartmentRoster(openRoster.dataset.deptId, openRoster.dataset.deptName, openRoster.dataset.hodName);
+                return;
+            }
+
             const addTech = e.target.closest('.js-open-add-tech');
             if (addTech) {
                 e.preventDefault();
@@ -243,9 +250,138 @@
         });
     }
 
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function ucfirst(str) {
+        if (!str) return '';
+        return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    function openDepartmentRoster(deptId, deptName, hodName) {
+        const modalEl = document.getElementById('departmentRosterModal');
+        if (!modalEl || typeof bootstrap === 'undefined') return;
+
+        const subTitle = document.getElementById('rosterDeptSubheading');
+        const countFaculty = document.getElementById('rosterTotalFaculty');
+        const countSubjects = document.getElementById('rosterTotalSubjects');
+        const countPeriods = document.getElementById('rosterTotalPeriods');
+        const tableBody = document.getElementById('rosterTableBody');
+        const tableWrap = document.getElementById('rosterTableWrapper');
+        const emptyState = document.getElementById('rosterEmptyState');
+
+        if (subTitle) {
+            subTitle.textContent = `${deptName} · Head of Department: ${hodName || 'None'}`;
+        }
+        if (tableBody) {
+            tableBody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="text-center py-4 text-muted">
+                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                        Loading department faculty roster...
+                    </td>
+                </tr>`;
+        }
+        if (tableWrap) tableWrap.classList.remove('d-none');
+        if (emptyState) emptyState.classList.add('d-none');
+
+        const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        bsModal.show();
+
+        fetch(`departments.php?action=get_dept_roster&dept_id=${encodeURIComponent(deptId)}&ajax=1`)
+            .then(r => r.json())
+            .then(d => {
+                if (d.status !== 'success' || !Array.isArray(d.roster) || d.roster.length === 0) {
+                    if (tableWrap) tableWrap.classList.add('d-none');
+                    if (emptyState) emptyState.classList.remove('d-none');
+                    if (countFaculty) countFaculty.textContent = '0';
+                    if (countSubjects) countSubjects.textContent = '0';
+                    if (countPeriods) countPeriods.textContent = '0';
+                    return;
+                }
+
+                let totalSubj = 0;
+                let totalPeriods = 0;
+                let html = '';
+
+                d.roster.forEach(staff => {
+                    const subCount = parseInt(staff.subjects_count, 10) || 0;
+                    const perCount = parseInt(staff.weekly_periods, 10) || 0;
+                    totalSubj += subCount;
+                    totalPeriods += perCount;
+
+                    const roleBadge = staff.role === 'hod'
+                        ? '<span class="badge bg-warning-subtle text-warning fw-bold">HOD</span>'
+                        : (staff.role === 'coordinator'
+                            ? '<span class="badge bg-info-subtle text-info fw-bold">Coordinator</span>'
+                            : '<span class="badge bg-light text-dark fw-bold border">Teacher</span>');
+
+                    const statusBadge = staff.status === 'blocked'
+                        ? '<span class="badge bg-danger-subtle text-danger">Blocked</span>'
+                        : '<span class="badge bg-success-subtle text-success">Active</span>';
+
+                    const programs = staff.assigned_programs
+                        ? staff.assigned_programs.split(', ').map(p => `<span class="badge bg-primary-subtle text-primary me-1 mb-1">${escapeHtml(p)}</span>`).join('')
+                        : '<span class="text-muted small">General Dept</span>';
+
+                    html += `
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="dept-avatar" style="width:34px;height:34px;font-size:0.85rem;background:#4f46e5;color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;">
+                                        ${escapeHtml(staff.name.charAt(0).toUpperCase())}
+                                    </div>
+                                    <div>
+                                        <div class="fw-bold text-dark">${escapeHtml(staff.name)}</div>
+                                        <div class="small text-muted">${escapeHtml(staff.email || '—')}</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-column gap-1">
+                                    <div>${roleBadge} ${statusBadge}</div>
+                                    <small class="text-muted">${escapeHtml(staff.designation || ucfirst(staff.role))}</small>
+                                </div>
+                            </td>
+                            <td>${programs}</td>
+                            <td class="text-center fw-bold text-primary">${subCount}</td>
+                            <td class="text-center fw-bold text-info">${perCount}</td>
+                            <td>
+                                <div class="small"><i class="fas fa-phone text-muted me-1"></i>${escapeHtml(staff.phone || '—')}</div>
+                            </td>
+                        </tr>`;
+                });
+
+                if (countFaculty) countFaculty.textContent = d.roster.length;
+                if (countSubjects) countSubjects.textContent = totalSubj;
+                if (countPeriods) countPeriods.textContent = totalPeriods;
+                if (tableBody) tableBody.innerHTML = html;
+                if (tableWrap) tableWrap.classList.remove('d-none');
+                if (emptyState) emptyState.classList.add('d-none');
+            })
+            .catch(err => {
+                if (tableBody) {
+                    tableBody.innerHTML = `
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-danger">
+                                <i class="fas fa-exclamation-triangle me-1"></i> Failed to load faculty roster.
+                            </td>
+                        </tr>`;
+                }
+            });
+    }
+
     window.openAddTech = openAddTech;
     window.openEditDept = openEditDept;
     window.openEditTech = openEditTech;
+    window.openDepartmentRoster = openDepartmentRoster;
     window.confirmDeleteDept = confirmDeleteDept;
     window.confirmDeleteTech = confirmDeleteTech;
 })();

@@ -319,9 +319,9 @@ These are not release blockers. Validate demand and write a separate feature pla
 
 ### 8.1 Existing-data enhancements — verify before building
 
-- [ ] Payment-method distribution for Finance dashboards.
+- [x] Payment-method distribution for Finance dashboards (`DashboardService::getFinancePaymentMethods()`, `views/dashboard/finance_payment_methods.php`, `specs/12_finance_dashboard_mvp.spec.js`).
 - [x] Today’s teacher period schedule and one-click class actions (`DashboardService::getTeacherTodaySchedule()`).
-- [ ] Department staff roster and department attendance aggregates.
+- [x] Department staff roster and department attendance aggregates (`includes/DepartmentService.php`, `views/departments/modals.php`, `views/departments/department_cards.php`, `tests/test_department_staff_and_attendance_aggregates.php`, `specs/05_crud_departments.spec.js`).
 - [x] Admissions funnel aggregation (`includes/AdmissionsService.php`, `views/admissions/stats_cards.php`, `tests/test_admissions_funnel_and_quotas.php`).
 - [x] Student promotion pipeline reporting (`includes/StudentService.php`, `tests/test_student_promotion_and_dossier.php`, `m037`).
 - [x] Library reservation queue and reader-engagement reporting (`includes/LibraryService.php`, `m030`, `tests/test_library_reservation_flow.php`).

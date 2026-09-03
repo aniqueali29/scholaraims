@@ -59,6 +59,22 @@ if (!defined('CSP_NONCE')) exit;
         <div class="perf-kpi-value text-warning"><?php echo count($staff_users); ?></div>
     </div>
 
+    <!-- KPI 4: Department Attendance Average -->
+    <div class="perf-kpi-card">
+        <div class="perf-kpi-main">
+            <div class="perf-kpi-icon" style="background: var(--perf-info-light, #f0fdfa); color: var(--perf-info, #0d9488);">
+                <i class="fas fa-chart-line"></i>
+            </div>
+            <div class="perf-kpi-details">
+                <h6 class="perf-kpi-title">Attendance Average</h6>
+                <div class="perf-kpi-context text-info">
+                    <i class="fas fa-user-check"></i> Overall student rate
+                </div>
+            </div>
+        </div>
+        <div class="perf-kpi-value text-info"><?php echo number_format((float)($dept_attendance_avg ?? 0), 1); ?>%</div>
+    </div>
+
 </div>
 
 

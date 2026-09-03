@@ -43,6 +43,26 @@ if (empty($_SESSION['csrf_token'])) {
 
 $user_email = $_SESSION['email'] ?? 'System';
 
+// Handle AJAX queries via Service Layer
+if ($isAjax && isset($_GET['action'])) {
+    $action = $_GET['action'];
+    if ($action === 'get_dept_roster') {
+        $dept_id = !empty($_GET['dept_id']) ? (int)$_GET['dept_id'] : null;
+        $roster = DepartmentService::getDepartmentStaffRoster($conn, $institution_id, $dept_id);
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'success', 'roster' => $roster]);
+        exit;
+    }
+    if ($action === 'get_dept_attendance') {
+        $dept_id = !empty($_GET['dept_id']) ? (int)$_GET['dept_id'] : null;
+        $active_sess_id = (int)($institution['active_session_id'] ?? -1);
+        $attendance = DepartmentService::getDepartmentAttendanceAggregates($conn, $institution_id, $dept_id, $active_sess_id);
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'success', 'attendance' => $attendance]);
+        exit;
+    }
+}
+
 // Handle POST actions via Service Layer
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
@@ -50,6 +70,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     } else {
         $action = $_POST['action'];
         switch ($action) {
+            case 'get_dept_roster':
+                $dept_id = !empty($_POST['dept_id']) ? (int)$_POST['dept_id'] : null;
+                $resp = ['status' => 'success', 'roster' => DepartmentService::getDepartmentStaffRoster($conn, $institution_id, $dept_id)];
+                break;
+            case 'get_dept_attendance':
+                $dept_id = !empty($_POST['dept_id']) ? (int)$_POST['dept_id'] : null;
+                $active_sess_id = (int)($institution['active_session_id'] ?? -1);
+                $resp = ['status' => 'success', 'attendance' => DepartmentService::getDepartmentAttendanceAggregates($conn, $institution_id, $dept_id, $active_sess_id)];
+                break;
             case 'add_department':
                 $name        = trim($_POST['dept_name'] ?? '');
                 $hod_id      = !empty($_POST['hod_id']) ? (int)$_POST['hod_id'] : null;

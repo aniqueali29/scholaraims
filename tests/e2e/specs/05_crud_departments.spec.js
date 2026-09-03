@@ -26,7 +26,7 @@ test.describe('Phase 7 — Safe Master Data CRUD (Academic Departments)', () => 
       await page.evaluate(async (prefix) => {
         const csrfEl = document.querySelector('meta[name="csrf-token"], input[name="csrf_token"]');
         const csrfToken = csrfEl ? (csrfEl.getAttribute('content') || csrfEl['value']) : '';
-        
+
         // Find cards with test prefix
         const cards = document.querySelectorAll('.dept-card, [data-dept-id]');
         for (const card of cards) {
@@ -110,7 +110,7 @@ test.describe('Phase 7 — Safe Master Data CRUD (Academic Departments)', () => 
     const targetDeptNameToDelete = (await page.locator(`text="${updatedDeptName}"`).isVisible().catch(() => false)) ? updatedDeptName : initialDeptName;
     const deleteCardEl = page.locator(`.dept-card-horizontal:has-text("${targetDeptNameToDelete}")`).first();
     const deleteMenuBtn = deleteCardEl.locator('.card-menu-btn');
-    
+
     if (await deleteMenuBtn.isVisible().catch(() => false)) {
       await deleteMenuBtn.click();
       const deleteItem = deleteCardEl.locator('.js-delete-dept');
@@ -140,5 +140,61 @@ test.describe('Phase 7 — Safe Master Data CRUD (Academic Departments)', () => 
     }
 
     errorMonitor.assertNoErrors('CRUD Department Test');
+  });
+
+  test('05.02: Department Staff Roster & Attendance Aggregates verification', async ({ page }) => {
+    const errorMonitor = new ErrorMonitor(page);
+
+    // 1. Navigate to Departments module
+    await page.evaluate(async () => {
+      if (typeof window['loadModule'] === 'function') {
+        await window['loadModule']('departments.php');
+      }
+    });
+
+    const moduleContainer = page.locator('#module-content');
+    await expect(moduleContainer).toBeVisible({ timeout: 15000 });
+
+    // Verify Attendance Average KPI card is rendered
+    const attKpi = page.locator('.dept-kpi-row:has-text("Attendance Average")');
+    await expect(attKpi).toBeVisible({ timeout: 5000 });
+
+    // 2. Ensure at least one department card exists so the button is guaranteed to be testable
+    const deptCards = page.locator('.dept-card, .dept-card-horizontal, [data-dept-id]');
+    const count = await deptCards.count();
+    if (count === 0) {
+      const addBtn = page.locator('button[data-bs-target="#addDeptModal"], button:has-text("New Department"), button:has-text("Add Department")').first();
+      await expect(addBtn).toBeVisible({ timeout: 10000 });
+      await addBtn.click();
+      const addModal = page.locator('#addDeptModal');
+      await expect(addModal).toBeVisible({ timeout: 5000 });
+      await addModal.locator('input[name="dept_name"]').fill(`${testDeptPrefix}${Date.now()}`);
+      await addModal.locator('button[type="submit"], #addDeptSubmit').click();
+      await expect(addModal).not.toBeVisible({ timeout: 10000 });
+    }
+
+    // 3. Unconditional assertion: Staff Roster button MUST be visible
+    const rosterBtn = page.locator('.js-open-dept-roster').first();
+    await expect(rosterBtn).toBeVisible({ timeout: 10000 });
+
+    const [rosterRes] = await Promise.all([
+      page.waitForResponse(resp => resp.url().includes('get_dept_roster'), { timeout: 10000 }),
+      rosterBtn.click()
+    ]);
+
+    expect(rosterRes.status()).toBe(200);
+    const json = await rosterRes.json();
+    expect(json.status).toBe('success');
+    expect(Array.isArray(json.roster)).toBe(true);
+
+    const rosterModal = page.locator('#departmentRosterModal');
+    await expect(rosterModal).toBeVisible({ timeout: 5000 });
+
+    // Close modal
+    const closeBtn = rosterModal.locator('button[data-bs-dismiss="modal"]').first();
+    await closeBtn.click();
+    await expect(rosterModal).not.toBeVisible({ timeout: 5000 });
+
+    errorMonitor.assertNoErrors('Department Staff Roster Test');
   });
 });

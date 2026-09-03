@@ -1,7 +1,7 @@
 <?php
 /**
  * View Partial: Academic Departments & Technology Modal Dialogs
- * 
+ *
  * Variables expected:
  * - $staff_users: array
  */
@@ -164,6 +164,95 @@
                     <button type="submit" class="btn-modal-primary">Save Changes</button>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Department Staff Roster & Workload -->
+<div class="modal fade modal-clean" id="departmentRosterModal" tabindex="-1" aria-labelledby="departmentRosterModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header-clean d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="modal-title-clean mb-1" id="departmentRosterModalLabel">
+                        <i class="fas fa-users-cog text-primary me-2"></i>Department Faculty Roster
+                    </h5>
+                    <p class="text-muted small mb-0" id="rosterDeptSubheading">Faculty members, program assignments, and teaching workloads</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body-clean p-4">
+                <!-- Roster KPI Quick Strip -->
+                <div class="row g-3 mb-4" id="rosterKpiStrip">
+                    <div class="col-md-4">
+                        <div class="p-3 rounded-3 bg-light border d-flex align-items-center gap-3">
+                            <div class="rounded-circle p-2 bg-primary-subtle text-primary fs-5">
+                                <i class="fas fa-chalkboard-teacher"></i>
+                            </div>
+                            <div>
+                                <small class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Assigned Faculty</small>
+                                <h4 class="mb-0 fw-bold" id="rosterTotalFaculty">0</h4>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="p-3 rounded-3 bg-light border d-flex align-items-center gap-3">
+                            <div class="rounded-circle p-2 bg-success-subtle text-success fs-5">
+                                <i class="fas fa-book-open"></i>
+                            </div>
+                            <div>
+                                <small class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Curriculum Subjects</small>
+                                <h4 class="mb-0 fw-bold" id="rosterTotalSubjects">0</h4>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="p-3 rounded-3 bg-light border d-flex align-items-center gap-3">
+                            <div class="rounded-circle p-2 bg-info-subtle text-info fs-5">
+                                <i class="fas fa-calendar-alt"></i>
+                            </div>
+                            <div>
+                                <small class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem;">Weekly Periods</small>
+                                <h4 class="mb-0 fw-bold" id="rosterTotalPeriods">0</h4>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Roster Table Container -->
+                <div class="table-responsive" id="rosterTableWrapper">
+                    <table class="table table-hover align-middle mb-0" id="rosterTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Faculty Member</th>
+                                <th>Role / Designation</th>
+                                <th>Assigned Programs</th>
+                                <th class="text-center">Active Subjects</th>
+                                <th class="text-center">Weekly Periods</th>
+                                <th>Contact</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rosterTableBody">
+                            <tr>
+                                <td colspan="6" class="text-center py-4 text-muted">
+                                    <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                                    Loading department faculty roster...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Empty State Container -->
+                <div class="d-none text-center py-5" id="rosterEmptyState">
+                    <i class="fas fa-user-friends fa-3x text-muted mb-3 opacity-50"></i>
+                    <h5 class="fw-bold text-muted">No Faculty Members Found</h5>
+                    <p class="text-muted small mb-0">No teachers or staff have been assigned to this department or its programs yet.</p>
+                </div>
+            </div>
+            <div class="modal-footer-clean">
+                <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Close</button>
+            </div>
         </div>
     </div>
 </div>
