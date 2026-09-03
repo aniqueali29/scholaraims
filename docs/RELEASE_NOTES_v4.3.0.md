@@ -1,10 +1,10 @@
 # ScholarAIMS — Release Notes v4.3.0
 
-**Release Version**: `4.3.0`  
-**Codename**: `Titan Evolution`  
-**Build Identifier**: `20260902_v3`  
-**Release Date**: September 3, 2026  
-**License Authority**: `https://scholaraims.pro/api/verify-license.php`
+- **Release Version**: `4.3.0`
+- **Codename**: `Titan Evolution`
+- **Build Identifier**: `20260902_v3`
+- **Release Date**: September 3, 2026
+- **License Authority**: `https://scholaraims.pro/api/verify-license.php`
 
 ---
 

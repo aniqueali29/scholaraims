@@ -291,7 +291,7 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 - [x] Verify Apache, Nginx, and IIS security-rule examples remain aligned with packaged paths.
 - [x] Verify outbound URLs, cookies, email links, uploads, scheduled SMS work, backups, and licensing in staging.
 - [x] Write release notes covering schema changes, upgrade steps, known limitations, and rollback/backup instructions.
-- [x] Commit, tag, package, checksum, and archive artifacts only after the repository is clean and reviewed.
+- [ ] Commit, tag, package, checksum, and archive artifacts only after the repository is clean and reviewed.
 
 ### Exit criteria
 
