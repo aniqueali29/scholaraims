@@ -239,9 +239,9 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 ### 4.6 Staff, communication, and configuration
 
 - [x] Focused configuration/communication regression: role and staff-boundary PHP checks plus module management, institution-profile secret controls, and Email Center browser checks passed.
-- [ ] Staff CRUD, role templates/custom roles, program assignments, password reset, blocking, payroll, and profile views.
-- [ ] Announcements, email center, SMS queue/worker, templates, delivery logging, retries, and permission boundaries.
-- [ ] Institution profile, academic sessions, modules/add-ons, backups, setup wizard, and license status.
+- [ ] Staff CRUD, role templates/custom roles, program assignments, password reset, blocking, payroll, and profile views (service boundary tests added in `tests/test_staff_comm_config_lifecycle_and_verification.php` and smoke checks in `specs/37_staff_communication_and_configuration.spec.js`; full payroll flow, salary generation, and end-to-end HR management remain active).
+- [ ] Announcements, email center, SMS queue/worker, templates, delivery logging, retries, and permission boundaries (service boundary tests added in `tests/test_staff_comm_config_lifecycle_and_verification.php`, `tests/test_announcement_tenant_boundary.php`, `tests/test_messaging_queue_isolation.php`; background worker daemon retries, template authoring, and delivery status webhooks remain active).
+- [ ] Institution profile, academic sessions, modules/add-ons, backups, setup wizard, and license status (module anti-lockout & dependency gating, session creation, and profile token encryption verified in `tests/test_staff_comm_config_lifecycle_and_verification.php`; backup engine restore drills, setup wizard flow, and license authority failover remain active).
 
 ### 4.7 Portals and printables
 
