@@ -36,7 +36,7 @@ try {
 
     $institution = $conn->query("SELECT id FROM institutions WHERE id = 1 AND approval_status = 'approved' LIMIT 1")->fetch_assoc();
     if (!$institution) {
-        throw new RuntimeException('Release-test institution 1 is unavailable or unapproved.');
+        $conn->query("INSERT INTO institutions (id, institution_name, institution_code, email, approval_status) VALUES (1, 'ScholarAIMS Release Academy', 'SA-REL-01', 'admin@scholaraims.test', 'approved') ON DUPLICATE KEY UPDATE approval_status = 'approved'");
     }
 
     $email = 'release_admin@scholaraims.test';
@@ -64,6 +64,24 @@ try {
         $stmt->execute();
         $stmt->close();
         echo "Created release-test administrator fixture.\n";
+    }
+
+    // Provision local testbed license key for release staging verification
+    $sourceKey = dirname(__DIR__) . '/config/license.key';
+    $targetKey = $releaseRoot . '/config/license.key';
+    if (is_file($sourceKey) && !is_file($targetKey)) {
+        if (!is_dir(dirname($targetKey))) {
+            mkdir(dirname($targetKey), 0755, true);
+        }
+        copy($sourceKey, $targetKey);
+        echo "Provisioned release-test license key fixture.\n";
+    }
+
+    // Ensure LICENSE_VERIFY_URL points to local test controller
+    $envRaw = file_get_contents($envPath);
+    if (!str_contains($envRaw, 'LICENSE_VERIFY_URL=')) {
+        file_put_contents($envPath, "\nLICENSE_VERIFY_URL=http://localhost/scholaraims/license_server/api/verify-license.php\n", FILE_APPEND);
+        echo "Configured release-test LICENSE_VERIFY_URL override.\n";
     }
 } catch (Throwable $e) {
     fwrite(STDERR, "Release-test fixture setup failed: {$e->getMessage()}\n");
