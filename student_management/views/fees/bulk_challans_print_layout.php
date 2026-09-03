@@ -8,6 +8,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Bulk Print Challans (<?= count($invoices) ?>)</title>
+    <base href="<?= htmlspecialchars($portalBaseUrl ?? (getAppBaseUrl() . 'student_management/')) ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?= function_exists('getAssetVersion') ? getAssetVersion() : time() ?>">
     <style nonce="<?= defined('CSP_NONCE') ? CSP_NONCE : '' ?>">
         * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }

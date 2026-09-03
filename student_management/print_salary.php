@@ -37,6 +37,8 @@ $pay = StaffService::getSalarySlipData($conn, $id, $institution_id);
 if (!$pay) die("Record not found");
 
 $status_text = strtoupper($pay['status']);
+$appRootUrl = getAppBaseUrl();
+$portalBaseUrl = $appRootUrl . 'student_management/';
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/staff/print_salary_layout.php');

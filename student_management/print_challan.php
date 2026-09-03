@@ -10,6 +10,7 @@ require_once('../includes/session_config.php');
 require_once('../includes/security_headers.php');
 require_once('../connection/db_config.php');
 require_once('../includes/app_context.php');
+require_once('../includes/student_security_helpers.php');
 require_once('../includes/FeeService.php');
 
 $institution = requireInstitutionApproval($conn);
@@ -54,7 +55,10 @@ $active_session_id = (int)($institution['active_session_id'] ?? getEffectiveSess
 $instTz = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $instTz);
 
-$student_id = $isStudentRole ? (int)($_SESSION['student_id'] ?? 0) : null;
+$student_id = null;
+if ($isStudentRole) {
+    $student_id = getStudentIdForSession($conn) ?? (int)($_SESSION['student_id'] ?? 0);
+}
 $challanData = $feeService->getPrintChallanData($token, $student_id, $isStudentRole, $institution);
 
 if (!$challanData) {

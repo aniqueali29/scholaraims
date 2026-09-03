@@ -11,6 +11,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <html>
 <head>
     <title>Salary Receipt - <?php echo htmlspecialchars((string)($pay['staff_name'] ?? '')); ?></title>
+    <base href="<?php echo htmlspecialchars($portalBaseUrl ?? (getAppBaseUrl() . 'student_management/')); ?>">
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <style nonce="<?= CSP_NONCE ?>">
         body { font-family: 'Inter', sans-serif; background: #f8fafc; padding: 40px; }
@@ -39,8 +40,14 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     
     <div class="header">
         <div>
-            <?php if (!empty($pay['logo_path'])): ?>
-                <img src="../<?php echo htmlspecialchars($pay['logo_path']); ?>" class="logo mb-2" alt="Logo">
+            <?php
+            $rawLogo = (string)($pay['logo_path'] ?? '');
+            $logoUrl = '';
+            if (!empty($rawLogo)) {
+                $logoUrl = rtrim($appRootUrl ?? getAppBaseUrl(), '/') . '/' . ltrim(str_replace(['..', '\\'], ['', '/'], $rawLogo), '/');
+            }
+            if (!empty($logoUrl)): ?>
+                <img src="<?php echo htmlspecialchars($logoUrl); ?>" class="logo mb-2" alt="Logo">
             <?php endif; ?>
             <h4 class="fw-bold text-dark mb-0"><?php echo htmlspecialchars($pay['institution_name']); ?></h4>
             <p class="text-muted small mb-0"><?php echo htmlspecialchars($pay['address']); ?> | <?php echo htmlspecialchars($pay['inst_phone']); ?></p>

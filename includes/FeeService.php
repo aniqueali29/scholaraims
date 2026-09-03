@@ -1297,10 +1297,10 @@ class FeeService {
                 FROM fee_invoices i
                 LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                 LEFT JOIN institutions inst ON i.institution_id = inst.id
-                WHERE i.token = ? AND i.student_id = ?";
+                WHERE i.token = ? AND i.student_id = ? AND i.institution_id = ?";
             $stmt = $this->conn->prepare($sql);
             $sid = $studentId ?? 0;
-            $stmt->bind_param("si", $token, $sid);
+            $stmt->bind_param("sii", $token, $sid, $this->institutionId);
         } else {
             $sql = "SELECT
                     i.id as invoice_id, i.student_id, i.title, i.total_amount, i.due_date,

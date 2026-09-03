@@ -22,7 +22,7 @@ if (!$inst) {
 }
 
 $institutionId = (int)$inst['id'];
-$_SESSION['institution_id'] = $institutionId;
+$_SESSION['registration_institution_id'] = $institutionId;
 
 // Fetch active session or specific session if provided
 $requestedSessionId = isset($_GET['session_id']) ? (int)$_GET['session_id'] : null;

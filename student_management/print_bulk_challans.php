@@ -46,5 +46,6 @@ if (empty($invoices)) die("No valid invoices found for the provided tokens.");
 
 $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Customer Copy'];
 $cleanBulkVoucherPath = rtrim(getAppBaseUrl(), '/') . '/bank-vouchers/' . count($invoices) . '-items';
+$portalBaseUrl = getAppBaseUrl() . 'student_management/';
 
 include(__DIR__ . '/views/fees/bulk_challans_print_layout.php');

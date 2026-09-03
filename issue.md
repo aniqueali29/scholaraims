@@ -246,9 +246,9 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 ### 4.7 Portals and printables
 
 - [x] Focused portal/printable regression: registration portal, challan/admit-card rendering, homework ownership, and quiz ownership checks passed.
-- [ ] Student portal dashboard, attendance, fees, timetable, subjects, homework submissions, quizzes, notifications, and downloads.
-- [ ] Registration portal routing, validation, uploads, admit cards, and status tracking.
-- [ ] Print challans, receipts, timetables, dossiers, payroll, admit cards, and ID cards with base-path portability.
+- [ ] Student portal dashboard, attendance, fees, timetable, subjects, homework submissions, quizzes, notifications, and downloads (Student dashboard navigation, attendance history scoping, fee invoice resolution, unconditional student fees view to bank voucher print workflow, homework submissions, and quiz scoping verified in integration test and E2E spec 38; student portal document downloads center and interactive in-portal quiz submission flow remain active).
+- [ ] Registration portal routing, validation, uploads, admit cards, and status tracking (Public gateway context, non-mutating registration session key isolation, multi-tenant parameter handling, tracking reference lookup, applicant admit card data generation, cross-tenant rejection, and upload extension whitelist verified in tests; full multi-step applicant registration wizard submission into student enrollment remains active).
+- [ ] Print challans, receipts, timetables, dossiers, payroll, admit cards, and ID cards with base-path portability (Base-path portability `<base href>` and dynamic logo resolution implemented for `print_salary` and `print_bulk_challans`, verified pre-existing `<base href>` declarations in `print_challan`, `print_timetable`, `print_student_dossier`, and `id_card_print`, and verified zero external CDN leaks; server-side PDF streaming daemon and bulk receipt bundling remain active).
 
 ### Exit criteria
 

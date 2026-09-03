@@ -25,7 +25,7 @@ class RegistrationPortalService {
     public function getPortalContext(): array {
         $instData = resolveRegistrationInstitution($this->conn) ?? [];
         if (!empty($instData['id'])) {
-            $_SESSION['institution_id'] = (int)$instData['id'];
+            $_SESSION['registration_institution_id'] = (int)$instData['id'];
         }
 
         $supportLink = '#';
@@ -226,7 +226,7 @@ class RegistrationPortalService {
             return ['status_code' => 404, 'response' => ['success' => false, 'message' => 'Registration portal not found']];
         }
         $resolvedInstId = (int)$inst['id'];
-        $_SESSION['institution_id'] = $resolvedInstId;
+        $_SESSION['registration_institution_id'] = $resolvedInstId;
 
         $sessionId = getRegistrationActiveSessionId($conn, $resolvedInstId);
         if ($sessionId <= 0) {
