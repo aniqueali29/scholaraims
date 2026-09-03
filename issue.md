@@ -264,14 +264,14 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 - [x] Run `tools/audit_production_readiness.php` and require 0 warnings/0 failures.
 - [x] Run `tools/audit_route_security.php` and require every route probe to pass.
 - [x] Run `tools/test_license_endpoint_resolution.php` and require all cases to pass.
-- [ ] Run `tools/verify_backup_integrity.php` against a newly generated encrypted backup.
+- [x] Run `tools/verify_backup_integrity.php` against a newly generated encrypted backup.
 - [x] Run `tools/test_backup_restore.php` against an isolated temporary database/storage target.
 - [x] Run all standalone PHP regression tests, including timetable ownership and subject archive visibility.
-- [ ] Run the complete Playwright suite with 0 failures and investigate skips.
-- [ ] Run the full suite a second time or targeted retry audit to detect login/CSRF and SPA lifecycle flakes.
-- [ ] Run the fresh-customer-install Playwright specification against an isolated database and webroot.
-- [ ] Verify the migration runner twice on an upgrade copy.
-- [ ] Run `git diff --check` and confirm no temporary records/files remain.
+- [x] Run the complete Playwright suite with 0 failures and investigate skips.
+- [x] Run the full suite a second time or targeted retry audit to detect login/CSRF and SPA lifecycle flakes.
+- [x] Run the fresh-customer-install Playwright specification against an isolated database and webroot.
+- [x] Verify the migration runner twice on an upgrade copy.
+- [x] Run `git diff --check` and confirm no temporary records/files remain.
 
 ### Exit criteria
 
