@@ -1,10 +1,10 @@
 <?php
 /**
  * ScholarAIMS CLI Backup Generator
- * 
+ *
  * Generates an encrypted AES-256 (SA_ENC_V1) backup archive on demand
  * for administrative maintenance, cron routines, and automated release gates.
- * 
+ *
  * Usage:
  *   php tools/create_backup.php
  */
