@@ -110,6 +110,15 @@
     border-radius: var(--role-radius-lg) !important;
     box-shadow: var(--role-shadow-card) !important;
     position: relative;
+    border-top: 3px solid #6366f1 !important;
+}
+/* 
+.role-card-system {
+    border-top: 3px solid #4f46e5 !important;
+} */
+
+.role-card-custom {
+    background: linear-gradient(180deg, rgba(139, 92, 246, 0.02) 0%, #ffffff 75px) !important;
 }
 
 .role-icon-box {
@@ -139,9 +148,9 @@
 }
 
 .role-pill-custom {
-    background: rgba(5, 150, 105, 0.08) !important;
-    color: #059669 !important;
-    border: 1px solid rgba(5, 150, 105, 0.2) !important;
+    background: rgba(124, 58, 237, 0.08) !important;
+    color: #7c3aed !important;
+    border: 1px solid rgba(124, 58, 237, 0.2) !important;
     border-radius: 50px !important;
     padding: 0.3rem 0.65rem !important;
     font-size: 0.72rem !important;
@@ -149,14 +158,19 @@
 }
 
 /* ── 4. Specification Container ─────────────────────────────── */
-.role-spec-box {
+.role-meta-group {
     background: #f8fafc;
     border: 1px solid var(--role-border);
     border-radius: var(--role-radius-md);
     padding: 0.75rem 0.9rem;
 }
 
-.role-spec-kicker {
+.role-meta-row {
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid #edf2f7;
+}
+
+.role-meta-label {
     font-size: 0.68rem;
     font-weight: 700;
     text-transform: uppercase;
@@ -164,23 +178,25 @@
     color: var(--role-text-muted);
 }
 
-.role-spec-type-tag {
-    font-size: 0.65rem;
-    padding: 0.15rem 0.45rem;
-    font-weight: 600;
+.role-meta-tag {
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #64748b;
+    background: #ffffff;
+    border: 1px solid var(--role-border);
+    padding: 0.1rem 0.45rem;
+    border-radius: 50px;
 }
 
-.role-spec-value-desig {
+.role-meta-val {
     font-size: 0.92rem;
     line-height: 1.35;
-    color: var(--role-text-main);
     word-break: break-word;
 }
 
-.role-spec-divider {
-    height: 1px;
-    background: var(--role-border);
-    margin: 0.4rem 0;
+.role-slug-row {
+    padding-top: 0.45rem;
 }
 
 .role-slug-code {
@@ -198,6 +214,17 @@
 .role-perm-section {
     display: flex;
     flex-direction: column;
+}
+
+.role-perm-empty {
+    background: #f8fafc;
+    border: 1px dashed var(--role-border);
+    border-radius: var(--role-radius-sm);
+    min-height: 64px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
 }
 
 .role-perm-kicker {
@@ -306,6 +333,29 @@
     color: var(--role-primary) !important;
 }
 
+.btn-role-delete {
+    background-color: #ffffff !important;
+    border: 1px solid #fee2e2 !important;
+    color: #ef4444 !important;
+    font-size: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: none !important;
+}
+
+.btn-role-delete:hover,
+.btn-role-delete:active,
+.btn-role-delete:focus {
+    background-color: #fef2f2 !important;
+    border-color: #fca5a5 !important;
+    color: #dc2626 !important;
+}
+
+.fs-xxs {
+    font-size: 0.65rem !important;
+}
+
 .role-actions-menu {
     border-radius: var(--role-radius-md);
 }
@@ -343,4 +393,29 @@
     .role-card-luxury .card-body {
         padding: 1rem !important;
     }
+}
+
+/* ── 8. Luxury Empty State ───────────────────────────────────── */
+.role-empty-container {
+    max-width: 620px;
+    margin: 2.5rem auto;
+}
+
+.role-empty-card {
+    background: #ffffff;
+    border: 2px dashed #cbd5e1;
+    border-radius: var(--role-radius-lg);
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+}
+
+.role-empty-icon-wrap {
+    width: 72px;
+    height: 72px;
+    border-radius: 22px;
+    background: rgba(124, 58, 237, 0.08);
+    color: #7c3aed;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.2rem;
 }

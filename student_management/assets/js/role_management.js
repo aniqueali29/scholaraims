@@ -242,9 +242,44 @@
         });
 
         const emptyState = document.getElementById('roleEmptyFilterState');
+        const emptyIconWrap = document.getElementById('roleEmptyIconWrap');
+        const emptyIcon = document.getElementById('roleEmptyIcon');
+        const emptyTitle = document.getElementById('roleEmptyTitle');
+        const emptyText = document.getElementById('roleEmptyText');
+        const emptyCreateBtn = document.getElementById('roleEmptyCreateBtn');
+
         if (emptyState) {
             if (visibleCount === 0) {
                 emptyState.classList.remove('d-none');
+
+                if (filterType === 'custom' && query === '') {
+                    if (emptyIconWrap) {
+                        emptyIconWrap.style.background = 'rgba(124, 58, 237, 0.08)';
+                        emptyIconWrap.style.color = '#7c3aed';
+                    }
+                    if (emptyIcon) emptyIcon.className = 'ti ti-sparkles';
+                    if (emptyTitle) emptyTitle.textContent = 'No Custom Roles Created Yet';
+                    if (emptyText) emptyText.textContent = 'Create custom administrative authority roles with bespoke module permissions and official designation titles for specialized institution personnel.';
+                    if (emptyCreateBtn) emptyCreateBtn.classList.remove('d-none');
+                } else if (query !== '') {
+                    if (emptyIconWrap) {
+                        emptyIconWrap.style.background = '#f1f5f9';
+                        emptyIconWrap.style.color = '#64748b';
+                    }
+                    if (emptyIcon) emptyIcon.className = 'ti ti-search';
+                    if (emptyTitle) emptyTitle.textContent = 'No Matching Roles Found';
+                    if (emptyText) emptyText.textContent = `No roles or designations matched "${query}". Try checking your spelling or searching for another term.`;
+                    if (emptyCreateBtn) emptyCreateBtn.classList.add('d-none');
+                } else {
+                    if (emptyIconWrap) {
+                        emptyIconWrap.style.background = 'rgba(79, 70, 229, 0.08)';
+                        emptyIconWrap.style.color = '#4f46e5';
+                    }
+                    if (emptyIcon) emptyIcon.className = 'ti ti-shield';
+                    if (emptyTitle) emptyTitle.textContent = 'No Roles Available';
+                    if (emptyText) emptyText.textContent = 'There are no roles available under the current filter selection.';
+                    if (emptyCreateBtn) emptyCreateBtn.classList.remove('d-none');
+                }
             } else {
                 emptyState.classList.add('d-none');
             }

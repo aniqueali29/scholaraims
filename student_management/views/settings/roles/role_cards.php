@@ -123,7 +123,7 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
         $searchPayload = strtolower((string)$role['role_name'] . ' ' . $slug . ' ' . $desig);
     ?>
         <div class="col-12 col-md-6 col-xl-4 role-card-col" data-role-type="<?= $isSystem ? 'system' : 'custom' ?>" data-role-search="<?= htmlspecialchars($searchPayload, ENT_QUOTES, 'UTF-8') ?>">
-            <div class="card border-0 shadow-sm rounded-4 h-100 role-card-luxury overflow-hidden">
+            <div class="card border-0 shadow-sm rounded-4 h-100 role-card-luxury <?= $isSystem ? 'role-card-system' : 'role-card-custom' ?> overflow-hidden">
                 <div class="card-body p-4 d-flex flex-column">
 
                     <!-- Top Bar: Avatar, Role Name, Active Personnel & Status Pill -->
@@ -133,15 +133,15 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
                                 <i class="<?= $iconMeta['icon'] ?>"></i>
                             </div>
                             <div>
-                                <h5 class="fw-bold text-slate-900 mb-0 role-title-text"><?= htmlspecialchars((string)$role['role_name']) ?></h5>
-                                <div class="text-muted fs-xs mt-0.5 d-flex align-items-center gap-1">
+                                <h5 class="fw-bold text-slate-900 mb-1 role-title-text"><?= htmlspecialchars((string)$role['role_name']) ?></h5>
+                                <div class="d-inline-flex align-items-center gap-1.5 px-2 py-0.5 rounded-pill bg-slate-100 text-slate-600 fs-xs fw-medium text-nowrap">
                                     <i class="ti ti-users text-slate-400"></i>
-                                    <span><?= $assignedCount ?> active <?= $assignedCount === 1 ? 'personnel' : 'personnel' ?></span>
+                                    <span><?= $assignedCount ?> <?= $assignedCount === 1 ? 'personnel' : 'personnel' ?></span>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <div class="flex-shrink-0">
                             <?php if ($isSystem): ?>
                                 <span class="badge role-pill-system">
                                     <i class="ti ti-lock me-1"></i>System
@@ -150,50 +150,33 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
                                 <span class="badge role-pill-custom">
                                     <i class="ti ti-sparkles me-1"></i>Custom
                                 </span>
-                                <div class="dropdown">
-                                    <button class="btn btn-light btn-sm rounded-circle shadow-none p-1" data-bs-toggle="dropdown" aria-label="Role actions">
-                                        <i class="fas fa-ellipsis-v text-muted"></i>
-                                    </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 p-2 role-actions-menu">
-                                        <li>
-                                            <button type="button" class="dropdown-item py-2 rounded-3 text-danger" data-role-action="delete-role" data-id="<?= (int)$role['id'] ?>" data-name="<?= htmlspecialchars((string)$role['role_name'], ENT_QUOTES, 'UTF-8') ?>">
-                                                <i class="ti ti-trash me-2"></i>Delete Role
-                                            </button>
-                                        </li>
-                                    </ul>
-                                </div>
                             <?php endif; ?>
                         </div>
                     </div>
 
                     <!-- Role & Designation Specification Box -->
-                    <div class="role-spec-box mb-3">
-                        <div class="role-spec-item mb-2">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="role-spec-kicker"><i class="ti ti-briefcase text-primary me-1"></i>Official Designation</span>
-                                <span class="badge bg-slate-100 text-slate-500 rounded-pill role-spec-type-tag">Public Title</span>
+                    <div class="role-meta-group mb-3">
+                        <div class="role-meta-row mb-2">
+                            <div class="d-flex align-items-center justify-content-between mb-1">
+                                <span class="role-meta-label"><i class="ti ti-briefcase text-primary me-1"></i>Official Designation</span>
+                                <span class="role-meta-tag">Public Title</span>
                             </div>
-                            <div class="role-spec-value-desig fw-bold text-slate-900" title="<?= htmlspecialchars($desig) ?>">
+                            <div class="role-meta-val fw-bold text-slate-900" title="<?= htmlspecialchars($desig) ?>">
                                 <?= htmlspecialchars($desig) ?>
                             </div>
                         </div>
-                        <div class="role-spec-divider"></div>
-                        <div class="role-spec-item d-flex justify-content-between align-items-center pt-1">
-                            <span class="role-spec-kicker mb-0"><i class="ti ti-key text-muted me-1"></i>System Role ID</span>
+                        <div class="role-slug-row d-flex align-items-center justify-content-between">
+                            <span class="role-meta-label mb-0"><i class="ti ti-key text-muted me-1"></i>System Role ID</span>
                             <code class="role-slug-code"><?= htmlspecialchars($slug) ?></code>
                         </div>
                     </div>
 
                     <!-- Module Permissions Section -->
-                    <div class="role-perm-section mb-4 flex-grow-1">
+                    <div class="role-perm-section mb-3 flex-grow-1">
                         <div class="d-flex justify-content-between align-items-center mb-2">
-                            <span class="role-perm-kicker">Module Permissions</span>
-                            <span class="role-perm-count-badge">
-                                <?php if ($hasAll): ?>
-                                    <span class="text-success fw-bold"><i class="ti ti-check me-0.5"></i>All Access</span>
-                                <?php else: ?>
-                                    <?= count($validPerms) ?> <?= count($validPerms) === 1 ? 'Module' : 'Modules' ?>
-                                <?php endif; ?>
+                            <span class="role-meta-label mb-0"><i class="ti ti-shield-check text-slate-400 me-1"></i>Module Permissions</span>
+                            <span class="badge <?= $hasAll ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-slate-100 text-slate-600' ?> rounded-pill fs-xxs fw-bold px-2 py-0.5">
+                                <?= $hasAll ? 'All Access' : count($validPerms) . ' Active' ?>
                             </span>
                         </div>
                         <div class="role-perm-chips-wrap">
@@ -204,6 +187,12 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
                                         <div class="fw-bold text-success small">Full Administrative Access</div>
                                         <div class="text-muted fs-xs">Unrestricted authority across all system modules</div>
                                     </div>
+                                </div>
+                            <?php elseif (empty($validPerms)): ?>
+                                <div class="role-perm-empty w-100 rounded-3 p-3 text-center">
+                                    <i class="ti ti-shield-plus fs-4 text-slate-400 d-block mb-1"></i>
+                                    <div class="fs-xs text-muted fw-semibold">No modules assigned yet</div>
+                                    <div class="fs-xxs text-slate-400 mt-0.5">Configure to grant access to system features</div>
                                 </div>
                             <?php else: ?>
                                 <?php
@@ -224,18 +213,26 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
                                         <span><?= htmlspecialchars((string)$label) ?></span>
                                     </span>
                                 <?php endforeach; ?>
-                                <?php if (empty($validPerms)): ?>
-                                    <span class="text-muted small fst-italic py-2 d-block">No modules assigned</span>
-                                <?php endif; ?>
                             <?php endif; ?>
                         </div>
                     </div>
 
-                    <!-- Action Button -->
-                    <div class="mt-auto pt-2">
-                        <button type="button" class="btn btn-configure-role w-100 rounded-3 py-2 fw-semibold" data-role-action="edit-role" data-id="<?= (int)$role['id'] ?>" data-system="<?= $isSystem ? '1' : '0' ?>">
-                            <i class="ti ti-adjustments-horizontal me-1.5 text-primary"></i> Configure Role & Designation
-                        </button>
+                    <!-- Action Button Footer -->
+                    <div class="mt-auto pt-3 border-top border-slate-100">
+                        <?php if ($isSystem): ?>
+                            <button type="button" class="btn btn-configure-role w-100 rounded-3 py-2 fw-semibold" data-role-action="edit-role" data-id="<?= (int)$role['id'] ?>" data-system="1">
+                                <i class="ti ti-adjustments-horizontal me-1.5 text-primary"></i> Configure Role & Designation
+                            </button>
+                        <?php else: ?>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="btn btn-configure-role flex-grow-1 rounded-3 py-2 fw-semibold" data-role-action="edit-role" data-id="<?= (int)$role['id'] ?>" data-system="0">
+                                    <i class="ti ti-adjustments-horizontal me-1.5 text-primary"></i> Configure Role
+                                </button>
+                                <button type="button" class="btn btn-role-delete rounded-3 py-2 px-3" data-role-action="delete-role" data-id="<?= (int)$role['id'] ?>" data-name="<?= htmlspecialchars((string)$role['role_name'], ENT_QUOTES, 'UTF-8') ?>" title="Delete Custom Role" aria-label="Delete Custom Role">
+                                    <i class="ti ti-trash"></i>
+                                </button>
+                            </div>
+                        <?php endif; ?>
                     </div>
 
                 </div>
@@ -244,10 +241,23 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
     <?php endforeach; ?>
 </div>
 
-<!-- Empty Filter Result State -->
-<div id="roleEmptyFilterState" class="text-center py-5 d-none">
-    <div class="mb-3 text-muted" style="font-size: 2.5rem;"><i class="ti ti-search-off"></i></div>
-    <h5 class="fw-bold text-slate-800">No Matching Roles Found</h5>
-    <p class="text-muted small mb-3">Try adjusting your search keyword or clearing the active filters.</p>
-    <button type="button" class="btn btn-light rounded-pill px-4" id="roleResetFilterBtn">Reset Filters</button>
+<!-- Empty Filter / Search Result State -->
+<div id="roleEmptyFilterState" class="role-empty-container d-none my-4">
+    <div class="role-empty-card p-5 text-center">
+        <div class="role-empty-icon-wrap mb-3 mx-auto" id="roleEmptyIconWrap">
+            <i class="ti ti-sparkles" id="roleEmptyIcon"></i>
+        </div>
+        <h4 class="fw-bold text-slate-800 mb-2" id="roleEmptyTitle">No Custom Roles Created Yet</h4>
+        <p class="text-muted small mb-4 mx-auto" style="max-width: 480px;" id="roleEmptyText">
+            Create custom administrative authority roles with bespoke module permissions and official designation titles for specialized institution personnel.
+        </p>
+        <div class="d-flex align-items-center justify-content-center gap-2 flex-wrap" id="roleEmptyActions">
+            <button type="button" class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#addRoleModal" id="roleEmptyCreateBtn">
+                <i class="ti ti-plus me-1"></i> Create Custom Role
+            </button>
+            <button type="button" class="btn btn-light rounded-pill px-4" id="roleResetFilterBtn">
+                View All Roles
+            </button>
+        </div>
+    </div>
 </div>
