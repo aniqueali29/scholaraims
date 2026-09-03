@@ -310,7 +310,9 @@ class DashboardService {
         if ($st_stmt) {
             $st_stmt->bind_param("iii", $institution_id, $active_sess, $active_sess);
             $st_stmt->execute();
-            $response['total_students'] = intval($st_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+            $total_students = intval($st_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+            $response['total_students'] = $total_students;
+            $response['students']       = ['total' => $total_students];
             $st_stmt->close();
         }
 
@@ -347,16 +349,39 @@ class DashboardService {
             ];
         }
 
-        // 5. Monthly Revenue (Admins Only)
+        // 5. Monthly Revenue & Financial Health (Admins Only)
         if ($is_admin) {
-            $rev_stmt = $conn->prepare("SELECT SUM(amount) as revenue FROM fee_payments WHERE institution_id = ? AND MONTH(payment_date) = MONTH(CURRENT_DATE()) AND YEAR(payment_date) = YEAR(CURRENT_DATE())");
+            $month_start = date('Y-m-01');
+            $month_end   = date('Y-m-t');
+            $monthly_revenue = 0.0;
+            $rev_stmt = $conn->prepare("SELECT SUM(amount) as revenue FROM fee_payments WHERE institution_id = ? AND (status = 'captured' OR status IS NULL) AND payment_date >= ? AND payment_date <= ?");
             if ($rev_stmt) {
-                $rev_stmt->bind_param("i", $institution_id);
+                $rev_stmt->bind_param("iss", $institution_id, $month_start, $month_end);
                 $rev_stmt->execute();
                 $rev_row = $rev_stmt->get_result()->fetch_assoc();
                 $rev_stmt->close();
-                $response['revenue'] = floatval($rev_row['revenue'] ?? 0);
+                $monthly_revenue = floatval($rev_row['revenue'] ?? 0);
             }
+
+            $pending_dues = 0.0;
+            $dues_stmt = $conn->prepare("SELECT SUM(total_amount - paid_amount) as dues FROM fee_invoices WHERE institution_id = ? AND status IN ('unpaid', 'partial')");
+            if ($dues_stmt) {
+                $dues_stmt->bind_param("i", $institution_id);
+                $dues_stmt->execute();
+                $dues_row = $dues_stmt->get_result()->fetch_assoc();
+                $dues_stmt->close();
+                $pending_dues = floatval($dues_row['dues'] ?? 0);
+            }
+
+            $currency_sym = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
+
+            $response['revenue'] = [
+                'monthly'                => $monthly_revenue,
+                'monthly_formatted'      => number_format($monthly_revenue),
+                'pending_dues'           => $pending_dues,
+                'pending_dues_formatted' => number_format($pending_dues),
+                'currency_symbol'        => $currency_sym
+            ];
         }
 
         return $response;
@@ -462,13 +487,16 @@ class DashboardService {
         }
 
         // 5. Financial Health
+        $month_start = date('Y-m-01');
+        $month_end   = date('Y-m-t');
         $monthly_revenue = 0.0;
         $pending_dues    = 0.0;
-        $rev_stmt = $conn->prepare("SELECT SUM(amount) as revenue FROM fee_payments WHERE institution_id = ? AND MONTH(payment_date) = MONTH(CURRENT_DATE()) AND YEAR(payment_date) = YEAR(CURRENT_DATE())");
+        $rev_stmt = $conn->prepare("SELECT SUM(amount) as revenue FROM fee_payments WHERE institution_id = ? AND (status = 'captured' OR status IS NULL) AND payment_date >= ? AND payment_date <= ?");
         if ($rev_stmt) {
-            $rev_stmt->bind_param("i", $institution_id);
+            $rev_stmt->bind_param("iss", $institution_id, $month_start, $month_end);
             $rev_stmt->execute();
-            $monthly_revenue = floatval($rev_stmt->get_result()->fetch_assoc()['revenue'] ?? 0);
+            $rev_row = $rev_stmt->get_result()->fetch_assoc();
+            $monthly_revenue = floatval($rev_row['revenue'] ?? 0);
             $rev_stmt->close();
         }
 

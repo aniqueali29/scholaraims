@@ -94,7 +94,22 @@ foreach ($files as $file) {
 }
 
 if ($pending === 0) {
-    echo "Database is already up to date. No pending migrations.\n";
+    echo "Raw SQL migrations are already up to date. No pending SQL migrations.\n";
 } else {
-    echo "\nSuccessfully applied {$pending} migration(s).\n";
+    echo "\nSuccessfully applied {$pending} raw SQL migration(s).\n";
+}
+
+// 4. Run modular PHP migrations (includes/migrations/list/)
+require_once __DIR__ . '/../includes/migrations/MigrationRunner.php';
+echo "\nChecking modular PHP schema migrations (includes/migrations/list/)... \n";
+if (MigrationRunner::isUpToDate($conn)) {
+    echo "Modular PHP schema migrations are already up to date.\n";
+} else {
+    $success = MigrationRunner::run($conn);
+    if ($success) {
+        echo "Successfully applied modular PHP schema migrations.\n";
+    } else {
+        fwrite(STDERR, "FAILED to apply modular PHP schema migrations.\n");
+        exit(1);
+    }
 }

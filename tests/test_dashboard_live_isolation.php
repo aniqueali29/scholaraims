@@ -12,6 +12,8 @@ function dashboard_assert(bool $condition, string $message): void {
 $suffix = strtoupper(bin2hex(random_bytes(4)));
 $institutionIds = [];
 $studentIds = [];
+$invoiceIds = [];
+$paymentIds = [];
 $exitCode = 0;
 
 try {
@@ -35,16 +37,89 @@ try {
         $stmt->close();
     }
 
+    // 1. Non-Admin Live Telemetry: checks student count isolation & omission of revenue telemetry
     $metrics = DashboardService::getLiveDashboardUpdates($conn, $institutionIds[0], -1, false);
     dashboard_assert(($metrics['success'] ?? false) === true, 'Live dashboard update failed.');
     dashboard_assert((int)($metrics['total_students'] ?? 0) === 1, 'Live dashboard included another institution student.');
+    dashboard_assert((int)($metrics['students']['total'] ?? 0) === 1, 'Structured students total count mismatch.');
     dashboard_assert((int)($metrics['attendance']['present'] ?? 0) === 0, 'Unexpected attendance data was returned.');
+    dashboard_assert(!isset($metrics['revenue']), 'Non-admin user received financial revenue telemetry.');
 
-    echo "Dashboard live isolation checks passed.\n";
+    // 2. Setup Financial Fixtures for Admin Live Telemetry Testing:
+    // Tenant 1 Invoices (Unpaid/Partial Dues = 6,000)
+    $today = date('Y-m-d');
+    $prevMonthDate = date('Y-m-d', strtotime('-45 days'));
+    $now = date('Y-m-d H:i:s');
+
+    $invToken1 = hash('sha256', "INV1_{$suffix}");
+    $invStmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, student_id, title, due_date, total_amount, paid_amount, status, token, created_at) VALUES (?, ?, 'E2E Test Invoice 1', ?, 10000.00, 4000.00, 'partial', ?, ?)");
+    $invStmt->bind_param('iisss', $institutionIds[0], $studentIds[0], $today, $invToken1, $now);
+    dashboard_assert($invStmt->execute(), 'Could not create Tenant 1 invoice.');
+    $invoiceIds[] = (int)$invStmt->insert_id;
+    $invStmt->close();
+
+    // Tenant 2 Invoice (Cross-tenant dues = 77,777, must not bleed into Tenant 1)
+    $invToken2 = hash('sha256', "INV2_{$suffix}");
+    $invStmt2 = $conn->prepare("INSERT INTO fee_invoices (institution_id, student_id, title, due_date, total_amount, paid_amount, status, token, created_at) VALUES (?, ?, 'E2E Test Foreign Invoice', ?, 77777.00, 0.00, 'unpaid', ?, ?)");
+    $invStmt2->bind_param('iisss', $institutionIds[1], $studentIds[1], $today, $invToken2, $now);
+    dashboard_assert($invStmt2->execute(), 'Could not create Tenant 2 foreign invoice.');
+    $invoiceIds[] = (int)$invStmt2->insert_id;
+    $invStmt2->close();
+
+    // Tenant 1 Payments:
+    // P1: Captured, current month -> 2500.00
+    // P2: Captured, current month -> 1500.00
+    // P3: Voided, current month   -> 999.00  (MUST BE EXCLUDED)
+    // P4: Captured, past month    -> 5000.00 (MUST BE EXCLUDED from current month MTD)
+    // Tenant 2 Cross-tenant payment:
+    // P5: Captured, current month -> 88888.00 (MUST BE EXCLUDED)
+    $payData = [
+        [$institutionIds[0], $invoiceIds[0], $studentIds[0], 2500.00, 'captured', $today],
+        [$institutionIds[0], $invoiceIds[0], $studentIds[0], 1500.00, 'captured', $today],
+        [$institutionIds[0], $invoiceIds[0], $studentIds[0], 999.00,  'voided',   $today],
+        [$institutionIds[0], $invoiceIds[0], $studentIds[0], 5000.00, 'captured', $prevMonthDate],
+        [$institutionIds[1], $invoiceIds[1], $studentIds[1], 88888.00, 'captured', $today],
+    ];
+
+    $payStmt = $conn->prepare("INSERT INTO fee_payments (institution_id, invoice_id, student_id, amount, payment_method, transaction_ref, payment_date, status, created_at) VALUES (?, ?, ?, ?, 'Cash', 'E2E_PAY', ?, ?, ?)");
+    foreach ($payData as [$tId, $iId, $sId, $amt, $st, $pDate]) {
+        $payStmt->bind_param('iiidsss', $tId, $iId, $sId, $amt, $pDate, $st, $now);
+        dashboard_assert($payStmt->execute(), 'Could not insert test payment.');
+        $paymentIds[] = (int)$payStmt->insert_id;
+    }
+    $payStmt->close();
+
+    // 3. Admin Live Telemetry Assertion (is_admin = true):
+    $adminMetrics = DashboardService::getLiveDashboardUpdates($conn, $institutionIds[0], -1, true);
+    dashboard_assert(($adminMetrics['success'] ?? false) === true, 'Admin live update call failed.');
+    dashboard_assert(is_array($adminMetrics['revenue'] ?? null), 'Live update revenue response is not a structured array.');
+
+    $rev = $adminMetrics['revenue'];
+    dashboard_assert(abs(floatval($rev['monthly'] ?? 0) - 4000.00) < 0.01, 'Live update monthly revenue did not equal 4,000 (failed to exclude voided, past-month, or cross-tenant payments: got ' . ($rev['monthly'] ?? 'null') . ')');
+    dashboard_assert(($rev['monthly_formatted'] ?? '') === '4,000', 'Formatted monthly revenue mismatch: ' . ($rev['monthly_formatted'] ?? 'null'));
+    dashboard_assert(abs(floatval($rev['pending_dues'] ?? 0) - 6000.00) < 0.01, 'Live update pending dues mismatch: got ' . ($rev['pending_dues'] ?? 'null'));
+    dashboard_assert(($rev['pending_dues_formatted'] ?? '') === '6,000', 'Formatted pending dues mismatch: ' . ($rev['pending_dues_formatted'] ?? 'null'));
+    dashboard_assert(!empty($rev['currency_symbol']), 'Missing currency symbol in revenue telemetry.');
+
+    // 4. Executive Admin Initial Server Render Metrics check:
+    $instData = ['id' => $institutionIds[0], 'active_session_id' => -1];
+    $execMetrics = DashboardService::getExecutiveAdminMetrics($conn, $institutionIds[0], $instData, 'institution_admin', 0);
+    dashboard_assert(abs(floatval($execMetrics['monthly_revenue'] ?? 0) - 4000.00) < 0.01, 'Executive initial metrics monthly revenue did not equal 4,000: got ' . ($execMetrics['monthly_revenue'] ?? 'null'));
+    dashboard_assert(abs(floatval($execMetrics['pending_dues'] ?? 0) - 6000.00) < 0.01, 'Executive initial metrics pending dues did not equal 6,000: got ' . ($execMetrics['pending_dues'] ?? 'null'));
+
+    echo "Dashboard live isolation and admin financial telemetry checks passed successfully.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
     $exitCode = 1;
 } finally {
+    if (!empty($paymentIds)) {
+        $pList = implode(',', array_map('intval', $paymentIds));
+        $conn->query("DELETE FROM fee_payments WHERE id IN ($pList)");
+    }
+    if (!empty($invoiceIds)) {
+        $iList = implode(',', array_map('intval', $invoiceIds));
+        $conn->query("DELETE FROM fee_invoices WHERE id IN ($iList)");
+    }
     foreach ($studentIds as $studentId) {
         $stmt = $conn->prepare('DELETE FROM students WHERE id = ?');
         $stmt->bind_param('i', $studentId);

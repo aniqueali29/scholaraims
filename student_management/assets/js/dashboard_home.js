@@ -163,15 +163,16 @@
             }
 
             // Attendance & Students
-            if ($('#count_total_students').length && res.students && res.attendance) {
+            if ($('#count_total_students').length && (res.students || res.total_students !== undefined) && res.attendance) {
+                const totalStudentsCount = Number(res.students?.total ?? res.total_students ?? 0);
                 const pres = Number(res.attendance.present || 0);
                 const abs = Number(res.attendance.absent || 0);
                 const late = Number(res.attendance.late || 0);
                 const rate = res.attendance.presence_rate || 0;
 
-                $('#count_total_students').text(Number(res.students.total || 0).toLocaleString());
+                $('#count_total_students').text(totalStudentsCount.toLocaleString());
                 $('#count_attendance_present').text(pres.toLocaleString());
-                $('#count_total_students_attendance').text(Number(res.students.total || 0).toLocaleString());
+                $('#count_total_students_attendance').text(totalStudentsCount.toLocaleString());
                 $('#count_absent').text(abs.toLocaleString());
                 $('#count_late').text(late.toLocaleString());
 
@@ -186,12 +187,38 @@
             }
 
             // Financial Metrics
-            if ($('#count_monthly_revenue').length && res.revenue) {
-                const sym = res.revenue.currency_symbol || '';
+            if ($('#count_monthly_revenue').length && res.revenue !== undefined && res.revenue !== null) {
+                let monthlyVal = 0;
+                let formattedVal = null;
+                let sym = '';
+                let pendingDuesVal = null;
+
+                if (typeof res.revenue === 'object') {
+                    sym = res.revenue.currency_symbol || '';
+                    monthlyVal = Number(res.revenue.monthly ?? 0);
+                    formattedVal = res.revenue.monthly_formatted || monthlyVal.toLocaleString();
+                    if (res.revenue.pending_dues !== undefined) {
+                        pendingDuesVal = Number(res.revenue.pending_dues);
+                        if ($('#count_pending_dues').length) {
+                            $('#count_pending_dues').text(res.revenue.pending_dues_formatted || pendingDuesVal.toLocaleString());
+                        }
+                    }
+                } else if (typeof res.revenue === 'number' || typeof res.revenue === 'string') {
+                    monthlyVal = Number(res.revenue || 0);
+                    formattedVal = monthlyVal.toLocaleString();
+                }
+
                 if (sym) {
                     $('#db_currency_sym, #db_currency_sym2').text(sym);
                 }
-                $('#count_monthly_revenue').text(res.revenue.monthly_formatted || Number(res.revenue.monthly || 0).toLocaleString());
+                if (formattedVal !== null) {
+                    $('#count_monthly_revenue').text(formattedVal);
+                }
+                if (pendingDuesVal !== null) {
+                    const totalFin = monthlyVal + pendingDuesVal;
+                    const revPer = (totalFin > 0) ? ((monthlyVal / totalFin) * 100).toFixed(1) : 0;
+                    $('.db-prog-bar').css('width', revPer + '%');
+                }
             }
             
             // Activity Pulse Stream

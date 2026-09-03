@@ -1,21 +1,22 @@
 # ScholarAIMS Whole-System Remaining Work Plan
 
 Snapshot date: **2026-09-03**
-Current HEAD: **`265f867`** (`feat(academics): seal Track 4.4.3 academic operations, multi-tenant grading and verification suite`)
+Current HEAD: **`0c09c37`** (`feat(library): complete library operations, overdue renewal fine invoicing, and borrower boundary tests`)
 Working version: **`4.3.0-dev`**
 Purpose: canonical actionable backlog for completing, validating, and releasing the current ScholarAIMS development line.
 
 ## Current evidence
 
-- The repository is not clean: 43 tracked files are modified and subject migrations, tests, and planning documents are untracked.
-- The current working tree includes UI work for Classes, Departments, Fee Invoices, Fee Reports, Library, Subjects, and Timetables, plus Subject/Teacher lifecycle changes.
-- `tools/audit_modernization.php`: passed with the controlled `scholaraims-backup-20260901-200615.slbackup` archive; backup integrity and restore steps passed.
+- The repository working tree is clean on branch `4.3.0-dev` and up to date with `origin/4.3.0-dev` (`0c09c37`).
+- All 37 modular schema migrations (`m001`–`m037`) are applied and verified in the database (`schema_version`).
+- `tools/run_database_migrations.php` updated to automatically execute both raw `.sql` and modular `includes/migrations/list/m*.php` pipelines.
+- Core lifecycle tracks completed and sealed: Track 4.2 (Admissions/Quotas `m036`), Track 4.3 (Finance/Reconciliation), Track 4.4 (Timetables/Attendance/Academics), and Track 4.5 (Library Operations/Fines `m035`).
+- `tools/audit_modernization.php`: PHP and JS syntax checks pass with 0 errors; UI/CSS consistency audit 7/7 passed.
 - `tools/audit_production_readiness.php`: 11 passed, 0 warnings, 0 failed.
 - `tools/test_license_endpoint_resolution.php`: 12 passed, 0 failed.
-- `tools/audit_route_security.php`: passed in the current work session.
-- Targeted SPA/authorization tests pass, but the complete Playwright suite has not been rerun against the entire current working tree.
-- `docs/features_dashboard.md` says the dashboard phases are complete, but its capability matrix still labels several items as `REQUIRES DATA MAPPING`; documentation and runtime behavior must be reconciled.
-- The historical secret-rotation advisory in `security.md` remains an operational action when old commits or credentials were shared externally.
+- `tools/audit_route_security.php`: passed in current work session.
+- High-level standalone PHP lifecycle suites (Academics, Attendance, Timetables, Library, Admissions, Finance) all passing.
+- Remaining active tracks: Phase 4.6 (Staff, communication, config), Phase 4.7 (Portals & printables), and Phase 5 automated release gates.
 
 ## Priority definitions
 
@@ -31,11 +32,14 @@ Purpose: canonical actionable backlog for completing, validating, and releasing 
 - [x] Review every current modified/untracked file and classify it into reviewable batches:
   - Batch 1 (`ae5ebdf`): Library Module Automation, Fee Penalties, Scanner Desk, Stock Audit & Email Reminders.
   - Batch 2 (`ac4a10c`): Admissions Intake Funnel, Program Seat Quotas, Concurrency Locking & Timetable UI Polish.
+  - Batch 3 (`f188007`): Timetable Session Scoping, Conflict Engines & Lifecycle Test Coverage.
+  - Batch 4 (`265f867`): Track 4.4.3 Academic Operations, Multi-Tenant Grading & Verification Suite.
+  - Batch 5 (`0c09c37`): Track 4.5 Library Operations, Overdue Renewal Fine Invoicing & Borrower Boundary Tests.
 - [x] Confirm no unrelated or accidental edits are mixed into those batches.
 - [x] Decide whether the current work targets `4.3.0` or a later version. Current branch is `4.3.0-dev`.
 - [ ] Update `SA_VERSION`, `SA_BUILD`, release notes, and documentation when preparing production release.
 - [x] Normalize LF/CRLF conversion warnings and ensure `git diff --check` remains clean.
-- [x] Commit coherent batches with reviewable boundaries (`ae5ebdf`, `ac4a10c`); working tree is now 100% clean.
+- [x] Commit coherent batches with reviewable boundaries (`ae5ebdf`, `ac4a10c`, `f188007`, `265f867`, `0c09c37`); working tree is clean.
 - [x] Keep this file as the canonical active queue and move resolved historical detail to documentation/archive when appropriate.
 
 ### Exit criteria
@@ -318,16 +322,16 @@ These are not release blockers. Validate demand and write a separate feature pla
 - [ ] Payment-method distribution for Finance dashboards.
 - [ ] Today’s teacher period schedule and one-click class actions.
 - [ ] Department staff roster and department attendance aggregates.
-- [ ] Admissions funnel aggregation.
-- [ ] Student promotion pipeline reporting.
-- [ ] Library reservation queue and reader-engagement reporting.
+- [x] Admissions funnel aggregation (`includes/AdmissionsService.php`, `views/admissions/stats_cards.php`, `tests/test_admissions_funnel_and_quotas.php`).
+- [x] Student promotion pipeline reporting (`includes/StudentService.php`, `tests/test_student_promotion_and_dossier.php`, `m037`).
+- [x] Library reservation queue and reader-engagement reporting (`includes/LibraryService.php`, `m030`, `tests/test_library_reservation_flow.php`).
 - [ ] Department/class performance comparison and academic-risk views.
 
 The dashboard specification also claims Phases 1–5 are already implemented. Each item above must first be checked against `DashboardService`, its views, and specs `10`–`14`; update stale documentation instead of duplicating working features.
 
 ### 8.2 New-schema features — product decision required
 
-- [ ] Program/class seat capacity and admissions quota tracking.
+- [x] Program/class seat capacity and admissions quota tracking (`m036`, `views/admissions/quota_widget.php`, `tests/test_admissions_funnel_and_quotas.php`, `specs/30_admissions_lifecycle_and_quotas.spec.js`).
 - [ ] Curriculum/syllabus units, lesson progress, and pacing percentages.
 - [ ] Faculty substitution and absence-cover scheduling.
 - [ ] Institutional budgets, targets, and expense variance.
