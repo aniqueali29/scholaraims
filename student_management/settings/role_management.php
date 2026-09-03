@@ -20,6 +20,12 @@ $institution_id = (int)($_SESSION['institution_id'] ?? 0);
 $roles = RoleService::syncAndGetRoles($conn, $institution_id);
 $staff_counts = RoleService::getRoleStaffCounts($conn, $institution_id);
 $full_modules_list = RoleService::getModuleCatalog();
+
+$total_roles = count($roles);
+$system_roles_count = count(array_filter($roles, fn($r) => (int)($r['is_system'] ?? 0) === 1));
+$custom_roles_count = $total_roles - $system_roles_count;
+$total_staff_assigned = array_sum($staff_counts);
+$unique_designations_count = count(array_unique(array_filter(array_map(fn($r) => trim((string)($r['default_designation'] ?? '')), $roles), fn($d) => $d !== '')));
 ?>
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/role_management.css">

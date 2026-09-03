@@ -1,75 +1,346 @@
 /**
  * ScholarAIMS - Role & Designation Management Stylesheet
+ * Responsive, theme-harmonized styles matching ScholarAIMS Design System.
  */
 
-.role-hero-icon {
-    background: #fff7ed;
-    width: 48px;
-    height: 48px;
+:root {
+    --role-font: var(--sa-font-sans, 'Manrope', system-ui, -apple-system, sans-serif);
+    --role-primary: #4f46e5;
+    --role-primary-hover: #4338ca;
+    --role-primary-light: rgba(79, 70, 229, 0.08);
+    --role-surface: #ffffff;
+    --role-surface-muted: #f8fafc;
+    --role-border: #e2e8f0;
+    --role-border-hover: #cbd5e1;
+    --role-text-main: #0f172a;
+    --role-text-muted: #64748b;
+    --role-radius-sm: 8px;
+    --role-radius-md: 12px;
+    --role-radius-lg: 16px;
+    --role-shadow-card: 0 4px 6px -1px rgba(15, 23, 42, 0.03), 0 2px 4px -2px rgba(15, 23, 42, 0.02);
+}
+
+/* ── 1. KPI Summary Cards ───────────────────────────────────── */
+.role-kpi-card {
+    background: var(--role-surface);
+    border: 1px solid var(--role-border);
+    border-radius: var(--role-radius-lg);
+    box-shadow: var(--role-shadow-card);
+    position: relative;
+    overflow: hidden;
+}
+
+.role-kpi-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--role-text-muted);
+}
+
+.role-kpi-val {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--role-text-main);
+    line-height: 1.2;
+    margin-bottom: 2px;
+}
+
+.role-kpi-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 12px;
+    font-size: 1.15rem;
+    flex-shrink: 0;
 }
 
-.role-hero-icon i {
-    font-size: 1.4rem;
+/* ── 2. Toolbar & Search ────────────────────────────────────── */
+.role-toolbar-card {
+    background: var(--role-surface);
+    border: 1px solid var(--role-border);
+    border-radius: var(--role-radius-lg);
+    box-shadow: var(--role-shadow-card);
 }
 
-.role-designation-card {
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease;
-    border: 1px solid #e2e8f0 !important;
+.role-search-box .form-control {
+    background: #f8fafc;
+    border: 1px solid var(--role-border);
+    border-radius: var(--role-radius-md);
+    font-size: 0.85rem;
+    color: var(--role-text-main);
+    padding: 0.5rem 0.75rem;
 }
 
-.role-designation-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 14px 30px -8px rgba(15, 23, 42, 0.08), 0 4px 12px -2px rgba(15, 23, 42, 0.04) !important;
-    border-color: #cbd5e1 !important;
+.role-search-box .form-control:focus {
+    background: #ffffff;
+    border-color: var(--role-primary);
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
 }
 
-.role-spec-box {
-    background: #f8fafc !important;
-    border: 1px solid #e2e8f0 !important;
-    border-radius: 10px !important;
-}
-
-.role-perm-label {
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: #64748b;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    margin-bottom: 6px;
-    display: block;
-}
-
-.role-perm-container {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-}
-
-.role-perm-badge {
-    white-space: normal !important;
-    text-align: left;
-    line-height: 1.35;
-    font-size: 0.72rem !important;
-    font-weight: 600 !important;
-    padding: 3px 8px !important;
-    border-radius: 6px !important;
-    background-color: #f8fafc !important;
-    border: 1px solid #e2e8f0 !important;
-    color: #334155 !important;
+.role-filter-btn {
+    border: 1px solid var(--role-border);
+    background: #ffffff;
+    color: var(--role-text-muted);
+    border-radius: 50px;
+    padding: 0.35rem 0.85rem;
+    font-size: 0.78rem;
+    font-weight: 600;
     display: inline-flex;
     align-items: center;
-    max-width: 100%;
+}
+
+.role-filter-btn.active {
+    background: var(--role-primary);
+    border-color: var(--role-primary);
+    color: #ffffff;
+}
+
+.role-filter-btn.active .badge {
+    background: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
+
+/* ── 3. Role & Designation Luxury Card ──────────────────────── */
+.role-card-luxury {
+    background: var(--role-surface);
+    border: 1px solid var(--role-border) !important;
+    border-radius: var(--role-radius-lg) !important;
+    box-shadow: var(--role-shadow-card) !important;
+    position: relative;
+}
+
+.role-icon-box {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--role-radius-md);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+    flex-shrink: 0;
+}
+
+.role-title-text {
+    font-size: 1.12rem;
+    line-height: 1.3;
+}
+
+.role-pill-system {
+    background: rgba(79, 70, 229, 0.08) !important;
+    color: var(--role-primary) !important;
+    border: 1px solid rgba(79, 70, 229, 0.2) !important;
+    border-radius: 50px !important;
+    padding: 0.3rem 0.65rem !important;
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+}
+
+.role-pill-custom {
+    background: rgba(5, 150, 105, 0.08) !important;
+    color: #059669 !important;
+    border: 1px solid rgba(5, 150, 105, 0.2) !important;
+    border-radius: 50px !important;
+    padding: 0.3rem 0.65rem !important;
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+}
+
+/* ── 4. Specification Container ─────────────────────────────── */
+.role-spec-box {
+    background: #f8fafc;
+    border: 1px solid var(--role-border);
+    border-radius: var(--role-radius-md);
+    padding: 0.75rem 0.9rem;
+}
+
+.role-spec-kicker {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--role-text-muted);
+}
+
+.role-spec-type-tag {
+    font-size: 0.65rem;
+    padding: 0.15rem 0.45rem;
+    font-weight: 600;
+}
+
+.role-spec-value-desig {
+    font-size: 0.92rem;
+    line-height: 1.35;
+    color: var(--role-text-main);
     word-break: break-word;
 }
 
+.role-spec-divider {
+    height: 1px;
+    background: var(--role-border);
+    margin: 0.4rem 0;
+}
+
+.role-slug-code {
+    background: #ffffff;
+    border: 1px solid var(--role-border);
+    color: var(--role-primary);
+    padding: 0.15rem 0.5rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* ── 5. Permissions Section ─────────────────────────────────── */
+.role-perm-section {
+    display: flex;
+    flex-direction: column;
+}
+
+.role-perm-kicker {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--role-text-muted);
+}
+
+.role-perm-count-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--role-text-muted);
+}
+
+.role-perm-chips-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-height: 64px;
+    align-content: flex-start;
+}
+
+.role-perm-chip {
+    background: #f1f5f9;
+    border: 1px solid var(--role-border);
+    color: #334155;
+    font-size: 0.72rem;
+    font-weight: 600;
+    border-radius: 6px;
+    padding: 3px 7px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    line-height: 1.35;
+    white-space: normal;
+    text-align: left;
+    max-width: 100%;
+}
+
+.role-perm-chip i {
+    font-size: 0.75rem;
+    flex-shrink: 0;
+}
+
+.role-perm-chip-more {
+    background: #e2e8f0;
+    color: var(--role-text-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    border-radius: 6px;
+    padding: 3px 7px;
+    cursor: default;
+    display: inline-flex;
+    align-items: center;
+}
+
+.role-perm-chip-full {
+    background: rgba(5, 150, 105, 0.06);
+    border: 1px solid rgba(5, 150, 105, 0.2);
+    border-radius: var(--role-radius-md);
+    padding: 0.7rem 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+/* ── 6. Action Button (Clean, Stable, Zero Hover Effects) ─────── */
+.btn-configure-role {
+    --bs-btn-color: #334155;
+    --bs-btn-bg: #f8fafc;
+    --bs-btn-border-color: #e2e8f0;
+    background-color: #f8fafc !important;
+    border: 1px solid var(--role-border) !important;
+    color: #334155 !important;
+    font-size: 0.82rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
+    box-shadow: none !important;
+}
+
+.btn-configure-role:hover,
+.btn-configure-role:active,
+.btn-configure-role:focus,
+.btn-configure-role:focus-visible {
+    background-color: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #1e293b !important;
+    box-shadow: none !important;
+    outline: none !important;
+    transform: none !important;
+}
+
+.btn-configure-role i {
+    color: var(--role-primary);
+}
+
+.btn-configure-role:hover i,
+.btn-configure-role:active i,
+.btn-configure-role:focus i {
+    color: var(--role-primary) !important;
+}
+
 .role-actions-menu {
-    border-radius: 12px;
+    border-radius: var(--role-radius-md);
 }
 
 .cursor-pointer {
     cursor: pointer;
+}
+
+/* ── 7. Responsive Breakpoints ──────────────────────────────── */
+@media (max-width: 1199.98px) {
+    .role-cards-grid .col-md-6 {
+        margin-bottom: 0.5rem;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .role-toolbar-card {
+        padding: 0.75rem !important;
+    }
+    .role-search-box {
+        margin-bottom: 0.5rem;
+    }
+    .role-kpi-val {
+        font-size: 1.25rem;
+    }
+    .role-title-text {
+        font-size: 1rem;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .role-kpi-card {
+        padding: 0.85rem !important;
+    }
+    .role-card-luxury .card-body {
+        padding: 1rem !important;
+    }
 }

@@ -218,6 +218,39 @@
     window.submitEditRole = submitEditRole;
     window.deleteRole = deleteRole;
 
+    function filterRoleCards() {
+        const searchInput = document.getElementById('roleSearchInput');
+        const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+        const activeFilterBtn = document.querySelector('.role-filter-btn.active');
+        const filterType = activeFilterBtn ? (activeFilterBtn.dataset.roleFilter || 'all') : 'all';
+
+        const cards = document.querySelectorAll('.role-card-col');
+        let visibleCount = 0;
+
+        cards.forEach(card => {
+            const cardType = card.dataset.roleType || 'all';
+            const searchPayload = card.dataset.roleSearch || '';
+            const matchesType = (filterType === 'all' || cardType === filterType);
+            const matchesQuery = (query === '' || searchPayload.includes(query));
+
+            if (matchesType && matchesQuery) {
+                card.classList.remove('d-none');
+                visibleCount++;
+            } else {
+                card.classList.add('d-none');
+            }
+        });
+
+        const emptyState = document.getElementById('roleEmptyFilterState');
+        if (emptyState) {
+            if (visibleCount === 0) {
+                emptyState.classList.remove('d-none');
+            } else {
+                emptyState.classList.add('d-none');
+            }
+        }
+    }
+
     if (!window.roleManagementDelegatedEventsBound) {
         window.roleManagementDelegatedEventsBound = true;
 
@@ -230,6 +263,26 @@
                 const allChecked = Array.from(checkboxes).length > 0 && Array.from(checkboxes).every(cb => cb.checked);
                 checkboxes.forEach(cb => cb.checked = !allChecked);
                 e.target.textContent = allChecked ? 'Select All' : 'Deselect All';
+                return;
+            }
+
+            const filterBtn = e.target.closest('[data-role-filter]');
+            if (filterBtn) {
+                e.preventDefault();
+                document.querySelectorAll('.role-filter-btn').forEach(btn => btn.classList.remove('active'));
+                filterBtn.classList.add('active');
+                filterRoleCards();
+                return;
+            }
+
+            if (e.target && e.target.id === 'roleResetFilterBtn') {
+                e.preventDefault();
+                const searchInput = document.getElementById('roleSearchInput');
+                if (searchInput) searchInput.value = '';
+                document.querySelectorAll('.role-filter-btn').forEach(btn => btn.classList.remove('active'));
+                const allBtn = document.querySelector('.role-filter-btn[data-role-filter="all"]');
+                if (allBtn) allBtn.classList.add('active');
+                filterRoleCards();
                 return;
             }
 
@@ -255,6 +308,10 @@
         document.addEventListener('input', function(e) {
             const el = e.target.closest('[data-role-input="sync-slug"]');
             if (el) window.syncSlug(el);
+
+            if (e.target && e.target.id === 'roleSearchInput') {
+                filterRoleCards();
+            }
         });
     }
 })();
