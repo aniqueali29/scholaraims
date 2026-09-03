@@ -453,7 +453,8 @@ class StaffService {
 
             logAdminAction($this->conn, $institutionId, $userEmail, "STAFF_UPDATED", "Updated profile for $name ($email)");
 
-            $photoUrl = $photoUpdated ? ("api/view_attachment.php?file=" . urlencode($profilePhoto)) : null;
+            $appBase = function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/scholaraims/';
+            $photoUrl = $photoUpdated ? ($appBase . "api/view_avatar.php?user_id=" . $staffId . "&v=" . time()) : null;
 
             return [
                 'success'           => true,
@@ -1041,8 +1042,13 @@ class StaffService {
         }
 
         if (!$target) {
-            http_response_code(404);
-            exit('Avatar not found');
+            $placeholder = realpath(__DIR__ . '/../student_management/assets/img/user-placeholder.png');
+            if ($placeholder && is_file($placeholder)) {
+                $target = $placeholder;
+            } else {
+                http_response_code(404);
+                exit('Avatar not found');
+            }
         }
 
         $mime = 'application/octet-stream';

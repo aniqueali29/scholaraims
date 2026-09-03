@@ -47,17 +47,20 @@ $avatarSrc = '';
 $fallbackAvatarSrc = '';
 $hasCustomAvatar = false;
 
+$appBase = function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/scholaraims/';
 if (!empty($staff['profile_photo'])) {
     $staffPhoto = basename((string)$staff['profile_photo']);
     $isPlaceholderPhoto = in_array(strtolower($staffPhoto), ['staff', 'default', 'avatar', 'user', 'none', 'default_staff.png', 'placeholder.png'], true);
-    $staffPhotoPath = __DIR__ . '/../../uploads/' . $staffPhoto;
-    if (!$isPlaceholderPhoto && is_file($staffPhotoPath)) {
-        $avatarSrc = '../api/view_attachment.php?file=' . rawurlencode($staffPhoto) . '&v=' . filemtime($staffPhotoPath);
+    $avatarAbs = __DIR__ . '/../../uploads/avatars/' . $staffPhoto;
+    $legacyAbs = __DIR__ . '/../../uploads/' . $staffPhoto;
+    if (!$isPlaceholderPhoto && (is_file($avatarAbs) || is_file($legacyAbs))) {
+        $v = is_file($avatarAbs) ? filemtime($avatarAbs) : filemtime($legacyAbs);
+        $avatarSrc = $appBase . 'api/view_avatar.php?user_id=' . $staff_id . '&v=' . rawurlencode((string)$v);
         $hasCustomAvatar = true;
     }
 }
 if (empty($avatarSrc) && !empty($avatarFiles)) {
-    $avatarSrc = '../api/view_avatar.php?user_id=' . $staff_id . '&v=' . time();
+    $avatarSrc = $appBase . 'api/view_avatar.php?user_id=' . $staff_id . '&v=' . time();
     $hasCustomAvatar = true;
 }
 foreach (['logo_small_path', 'logo_path'] as $logoKey) {

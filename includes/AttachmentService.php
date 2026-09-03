@@ -55,12 +55,12 @@ class AttachmentService {
             UNION
                 SELECT id
                 FROM users
-                WHERE institution_id = ? AND profile_photo = ?
+                WHERE institution_id = ? AND (profile_photo = ? OR profile_photo = CONCAT('uploads/avatars/', ?) OR profile_photo = CONCAT('uploads/', ?))
             ) as auth_check LIMIT 1
         ");
         if (!$stmt) return false;
 
-        $stmt->bind_param("sisisis", $filename, $inst_id, $filename, $inst_id, $filename, $inst_id, $filename);
+        $stmt->bind_param("sisisisss", $filename, $inst_id, $filename, $inst_id, $filename, $inst_id, $filename, $filename, $filename);
         $stmt->execute();
         $result = $stmt->get_result();
         $hasAccess = ($result && $result->num_rows > 0);
@@ -81,12 +81,12 @@ class AttachmentService {
         $root = defined('SCHOLARAIMS_ROOT') ? rtrim(SCHOLARAIMS_ROOT, '/\\') . '/' : realpath(__DIR__ . '/../') . '/';
         
         $candidates = [
+            $root . "uploads/avatars/" . $filename,
             $root . "uploads/registration/payment_proofs/" . $filename,
             $root . "uploads/registration/legacy/" . $filename,
             $root . "uploads/registration/" . $filename,
             $root . "storage/registration_uploads/" . $filename,
             $root . "uploads/" . $filename,
-            $root . "registration-portal/uploads/" . $filename
         ];
 
         foreach ($candidates as $cand) {
@@ -98,7 +98,7 @@ class AttachmentService {
         // Fallback for custom relative base prefixes if provided
         if (!empty($basePrefix) && $basePrefix !== '../../') {
             $prefix = rtrim($basePrefix, '/\\') . '/';
-            foreach (['uploads/registration/payment_proofs/', 'uploads/registration/legacy/', 'uploads/registration/', 'storage/registration_uploads/', 'uploads/', 'registration-portal/uploads/'] as $dir) {
+            foreach (['uploads/avatars/', 'uploads/registration/payment_proofs/', 'uploads/registration/legacy/', 'uploads/registration/', 'storage/registration_uploads/', 'uploads/', 'registration-portal/uploads/'] as $dir) {
                 if (file_exists($prefix . $dir . $filename)) {
                     return $prefix . $dir . $filename;
                 }

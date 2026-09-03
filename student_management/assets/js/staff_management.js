@@ -211,9 +211,13 @@
                 if (preview) {
                     preview.innerHTML = '';
                     if (staff.profile_photo) {
+                        const appBase = window.SA_BASE_URL || (window.location.pathname.includes('/scholaraims/') ? '/scholaraims/' : '/');
                         const img = document.createElement('img');
-                        img.src = `../api/view_attachment.php?file=${encodeURIComponent(staff.profile_photo)}`;
+                        img.src = `${appBase}api/view_avatar.php?user_id=${encodeURIComponent(staff.id)}&v=${Date.now()}`;
                         img.className = 'staff-photo-preview-img';
+                        img.onerror = function() {
+                            preview.innerHTML = '<i class="ti ti-camera fs-5 text-muted"></i>';
+                        };
                         preview.appendChild(img);
                     } else {
                         const icon = document.createElement('i');

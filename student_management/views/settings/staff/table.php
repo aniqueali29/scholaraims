@@ -76,12 +76,19 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                     <div class="staff-avatar-circle shadow-sm">
                                         <div class="staff-photo-wrapper bg-slate-50 border rounded-circle d-flex align-items-center justify-content-center overflow-hidden">
                                             <?php 
+                                                $appBase = function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/scholaraims/';
                                                 $foundPhoto = false;
                                                 $photoSrc = "";
 
-                                                if (!empty($staff['profile_photo']) && $staff['profile_photo'] !== 'Staff') {
-                                                    $photoSrc = "../api/view_attachment.php?file=" . htmlspecialchars(urlencode($staff['profile_photo']));
-                                                    $foundPhoto = true;
+                                                if (!empty($staff['profile_photo']) && !in_array(strtolower($staff['profile_photo']), ['staff', 'default', 'none', 'user-placeholder.png'], true)) {
+                                                    $staffPhotoName = basename((string)$staff['profile_photo']);
+                                                    $avatarAbs = __DIR__ . '/../../../../uploads/avatars/' . $staffPhotoName;
+                                                    $legacyAbs = __DIR__ . '/../../../../uploads/' . $staffPhotoName;
+                                                    if (file_exists($avatarAbs) || file_exists($legacyAbs)) {
+                                                        $v = file_exists($avatarAbs) ? filemtime($avatarAbs) : filemtime($legacyAbs);
+                                                        $photoSrc = $appBase . "api/view_avatar.php?user_id=" . (int)$staff['id'] . "&v=" . rawurlencode((string)$v);
+                                                        $foundPhoto = true;
+                                                    }
                                                 } 
                                                 
                                                 if (!$foundPhoto && !empty($staff['email'])) {
@@ -92,7 +99,7 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                                         $local_file = $avatar_dir_abs . $email_hash . '.' . $ext;
                                                         if (file_exists($local_file)) {
                                                             $v = filemtime($local_file);
-                                                            $photoSrc = "../api/view_avatar.php?user_id=" . (int)$staff['id'] . "&v=" . rawurlencode((string)$v);
+                                                            $photoSrc = $appBase . "api/view_avatar.php?user_id=" . (int)$staff['id'] . "&v=" . rawurlencode((string)$v);
                                                             $foundPhoto = true;
                                                             break;
                                                         }
@@ -101,17 +108,16 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
 
                                                 if ($foundPhoto): 
                                             ?>
-                                                <img src="<?= $photoSrc ?>" alt="Photo" class="staff-photo-img">
-                                            <?php else: ?>
+                                                <img src="<?= $photoSrc ?>" alt="<?= htmlspecialchars($staff['name']) ?>" class="staff-photo-img" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                                            <?php endif; ?>
                                             <?php 
                                                 $initials = strtoupper(substr($staff['name'] ?? 'U', 0, 1));
                                                 $colors = ['#EEF2FF', '#FEF2F2', '#ECFDF5', '#FFFBEB'];
                                                 $bgIdx = ((int)$staff['id'] % count($colors));
                                             ?>
-                                            <div class="staff-initials staff-initials-bg-<?= (int)$bgIdx ?>">
+                                            <div class="staff-initials staff-initials-bg-<?= (int)$bgIdx ?>" <?= $foundPhoto ? 'style="display:none;"' : '' ?>>
                                                 <?= htmlspecialchars($initials) ?>
                                             </div>
-                                            <?php endif; ?>
                                         </div>
                                     </div>
                                     <div class="staff-cell-min">
