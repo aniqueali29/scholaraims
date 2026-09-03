@@ -16,6 +16,7 @@
 | **[security.md](file:///c:/xampp/htdocs/scholaraims/security.md)** | **Security Reference**: Detailed threat model, cryptographic standards, upload validation, and audit history. |
 | **[optimized.md](file:///c:/xampp/htdocs/scholaraims/optimized.md)** | **Modular Architecture Reference**: Domain service layer breakdown, database indexing, and query optimizations. |
 | **[RELEASE_CHECKLIST.md](file:///c:/xampp/htdocs/scholaraims/RELEASE_CHECKLIST.md)** | **Release Protocol**: Production packaging checklist, exclusion boundaries, and deployment verification drills. |
+| **[foxpro.md](file:///c:/xampp/htdocs/scholaraims/foxpro.md)** | **Legacy Migration Guide**: FoxPro ERP business logic extraction, formula decoding, and data migration blueprint. |
 
 ---
 

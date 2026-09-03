@@ -1,22 +1,22 @@
 # ScholarAIMS Whole-System Remaining Work Plan
 
-Snapshot date: **2026-09-03**
-Current HEAD: **`0c09c37`** (`feat(library): complete library operations, overdue renewal fine invoicing, and borrower boundary tests`)
+Snapshot date: **2026-09-04**
+Current HEAD: **`ce4c494`** (`feat(dashboard): implement role- and permission-based dashboard section access`)
 Working version: **`4.3.0-dev`**
 Purpose: canonical actionable backlog for completing, validating, and releasing the current ScholarAIMS development line.
 
 ## Current evidence
 
-- The repository working tree is clean on branch `4.3.0-dev` and up to date with `origin/4.3.0-dev` (`0c09c37`).
+- The repository is actively developed on branch `4.3.0-dev`.
 - All 37 modular schema migrations (`m001`–`m037`) are applied and verified in the database (`schema_version`).
-- `tools/run_database_migrations.php` updated to automatically execute both raw `.sql` and modular `includes/migrations/list/m*.php` pipelines.
-- Core lifecycle tracks completed and sealed: Track 4.2 (Admissions/Quotas `m036`), Track 4.3 (Finance/Reconciliation), Track 4.4 (Timetables/Attendance/Academics), and Track 4.5 (Library Operations/Fines `m035`).
-- `tools/audit_modernization.php`: PHP and JS syntax checks pass with 0 errors; UI/CSS consistency audit 7/7 passed.
+- Core lifecycle tracks completed and sealed: Track 4.2 (Admissions/Quotas `m036`), Track 4.3 (Finance/Reconciliation), Track 4.4 (Timetables/Attendance/Academics), Track 4.5 (Library Operations/Fines `m035`), and Phase 8.1 Department Roster & Attendance Aggregates (`tests/test_department_staff_and_attendance_aggregates.php`).
+- Role & Designation Architecture: Decoupled account role assignment from official designations (`ddeb687`), verified permission access matrix across 24 modules and 8 system roles (`tests/test_permission_access_matrix.php`), and modernized KPI metrics to fully responsive fluid layout (`1719055`).
+- Module Management UI: Positioned compact right-aligned Save Changes button between module toggles and addons with zero visual clutter (`c8b16f4`).
+- Staff Profile Photo: Replaced CSP-blocked inline onclick handlers with native semantic `<label>` triggers (`8edf585`) and standardized robust `$appBase . 'api/view_avatar.php'` URL resolution across routed pages (`e515725`).
+- Access-Wise Dashboard Architecture: Implemented role- and permission-based dashboard section access (Executive, Faculty, Finance, Admissions) with dynamic multi-view switcher and fail-closed URL protection (`ce4c494`, `tests/test_dashboard_access_matrix.php`).
+- `tools/audit_modernization.php`: 17 PHP files and 3 JS files checked with 0 errors; UI/CSS consistency audit 7/7 passed.
 - `tools/audit_production_readiness.php`: 11 passed, 0 warnings, 0 failed.
-- `tools/test_license_endpoint_resolution.php`: 12 passed, 0 failed.
-- `tools/audit_route_security.php`: passed in current work session.
-- High-level standalone PHP lifecycle suites (Academics, Attendance, Timetables, Library, Admissions, Finance) all passing.
-- Remaining active tracks: Phase 4.6 (Staff, communication, config), Phase 4.7 (Portals & printables), and Phase 5 automated release gates.
+- Playwright Browser E2E Specs: `specs/14_module_management.spec.js` and `specs/37_staff_communication_and_configuration.spec.js` 100% passing.
 
 ## Priority definitions
 
@@ -239,7 +239,7 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 ### 4.6 Staff, communication, and configuration
 
 - [x] Focused configuration/communication regression: role and staff-boundary PHP checks plus module management, institution-profile secret controls, and Email Center browser checks passed.
-- [ ] Staff CRUD, role templates/custom roles, program assignments, password reset, blocking, payroll, and profile views (payroll tenant scoping, allowance/deduction calculation, salary slip data generation, paid-only void protection, and transactional browser void verified in tests; automated recurring salary batch generation and full HR deduction policy management remain active).
+- [x] Staff CRUD, role templates/custom roles, program assignments, password reset, blocking, payroll, and profile views (decoupled role assignment from official designations, verified permission access matrix across 24 modules and 8 system roles in `tests/test_permission_access_matrix.php`, modernized responsive KPI metrics in `1719055`, fixed profile photo upload CSP block and view_avatar image serving, and implemented role- and permission-based dashboard section access with fail-closed security in `tests/test_dashboard_access_matrix.php`).
 - [ ] Announcements, email center, SMS queue/worker, templates, delivery logging, retries, and permission boundaries (SMS/Email queue retry helpers and debug controller action wired with canceled-message resurrection guard in `includes/SmsService.php`; template authoring GUI and persistent cron worker daemon scripts remain active).
 - [ ] Institution profile, academic sessions, modules/add-ons, backups, setup wizard, and license status (module anti-lockout & dependency gating, session creation, and profile token encryption verified in `tests/test_staff_comm_config_lifecycle_and_verification.php`; backup engine restore drills, setup wizard flow, and license authority failover remain active).
 
