@@ -74,8 +74,13 @@ class AuthHelper {
       const alertDanger = this.page.locator('.alert-danger');
       if (await alertDanger.isVisible().catch(() => false)) {
         const errorText = await alertDanger.innerText();
-        const isCaptchaError = errorText.toLowerCase().includes('captcha') || errorText.toLowerCase().includes('security verification') || errorText.toLowerCase().includes('verification');
-        if (isCaptchaError && attempt < 3) {
+        const isRetryableError = errorText.toLowerCase().includes('captcha')
+          || errorText.toLowerCase().includes('security verification')
+          || errorText.toLowerCase().includes('verification')
+          || errorText.toLowerCase().includes('security token')
+          || errorText.toLowerCase().includes('csrf');
+        if (isRetryableError && attempt < 3) {
+          await this.page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
           await this.page.waitForTimeout(500);
           continue;
         }

@@ -257,7 +257,7 @@ function validateUploadedFile(array $file, array $allowedCategories = ['image'],
             'doc'  => ['application/msword'],
             'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
             'txt'  => ['text/plain'],
-            'csv'  => ['text/csv', 'text/plain', 'application/vnd.ms-excel'],
+            'csv'  => ['text/csv', 'text/plain', 'application/vnd.ms-excel', 'application/csv', 'text/x-csv', 'application/x-csv'],
             'xls'  => ['application/vnd.ms-excel'],
             'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
             'ppt'  => ['application/vnd.ms-powerpoint'],
@@ -335,7 +335,7 @@ function validateUploadedFile(array $file, array $allowedCategories = ['image'],
     }
 
     // 4. Text/Document safety check for PHP tags
-    if (in_array($detectedMime, ['text/plain', 'text/csv'], true)) {
+    if (in_array($detectedMime, ['text/plain', 'text/csv', 'application/csv', 'text/x-csv', 'application/x-csv'], true)) {
         $sample = file_get_contents($file['tmp_name'], false, null, 0, 4096);
         if ($sample !== false && (stripos($sample, '<?php') !== false || stripos($sample, '<?=') !== false || stripos($sample, '<script') !== false)) {
             return [

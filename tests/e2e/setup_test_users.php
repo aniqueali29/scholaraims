@@ -283,13 +283,14 @@ function seedFinanceFixtures(mysqli $conn): void
     $voidedInvoice = createE2eInvoice($conn, 1, $session1, $paidStudent, 'E2E_TEST_Finance_Voided', $today, 999, 0, 'unpaid', 'E2E-CONS-VOID', hash('sha256', 'e2e-fin-voided'));
     $tenantInvoice = createE2eInvoice($conn, 2, $session2, $tenantStudent, 'E2E_TEST_Finance_Tenant2', $today, 99999, 88888, 'partial', 'E2E-CONS-T2', hash('sha256', 'e2e-fin-tenant2'));
 
-    // Ensure dedicated e2e_student has an unpaid invoice for student portal fee view & challan print testing
+    // Ensure dedicated e2e_student has the canonical Spring Term Tuition Fee 2026 invoice with future due date and valid hex token
     $e2eStudentRow = $conn->query("SELECT id FROM students WHERE email = 'e2e_student@scholaraims.test' LIMIT 1")->fetch_assoc();
     if ($e2eStudentRow) {
         $e2eStudentId = (int)$e2eStudentRow['id'];
-        $conn->query("DELETE FROM fee_invoices WHERE student_id = {$e2eStudentId} AND title = 'E2E_TEST_Student_Tuition'");
-        $e2eStdToken = hash('sha256', 'e2e-student-tuition-token');
-        createE2eInvoice($conn, 1, $session1, $e2eStudentId, 'E2E_TEST_Student_Tuition', $today, 3500, 0, 'unpaid', 'E2E-CONS-STU', $e2eStdToken);
+        $conn->query("DELETE FROM fee_invoices WHERE student_id = {$e2eStudentId} AND (title LIKE 'Spring Term Tuition Fee 2026%' OR title = 'E2E_TEST_Student_Tuition')");
+        $springToken = hash('sha256', 'e2e-student-spring-tuition-2026');
+        $futureDate = date('Y-m-d', strtotime('+30 days'));
+        createE2eInvoice($conn, 1, $session1, $e2eStudentId, 'Spring Term Tuition Fee 2026', $futureDate, 5500, 0, 'unpaid', 'E2E-CONS-SPRING', $springToken);
     }
 
     $payments = [
