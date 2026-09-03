@@ -12,6 +12,16 @@ function fail(string $message): void {
 function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $like = $prefix . '%';
 
+    // Delete test payroll records
+    $stmt = $conn->prepare("
+        DELETE p FROM staff_payroll p
+        JOIN users u ON p.user_id = u.id
+        WHERE p.institution_id = ? AND u.name LIKE ?
+    ");
+    $stmt->bind_param('is', $institutionId, $like);
+    $stmt->execute();
+    $stmt->close();
+
     // Delete test user technologies
     $stmt = $conn->prepare("
         DELETE ut FROM user_technologies ut
@@ -173,6 +183,18 @@ if (!$stmt->execute()) {
 $annId = (int)$stmt->insert_id;
 $stmt->close();
 
+// 7. Create Staff Payroll Record
+$payStmt = $conn->prepare("
+    INSERT INTO staff_payroll (institution_id, user_id, month, year, base_salary, allowances, deductions, net_salary, status, payment_date, remarks)
+    VALUES (?, ?, 9, 2026, 75000.00, 0.00, 5000.00, 70000.00, 'paid', NOW(), 'E2E test salary')
+");
+$payStmt->bind_param('ii', $institutionId, $activeStaffId);
+if (!$payStmt->execute()) {
+    fail("Failed to create test payroll record: " . $payStmt->error);
+}
+$payrollId = (int)$payStmt->insert_id;
+$payStmt->close();
+
 echo json_encode([
     'success'         => true,
     'department_id'   => $deptId,
@@ -181,6 +203,7 @@ echo json_encode([
     'active_staff_id' => $activeStaffId,
     'blocked_staff_id'=> $blockedStaffId,
     'announcement_id' => $annId,
+    'payroll_id'      => $payrollId,
     'prefix'          => $prefix
 ], JSON_PRETTY_PRINT) . PHP_EOL;
 

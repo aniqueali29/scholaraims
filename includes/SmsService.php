@@ -108,20 +108,17 @@ class SmsService {
 
             case 'requeue':
                 $rid = (int)($params['id'] ?? 0);
-                $stmt = $conn->prepare("UPDATE sms_queue SET status='pending', error_message=NULL WHERE id=? AND institution_id=?");
-                $stmt->bind_param("ii", $rid, $institution_id);
-                $stmt->execute();
-                $stmt->close();
-                logAdminAction($conn, $institution_id, $user_email, "SMS_REQUEUE", "Requeued SMS item ID: $rid");
-                return ['success' => true, 'message' => 'Message requeued.'];
+                $res = self::retryFailedMessages($conn, $institution_id, $rid);
+                if ($res['success'] && $res['retried'] > 0) {
+                    logAdminAction($conn, $institution_id, $user_email, "SMS_REQUEUE", "Requeued SMS item ID: $rid");
+                    return ['success' => true, 'message' => 'Message requeued.'];
+                }
+                return ['success' => false, 'message' => 'Message not found, already pending, or was canceled.'];
 
             case 'requeue_all_failed':
-                $stmt = $conn->prepare("UPDATE sms_queue SET status='pending', error_message=NULL WHERE status='failed' AND institution_id=?");
-                $stmt->bind_param("i", $institution_id);
-                $stmt->execute();
-                $stmt->close();
-                logAdminAction($conn, $institution_id, $user_email, "SMS_REQUEUE_ALL", "Requeued all failed SMS messages");
-                return ['success' => true, 'message' => 'All failed messages requeued.'];
+                $res = self::retryFailedMessages($conn, $institution_id);
+                logAdminAction($conn, $institution_id, $user_email, "SMS_REQUEUE_ALL", "Requeued all eligible failed SMS messages: " . $res['retried']);
+                return ['success' => true, 'message' => $res['message']];
 
             case 'clear_history':
                 $stmt = $conn->prepare("DELETE FROM sms_queue WHERE (status='sent' OR status='failed') AND institution_id=?");
@@ -606,6 +603,52 @@ class SmsService {
                 'pending' => (int)($row['pending'] ?? 0),
                 'failed'  => (int)($row['failed'] ?? 0)
             ]
+        ];
+    }
+
+    /**
+     * Re-queue failed SMS messages for retry (tenant-scoped)
+     */
+    public static function retryFailedMessages(mysqli $conn, int $institution_id, ?int $queueId = null): array {
+        if ($queueId !== null && $queueId > 0) {
+            $stmt = $conn->prepare("UPDATE sms_queue SET status = 'pending', attempts = 0, error_message = NULL WHERE id = ? AND institution_id = ? AND status = 'failed' AND (error_message IS NULL OR error_message NOT LIKE 'Canceled%')");
+            if (!$stmt) return ['success' => false, 'message' => 'Failed to prepare retry statement'];
+            $stmt->bind_param("ii", $queueId, $institution_id);
+        } else {
+            $stmt = $conn->prepare("UPDATE sms_queue SET status = 'pending', attempts = 0, error_message = NULL WHERE institution_id = ? AND status = 'failed' AND (error_message IS NULL OR error_message NOT LIKE 'Canceled%')");
+            if (!$stmt) return ['success' => false, 'message' => 'Failed to prepare retry statement'];
+            $stmt->bind_param("i", $institution_id);
+        }
+        $stmt->execute();
+        $retried = $stmt->affected_rows;
+        $stmt->close();
+        return [
+            'success' => true,
+            'retried' => $retried,
+            'message' => $retried > 0 ? "Queued $retried failed message(s) for retry." : "No failed messages eligible for retry."
+        ];
+    }
+
+    /**
+     * Cancel pending SMS messages (tenant-scoped)
+     */
+    public static function cancelPendingMessages(mysqli $conn, int $institution_id, ?int $queueId = null): array {
+        if ($queueId !== null && $queueId > 0) {
+            $stmt = $conn->prepare("UPDATE sms_queue SET status = 'failed', error_message = 'Canceled by administrator' WHERE id = ? AND institution_id = ? AND status = 'pending'");
+            if (!$stmt) return ['success' => false, 'message' => 'Failed to prepare cancel statement'];
+            $stmt->bind_param("ii", $queueId, $institution_id);
+        } else {
+            $stmt = $conn->prepare("UPDATE sms_queue SET status = 'failed', error_message = 'Canceled by administrator' WHERE institution_id = ? AND status = 'pending'");
+            if (!$stmt) return ['success' => false, 'message' => 'Failed to prepare cancel statement'];
+            $stmt->bind_param("i", $institution_id);
+        }
+        $stmt->execute();
+        $canceled = $stmt->affected_rows;
+        $stmt->close();
+        return [
+            'success' => true,
+            'canceled' => $canceled,
+            'message' => $canceled > 0 ? "Canceled $canceled pending message(s)." : "No pending messages to cancel."
         ];
     }
 

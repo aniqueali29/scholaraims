@@ -781,6 +781,32 @@ class FeeService {
         if ($year < 2000 || $year > 2100) return ['status' => 'error', 'message' => 'Invalid year.'];
         if ($staffUserId <= 0 || $netSalary <= 0) return ['status' => 'error', 'message' => 'Valid Staff member and Salary amount required'];
 
+        // Strict tenant isolation guard: Staff member must belong to this institution and not be a student or super_admin
+        $staffStmt = $this->conn->prepare("SELECT name, base_salary FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'student')");
+        if (!$staffStmt) {
+            return ['status' => 'error', 'message' => 'Failed to prepare staff lookup statement'];
+        }
+        $staffStmt->bind_param("ii", $staffUserId, $this->institutionId);
+        $staffStmt->execute();
+        $staffRow = $staffStmt->get_result()->fetch_assoc();
+        $staffStmt->close();
+
+        if (!$staffRow) {
+            return ['status' => 'error', 'message' => 'Staff member not found or does not belong to this institution.'];
+        }
+
+        $staff_name = $staffRow['name'] ?? ('Staff ID: ' . $staffUserId);
+        $user_base_salary = floatval($staffRow['base_salary'] ?? 0);
+        $recorded_base = ($user_base_salary > 0) ? $user_base_salary : $netSalary;
+
+        $allowances = 0.00;
+        $deductions = 0.00;
+        if ($netSalary > $recorded_base) {
+            $allowances = round($netSalary - $recorded_base, 2);
+        } elseif ($netSalary < $recorded_base) {
+            $deductions = round($recorded_base - $netSalary, 2);
+        }
+
         $pay_date = date('Y-m-d');
         $this->conn->begin_transaction();
         try {
@@ -793,18 +819,12 @@ class FeeService {
             }
             $dup->close();
 
-            $stmt = $this->conn->prepare("INSERT INTO staff_payroll (institution_id, user_id, month, year, net_salary, status, payment_date, remarks) VALUES (?, ?, ?, ?, ?, 'paid', ?, ?)");
-            $stmt->bind_param("iiiidss", $this->institutionId, $staffUserId, $month, $year, $netSalary, $pay_date, $remarks);
+            $stmt = $this->conn->prepare("INSERT INTO staff_payroll (institution_id, user_id, month, year, base_salary, allowances, deductions, net_salary, status, payment_date, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?)");
+            $stmt->bind_param("iiiiddddss", $this->institutionId, $staffUserId, $month, $year, $recorded_base, $allowances, $deductions, $netSalary, $pay_date, $remarks);
             if (!$stmt->execute()) {
                 throw new Exception("Failed to record salary: " . $stmt->error);
             }
             $stmt->close();
-
-            $get_name = $this->conn->prepare("SELECT name FROM users WHERE id = ?");
-            $get_name->bind_param("i", $staffUserId);
-            $get_name->execute();
-            $staff_name = $get_name->get_result()->fetch_assoc()['name'] ?? 'Staff ID: ' . $staffUserId;
-            $get_name->close();
 
             logAdminAction($this->conn, $this->institutionId, $userEmail, "PAYROLL_RECORD", "Recorded salary of $netSalary for $staff_name ($month/$year)");
             $this->conn->commit();
@@ -819,23 +839,31 @@ class FeeService {
      * Void Staff Salary
      */
     public function voidSalary(int $id, string $userEmail): array {
-        $stmt = $this->conn->prepare("UPDATE staff_payroll SET status = 'voided' WHERE id = ? AND institution_id = ?");
+        $stmt = $this->conn->prepare("UPDATE staff_payroll SET status = 'voided' WHERE id = ? AND institution_id = ? AND status = 'paid'");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Database error while preparing void statement'];
+        }
         $stmt->bind_param("ii", $id, $this->institutionId);
-        if ($stmt->execute()) {
-            $get_staff = $this->conn->prepare("SELECT u.name, p.month, p.year FROM staff_payroll p JOIN users u ON p.user_id = u.id WHERE p.id = ?");
-            $get_staff->bind_param("i", $id);
-            $get_staff->execute();
-            $staff_info = $get_staff->get_result()->fetch_assoc();
-            $staff_name = $staff_info['name'] ?? 'Unknown Staff';
-            $period = ($staff_info['month'] ?? '?') . '/' . ($staff_info['year'] ?? '?');
-            $get_staff->close();
+        $executed = $stmt->execute();
+        $affected = $stmt->affected_rows;
+        $stmt->close();
 
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "PAYROLL_VOID", "Voided payroll record for $staff_name ($period)");
-            $stmt->close();
+        if ($executed && $affected > 0) {
+            $get_staff = $this->conn->prepare("SELECT u.name, p.month, p.year FROM staff_payroll p JOIN users u ON p.user_id = u.id WHERE p.id = ? AND p.institution_id = ?");
+            if ($get_staff) {
+                $get_staff->bind_param("ii", $id, $this->institutionId);
+                $get_staff->execute();
+                $staff_info = $get_staff->get_result()->fetch_assoc();
+                $staff_name = $staff_info['name'] ?? 'Unknown Staff';
+                $period = ($staff_info['month'] ?? '?') . '/' . ($staff_info['year'] ?? '?');
+                $get_staff->close();
+
+                logAdminAction($this->conn, $this->institutionId, $userEmail, "PAYROLL_VOID", "Voided payroll record for $staff_name ($period)");
+            }
             return ['status' => 'success', 'message' => 'Payroll record voided'];
         }
-        $stmt->close();
-        return ['status' => 'error', 'message' => 'Failed to void record'];
+
+        return ['status' => 'error', 'message' => 'Payroll record not found, not in paid status, or does not belong to this institution.'];
     }
 
     /**

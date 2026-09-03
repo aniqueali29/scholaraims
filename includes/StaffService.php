@@ -764,7 +764,7 @@ class StaffService {
      * Fetch salary slip receipt data
      */
     public static function getSalarySlipData(mysqli $conn, int $id, int $institution_id): ?array {
-        $stmt = $conn->prepare("SELECT p.*, u.name as staff_name, u.role as staff_role, u.email as staff_email, i.institution_name, i.logo_path, i.address, i.phone as inst_phone
+        $stmt = $conn->prepare("SELECT p.*, p.base_salary as basic_salary, p.user_id as staff_user_id, u.name as staff_name, u.role as staff_role, u.email as staff_email, i.institution_name, i.logo_path, i.address, i.phone as inst_phone
                                 FROM staff_payroll p 
                                 JOIN users u ON p.user_id = u.id 
                                 JOIN institutions i ON p.institution_id = i.id

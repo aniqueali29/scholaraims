@@ -150,4 +150,73 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
     expect(pageText).not.toMatch(/(?:Warning|Notice|Fatal error):\s+.*\.php/i);
     expect(errors.filter(e => e.includes('Fatal error') || e.includes('Uncaught exception'))).toHaveLength(0);
   });
+
+  test('37.05: Staff Payroll tab renders salary records and executes transactional void workflow', async ({ page }) => {
+    const errors = [];
+    page.on('console', msg => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+
+    await page.goto('student_management/index.php?module=fees.php&tab=salary', { waitUntil: 'domcontentloaded' });
+
+    // Verify salary tab content is visible
+    const salaryTab = page.locator('#salary');
+    await expect(salaryTab).toBeVisible({ timeout: 15000 });
+
+    // Verify Quick Stats cards
+    await expect(salaryTab.locator('text=Staff Members Paid')).toBeVisible();
+    await expect(salaryTab.locator('text=Average Net Salary')).toBeVisible();
+
+    // Verify Pay Staff Form
+    const payrollForm = page.locator('#payrollForm');
+    await expect(payrollForm).toBeVisible();
+    await expect(payrollForm.locator('#salaryStaffSelect')).toBeVisible();
+    await expect(payrollForm.locator('#salaryAmountInput')).toBeVisible();
+
+    // Verify Payroll History Table
+    const historyTable = page.locator('#salary table');
+    await expect(historyTable).toBeVisible();
+
+    // Verify fixture staff record exists in payroll table
+    const staffRow = historyTable.locator('tr:has-text("Active_Teacher")').first();
+    await expect(staffRow).toBeVisible({ timeout: 10000 });
+
+    // Initially, badge must display 'Paid'
+    await expect(staffRow.locator('.badge')).toContainText('Paid');
+
+    // Verify actions on the payroll row: Print Receipt button and Void button
+    const printBtn = staffRow.locator('[data-fees-action="print-salary-receipt"]');
+    await expect(printBtn).toBeVisible();
+    const voidBtn = staffRow.locator('[data-fees-action="void-salary"]');
+    await expect(voidBtn).toBeVisible();
+
+    // Execute transactional void workflow: Click Void -> smartConfirm Modal -> Confirm -> Re-render
+    const voidResponsePromise = page.waitForResponse(response =>
+      response.url().includes('fees.php?ajax=1') && response.request().method() === 'POST'
+    );
+
+    await voidBtn.click();
+
+    // Assert smartConfirm modal appears with confirmation dialog
+    const confirmModal = page.locator('#smartConfirmModal');
+    await expect(confirmModal).toBeVisible({ timeout: 5000 });
+    await expect(confirmModal).toContainText('Void Payroll');
+
+    // Confirm void action
+    const confirmBtn = confirmModal.locator('#smartConfirmBtn, .smart-confirm-btn');
+    await confirmBtn.click();
+
+    const voidResponse = await voidResponsePromise;
+    expect(voidResponse.status()).toBe(200);
+    const voidJson = await voidResponse.json();
+    expect(voidJson.status).toBe('success');
+
+    // Verify row status badge updates to 'Void'
+    await expect(page.locator('#salary table tr:has-text("Active_Teacher") .badge')).toContainText('Void', { timeout: 10000 });
+
+    // In voided state, the void button must be removed from the DOM
+    await expect(page.locator('#salary table tr:has-text("Active_Teacher") [data-fees-action="void-salary"]')).toHaveCount(0);
+
+    expect(errors.filter(e => e.includes('Fatal error') || e.includes('Uncaught exception'))).toHaveLength(0);
+  });
 });

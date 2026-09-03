@@ -72,7 +72,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     
     <div class="detail-row">
         <span class="detail-label">Basic Salary</span>
-        <span class="detail-value">PKR <?php echo number_format($pay['basic_salary'], 2); ?></span>
+        <span class="detail-value">PKR <?php echo number_format($pay['basic_salary'] ?? $pay['base_salary'] ?? 0, 2); ?></span>
     </div>
     <div class="detail-row">
         <span class="detail-label">Allowances (+)</span>
