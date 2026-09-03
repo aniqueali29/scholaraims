@@ -388,9 +388,27 @@ try {
     }
 
     // -------------------------------------------------------------------------
+    // 9b. Path Containment & Sibling Traversal Security for Branding Assets
+    // -------------------------------------------------------------------------
+    echo "[Case 9b] Testing Safe Branding Asset Path Traversal & Containment...\n";
+    require_once __DIR__ . '/../includes/app_context.php';
+
+    // Direct traversal outside webroot must fall back to default
+    $traversalAttempt = ['logo_path' => '../../../../windows/system32/cmd.exe'];
+    sp_assert(getInstitutionLogo($traversalAttempt) === 'assets/img/scholaraims_logo.png', "Directory traversal attempt was not blocked.");
+
+    // Sibling directory with shared prefix must fall back to default
+    $siblingAttempt = ['logo_small_path' => '../scholaraims_evil/logo.png'];
+    sp_assert(getInstitutionSmallLogo($siblingAttempt) === 'assets/img/scholaraims_logo.png', "Sibling directory prefix attack was not blocked.");
+
+    // Valid asset fallback when file is missing from disk
+    $missingAsset = ['favicon_path' => 'uploads/institutions/favicons/non_existent.ico'];
+    sp_assert(getInstitutionFavicon($missingAsset) === 'assets/img/scholaraims_favicon.png', "Missing favicon did not fall back safely.");
+
+    // -------------------------------------------------------------------------
     // 10. Summary
     // -------------------------------------------------------------------------
-    echo "[Case 10] All 9 functional portal and printable assertions verified!\n";
+    echo "[Case 10] All 10 functional portal and printable assertions verified!\n";
 
 } finally {
     // Teardown all test fixtures cleanly

@@ -530,54 +530,47 @@ function getInstitutionActiveSession($conn, $institution_id) {
 }
 
 /**
+ * Resolves a relative custom branding path safely within the application root.
+ */
+function resolveSafeBrandingAssetPath(?string $customPath): ?string {
+    $custom = trim($customPath ?? '');
+    if ($custom === '') {
+        return null;
+    }
+    $baseDir = realpath(__DIR__ . '/..');
+    if (!$baseDir) {
+        return null;
+    }
+    $baseWithSep = rtrim($baseDir, '\\/') . DIRECTORY_SEPARATOR;
+    $fullPath = realpath(__DIR__ . '/../' . $custom);
+    if ($fullPath && str_starts_with($fullPath, $baseWithSep) && file_exists($fullPath)) {
+        return '../' . $custom;
+    }
+    return null;
+}
+
+/**
  * Returns the correct Logo path with default fallback
  */
 function getInstitutionLogo($institution) {
-    $custom = trim($institution['logo_path'] ?? '');
-    if (!empty($custom)) {
-        // ISSUE 1: realpath() validation for path traversal
-        $basePath = realpath(__DIR__ . '/../');
-        $fullPath = realpath(__DIR__ . '/../' . $custom);
-        
-        if ($fullPath && $basePath && str_starts_with($fullPath, $basePath) && file_exists($fullPath)) {
-            return '../' . $custom;
-        }
-    }
-    // Default system fallback
-    return 'assets/img/scholaraims_logo.png';
+    $safe = resolveSafeBrandingAssetPath($institution['logo_path'] ?? null);
+    return $safe ?? 'assets/img/scholaraims_logo.png';
 }
 
 /**
  * Returns the correct Small Logo path with default fallback
  */
 function getInstitutionSmallLogo($institution) {
-    $custom = trim($institution['logo_small_path'] ?? '');
-    if (!empty($custom)) {
-        $basePath = realpath(__DIR__ . '/../');
-        $fullPath = realpath(__DIR__ . '/../' . $custom);
-
-        if ($fullPath && $basePath && str_starts_with($fullPath, $basePath) && file_exists($fullPath)) {
-            return '../' . $custom;
-        }
-    }
-    return getInstitutionLogo($institution);
+    $safe = resolveSafeBrandingAssetPath($institution['logo_small_path'] ?? null);
+    return $safe ?? getInstitutionLogo($institution);
 }
 
 /**
  * Returns the correct Favicon path with default fallback
  */
 function getInstitutionFavicon($institution) {
-    $custom = trim($institution['favicon_path'] ?? '');
-    if (!empty($custom)) {
-        $basePath = realpath(__DIR__ . '/../');
-        $fullPath = realpath(__DIR__ . '/../' . $custom);
-        
-        if ($fullPath && $basePath && str_starts_with($fullPath, $basePath) && file_exists($fullPath)) {
-            return '../' . $custom;
-        }
-    }
-    // Default system fallback
-    return 'assets/img/scholaraims_favicon.png';
+    $safe = resolveSafeBrandingAssetPath($institution['favicon_path'] ?? null);
+    return $safe ?? 'assets/img/scholaraims_favicon.png';
 }
 
 require_once(__DIR__ . '/audit_helpers.php');

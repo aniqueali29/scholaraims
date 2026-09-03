@@ -102,6 +102,6 @@ test.describe('Phase 3.4 — Keyboard, focus, and SPA regression checks', () => 
     expect(colors[3][0]).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(colors[0], colors[1])).toBeGreaterThanOrEqual(4.5);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-    await expect(page.locator('.fee-report-controls')).toHaveScreenshot('fee-report-controls-reflow-640.png', { animations: 'disabled', maxDiffPixelRatio: 0.05 });
+    await expect(page.locator('.fee-report-controls')).toHaveScreenshot('fee-report-controls-reflow-640.png', { animations: 'disabled' });
   });
 });
