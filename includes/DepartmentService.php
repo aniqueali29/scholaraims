@@ -55,9 +55,21 @@ class DepartmentService {
 
             $ts = $conn->prepare("SELECT t.id, t.name, t.coordinator_id, t.description, t.seat_capacity,
                 (SELECT name FROM users WHERE id=t.coordinator_id LIMIT 1) as coord_name,
-                (SELECT COUNT(id) FROM students WHERE technology_id=t.id AND (? = -1 OR session_id = ?)) as student_count
+                (SELECT COUNT(id) FROM students WHERE technology_id=t.id AND (? = -1 OR session_id = ?)) as student_count,
+                (SELECT COUNT(DISTINCT u.id)
+                 FROM users u
+                 WHERE u.institution_id = ?
+                   AND u.role IN ('teacher', 'hod', 'coordinator', 'staff', 'admin', 'principal', 'institution_admin')
+                   AND (u.blocked = 0 OR u.blocked IS NULL)
+                   AND (
+                       EXISTS (SELECT 1 FROM user_technologies ut WHERE ut.user_id = u.id AND ut.technology_id = t.id)
+                       OR t.coordinator_id = u.id
+                       OR u.technology_id = t.id
+                       OR EXISTS (SELECT 1 FROM subjects s WHERE s.teacher_id = u.id AND s.technology_id = t.id AND (s.is_archived = 0 OR s.is_archived IS NULL))
+                   )
+                ) as staff_count
                 FROM technologies t WHERE t.dept_id=? ORDER BY t.name ASC");
-            $ts->bind_param("iii", $active_sess_id, $active_sess_id, $dept_row['id']);
+            $ts->bind_param("iiii", $active_sess_id, $active_sess_id, $institution_id, $dept_row['id']);
             $ts->execute();
             $tr = $ts->get_result();
             while ($t = $tr->fetch_assoc()) {

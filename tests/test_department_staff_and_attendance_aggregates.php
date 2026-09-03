@@ -286,7 +286,18 @@ try {
         failTest("Overview expected dept_attendance_avg 80.0, found " . $overview['dept_attendance_avg']);
     }
 
-    passTest("getDepartmentsData incorporates live faculty_count (3) and attendance_rate (80.0%) seamlessly");
+    $bscsTech = null;
+    foreach ($foundDept['technologies'] as $tech) {
+        if ((int)$tech['id'] === $techBscsId) {
+            $bscsTech = $tech;
+            break;
+        }
+    }
+    if (!$bscsTech || !isset($bscsTech['staff_count']) || (int)$bscsTech['staff_count'] !== 1) {
+        failTest("Expected BSCS technology staff_count 1, found: " . json_encode($bscsTech));
+    }
+
+    passTest("getDepartmentsData incorporates live faculty_count (3), technology staff_count, and attendance_rate (80.0%) seamlessly");
 
     // -------------------------------------------------------------------------
     // Case 4: Multi-Tenant Boundary Protection (Fail-Closed)

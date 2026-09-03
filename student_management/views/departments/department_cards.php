@@ -1,7 +1,7 @@
 <?php
 /**
  * View Partial: Academic Department Cards & Technology Program Grid
- * 
+ *
  * Variables expected:
  * - $departments: array
  */
@@ -95,9 +95,16 @@
                     <div class="tech-pill">
                         <div class="min-w-0 flex-grow-1">
                             <div class="fw-800 text-dark text-truncate" style="font-size: 0.88rem;"><?php echo htmlspecialchars($tech['name']); ?></div>
-                            <div class="text-muted small d-flex align-items-center mt-1 text-nowrap">
-                                <i class="fas fa-user-graduate me-2" style="font-size: 0.75rem; color: #94a3b8; margin-right: 6px;"></i>
-                                <span class="fw-600" style="font-size: 0.8rem;"><?php echo $tech['student_count']; ?> Students</span>
+                            <div class="text-muted small d-flex align-items-center gap-2 mt-1 text-nowrap">
+                                <span class="d-inline-flex align-items-center">
+                                    <i class="fas fa-user-graduate me-1" style="font-size: 0.72rem; color: #64748b;"></i>
+                                    <span class="fw-600" style="font-size: 0.78rem; color: #475569;"><?php echo $tech['student_count']; ?> Students</span>
+                                </span>
+                                <span class="text-muted opacity-50" style="font-size: 0.7rem;">•</span>
+                                <span class="d-inline-flex align-items-center">
+                                    <i class="fas fa-chalkboard-teacher me-1" style="font-size: 0.72rem; color: #0284c7;"></i>
+                                    <span class="fw-600" style="font-size: 0.78rem; color: #0284c7;"><?php echo (int)($tech['staff_count'] ?? 0); ?> Staff</span>
+                                </span>
                             </div>
                         </div>
                         <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-2">

@@ -11,16 +11,16 @@
     --perf-warning-light: rgba(217, 119, 6, 0.08);
     --perf-info: #0284c7;
     --perf-info-light: rgba(2, 132, 199, 0.08);
-    
+
     /* Surfaces */
     --perf-surface: #ffffff;
     --perf-surface-muted: #f8fafc;
     --perf-surface-glass: rgba(255, 255, 255, 0.75);
-    
+
     /* Borders */
     --perf-border: #e2e8f0;
     --perf-border-light: #f1f5f9;
-    
+
     /* Metrics */
     --perf-radius-sm: 8px;
     --perf-radius-md: 12px;
@@ -476,7 +476,7 @@
 
 .tech-grid-responsive {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
     gap: 12px;
 }
 
