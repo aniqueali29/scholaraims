@@ -15,7 +15,7 @@ test.describe('Phase 13 — Repeated SPA Module Initialization & Event Listener 
 
   test.afterAll(() => {
     try {
-      execSync('C:\\xampp\\php\\php.exe -r "require \'connection/db_config.php\'; $conn->query(\\"UPDATE app_settings SET setting_value=\'turnstile\' WHERE setting_key=\'captcha_provider\'\\"); $conn->query(\\"DELETE FROM departments WHERE name LIKE \'E2E_%\'\\");"', { cwd: 'c:\\xampp\\htdocs\\scholaraims' });
+      execSync('C:\\xampp\\php\\php.exe -r "require \'connection/db_config.php\'; $conn->query(\\"DELETE FROM departments WHERE name LIKE \'E2E_%\'\\");"', { cwd: 'c:\\xampp\\htdocs\\scholaraims' });
     } catch (e) {}
   });
 
