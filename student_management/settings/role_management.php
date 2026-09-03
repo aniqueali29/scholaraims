@@ -30,7 +30,7 @@ $unique_designations_count = count(array_unique(array_filter(array_map(fn($r) =>
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/role_management.css">
 
-<div class="sa-module-page main-wrapper-refined" data-csrf-token="<?= htmlspecialchars((string)($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+<div class="sa-module-page" data-csrf-token="<?= htmlspecialchars((string)($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
     <?php include(__DIR__ . '/../views/settings/roles/header.php'); ?>
     <?php include(__DIR__ . '/../views/settings/roles/role_cards.php'); ?>
 </div>

@@ -30,11 +30,11 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
 ?>
 
 <!-- ── 1. KPI Summary Metrics Bar ─────────────────────────────── -->
-<div class="row g-3 mb-4">
+<div class="row g-2 g-md-3 mb-4 role-kpi-row">
     <div class="col-6 col-lg-3">
-        <div class="role-kpi-card p-3 rounded-4 bg-white border shadow-sm h-100">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="role-kpi-label">Authority Roles</span>
+        <div class="role-kpi-card p-2 p-sm-3 rounded-4 bg-white border shadow-sm h-100">
+            <div class="d-flex align-items-center justify-content-between mb-1 mb-sm-2">
+                <span class="role-kpi-label pe-1">Authority Roles</span>
                 <div class="role-kpi-icon" style="background: rgba(79, 70, 229, 0.08); color: #4f46e5;">
                     <i class="ti ti-shield"></i>
                 </div>
@@ -44,9 +44,9 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
         </div>
     </div>
     <div class="col-6 col-lg-3">
-        <div class="role-kpi-card p-3 rounded-4 bg-white border shadow-sm h-100">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="role-kpi-label">Designations</span>
+        <div class="role-kpi-card p-2 p-sm-3 rounded-4 bg-white border shadow-sm h-100">
+            <div class="d-flex align-items-center justify-content-between mb-1 mb-sm-2">
+                <span class="role-kpi-label pe-1">Designations</span>
                 <div class="role-kpi-icon" style="background: rgba(2, 132, 199, 0.08); color: #0284c7;">
                     <i class="ti ti-briefcase"></i>
                 </div>
@@ -56,9 +56,9 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
         </div>
     </div>
     <div class="col-6 col-lg-3">
-        <div class="role-kpi-card p-3 rounded-4 bg-white border shadow-sm h-100">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="role-kpi-label">Assigned Staff</span>
+        <div class="role-kpi-card p-2 p-sm-3 rounded-4 bg-white border shadow-sm h-100">
+            <div class="d-flex align-items-center justify-content-between mb-1 mb-sm-2">
+                <span class="role-kpi-label pe-1">Assigned Staff</span>
                 <div class="role-kpi-icon" style="background: rgba(5, 150, 105, 0.08); color: #059669;">
                     <i class="ti ti-users"></i>
                 </div>
@@ -68,14 +68,14 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
         </div>
     </div>
     <div class="col-6 col-lg-3">
-        <div class="role-kpi-card p-3 rounded-4 bg-white border shadow-sm h-100">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="role-kpi-label">Access Model</span>
+        <div class="role-kpi-card p-2 p-sm-3 rounded-4 bg-white border shadow-sm h-100">
+            <div class="d-flex align-items-center justify-content-between mb-1 mb-sm-2">
+                <span class="role-kpi-label pe-1">Access Model</span>
                 <div class="role-kpi-icon" style="background: rgba(124, 58, 237, 0.08); color: #7c3aed;">
                     <i class="ti ti-lock-access"></i>
                 </div>
             </div>
-            <div class="role-kpi-val" style="font-size: 1.15rem; font-weight: 800;">Granular RBAC</div>
+            <div class="role-kpi-val role-kpi-val-text">Granular RBAC</div>
             <div class="role-kpi-sub text-muted fs-xs">Fail-Closed Authorization</div>
         </div>
     </div>
