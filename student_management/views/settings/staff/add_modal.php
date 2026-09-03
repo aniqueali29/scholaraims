@@ -129,13 +129,6 @@ if (!defined('CSP_NONCE')) exit;
                                 <div class="form-text text-muted small mt-1"><i class="ti ti-badge me-1"></i>Official job title shown in staff records & rosters.</div>
                             </div>
 
-                            <div class="col-12 d-none staff-mismatch-alert-container" id="add_role_mismatch_container">
-                                <div class="alert alert-light border py-1.5 px-3 mb-0 small text-muted d-flex align-items-center gap-2 rounded-3">
-                                    <i class="ti ti-info-circle text-primary fs-5 flex-shrink-0"></i>
-                                    <span>Permissions follow Account Role. Designation is only the displayed job title.</span>
-                                </div>
-                            </div>
-
                             <!-- Department & Academic Assignment Section -->
                             <div class="col-12">
                                 <div class="staff-field-divider"><span>Department & Programs Assignment</span></div>
