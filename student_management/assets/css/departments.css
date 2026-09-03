@@ -188,6 +188,46 @@
     box-shadow: 0 8px 16px -4px rgba(0,0,0,0.1);
 }
 
+.dept-meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5.5px;
+    background: #f8fafc;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 9999px;
+    line-height: 1.4;
+    transition: all 0.15s ease;
+}
+
+.dept-meta-pill i {
+    font-size: 0.68rem;
+    color: #64748b;
+}
+
+.roster-tag {
+    display: inline-flex;
+    align-items: center;
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+
+.roster-tag i {
+    font-size: 0.68rem;
+    color: #64748b;
+    margin-right: 5px;
+}
+
 .dropdown-menu-premium {
     border: 1px solid rgba(15, 23, 42, 0.08);
     border-radius: 12px;
@@ -256,6 +296,67 @@
     display: flex;
     justify-content: flex-end;
     gap: 12px;
+}
+
+/* ── Department Roster Modal: Single Clean Scrollbar Standard ── */
+body.modal-open {
+    overflow: hidden !important;
+}
+
+#departmentRosterModal.modal {
+    overflow-x: hidden;
+    overflow-y: hidden;
+}
+
+#departmentRosterModal .modal-dialog-scrollable {
+    height: auto;
+    max-height: calc(100vh - 60px);
+    margin: 30px auto;
+}
+
+#departmentRosterModal .modal-dialog-scrollable .modal-content {
+    max-height: calc(100vh - 60px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: none;
+}
+
+#departmentRosterModal .modal-dialog-scrollable .modal-header-clean,
+#departmentRosterModal .modal-dialog-scrollable .modal-footer-clean {
+    flex-shrink: 0;
+}
+
+#departmentRosterModal .modal-dialog-scrollable .modal-body,
+#departmentRosterModal .modal-dialog-scrollable .modal-body-clean {
+    overflow-y: auto !important;
+    overflow-x: hidden;
+    max-height: calc(100vh - 180px);
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Ensure inner table container never creates a competing vertical scrollbar */
+#departmentRosterModal .table-responsive {
+    overflow-y: visible !important;
+    overflow-x: auto;
+}
+
+/* Sleek subtle scrollbar on the modal body only */
+#departmentRosterModal .modal-body-clean::-webkit-scrollbar {
+    width: 6px;
+}
+
+#departmentRosterModal .modal-body-clean::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#departmentRosterModal .modal-body-clean::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 6px;
+}
+
+#departmentRosterModal .modal-body-clean::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
 }
 
 .form-label-sm {

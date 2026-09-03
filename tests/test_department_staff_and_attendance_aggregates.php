@@ -353,7 +353,89 @@ try {
 
     passTest("Empty department edge case handled cleanly with 0 records and zero division avoided");
 
-    echo PHP_EOL . "🎉 ALL 5 DEPARTMENT STAFF ROSTER & ATTENDANCE AGGREGATES CASES PASSED!" . PHP_EOL;
+    // -------------------------------------------------------------------------
+    // Case 6: Avatar Resolution & Cross-Tenant HOD/Coordinator Isolation
+    // -------------------------------------------------------------------------
+    echo "--- Case 6: Avatar Resolution & Cross-Tenant Scoping Verification ---" . PHP_EOL;
+
+    // 6a. Verify default placeholder when no photo exists
+    $placeholderRoster = DepartmentService::getDepartmentStaffRoster($conn, $instAId, $deptId);
+    foreach ($placeholderRoster as $m) {
+        if ($m['avatar_url'] !== 'assets/img/user-placeholder.png') {
+            failTest("Expected default placeholder 'assets/img/user-placeholder.png' for user {$m['id']}, found: {$m['avatar_url']}");
+        }
+    }
+
+    // 6b. Verify real uploaded avatar resolution
+    $avatarDir = __DIR__ . '/../uploads/avatars/';
+    if (!file_exists($avatarDir)) {
+        mkdir($avatarDir, 0755, true);
+    }
+    $testAvatarFile = $avatarDir . "avatar_{$prefix}_test.png";
+    file_put_contents($testAvatarFile, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
+
+    // Update teacher 1 profile_photo with relative upload path
+    $conn->query("UPDATE users SET profile_photo = 'uploads/avatars/avatar_{$prefix}_test.png' WHERE id = $teacher1Id");
+
+    $uploadedRoster = DepartmentService::getDepartmentStaffRoster($conn, $instAId, $deptId);
+    $t1Updated = null;
+    foreach ($uploadedRoster as $m) {
+        if ((int)$m['id'] === $teacher1Id) {
+            $t1Updated = $m;
+            break;
+        }
+    }
+    if (!$t1Updated) {
+        failTest("Teacher 1 not found in roster after photo update");
+    }
+    if (strpos($t1Updated['avatar_url'], "api/view_avatar.php?user_id={$teacher1Id}") === false) {
+        failTest("Expected avatar_url pointing to api/view_avatar.php?user_id={$teacher1Id}, found: {$t1Updated['avatar_url']}");
+    }
+
+    // Clean up test avatar file
+    if (file_exists($testAvatarFile)) {
+        @unlink($testAvatarFile);
+    }
+
+    // 6c. Verify cross-tenant HOD and Coordinator scoping (fail-closed)
+    // Create foreign user in Tenant B
+    $conn->query("INSERT INTO users (institution_id, name, email, password, role, designation)
+                  VALUES ($instBId, '{$prefix}Foreign HOD', '{$prefix}foreign_hod@test.com', 'dummy', 'teacher', 'Foreign Head')");
+    $foreignUserId = (int)$conn->insert_id;
+
+    // Tamper Tenant A's department hod_id and technology coordinator_id to point to Tenant B's user
+    $conn->query("UPDATE departments SET hod_id = $foreignUserId WHERE id = $deptId");
+    $conn->query("UPDATE technologies SET coordinator_id = $foreignUserId WHERE id = $techBscsId");
+
+    // Fetch Tenant A's departments: hod_name and coord_name MUST be null
+    $scopedData = DepartmentService::getDepartmentsData($conn, $instAId);
+    $scopedDept = null;
+    foreach ($scopedData['departments'] as $sd) {
+        if ((int)$sd['id'] === $deptId) {
+            $scopedDept = $sd;
+            break;
+        }
+    }
+    if (!$scopedDept) {
+        failTest("Scoped department not found in getDepartmentsData");
+    }
+    if ($scopedDept['hod_name'] !== null) {
+        failTest("Cross-tenant HOD leak detected! Expected null, found: " . $scopedDept['hod_name']);
+    }
+    $scopedTech = null;
+    foreach ($scopedDept['technologies'] as $st) {
+        if ((int)$st['id'] === $techBscsId) {
+            $scopedTech = $st;
+            break;
+        }
+    }
+    if (!$scopedTech || $scopedTech['coord_name'] !== null) {
+        failTest("Cross-tenant coordinator leak detected! Expected null, found: " . ($scopedTech['coord_name'] ?? 'missing'));
+    }
+
+    passTest("Avatar resolution and fail-closed tenant scoping for HOD/Coordinator verified successfully");
+
+    echo PHP_EOL . "🎉 ALL 6 DEPARTMENT STAFF ROSTER & ATTENDANCE AGGREGATES CASES PASSED!" . PHP_EOL;
 
 } finally {
     // -------------------------------------------------------------------------

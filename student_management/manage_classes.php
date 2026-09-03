@@ -82,11 +82,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 }
 
 // Fetch Overview Data via Service Layer
-$overviewData = $timetableService->getClassManagementOverview();
-$classes        = $overviewData['classes'];
-$sections       = $overviewData['sections'];
-$total_students = $overviewData['total_students'];
-$total_subjects = $overviewData['total_subjects'];
+$overviewData           = $timetableService->getClassManagementOverview();
+$classes                = $overviewData['classes'];
+$sections               = $overviewData['sections'];
+$class_student_counts   = $overviewData['class_student_counts'] ?? [];
+$section_student_counts = $overviewData['section_student_counts'] ?? [];
+$total_students         = $overviewData['total_students'];
+$total_subjects         = $overviewData['total_subjects'];
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/classes/manage_classes_layout.php');

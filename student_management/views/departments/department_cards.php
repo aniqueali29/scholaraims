@@ -19,28 +19,27 @@
 <div class="dept-container">
     <?php foreach ($departments as $dept):
         $pal = $dept['palette'];
-        $initial = mb_strtoupper(mb_substr($dept['name'], 0, 1));
     ?>
     <div class="dept-card-horizontal">
         <!-- Header Bar -->
         <div class="dept-header-bar">
             <div class="d-flex align-items-center gap-3">
-                <div class="dept-avatar" style="background:<?php echo $pal[0]; ?>;"><?php echo htmlspecialchars($initial); ?></div>
+                <div class="dept-avatar" style="background:<?php echo $pal[0]; ?>;"><i class="fas fa-university"></i></div>
                 <div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <h4 class="fw-800 mb-0" style="color: #1e293b; font-size: 1.2rem;"><?php echo htmlspecialchars($dept['name']); ?></h4>
-                        <span class="badge rounded-pill px-3 py-1.5" style="background: <?php echo $pal[2]; ?>; color: <?php echo $pal[0]; ?>; font-weight:800; font-size: 0.75rem;">
-                            <?php echo count($dept['technologies']); ?> Programs Total
+                        <span class="dept-meta-pill">
+                            <i class="fas fa-layer-group"></i>
+                            <span><?php echo count($dept['technologies']); ?> Programs Total</span>
                         </span>
-                        <span class="badge rounded-pill px-3 py-1.5 bg-light text-dark fw-bold" style="font-size: 0.75rem; border: 1px solid #e2e8f0;">
-                            <i class="fas fa-chalkboard-teacher me-1 text-primary"></i> <?php echo (int)($dept['faculty_count'] ?? 0); ?> Faculty
-                        </span>
-                        <?php
-                        $att_rate = floatval($dept['attendance_rate'] ?? 0);
-                        $att_badge_class = $att_rate >= 80 ? 'bg-success-subtle text-success border-success-subtle' : ($att_rate >= 70 ? 'bg-warning-subtle text-warning border-warning-subtle' : 'bg-danger-subtle text-danger border-danger-subtle');
-                        ?>
-                        <span class="badge rounded-pill px-3 py-1.5 border <?php echo $att_badge_class; ?> fw-bold" style="font-size: 0.75rem;">
-                            <i class="fas fa-user-check me-1"></i> <?php echo number_format($att_rate, 1); ?>% Attendance
+                        <button type="button" class="dept-meta-pill border-0 js-view-dept-roster cursor-pointer" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" title="View Department Faculty Roster">
+                            <i class="fas fa-chalkboard-teacher text-primary"></i>
+                            <span><?php echo (int)($dept['faculty_count'] ?? 0); ?> Faculty</span>
+                        </button>
+                        <?php $att_rate = floatval($dept['attendance_rate'] ?? 0); ?>
+                        <span class="dept-meta-pill">
+                            <i class="fas fa-user-check"></i>
+                            <span><?php echo number_format($att_rate, 1); ?>% Attendance</span>
                         </span>
                     </div>
                     <div class="d-flex align-items-center gap-2 mt-1">
@@ -54,16 +53,13 @@
             </div>
 
             <div class="d-flex align-items-center gap-2">
-                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold js-open-dept-roster" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" data-hod-name="<?php echo htmlspecialchars($dept['hod_name'] ?? 'None', ENT_QUOTES, 'UTF-8'); ?>">
-                    <i class="fas fa-users me-1"></i> Staff Roster
-                </button>
                 <div class="dropdown dept-action-menu">
                     <button type="button" class="card-menu-btn" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Department actions">
                         <i class="fas fa-ellipsis-v"></i>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-premium dropdown-menu-end shadow-lg">
-                        <li><button type="button" class="dropdown-item dropdown-item-premium js-open-dept-roster" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" data-hod-name="<?php echo htmlspecialchars($dept['hod_name'] ?? 'None', ENT_QUOTES, 'UTF-8'); ?>">
-                            <i class="fas fa-users text-info"></i> View Staff Roster
+                        <li><button type="button" class="dropdown-item dropdown-item-premium js-view-dept-roster" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
+                            <i class="fas fa-users text-primary"></i> View Faculty Roster
                         </button></li>
                         <li><button type="button" class="dropdown-item dropdown-item-premium js-open-add-tech" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
                             <i class="fas fa-plus-circle text-success"></i> Add Program
@@ -95,15 +91,15 @@
                     <div class="tech-pill">
                         <div class="min-w-0 flex-grow-1">
                             <div class="fw-800 text-dark text-truncate" style="font-size: 0.88rem;"><?php echo htmlspecialchars($tech['name']); ?></div>
-                            <div class="text-muted small d-flex align-items-center gap-2 mt-1 text-nowrap">
-                                <span class="d-inline-flex align-items-center">
-                                    <i class="fas fa-user-graduate me-1" style="font-size: 0.72rem; color: #64748b;"></i>
-                                    <span class="fw-600" style="font-size: 0.78rem; color: #475569;"><?php echo $tech['student_count']; ?> Students</span>
+                            <div class="text-muted d-flex align-items-center gap-2 mt-1 text-nowrap" style="font-size: 0.73rem; color: #64748b;">
+                                <span class="d-inline-flex align-items-center" style="color: #64748b;">
+                                    <i class="fas fa-user-graduate me-1" style="font-size: 0.68rem; color: #94a3b8;"></i>
+                                    <span class="fw-600"><?php echo $tech['student_count']; ?> Students</span>
                                 </span>
-                                <span class="text-muted opacity-50" style="font-size: 0.7rem;">•</span>
-                                <span class="d-inline-flex align-items-center">
-                                    <i class="fas fa-chalkboard-teacher me-1" style="font-size: 0.72rem; color: #0284c7;"></i>
-                                    <span class="fw-600" style="font-size: 0.78rem; color: #0284c7;"><?php echo (int)($tech['staff_count'] ?? 0); ?> Staff</span>
+                                <span style="font-size: 0.65rem; color: #cbd5e1;">•</span>
+                                <span class="d-inline-flex align-items-center" style="color: #64748b;">
+                                    <i class="fas fa-chalkboard-teacher me-1" style="font-size: 0.68rem; color: #94a3b8;"></i>
+                                    <span class="fw-600"><?php echo (int)($tech['staff_count'] ?? 0); ?> Staff</span>
                                 </span>
                             </div>
                         </div>

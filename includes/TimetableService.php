@@ -188,9 +188,9 @@ class TimetableService {
         $technologies = [];
         if ($is_restricted_role) {
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
-            $tech_query = "SELECT t.id, t.name as tech_name, d.name as dept_name 
-                           FROM technologies t 
-                           JOIN departments d ON t.dept_id = d.id 
+            $tech_query = "SELECT t.id, t.name as tech_name, d.name as dept_name
+                           FROM technologies t
+                           JOIN departments d ON t.dept_id = d.id
                            WHERE d.institution_id = ? AND t.id IN ($tech_ph)
                            ORDER BY d.name, t.name";
             if ($stmt = $this->conn->prepare($tech_query)) {
@@ -203,10 +203,10 @@ class TimetableService {
                 $stmt->close();
             }
         } else {
-            $tech_query = "SELECT t.id, t.name as tech_name, d.name as dept_name 
-                           FROM technologies t 
-                           JOIN departments d ON t.dept_id = d.id 
-                           WHERE d.institution_id = ? 
+            $tech_query = "SELECT t.id, t.name as tech_name, d.name as dept_name
+                           FROM technologies t
+                           JOIN departments d ON t.dept_id = d.id
+                           WHERE d.institution_id = ?
                            ORDER BY d.name, t.name";
             if ($stmt = $this->conn->prepare($tech_query)) {
                 $stmt->bind_param("i", $this->institution_id);
@@ -300,12 +300,12 @@ class TimetableService {
         if (empty($class_name)) return $entries;
         if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, $selected_technology)) return $entries;
 
-        $sql = "SELECT t.*, s.subject_name, u.name as teacher_name 
-                FROM timetables t 
+        $sql = "SELECT t.*, s.subject_name, u.name as teacher_name
+                FROM timetables t
                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
-                LEFT JOIN users u ON t.staff_id = u.id 
+                LEFT JOIN users u ON t.staff_id = u.id
                 WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.class_name = ?";
-        
+
         $params = [$this->institution_id, $this->active_session_id, $this->active_session_id, $class_name];
         $types = "iiis";
 
@@ -352,12 +352,12 @@ class TimetableService {
         if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, $selected_technology)) return $entries;
         if ($is_restricted_role && !$this->isTeacherPermittedForUser($teacher_id, true, $user_tech_ids)) return $entries;
 
-        $sql = "SELECT t.*, s.subject_name, u.name as teacher_name 
-                FROM timetables t 
+        $sql = "SELECT t.*, s.subject_name, u.name as teacher_name
+                FROM timetables t
                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
-                LEFT JOIN users u ON t.staff_id = u.id 
+                LEFT JOIN users u ON t.staff_id = u.id
                 WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.staff_id = ?";
-        
+
         $params = [$this->institution_id, $this->active_session_id, $this->active_session_id, $teacher_id];
         $types = "iiii";
 
@@ -472,11 +472,11 @@ class TimetableService {
         $conflicts = [];
 
         // 1. Class & Section Check
-        $class_sql = "SELECT id FROM timetables 
-                      WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND day_of_week = ? 
+        $class_sql = "SELECT id FROM timetables
+                      WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND day_of_week = ?
                       AND start_time < ? AND end_time > ? AND id != ? AND class_name = ?
                       AND (technology_id = ? OR technology_id IS NULL OR ? IS NULL)";
-        
+
         if ($section !== null) {
             $class_sql .= " AND (section = ? OR section IS NULL OR section = '')";
             $stmt = $this->conn->prepare($class_sql);
@@ -493,8 +493,8 @@ class TimetableService {
 
         // 2. Teacher Check
         if ($staff_id > 0) {
-            $stmt = $this->conn->prepare("SELECT id FROM timetables 
-                                   WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND day_of_week = ? 
+            $stmt = $this->conn->prepare("SELECT id FROM timetables
+                                   WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND day_of_week = ?
                                    AND start_time < ? AND end_time > ? AND id != ? AND staff_id = ?");
             $stmt->bind_param("iiisssii", $this->institution_id, $this->active_session_id, $this->active_session_id, $day, $end, $start, $slot_id, $staff_id);
             $stmt->execute();
@@ -506,8 +506,8 @@ class TimetableService {
 
         // 3. Room Check
         if (!empty($room)) {
-            $stmt = $this->conn->prepare("SELECT id FROM timetables 
-                                   WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND day_of_week = ? 
+            $stmt = $this->conn->prepare("SELECT id FROM timetables
+                                   WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND day_of_week = ?
                                    AND start_time < ? AND end_time > ? AND id != ? AND room_number = ?");
             $stmt->bind_param("iiisssis", $this->institution_id, $this->active_session_id, $this->active_session_id, $day, $end, $start, $slot_id, $room);
             $stmt->execute();
@@ -677,7 +677,7 @@ class TimetableService {
         $color = $data['color_code'] ?? '#3b82f6';
         $repeat_days = $data['repeat_days'] ?? [];
         if (!is_array($repeat_days)) $repeat_days = [];
-        
+
         if ($slot_id > 0) {
             $repeat_days = [];
         } else {
@@ -707,12 +707,12 @@ class TimetableService {
 
             foreach ($all_days as $target_day) {
                 // Check overlaps
-                $ov_sql = "SELECT t.id, t.start_time, t.end_time, t.is_break, t.break_label, s.subject_name FROM timetables t 
+                $ov_sql = "SELECT t.id, t.start_time, t.end_time, t.is_break, t.break_label, s.subject_name FROM timetables t
                            LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
-                           WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.class_name = ? AND t.day_of_week = ? 
+                           WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.class_name = ? AND t.day_of_week = ?
                            AND t.start_time < ? AND t.end_time > ? AND t.id != ?
                            AND (t.technology_id = ? OR t.technology_id IS NULL OR ? IS NULL)";
-                
+
                 if ($section !== null) {
                     $ov_sql_run = $ov_sql . " AND (t.section = ? OR t.section IS NULL OR t.section = '')";
                     $ov_stmt = $this->conn->prepare($ov_sql_run);
@@ -721,7 +721,7 @@ class TimetableService {
                     $ov_stmt = $this->conn->prepare($ov_sql);
                     $ov_stmt->bind_param("iiissssiis", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name, $target_day, $end, $start, $slot_id, $tech_id, $tech_id);
                 }
-                
+
                 $ov_stmt->execute();
                 $ov_res = $ov_stmt->get_result();
                 if ($ov_res->num_rows > 0) {
@@ -775,7 +775,7 @@ class TimetableService {
                     $stmt = $this->conn->prepare("INSERT INTO timetables (institution_id, session_id, class_name, section, subject_id, technology_id, is_break, break_label, staff_id, day_of_week, start_time, end_time, room_number, color_code, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                     $stmt->bind_param("iissiiisisssssi", $this->institution_id, $this->active_session_id, $class_name, $section, $subject_id, $tech_id, $is_break, $break_label, $staff_id, $target_day, $start, $end, $room, $color, $user_id);
                 }
-                
+
                 if ($stmt->execute()) {
                     $success_count++;
                 } else {
@@ -815,7 +815,7 @@ class TimetableService {
 
                 $time_log = date('h:i A', strtotime($start)) . " - " . date('h:i A', strtotime($end));
                 $details = "Subject: $sub_log" . ($tech_log ? " [Tech: $tech_log]" : "") . " | Sec: " . ($section ?: 'Common') . " | Teacher: $staff_log | Time: $time_log";
-                
+
                 $full_log = "Saved/Updated $success_count slots for Class: $class_name ($details) on $day";
                 if (!empty($repeat_days)) {
                     $full_log .= " (Repeated: " . implode(', ', $repeat_days) . ")";
@@ -862,7 +862,7 @@ class TimetableService {
 
         $stmt = $this->conn->prepare("DELETE FROM timetables WHERE id=? AND institution_id=? AND (session_id = ? OR ? = -1)");
         $stmt->bind_param("iiii", $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
-        
+
         if ($stmt->execute()) {
             $slot_desc = ($slot_info['subject_name'] ?? 'Unknown') . " (" . ($slot_info['class_name'] ?? 'Unknown') . " - " . ($slot_info['day_of_week'] ?? 'Unknown') . ")";
             if (function_exists('logAdminAction')) {
@@ -897,7 +897,7 @@ class TimetableService {
         $empty_time = '00:00:00';
         $no_staff = null;
         $no_room = '';
-        
+
         $dup_subject_id = !empty($slot['subject_id']) && (int)$slot['subject_id'] > 0 ? (int)$slot['subject_id'] : null;
         $dup_tech_id = !empty($slot['technology_id']) && (int)$slot['technology_id'] > 0 ? (int)$slot['technology_id'] : null;
         if ($slot['is_break']) {
@@ -905,19 +905,19 @@ class TimetableService {
             $dup_tech_id = $dup_tech_id > 0 ? $dup_tech_id : null;
         }
 
-        $ins->bind_param("iissiiisissss", 
-            $this->institution_id, 
-            $slot['session_id'], 
-            $slot['class_name'], 
+        $ins->bind_param("iissiiisissss",
+            $this->institution_id,
+            $slot['session_id'],
+            $slot['class_name'],
             $slot['section'],
-            $dup_subject_id, 
+            $dup_subject_id,
             $dup_tech_id,
-            $slot['is_break'], 
-            $slot['break_label'], 
-            $no_staff, 
-            $slot['day_of_week'], 
-            $empty_time, 
-            $empty_time, 
+            $slot['is_break'],
+            $slot['break_label'],
+            $no_staff,
+            $slot['day_of_week'],
+            $empty_time,
+            $empty_time,
             $no_room
         );
 
@@ -961,7 +961,7 @@ class TimetableService {
                     FROM timetables t
                     LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                     WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.class_name = ?";
-        
+
         if ($from_section !== '') {
             $src_sql .= " AND t.section = ?";
             $src_stmt = $this->conn->prepare($src_sql);
@@ -986,9 +986,9 @@ class TimetableService {
         $lock_name = "timetable_lock_" . $this->institution_id . "_" . md5($to_class);
         $lock_acquired = false;
         $this->conn->begin_transaction();
-        
+
         try {
-            $lock_stmt = $this->conn->prepare("SELECT GET_LOCK(?, 30)"); 
+            $lock_stmt = $this->conn->prepare("SELECT GET_LOCK(?, 30)");
             $lock_stmt->bind_param("s", $lock_name);
             $lock_stmt->execute();
             $lock_res = $lock_stmt->get_result()->fetch_row()[0];
@@ -1102,11 +1102,11 @@ class TimetableService {
 
                 $check_stmt->execute();
                 if ($check_stmt->get_result()->num_rows > 0) {
-                    $skipped_conflict++; 
-                    continue; 
+                    $skipped_conflict++;
+                    continue;
                 }
 
-                $ins_stmt->bind_param("iissiiisissss", 
+                $ins_stmt->bind_param("iissiiisissss",
                     $this->institution_id, $this->active_session_id, $to_class, $to_section, $new_subject_id, $new_tech_id, $slot['is_break'], $slot['break_label'], $s_staff, $slot['day_of_week'], $slot['start_time'], $slot['end_time'], $s_room
                 );
                 if ($ins_stmt->execute()) {
@@ -1119,18 +1119,18 @@ class TimetableService {
             $ins_stmt->close();
 
             $this->conn->commit();
-            
+
             if (function_exists('logAdminAction')) {
                 logAdminAction($this->conn, $this->institution_id, $user_email, "TIMETABLE_COPY", "Copied timetable from $from_class ($from_section) to $to_class ($to_section). Slots copied: $copied_count");
             }
             $msg = "Successfully copied all $copied_count slots.";
             $st = 'success';
-            
+
             if ($copied_count < $total_source || $skipped_subject > 0) {
                 $reasons = [];
                 if ($skipped_conflict > 0) $reasons[] = "$skipped_conflict skipped due to scheduling conflicts";
                 if ($skipped_subject > 0) $reasons[] = "$skipped_subject copied as 'Need Setup' placeholders due to unmapped subjects in target class";
-                
+
                 if ($copied_count == 0) {
                     $st = 'error';
                     $msg = "Copy failed. " . implode(" & ", $reasons);
@@ -1176,7 +1176,7 @@ class TimetableService {
         if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, (int)$slot_data['technology_id'], (int)$slot_data['subject_technology_id'])) {
             return ['status' => 'error', 'message' => 'You are not authorized for this timetable slot.'];
         }
-        
+
         $class_name = $slot_data['class_name'];
         $start = $slot_data['start_time'];
         $end = $slot_data['end_time'];
@@ -1184,7 +1184,7 @@ class TimetableService {
         $room = $slot_data['room_number'];
         $section = $slot_data['section'];
         $tech_id = (int)$slot_data['technology_id'];
-        
+
         // Check class overlap
         $ov_stmt = $this->conn->prepare("SELECT id FROM timetables WHERE institution_id=? AND (session_id = ? OR ? = -1) AND class_name=? AND day_of_week=? AND start_time < ? AND end_time > ? AND id != ? AND (technology_id = ? OR technology_id IS NULL OR ? IS NULL) AND (section = ? OR section IS NULL OR section = '' OR ? IS NULL)");
         $sec_val = $section;
@@ -1223,7 +1223,7 @@ class TimetableService {
 
         $stmt = $this->conn->prepare("UPDATE timetables SET day_of_week = ? WHERE id = ? AND institution_id = ? AND (session_id = ? OR ? = -1)");
         $stmt->bind_param("siiii", $new_day, $slot_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
-        
+
         if ($stmt->execute()) {
             $get_sub = $this->conn->prepare("SELECT t.class_name, COALESCE(s.subject_name, t.break_label) as subject_name FROM timetables t LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id WHERE t.id = ? AND t.institution_id = ?");
             $get_sub->bind_param("ii", $slot_id, $this->institution_id);
@@ -1267,9 +1267,9 @@ class TimetableService {
 
         // Get Technologies
         $all_technologies = [];
-        $tech_sql = "SELECT t.id, t.name as tech_name, d.name as dept_name 
-                     FROM technologies t 
-                     JOIN departments d ON t.dept_id = d.id 
+        $tech_sql = "SELECT t.id, t.name as tech_name, d.name as dept_name
+                     FROM technologies t
+                     JOIN departments d ON t.dept_id = d.id
                      WHERE d.institution_id = ?";
 
         if ($is_restricted_role) {
@@ -1806,11 +1806,11 @@ class TimetableService {
 
                 $days_list = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
                 $slots_per_day = 8; // 8 AM to 4 PM
-                
+
                 $day_idx = (int)floor(($subject_count - 1) / $slots_per_day);
                 $target_day = $days_list[$day_idx % 7];
                 $slot_offset = ($subject_count - 1) % $slots_per_day;
-                
+
                 $start_hour  = 8 + $slot_offset;
                 $auto_start  = sprintf('%02d:00:00', $start_hour);
                 $auto_end    = sprintf('%02d:00:00', $start_hour + 1);
@@ -2113,11 +2113,39 @@ class TimetableService {
             $stmt_sub->close();
         }
 
+        // Count students per class
+        $class_student_counts = [];
+        $stmt_csc = $this->conn->prepare("SELECT class_name, COUNT(*) as cnt FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND status = 'active' AND class_name != '' AND class_name IS NOT NULL GROUP BY class_name");
+        if ($stmt_csc) {
+            $stmt_csc->bind_param("iii", $this->institution_id, $this->active_session_id, $this->active_session_id);
+            $stmt_csc->execute();
+            $res_csc = $stmt_csc->get_result();
+            while ($row = $res_csc->fetch_assoc()) {
+                $class_student_counts[trim($row['class_name'])] = (int)$row['cnt'];
+            }
+            $stmt_csc->close();
+        }
+
+        // Count students per section
+        $section_student_counts = [];
+        $stmt_ssc = $this->conn->prepare("SELECT section, COUNT(*) as cnt FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND status = 'active' AND section != '' AND section IS NOT NULL GROUP BY section");
+        if ($stmt_ssc) {
+            $stmt_ssc->bind_param("iii", $this->institution_id, $this->active_session_id, $this->active_session_id);
+            $stmt_ssc->execute();
+            $res_ssc = $stmt_ssc->get_result();
+            while ($row = $res_ssc->fetch_assoc()) {
+                $section_student_counts[trim($row['section'])] = (int)$row['cnt'];
+            }
+            $stmt_ssc->close();
+        }
+
         return [
-            'classes'        => $classes,
-            'sections'       => $sections,
-            'total_students' => $total_students,
-            'total_subjects' => $total_subjects
+            'classes'                => $classes,
+            'sections'               => $sections,
+            'class_student_counts'   => $class_student_counts,
+            'section_student_counts' => $section_student_counts,
+            'total_students'         => $total_students,
+            'total_subjects'         => $total_subjects
         ];
     }
 
@@ -2351,7 +2379,7 @@ class TimetableService {
         }
 
         $raw_slots = [];
-        $sql = "SELECT t.*, 
+        $sql = "SELECT t.*,
                        s.subject_name, s.code as subject_code,
                        u.name as teacher_name,
                        tech.name as technology_name
@@ -2517,7 +2545,7 @@ class TimetableService {
         if ($selected_technology === 0 && !empty($technologies)) {
             $selected_technology = (int)$technologies[0]['id'];
         }
-        $availability_day = $params['day'] ?? date('l'); 
+        $availability_day = $params['day'] ?? date('l');
 
         $sections = [];
         if ($view_mode === 'class' && !empty($selected_class)) {
@@ -2530,7 +2558,7 @@ class TimetableService {
         $entries = [];
         $avail_entries = [];
         $days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-        $today_day = date('l'); 
+        $today_day = date('l');
 
         if ($view_mode === 'availability') {
             $avail_entries = $this->getAvailabilityHeatmap($availability_day, $staff, $is_restricted_role, $user_tech_ids);
@@ -2587,11 +2615,11 @@ class TimetableService {
         $timetable = [];
         foreach ($days as $d) $timetable[$d] = [];
 
-        $sql = "SELECT t.*, s.subject_name, u.name as teacher_name 
+        $sql = "SELECT t.*, s.subject_name, u.name as teacher_name
                 FROM timetables t
                 LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
                 LEFT JOIN users u ON t.staff_id = u.id AND u.institution_id = t.institution_id
-                WHERE t.institution_id = ? AND (t.session_id = ? OR t.session_id = 0) AND t.class_name = ? 
+                WHERE t.institution_id = ? AND (t.session_id = ? OR t.session_id = 0) AND t.class_name = ?
                 AND (t.section = ? OR t.section = '0' OR t.section = '' OR t.section IS NULL)
                 AND (t.department_id = ? OR t.department_id IS NULL OR t.department_id = 0)
                 AND (t.technology_id = ? OR t.technology_id IS NULL OR t.technology_id = 0)

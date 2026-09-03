@@ -196,15 +196,116 @@
             });
     }
 
+    function openDeptRoster(deptId, deptName) {
+        const titleEl = document.getElementById('deptRosterTitle');
+        const contentEl = document.getElementById('deptRosterContent');
+        if (titleEl) titleEl.textContent = (deptName || 'Department') + ' — Faculty Roster';
+        if (contentEl) {
+            contentEl.innerHTML = `
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status"></div>
+                    <p class="text-muted small mt-2 mb-0">Loading department roster...</p>
+                </div>
+            `;
+        }
+
+        const modalEl = document.getElementById('departmentRosterModal');
+        if (modalEl && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        fetch(getEndpoint('departments.php?ajax=1&action=get_dept_roster&dept_id=' + encodeURIComponent(deptId)))
+            .then(r => r.json())
+            .then(data => {
+                if (!contentEl) return;
+                const roster = data.roster || [];
+                if (!roster.length) {
+                    contentEl.innerHTML = `
+                        <div class="text-center py-5 text-muted">
+                            <i class="fas fa-users-slash fs-2 text-slate-300 mb-2 d-block"></i>
+                            <h6 class="fw-bold text-slate-700">No Faculty Assigned</h6>
+                            <p class="small text-muted mb-0">No staff members are currently associated with this department.</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                let html = `
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead class="bg-light text-slate-600 small fw-bold">
+                                <tr>
+                                    <th class="ps-4">Staff Member</th>
+                                    <th>Account Role</th>
+                                    <th>Assigned Programs</th>
+                                    <th>Weekly Load</th>
+                                    <th class="pe-4 text-end">Contact</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                `;
+
+                roster.forEach(m => {
+                    const name = escapeHtml(m.name || 'Unknown');
+                    const desig = escapeHtml(m.designation || (m.role ? ucfirst(m.role) : 'Faculty Member'));
+                    const role = escapeHtml(ucfirst(m.role || 'staff'));
+                    const email = escapeHtml(m.email || '');
+                    const phone = escapeHtml(m.phone && m.phone !== '---' ? m.phone : 'Not Set');
+                    const programs = escapeHtml(m.assigned_programs || 'General');
+                    const load = `${parseInt(m.subjects_count, 10) || 0} Subj · ${parseInt(m.weekly_periods, 10) || 0} Periods`;
+
+                    html += `
+                        <tr class="border-bottom">
+                            <td class="ps-4 py-3">
+                                <div class="fw-bold text-slate-900">${name}</div>
+                                <div class="small fw-semibold text-primary"><i class="fas fa-briefcase me-1" style="font-size:0.75rem;"></i>${desig}</div>
+                                <div class="text-muted small" style="font-size:0.75rem;">${email}</div>
+                            </td>
+                            <td>
+                                <span class="badge bg-light text-slate-700 border rounded-pill px-2.5 py-1 small fw-bold">
+                                    ${role}
+                                </span>
+                            </td>
+                            <td>
+                                <span class="small text-slate-600">${programs}</span>
+                            </td>
+                            <td>
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1 small">
+                                    ${load}
+                                </span>
+                            </td>
+                            <td class="pe-4 text-end small text-muted">
+                                ${phone}
+                            </td>
+                        </tr>
+                    `;
+                });
+
+                html += `
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+                contentEl.innerHTML = html;
+            })
+            .catch(() => {
+                if (contentEl) {
+                    contentEl.innerHTML = `
+                        <div class="alert alert-danger m-4">Failed to load department roster.</div>
+                    `;
+                }
+            });
+    }
+
     // Bind Delegated Events
     if (!window.departmentHandlersBound) {
         window.departmentHandlersBound = true;
 
         document.addEventListener('click', function(e) {
-            const openRoster = e.target.closest('.js-open-dept-roster');
-            if (openRoster) {
+            const rosterBtn = e.target.closest('.js-view-dept-roster');
+            if (rosterBtn) {
                 e.preventDefault();
-                openDepartmentRoster(openRoster.dataset.deptId, openRoster.dataset.deptName, openRoster.dataset.hodName);
+                openDeptRoster(rosterBtn.dataset.deptId, rosterBtn.dataset.deptName);
                 return;
             }
 
@@ -265,123 +366,10 @@
         return str.charAt(0).toUpperCase() + str.slice(1);
     }
 
-    function openDepartmentRoster(deptId, deptName, hodName) {
-        const modalEl = document.getElementById('departmentRosterModal');
-        if (!modalEl || typeof bootstrap === 'undefined') return;
-
-        const subTitle = document.getElementById('rosterDeptSubheading');
-        const countFaculty = document.getElementById('rosterTotalFaculty');
-        const countSubjects = document.getElementById('rosterTotalSubjects');
-        const countPeriods = document.getElementById('rosterTotalPeriods');
-        const tableBody = document.getElementById('rosterTableBody');
-        const tableWrap = document.getElementById('rosterTableWrapper');
-        const emptyState = document.getElementById('rosterEmptyState');
-
-        if (subTitle) {
-            subTitle.textContent = `${deptName} · Head of Department: ${hodName || 'None'}`;
-        }
-        if (tableBody) {
-            tableBody.innerHTML = `
-                <tr>
-                    <td colspan="6" class="text-center py-4 text-muted">
-                        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                        Loading department faculty roster...
-                    </td>
-                </tr>`;
-        }
-        if (tableWrap) tableWrap.classList.remove('d-none');
-        if (emptyState) emptyState.classList.add('d-none');
-
-        const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
-        bsModal.show();
-
-        fetch(`departments.php?action=get_dept_roster&dept_id=${encodeURIComponent(deptId)}&ajax=1`)
-            .then(r => r.json())
-            .then(d => {
-                if (d.status !== 'success' || !Array.isArray(d.roster) || d.roster.length === 0) {
-                    if (tableWrap) tableWrap.classList.add('d-none');
-                    if (emptyState) emptyState.classList.remove('d-none');
-                    if (countFaculty) countFaculty.textContent = '0';
-                    if (countSubjects) countSubjects.textContent = '0';
-                    if (countPeriods) countPeriods.textContent = '0';
-                    return;
-                }
-
-                let totalSubj = 0;
-                let totalPeriods = 0;
-                let html = '';
-
-                d.roster.forEach(staff => {
-                    const subCount = parseInt(staff.subjects_count, 10) || 0;
-                    const perCount = parseInt(staff.weekly_periods, 10) || 0;
-                    totalSubj += subCount;
-                    totalPeriods += perCount;
-
-                    const roleBadge = staff.role === 'hod'
-                        ? '<span class="badge bg-warning-subtle text-warning fw-bold">HOD</span>'
-                        : (staff.role === 'coordinator'
-                            ? '<span class="badge bg-info-subtle text-info fw-bold">Coordinator</span>'
-                            : '<span class="badge bg-light text-dark fw-bold border">Teacher</span>');
-
-                    const statusBadge = staff.status === 'blocked'
-                        ? '<span class="badge bg-danger-subtle text-danger">Blocked</span>'
-                        : '<span class="badge bg-success-subtle text-success">Active</span>';
-
-                    const programs = staff.assigned_programs
-                        ? staff.assigned_programs.split(', ').map(p => `<span class="badge bg-primary-subtle text-primary me-1 mb-1">${escapeHtml(p)}</span>`).join('')
-                        : '<span class="text-muted small">General Dept</span>';
-
-                    html += `
-                        <tr>
-                            <td>
-                                <div class="d-flex align-items-center gap-2">
-                                    <div class="dept-avatar" style="width:34px;height:34px;font-size:0.85rem;background:#4f46e5;color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;">
-                                        ${escapeHtml(staff.name.charAt(0).toUpperCase())}
-                                    </div>
-                                    <div>
-                                        <div class="fw-bold text-dark">${escapeHtml(staff.name)}</div>
-                                        <div class="small text-muted">${escapeHtml(staff.email || '—')}</div>
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <div class="d-flex flex-column gap-1">
-                                    <div>${roleBadge} ${statusBadge}</div>
-                                    <small class="text-muted">${escapeHtml(staff.designation || ucfirst(staff.role))}</small>
-                                </div>
-                            </td>
-                            <td>${programs}</td>
-                            <td class="text-center fw-bold text-primary">${subCount}</td>
-                            <td class="text-center fw-bold text-info">${perCount}</td>
-                            <td>
-                                <div class="small"><i class="fas fa-phone text-muted me-1"></i>${escapeHtml(staff.phone || '—')}</div>
-                            </td>
-                        </tr>`;
-                });
-
-                if (countFaculty) countFaculty.textContent = d.roster.length;
-                if (countSubjects) countSubjects.textContent = totalSubj;
-                if (countPeriods) countPeriods.textContent = totalPeriods;
-                if (tableBody) tableBody.innerHTML = html;
-                if (tableWrap) tableWrap.classList.remove('d-none');
-                if (emptyState) emptyState.classList.add('d-none');
-            })
-            .catch(err => {
-                if (tableBody) {
-                    tableBody.innerHTML = `
-                        <tr>
-                            <td colspan="6" class="text-center py-4 text-danger">
-                                <i class="fas fa-exclamation-triangle me-1"></i> Failed to load faculty roster.
-                            </td>
-                        </tr>`;
-                }
-            });
-    }
-
+    window.openDeptRoster = openDeptRoster;
     window.openAddTech = openAddTech;
     window.openEditDept = openEditDept;
     window.openEditTech = openEditTech;
-    window.openDepartmentRoster = openDepartmentRoster;
     window.confirmDeleteDept = confirmDeleteDept;
     window.confirmDeleteTech = confirmDeleteTech;
 })();

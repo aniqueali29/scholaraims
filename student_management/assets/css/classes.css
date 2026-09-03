@@ -173,16 +173,42 @@
     transition: all 0.2s ease;
 }
 
+.panel-section-header {
+    margin-bottom: 1.25rem !important;
+    padding-bottom: 0.85rem !important;
+}
+
 .panel-section-icon {
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
-    border-radius: 9px;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    border-radius: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.85rem;
+    font-size: 1.05rem;
     flex-shrink: 0;
+}
+
+/* ── Canonical Dim Tag System ────────────────────────────────── */
+.dept-meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5.5px;
+    background: #f8fafc;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+    font-size: 0.74rem;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 9999px;
+    line-height: 1.4;
+    transition: all 0.15s ease;
+}
+
+.dept-meta-pill i {
+    font-size: 0.68rem;
+    color: #64748b;
 }
 
 @media (min-width: 992px) {
@@ -191,7 +217,98 @@
     }
 }
 
-/* ── Interactive Pill Badges ─────────────────────────────────── */
+/* ── Entity Responsive Cards Grid ────────────────────────────── */
+.class-grid-responsive {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px;
+}
+
+.class-item-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+}
+
+.class-item-card:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+    transform: translateY(-1.5px);
+}
+
+.class-item-avatar {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    border-radius: 10px;
+    background: rgba(79, 70, 229, 0.08);
+    color: #4f46e5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+
+.class-item-avatar.section-avatar {
+    background: rgba(2, 132, 199, 0.08);
+    color: #0284c7;
+}
+
+.class-item-title {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: #1e293b;
+    line-height: 1.25;
+}
+
+.class-item-subtitle {
+    font-size: 0.73rem;
+    color: #64748b;
+    font-weight: 600;
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.btn-action-dim {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #64748b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+    cursor: pointer;
+    padding: 0;
+}
+
+.btn-action-dim:hover {
+    background: var(--sa-primary, #4f46e5);
+    border-color: var(--sa-primary, #4f46e5);
+    color: #ffffff;
+    transform: scale(1.05);
+}
+
+.btn-action-dim.section-btn:hover {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+}
+
+/* ── Legacy Fallback Pill Badges ─────────────────────────────── */
 .class-pill {
     background: #f8fafc;
     border: 1px solid #e2e8f0;
@@ -247,12 +364,6 @@
 .class-pill-btn:hover {
     background: var(--sa-primary, #4f46e5);
     border-color: var(--sa-primary, #4f46e5);
-    color: #ffffff;
-}
-
-.class-pill.section-pill .class-pill-btn:hover {
-    background: #0284c7;
-    border-color: #0284c7;
     color: #ffffff;
 }
 
