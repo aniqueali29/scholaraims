@@ -42,7 +42,6 @@ if (!$isAjax && !isset($_SERVER['HTTP_X_REQUESTED_WITH']) && !defined('APP_SHELL
 <div class="sa-module-page">
     <?php require_once(__DIR__ . '/../views/settings/modules/header.php'); ?>
     <?php require_once(__DIR__ . '/../views/settings/modules/catalog_grid.php'); ?>
-    <?php require_once(__DIR__ . '/../views/settings/modules/premium_addons.php'); ?>
 </div>
 
 <script src="assets/js/module_management.js?v=<?= filemtime(__DIR__ . '/../assets/js/module_management.js') ?>"></script>
