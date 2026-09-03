@@ -61,4 +61,18 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
     </div>
     <?php endif; ?>
 </div>
+
+<!-- ── Bottom Actions Bar ─────────────────────────────────────────── -->
+<div class="module-save-footer mt-4 mb-4 d-flex align-items-center justify-content-between flex-wrap gap-3">
+    <div class="d-flex align-items-center gap-2 text-muted small">
+        <i class="ti ti-info-circle text-primary fs-5 flex-shrink-0"></i>
+        <span>Module changes take effect immediately across all user portals and navigation sidebars upon saving.</span>
+    </div>
+    <div class="d-flex align-items-center gap-2 w-100 w-sm-auto justify-content-end">
+        <button type="button" class="btn btn-primary rounded-pill px-4 py-2.5 text-nowrap shadow-sm d-flex align-items-center justify-content-center gap-2 btn-save-settings w-100 w-sm-auto" data-module-action="save-settings">
+            <i class="ti ti-device-floppy fs-5"></i> Save Changes
+        </button>
+    </div>
+</div>
+
 <input type="hidden" id="csrf_token_val" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
