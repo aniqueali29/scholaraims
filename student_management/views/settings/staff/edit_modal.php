@@ -51,19 +51,19 @@ if (!defined('CSP_NONCE')) exit;
                     <div class="tab-pane fade show active" id="edit-details-tab" role="tabpanel" aria-labelledby="edit-details-tab-btn">
                         <!-- Compact Photo Upload Strip -->
                         <div class="staff-compact-photo-card d-flex align-items-center gap-3 mb-3">
-                            <div class="staff-compact-avatar position-relative" id="edit_staff_photo_preview" title="Click to update photograph" onclick="document.getElementById('edit_staff_photo_input').click()">
+                            <label for="edit_staff_photo_input" class="staff-compact-avatar position-relative mb-0" id="edit_staff_photo_preview" title="Click to update photograph">
                                 <i class="ti ti-camera fs-5 text-muted"></i>
-                            </div>
+                            </label>
                             <div class="flex-grow-1 min-w-0">
                                 <div class="d-flex align-items-center gap-2 mb-1">
-                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0.5 px-2.5 rounded-pill" style="font-size: 0.75rem;" onclick="document.getElementById('edit_staff_photo_input').click()">
+                                    <label for="edit_staff_photo_input" class="btn btn-sm btn-outline-secondary py-0.5 px-2.5 rounded-pill mb-0" style="font-size: 0.75rem; cursor: pointer;">
                                         <i class="ti ti-upload me-1"></i>Change Photo
-                                    </button>
+                                    </label>
                                     <span class="text-muted small" style="font-size: 0.72rem;">JPG, PNG, or WEBP (Max 2MB)</span>
                                 </div>
                                 <div class="text-muted" style="font-size: 0.72rem;">Profile photograph displayed in personnel listings and official documents.</div>
                             </div>
-                            <input type="file" id="edit_staff_photo_input" name="profile_photo" class="d-none" accept="image/*" data-staff-change="preview-avatar" data-preview="edit_staff_photo_preview">
+                            <input type="file" id="edit_staff_photo_input" name="profile_photo" class="d-none" accept="image/jpeg,image/png,image/webp" data-staff-change="preview-avatar" data-preview="edit_staff_photo_preview">
                         </div>
 
                         <!-- Core Identity Details -->
