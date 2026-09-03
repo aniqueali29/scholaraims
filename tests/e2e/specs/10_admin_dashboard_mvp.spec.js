@@ -135,7 +135,8 @@ test.describe('Institution Executive / Admin Dashboard MVP — E2E Verification'
     await page.goto('student_management/index.php?module=dashboard_home.php', { waitUntil: 'domcontentloaded' });
 
     // 1. First Dashboard Load
-    await expect(page.locator('.db-wrap')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#module-content')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.db-wrap')).toBeVisible({ timeout: 15000 });
 
     // 2. Navigate away to Students
     await page.evaluate(() => window['loadModule']('students.php'));

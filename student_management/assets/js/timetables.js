@@ -270,7 +270,7 @@
         const form = document.getElementById('slotForm');
         if (!form) return;
         const fd = new FormData(form);
-        fd.append('action', 'check_conflicts');
+        fd.set('action', 'check_conflicts');
         
         fetch('timetables.php?ajax=1', { method: 'POST', body: fd })
         .then(r => r.json())

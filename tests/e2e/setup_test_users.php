@@ -236,7 +236,9 @@ function seedFinanceFixtures(mysqli $conn): void
     $conn->query("INSERT IGNORE INTO institutions (id, institution_name, institution_code, email, approval_status) VALUES (2, 'E2E_TEST_TENANT2', 'E2E2', 'tenant2@scholaraims.test', 'approved')");
 
     $session1 = ensureE2eSession($conn, 1, 'E2E Finance Session');
+    $conn->query("INSERT IGNORE INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (1, 'E2E_INACTIVE_SESSION', 'E2E_INACTIVE_SESSION', '2024-01-01', '2024-12-31', 0)");
     $session2 = ensureE2eSession($conn, 2, 'E2E Tenant2 Session');
+    $conn->query("INSERT INTO library_books (institution_id, title, author, isbn, total_qty, available_qty) VALUES (1, 'E2E_RESERVE_TEST_BOOK', 'E2E Author', '978-0000000001', 1, 0) ON DUPLICATE KEY UPDATE available_qty = 0");
 
     $refs = [
         'E2E_TEST_CASH_PAY',
