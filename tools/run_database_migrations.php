@@ -7,7 +7,7 @@ require_once __DIR__ . '/cli_only.php';
  * and logs applied migrations in a tracking table.
  * 
  * Usage:
- *   php tools/run_database_migrations.php
+ *   php tools/run_database_migrations.php [--database=<name>]
  */
 
 define('SUPPRESS_ERROR_HANDLER', true);
