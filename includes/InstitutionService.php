@@ -100,6 +100,7 @@ class InstitutionService {
             'captcha_settings'         => $captcha_settings,
             'active_tab'               => $active_tab,
             'displayLogo'              => getInstitutionLogo($institution),
+            'displaySmallLogo'         => getInstitutionSmallLogo($institution),
             'displayFavicon'           => getInstitutionFavicon($institution)
         ];
     }

@@ -164,6 +164,7 @@ $sms_settings             = $profileData['sms_settings'];
 $captcha_settings         = $profileData['captcha_settings'];
 $active_tab               = $profileData['active_tab'];
 $displayLogo              = $profileData['displayLogo'];
+$displaySmallLogo         = $profileData['displaySmallLogo'] ?? $displayLogo;
 $displayFavicon           = $profileData['displayFavicon'];
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);

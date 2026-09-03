@@ -548,6 +548,22 @@ function getInstitutionLogo($institution) {
 }
 
 /**
+ * Returns the correct Small Logo path with default fallback
+ */
+function getInstitutionSmallLogo($institution) {
+    $custom = trim($institution['logo_small_path'] ?? '');
+    if (!empty($custom)) {
+        $basePath = realpath(__DIR__ . '/../');
+        $fullPath = realpath(__DIR__ . '/../' . $custom);
+
+        if ($fullPath && $basePath && str_starts_with($fullPath, $basePath) && file_exists($fullPath)) {
+            return '../' . $custom;
+        }
+    }
+    return getInstitutionLogo($institution);
+}
+
+/**
  * Returns the correct Favicon path with default fallback
  */
 function getInstitutionFavicon($institution) {
