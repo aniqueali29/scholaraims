@@ -55,10 +55,11 @@ $active_sess  = (int)($institution['active_session_id'] ?? -1);
 $needs_initial_setup = !empty($capabilities['is_admin'])
     && DashboardService::needsInitialSetup($conn, $institution_id);
 
-// Admin view switcher support
-if (!empty($capabilities['is_admin']) && !empty($_GET['view'])) {
+// Access-controlled view switcher support with fail-closed validation
+if (!empty($_GET['view'])) {
     $reqView = strtolower(trim((string)$_GET['view']));
-    if (in_array($reqView, ['institution_admin', 'faculty', 'finance', 'admissions', 'general'], true)) {
+    if ($reqView === 'executive') $reqView = 'institution_admin';
+    if (!empty($capabilities['allowed_views']) && isset($capabilities['allowed_views'][$reqView])) {
         $capabilities['dashboard_view'] = $reqView;
     }
 }

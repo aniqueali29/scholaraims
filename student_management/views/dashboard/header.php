@@ -50,20 +50,18 @@ $viewMeta = match($dashView) {
         <h1 class="welcome-title text-white"><?= $viewMeta['title'] ?></h1>
         <p class="welcome-subtitle text-white-50 mb-0"><?= $viewMeta['subtitle'] ?></p>
 
-        <?php if (!empty($capabilities['is_admin'])): ?>
+        <?php 
+        $allowedViews = $capabilities['allowed_views'] ?? [];
+        if (count($allowedViews) > 1): 
+        ?>
         <div class="dash-view-switcher mt-3">
-            <button type="button" class="dash-view-pill <?= $dashView === 'institution_admin' ? 'active' : '' ?>" data-dashboard-view-switch="institution_admin">
-                <i class="fas fa-shield-halved"></i> Executive
+            <?php foreach ($allowedViews as $vKey => $vMeta): ?>
+            <button type="button" 
+                    class="dash-view-pill <?= $dashView === $vKey ? 'active' : '' ?>" 
+                    data-dashboard-view-switch="<?= htmlspecialchars($vKey) ?>">
+                <i class="fas <?= htmlspecialchars($vMeta['icon']) ?>"></i> <?= htmlspecialchars($vMeta['label']) ?>
             </button>
-            <button type="button" class="dash-view-pill <?= $dashView === 'faculty' ? 'active' : '' ?>" data-dashboard-view-switch="faculty">
-                <i class="fas fa-chalkboard-teacher"></i> Faculty
-            </button>
-            <button type="button" class="dash-view-pill <?= $dashView === 'finance' ? 'active' : '' ?>" data-dashboard-view-switch="finance">
-                <i class="fas fa-coins"></i> Finance
-            </button>
-            <button type="button" class="dash-view-pill <?= $dashView === 'admissions' ? 'active' : '' ?>" data-dashboard-view-switch="admissions">
-                <i class="fas fa-user-plus"></i> Admissions
-            </button>
+            <?php endforeach; ?>
         </div>
         <?php endif; ?>
     </div>

@@ -83,15 +83,18 @@ class DashboardService {
             }
         }
 
+        $appBase = function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/scholaraims/';
         $profilePic = '';
 
         // 1. Staff/profile photo
         if (!empty($userData['profile_photo'])) {
             $staffPhoto = basename((string)$userData['profile_photo']);
             $isPlaceholderPhoto = in_array(strtolower($staffPhoto), ['staff', 'default', 'avatar', 'user', 'none'], true);
-            $staffPhotoPath = __DIR__ . '/../uploads/' . $staffPhoto;
-            if (!$isPlaceholderPhoto && is_file($staffPhotoPath)) {
-                $profilePic = 'api/view_attachment.php?file=' . rawurlencode($staffPhoto) . '&v=' . rawurlencode((string)filemtime($staffPhotoPath));
+            $avatarPath = __DIR__ . '/../uploads/avatars/' . $staffPhoto;
+            $legacyPath = __DIR__ . '/../uploads/' . $staffPhoto;
+            if (!$isPlaceholderPhoto && (is_file($avatarPath) || is_file($legacyPath))) {
+                $v = is_file($avatarPath) ? filemtime($avatarPath) : filemtime($legacyPath);
+                $profilePic = $appBase . 'api/view_avatar.php?user_id=' . $uid . '&v=' . rawurlencode((string)$v);
             }
         }
 
@@ -102,7 +105,7 @@ class DashboardService {
             $exts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
             foreach ($exts as $ext) {
                 if (file_exists($upload_dir_abs . $email_hash . '.' . $ext)) {
-                    $profilePic = 'api/view_avatar.php?user_id=' . $uid . '&v=' . rawurlencode((string)filemtime($upload_dir_abs . $email_hash . '.' . $ext));
+                    $profilePic = $appBase . 'api/view_avatar.php?user_id=' . $uid . '&v=' . rawurlencode((string)filemtime($upload_dir_abs . $email_hash . '.' . $ext));
                     break;
                 }
             }
@@ -112,7 +115,7 @@ class DashboardService {
         if (empty($profilePic) && !empty($institution['logo_small_path'])) {
             $candidateSmall = __DIR__ . '/../' . ltrim($institution['logo_small_path'], '/\\');
             if (file_exists($candidateSmall)) {
-                $profilePic = '../' . ltrim($institution['logo_small_path'], '/\\');
+                $profilePic = $appBase . ltrim(str_replace(['..', '\\'], ['', '/'], $institution['logo_small_path']), '/');
             }
         }
 
@@ -120,7 +123,7 @@ class DashboardService {
         if (empty($profilePic) && !empty($institution['favicon_path'])) {
             $favCandidate = __DIR__ . '/../' . ltrim($institution['favicon_path'], '/\\');
             if (file_exists($favCandidate)) {
-                $profilePic = '../' . ltrim($institution['favicon_path'], '/\\');
+                $profilePic = $appBase . ltrim(str_replace(['..', '\\'], ['', '/'], $institution['favicon_path']), '/');
             }
         }
 
@@ -128,7 +131,7 @@ class DashboardService {
         if (empty($profilePic) && !empty($institution['logo_path'])) {
             $candidateLogo = __DIR__ . '/../' . ltrim($institution['logo_path'], '/\\');
             if (file_exists($candidateLogo)) {
-                $profilePic = '../' . ltrim($institution['logo_path'], '/\\');
+                $profilePic = $appBase . ltrim(str_replace(['..', '\\'], ['', '/'], $institution['logo_path']), '/');
             }
         }
 
@@ -136,9 +139,9 @@ class DashboardService {
         if (empty($profilePic)) {
             $defaultSmallLogo = __DIR__ . '/../student_management/assets/img/scholaraims_favicon.png';
             if (file_exists($defaultSmallLogo)) {
-                $profilePic = 'assets/img/scholaraims_favicon.png';
+                $profilePic = $appBase . 'student_management/assets/img/scholaraims_favicon.png';
             } else {
-                $profilePic = '../includes/favicon_icon.php';
+                $profilePic = $appBase . 'includes/favicon_icon.php';
             }
         }
 
@@ -170,7 +173,7 @@ class DashboardService {
      */
     public static function resolveDashboardCapabilities(array $session, array $institution): array {
         $userRole = strtolower($session['role'] ?? 'staff');
-        $isAdmin = in_array($userRole, ['admin', 'super_admin', 'super admin', 'principal', 'headmaster', 'director', 'institution_admin'], true) || (($session['permissions'] ?? '') === 'all');
+        $isAdmin = in_array($userRole, ['admin', 'super_admin', 'super admin', 'principal', 'headmaster', 'director', 'institution_admin', 'owner'], true) || (($session['permissions'] ?? '') === 'all');
 
         $canStudents   = $isAdmin || checkPermission('students');
         $canAttendance = $isAdmin || checkPermission('attendance');
@@ -183,15 +186,89 @@ class DashboardService {
         $canAdmissions = $isAdmin || checkPermission('registration_records') || checkPermission('registration_form');
         $canSms        = $isAdmin || checkPermission('sms_monitoring') || checkPermission('announcements');
 
-        $dashView = 'general';
-        if ($isAdmin) {
-            $dashView = 'institution_admin';
-        } elseif (in_array($userRole, ['teacher', 'faculty', 'instructor', 'professor'], true) || ($canHomework && !$canFinance && !$canAdmissions)) {
-            $dashView = 'faculty';
-        } elseif (in_array($userRole, ['accountant', 'finance', 'accounts'], true) || ($canFinance && !$canAdmissions && !$canHomework)) {
+        // Granular access checks for the 4 distinct dashboard domains:
+        $canExecutive = $isAdmin 
+            || $canStaff 
+            || checkPermission('role_management') 
+            || $canSettings 
+            || checkPermission('audit_logs') 
+            || checkPermission('system_backup')
+            || checkPermission('analytics');
+
+        $canFaculty = $isAdmin 
+            || in_array($userRole, ['teacher', 'faculty', 'instructor', 'professor', 'hod', 'coordinator'], true) 
+            || $canHomework 
+            || $canQuizzes 
+            || $canAttendance 
+            || checkPermission('subjects') 
+            || checkPermission('timetable') 
+            || checkPermission('performance') 
+            || checkPermission('online_classes');
+
+        $canFinanceView = $isAdmin 
+            || in_array($userRole, ['accountant', 'finance', 'accounts'], true) 
+            || $canFinance;
+
+        $canAdmissionsView = $isAdmin 
+            || in_array($userRole, ['admissions', 'admission_officer', 'registrar', 'registration', 'operator'], true) 
+            || $canAdmissions 
+            || checkPermission('admit_card_builder') 
+            || checkPermission('id_card_builder');
+
+        // Build allowed views list
+        $allowedViews = [];
+        if ($canExecutive) {
+            $allowedViews['institution_admin'] = [
+                'key'   => 'institution_admin',
+                'label' => 'Executive',
+                'icon'  => 'fa-shield-halved'
+            ];
+        }
+        if ($canFaculty) {
+            $allowedViews['faculty'] = [
+                'key'   => 'faculty',
+                'label' => 'Faculty',
+                'icon'  => 'fa-chalkboard-teacher'
+            ];
+        }
+        if ($canFinanceView) {
+            $allowedViews['finance'] = [
+                'key'   => 'finance',
+                'label' => 'Finance',
+                'icon'  => 'fa-coins'
+            ];
+        }
+        if ($canAdmissionsView) {
+            $allowedViews['admissions'] = [
+                'key'   => 'admissions',
+                'label' => 'Admissions',
+                'icon'  => 'fa-user-plus'
+            ];
+        }
+
+        // Failsafe: if no views matched, fallback to Executive
+        if (empty($allowedViews)) {
+            $allowedViews['institution_admin'] = [
+                'key'   => 'institution_admin',
+                'label' => 'Executive',
+                'icon'  => 'fa-shield-halved'
+            ];
+        }
+
+        // Determine default active view based on user role & access
+        $dashView = 'institution_admin';
+        if (in_array($userRole, ['accountant', 'finance', 'accounts'], true) && isset($allowedViews['finance'])) {
             $dashView = 'finance';
-        } elseif (in_array($userRole, ['admissions', 'admission_officer', 'registrar', 'registration'], true) || ($canAdmissions && !$canFinance && !$canHomework)) {
+        } elseif (in_array($userRole, ['admissions', 'admission_officer', 'registrar', 'registration', 'operator'], true) && isset($allowedViews['admissions'])) {
             $dashView = 'admissions';
+        } elseif (in_array($userRole, ['teacher', 'faculty', 'instructor', 'professor'], true) && isset($allowedViews['faculty'])) {
+            $dashView = 'faculty';
+        } elseif ($isAdmin && isset($allowedViews['institution_admin'])) {
+            $dashView = 'institution_admin';
+        } else {
+            if (!isset($allowedViews[$dashView])) {
+                $dashView = (string)array_key_first($allowedViews);
+            }
         }
 
         return [
@@ -207,6 +284,7 @@ class DashboardService {
             'can_settings'   => $canSettings,
             'can_admissions' => $canAdmissions,
             'can_sms'        => $canSms,
+            'allowed_views'  => $allowedViews,
             'dashboard_view' => $dashView
         ];
     }
