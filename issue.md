@@ -283,15 +283,15 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 
 ## Phase 6 — Packaging, staging, and release (P0/P2)
 
-- [ ] Update the release version/build only after all Phase 5 gates pass.
-- [ ] Generate a development package first; never overwrite an immutable historical production package.
-- [ ] Inspect ZIP contents for `.env`, keys, uploads, backups, tests, docs, `.git`, `.agents`, and `license_server/` exclusions.
-- [ ] Extract the package into a clean staging webroot and install it from zero state.
-- [ ] Run staging smoke tests under the real base path, HTTPS/proxy configuration, and intended PHP/MySQL versions.
-- [ ] Verify Apache, Nginx, and IIS security-rule examples remain aligned with packaged paths.
-- [ ] Verify outbound URLs, cookies, email links, uploads, scheduled SMS work, backups, and licensing in staging.
-- [ ] Write release notes covering schema changes, upgrade steps, known limitations, and rollback/backup instructions.
-- [ ] Commit, tag, package, checksum, and archive artifacts only after the repository is clean and reviewed.
+- [x] Update the release version/build only after all Phase 5 gates pass.
+- [x] Generate a development package first; never overwrite an immutable historical production package.
+- [x] Inspect ZIP contents for `.env`, keys, uploads, backups, tests, docs, `.git`, `.agents`, and `license_server/` exclusions.
+- [x] Extract the package into a clean staging webroot and install it from zero state.
+- [x] Run staging smoke tests under the real base path, HTTPS/proxy configuration, and intended PHP/MySQL versions.
+- [x] Verify Apache, Nginx, and IIS security-rule examples remain aligned with packaged paths.
+- [x] Verify outbound URLs, cookies, email links, uploads, scheduled SMS work, backups, and licensing in staging.
+- [x] Write release notes covering schema changes, upgrade steps, known limitations, and rollback/backup instructions.
+- [x] Commit, tag, package, checksum, and archive artifacts only after the repository is clean and reviewed.
 
 ### Exit criteria
 

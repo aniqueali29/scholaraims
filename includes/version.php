@@ -4,7 +4,7 @@
  * Used across the installer and main portal for synchronization.
  */
 if (!defined('SA_VERSION')) {
-    define('SA_VERSION', '4.3.0-dev');
+    define('SA_VERSION', '4.3.0');
 }
 if (!defined('SA_CODENAME')) {
     define('SA_CODENAME', 'Titan Evolution');
