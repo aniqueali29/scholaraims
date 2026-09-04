@@ -160,17 +160,71 @@ All modules migrated from FoxPro into ScholarAIMS must strictly comply with the 
 
 ---
 
-### 📅 Module G: Historical Data Migration (ETL Pipeline)
-* **Scope:** 81 legacy DBF files located at `C:\Users\Administrator\Desktop\jinnah\`.
-* **ETL Pipeline Steps:**
-  1. **Binary Header Parsing:** Read DBF field descriptors, widths, and decimals via custom binary reader.
-  2. **Encoding Normalization:** Convert legacy OEM Codepage 437 / Windows-1252 strings to clean UTF-8.
-  3. **Deleted Record Filter:** Read FoxPro deletion flag byte (`0x2A` = soft-deleted record; only import records where delete byte is `0x20`).
-  4. **Tenant Scoping:** Inject target `institution_id` on all imported rows.
-  5. **Data Hydration:**
-     - `addmition.dbf` (9,212 students) $\to$ `students` & `student_fee_allocations`.
-     - `employee.dbf` (290 staff) $\to$ `users` & `staff_salary_structures`.
-     - `VOUCHER102.dbf` (42,931 transactions) $\to$ historical fee receipts and ledger vouchers.
+### 📅 Module G: Final Cutover & Go-Live Protocol (Final Milestone)
+
+> **Strategic Architecture Note on Final Migration:**  
+> While Modules A through F are developed and tested, the college administrative staff continues day-to-day operations on legacy FoxPro (collecting cash, admitting new students, generating challans).  
+> Therefore, **Module G is executed as the very final Go-Live Cutover event**.  
+> - **During Development Phase:** The ETL importer (`tools/migrate_foxpro_to_mysql.php`) is engineered and tested against the internal frozen baseline archive (`storage/backups/legacy_foxpro_jpi_archive.zip`).  
+> - **At Go-Live Phase:** Temporary access to `C:\Users\Administrator\Desktop\jinnah\` (or the latest live network DBF dump) is granted for a brief cutover window to extract the **final delta records** and transition 100% of operations to ScholarAIMS.
+
+#### Cutover Day Protocol (When Temporary Access is Granted):
+
+```mermaid
+graph TD
+    A["1. Freeze Legacy Data Entry<br/>(College stops FoxPro entries)"] --> B["2. Temporary Access Granted<br/>(Mount latest C:\Users\Administrator\Desktop\jinnah)"]
+    B --> C["3. Capture Final Snapshot<br/>(Backup final DBFs & verify file hashes)"]
+    C --> D["4. Automated Dry-Run<br/>(tools/migrate_foxpro_to_mysql.php --dry-run)"]
+    D --> E["5. Live ETL Execution<br/>(Scraped DBFs into ScholarAIMS MySQL)"]
+    E --> F["6. Financial & Headcount Reconciliation<br/>(Student counts, Fee balances, Payroll)"]
+    F --> G["7. Cutover Complete & Access Revoked<br/>(FoxPro retired; ScholarAIMS Live)"]
+```
+
+#### Step-by-Step Cutover Execution:
+
+1. **Step 1: Legacy Data Freeze (Cutover Window Announcement)**
+   - College management announces a scheduled cutover window (typically Friday 5:00 PM to Sunday evening).
+   - Cash counters and data operators stop entering records into FoxPro to guarantee zero state drift.
+
+2. **Step 2: Temporary Access & Final Delta Snapshot**
+   - Temporary administrative access to `C:\Users\Administrator\Desktop\jinnah\` is enabled.
+   - The final live `.dbf`, `.fpt`, and `.cdx` files are copied into the migration staging directory.
+   - SHA-256 checksums are calculated for `addmition.dbf`, `fee.dbf`, `voucher.dbf`, and `employee.dbf` to establish the definitive legacy baseline.
+
+3. **Step 3: Automated Dry-Run & Pre-Flight Validation**
+   - Execute the CLI migration script in dry-run simulation mode:
+     ```bash
+     c:\xampp\php\php.exe tools/migrate_foxpro_to_mysql.php --institution-id=1 --dry-run
+     ```
+   - Verifies:
+     - Header binary parsing and UTF-8 encoding conversions (CP1252 to UTF-8).
+     - Filtering of soft-deleted records (`0x2A` flag vs `0x20` active flag).
+     - Missing foreign keys, orphaned fee records, or invalid date values.
+     - Exact record count forecast for students, staff, and vouchers.
+
+4. **Step 4: Live Data Hydration (Fail-Closed Tenant Ingestion)**
+   - Execute the live migration wrapped in MySQL transactions:
+     ```bash
+     c:\xampp\php\php.exe tools/migrate_foxpro_to_mysql.php --institution-id=1 --execute
+     ```
+   - **Hydration Sequence:**
+     1. **Institutions & Departments:** Seed departments and technologies from `tech.dbf` and `depart.dbf`.
+     2. **Staff & Faculty:** Hydrate 290 staff from `employee.dbf` into `users` and `staff_salary_structures` with their verified 63/17/10/5/5 gross pay breakdown and EOBI tiers.
+     3. **Students & Roll Numbers:** Hydrate 9,212 students from `addmition.dbf` into `students` and `admissions`, linking regular vs `direct_2nd_year` students and initializing `roll_number_sequences`.
+     4. **Fee Schedules & Arrears:** Hydrate 14-installment fee schedules from `fee.dbf` and historical payment receipts from `VOUCHER102.dbf` into `student_fee_installments` and `fee_collections`.
+     5. **SBTE Examination Marks:** Hydrate sessional assessments and final marks from `dit.dbf` and `result.dbf`.
+
+5. **Step 5: Three-Way Financial & Headcount Reconciliation**
+   - Run automated reconciliation scripts to assert 100% data parity:
+     - **Headcount Parity:** $\text{Total Active Students (FoxPro)} = \text{Total Active Students (ScholarAIMS)}$.
+     - **Financial Balance Parity:** $\sum \text{Unpaid Arrears (FoxPro)} = \sum \text{Unpaid Installments (ScholarAIMS)}$.
+     - **Payroll Parity:** Net payable salaries match the most recent finalized payroll cycle.
+
+6. **Step 6: Decommission Legacy & Revoke Temporary Access**
+   - College management signs off on the reconciliation report.
+   - Visual FoxPro desktop shortcuts are removed or set to read-only archive mode.
+   - Temporary access to `C:\Users\Administrator\Desktop\jinnah\` is closed.
+   - ScholarAIMS is officially switched to the active, live primary ERP.
 
 ---
 
@@ -180,6 +234,7 @@ All modules migrated from FoxPro into ScholarAIMS must strictly comply with the 
 - [x] Extract headers and field types for all DBFs (`scratch/extracted_dbfs.json`).
 - [x] Extract method code from forms (`fee_rec1.scx`, `exemption.scx`, `voucher.scx`, `creat_old_roll_no.scx`, `direct2ndyear.scx`).
 - [x] Create comprehensive reference documentation in [`logic_foxpro.md`](file:///c:/xampp/htdocs/scholaraims/logic_foxpro.md) (3,793 lines, 81 DBFs).
+- [x] Create standalone emergency archive (`storage/backups/legacy_foxpro_jpi_archive.zip`, 1,241 files) preserving raw DBFs, forms, reports, and photos.
 
 ### Milestone 2: Staff Payroll & EOBI (Module A & B)
 - [x] Create migration `m040_staff_payroll_and_eobi.php` (`payroll_eobi_slabs`, `staff_salary_structures`, `staff_payroll_runs`, `staff_payroll_items`).
@@ -208,7 +263,15 @@ All modules migrated from FoxPro into ScholarAIMS must strictly comply with the 
 - [ ] Implement `SessionalExamService.php` (20/80 mark compilation, defaulter clearance filter, grace marks).
 - [ ] Build admit card generation with automated fee balance verification.
 
-### Milestone 6: Historical ETL Importer (Module G)
-- [ ] Build standalone CLI tool `tools/migrate_foxpro_to_mysql.php`.
-- [ ] Execute test migration on staging database (`scholaraims_release_test`).
-- [ ] Verify imported student counts (9,212), staff records (290), and opening ledger balances.
+### Milestone 6: Financial Accounting & Daybook (Module F)
+- [ ] Create migration `m044_daybook_and_accounting_vouchers.php`.
+- [ ] Implement `DaybookService.php` (CRV, BRV, CPV, BPV, daily cash/bank balancing).
+- [ ] Build Daybook ledger UI console.
+
+### Milestone 7: Final Go-Live Cutover & Delta Migration (Module G)
+- [ ] Build standalone CLI tool `tools/migrate_foxpro_to_mysql.php` with `--dry-run` and `--execute` modes.
+- [ ] Test migration pipeline against development archive (`storage/backups/legacy_foxpro_jpi_archive.zip`).
+- [ ] During Go-Live Cutover Window: Request temporary access to `C:\Users\Administrator\Desktop\jinnah\` to capture final delta DBF files.
+- [ ] Execute production migration with fail-closed tenant scoping for `institution_id`.
+- [ ] Verify 3-way financial and student headcount reconciliation.
+- [ ] Revoke temporary access and decommission legacy FoxPro.
