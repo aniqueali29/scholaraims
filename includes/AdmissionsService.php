@@ -996,23 +996,46 @@ class AdmissionsService {
      * Complete enrollment: Create student, create user, approve submission, and send credentials
      */
     public function completeEnrollment(array $data, string $userEmail, array $institution): array {
-        $sub_id       = intval($data['submission_id'] ?? 0);
-        $roll_no      = sanitizeRollNumber($data['roll_no'] ?? '');
-        $name         = sanitizeStudentName($data['full_name'] ?? '');
-        $email        = trim($data['email'] ?? '');
-        $phone        = trim($data['phone'] ?? '');
-        $parent_phone = trim($data['parent_phone'] ?? '');
-        $dept_id      = intval($data['department_id'] ?? 0);
-        $tech_id      = intval($data['technology_id'] ?? 0);
-        $sess_id      = intval($data['session_id'] ?? 0);
-        $class_name   = trim($data['class_name'] ?? 'N/A');
-        $section      = trim($data['section'] ?? 'A');
-        $gender       = in_array($data['gender'] ?? '', ['male', 'female', 'other']) ? $data['gender'] : 'male';
-        $dob          = !empty($data['dob']) ? $data['dob'] : date('Y-m-d');
-        $father_name  = trim($data['father_name'] ?? '');
-        $address      = trim($data['address'] ?? '');
-        $cnic         = trim($data['cnic'] ?? '');
-        $student_image = $data['student_image'] ?? 'placeholder.png';
+        $sub_id         = intval($data['submission_id'] ?? 0);
+        $roll_no        = sanitizeRollNumber($data['roll_no'] ?? '');
+        $old_roll_no    = sanitizeRollNumber($data['old_roll_no'] ?? '');
+        $admission_type = in_array($data['admission_type'] ?? '', ['regular', 'direct_2nd_year', 'transfer', 'readmission']) ? $data['admission_type'] : 'regular';
+        $shift          = in_array($data['shift'] ?? '', ['Morning', 'Evening', 'Weekend']) ? $data['shift'] : 'Morning';
+        $name           = sanitizeStudentName($data['full_name'] ?? '');
+        $email          = trim($data['email'] ?? '');
+        $phone          = trim($data['phone'] ?? '');
+        $parent_phone   = trim($data['parent_phone'] ?? '');
+        $dept_id        = intval($data['department_id'] ?? 0);
+        $tech_id        = intval($data['technology_id'] ?? 0);
+        $sess_id        = intval($data['session_id'] ?? 0);
+        $class_name     = trim($data['class_name'] ?? 'N/A');
+        $section        = trim($data['section'] ?? 'A');
+        $gender         = in_array($data['gender'] ?? '', ['male', 'female', 'other']) ? $data['gender'] : 'male';
+        $dob            = !empty($data['dob']) ? $data['dob'] : date('Y-m-d');
+        $father_name    = trim($data['father_name'] ?? '');
+        $address        = trim($data['address'] ?? '');
+        $cnic           = trim($data['cnic'] ?? '');
+        $student_image  = $data['student_image'] ?? 'placeholder.png';
+
+        if (empty($roll_no)) {
+            require_once(__DIR__ . '/RollNumberService.php');
+            $rollService = new RollNumberService($this->conn, $this->institutionId);
+            $genResult = $rollService->generateRollNumber([
+                'session_id'     => $sess_id,
+                'department_id'  => $dept_id,
+                'technology_id'  => $tech_id,
+                'class_name'     => $class_name,
+                'section'        => $section,
+                'admission_type' => $admission_type,
+                'shift'          => $shift
+            ], null, true);
+            if ($genResult['success']) {
+                $roll_no = $genResult['roll_no'];
+                if (empty($old_roll_no)) {
+                    $old_roll_no = $genResult['old_roll_no'] ?? '';
+                }
+            }
+        }
 
         if (empty($roll_no)) {
             return ['success' => false, 'message' => 'Roll number is required.'];
@@ -1117,14 +1140,14 @@ class AdmissionsService {
             $u_stmt->close();
 
             // 2. Create Student
-            $s_stmt = $this->conn->prepare("INSERT INTO students (institution_id, session_id, department_id, technology_id, roll_no, name, father_name, gender, dob, address, cnic, email, phone, parent_phone, class_name, section, username, student_image)
-                                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $s_stmt = $this->conn->prepare("INSERT INTO students (institution_id, session_id, department_id, technology_id, roll_no, old_roll_no, name, father_name, gender, dob, address, cnic, email, phone, parent_phone, class_name, section, username, student_image, admission_type, shift)
+                                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             if (!$s_stmt) {
-                throw new Exception('Unable to prepare the student enrollment record.');
+                throw new Exception('Unable to prepare the student enrollment record: ' . $this->conn->error);
             }
-            $s_stmt->bind_param("iiiissssssssssssss", $this->institutionId, $sess_id, $dept_id, $tech_id, $roll_no, $name, $father_name, $gender, $dob, $address, $cnic, $email, $phone, $parent_phone, $class_name, $section, $username, $student_image);
+            $s_stmt->bind_param("iiiisssssssssssssssss", $this->institutionId, $sess_id, $dept_id, $tech_id, $roll_no, $old_roll_no, $name, $father_name, $gender, $dob, $address, $cnic, $email, $phone, $parent_phone, $class_name, $section, $username, $student_image, $admission_type, $shift);
             if (!$s_stmt->execute()) {
-                throw new Exception('Unable to create the student enrollment record.');
+                throw new Exception('Unable to create the student enrollment record: ' . $s_stmt->error);
             }
             $student_id = (int)$this->conn->insert_id;
             $s_stmt->close();

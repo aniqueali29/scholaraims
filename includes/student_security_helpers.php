@@ -231,8 +231,8 @@ function generateUniqueUsername($conn, $institution_id, $rollNo = '', $studentNa
  * Sanitize roll number to prevent injection
  */
 function sanitizeRollNumber($rollNo) {
-    // Remove any non-alphanumeric characters except hyphens and underscores
-    return preg_replace('/[^a-zA-Z0-9\-_]/', '', trim($rollNo));
+    // Remove any non-alphanumeric characters except hyphens, underscores, dots, and slashes
+    return preg_replace('/[^a-zA-Z0-9\-_\/\.]/', '', trim((string)$rollNo));
 }
 
 /**

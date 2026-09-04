@@ -3,6 +3,8 @@
 Updated: 2026-08-21  
 Scope: whole-project source review of installer, license activation, CSP, secrets, uploads/add-ons, auth/session controls, deployment deny rules, and public entry points.
 
+Latest review pass: 2026-09-04 — full-source weakness audit. New/open items are recorded under "## Open Findings — 2026-09-04 Full-Source Audit" below; the resolved history in "## Findings" is unchanged.
+
 Do not paste live session cookies, real license payloads, `.env` secrets, SMTP credentials, or `config/license.key` contents into this file.
 
 Current actionable backlog: `issue.md`
@@ -233,6 +235,322 @@ Files:
 Resolution:
 - **Cryptographic Key Storage**: Secrets (`APP_KEY`, backup recovery keys) are stored strictly in `.env` and excluded from git and distribution archives.
 - **Key Rotation Standard**: Key rotation instructions documented; re-encrypts local license cache and encrypted settings columns using the new secret without data loss.
+
+---
+
+## Open Findings — 2026-09-04 Full-Source Audit
+
+Scope: full-source weakness audit across `student_management/`, `includes/`, `auth/`, `api/`, `license_server/`, `registration-portal/`, server configuration, and vendored dependencies. Items below are **open / not yet remediated** unless a status note says otherwise. Severity uses the existing P1/P2/P3 scheme. Prepared-statement SQL, pervasive `htmlspecialchars`, CSRF + permission + tenant scoping on state-changing controllers, bcrypt, CSPRNG tokens, and current front-end libraries were re-confirmed clean and are recorded under "Positive Controls Verified". No remote-code-execution or SQL-injection class defects were confirmed.
+
+Line numbers reflect the tree at review time and may shift after edits.
+
+---
+
+### [OPEN] P1 - License Verification Accepts Requests With No HMAC Signature
+
+Severity: High (licensing / anti-piracy trust boundary)
+Status: Open
+
+Location:
+- `license_server/api/verify-license.php:55-61` — signature verified only when a token is present
+- `license_server/api/verify-license.php:47-53` — client-supplied `timestamp`, cryptographically bound only when the token is present
+- `license_server/api/verify-license.php:64-68` — request is authenticated by `license_key` + `email` DB lookup alone
+
+Issue:
+The activation/verification endpoint checks the HMAC signature only if the client chooses to send a `token`:
+
+```php
+$client_token = $_POST['token'] ?? '';
+$timestamp = (int)($_POST['timestamp'] ?? 0);
+...
+if (!empty($client_token) && defined('L_SECRET_KEY') && L_SECRET_KEY !== '') {
+    $expected_token = hash_hmac('sha256', $license_key . $domain . $timestamp, L_SECRET_KEY);
+    if (!hash_equals($expected_token, $client_token)) {
+        die(json_encode(['status' => 'error', 'message' => 'Security signature mismatch.']));
+    }
+}
+```
+
+If the caller omits `token`, no signature is verified and the request is authenticated solely by presenting a valid `license_key` + `email` pair (checked at `:65`). The anti-replay `timestamp` (`:51`) is a plain client value unless the token is present, so it provides no integrity on its own.
+
+Relationship to prior work: this is the "Backward Compatibility" path deliberately retained by the resolved item "[RESOLVED] P1 - License HMAC Secret Is Shared With Customer App". Removing the shared client secret was correct; the residual effect is that signature verification is now *optional* rather than *removed-and-replaced*. This finding asks that the unauthenticated path be closed.
+
+Impact: Anyone in possession of a valid key+email pair (reseller lists, invoices, a leaked or refunded key, a malicious licensee) can call the licensing controller from any host, with no proof-of-possession of the server secret. This weakens the entire licensing/anti-piracy control and is the precondition for the land-grab described in the next finding. Mitigating factors: keys are CSPRNG-unguessable and the endpoint is IP rate-limited (20/min), so this is not trivially mass-exploitable — hence High, not Critical.
+
+Remediation:
+- Make a valid `token` mandatory: reject any request without it. Sign over `license_key | domain | timestamp | instance_id`.
+- Verify and bind the `timestamp` inside the signed payload; keep the ±600s replay window.
+- Longer term, prefer a per-activation challenge/nonce (or mutual TLS) over a single static shared secret so that a leaked secret cannot forge activations indefinitely.
+
+---
+
+### [OPEN] P1 - License First-Activation "Land-Grab" and Legitimate-Owner Lockout
+
+Severity: High (denial of service against paying customers / license theft)
+Status: Open
+
+Location:
+- `license_server/api/verify-license.php:99-103` — first activation binds `domain`, `instance_id`, `ip_address` to whatever the caller supplied
+- `license_server/api/verify-license.php:104-109` — a mismatched domain thereafter receives `migration_required`
+
+Issue:
+On first contact for a not-yet-activated license the endpoint binds the license to the caller's self-declared identity with no ownership proof:
+
+```php
+if (empty($license['domain'])) {
+    $stmt = $l_conn->prepare("UPDATE licenses SET domain = ?, instance_id = ?, ip_address = ?, activation_date = NOW(), last_check = NOW(), institution_name = ? WHERE id = ?");
+    $stmt->bind_param("ssssi", $domain, $instance_id, $ip, $institution_name, $license['id']);
+    ...
+} elseif (!hash_equals((string)$license['domain'], $domain)) {
+    die(json_encode(['status' => 'migration_required',
+        'message' => 'This license is registered to another installation (' . $collision_reason . '). ...']));
+}
+```
+
+Combined with the optional signature (previous finding), the first party to POST a known-but-unactivated key+email — supplying their own `domain`/`instance_id`, no token needed — permanently binds the license to their install. The legitimate buyer is then rejected with `migration_required` and must go through a support-approved reset.
+
+Impact: Pre-install exposure of a key (order confirmation, reseller channel, support ticket, leak) lets an attacker either hijack the activation or deny it to the rightful owner. This is a targeted DoS / theft against paying customers.
+
+Remediation:
+- Gate first activation behind the mandatory signature from the previous finding, and/or an out-of-band activation code delivered only to the verified purchaser.
+- Log first-bind attempts (IP, instance) and alert on domain/instance mismatch so hijacks are detectable and reversible.
+
+---
+
+### [OPEN] P1 - Stored XSS in Bulk QR-Code Print Window (applicant-controlled name)
+
+Severity: High (stored XSS executing in a staff/admin browser)
+Status: Open
+
+Location:
+- `student_management/assets/js/qr_generator.js:592-595` — fields interpolated raw into the print HTML
+- `student_management/assets/js/qr_generator.js:602` — sink: `win.document.write(html)`
+- Contrast: `student_management/assets/js/qr_generator.js:523` — the on-screen grid escapes the same field with `escapeHtml(st.name)`
+
+Issue:
+The bulk QR print builder writes student/applicant fields into a new window without escaping, while the on-screen render of the same data is escaped:
+
+```js
+if (s.showName) parts.push(`<strong>${st.name}</strong>`);   // print path: RAW
+...
+const win = window.open('', '_blank');
+win.document.write(html);                                     // executes in the print window
+```
+
+`st.name` is applicant-controlled — it can be supplied through the public registration portal — so the injected markup is stored and later rendered when staff bulk-print QR badges. A value such as `"><img src=x onerror=…>` executes in the staff/admin browser context.
+
+Impact: Stored XSS in an authenticated staff/admin session (session theft, CSRF-token exfiltration, actions as the staff user). The public/registration entry point makes this reachable by lower-trust actors.
+
+Remediation:
+- Escape every interpolated field on the print path using the file's existing `escapeHtml()` helper (as `:523` already does).
+- Add an escaping helper/lint rule for all `document.write`/`innerHTML` sinks that carry server data.
+
+---
+
+### [OPEN] P2 - Apache `.htaccess` Deny Rules Do Not Match `web.config` (internal docs & SQL web-readable)
+
+Severity: Medium (information disclosure)
+Status: Open
+
+Location:
+- `.htaccess:7-9` — Apache blocks only `.env`, `composer.*`, `package*.json`
+- `web.config:8-28` — IIS additionally blocks `.sql`, `.key`, `.log`, `.md`, `.lock`, `.ini`, `.yml/.yaml`, `.slbackup` and the `storage`/`config`/`install`/`license_server`/`.agents`/`.git` segments
+- Missing per-directory guards: `migrations/`, `includes/`, `docs/` have no `.htaccess`
+
+Issue:
+The two server configs diverge. Because this product ships/runs on Apache (XAMPP), the IIS-only denials do not apply. The repo-root Markdown docs — including this very `security.md`, plus `issue.md` and `production.md` — and `migrations/*.sql` are therefore directly downloadable, e.g. `GET /scholaraims/security.md` or `GET /scholaraims/migrations/2026_08_14_add_composite_performance_indexes.sql`. The general clean-URL fallback (`.htaccess:111-114`) only rewrites dot-free single segments, so real files with extensions are served as static content. (`config/`, `storage/`, `uploads/` are individually protected by their own `.htaccess` and are not exposed.)
+
+Impact: Disclosure of the internal security review (attack surface map, resolved/known issues), remaining-work plan, production runbook, and database schema — a significant reconnaissance aid.
+
+Mitigating factor: `tools/build_release_package.php` excludes internal `.md` files and `license_server/` from customer packages, so a correctly-packaged customer install is less exposed. The risk is highest when the raw repository is served directly (as in this development instance).
+
+Remediation:
+- Mirror the `web.config` extension/segment denials in the Apache root `.htaccess` (a `FilesMatch` for `\.(sql|key|log|md|lock|ini|ya?ml|slbackup)$` plus `RewriteRule` denials for `migrations/`, `docs/`, `install/`, `license_server/`, `.git/`).
+- Never deploy the raw repository as the webroot; deploy only the built release package.
+
+---
+
+### [OPEN] P2 - Stored XSS on Secondary Render / Print Paths
+
+Severity: Medium (stored XSS, staff-privileged input)
+Status: Open
+
+Location:
+- Faculty timetable print — value set raw at `includes/TimetableService.php:2442` (teacher-mode branch), echoed unescaped at `student_management/views/timetables/print_sheet.php:35`. The class-mode branch (`:2448`) is escaped, so only the teacher path is affected.
+- Online-classes modal — `student_management/assets/js/online_classes.js:94` (`${s.subject_name}`) and `:52` (`${section}`) are interpolated into `innerHTML` unescaped.
+
+Issue:
+Same pattern as the QR finding: the on-screen view escapes the field but a secondary print/build path does not. A faculty/subject/section record whose name contains markup executes when staff print the faculty timetable or open the add-online-class modal.
+
+Impact: Stored XSS in an authenticated staff session. Lower severity than the QR finding because the injection requires staff-level access to faculty/subject catalog records rather than public input.
+
+Remediation: Apply `htmlspecialchars()` (PHP) / `escapeHtml()` (JS) on these paths; audit all print/export builders for the same "escaped on screen, raw on export" gap.
+
+---
+
+### [OPEN] P2 - Tenant Isolation Relies on an Unenforced "One Institution Per Database" Invariant
+
+Severity: Medium (latent cross-tenant exposure)
+Status: Open — architectural
+
+Location:
+- `includes/app_context.php:197` — web tenant pinned via `SELECT * FROM institutions ORDER BY id ASC LIMIT 1`
+- `includes/AuthService.php:160` — login query `WHERE email = ? OR username = ?` has no `institution_id` filter
+- `cron/student_notification_cleanup.php:11` — iterates `SELECT id FROM institutions`, proving the schema supports multiple institutions per database
+
+Issue:
+Per-record reads inside `student_management` correctly enforce `AND institution_id = ?` (verified in `StudentService`/`student_security_helpers`), but the login and web-context bootstrap do not scope by institution. This is safe only under the current deployment model of one institution per database. The schema and cron jobs indicate multi-institution support, so if two institutions ever share a database, authentication and the entire request context would cross tenants.
+
+Impact: No exploit under the current single-tenant-per-DB deployment. If the deployment model changes (or a DB is shared by mistake), this becomes a cross-tenant authentication/data-exposure defect.
+
+Remediation:
+- Make the "one institution per database" invariant explicit (documented + asserted at bootstrap: fail closed if `COUNT(*) FROM institutions > 1` when single-tenant is assumed), or
+- Scope login and `app_context` by the resolving institution (subdomain/host → `institution_id`) so multi-tenant-per-DB is safe by construction.
+
+---
+
+### [OPEN] P2 - No Rate Limiting on 2FA / TOTP Verification
+
+Severity: Medium (authentication bypass via brute force)
+Status: Open
+
+Location:
+- `auth/verify_2fa.php:30` — `verifyTOTP(...)` with no attempt cap
+- `includes/AuthService.php:146` — `checkLoginThrottle` guards only the password stage
+
+Issue:
+The password stage of login is throttled, but the subsequent TOTP verification step is not. An attacker who already holds valid credentials (but not the device) can submit unlimited 6-digit codes.
+
+Impact: A 6-digit TOTP has 1,000,000 possibilities; with the standard ±1 step window and no lockout, unthrottled guessing is feasible, defeating the second factor for an attacker who has the password.
+
+Remediation: Apply the same throttle/lockout (per user + per IP) to the 2FA stage; invalidate the login attempt and require password re-entry after N failed codes; consider exponential backoff.
+
+---
+
+### [OPEN] P2 - Internal Error Detail Returned to Clients; Dev Mode Selectable via Host Header
+
+Severity: Medium (information disclosure)
+Status: Open
+
+Location:
+- `includes/error_handler.php:8-16` — dev mode (and thus `display_errors`) is enabled when `SERVER_NAME` is `localhost`/`127.0.0.1`
+- `~83` service handlers return `$e->getMessage()` into a client-facing `message`, e.g. `includes/AdmissionsService.php:325`, `student_management/student_attendance_ajax.php:58`, `includes/AttendanceService.php:450`
+
+Issue:
+Two related issues. (1) The error handler flips to verbose mode based on `SERVER_NAME`; with Apache `UseCanonicalName Off`, a crafted `Host:` header can set `SERVER_NAME` to `localhost` on a production host and turn on `display_errors`/stack traces. (2) Many AJAX/service handlers echo raw exception messages (which can include SQL fragments, file paths, internal identifiers) to the client regardless of environment.
+
+Impact: Leakage of stack traces, SQL, and filesystem paths that aid further attacks; inconsistent error contract across the app.
+
+Remediation:
+- Drive dev mode from `APP_ENV` only; do not infer it from `SERVER_NAME`/`Host`. (Also set `UseCanonicalName On` in production.)
+- Adopt one error contract: log full detail server-side, return a generic message + correlation id to clients. Replace the `$e->getMessage()` returns.
+
+---
+
+### [OPEN] P2 - Weak / Default Deployment Configuration Defaults
+
+Severity: Medium (insecure-by-default deployment)
+Status: Open
+
+Location:
+- `.env.example:4-5` — ships `DB_USER=root`, empty `DB_PASS`
+- `.env.example:8` and `.env:9` — `SESSION_SECURE_COOKIE=false`
+- `.env:8` — `APP_KEY` is `SA_` + 32 hex characters (~128 bits) whereas `.env.example:46` documents a 64-hex-character (256-bit) key (value intentionally not reproduced here per this file's secret policy)
+
+Issue:
+The shipped example (and the local `.env`) default to a root DB account with no password and non-secure session cookies, and the live `APP_KEY` is shorter than the documented standard. An inattentive operator can deploy these straight to production.
+
+Impact: Root/no-password DB access if the example is copied verbatim; session cookies transmittable over plain HTTP; reduced key entropy for application encryption.
+
+Remediation:
+- Ship `.env.example` with a non-root DB user placeholder and `SESSION_SECURE_COOKIE=true`; have the installer refuse an empty DB password and non-HTTPS secure-cookie in production.
+- Regenerate `APP_KEY` to the full documented length via `tools/rotate_application_key.php` (see the operational-rotation advisory above).
+
+---
+
+### [OPEN] P3 - Content-Security-Policy Missing Defense-in-Depth Directives
+
+Severity: Low (hardening)
+Status: Open
+
+Location: `includes/security_headers.php:36-50`
+
+Issue:
+The CSP is otherwise strong (nonce-based `script-src`/`style-src`, `script-src-attr 'none'`, HSTS with preload, `X-Frame-Options`, `nosniff`, `Referrer-Policy`), but it does not set `base-uri`, `object-src`, or `frame-ancestors`, and no `Permissions-Policy` header is sent. `base-uri` in particular does not fall back to `default-src`, so a `<base>` injection would not be blocked by the current policy.
+
+Remediation: Add `base-uri 'self'; object-src 'none'; frame-ancestors 'self';` to the CSP and send a restrictive `Permissions-Policy` (e.g. disable camera/microphone/geolocation unless required).
+
+---
+
+### [OPEN] P3 - Development OTP Logged to Browser Console
+
+Severity: Low
+Status: Open
+
+Location: `includes/layout/session_manager.php:723` — `if (res.debug_otp) console.log('DEV OTP:', res.debug_otp);`
+
+Issue: A debug branch logs an OTP to the browser console when the server returns `debug_otp`. If `debug_otp` is ever emitted outside development, the one-time code is exposed in the console.
+
+Remediation: Remove the debug branch, and ensure the server never returns `debug_otp` outside an explicit dev build.
+
+---
+
+### [OPEN] P3 - Divergent and Inline Authentication Guards
+
+Severity: Low (auth-consistency risk + maintainability)
+Status: Open
+
+Location:
+- Canonical guard: `includes/security.php:181` (`isLoggedIn()`)
+- ~68 files inline `$_SESSION['user_id']`; ~30 files inline a different criterion `$_SESSION['email']` (e.g. `student_management/students.php`)
+
+Issue: The same "is this request authenticated?" question is answered three different ways across the codebase instead of routing through the existing `isLoggedIn()`. Divergent guards make it easy for one endpoint to use a weaker or subtly different check than its neighbours.
+
+Remediation: Introduce a single `requireLogin()` guard built on `isLoggedIn()`, standardize on `user_id`, and replace the inline checks. (Also folds into the bootstrap-duplication cleanup tracked in `issue.md`.)
+
+---
+
+### [OPEN] P3 - Minor Cryptographic and CSRF Hygiene
+
+Severity: Low
+Status: Open
+
+- `license_server/logout.php` — logout is a GET with no CSRF token; a forged GET can log an admin out (no data change, so low impact).
+- `registration-portal/student_verify.php:43-45` — ID-card verification uses a homemade `sha1($id . $roll . $secret)` MAC (secret suffixed, compared with `hash_equals`). No length-extension exposure given the layout, but it should be `hash_hmac('sha256', ...)`.
+- `student_management/institution_profile.php:181` — uses `addslashes($message)` to embed a value inside a `<script>` block; current values are static, but the correct escaper for a JS context is `json_encode()` (as `announcements_layout.php:37` already does).
+
+Remediation: Make logout POST + CSRF; replace the homemade MAC with `hash_hmac`; use `json_encode()` for any server value embedded in inline script.
+
+---
+
+### [OPEN] P3 - Aging Vendored Libraries (low risk)
+
+Severity: Low
+Status: Open
+
+Location:
+- `includes/phpqrcode.php` — phpqrcode 1.1.4 (2010 build); generates QR from application data only, so low risk.
+- `student_management/assets/js/jquery.cookie.js` — jquery.cookie 1.4.1 (deprecated/unmaintained, superseded by js-cookie); no known CVE.
+
+Note: all other front-end libraries are current and free of known open CVEs (jQuery 3.7.1, Bootstrap 5.3.3, Chart.js 4.4.1, Select2 4.0.13, DataTables 1.13.5).
+
+Remediation: Migrate `jquery.cookie` to `js-cookie`; monitor phpqrcode or move to a maintained QR library at next convenient refactor.
+
+---
+
+### Non-Security / Maintainability Observations (not vulnerabilities)
+
+Captured here for completeness; the canonical work queue for these is `issue.md`.
+
+- God-class services: `includes/LibraryService.php` (~3,659 lines / 51 methods), `AttendanceService.php` (~3,163), `FeeService.php` (~2,737), `TimetableService.php` (~2,627); `install/index.php` (~1,592) mixes HTML+SQL+JS. Decompose by responsibility.
+- `@`-error suppression on filesystem/exec calls hides failures, notably `includes/BackupEngine.php:541` `@exec(...)` (arguments are `escapeshellarg`-escaped, so not injection — just silent/undebuggable); ~248 `@` suppressions repo-wide.
+- Empty catch blocks: `includes/SecurityHelper.php:66`, `license_server/admins.php:148`.
+- 69 files repeat the same 6-file bootstrap `require_once` chain (with varying order) — extract a single bootstrap/front-controller include.
+- Hardcoded `+05:00` / `Asia/Karachi` timezone in ~27 places; other magic numbers (upload size, throttle defaults) inline at call sites — centralize in config.
+- Raw superglobal access across ~97 files with no shared request/validation layer.
+- Two migration systems coexist (`includes/migrations/list/m001–m037` PHP runner + `migrations/*.sql`); `license_server/migrations/` uses inconsistent numbering (`001_` then `01_`…`10_`, with `05` missing).
+
+---
 
 ## Positive Controls Verified
 

@@ -1,0 +1,343 @@
+/**
+ * ScholarAIMS - Roll Number Settings & Dynamic Pattern Builder JavaScript
+ * Handles token insertion, live dynamic preview, preset switching, and AJAX saving.
+ * Modern UI feedback: 0 native alert/confirm dialogs (uses showToast / smartConfirm).
+ */
+
+document.addEventListener('DOMContentLoaded', function () {
+    const templateInput = document.getElementById('formatTemplate');
+    const previewDisplay = document.getElementById('previewRollDisplay');
+    const previewLegacy = document.getElementById('previewLegacyDisplay');
+    const csrfToken = document.getElementById('csrfToken') ? document.getElementById('csrfToken').value : '';
+
+    // Inputs for live testing
+    const testSession = document.getElementById('testSession');
+    const testTech = document.getElementById('testTech');
+    const testShift = document.getElementById('testShift');
+    const testType = document.getElementById('testType');
+    const testSection = document.getElementById('testSection');
+    const testSeq = document.getElementById('testSeq');
+    const seqPadding = document.getElementById('seqPadding');
+
+    /**
+     * Fallback toast notification
+     */
+    function notify(type, message) {
+        if (typeof showToast === 'function') {
+            showToast(type, message);
+        } else if (typeof toastr !== 'undefined') {
+            toastr[type === 'success' ? 'success' : 'error'](message);
+        } else {
+            console.log(`[${type.toUpperCase()}]: ${message}`);
+        }
+    }
+
+    /**
+     * Fetch real-time preview from server
+     */
+    let previewDebounce = null;
+    function refreshPreview() {
+        clearTimeout(previewDebounce);
+        previewDebounce = setTimeout(() => {
+            const template = templateInput ? templateInput.value : '';
+            const padding = seqPadding ? seqPadding.value : 1;
+            const previewSeq = testSeq ? testSeq.value : 1;
+
+            const selectedTechOption = testTech ? testTech.options[testTech.selectedIndex] : null;
+            const techCode = selectedTechOption ? (selectedTechOption.getAttribute('data-code') || 'MEC') : 'MEC';
+
+            const payload = new URLSearchParams();
+            payload.append('action', 'preview');
+            payload.append('template', template);
+            payload.append('padding', padding);
+            payload.append('preview_seq', previewSeq);
+            payload.append('technology_id', testTech ? testTech.value : '0');
+            payload.append('tech_code', techCode);
+            payload.append('shift', testShift ? testShift.value : 'Morning');
+            payload.append('admission_type', testType ? testType.value : 'regular');
+            payload.append('section', testSection ? testSection.value : 'A');
+            payload.append('session_id', testSession ? testSession.value : '0');
+
+            fetch('roll_number_settings.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: payload.toString()
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success && previewDisplay) {
+                    previewDisplay.textContent = data.preview;
+
+                    // Derive legacy preview
+                    const shiftLetter = (testShift && testShift.value.toLowerCase().startsWith('e')) ? 'E' : 'M';
+                    const typeLetter = (testType && testType.value === 'direct_2nd_year') ? 'II-' : '';
+                    const shortTech = techCode.substring(0, 2);
+                    const year2 = '26';
+                    if (previewLegacy) {
+                        previewLegacy.textContent = `${year2}-${shortTech}T-${typeLetter}${previewSeq}`;
+                    }
+                }
+            })
+            .catch(err => {
+                console.error('Preview error:', err);
+            });
+        }, 150);
+    }
+
+    // Bind preview listeners
+    if (templateInput) templateInput.addEventListener('input', refreshPreview);
+    if (seqPadding) seqPadding.addEventListener('input', refreshPreview);
+    if (testSeq) testSeq.addEventListener('input', refreshPreview);
+    if (testSession) testSession.addEventListener('change', refreshPreview);
+    if (testTech) testTech.addEventListener('change', refreshPreview);
+    if (testShift) testShift.addEventListener('change', refreshPreview);
+    if (testType) testType.addEventListener('change', refreshPreview);
+    if (testSection) testSection.addEventListener('input', refreshPreview);
+
+    const btnTestRoll = document.getElementById('btnTestRoll');
+    if (btnTestRoll) {
+        btnTestRoll.addEventListener('click', refreshPreview);
+    }
+
+    // Token Chips Insertion at Cursor
+    document.querySelectorAll('.token-chip').forEach(chip => {
+        chip.addEventListener('click', function () {
+            const token = this.getAttribute('data-token');
+            if (!templateInput) return;
+
+            const startPos = templateInput.selectionStart;
+            const endPos = templateInput.selectionEnd;
+            const currentVal = templateInput.value;
+
+            templateInput.value = currentVal.substring(0, startPos) + token + currentVal.substring(endPos);
+            templateInput.focus();
+            templateInput.selectionStart = templateInput.selectionEnd = startPos + token.length;
+
+            refreshPreview();
+        });
+    });
+
+    // Preset Selection
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', function () {
+            document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+
+            const tpl = this.getAttribute('data-template');
+            const pad = this.getAttribute('data-padding');
+            const scope = this.getAttribute('data-scope');
+
+            if (templateInput) templateInput.value = tpl;
+            if (seqPadding && pad) seqPadding.value = pad;
+            const resetScope = document.getElementById('resetScope');
+            if (resetScope && scope) resetScope.value = scope;
+
+            notify('info', 'Preset applied. You can modify tokens or save.');
+            refreshPreview();
+        });
+    });
+
+    // Configuration Form Save via AJAX
+    function executeSaveConfig() {
+        const btnSave = document.getElementById('btnSaveConfig');
+        if (btnSave) {
+            btnSave.disabled = true;
+            btnSave.innerHTML = '<i class="ti ti-loader-2 me-1"></i> Saving...';
+        }
+
+        const formData = new FormData(configForm);
+        formData.append('action', 'save_config');
+        formData.append('csrf_token', csrfToken);
+
+        fetch('roll_number_settings.php', {
+            method: 'POST',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: new URLSearchParams(formData).toString()
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                notify('success', data.message || 'Roll number pattern saved successfully.');
+                if (data.id) {
+                    const idInput = document.getElementById('configId');
+                    if (idInput) idInput.value = data.id;
+                }
+                // Clean browser URL if query string was appended
+                if (window.location.search) {
+                    window.history.replaceState({}, document.title, window.location.pathname);
+                }
+            } else {
+                notify('danger', data.message || 'Failed to save configuration.');
+            }
+        })
+        .catch(err => {
+            notify('danger', 'Network error occurred while saving.');
+            console.error(err);
+        })
+        .finally(() => {
+            if (btnSave) {
+                btnSave.disabled = false;
+                btnSave.innerHTML = '<i class="ti ti-device-floppy me-1"></i> Save Configuration';
+            }
+        });
+    }
+
+    const configForm = document.getElementById('configForm');
+    if (configForm) {
+        configForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            executeSaveConfig();
+        });
+    }
+
+    const btnSave = document.getElementById('btnSaveConfig');
+    if (btnSave) {
+        btnSave.addEventListener('click', function (e) {
+            e.preventDefault();
+            executeSaveConfig();
+        });
+    }
+
+    // Direct 2nd Year Simulation
+    const btnSimulateLateral = document.getElementById('btnSimulateLateral');
+    if (btnSimulateLateral) {
+        btnSimulateLateral.addEventListener('click', function () {
+            const lateralTech = document.getElementById('lateralTestTech');
+            const lateralShift = document.getElementById('lateralTestShift');
+            const lateralOpt = lateralTech ? lateralTech.options[lateralTech.selectedIndex] : null;
+            const techCode = lateralOpt ? (lateralOpt.getAttribute('data-code') || 'MEC') : 'MEC';
+
+            const payload = new URLSearchParams();
+            payload.append('action', 'test_generate');
+            payload.append('technology_id', lateralTech ? lateralTech.value : '0');
+            payload.append('tech_code', techCode);
+            payload.append('shift', lateralShift ? lateralShift.value : 'Morning');
+            payload.append('admission_type', 'direct_2nd_year');
+            payload.append('section', 'A');
+
+            fetch('roll_number_settings.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: payload.toString()
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    const simBox = document.getElementById('lateralSimResult');
+                    const rollDisplay = document.getElementById('lateralSimRollNo');
+                    const oldRollDisplay = document.getElementById('lateralSimOldRoll');
+
+                    if (simBox) simBox.style.display = 'block';
+                    if (rollDisplay) rollDisplay.textContent = data.roll_no;
+                    if (oldRollDisplay) oldRollDisplay.textContent = data.old_roll_no;
+                    notify('success', 'Lateral admission simulation generated.');
+                } else {
+                    notify('danger', data.message || 'Simulation failed.');
+                }
+            })
+            .catch(err => {
+                notify('danger', 'Simulation network error.');
+                console.error(err);
+            });
+        });
+    }
+
+    // Reset Specific Scope Counter
+    document.querySelectorAll('.btn-reset-scope').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const configId = this.getAttribute('data-config-id');
+            const scopeKey = this.getAttribute('data-scope-key');
+
+            const doReset = () => {
+                const payload = new URLSearchParams();
+                payload.append('action', 'reset_sequence');
+                payload.append('config_id', configId);
+                payload.append('scope_key', scopeKey);
+                payload.append('csrf_token', csrfToken);
+
+                fetch('roll_number_settings.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: payload.toString()
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        notify('success', data.message || 'Counter reset successfully.');
+                        setTimeout(() => window.location.reload(), 800);
+                    } else {
+                        notify('danger', data.message || 'Failed to reset counter.');
+                    }
+                })
+                .catch(err => {
+                    notify('danger', 'Error occurred during reset.');
+                    console.error(err);
+                });
+            };
+
+            if (typeof smartConfirm === 'function') {
+                smartConfirm(`Are you sure you want to reset sequence counter for scope "${scopeKey}"? Next admission will restart at sequence 1.`, doReset);
+            } else {
+                doReset();
+            }
+        });
+    });
+
+    // Reset All Sequence Counters
+    const btnResetAll = document.getElementById('btnResetAllSequences');
+    if (btnResetAll) {
+        btnResetAll.addEventListener('click', function () {
+            const configId = document.getElementById('configId') ? document.getElementById('configId').value : 0;
+
+            const doResetAll = () => {
+                const payload = new URLSearchParams();
+                payload.append('action', 'reset_sequence');
+                payload.append('config_id', configId);
+                payload.append('scope_key', '');
+                payload.append('csrf_token', csrfToken);
+
+                fetch('roll_number_settings.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: payload.toString()
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        notify('success', 'All sequence counters reset.');
+                        setTimeout(() => window.location.reload(), 800);
+                    } else {
+                        notify('danger', data.message || 'Failed to reset counters.');
+                    }
+                })
+                .catch(err => {
+                    notify('danger', 'Reset all error.');
+                    console.error(err);
+                });
+            };
+
+            if (typeof smartConfirm === 'function') {
+                smartConfirm('Are you sure you want to reset ALL sequence counters across all scopes? All categories will restart numbering at sequence 1.', doResetAll);
+            } else {
+                doResetAll();
+            }
+        });
+    }
+
+    // Initial preview load
+    refreshPreview();
+});

@@ -1,0 +1,492 @@
+<?php
+/**
+ * ScholarAIMS - Roll Number & Lateral Admission Settings Layout
+ * View Partial for Customizable Roll Numbering Engine
+ * 100% Theme-Aligned with ScholarAIMS Design System (#4b49ac Indigo / Slate)
+ */
+defined('APP_SECURE') or define('APP_SECURE', true);
+require_once __DIR__ . '/../layout/page_header.php';
+?>
+
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
+<link rel="stylesheet" href="assets/css/roll_number_settings.css?v=<?= file_exists('assets/css/roll_number_settings.css') ? filemtime('assets/css/roll_number_settings.css') : time(); ?>">
+
+<div class="rn-page-wrap">
+    <!-- Canonical ScholarAIMS Page Header -->
+    <?php
+    ob_start();
+    ?>
+    <div class="d-flex align-items-center gap-2">
+        <a href="student_admissions.php" class="btn btn-outline-secondary rounded-pill px-3 py-2 shadow-sm d-inline-flex align-items-center gap-2" style="font-size: 0.88rem; font-weight: 600;">
+            <i class="ti ti-arrow-left"></i>
+            <span>Back to Admissions</span>
+        </a>
+    </div>
+    <?php
+    $headerActions = ob_get_clean();
+
+    renderPageHeader([
+        'icon' => 'ti ti-id-badge',
+        'title' => 'Roll Number & Lateral Admission Engine',
+        'subtitle' => 'Configure institutional roll numbering patterns, sequence reset scopes, and Direct 2nd-Year lateral entry workflows.',
+        'breadcrumb' => [
+            ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
+            ['label' => 'Admissions', 'html' => '<a href="student_admissions.php" class="text-decoration-none text-muted">Admissions</a>'],
+            ['label' => 'Roll Number Settings']
+        ],
+        'actions' => $headerActions
+    ]);
+    ?>
+
+    <!-- Hidden CSRF token for AJAX -->
+    <input type="hidden" id="csrfToken" value="<?= htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
+
+    <!-- Modern Segmented Tabs Navigation -->
+    <div class="d-flex mb-3">
+        <div class="rn-tabs-nav" id="rollSettingsTabs" role="tablist">
+            <button class="nav-link active" id="builder-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#builder-pane" data-target="#builder-pane" role="tab">
+                <i class="ti ti-sliders"></i>
+                <span>Pattern Builder & Presets</span>
+            </button>
+            <button class="nav-link" id="lateral-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#lateral-pane" data-target="#lateral-pane" role="tab">
+                <i class="ti ti-school"></i>
+                <span>Direct 2nd Year (Lateral Entry)</span>
+            </button>
+            <button class="nav-link" id="sequences-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#sequences-pane" data-target="#sequences-pane" role="tab">
+                <i class="ti ti-sort-ascending-numbers"></i>
+                <span>Sequence Counters & Reset</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Tab Contents -->
+    <div class="tab-content" id="rollSettingsTabContent">
+
+        <!-- Tab 1: Pattern Builder & Configuration -->
+        <div class="tab-pane fade show active" id="builder-pane" role="tabpanel">
+            <div class="rn-grid-main">
+                <!-- Left Column: Settings Form -->
+                <div>
+                    <div class="rn-card">
+                        <div class="rn-card-header">
+                            <h5 class="rn-card-title">
+                                <i class="ti ti-wand" style="color: var(--sa-primary); font-size: 1.25rem;"></i>
+                                <span>Institutional Pattern Configuration</span>
+                            </h5>
+                            <span class="badge rounded-pill" style="background: #eef0ff; color: #4b49ac; font-weight: 700; padding: 6px 14px;">
+                                <i class="ti ti-check me-1"></i> Active Template
+                            </span>
+                        </div>
+
+                        <!-- 1-Click Institutional Presets -->
+                        <div class="mb-4">
+                            <label class="rn-field-label">1-Click Institutional Presets</label>
+                            <div class="rn-presets-bar">
+                                <button type="button" class="rn-preset-item active preset-btn" 
+                                        data-template="{YEAR_2}-DAE-{TECH_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ}" 
+                                        data-padding="1" 
+                                        data-scope="tech_shift_session"
+                                        title="Jinnah Polytechnic Institute Legacy Standard">
+                                    <i class="ti ti-check"></i> DAE Polytechnic (Jinnah ZPI)
+                                </button>
+                                <button type="button" class="rn-preset-item preset-btn" 
+                                        data-template="{YEAR_4}/{TECH_CODE}/{SHIFT_CODE}/{SEQ_PAD4}" 
+                                        data-padding="4" 
+                                        data-scope="program_session">
+                                    <i class="ti ti-building-columns"></i> University Standard
+                                </button>
+                                <button type="button" class="rn-preset-item preset-btn" 
+                                        data-template="{YEAR_4}{SEQ_PAD4}" 
+                                        data-padding="4" 
+                                        data-scope="session">
+                                    <i class="ti ti-hash"></i> Simple Sequential
+                                </button>
+                                <button type="button" class="rn-preset-item preset-btn" 
+                                        data-template="{YEAR_2}-{TECH_CODE}-{SEQ}" 
+                                        data-padding="1" 
+                                        data-scope="tech_shift_session">
+                                    <i class="ti ti-history"></i> Legacy Abbreviated
+                                </button>
+                            </div>
+                        </div>
+
+                        <form id="configForm" method="POST" action="roll_number_settings.php" onsubmit="return false;">
+                            <input type="hidden" name="id" id="configId" value="<?= htmlspecialchars($defaultConfig['id'] ?? '0', ENT_QUOTES, 'UTF-8'); ?>">
+
+                            <div class="mb-3">
+                                <label for="configName" class="rn-field-label">Configuration Label</label>
+                                <input type="text" class="rn-input-control" id="configName" name="name" 
+                                       value="<?= htmlspecialchars($defaultConfig['name'] ?? 'DAE Polytechnic Pattern', ENT_QUOTES, 'UTF-8'); ?>" required>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="formatTemplate" class="rn-field-label">Roll Number Format Template</label>
+                                <div class="rn-template-wrap">
+                                    <input type="text" class="rn-template-input" id="formatTemplate" name="format_template" 
+                                           value="<?= htmlspecialchars($defaultConfig['format_template'] ?? '{YEAR_2}-DAE-{TECH_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ}', ENT_QUOTES, 'UTF-8'); ?>" required>
+                                    <button class="rn-template-refresh-btn" type="button" id="btnTestRoll" title="Refresh Live Simulator">
+                                        <i class="ti ti-refresh"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Grouped Token Palette -->
+                            <div class="rn-token-section">
+                                <div class="mb-2">
+                                    <div class="rn-token-cat-title">Calendar & Session Tokens:</div>
+                                    <div class="rn-token-chips-flow">
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{YEAR_2}">{YEAR_2} <small>(26)</small></button>
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{YEAR_4}">{YEAR_4} <small>(2026)</small></button>
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{SESSION}">{SESSION} <small>(Session Name)</small></button>
+                                    </div>
+                                </div>
+
+                                <div class="mb-2">
+                                    <div class="rn-token-cat-title">Program & Discipline Tokens:</div>
+                                    <div class="rn-token-chips-flow">
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{PROGRAM_CODE}">{PROGRAM_CODE} <small>(DAE)</small></button>
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{TECH_CODE}">{TECH_CODE} <small>(MEC, ELT, CIT)</small></button>
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{CLASS_CODE}">{CLASS_CODE} <small>(1, 2, 3)</small></button>
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{SECTION}">{SECTION} <small>(A, B)</small></button>
+                                    </div>
+                                </div>
+
+                                <div class="mb-2">
+                                    <div class="rn-token-cat-title">Shift & Admission Type:</div>
+                                    <div class="rn-token-chips-flow">
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{SHIFT_CODE}">{SHIFT_CODE} <small>(M = Morning, E = Evening)</small></button>
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{TYPE_CODE}">{TYPE_CODE} <small>(R = Regular, D = Direct 2nd Year)</small></button>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div class="rn-token-cat-title">Sequence Counter Tokens:</div>
+                                    <div class="rn-token-chips-flow">
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{SEQ}">{SEQ} <small>(1, 2, 45)</small></button>
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{SEQ_PAD2}">{SEQ_PAD2} <small>(01, 02)</small></button>
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{SEQ_PAD3}">{SEQ_PAD3} <small>(001, 002)</small></button>
+                                        <button type="button" class="rn-chip-btn token-chip" data-token="{SEQ_PAD4}">{SEQ_PAD4} <small>(0001, 0002)</small></button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="resetScope" class="rn-field-label">Sequence Reset Scope</label>
+                                    <select class="rn-select-control" id="resetScope" name="reset_scope">
+                                        <option value="tech_shift_session" <?= ($defaultConfig['reset_scope'] ?? '') === 'tech_shift_session' ? 'selected' : ''; ?>>
+                                            Per Tech + Shift + Type + Session (FoxPro Parity)
+                                        </option>
+                                        <option value="program_session" <?= ($defaultConfig['reset_scope'] ?? '') === 'program_session' ? 'selected' : ''; ?>>
+                                            Per Program / Discipline + Session
+                                        </option>
+                                        <option value="session" <?= ($defaultConfig['reset_scope'] ?? '') === 'session' ? 'selected' : ''; ?>>
+                                            Per Academic Session (Global within Year)
+                                        </option>
+                                        <option value="institution" <?= ($defaultConfig['reset_scope'] ?? '') === 'institution' ? 'selected' : ''; ?>>
+                                            Global Institutional Lifetime Counter
+                                        </option>
+                                    </select>
+                                </div>
+
+                                <div class="col-md-3">
+                                    <label for="seqPadding" class="rn-field-label">Zero Padding</label>
+                                    <input type="number" class="rn-input-control" id="seqPadding" name="seq_padding" min="1" max="6" 
+                                           value="<?= htmlspecialchars($defaultConfig['seq_padding'] ?? '1', ENT_QUOTES, 'UTF-8'); ?>">
+                                </div>
+
+                                <div class="col-md-3">
+                                    <label for="startingSeq" class="rn-field-label">Starting Seq</label>
+                                    <input type="number" class="rn-input-control" id="startingSeq" name="starting_seq" min="1" 
+                                           value="<?= htmlspecialchars($defaultConfig['starting_seq'] ?? '1', ENT_QUOTES, 'UTF-8'); ?>">
+                                </div>
+                            </div>
+
+                            <!-- Manual Override Switch -->
+                            <div class="rn-toggle-wrap">
+                                <label class="rn-switch-box">
+                                    <input type="checkbox" id="allowManualOverride" name="allow_manual_override" value="1" 
+                                           <?= !empty($defaultConfig['allow_manual_override']) ? 'checked' : ''; ?>>
+                                    <span class="rn-switch-slider"></span>
+                                </label>
+                                <div>
+                                    <div class="fw-bold" style="font-size: 0.9rem; color: var(--sa-text-primary);">
+                                        Allow Admission Officers to Manually Override Suggested Roll Number
+                                    </div>
+                                    <small class="text-muted" style="font-size: 0.8rem;">When disabled, enrollment strictly enforces the automated system-generated pattern.</small>
+                                </div>
+                            </div>
+
+                            <div class="pt-2 d-flex align-items-center justify-content-between">
+                                <button type="button" class="rn-submit-btn" id="btnSaveConfig">
+                                    <i class="ti ti-device-floppy"></i>
+                                    <span>Save Configuration</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Right Column: Luxury Live Simulator Hero Card -->
+                <div class="rn-preview-sticky">
+                    <!-- Hero Preview Box (Deep Brand Navy Gradient) -->
+                    <div class="rn-hero-container">
+                        <div class="rn-hero-bg-pattern"></div>
+                        <div class="rn-hero-top">
+                            <div class="rn-hero-pill">
+                                <span class="rn-pulse-dot"></span>
+                                <span>Live Simulator</span>
+                            </div>
+                            <span style="font-size: 0.72rem; color: rgba(255,255,255,0.7); font-weight: 600;">Real-Time Evaluator</span>
+                        </div>
+
+                        <div class="rn-hero-body">
+                            <div class="rn-hero-label">Generated Roll Number</div>
+                            <h3 class="rn-hero-value" id="previewRollDisplay">
+                                26-DAE-ELT-M-R-45
+                            </h3>
+                            <div class="rn-hero-legacy-box">
+                                Legacy Abbreviated:
+                                <span class="rn-hero-legacy-tag" id="previewLegacyDisplay">26-ET-45</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Simulation Variables Card -->
+                    <div class="rn-sim-card">
+                        <div class="rn-sim-head">
+                            <i class="ti ti-adjustments-alt text-primary fs-5"></i>
+                            <span>Simulation Test Controls</span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="rn-field-label">Academic Session / Year</label>
+                            <select class="rn-select-control" id="testSession">
+                                <?php foreach ($sessions as $s): ?>
+                                    <option value="<?= (int)$s['id']; ?>" <?= !empty($s['is_active']) ? 'selected' : ''; ?>>
+                                        <?= htmlspecialchars($s['name'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="rn-field-label">Discipline / Technology</label>
+                            <select class="rn-select-control" id="testTech">
+                                <?php foreach ($technologies as $t): ?>
+                                    <option value="<?= (int)$t['id']; ?>" data-code="<?= htmlspecialchars($t['code'] ?? 'MEC', ENT_QUOTES, 'UTF-8'); ?>">
+                                        <?= htmlspecialchars($t['name'], ENT_QUOTES, 'UTF-8'); ?> (<?= htmlspecialchars($t['code'] ?? 'N/A', ENT_QUOTES, 'UTF-8'); ?>)
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="rn-field-label">Shift</label>
+                                <select class="rn-select-control" id="testShift">
+                                    <option value="Morning">Morning (M)</option>
+                                    <option value="Evening">Evening (E)</option>
+                                    <option value="Weekend">Weekend (W)</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="rn-field-label">Admission Type</label>
+                                <select class="rn-select-control" id="testType">
+                                    <option value="regular">Regular 1st Year (R)</option>
+                                    <option value="direct_2nd_year">Direct 2nd Year (D)</option>
+                                    <option value="transfer">Transfer (T)</option>
+                                    <option value="readmission">Readmission (A)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="rn-field-label">Section</label>
+                                <input type="text" class="rn-input-control" id="testSection" value="A">
+                            </div>
+                            <div class="col-6">
+                                <label class="rn-field-label">Simulated Seq</label>
+                                <input type="number" class="rn-input-control" id="testSeq" value="1" min="1">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab 2: Direct 2nd Year (Lateral Admission) -->
+        <div class="tab-pane fade" id="lateral-pane" role="tabpanel">
+            <div class="rn-card">
+                <div class="rn-card-header">
+                    <div>
+                        <h5 class="rn-card-title">
+                            <i class="ti ti-school text-success" style="font-size: 1.3rem;"></i>
+                            <span>Direct 2nd Year Lateral Admission Policy</span>
+                        </h5>
+                        <small class="text-muted">Parity with FoxPro <code>direct2ndyear.scx</code> and Sindh Board of Technical Education (SBTE) standards</small>
+                    </div>
+                    <span class="badge rounded-pill" style="background: #dcfce7; color: #15803d; font-weight: 700; padding: 6px 14px;">
+                        <i class="ti ti-circle-check me-1"></i> Integrated Active Workflow
+                    </span>
+                </div>
+                <div class="rn-card-body p-0">
+                    <div class="row g-4">
+                        <div class="col-lg-7">
+                            <h6 class="fw-bold mb-3" style="font-size: 0.95rem; color: var(--sa-text-primary);">How Direct 2nd Year Lateral Admission Operates:</h6>
+                            <div class="d-flex flex-column gap-3">
+                                <div class="d-flex gap-3 align-items-start">
+                                    <span class="badge rounded-circle p-2" style="background: #eef0ff; color: #4b49ac; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; font-size: 1rem;">
+                                        <i class="ti ti-certificate"></i>
+                                    </span>
+                                    <div>
+                                        <div class="fw-bold" style="font-size: 0.92rem; color: var(--sa-text-primary);">Eligibility & Prerequisites</div>
+                                        <p class="text-muted mb-0" style="font-size: 0.85rem;">Students holding Intermediate F.Sc. (Pre-Engineering) or Technical School Certificate (TSC / Matric Tech) qualify for direct lateral entry into Year 2 (3rd Semester) across all DAE technical disciplines.</p>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex gap-3 align-items-start">
+                                    <span class="badge rounded-circle p-2" style="background: #eef0ff; color: #4b49ac; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; font-size: 1rem;">
+                                        <i class="ti ti-id-badge-2"></i>
+                                    </span>
+                                    <div>
+                                        <div class="fw-bold" style="font-size: 0.92rem; color: var(--sa-text-primary);">Distinct Roll Number Tagging (<code>-D-</code>)</div>
+                                        <p class="text-muted mb-0" style="font-size: 0.85rem;">Direct 2nd Year students receive roll numbers formatted with type identifier <code>D</code> (e.g. <code>26-DAE-MEC-M-D-1</code>) and legacy index <code>26-MT-II-1</code>, distinguishing them from Regular 1st Year students (<code>-R-</code>).</p>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex gap-3 align-items-start">
+                                    <span class="badge rounded-circle p-2" style="background: #eef0ff; color: #4b49ac; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; font-size: 1rem;">
+                                        <i class="ti ti-sort-ascending-numbers"></i>
+                                    </span>
+                                    <div>
+                                        <div class="fw-bold" style="font-size: 0.92rem; color: var(--sa-text-primary);">Independent Sequence Counter</div>
+                                        <p class="text-muted mb-0" style="font-size: 0.85rem;">Under <code>tech_shift_session</code> reset scope, regular and direct 2nd-year sequences run independently. Mechanical Morning Regular starts at sequence 1, while Mechanical Morning Direct 2nd Year also starts at sequence 1.</p>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex gap-3 align-items-start">
+                                    <span class="badge rounded-circle p-2" style="background: #eef0ff; color: #4b49ac; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; font-size: 1rem;">
+                                        <i class="ti ti-cash"></i>
+                                    </span>
+                                    <div>
+                                        <div class="fw-bold" style="font-size: 0.92rem; color: var(--sa-text-primary);">Automatic Class & Fee Plan Adjustment</div>
+                                        <p class="text-muted mb-0" style="font-size: 0.85rem;">Lateral students are enrolled straight into <code>2nd Year</code>, automatically bypassing 1st-year course prerequisites and installment schedules 1 to 4.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-lg-5">
+                            <div class="rn-sim-card" style="background: #f8fafc;">
+                                <div class="rn-sim-head">
+                                    <i class="ti ti-player-play text-success fs-5"></i>
+                                    <span>Simulate Lateral Roll Generation</span>
+                                </div>
+                                <p class="text-muted" style="font-size: 0.82rem; margin-bottom: 1rem;">Verify the generated format for a Direct 2nd-Year applicant under the active configuration.</p>
+                                
+                                <div class="mb-2">
+                                    <label class="rn-field-label">Technology</label>
+                                    <select class="rn-select-control" id="lateralTestTech">
+                                        <?php foreach ($technologies as $t): ?>
+                                            <option value="<?= (int)$t['id']; ?>" data-code="<?= htmlspecialchars($t['code'] ?? 'MEC', ENT_QUOTES, 'UTF-8'); ?>">
+                                                <?= htmlspecialchars($t['name'], ENT_QUOTES, 'UTF-8'); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="rn-field-label">Shift</label>
+                                    <select class="rn-select-control" id="lateralTestShift">
+                                        <option value="Morning">Morning</option>
+                                        <option value="Evening">Evening</option>
+                                    </select>
+                                </div>
+
+                                <button type="button" class="rn-submit-btn w-100" id="btnSimulateLateral" style="background: #16a34a; box-shadow: 0 4px 14px rgba(22, 163, 74, 0.35);">
+                                    <i class="ti ti-sparkles"></i>
+                                    <span>Simulate Lateral Roll Number</span>
+                                </button>
+                                
+                                <div class="mt-3 p-3 bg-white rounded border text-center" id="lateralSimResult" style="display: none;">
+                                    <div class="text-muted small fw-bold mb-1">Simulated Direct 2nd Year Roll:</div>
+                                    <h4 class="fw-bold text-monospace mb-1" id="lateralSimRollNo" style="color: #16a34a; letter-spacing: 0.5px;">-</h4>
+                                    <small class="text-muted">Legacy Old Roll: <span id="lateralSimOldRoll" class="badge bg-light text-dark border">-</span></small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab 3: Active Counters & Reset Scopes -->
+        <div class="tab-pane fade" id="sequences-pane" role="tabpanel">
+            <div class="rn-card">
+                <div class="rn-card-header">
+                    <div>
+                        <h5 class="rn-card-title">
+                            <i class="ti ti-sort-ascending-numbers" style="color: var(--sa-primary); font-size: 1.25rem;"></i>
+                            <span>Active Sequence Counters</span>
+                        </h5>
+                        <small class="text-muted">Real-time atomic sequence states stored in <code>roll_number_sequences</code></small>
+                    </div>
+                    <button type="button" class="btn btn-outline-danger rounded-pill px-3 py-1 btn-sm" id="btnResetAllSequences">
+                        <i class="ti ti-trash me-1"></i>
+                        <span>Reset All Counters</span>
+                    </button>
+                </div>
+                <div class="p-0">
+                    <?php if (empty($activeSequences)): ?>
+                        <div class="p-5 text-center text-muted">
+                            <i class="ti ti-info-circle fs-1 text-secondary mb-2 d-block"></i>
+                            <p class="mb-0 fw-semibold">No active sequence counters recorded yet.</p>
+                            <small>Numbers increment automatically upon each new student enrollment.</small>
+                        </div>
+                    <?php else: ?>
+                        <div class="table-responsive">
+                            <table class="rn-data-table">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Configuration</th>
+                                        <th>Scope Key</th>
+                                        <th>Current Sequence</th>
+                                        <th>Next Expected Roll</th>
+                                        <th>Last Updated</th>
+                                        <th class="text-end">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($activeSequences as $seq): ?>
+                                        <tr>
+                                            <td><?= (int)$seq['id']; ?></td>
+                                            <td><span class="badge rounded-pill bg-light text-dark border"><?= htmlspecialchars($seq['config_name'], ENT_QUOTES, 'UTF-8'); ?></span></td>
+                                            <td><code style="color: var(--sa-primary-dark); font-weight: 700;"><?= htmlspecialchars($seq['scope_key'], ENT_QUOTES, 'UTF-8'); ?></code></td>
+                                            <td><span class="badge rounded-pill" style="background: #eef0ff; color: #4b49ac; font-size: 0.95rem; font-weight: 700;"><?= (int)$seq['current_seq']; ?></span></td>
+                                            <td><span class="text-success fw-bold">Sequence <?= (int)$seq['current_seq'] + 1; ?></span></td>
+                                            <td class="text-muted small"><?= htmlspecialchars($seq['updated_at'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                            <td class="text-end">
+                                                <button type="button" class="btn btn-outline-danger btn-sm rounded-pill py-1 px-3 btn-reset-scope" 
+                                                        data-config-id="<?= (int)$seq['config_id']; ?>" 
+                                                        data-scope-key="<?= htmlspecialchars($seq['scope_key'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                        title="Reset this specific sequence counter" style="font-size: 0.78rem;">
+                                                    <i class="ti ti-rotate-clockwise me-1"></i> Reset
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script src="assets/js/roll_number_settings.js?v=<?= file_exists('assets/js/roll_number_settings.js') ? filemtime('assets/js/roll_number_settings.js') : time(); ?>"></script>

@@ -176,6 +176,14 @@ $activeSessionName = (string)($institution['active_session'] ?? 'Active');
                   </a>
                 </li>
                 <li class="sidebar-item">
+                  <a class="sidebar-link" href="roll_number_settings.php" data-module="roll_number_settings.php">
+                    <span>
+                      <i class="ti ti-id-badge"></i>
+                    </span>
+                    <span class="hide-menu">Roll Number Settings</span>
+                  </a>
+                </li>
+                <li class="sidebar-item">
                   <a class="sidebar-link" href="registration_builder.php" data-module="registration_builder.php">
                     <span>
                       <i class="ti ti-user-plus"></i>
@@ -324,6 +332,16 @@ $activeSessionName = (string)($institution['active_session'] ?? 'Active');
                       <i class="ti ti-report-money"></i>
                     </span>
                     <span class="hide-menu">Fee Reports</span>
+                  </a>
+                </li>
+              <?php endif; ?>
+              <?php if (checkPermission('finance') || checkPermission('staff_management') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin'])): ?>
+                <li class="sidebar-item">
+                  <a class="sidebar-link" href="payroll.php" data-module="payroll.php">
+                    <span>
+                      <i class="ti ti-receipt"></i>
+                    </span>
+                    <span class="hide-menu">Payroll & EOBI</span>
                   </a>
                 </li>
               <?php endif; ?>
