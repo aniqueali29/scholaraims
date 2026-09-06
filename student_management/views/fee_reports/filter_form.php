@@ -8,7 +8,7 @@
 <!-- Filters Section -->
 <div class="fee-report-controls mb-4">
     <div class="fee-report-controls-body">
-        <form id="reportFilterForm" class="fee-report-filter-bar" data-fee-reports-submit="filter">
+        <form id="reportFilterForm" method="POST" data-ajax-self="true" class="fee-report-filter-bar" data-fee-reports-submit="filter">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
 
             <div class="fee-report-filter-label">
@@ -26,11 +26,11 @@
             <!-- Custom Date Range Inputs -->
             <div id="customDateRange" class="fee-report-custom-dates <?php echo $filter == 'custom' ? '' : 'd-none'; ?>">
                 <div class="d-flex align-items-center gap-1">
-                    <span class="small fw-semibold text-muted text-nowrap" style="font-size: 0.78rem;">From:</span>
+                    <span class="small fw-semibold text-muted text-nowrap fee-report-date-label">From:</span>
                     <input type="date" name="start_date" id="startDate" class="form-control form-control-sm rounded-pill date-input" value="<?php echo htmlspecialchars($start_date); ?>">
                 </div>
                 <div class="d-flex align-items-center gap-1">
-                    <span class="small fw-semibold text-muted text-nowrap" style="font-size: 0.78rem;">To:</span>
+                    <span class="small fw-semibold text-muted text-nowrap fee-report-date-label">To:</span>
                     <input type="date" name="end_date" id="endDate" class="form-control form-control-sm rounded-pill date-input" value="<?php echo htmlspecialchars($end_date); ?>">
                 </div>
             </div>

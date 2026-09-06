@@ -60,21 +60,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'preview') {
-        $template = trim($_POST['template'] ?? '{YEAR_2}-DAE-{TECH_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ}');
+        $template = trim($_POST['template'] ?? '{YEAR_2}-{PROGRAM_CODE}-{TECH_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ}');
         $padding = max(1, min(6, intval($_POST['padding'] ?? 1)));
         $previewSeq = max(1, intval($_POST['preview_seq'] ?? 1));
+        $config = [
+            'default_program_code' => trim($_POST['default_program_code'] ?? 'GEN'),
+            'shift_code_map' => $_POST['shift_code_map'] ?? '',
+            'admission_type_code_map' => $_POST['admission_type_code_map'] ?? '',
+            'class_code_map' => $_POST['class_code_map'] ?? '',
+            'old_roll_template' => trim($_POST['old_roll_template'] ?? '{YEAR_2}-{TECH_CODE2}T-{SEQ}'),
+            'old_roll_template_direct' => trim($_POST['old_roll_template_direct'] ?? '{YEAR_2}-{TECH_CODE2}T-II-{SEQ}')
+        ];
         $context = [
             'technology_id'  => intval($_POST['technology_id'] ?? 0),
             'tech_code'      => trim($_POST['tech_code'] ?? 'MEC'),
-            'program_code'   => trim($_POST['program_code'] ?? 'DAE'),
+            'program_code'   => trim($_POST['program_code'] ?? 'GEN'),
             'shift'          => trim($_POST['shift'] ?? 'Morning'),
             'admission_type' => trim($_POST['admission_type'] ?? 'regular'),
             'section'        => trim($_POST['section'] ?? 'A'),
             'session_id'     => intval($_POST['session_id'] ?? 0)
         ];
 
-        $preview = $rollService->previewRollNumber($template, $context, $padding, $previewSeq);
-        echo json_encode(['success' => true, 'preview' => $preview]);
+        $preview = $rollService->previewRollNumber($template, $context, $padding, $previewSeq, $config);
+        $oldPreview = $rollService->previewOldRollNumber($context, $padding, $previewSeq, $config);
+        echo json_encode(['success' => true, 'preview' => $preview, 'old_preview' => $oldPreview]);
         exit;
     }
 
@@ -97,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $context = [
             'technology_id'  => intval($_POST['technology_id'] ?? 0),
             'tech_code'      => trim($_POST['tech_code'] ?? 'MEC'),
-            'program_code'   => trim($_POST['program_code'] ?? 'DAE'),
+            'program_code'   => trim($_POST['program_code'] ?? 'GEN'),
             'shift'          => trim($_POST['shift'] ?? 'Morning'),
             'admission_type' => trim($_POST['admission_type'] ?? 'regular'),
             'section'        => trim($_POST['section'] ?? 'A'),
@@ -116,43 +125,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $configurations = $rollService->getConfigurations();
 $defaultConfig = $rollService->getDefaultConfiguration();
 
-// Fetch technologies for preview dropdowns
-$technologies = [];
-$tStmt = $conn->prepare("SELECT t.id, t.name, t.code, d.name as dept_name 
-                         FROM technologies t 
-                         JOIN departments d ON d.id = t.dept_id 
-                         WHERE d.institution_id = ? 
-                         ORDER BY t.name ASC");
-if ($tStmt) {
-    $tStmt->bind_param("i", $institution_id);
-    $tStmt->execute();
-    $technologies = $tStmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $tStmt->close();
-}
-
-// Fetch academic sessions
-$sessions = [];
-$sessStmt = $conn->prepare("SELECT id, name, is_active FROM academic_sessions WHERE institution_id = ? ORDER BY is_active DESC, id DESC");
-if ($sessStmt) {
-    $sessStmt->bind_param("i", $institution_id);
-    $sessStmt->execute();
-    $sessions = $sessStmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $sessStmt->close();
-}
-
-// Active sequence states
-$activeSequences = [];
-$seqStmt = $conn->prepare("SELECT s.*, c.name as config_name 
-                           FROM roll_number_sequences s 
-                           JOIN roll_number_configurations c ON c.id = s.config_id 
-                           WHERE s.institution_id = ? 
-                           ORDER BY s.updated_at DESC LIMIT 30");
-if ($seqStmt) {
-    $seqStmt->bind_param("i", $institution_id);
-    $seqStmt->execute();
-    $activeSequences = $seqStmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $seqStmt->close();
-}
+// Fetch dropdown options and sequence state via service
+$technologies = $rollService->getTechnologiesForDropdown();
+$sessions = $rollService->getAcademicSessions();
+$activeSequences = $rollService->getActiveSequences(30);
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

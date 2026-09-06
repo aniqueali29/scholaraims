@@ -151,72 +151,334 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
     expect(errors.filter(e => e.includes('Fatal error') || e.includes('Uncaught exception'))).toHaveLength(0);
   });
 
-  test('37.05: Staff Payroll tab renders salary records and executes transactional void workflow', async ({ page }) => {
+  test('37.05: Legacy Staff Salary tab in fees.php is retired in favor of dedicated Payroll & EOBI module', async ({ page }) => {
     const errors = [];
     page.on('console', msg => {
       if (msg.type() === 'error') errors.push(msg.text());
     });
 
+    // 1. Verify fees.php gracefully defaults to structures when tab=salary is passed, with no legacy salary DOM
     await page.goto('student_management/index.php?module=fees.php&tab=salary', { waitUntil: 'domcontentloaded' });
 
-    // Verify salary tab content is visible
-    const salaryTab = page.locator('#salary');
-    await expect(salaryTab).toBeVisible({ timeout: 15000 });
+    // Ensure Fee Structures tab is active and visible
+    const structuresTab = page.locator('#structures');
+    await expect(structuresTab).toBeVisible({ timeout: 15000 });
 
-    // Verify Quick Stats cards
-    await expect(salaryTab.locator('text=Staff Members Paid')).toBeVisible();
-    await expect(salaryTab.locator('text=Average Net Salary')).toBeVisible();
+    // Assert legacy salary tab button and pane are absent from fees.php
+    await expect(page.locator('#financeTabs button[data-bs-target="#salary"]')).toHaveCount(0);
+    await expect(page.locator('#salary')).toHaveCount(0);
+    await expect(page.locator('#payrollForm')).toHaveCount(0);
 
-    // Verify Pay Staff Form
-    const payrollForm = page.locator('#payrollForm');
-    await expect(payrollForm).toBeVisible();
-    await expect(payrollForm.locator('#salaryStaffSelect')).toBeVisible();
-    await expect(payrollForm.locator('#salaryAmountInput')).toBeVisible();
-
-    // Verify Payroll History Table
-    const historyTable = page.locator('#salary table');
-    await expect(historyTable).toBeVisible();
-
-    // Verify fixture staff record exists in payroll table
-    const staffRow = historyTable.locator('tr:has-text("Active_Teacher")').first();
-    await expect(staffRow).toBeVisible({ timeout: 10000 });
-
-    // Initially, badge must display 'Paid'
-    await expect(staffRow.locator('.badge')).toContainText('Paid');
-
-    // Verify actions on the payroll row: Print Receipt button and Void button
-    const printBtn = staffRow.locator('[data-fees-action="print-salary-receipt"]');
-    await expect(printBtn).toBeVisible();
-    const voidBtn = staffRow.locator('[data-fees-action="void-salary"]');
-    await expect(voidBtn).toBeVisible();
-
-    // Execute transactional void workflow: Click Void -> smartConfirm Modal -> Confirm -> Re-render
-    const voidResponsePromise = page.waitForResponse(response =>
-      response.url().includes('fees.php?ajax=1') && response.request().method() === 'POST'
-    );
-
-    await voidBtn.click();
-
-    // Assert smartConfirm modal appears with confirmation dialog
-    const confirmModal = page.locator('#smartConfirmModal');
-    await expect(confirmModal).toBeVisible({ timeout: 5000 });
-    await expect(confirmModal).toContainText('Void Payroll');
-
-    // Confirm void action
-    const confirmBtn = confirmModal.locator('#smartConfirmBtn, .smart-confirm-btn');
-    await confirmBtn.click();
-
-    const voidResponse = await voidResponsePromise;
-    expect(voidResponse.status()).toBe(200);
-    const voidJson = await voidResponse.json();
-    expect(voidJson.status).toBe('success');
-
-    // Verify row status badge updates to 'Void'
-    await expect(page.locator('#salary table tr:has-text("Active_Teacher") .badge')).toContainText('Void', { timeout: 10000 });
-
-    // In voided state, the void button must be removed from the DOM
-    await expect(page.locator('#salary table tr:has-text("Active_Teacher") [data-fees-action="void-salary"]')).toHaveCount(0);
+    // 2. Verify dedicated Payroll & EOBI console loads cleanly
+    await page.goto('student_management/index.php?module=payroll.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.sa-module-page')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('text=Staff Payroll & EOBI Compliance')).toBeVisible();
+    await expect(page.locator('#payrollTabs')).toBeVisible();
+    await expect(page.locator('button[data-bs-target="#tab-runs"]')).toBeVisible();
+    await expect(page.locator('button[data-bs-target="#tab-structures"]')).toBeVisible();
 
     expect(errors.filter(e => e.includes('Fatal error') || e.includes('Uncaught exception'))).toHaveLength(0);
   });
+
+  test('37.06: Payroll browser guards year bounds and fails closed without smartConfirm', async ({ page }) => {
+    await page.goto('student_management/index.php?module=payroll.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.sa-module-page')).toBeVisible({ timeout: 15000 });
+
+    await page.locator('[data-bs-target="#compilePayrollModal"]').click();
+    const yearInput = page.locator('#compilePayrollModal input[name="year"]');
+    await expect(yearInput).toHaveAttribute('min', '2000');
+    await expect(yearInput).toHaveAttribute('max', String(new Date().getFullYear() + 1));
+    const finalizeButton = page.locator('.btn-finalize-run').first();
+    if (await finalizeButton.count() === 0) {
+      test.skip(true, 'No draft payroll run is available for finalize guard check.');
+    }
+    const runId = Number(await finalizeButton.getAttribute('data-run-id') || 0);
+    expect(runId).toBeGreaterThan(0);
+
+    await page.evaluate(() => {
+      window.smartConfirm = undefined;
+      window.__payrollFinalizeRequests = 0;
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        const body = init && init.body;
+        if (String(url).includes('payroll_ajax.php') && body instanceof FormData && body.get('action') === 'finalize_payroll') {
+          window.__payrollFinalizeRequests += 1;
+        }
+        return originalFetch(input, init);
+      };
+    });
+
+    await page.evaluate(id => window.finalizePayrollRun(id), runId);
+    await page.waitForTimeout(300);
+    await expect.poll(() => page.evaluate(() => window.__payrollFinalizeRequests || 0)).toBe(0);
+    await expect(page.locator('.toast-container')).toContainText(/Confirmation dialog is not available|Payroll was not finalized/i);
+  });
+
+  test('37.07: Monthly compilation modal validation, CSRF submission, and Salary Structures live breakdown', async ({ page }) => {
+    let nativeDialogAppeared = false;
+    page.on('dialog', dialog => {
+      nativeDialogAppeared = true;
+      dialog.dismiss();
+    });
+
+    const consoleErrors = [];
+    page.on('console', msg => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    // 1. Open Payroll & EOBI page
+    await page.goto('student_management/index.php?module=payroll.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.sa-module-page')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('text=Staff Payroll & EOBI Compliance')).toBeVisible();
+
+    // Verify 4 KPI overview cards render
+    const kpiCards = page.locator('.row.g-3.mb-4 .payroll-card');
+    await expect(kpiCards.filter({ hasText: 'Latest Payroll Net Volume' })).toBeVisible();
+    await expect(kpiCards.filter({ hasText: 'Configured Staff' })).toBeVisible();
+    await expect(kpiCards.filter({ hasText: 'Monthly EOBI Remittance' })).toBeVisible();
+    await expect(kpiCards.filter({ hasText: 'Statutory Wage Ceiling' })).toBeVisible();
+
+    // 2. Monthly Compilation Modal validation
+    await page.locator('[data-bs-target="#compilePayrollModal"]').click();
+    const modal = page.locator('#compilePayrollModal');
+    await expect(modal).toBeVisible();
+
+    const monthSelect = modal.locator('select[name="month"]');
+    const yearInput = modal.locator('input[name="year"]');
+    await expect(monthSelect).toBeVisible();
+    await expect(yearInput).toBeVisible();
+    await expect(yearInput).toHaveAttribute('min', '2000');
+
+    // Test invalid year constraint and submit validation
+    await yearInput.fill('1990');
+    const isInvalid = await yearInput.evaluate(el => !el.checkValidity());
+    expect(isInvalid).toBe(true);
+    await modal.locator('form').evaluate(form => {
+      form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    });
+    await expect(page.locator('.toast-container')).toContainText(/valid payroll year/i);
+
+    // Test valid compilation flow with CSRF
+    await page.evaluate(() => {
+      window.location.reload = () => {};
+    });
+
+    const currentYear = String(new Date().getFullYear());
+    await yearInput.fill(currentYear);
+    await monthSelect.selectOption('December');
+
+    let compileRequestPayload = null;
+    await page.route('**/payroll_ajax.php', async route => {
+      const request = route.request();
+      if (request.method() === 'POST') {
+        const postData = request.postData() || '';
+        if (postData.includes('generate_payroll')) {
+          compileRequestPayload = postData;
+        }
+      }
+      await route.continue();
+    });
+
+    await modal.locator('button[type="submit"]').click();
+    await page.waitForTimeout(600);
+
+    expect(compileRequestPayload).toBeTruthy();
+    expect(compileRequestPayload).toContain('csrf_token');
+    expect(compileRequestPayload).toContain('December');
+    await expect(page.locator('.toast-container')).toBeVisible();
+
+    // Close modal if still open
+    await page.waitForTimeout(500);
+    const isModalOpen = await page.locator('#compilePayrollModal.show').isVisible().catch(() => false);
+    if (isModalOpen) {
+      await page.locator('#compilePayrollModal .btn-close').click().catch(() => {});
+    }
+
+    // 3. Salary Structures tab & live breakdown
+    await page.locator('button[data-bs-target="#tab-structures"]').click();
+    const structuresPane = page.locator('#tab-structures');
+    await expect(structuresPane).toBeVisible();
+
+    const grossInput = page.locator('#grossSalaryInput');
+    await grossInput.fill('100000');
+    await expect(page.locator('#lblBasic')).toContainText('Rs. 63,000');
+    await expect(page.locator('#lblHouse')).toContainText('Rs. 17,000');
+    await expect(page.locator('#lblMedical')).toContainText('Rs. 10,000');
+    await expect(page.locator('#lblConv')).toContainText('Rs. 5,000');
+    await expect(page.locator('#lblUtility')).toContainText('Rs. 5,000');
+
+    // Submit salary structure for fixture staff
+    if (fixture && fixture.active_staff_id) {
+      await page.locator('#structStaffSelect').selectOption(String(fixture.active_staff_id));
+      await page.locator('#salaryStructureForm button[type="submit"]').click();
+      await expect(page.locator('.toast-container')).toContainText(/Salary structure saved|configured successfully/i);
+      await page.waitForTimeout(1000);
+    }
+
+    expect(nativeDialogAppeared).toBe(false);
+    expect(consoleErrors.filter(e => e.includes('Fatal error') || e.includes('Uncaught exception'))).toHaveLength(0);
+  });
+
+  test('37.08: Payroll Settings percentages, EOBI policies, and AJAX schedule loaders', async ({ page }) => {
+    let nativeDialogAppeared = false;
+    page.on('dialog', dialog => {
+      nativeDialogAppeared = true;
+      dialog.dismiss();
+    });
+
+    const consoleErrors = [];
+    page.on('console', msg => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.goto('student_management/index.php?module=payroll.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.sa-module-page')).toBeVisible({ timeout: 15000 });
+
+    // 1. Payroll Settings tab
+    await page.locator('button[data-bs-target="#tab-settings"]').click();
+    const settingsPane = page.locator('#tab-settings');
+    await expect(settingsPane).toHaveClass(/active/);
+    await expect(settingsPane).toBeVisible();
+
+    // Verify percentage inputs render
+    const basicRate = settingsPane.locator('input[name="basic_rate_percent"]');
+    const houseRate = settingsPane.locator('input[name="house_rate_percent"]');
+    await expect(basicRate).toBeVisible();
+    await expect(houseRate).toBeVisible();
+
+    // Submit invalid percentage total exceeding 100%
+    await basicRate.fill('80');
+    await houseRate.fill('30');
+    await settingsPane.locator('#payrollSettingsForm button[type="submit"]').click();
+    await expect(page.locator('.toast-container')).toContainText(/exceed 100%|Total allocation cannot exceed/i);
+
+    // EOBI policy form renders
+    await expect(settingsPane.locator('#eobiSlabForm')).toBeAttached();
+    await expect(settingsPane.locator('#eobiPolicyName')).toBeAttached();
+
+    // 2. AJAX schedule flows
+    await page.locator('button[data-bs-target="#tab-runs"]').click();
+    const runId = fixture && fixture.payroll_run_id ? fixture.payroll_run_id : 1;
+
+    // View Payroll Summary -> triggers Bank transfer schedule AJAX and switches tab
+    await page.evaluate(id => window.viewPayrollSummary(id), runId);
+    await expect(page.locator('#tab-bank')).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('#bankScheduleContent')).toBeVisible();
+
+    // View EOBI Schedule -> triggers EOBI schedule AJAX and switches tab
+    await page.evaluate(id => window.viewEobiSchedule(id), runId);
+    await expect(page.locator('#tab-eobi')).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('#eobiScheduleContent')).toBeVisible();
+
+    // 3. Test AJAX error resilience when server endpoint fails
+    await page.route('**/payroll_ajax.php', async route => {
+      const request = route.request();
+      if (request.method() === 'POST' && (request.postData() || '').includes('get_eobi_schedule')) {
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ status: 'error', message: 'Simulated EOBI server exception' })
+        });
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.evaluate(id => window.viewEobiSchedule(id), runId);
+    await expect(page.locator('.toast-container')).toContainText(/Simulated EOBI server exception|Server error/i);
+
+    expect(nativeDialogAppeared).toBe(false);
+    expect(consoleErrors.filter(e => e.includes('Fatal error') || e.includes('Uncaught exception'))).toHaveLength(0);
+  });
+
+  test('37.09: Finalize payroll interactive smartConfirm lifecycle and CSRF export/print endpoint guards', async ({ page }) => {
+    let nativeDialogAppeared = false;
+    page.on('dialog', dialog => {
+      nativeDialogAppeared = true;
+      dialog.dismiss();
+    });
+
+    const consoleErrors = [];
+    page.on('console', msg => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.goto('student_management/index.php?module=payroll.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.sa-module-page')).toBeVisible({ timeout: 15000 });
+
+    const runId = fixture && fixture.payroll_run_id ? fixture.payroll_run_id : 0;
+    expect(runId).toBeGreaterThan(0);
+
+    // 1. Finalize Run smartConfirm interactive lifecycle
+    let finalizePostCount = 0;
+    await page.route('**/payroll_ajax.php', async route => {
+      const request = route.request();
+      if (request.method() === 'POST' && (request.postData() || '').includes('finalize_payroll')) {
+        finalizePostCount++;
+      }
+      await route.continue();
+    });
+
+    // Trigger finalize
+    await page.evaluate(id => window.finalizePayrollRun(id), runId);
+
+    // Verify smartConfirm modal is visible
+    const confirmModal = page.locator('#smartConfirmModal');
+    await expect(confirmModal).toBeVisible();
+    await expect(page.locator('#smartConfirmTitle')).toContainText('Finalize Payroll Run?');
+
+    // Click Cancel -> modal closes, no POST request made
+    const cancelBtn = confirmModal.locator('[data-smart-confirm-cancel]');
+    await expect(cancelBtn).toBeVisible();
+    await cancelBtn.click();
+    await page.waitForTimeout(400);
+    expect(finalizePostCount).toBe(0);
+
+    // Trigger finalize again and confirm
+    await page.evaluate(id => window.finalizePayrollRun(id), runId);
+    await expect(confirmModal).toBeVisible();
+    const confirmBtn = confirmModal.locator('#smartConfirmBtn');
+    await confirmBtn.click();
+    await page.waitForTimeout(800);
+    expect(finalizePostCount).toBeGreaterThanOrEqual(1);
+
+    // 2. Export & Print CSRF guards
+    // Check Export Payroll form has CSRF token
+    const exportForm = page.locator('#exportPayrollForm');
+    await expect(exportForm).toBeVisible();
+    const exportCsrf = exportForm.locator('input[name="csrf_token"]');
+    await expect(exportCsrf).toHaveCount(1);
+    const csrfValue = await exportCsrf.getAttribute('value');
+    expect(csrfValue).toBeTruthy();
+
+    // Endpoint guard check: direct POST to export_payroll.php without CSRF is rejected (HTTP 403)
+    const exportNoCsrf = await page.request.post('student_management/export_payroll.php', {
+      form: { format: 'excel' }
+    });
+    expect(exportNoCsrf.status()).toBe(403);
+
+    // Endpoint guard check: direct POST to export_payroll.php with invalid CSRF is rejected (HTTP 403)
+    const exportBadCsrf = await page.request.post('student_management/export_payroll.php', {
+      form: { format: 'excel', csrf_token: 'invalid_csrf_token_12345' }
+    });
+    expect(exportBadCsrf.status()).toBe(403);
+
+    // Endpoint guard check: direct POST to print_salary.php without CSRF is rejected (HTTP 403)
+    const printNoCsrf = await page.request.post('student_management/print_salary.php', {
+      form: { id: '1' }
+    });
+    expect(printNoCsrf.status()).toBe(403);
+
+    // Endpoint guard check: direct POST to print_salary.php with invalid CSRF is rejected (HTTP 403)
+    const printBadCsrf = await page.request.post('student_management/print_salary.php', {
+      form: { id: '1', csrf_token: 'invalid_csrf_token_12345' }
+    });
+    expect(printBadCsrf.status()).toBe(403);
+
+    // Confirm zero native browser dialogs
+    expect(nativeDialogAppeared).toBe(false);
+    expect(consoleErrors.filter(e => e.includes('Fatal error') || e.includes('Uncaught exception'))).toHaveLength(0);
+  });
+
 });

@@ -15,17 +15,21 @@
         loadStaffList(1);
     };
 
-    $(document).on('keydown', '#staffSearchInput', function(e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            triggerStaffSearch();
-        }
-    });
+    if (!window.staffManagementFilterEventsBound) {
+        window.staffManagementFilterEventsBound = true;
 
-    $(document).on('change', '#roleFilter, #deptFilter', function() {
-        if ($('.modal.show').length > 0) return;
-        loadStaffList(1);
-    });
+        $(document).on('keydown.staffManagementFilters', '#staffSearchInput', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                triggerStaffSearch();
+            }
+        });
+
+        $(document).on('change.staffManagementFilters', '#roleFilter, #deptFilter', function() {
+            if ($('.modal.show').length > 0) return;
+            loadStaffList(1);
+        });
+    }
 
     function cleanupModalEffects() {
         document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());

@@ -10,50 +10,7 @@
     <title>Bulk Print Challans (<?= count($invoices) ?>)</title>
     <base href="<?= htmlspecialchars($portalBaseUrl ?? (getAppBaseUrl() . 'student_management/')) ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?= function_exists('getAssetVersion') ? getAssetVersion() : time() ?>">
-    <style nonce="<?= defined('CSP_NONCE') ? CSP_NONCE : '' ?>">
-        * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-        body { margin: 0; padding: 0; background: #fff; font-family: 'Inter', -apple-system, sans-serif; font-size: 13px; color: #333; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
-        .page-container { width: 325mm; height: 180mm; background: white; margin: 0 auto; padding: 8mm; display: flex; justify-content: space-between; overflow: hidden; }
-        .voucher-column { width: 24%; height: 100%; border-right: 1px dashed #d1d1d1; padding: 20px 10px; display: flex; flex-direction: column; position: relative; }
-        .voucher-column:last-child { border-right: none; }
-        .header { display: flex; align-items: center; margin-bottom: 12px; min-height: 55px; position: relative; }
-        .inst-logo-section { display: flex; align-items: center; flex: 1; }
-        .logo-box { width: 42px; margin-right: 10px; flex-shrink: 0; }
-        .logo-box img { max-width: 100%; max-height: 42px; display: block; filter: saturate(1.2); }
-        .inst-info { flex: 1; }
-        .inst-name { font-weight: 600; font-size: 12px; line-height: 1.2; text-transform: uppercase; margin-bottom: 2px; color: #212121; letter-spacing: -0.1px; }
-        .inst-sub { font-size: 10px; color: #555; font-weight: 400; }
-        .copy-label { position: absolute; top: -16px; right: 0; font-weight: 600; font-size: 12px; text-transform: uppercase; line-height: 1.2; color: #222; }
-        .details-section { margin-bottom: 12px; line-height: 1.7; color: #555; letter-spacing: -0.1px; }
-        .headings { font-weight: 600; font-size: 14px; line-height: 1.8; margin-bottom: 5px; }
-        .row-kv { }
-        .key { font-weight: 500; width: 95px; flex-shrink: 0; color: #666; font-size: 12.5px; }
-        .val { flex: 1; font-weight: 600; color: #111; font-size: 13.5px; letter-spacing: 0.2px; }
-        .fee-table { width: 100%; border-collapse: collapse; margin: 15px 0; table-layout: fixed; }
-        .fee-table th { border: 1px solid #dcdcdc; padding: 4px 8px; background: #f8f9fa; text-align: left; font-weight: 700; font-size: 12px; color: #004d40; }
-        .fee-table td { border: 1px solid #dcdcdc; padding: 4px 8px; vertical-align: top; color: #004d40; }
-        .fallback-logo { display: block; }
-        .fallback-logo.is-hidden { display: none; }
-        .row-payment { margin-top: 2px; }
-        .row-student-name { margin-top: 4px; }
-        .desc-col { width: 70%; }
-        .amount-col { text-align: right; }
-        .fee-title-cell { height: 40px; line-height: 1.4; }
-        .fee-amount-cell { text-align: center; }
-        .challan-note { font-size: 10px; color: #444; margin-bottom: 15px; border: 1px dashed #ccc; padding: 5px; background: #fafafa; }
-        .is-hidden { display: none !important; }
-        .amt-words { font-size: 13.5px; margin-bottom: 25px; min-height: 35px; font-weight: 500; border-bottom: 1px solid #f0f0f0; padding-bottom: 8px; color: #444; letter-spacing: -0.1px; }
-        .footer-sig { margin-top: auto; display: flex; justify-content: space-between; padding: 20px 5px 30px 5px; }
-        .sig-box { text-align: center; border-top: 1.2px solid #666; width: 44%; font-size: 10px; padding-top: 8px; font-weight: 500; color: #555; }
-        .meta-info { font-size: 9px; color: #888; margin-top: 5px; line-height: 1.5; border-top: 1px solid #f2f2f2; padding-top: 10px; }
-        #printBtn { position: fixed; top: 20px; right: 20px; background: #0d6efd; color: white; border: none; padding: 12px 24px; border-radius: 50px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 15px rgba(0,0,0,0.2); z-index: 10000; display: flex; align-items: center; gap: 8px; }
-        @media print {
-            body { background: white; }
-            .page-container { margin: 0; padding: 5mm; height: 180mm !important; width: 297mm !important; box-shadow: none; page-break-after: always; }
-            #printBtn { display: none; }
-            @page { size: A4 landscape; margin: 0; }
-        }
-    </style>
+    <link rel="stylesheet" href="assets/css/print_challan.css?v=<?= function_exists('getAssetVersion') ? getAssetVersion() : time() ?>">
 </head>
 <body>
     <button id="printBtn">

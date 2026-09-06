@@ -62,7 +62,7 @@ class StaffProfileService {
             } elseif ($institution && !empty($institution['favicon_path']) && file_exists(__DIR__ . '/../' . ltrim($institution['favicon_path'], '/\\'))) {
                 $avatarSrc = '../' . ltrim($institution['favicon_path'], '/\\');
             } else {
-                $avatarSrc = '../includes/favicon_icon.php';
+                $avatarSrc = '../favicon.php';
             }
         }
 

@@ -46,3 +46,152 @@ if (!function_exists('getAbsoluteAppBaseUrl')) {
         return $path === '' ? $base : $base . '/' . ltrim($path, '/');
     }
 }
+
+if (!function_exists('getCleanModuleRoute')) {
+    function getCleanModuleRoute(string $moduleFile): string
+    {
+        $normalized = str_replace('\\', '/', $moduleFile);
+        if (str_contains($normalized, 'settings/module_management')) {
+            return 'module-management';
+        }
+        if (str_contains($normalized, 'settings/staff_management')) {
+            return 'staff-management';
+        }
+        if (str_contains($normalized, 'settings/role_management')) {
+            return 'role-management';
+        }
+
+        $base = basename($normalized);
+        $clean = preg_replace('/\.php$/i', '', $base);
+
+        $map = [
+            'dashboard_home'            => 'dashboard',
+            'index'                     => 'dashboard',
+            'attendance_records'        => 'attendance-records',
+            'global_attendance'         => 'global-attendance',
+            'global_attendance_records' => 'global-records',
+            'student_admissions'        => 'admissions',
+            'roll_number_settings'      => 'roll-number-settings',
+            'payroll'                   => 'payroll',
+            'daybook'                   => 'daybook',
+            'admit_card_builder'        => 'admit-cards',
+            'id_card_builder'           => 'id-cards',
+            'qr_generator'              => 'qr-generator',
+            'library_analytics'         => 'library-analytics',
+            'library_books'             => 'library-books',
+            'library_transactions'      => 'library-transactions',
+            'library_audit'             => 'library-audit',
+            'staff_library'             => 'staff-library',
+            'fees'                      => 'finance',
+            'fee_invoices'              => 'invoices',
+            'fee_reports'               => 'fee-reports',
+            'manage_classes'            => 'classes',
+            'registration_builder'      => 'reg-builder',
+            'performance'               => 'performance',
+            'student_performance_view'  => 'student-performance-view',
+            'online_classes'            => 'online-classes',
+            'institution_profile'       => 'institution-profile',
+            'email_center'              => 'email-center',
+            'staff_profile'             => 'staff-profile',
+            'sms_report'                => 'communication-history',
+            'sms_debug'                 => 'sms-debug',
+            'audit_logs'                => 'audit-logs',
+            'license_status'            => 'license-status',
+            'system_backups'            => 'system-backups',
+            'timetables'                => 'timetables',
+            'subjects'                  => 'subjects',
+            'students'                  => 'students',
+            // Printables / Standalone URLs
+            'student_portal'            => 'portal',
+            'print_challan'             => 'print-challan',
+            'id_card_print'             => 'print-id-cards',
+            'print_timetable'           => 'print-timetable',
+            'print_student_dossier'     => 'print-dossier',
+            'preview'                   => 'preview'
+        ];
+
+        return $map[$clean] ?? str_replace('_', '-', $clean);
+    }
+}
+
+if (!function_exists('enforceCleanAppRoute')) {
+    function enforceCleanAppRoute(string $moduleFile): void
+    {
+        // 1. Bypass CLI and test runners
+        if (PHP_SAPI === 'cli' || defined('STDIN')) {
+            return;
+        }
+
+        // 2. Bypass if already rendering within the application shell wrapper
+        if (defined('APP_SHELL_LOADED') && APP_SHELL_LOADED) {
+            return;
+        }
+
+        // 3. Bypass AJAX and worker requests (module filename check, loadModule SPA router, or API fetch)
+        $isAjaxOrWorker = str_contains(strtolower($moduleFile), 'ajax') ||
+                          str_ends_with(strtolower($moduleFile), '_worker.php');
+        if ($isAjaxOrWorker) {
+            return;
+        }
+
+        $isAjax = (!empty($_GET['ajax']) || !empty($_POST['ajax'])) ||
+                  (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') ||
+                  (!empty($_SERVER['HTTP_ACCEPT']) && str_contains(strtolower($_SERVER['HTTP_ACCEPT']), 'application/json'));
+        if ($isAjax) {
+            return;
+        }
+
+        // 4. Bypass state-changing HTTP methods (POST, PUT, DELETE)
+        if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+            return;
+        }
+
+        // 5. Bypass explicit download / export actions
+        if (!empty($_GET['action']) && in_array($_GET['action'], ['download_csv_template', 'export', 'download', 'csv', 'excel', 'pdf', 'connect_gdrive', 'gdrive_callback'], true)) {
+            return;
+        }
+
+        // 6. Standalone printables & exports that render dedicated documents outside the shell
+        $standaloneExemptions = [
+            'attendance_export.php',
+            'performance_export.php',
+            'library_report_export.php',
+            'export_payroll.php',
+            'print_bulk_challans.php',
+            'print_salary.php'
+        ];
+        if (in_array(basename($moduleFile), $standaloneExemptions, true)) {
+            return;
+        }
+
+        // 7. CRITICAL: Check the visible browser request URI path.
+        // If the client's visible requested path does NOT contain /student_management/,
+        // it means Apache already rewrote a clean route (e.g. /print-challan, /finance).
+        // Returning here prevents redirect-loops.
+        $visibleUri = $_SERVER['REQUEST_URI'] ?? '';
+        $visiblePath = parse_url($visibleUri, PHP_URL_PATH) ?? '';
+        if (!str_contains($visiblePath, '/student_management/') && !str_ends_with($visiblePath, '/student_management')) {
+            return;
+        }
+
+        // 8. If the visible path is already the target canonical route, do not redirect
+        $route = getCleanModuleRoute($moduleFile);
+        $cleanQuery = $_GET;
+        unset($cleanQuery['ajax'], $cleanQuery['module']);
+        $queryString = !empty($cleanQuery) ? '?' . http_build_query($cleanQuery) : '';
+
+        $targetUrl = getAppBaseUrl() . $route . $queryString;
+        $targetPath = parse_url($targetUrl, PHP_URL_PATH) ?? '';
+
+        if ($visiblePath === $targetPath) {
+            return;
+        }
+
+        if (!headers_sent()) {
+            header("Location: " . $targetUrl, true, 302);
+            exit;
+        }
+
+        return;
+    }
+}

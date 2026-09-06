@@ -14,11 +14,11 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-0">
-                <form data-ajax-self data-fees-submit="submit-payment">
+                <form method="POST" data-ajax-self="true" data-fees-submit="submit-payment">
                     <input type="hidden" name="action" value="record_payment">
                     <input type="hidden" name="invoice_id" id="payInvId">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                    
+
                     <!-- Student Info Banner -->
                     <div class="p-4 bg-white border-bottom">
                         <div class="d-flex align-items-center gap-3 mb-3">
@@ -30,7 +30,7 @@
                                 <div class="small text-muted" id="payStudentMeta">—</div>
                             </div>
                         </div>
-                        
+
                         <div class="row g-2">
                              <div class="col-6 d-flex">
                                 <div class="p-3 rounded-4 border bg-light bg-opacity-50 w-100 flex-grow-1">
@@ -61,7 +61,7 @@
                                     <small class="fw-bold text-danger" id="payOutstanding"><?php echo INST_CURRENCY_SYMBOL; ?> 0.00</small>
                                 </div>
                             </div>
-                            
+
                             <div class="col-12">
                                 <label class="form-label fw-bold small text-secondary mb-3">SELECT PAYMENT METHOD</label>
                                 <input type="hidden" name="method" id="selectedMethod" value="cash">
@@ -96,10 +96,10 @@
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-body p-4">
                 <h5 class="fw-bold mb-4">Add Fee Structure</h5>
-                <form id="structForm" data-ajax-self>
+                <form id="structForm" method="POST" data-ajax-self="true">
                     <input type="hidden" name="action" value="save_structure">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                    
+
                     <div class="mb-3">
                         <label class="form-label">Fee Title</label>
                         <input type="text" name="title" id="structTitle" class="form-control" placeholder="e.g. Monthly Tuition">
@@ -150,7 +150,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <form id="editStructForm">
+                <form id="editStructForm" method="POST" data-ajax-self="true">
                     <input type="hidden" name="action" value="update_structure">
                     <input type="hidden" name="id" id="editStructId">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
@@ -212,7 +212,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <form id="planForm">
+                <form id="planForm" method="POST" data-ajax-self="true">
                     <input type="hidden" name="action" value="save_plan">
                     <input type="hidden" name="plan_id" id="planId" value="0">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
@@ -273,6 +273,7 @@
                         <div class="d-flex align-items-center px-3 py-2 fw-bold small text-uppercase text-muted fees-plan-editor-head">
                             <div class="plan-item-label-cell">Fee Item Label</div>
                             <div class="plan-item-amount-cell">Amount (<?php echo INST_CURRENCY_CODE; ?>)</div>
+                            <div class="plan-item-notes-cell">Schedule</div>
                             <div class="plan-item-notes-cell">Notes</div>
                             <div class="plan-item-required-cell">Required</div>
                             <div class="plan-item-remove-cell"></div>
@@ -301,7 +302,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <form id="bulkForm" data-ajax-self data-fees-submit="submit-bulk-gen">
+                <form id="bulkForm" method="POST" data-ajax-self="true" data-fees-submit="submit-bulk-gen">
                     <input type="hidden" name="action" value="bulk_generate">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                     <div class="mb-3">
@@ -362,42 +363,42 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <form data-ajax-self data-fees-submit="submit-create-invoice">
+                <form method="POST" data-ajax-self="true" data-fees-submit="submit-create-invoice">
                     <input type="hidden" name="action" value="create_invoice">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                    
+
                     <div class="mb-3">
                         <label class="form-label">Select Student</label>
                         <div class="position-relative">
                             <input type="text" id="stdSearchInput" class="form-control" placeholder="Type Student Name or Roll No..." autocomplete="off">
                             <input type="hidden" name="student_id" id="hiddenStudentId" required>
-                            
+
                             <div id="stdDropdown" class="card position-absolute w-100 shadow-lg border-0 mt-1 d-none fees-student-dropdown">
                                 <ul class="list-group list-group-flush small" id="stdMatchList"></ul>
                             </div>
                         </div>
                         <div class="form-text">Type to search active students.</div>
                     </div>
-                    
+
                     <div class="mb-3">
                         <label class="form-label">Fee Type (Optional)</label>
                         <select class="form-select" id="feeTypeSelect">
                             <option value="">-- Manual Entry --</option>
                             <?php foreach ($structures as $st): ?>
-                                <option value="<?php echo $st['id']; ?>" 
-                                        data-title="<?php echo htmlspecialchars($st['title']); ?>" 
+                                <option value="<?php echo $st['id']; ?>"
+                                        data-title="<?php echo htmlspecialchars($st['title']); ?>"
                                         data-amount="<?php echo $st['amount']; ?>">
                                     <?php echo htmlspecialchars($st['title']); ?> (<?php echo INST_CURRENCY_SYMBOL; ?> <?php echo $st['amount']; ?>)
                                 </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    
+
                     <div class="mb-3">
                         <label class="form-label">Title</label>
                         <input type="text" name="title" class="form-control" placeholder="e.g. Fine, Late Fee, Lab Charge" required data-fees-input="reset-fee-dropdown">
                     </div>
-                    
+
                     <div class="row g-2 mb-3">
                         <div class="col-6">
                             <label class="form-label">Amount (<?php echo INST_CURRENCY_CODE; ?>)</label>
@@ -408,7 +409,7 @@
                             <input type="date" name="due_date" class="form-control" value="<?php echo date('Y-m-d', strtotime('+7 days')); ?>" required>
                         </div>
                     </div>
-                    
+
                     <button type="submit" class="btn btn-primary w-100 rounded-pill">Create Invoice</button>
                 </form>
             </div>
@@ -426,7 +427,7 @@
             </div>
             <div class="modal-body p-4">
                 <p class="text-secondary small mb-4">Enter the Voucher ID (e.g. #210) or Consumer Number to record a payment.</p>
-                <form data-ajax-self data-fees-submit="find-invoice-by-ref">
+                <form method="POST" data-ajax-self="true" data-fees-submit="find-invoice-by-ref">
                     <div class="mb-3">
                         <label class="form-label fw-bold">Voucher ID / Consumer #</label>
                         <input type="text" id="voucherRefInput" class="form-control form-control-lg rounded-pill px-4" placeholder="Enter here..." required>
@@ -452,11 +453,11 @@
             </div>
             <div class="modal-body p-4">
                 <p class="text-secondary small mb-4">Create a version of this plan for a different session. All line items will be copied.</p>
-                <form id="clonePlanForm" data-fees-submit="submit-clone-plan">
+                <form id="clonePlanForm" method="POST" data-ajax-self="true" data-fees-submit="submit-clone-plan">
                     <input type="hidden" name="action" value="clone_fee_plan">
                     <input type="hidden" name="source_id" id="cloneSourceId">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                    
+
                     <div class="mb-3">
                         <label class="form-label small fw-bold">Source Plan</label>
                         <input type="text" id="cloneSourceName" class="form-control bg-light" readonly>
@@ -495,12 +496,12 @@
                 </div>
                 <h5 class="fw-bold mb-2">Split Invoice</h5>
                 <p class="text-muted small mb-3">Customize the due date for each installment.</p>
-                
-                <form id="splitForm" data-ajax-self data-fees-submit="submit-split">
+
+                <form id="splitForm" method="POST" data-ajax-self="true" data-fees-submit="submit-split">
                     <input type="hidden" name="action" value="split_invoice">
                     <input type="hidden" name="invoice_id" id="splitInvId">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                    
+
                     <div class="row g-2 mb-3">
                         <div class="col-8">
                              <label class="form-label small fw-bold text-muted text-start d-block">Number of Installments</label>
@@ -523,11 +524,11 @@
                             <div class="form-control bg-light fw-bold text-dark border-0" id="splitTotalDisplay">0</div>
                         </div>
                     </div>
-                    
+
                     <div class="text-start mb-2">
                          <label class="form-label small fw-bold text-secondary">Installment Schedule</label>
                     </div>
-                    
+
                     <div id="datesContainer" class="bg-light rounded-3 p-3 mb-4 fees-dates-container"></div>
 
                     <button type="submit" class="btn btn-info w-100 rounded-pill text-white fw-bold">Confirm &amp; Split</button>
@@ -548,12 +549,12 @@
                 </div>
                 <h5 class="fw-bold mb-2">Apply Discount</h5>
                 <p class="text-muted small mb-3">Reduce the invoice amount. This cannot be reversed easily.</p>
-                
-                <form data-ajax-self data-fees-submit="submit-discount">
+
+                <form method="POST" data-ajax-self="true" data-fees-submit="submit-discount">
                     <input type="hidden" name="action" value="apply_discount">
                     <input type="hidden" name="invoice_id" id="discInvId">
                     <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-                    
+
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-muted text-start d-block">Discount Amount (<?php echo INST_CURRENCY_CODE; ?>)</label>
                         <input type="number" step="0.01" name="discount_amount" class="form-control fw-bold text-center" placeholder="e.g. 500" required>
@@ -562,7 +563,7 @@
                         <label class="form-label small fw-bold text-muted text-start d-block">Reason</label>
                         <input type="text" name="discount_reason" class="form-control" placeholder="e.g. Scholarship, Staff Child" required>
                     </div>
-                    
+
                     <button type="submit" class="btn btn-warning w-100 rounded-pill text-dark fw-bold">Apply Discount</button>
                     <button type="button" class="btn btn-light w-100 rounded-pill mt-2 text-muted" data-bs-dismiss="modal">Cancel</button>
                 </form>
@@ -583,7 +584,7 @@
                     <h5 class="fw-bold">Late Fee Scanner</h5>
                     <p class="text-muted small">Find overdue invoices and apply a one-time penalty.</p>
                 </div>
-                
+
                 <div id="scanResult" class="d-none">
                     <div class="alert alert-warning border-0 d-flex align-items-center gap-3">
                         <i class="fas fa-exclamation-triangle fs-4"></i>
@@ -592,7 +593,7 @@
                             <small>Total Pending Volume: <?php echo INST_CURRENCY_SYMBOL; ?> <span id="lateVol">0</span></small>
                         </div>
                     </div>
-                    
+
                     <div class="card bg-light border-0 rounded-4 mb-4">
                         <div class="card-body p-3">
                             <h6 class="fw-bold small mb-2 text-uppercase text-secondary">Policy Applied:</h6>
@@ -606,8 +607,8 @@
                             </div>
                         </div>
                     </div>
-                    
-                    <form data-ajax-self data-fees-submit="submit-late-fee">
+
+                    <form method="POST" data-ajax-self="true" data-fees-submit="submit-late-fee">
                         <input type="hidden" name="action" value="apply_late_fees">
                         <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                         <button type="submit" class="btn btn-dark w-100 rounded-pill py-3 fw-bold shadow-sm">Process Automatic Late Fees</button>
@@ -616,12 +617,12 @@
                         </div>
                     </form>
                 </div>
-                
+
                 <div id="scanLoading" class="text-center py-4">
                     <div class="spinner-border text-primary" role="status"></div>
                     <p class="mt-2 small text-muted">Scanning records...</p>
                 </div>
-                
+
                 <div id="scanZero" class="d-none text-center py-3">
                     <i class="fas fa-check-circle text-success fa-3x mb-3"></i>
                     <h6 class="fw-bold">All Good!</h6>
@@ -739,7 +740,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <form data-ajax-self data-fees-submit="record-expense">
+                <form method="POST" data-ajax-self="true" data-fees-submit="record-expense">
                     <input type="hidden" name="action" value="add_expense">
                     <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                     <div class="mb-3">
@@ -788,17 +789,76 @@
                 </div>
                 <h5 class="fw-bold">Sending Notifications</h5>
                 <p class="text-muted small mb-4">Please keep this window open while we notify students in batches.</p>
-                
+
                 <div class="progress rounded-pill mb-3 fees-email-progress-track">
                     <div id="emailProgressBar" class="progress-bar progress-bar-striped progress-bar-animated fees-email-progress-bar" data-progress="0"></div>
                 </div>
-                
+
                 <div class="d-flex justify-content-between small fw-bold text-muted mb-4">
                     <span>Processed: <span id="emailSentCount">0</span>/<span id="emailTotalCount">0</span></span>
                     <span id="emailPercent">0%</span>
                 </div>
-                
+
                 <button id="closeEmailBtn" type="button" class="btn btn-light w-100 rounded-pill d-none" data-bs-dismiss="modal" data-fees-action="load-module" data-module="fees.php">Done &amp; Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 15. BANK SCROLL UPLOAD MODAL -->
+<div class="modal fade" id="uploadBankScrollModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow-lg">
+            <div class="modal-header border-0 pb-0 px-4 pt-4">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="p-2 rounded-circle bg-primary bg-opacity-10 text-primary">
+                        <i class="fas fa-file-csv fa-lg"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0">Upload Bank Statement Scroll</h5>
+                        <p class="text-muted small mb-0">Staged scan against student fee invoices without premature mutation</p>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form id="bankScrollUploadForm" method="POST" enctype="multipart/form-data" data-ajax-self="true" data-fees-submit="upload-bank-scroll">
+                    <input type="hidden" name="action" value="upload_bank_scroll">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Bank Name (Optional)</label>
+                        <input type="text" class="form-control rounded-3" name="bank_name" placeholder="e.g. Bank Alfalah, HBL, Meezan Bank">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">Statement / Deposit Date (Optional)</label>
+                        <input type="date" class="form-control rounded-3" name="statement_date" value="<?= date('Y-m-d') ?>">
+                        <div class="form-text small">Used as fallback if individual rows do not contain a date column.</div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label small fw-bold">Bank Scroll File (CSV) <span class="text-danger">*</span></label>
+                        <input type="file" class="form-control rounded-3" name="scroll_file" accept=".csv" required>
+                        <div class="form-text small">Standard comma-separated file (.csv). Max 10MB.</div>
+                    </div>
+
+                    <div class="p-3 bg-light rounded-3 mb-4">
+                        <div class="fw-bold small mb-1"><i class="fas fa-info-circle text-primary me-1"></i>Supported Header Aliases</div>
+                        <ul class="small text-muted mb-0 ps-3">
+                            <li><strong>Reference:</strong> <code>consumer_number</code>, <code>challan_no</code>, <code>reference_no</code>, <code>voucher_no</code>, <code>ref</code></li>
+                            <li><strong>Amount:</strong> <code>amount</code>, <code>paid_amount</code>, <code>trans_amount</code>, <code>deposit_amount</code></li>
+                            <li><strong>Date:</strong> <code>date</code>, <code>paid_date</code>, <code>transaction_date</code>, <code>value_date</code></li>
+                        </ul>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary rounded-pill px-4" id="btnSubmitBankScroll">
+                            <i class="fas fa-cloud-upload-alt me-1"></i>Upload &amp; Scan Scroll
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>

@@ -5,6 +5,63 @@
 (function () {
     'use strict';
 
+    async function parsePayrollResponse(res) {
+        const text = await res.text();
+        let data = {};
+        let isJson = false;
+        try {
+            data = text ? JSON.parse(text) : {};
+            isJson = true;
+        } catch (e) {
+            isJson = false;
+        }
+
+        if (!res.ok) {
+            let errorMsg = '';
+            if (isJson && data && (data.message || data.error)) {
+                errorMsg = String(data.message || data.error);
+            } else if (res.status === 403) {
+                errorMsg = 'Access denied or session expired (403). Please refresh the page and try again.';
+            } else if (res.status === 401) {
+                errorMsg = 'Your session has expired. Please log in again.';
+            } else if (res.status === 404) {
+                errorMsg = 'The requested payroll endpoint was not found (404).';
+            } else if (res.status >= 500) {
+                errorMsg = 'Server error (' + res.status + '). Please contact the administrator.';
+            } else if (text && !text.trim().startsWith('<') && text.trim().length < 200) {
+                errorMsg = text.trim();
+            } else {
+                errorMsg = 'Payroll request failed (HTTP ' + res.status + ').';
+            }
+            throw new Error(errorMsg);
+        }
+
+        if (!isJson) {
+            if (text && !text.trim().startsWith('<') && text.trim().length < 200) {
+                return { status: 'error', message: text.trim() };
+            }
+            return { status: 'error', message: 'Received an unexpected response from the server.' };
+        }
+
+        return data;
+    }
+
+    function reloadPayrollModule(tab = 'runs') {
+        if (typeof window.loadModule === 'function') {
+            window.loadModule('payroll.php?tab=' + encodeURIComponent(tab));
+        } else {
+            window.location.reload();
+        }
+    }
+
+    function addIdempotentListener(el, event, handler, options) {
+        if (!el) return;
+        const key = 'listener_' + event;
+        if (el.dataset && el.dataset[key]) return;
+        if (el.dataset) el.dataset[key] = 'true';
+        el.addEventListener(event, handler, options);
+    }
+
     // 1. Live 63/17/10/5/5 Gross Salary Breakdown
     const grossInput = document.getElementById('grossSalaryInput');
     const lblBasic = document.getElementById('lblBasic');
@@ -12,6 +69,17 @@
     const lblMedical = document.getElementById('lblMedical');
     const lblConv = document.getElementById('lblConv');
     const lblUtility = document.getElementById('lblUtility');
+
+    document.querySelectorAll('[data-payroll-tab]').forEach(tabBtn => {
+        addIdempotentListener(tabBtn, 'shown.bs.tab', function () {
+            const tabName = this.dataset.payrollTab || '';
+            if (!tabName || !window.history || !window.URL) return;
+
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', tabName);
+            window.history.replaceState({}, '', url.toString());
+        });
+    });
 
     function updateBreakdown() {
         if (!grossInput) return;
@@ -25,10 +93,16 @@
             return;
         }
 
-        const basic = Math.round(gross * 0.63);
-        const house = Math.round(gross * 0.17);
-        const medical = Math.round(gross * 0.10);
-        const conv = Math.round(gross * 0.05);
+        const settings = window.payrollSettings || {};
+        const basicRate = parseFloat(settings.basic_rate_percent) || 63;
+        const houseRate = parseFloat(settings.house_rate_percent) || 17;
+        const medicalRate = parseFloat(settings.medical_rate_percent) || 10;
+        const convRate = parseFloat(settings.conveyance_rate_percent) || 5;
+
+        const basic = Math.round(gross * (basicRate / 100));
+        const house = Math.round(gross * (houseRate / 100));
+        const medical = Math.round(gross * (medicalRate / 100));
+        const conv = Math.round(gross * (convRate / 100));
         const utility = Math.round(gross - (basic + house + medical + conv));
 
         if (lblBasic) lblBasic.textContent = 'Rs. ' + basic.toLocaleString();
@@ -39,14 +113,20 @@
     }
 
     if (grossInput) {
-        grossInput.addEventListener('input', updateBreakdown);
+        addIdempotentListener(grossInput, 'input', updateBreakdown);
+        addIdempotentListener(grossInput, 'change', updateBreakdown);
+        addIdempotentListener(grossInput, 'keyup', updateBreakdown);
+        if (grossInput.value) {
+            updateBreakdown();
+        }
     }
 
     // 2. Save Salary Structure Form
     const salaryForm = document.getElementById('salaryStructureForm');
     if (salaryForm) {
-        salaryForm.addEventListener('submit', function (e) {
+        addIdempotentListener(salaryForm, 'submit', function (e) {
             e.preventDefault();
+            e.stopPropagation();
             const formData = new FormData(salaryForm);
             formData.append('action', 'configure_staff_salary');
             formData.append('csrf_token', window.csrfToken || '');
@@ -55,22 +135,22 @@
                 method: 'POST',
                 body: formData
             })
-            .then(res => res.json())
+            .then(parsePayrollResponse)
             .then(data => {
                 if (data.status === 'success') {
                     if (typeof showToast === 'function') {
                         showToast(data.message || 'Salary structure saved!', 'success');
                     }
-                    setTimeout(() => window.location.reload(), 800);
+                    setTimeout(() => reloadPayrollModule('structures'), 700);
                 } else {
                     if (typeof showToast === 'function') {
                         showToast(data.message || 'Error saving salary structure.', 'error');
                     }
                 }
             })
-            .catch(() => {
+            .catch(err => {
                 if (typeof showToast === 'function') {
-                    showToast('Network error while saving salary structure.', 'error');
+                    showToast(err.message || 'Network error while saving salary structure.', 'error');
                 }
             });
         });
@@ -79,8 +159,26 @@
     // 3. Compile Monthly Payroll Form
     const compileForm = document.getElementById('compilePayrollForm');
     if (compileForm) {
-        compileForm.addEventListener('submit', function (e) {
+        addIdempotentListener(compileForm, 'submit', function (e) {
             e.preventDefault();
+            e.stopPropagation();
+            const yearInput = compileForm.querySelector('[name="year"]');
+            const currentYear = new Date().getFullYear();
+            const yearVal = parseInt(yearInput ? yearInput.value : '', 10);
+            if (!yearVal || yearVal < 2000 || yearVal > currentYear + 1) {
+                if (typeof showToast === 'function') {
+                    showToast('Please enter a valid payroll year (2000 to ' + (currentYear + 1) + ').', 'error');
+                }
+                return;
+            }
+            const monthInput = compileForm.querySelector('[name="month"]');
+            if (!monthInput || !monthInput.value.trim()) {
+                if (typeof showToast === 'function') {
+                    showToast('Please select a valid payroll month.', 'error');
+                }
+                return;
+            }
+
             const formData = new FormData(compileForm);
             formData.append('action', 'generate_payroll');
             formData.append('csrf_token', window.csrfToken || '');
@@ -89,29 +187,439 @@
                 method: 'POST',
                 body: formData
             })
-            .then(res => res.json())
+            .then(parsePayrollResponse)
             .then(data => {
                 if (data.status === 'success') {
                     if (typeof showToast === 'function') {
-                        showToast('Monthly payroll compiled successfully!', 'success');
+                        showToast(data.message || 'Monthly payroll compiled successfully!', 'success');
                     }
-                    setTimeout(() => window.location.reload(), 800);
+                    setTimeout(() => reloadPayrollModule('runs'), 700);
                 } else {
                     if (typeof showToast === 'function') {
                         showToast(data.message || 'Error compiling payroll.', 'error');
                     }
                 }
             })
-            .catch(() => {
+            .catch(err => {
                 if (typeof showToast === 'function') {
-                    showToast('Network error while compiling payroll.', 'error');
+                    showToast(err.message || 'Network error while compiling payroll.', 'error');
                 }
             });
         });
     }
 
-    // 4. View Payroll Summary & Bank Schedule
+    const payrollSettingsForm = document.getElementById('payrollSettingsForm');
+    if (payrollSettingsForm) {
+        addIdempotentListener(payrollSettingsForm, 'submit', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const formData = new FormData(payrollSettingsForm);
+            formData.append('action', 'save_payroll_settings');
+            formData.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: formData })
+                .then(parsePayrollResponse)
+                .then(data => {
+                    if (typeof showToast === 'function') {
+                        showToast(data.message || 'Payroll settings saved.', data.status === 'success' ? 'success' : 'error');
+                    }
+                    if (data.status === 'success') setTimeout(() => reloadPayrollModule('settings'), 700);
+                })
+                .catch(err => {
+                    if (typeof showToast === 'function') showToast(err.message || 'Network error while saving payroll settings.', 'error');
+                });
+        });
+    }
+
+    const eobiSlabForm = document.getElementById('eobiSlabForm');
+    if (eobiSlabForm) {
+        addIdempotentListener(eobiSlabForm, 'submit', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const formData = new FormData(eobiSlabForm);
+            formData.append('action', 'save_eobi_slab');
+            formData.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: formData })
+                .then(parsePayrollResponse)
+                .then(data => {
+                    if (typeof showToast === 'function') {
+                        showToast(data.message || 'EOBI policy saved.', data.status === 'success' ? 'success' : 'error');
+                    }
+                    if (data.status === 'success') {
+                        const modalEl = document.getElementById('eobiPolicyModal');
+                        if (modalEl && window.bootstrap && bootstrap.Modal) {
+                            const inst = bootstrap.Modal.getInstance(modalEl);
+                            if (inst) inst.hide();
+                        }
+                        setTimeout(() => reloadPayrollModule('eobi'), 700);
+                    }
+                })
+                .catch(err => {
+                    if (typeof showToast === 'function') showToast(err.message || 'Network error while saving EOBI policy.', 'error');
+                });
+        });
+    }
+
+    function openEobiModal() {
+        const modalEl = document.getElementById('eobiPolicyModal');
+        if (!modalEl) return;
+        if (window.bootstrap && bootstrap.Modal) {
+            const modal = bootstrap.Modal.getOrCreateInstance ? bootstrap.Modal.getOrCreateInstance(modalEl) : new bootstrap.Modal(modalEl);
+            modal.show();
+        } else if (typeof jQuery !== 'undefined') {
+            jQuery(modalEl).modal('show');
+        }
+    }
+
+    const btnAddEobi = document.getElementById('btnAddNewEobi');
+    if (btnAddEobi) {
+        addIdempotentListener(btnAddEobi, 'click', function () {
+            const form = document.getElementById('eobiSlabForm');
+            if (form) form.reset();
+            const id = document.getElementById('eobiPolicyId');
+            if (id) id.value = '0';
+            const effFrom = document.getElementById('eobiEffectiveFrom');
+            if (effFrom) effFrom.value = '1970-01-01';
+            const wage = document.getElementById('eobiMinimumWage');
+            if (wage) wage.value = '37000.00';
+            const empRate = document.getElementById('eobiEmployeeRate');
+            if (empRate) empRate.value = '1.00';
+            const emprRate = document.getElementById('eobiEmployerRate');
+            if (emprRate) emprRate.value = '5.00';
+            const active = document.getElementById('eobiIsActive');
+            if (active) active.checked = true;
+
+            const modalTitle = document.getElementById('eobiModalTitle');
+            if (modalTitle) {
+                modalTitle.innerHTML = '<i class="fas fa-shield-alt me-2 text-primary"></i>Add Statutory EOBI Policy';
+            }
+            const submitBtn = document.getElementById('btnSubmitEobi');
+            if (submitBtn) {
+                submitBtn.innerHTML = '<i class="fas fa-save me-2"></i>Save EOBI Policy';
+            }
+            openEobiModal();
+        });
+    }
+
+    if (!window.payrollEobiClickBound) {
+        window.payrollEobiClickBound = true;
+        document.addEventListener('click', function (e) {
+            const btn = e.target.closest('.btn-edit-eobi');
+            if (!btn) return;
+            e.preventDefault();
+
+            const id = document.getElementById('eobiPolicyId');
+            const name = document.getElementById('eobiPolicyName');
+            const wage = document.getElementById('eobiMinimumWage');
+            const basis = document.getElementById('eobiContributionBasis');
+            const employee = document.getElementById('eobiEmployeeAmount');
+            const employer = document.getElementById('eobiEmployerAmount');
+            const employeeRate = document.getElementById('eobiEmployeeRate');
+            const employerRate = document.getElementById('eobiEmployerRate');
+            const effectiveFrom = document.getElementById('eobiEffectiveFrom');
+            const effectiveTo = document.getElementById('eobiEffectiveTo');
+            const active = document.getElementById('eobiIsActive');
+
+            if (id) id.value = btn.dataset.id || '0';
+            if (name) name.value = btn.dataset.name || '';
+            if (wage) wage.value = btn.dataset.wage || '0';
+            if (basis) basis.value = btn.dataset.basis || 'fixed';
+            if (employee) employee.value = btn.dataset.employee || '0';
+            if (employer) employer.value = btn.dataset.employer || '0';
+            if (employeeRate) employeeRate.value = btn.dataset.employeeRate || '0';
+            if (employerRate) employerRate.value = btn.dataset.employerRate || '0';
+            if (effectiveFrom) effectiveFrom.value = btn.dataset.effectiveFrom || '1970-01-01';
+            if (effectiveTo) effectiveTo.value = btn.dataset.effectiveTo || '';
+            if (active) active.checked = btn.dataset.active === '1';
+
+            const modalTitle = document.getElementById('eobiModalTitle');
+            if (modalTitle) {
+                modalTitle.innerHTML = '<i class="fas fa-shield-alt me-2 text-primary"></i>Edit EOBI Policy: ' + (btn.dataset.name || '');
+            }
+
+            const submitBtn = document.getElementById('btnSubmitEobi');
+            if (submitBtn) {
+                submitBtn.innerHTML = '<i class="fas fa-save me-2"></i>Update EOBI Policy';
+            }
+
+            openEobiModal();
+        });
+    }
+
+    // ==========================================
+    // 3b-2. SESSI Policy Management
+    // ==========================================
+    const sessiPolicyForm = document.getElementById('sessiPolicyForm');
+    if (sessiPolicyForm) {
+        addIdempotentListener(sessiPolicyForm, 'submit', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const formData = new FormData(sessiPolicyForm);
+            formData.append('action', 'save_sessi_policy');
+            formData.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: formData })
+                .then(parsePayrollResponse)
+                .then(data => {
+                    if (typeof showToast === 'function') {
+                        showToast(data.message || 'SESSI policy saved.', data.status === 'success' ? 'success' : 'error');
+                    }
+                    if (data.status === 'success') {
+                        const modalEl = document.getElementById('sessiPolicyModal');
+                        if (modalEl && window.bootstrap && bootstrap.Modal) {
+                            const inst = bootstrap.Modal.getInstance(modalEl);
+                            if (inst) inst.hide();
+                        }
+                        setTimeout(() => reloadPayrollModule('eobi'), 700);
+                    }
+                })
+                .catch(err => {
+                    if (typeof showToast === 'function') showToast(err.message || 'Network error while saving SESSI policy.', 'error');
+                });
+        });
+    }
+
+    function openSessiModal() {
+        const modalEl = document.getElementById('sessiPolicyModal');
+        if (!modalEl) return;
+        if (window.bootstrap && bootstrap.Modal) {
+            const modal = bootstrap.Modal.getOrCreateInstance ? bootstrap.Modal.getOrCreateInstance(modalEl) : new bootstrap.Modal(modalEl);
+            modal.show();
+        } else if (typeof jQuery !== 'undefined') {
+            jQuery(modalEl).modal('show');
+        }
+    }
+
+    const btnAddSessi = document.getElementById('btnAddNewSessi');
+    if (btnAddSessi) {
+        addIdempotentListener(btnAddSessi, 'click', function () {
+            const form = document.getElementById('sessiPolicyForm');
+            if (form) form.reset();
+            const id = document.getElementById('sessiPolicyId');
+            if (id) id.value = '0';
+            const effFrom = document.getElementById('sessiEffectiveFrom');
+            if (effFrom) effFrom.value = '1970-01-01';
+            const empRate = document.getElementById('sessiEmployeeRate');
+            if (empRate) empRate.value = '0.00';
+            const emprRate = document.getElementById('sessiEmployerRate');
+            if (emprRate) emprRate.value = '0.00';
+            const empFixed = document.getElementById('sessiEmployeeFixed');
+            if (empFixed) empFixed.value = '0.00';
+            const emprFixed = document.getElementById('sessiEmployerFixed');
+            if (emprFixed) emprFixed.value = '0.00';
+            const modalTitle = document.getElementById('sessiModalTitle');
+            if (modalTitle) {
+                modalTitle.innerHTML = '<i class="fas fa-shield-alt me-2 text-success"></i>Add New SESSI Policy';
+            }
+            const submitBtn = document.getElementById('btnSubmitSessi');
+            if (submitBtn) {
+                submitBtn.innerHTML = '<i class="fas fa-save me-2"></i>Save SESSI Policy';
+            }
+            openSessiModal();
+        });
+    }
+
+    if (!window.payrollSessiClickBound) {
+        window.payrollSessiClickBound = true;
+        document.addEventListener('click', function (e) {
+            const btn = e.target.closest('.btn-edit-sessi');
+            if (!btn) return;
+            e.preventDefault();
+
+            const id = document.getElementById('sessiPolicyId');
+            const name = document.getElementById('sessiPolicyName');
+            const basis = document.getElementById('sessiContributionBasis');
+            const wage = document.getElementById('sessiWageCeiling');
+            const empFixed = document.getElementById('sessiEmployeeFixed');
+            const emprFixed = document.getElementById('sessiEmployerFixed');
+            const empRate = document.getElementById('sessiEmployeeRate');
+            const emprRate = document.getElementById('sessiEmployerRate');
+            const effFrom = document.getElementById('sessiEffectiveFrom');
+            const effTo = document.getElementById('sessiEffectiveTo');
+            const active = document.getElementById('sessiIsActive');
+
+            if (id) id.value = btn.dataset.id || '0';
+            if (name) name.value = btn.dataset.name || '';
+            if (basis) basis.value = btn.dataset.basis || 'fixed';
+            if (wage) wage.value = btn.dataset.wageCeiling || '';
+            if (empFixed) empFixed.value = btn.dataset.employeeFixed || '0.00';
+            if (emprFixed) emprFixed.value = btn.dataset.employerFixed || '0.00';
+            if (empRate) empRate.value = btn.dataset.employeeRate || '0.00';
+            if (emprRate) emprRate.value = btn.dataset.employerRate || '0.00';
+            if (effFrom) effFrom.value = btn.dataset.effectiveFrom || '1970-01-01';
+            if (effTo) effTo.value = btn.dataset.effectiveTo || '';
+            if (active) active.checked = btn.dataset.active === '1';
+
+            const modalTitle = document.getElementById('sessiModalTitle');
+            if (modalTitle) {
+                modalTitle.innerHTML = '<i class="fas fa-shield-alt me-2 text-success"></i>Edit SESSI Policy: ' + (btn.dataset.name || '');
+            }
+
+            const submitBtn = document.getElementById('btnSubmitSessi');
+            if (submitBtn) {
+                submitBtn.innerHTML = '<i class="fas fa-save me-2"></i>Update SESSI Policy';
+            }
+
+            openSessiModal();
+        });
+    }
+
+    // ==========================================
+    // 3b. Income Tax Slab Management & Calculator
+    // ==========================================
+    const taxSlabForm = document.getElementById('taxSlabForm');
+    if (taxSlabForm) {
+        addIdempotentListener(taxSlabForm, 'submit', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const formData = new FormData(taxSlabForm);
+            formData.append('action', 'save_income_tax_slab');
+            formData.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: formData })
+                .then(parsePayrollResponse)
+                .then(data => {
+                    if (typeof showToast === 'function') {
+                        showToast(data.message || 'Income tax slab saved.', data.status === 'success' ? 'success' : 'error');
+                    }
+                    if (data.status === 'success') {
+                        const modalEl = document.getElementById('taxSlabModal');
+                        if (modalEl && window.bootstrap && bootstrap.Modal) {
+                            const inst = bootstrap.Modal.getInstance(modalEl);
+                            if (inst) inst.hide();
+                        }
+                        setTimeout(() => reloadPayrollModule('settings'), 700);
+                    }
+                })
+                .catch(err => {
+                    if (typeof showToast === 'function') showToast(err.message || 'Network error while saving tax slab.', 'error');
+                });
+        });
+    }
+
+    function openTaxSlabModal() {
+        const modalEl = document.getElementById('taxSlabModal');
+        if (!modalEl) return;
+        if (window.bootstrap && bootstrap.Modal) {
+            const modal = bootstrap.Modal.getOrCreateInstance ? bootstrap.Modal.getOrCreateInstance(modalEl) : new bootstrap.Modal(modalEl);
+            modal.show();
+        } else if (typeof jQuery !== 'undefined') {
+            jQuery(modalEl).modal('show');
+        }
+    }
+
+    const btnAddTaxSlab = document.getElementById('btnAddNewTaxSlab');
+    if (btnAddTaxSlab) {
+        addIdempotentListener(btnAddTaxSlab, 'click', function () {
+            const form = document.getElementById('taxSlabForm');
+            if (form) form.reset();
+            const id = document.getElementById('taxSlabId');
+            if (id) id.value = '0';
+            const effFrom = document.getElementById('taxSlabEffectiveFrom');
+            if (effFrom) effFrom.value = '1970-01-01';
+            const modalTitle = document.getElementById('taxSlabModalTitle');
+            if (modalTitle) {
+                modalTitle.innerHTML = '<i class="fas fa-layer-group me-2 text-primary"></i>Add Income Tax Slab';
+            }
+            const submitBtn = document.getElementById('btnSubmitTaxSlab');
+            if (submitBtn) {
+                submitBtn.innerHTML = '<i class="fas fa-save me-2"></i>Save Tax Slab';
+            }
+            openTaxSlabModal();
+        });
+    }
+
+    if (!window.payrollTaxClickBound) {
+        window.payrollTaxClickBound = true;
+        document.addEventListener('click', function (e) {
+            const btn = e.target.closest('.btn-edit-tax-slab');
+            if (!btn) return;
+            e.preventDefault();
+
+            const id = document.getElementById('taxSlabId');
+            const fy = document.getElementById('taxSlabFiscalYear');
+            const name = document.getElementById('taxSlabName');
+            const incomeFrom = document.getElementById('taxSlabIncomeFrom');
+            const incomeTo = document.getElementById('taxSlabIncomeTo');
+            const fixedTax = document.getElementById('taxSlabFixedTax');
+            const ratePercent = document.getElementById('taxSlabRatePercent');
+            const excessOver = document.getElementById('taxSlabExcessOver');
+            const effectiveFrom = document.getElementById('taxSlabEffectiveFrom');
+            const effectiveTo = document.getElementById('taxSlabEffectiveTo');
+            const active = document.getElementById('taxSlabIsActive');
+
+            if (id) id.value = btn.dataset.id || '0';
+            if (fy) fy.value = btn.dataset.fiscalYear || '';
+            if (name) name.value = btn.dataset.name || '';
+            if (incomeFrom) incomeFrom.value = btn.dataset.incomeFrom || '0';
+            if (incomeTo) incomeTo.value = btn.dataset.incomeTo || '';
+            if (fixedTax) fixedTax.value = btn.dataset.fixedTax || '0';
+            if (ratePercent) ratePercent.value = btn.dataset.ratePercent || '0';
+            if (excessOver) excessOver.value = btn.dataset.excessOver || '0';
+            if (effectiveFrom) effectiveFrom.value = btn.dataset.effectiveFrom || '1970-01-01';
+            if (effectiveTo) effectiveTo.value = btn.dataset.effectiveTo || '';
+            if (active) active.checked = btn.dataset.active === '1';
+
+            const modalTitle = document.getElementById('taxSlabModalTitle');
+            if (modalTitle) {
+                modalTitle.innerHTML = '<i class="fas fa-layer-group me-2 text-primary"></i>Edit Income Tax Slab: ' + (btn.dataset.name || '');
+            }
+
+            const submitBtn = document.getElementById('btnSubmitTaxSlab');
+            if (submitBtn) {
+                submitBtn.innerHTML = '<i class="fas fa-save me-2"></i>Update Tax Slab';
+            }
+
+            openTaxSlabModal();
+        });
+    }
+
+    // Income Tax Live Preview Calculator
+    const btnRunTaxPreview = document.getElementById('btnRunTaxPreview');
+    if (btnRunTaxPreview) {
+        addIdempotentListener(btnRunTaxPreview, 'click', function () {
+            const monthlyInput = document.getElementById('taxPreviewMonthlyInput');
+            const fyInput = document.getElementById('taxPreviewFyInput');
+            const monthlyVal = parseFloat(monthlyInput ? monthlyInput.value : 0) || 0;
+            const fyVal = fyInput ? fyInput.value.trim() : '';
+
+            const formData = new FormData();
+            formData.append('action', 'calculate_tax_preview');
+            formData.append('monthly_taxable', monthlyVal);
+            formData.append('fiscal_year', fyVal);
+            formData.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: formData })
+                .then(parsePayrollResponse)
+                .then(data => {
+                    if (data.status === 'success' && data.data) {
+                        const d = data.data;
+                        const box = document.getElementById('taxPreviewResultBox');
+                        const annEl = document.getElementById('previewAnnualTaxable');
+                        const slabEl = document.getElementById('previewMatchingSlab');
+                        const annTaxEl = document.getElementById('previewAnnualTax');
+                        const moTaxEl = document.getElementById('previewMonthlyTax');
+
+                        if (annEl) annEl.textContent = Number(d.annual_taxable || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                        if (slabEl) slabEl.textContent = d.matching_slab ? d.matching_slab.slab_name : 'No Slab Matched (0.00)';
+                        if (annTaxEl) annTaxEl.textContent = Number(d.annual_tax || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                        if (moTaxEl) moTaxEl.textContent = Number(d.monthly_tax || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+                        if (box) box.classList.remove('d-none');
+                    } else {
+                        if (typeof showToast === 'function') showToast(data.message || 'Failed to calculate tax preview.', 'error');
+                    }
+                })
+                .catch(err => {
+                    if (typeof showToast === 'function') showToast(err.message || 'Error running tax preview calculation.', 'error');
+                });
+        });
+    }
+
+    // 4. View Payroll Summary & Bank/Cheque Schedules
     window.viewPayrollSummary = function (runId) {
+        window.activePayrollRunId = runId;
         const formData = new FormData();
         formData.append('action', 'get_payroll_summary');
         formData.append('payroll_run_id', runId);
@@ -121,20 +629,145 @@
             method: 'POST',
             body: formData
         })
-        .then(res => res.json())
+        .then(parsePayrollResponse)
         .then(data => {
             if (data.status === 'success') {
                 renderBankSchedule(data.data);
+                if (data.data && Array.isArray(data.data.cheque_items)) {
+                    renderChequeRegister({ register_items: data.data.cheque_items, total_net_salary: 0, staff_count: data.data.cheque_items.length });
+                }
                 const bankTabBtn = document.querySelector('[data-bs-target="#tab-bank"]');
                 if (bankTabBtn) {
-                    const tab = new bootstrap.Tab(bankTabBtn);
-                    tab.show();
+                    const tab = (window.bootstrap && bootstrap.Tab && bootstrap.Tab.getOrCreateInstance)
+                        ? bootstrap.Tab.getOrCreateInstance(bankTabBtn)
+                        : (window.bootstrap && bootstrap.Tab ? new bootstrap.Tab(bankTabBtn) : null);
+                    if (tab) tab.show();
+                }
+                const subBankBtn = document.getElementById('subtab-bank-btn');
+                if (subBankBtn) {
+                    const subTab = (window.bootstrap && bootstrap.Tab && bootstrap.Tab.getOrCreateInstance)
+                        ? bootstrap.Tab.getOrCreateInstance(subBankBtn)
+                        : (window.bootstrap && bootstrap.Tab ? new bootstrap.Tab(subBankBtn) : null);
+                    if (subTab) subTab.show();
                 }
             } else {
-                if (typeof showToast === 'function') showToast(data.message, 'error');
+                if (typeof showToast === 'function') showToast(data.message || 'Error loading payroll summary.', 'error');
             }
+        })
+        .catch(err => {
+            if (typeof showToast === 'function') showToast(err.message || 'Network error while loading payroll summary.', 'error');
         });
     };
+
+    // 4b. View Cheque Register (salary72.frx parity)
+    window.viewChequeRegister = function (runId) {
+        window.activePayrollRunId = runId;
+        const formData = new FormData();
+        formData.append('action', 'get_cheque_register');
+        formData.append('payroll_run_id', runId);
+        formData.append('csrf_token', window.csrfToken || '');
+
+        fetch('payroll_ajax.php', {
+            method: 'POST',
+            body: formData
+        })
+        .then(parsePayrollResponse)
+        .then(data => {
+            if (data.status === 'success') {
+                renderChequeRegister(data.data);
+                const bankTabBtn = document.querySelector('[data-bs-target="#tab-bank"]');
+                if (bankTabBtn) {
+                    const tab = (window.bootstrap && bootstrap.Tab && bootstrap.Tab.getOrCreateInstance)
+                        ? bootstrap.Tab.getOrCreateInstance(bankTabBtn)
+                        : (window.bootstrap && bootstrap.Tab ? new bootstrap.Tab(bankTabBtn) : null);
+                    if (tab) tab.show();
+                }
+                const chequeSubBtn = document.getElementById('subtab-cheque-btn');
+                if (chequeSubBtn) {
+                    const subTab = (window.bootstrap && bootstrap.Tab && bootstrap.Tab.getOrCreateInstance)
+                        ? bootstrap.Tab.getOrCreateInstance(chequeSubBtn)
+                        : (window.bootstrap && bootstrap.Tab ? new bootstrap.Tab(chequeSubBtn) : null);
+                    if (subTab) subTab.show();
+                }
+            } else {
+                if (typeof showToast === 'function') showToast(data.message || 'Error loading cheque register.', 'error');
+            }
+        })
+        .catch(err => {
+            if (typeof showToast === 'function') showToast(err.message || 'Network error while loading cheque register.', 'error');
+        });
+    };
+
+    function renderChequeRegister(data) {
+        const container = document.getElementById('chequeScheduleContent');
+        if (!container) return;
+
+        const items = data.register_items || [];
+        if (items.length === 0) {
+            container.innerHTML = '<div class="alert alert-info border-0 rounded-4 p-3">No staff members configured for Cheque disbursement in this run.</div>';
+            return;
+        }
+
+        let html = `
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="chequeScheduleTable">
+                <thead class="bg-light">
+                    <tr>
+                        <th class="py-3 px-3 text-center" style="width: 45px;">SR #</th>
+                        <th class="py-3 px-3">EMPLOYEE CODE</th>
+                        <th class="py-3 px-3">STAFF NAME</th>
+                        <th class="py-3 px-3">CNIC / ID</th>
+                        <th class="py-3 px-3">DESIGNATION / DEPT</th>
+                        <th class="py-3 px-3">BANK DRAWN ON</th>
+                        <th class="py-3 px-3">CHEQUE / PO NO.</th>
+                        <th class="py-3 px-3 text-end">NET SALARY (PKR)</th>
+                        <th class="py-3 px-3 text-end">ACTION</th>
+                    </tr>
+                </thead>
+                <tbody>`;
+
+        let totalAmount = 0;
+        let sr = 1;
+        items.forEach(item => {
+            const net = parseFloat(item.net_salary) || 0;
+            totalAmount += net;
+            const desigDept = [item.designation, item.department].filter(Boolean).join(' / ') || '-';
+            html += `
+            <tr>
+                <td class="px-3 text-center text-muted fw-bold">${sr++}</td>
+                <td class="px-3 fw-bold">${escapeHtml(item.employee_code || '-')}</td>
+                <td class="px-3 fw-bold text-dark">${escapeHtml(item.staff_name)}</td>
+                <td class="px-3 text-muted">${escapeHtml(item.cnic_no || '-')}</td>
+                <td class="px-3 small">${escapeHtml(desigDept)}</td>
+                <td class="px-3">${escapeHtml(item.bank_name || 'N/A')}</td>
+                <td class="px-3 text-muted font-monospace">${escapeHtml(item.cheque_no || '_______________')}</td>
+                <td class="px-3 fw-bold text-end text-success fs-6">Rs. ${net.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
+                <td class="px-3 text-end">
+                    <form method="POST" action="print_salary.php" target="_blank" class="d-inline print-salary-form">
+                        <input type="hidden" name="csrf_token" value="${escapeHtml(window.csrfToken || '')}">
+                        <input type="hidden" name="id" value="${parseInt(item.id, 10) || 0}">
+                        <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-3" title="Print Salary Slip">
+                            <i class="fas fa-print me-1"></i>Slip
+                        </button>
+                    </form>
+                </td>
+            </tr>`;
+        });
+
+        html += `
+                </tbody>
+                <tfoot class="bg-light fw-bold">
+                    <tr>
+                        <td colspan="7" class="px-3 py-3 text-uppercase text-dark">TOTAL CHEQUE DISBURSEMENT VOLUME:</td>
+                        <td class="px-3 py-3 text-end text-success fs-5">Rs. ${totalAmount.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>`;
+
+        container.innerHTML = html;
+    }
 
     function renderBankSchedule(data) {
         const container = document.getElementById('bankScheduleContent');
@@ -156,6 +789,7 @@
                         <th class="py-3 px-3">CNIC / ID</th>
                         <th class="py-3 px-3">BANK ACCOUNT NO</th>
                         <th class="py-3 px-3 text-end">NET SALARY (PKR)</th>
+                        <th class="py-3 px-3 text-end">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>`;
@@ -171,6 +805,15 @@
                 <td class="px-3 text-muted">${escapeHtml(item.cnic_no || '-')}</td>
                 <td class="px-3 fw-bold text-primary">${escapeHtml(item.bank_account_no || 'N/A')}</td>
                 <td class="px-3 fw-bold text-end text-success fs-6">Rs. ${net.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
+                <td class="px-3 text-end">
+                    <form method="POST" action="print_salary.php" target="_blank" class="d-inline print-salary-form">
+                        <input type="hidden" name="csrf_token" value="${escapeHtml(window.csrfToken || '')}">
+                        <input type="hidden" name="id" value="${parseInt(item.id, 10) || 0}">
+                        <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-3" title="Print Salary Slip">
+                            <i class="fas fa-print me-1"></i>Slip
+                        </button>
+                    </form>
+                </td>
             </tr>`;
         });
 
@@ -178,8 +821,9 @@
                 </tbody>
                 <tfoot class="bg-light fw-bold">
                     <tr>
-                        <td colspan="4" class="px-3 py-3 text-uppercase text-dark">TOTAL BANK AL FALAH TRANSFER VOLUME:</td>
+                        <td colspan="4" class="px-3 py-3 text-uppercase text-dark">TOTAL BANK TRANSFER VOLUME:</td>
                         <td class="px-3 py-3 text-end text-success fs-5">Rs. ${totalAmount.toLocaleString(undefined, {minimumFractionDigits: 2})}</td>
+                        <td></td>
                     </tr>
                 </tfoot>
             </table>
@@ -199,18 +843,30 @@
             method: 'POST',
             body: formData
         })
-        .then(res => res.json())
+        .then(parsePayrollResponse)
         .then(data => {
             if (data.status === 'success') {
                 renderEobiSchedule(data.data);
                 const eobiTabBtn = document.querySelector('[data-bs-target="#tab-eobi"]');
                 if (eobiTabBtn) {
-                    const tab = new bootstrap.Tab(eobiTabBtn);
-                    tab.show();
+                    const tab = (window.bootstrap && bootstrap.Tab && bootstrap.Tab.getOrCreateInstance)
+                        ? bootstrap.Tab.getOrCreateInstance(eobiTabBtn)
+                        : (window.bootstrap && bootstrap.Tab ? new bootstrap.Tab(eobiTabBtn) : null);
+                    if (tab) tab.show();
+                }
+                const eobiSubBtn = document.getElementById('subtab-eobi-btn');
+                if (eobiSubBtn) {
+                    const subTab = (window.bootstrap && bootstrap.Tab && bootstrap.Tab.getOrCreateInstance)
+                        ? bootstrap.Tab.getOrCreateInstance(eobiSubBtn)
+                        : (window.bootstrap && bootstrap.Tab ? new bootstrap.Tab(eobiSubBtn) : null);
+                    if (subTab) subTab.show();
                 }
             } else {
-                if (typeof showToast === 'function') showToast(data.message, 'error');
+                if (typeof showToast === 'function') showToast(data.message || 'Error loading EOBI schedule.', 'error');
             }
+        })
+        .catch(err => {
+            if (typeof showToast === 'function') showToast(err.message || 'Network error while loading EOBI schedule.', 'error');
         });
     };
 
@@ -232,9 +888,9 @@
                         <th class="py-3 px-3">STAFF NAME</th>
                         <th class="py-3 px-3">CNIC / ID</th>
                         <th class="py-3 px-3">DESIGNATION</th>
-                        <th class="py-3 px-3 text-end">BY EMPLOYEE (1%)</th>
-                        <th class="py-3 px-3 text-end">BY JPI (5%)</th>
-                        <th class="py-3 px-3 text-end">TOTAL DEPOSIT (6%)</th>
+                        <th class="py-3 px-3 text-end">BY EMPLOYEE</th>
+                        <th class="py-3 px-3 text-end">BY EMPLOYER</th>
+                        <th class="py-3 px-3 text-end">TOTAL DEPOSIT</th>
                     </tr>
                 </thead>
                 <tbody>`;
@@ -267,6 +923,241 @@
         container.innerHTML = html;
     }
 
+    // 5b. View SESSI Schedule
+    window.viewSessiSchedule = function (runId) {
+        const formData = new FormData();
+        formData.append('action', 'get_sessi_schedule');
+        formData.append('payroll_run_id', runId);
+        formData.append('csrf_token', window.csrfToken || '');
+
+        fetch('payroll_ajax.php', {
+            method: 'POST',
+            body: formData
+        })
+        .then(parsePayrollResponse)
+        .then(data => {
+            if (data.status === 'success') {
+                renderSessiSchedule(data.data);
+                const eobiTabBtn = document.querySelector('[data-bs-target="#tab-eobi"]');
+                if (eobiTabBtn) {
+                    const tab = (window.bootstrap && bootstrap.Tab && bootstrap.Tab.getOrCreateInstance)
+                        ? bootstrap.Tab.getOrCreateInstance(eobiTabBtn)
+                        : (window.bootstrap && bootstrap.Tab ? new bootstrap.Tab(eobiTabBtn) : null);
+                    if (tab) tab.show();
+                }
+                const sessiSubBtn = document.getElementById('subtab-sessi-btn');
+                if (sessiSubBtn) {
+                    const subTab = (window.bootstrap && bootstrap.Tab && bootstrap.Tab.getOrCreateInstance)
+                        ? bootstrap.Tab.getOrCreateInstance(sessiSubBtn)
+                        : (window.bootstrap && bootstrap.Tab ? new bootstrap.Tab(sessiSubBtn) : null);
+                    if (subTab) subTab.show();
+                }
+            } else {
+                if (typeof showToast === 'function') showToast(data.message || 'Error loading SESSI schedule.', 'error');
+            }
+        })
+        .catch(err => {
+            if (typeof showToast === 'function') showToast(err.message || 'Network error while loading SESSI schedule.', 'error');
+        });
+    };
+
+    function renderSessiSchedule(data) {
+        const container = document.getElementById('sessiScheduleContent');
+        if (!container) return;
+
+        const items = data.schedule_items || [];
+        if (items.length === 0) {
+            container.innerHTML = '<div class="alert alert-info border-0 rounded-4 p-3">No active SESSI contributions in this payroll run.</div>';
+            return;
+        }
+
+        let html = `
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="bg-light">
+                    <tr>
+                        <th class="py-3 px-3">STAFF NAME</th>
+                        <th class="py-3 px-3">CNIC / ID</th>
+                        <th class="py-3 px-3">DESIGNATION</th>
+                        <th class="py-3 px-3 text-end">BY EMPLOYEE</th>
+                        <th class="py-3 px-3 text-end">BY EMPLOYER</th>
+                        <th class="py-3 px-3 text-end">TOTAL DEPOSIT</th>
+                    </tr>
+                </thead>
+                <tbody>`;
+
+        items.forEach(item => {
+            html += `
+            <tr>
+                <td class="px-3 fw-bold text-dark">${escapeHtml(item.staff_name)}</td>
+                <td class="px-3 text-muted">${escapeHtml(item.cnic_no || '-')}</td>
+                <td class="px-3">${escapeHtml(item.designation || '-')}</td>
+                <td class="px-3 text-end text-danger fw-bold">Rs. ${parseFloat(item.sessi_employee).toFixed(2)}</td>
+                <td class="px-3 text-end text-primary fw-bold">Rs. ${parseFloat(item.sessi_employer).toFixed(2)}</td>
+                <td class="px-3 text-end text-success fw-bold">Rs. ${parseFloat(item.total_sessi).toFixed(2)}</td>
+            </tr>`;
+        });
+
+        html += `
+                </tbody>
+                <tfoot class="bg-light fw-bold">
+                    <tr>
+                        <td colspan="3" class="px-3 py-3 text-dark text-uppercase">GRAND TOTAL STATUTORY REMITTANCE:</td>
+                        <td class="px-3 py-3 text-end text-danger">Rs. ${parseFloat(data.total_employee).toFixed(2)}</td>
+                        <td class="px-3 py-3 text-end text-primary">Rs. ${parseFloat(data.total_employer).toFixed(2)}</td>
+                        <td class="px-3 py-3 text-end text-success fs-5">Rs. ${parseFloat(data.grand_total).toFixed(2)}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>`;
+
+        container.innerHTML = html;
+    }
+
+
+    // Staff Loans & Advances Ledger
+    const staffLoanForm = document.getElementById('staffLoanForm');
+    const staffLoanRecoveryForm = document.getElementById('staffLoanRecoveryForm');
+
+    function resetStaffLoanForm() {
+        if (!staffLoanForm) return;
+        staffLoanForm.reset();
+        const id = document.getElementById('staffLoanId');
+        const issuedDate = document.getElementById('staffLoanIssuedDate');
+        if (id) id.value = '0';
+        if (issuedDate && !issuedDate.value) issuedDate.value = new Date().toISOString().slice(0, 10);
+    }
+
+    if (staffLoanForm) {
+        addIdempotentListener(staffLoanForm, 'submit', function (e) {
+            e.preventDefault();
+            const formData = new FormData(staffLoanForm);
+            formData.append('action', 'save_staff_loan');
+            formData.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: formData })
+                .then(parsePayrollResponse)
+                .then(data => {
+                    if (data.status === 'success') {
+                        showToast(data.message || 'Loan account saved.', 'success');
+                        setTimeout(() => reloadPayrollModule('loans'), 600);
+                    } else {
+                        showToast(data.message || 'Unable to save loan account.', 'error');
+                    }
+                })
+                .catch(err => showToast(err.message || 'Network error while saving loan account.', 'error'));
+        });
+    }
+
+    const resetLoanBtn = document.getElementById('btnResetStaffLoanForm');
+    if (resetLoanBtn) {
+        addIdempotentListener(resetLoanBtn, 'click', resetStaffLoanForm);
+    }
+
+    if (staffLoanRecoveryForm) {
+        addIdempotentListener(staffLoanRecoveryForm, 'submit', function (e) {
+            e.preventDefault();
+            const formData = new FormData(staffLoanRecoveryForm);
+            formData.append('action', 'record_staff_loan_recovery');
+            formData.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: formData })
+                .then(parsePayrollResponse)
+                .then(data => {
+                    if (data.status === 'success') {
+                        showToast(data.message || 'Loan recovery posted.', 'success');
+                        setTimeout(() => reloadPayrollModule('loans'), 600);
+                    } else {
+                        showToast(data.message || 'Unable to post recovery.', 'error');
+                    }
+                })
+                .catch(err => showToast(err.message || 'Network error while posting recovery.', 'error'));
+        });
+    }
+
+    if (!window.payrollLoanClickBound) {
+        window.payrollLoanClickBound = true;
+        document.addEventListener('click', function (e) {
+            const editLoan = e.target.closest('.btn-edit-staff-loan');
+            if (editLoan) {
+                const map = {
+                    staffLoanId: 'loanId',
+                    loanStaffSelect: 'staffId',
+                    staffLoanType: 'loanType',
+                    staffLoanReference: 'referenceNo',
+                    staffLoanPrincipal: 'principal',
+                    staffLoanInstallment: 'installment',
+                    staffLoanIssuedDate: 'issuedDate',
+                    staffLoanStatus: 'status',
+                    staffLoanNotes: 'notes'
+                };
+                Object.keys(map).forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = editLoan.dataset[map[id]] || '';
+                });
+                const tabBtn = document.querySelector('[data-bs-target="#tab-loans"]');
+                if (tabBtn && window.bootstrap && bootstrap.Tab) {
+                    bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+                }
+                if (staffLoanForm) staffLoanForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                return;
+            }
+
+            const recoveryBtn = e.target.closest('.btn-record-loan-recovery');
+            if (recoveryBtn) {
+                const loanId = document.getElementById('recoveryLoanId');
+                const amount = document.getElementById('recoveryAmount');
+                const hint = document.getElementById('recoveryLoanHint');
+                if (loanId) loanId.value = recoveryBtn.dataset.loanId || '0';
+                if (amount) {
+                    amount.value = recoveryBtn.dataset.balance || '';
+                    amount.max = recoveryBtn.dataset.balance || '';
+                }
+                if (hint) {
+                    hint.textContent = 'Reference ' + (recoveryBtn.dataset.referenceNo || '-') + ' outstanding balance: Rs. ' + (recoveryBtn.dataset.balance || '0.00');
+                }
+                const modalEl = document.getElementById('staffLoanRecoveryModal');
+                if (modalEl && window.bootstrap && bootstrap.Modal) {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+                return;
+            }
+
+            const statusBtn = e.target.closest('.btn-loan-status');
+            if (statusBtn) {
+                const runUpdate = function () {
+                    const formData = new FormData();
+                    formData.append('action', 'update_staff_loan_status');
+                    formData.append('loan_id', statusBtn.dataset.loanId || '0');
+                    formData.append('status', statusBtn.dataset.status || '');
+                    formData.append('csrf_token', window.csrfToken || '');
+                    fetch('payroll_ajax.php', { method: 'POST', body: formData })
+                        .then(parsePayrollResponse)
+                        .then(data => {
+                            if (data.status === 'success') {
+                                showToast(data.message || 'Loan status updated.', 'success');
+                                setTimeout(() => reloadPayrollModule('loans'), 600);
+                            } else {
+                                showToast(data.message || 'Unable to update loan status.', 'error');
+                            }
+                        })
+                        .catch(err => showToast(err.message || 'Network error while updating loan status.', 'error'));
+                };
+
+                if (typeof smartConfirm === 'function') {
+                    smartConfirm(
+                        'Update Loan Status?',
+                        'This will update the staff loan account status without deleting its audit history.',
+                        runUpdate,
+                        { confirmText: 'Update Status', confirmClass: 'btn-primary' }
+                    );
+                } else {
+                    showToast('Confirmation dialog is not available. Loan status was not changed.', 'error');
+                }
+            }
+        });
+    }
+
     // 6. Finalize & Lock Payroll Run
     window.finalizePayrollRun = function (runId) {
         const executeLock = () => {
@@ -279,38 +1170,229 @@
                 method: 'POST',
                 body: formData
             })
-            .then(res => res.json())
+            .then(parsePayrollResponse)
             .then(data => {
                 if (data.status === 'success') {
-                    if (typeof showToast === 'function') showToast(data.message, 'success');
-                    setTimeout(() => window.location.reload(), 800);
+                    if (typeof showToast === 'function') showToast(data.message || 'Payroll finalized and locked.', 'success');
+                    setTimeout(() => reloadPayrollModule('runs'), 800);
                 } else {
-                    if (typeof showToast === 'function') showToast(data.message, 'error');
+                    if (typeof showToast === 'function') showToast(data.message || 'Error finalizing payroll run.', 'error');
                 }
+            })
+            .catch(err => {
+                if (typeof showToast === 'function') showToast(err.message || 'Network error while finalizing payroll.', 'error');
             });
         };
 
         if (typeof smartConfirm === 'function') {
-            smartConfirm({
-                title: 'Finalize Payroll Run?',
-                message: 'This will lock all salary figures and freeze calculations for this period. Are you sure?',
-                confirmText: 'Finalize & Lock',
-                confirmClass: 'btn-success',
-                onConfirm: executeLock
-            });
-        } else {
-            executeLock();
+            smartConfirm(
+                'Finalize Payroll Run?',
+                'This will lock all salary figures and freeze calculations for this period. Are you sure?',
+                executeLock
+            );
+        } else if (typeof showToast === 'function') {
+            showToast('Confirmation dialog is not available. Payroll was not finalized.', 'error');
         }
     };
 
-    // 7. Export Bank Schedule CSV
-    window.exportBankScheduleCsv = function () {
-        const table = document.getElementById('bankScheduleTable');
-        if (!table) {
-            if (typeof showToast === 'function') showToast('Please load a Bank Alfalah schedule first.', 'warning');
+    // 6. Staff Monthly Leave & Attendance Adjustments
+    const monthAdjustmentForm = document.getElementById('monthAdjustmentForm');
+    const adjFilterMonth = document.getElementById('adjFilterMonth');
+    const adjFilterYear = document.getElementById('adjFilterYear');
+    const btnRefreshAdjustments = document.getElementById('btnRefreshAdjustments');
+    const monthAdjustmentsModal = document.getElementById('monthAdjustmentsModal');
+    const monthAdjustmentsTableBody = document.getElementById('monthAdjustmentsTableBody');
+
+    function loadMonthAdjustments() {
+        if (!adjFilterMonth || !adjFilterYear || !monthAdjustmentsTableBody) return;
+        const month = adjFilterMonth.value;
+        const year = parseInt(adjFilterYear.value, 10) || new Date().getFullYear();
+
+        const formMonth = document.getElementById('adjFormMonth');
+        const formYear = document.getElementById('adjFormYear');
+        if (formMonth) formMonth.value = month;
+        if (formYear) formYear.value = year;
+
+        monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted"><i class="fas fa-spinner fa-spin me-1"></i>Loading adjustments...</td></tr>';
+
+        const formData = new FormData();
+        formData.append('action', 'get_month_adjustments');
+        formData.append('month', month);
+        formData.append('year', year);
+        formData.append('csrf_token', window.csrfToken || '');
+
+        fetch('payroll_ajax.php', { method: 'POST', body: formData })
+            .then(parsePayrollResponse)
+            .then(data => {
+                if (data.status === 'success') {
+                    renderMonthAdjustments(data.data || {});
+                } else {
+                    monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-danger">' + escapeHtml(data.message || 'Error loading adjustments.') + '</td></tr>';
+                }
+            })
+            .catch(err => {
+                monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-danger">' + escapeHtml(err.message || 'Network error.') + '</td></tr>';
+            });
+    }
+
+    function renderMonthAdjustments(adjustments) {
+        if (!monthAdjustmentsTableBody) return;
+        const keys = Object.keys(adjustments);
+        if (keys.length === 0) {
+            monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted">No attendance adjustments recorded for this cycle yet.</td></tr>';
             return;
         }
 
+        let html = '';
+        keys.forEach(k => {
+            const adj = adjustments[k];
+            const staffName = adj.staff_name || ('Staff #' + adj.staff_id);
+            const role = adj.role ? ' (' + adj.role + ')' : '';
+            const excessDays = parseFloat(adj.excess_leave_days) || 0;
+            const manualDeduct = adj.manual_excess_leave_deduction !== null ? 'Rs. ' + parseFloat(adj.manual_excess_leave_deduction).toFixed(2) : '-';
+            const notes = adj.notes || '-';
+
+            html += '<tr>' +
+                '<td class="py-2 px-3 fw-bold text-dark">' + escapeHtml(staffName + role) + '</td>' +
+                '<td class="py-2 px-3 text-center fw-bold text-warning">' + excessDays.toFixed(1) + '</td>' +
+                '<td class="py-2 px-3 text-end fw-bold text-danger">' + escapeHtml(manualDeduct) + '</td>' +
+                '<td class="py-2 px-3 small text-muted">' + escapeHtml(notes) + '</td>' +
+                '<td class="py-2 px-3 text-end">' +
+                    '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 btn-edit-adj" ' +
+                        'data-staff-id="' + parseInt(adj.staff_id, 10) + '" ' +
+                        'data-excess-days="' + excessDays + '" ' +
+                        'data-manual-deduct="' + (adj.manual_excess_leave_deduction !== null ? adj.manual_excess_leave_deduction : '') + '" ' +
+                        'data-notes="' + escapeHtml(adj.notes || '') + '">' +
+                        '<i class="fas fa-edit me-1"></i>Edit' +
+                    '</button>' +
+                '</td>' +
+            '</tr>';
+        });
+
+        monthAdjustmentsTableBody.innerHTML = html;
+    }
+
+    if (monthAdjustmentForm) {
+        addIdempotentListener(monthAdjustmentForm, 'submit', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const formData = new FormData(monthAdjustmentForm);
+            formData.append('action', 'save_month_adjustment');
+            formData.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: formData })
+                .then(parsePayrollResponse)
+                .then(data => {
+                    if (data.status === 'success') {
+                        if (typeof showToast === 'function') showToast(data.message || 'Monthly adjustment saved.', 'success');
+                        const manualInput = document.getElementById('adjManualDeduction');
+                        const notesInput = document.getElementById('adjNotes');
+                        if (manualInput) manualInput.value = '';
+                        if (notesInput) notesInput.value = '';
+                        loadMonthAdjustments();
+                    } else {
+                        if (typeof showToast === 'function') showToast(data.message || 'Error saving adjustment.', 'error');
+                    }
+                })
+                .catch(err => {
+                    if (typeof showToast === 'function') showToast(err.message || 'Network error.', 'error');
+                });
+        });
+    }
+
+    if (btnRefreshAdjustments) {
+        addIdempotentListener(btnRefreshAdjustments, 'click', loadMonthAdjustments);
+    }
+    if (adjFilterMonth) {
+        addIdempotentListener(adjFilterMonth, 'change', loadMonthAdjustments);
+    }
+    if (adjFilterYear) {
+        addIdempotentListener(adjFilterYear, 'change', loadMonthAdjustments);
+    }
+
+    if (monthAdjustmentsModal) {
+        addIdempotentListener(monthAdjustmentsModal, 'shown.bs.modal', function () {
+            loadMonthAdjustments();
+        });
+    }
+
+    if (!window.payrollActionsClickBound) {
+        window.payrollActionsClickBound = true;
+        document.addEventListener('click', function (e) {
+            const editAdj = e.target.closest('.btn-edit-adj');
+            if (editAdj) {
+                const staffId = document.getElementById('adjStaffId');
+                const excessDays = document.getElementById('adjExcessDays');
+                const manualDeduct = document.getElementById('adjManualDeduction');
+                const notes = document.getElementById('adjNotes');
+                if (staffId) staffId.value = editAdj.dataset.staffId || '';
+                if (excessDays) excessDays.value = editAdj.dataset.excessDays || '0';
+                if (manualDeduct) manualDeduct.value = editAdj.dataset.manualDeduct || '';
+                if (notes) notes.value = editAdj.dataset.notes || '';
+                if (monthAdjustmentForm) monthAdjustmentForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                return;
+            }
+
+            const summaryBtn = e.target.closest('.btn-view-summary');
+            if (summaryBtn) {
+                e.preventDefault();
+                window.viewPayrollSummary(parseInt(summaryBtn.dataset.runId || '0', 10));
+                return;
+            }
+
+            const eobiBtn = e.target.closest('.btn-view-eobi');
+            if (eobiBtn) {
+                e.preventDefault();
+                window.viewEobiSchedule(parseInt(eobiBtn.dataset.runId || '0', 10));
+                return;
+            }
+
+            const sessiBtn = e.target.closest('.btn-view-sessi');
+            if (sessiBtn) {
+                e.preventDefault();
+                window.viewSessiSchedule(parseInt(sessiBtn.dataset.runId || '0', 10));
+                return;
+            }
+
+            const chequeBtn = e.target.closest('.btn-view-cheque');
+            if (chequeBtn) {
+                e.preventDefault();
+                window.viewChequeRegister(parseInt(chequeBtn.dataset.runId || '0', 10));
+                return;
+            }
+
+            const finalizeBtn = e.target.closest('.btn-finalize-run');
+            if (finalizeBtn) {
+                e.preventDefault();
+                window.finalizePayrollRun(parseInt(finalizeBtn.dataset.runId || '0', 10));
+                return;
+            }
+
+            const actionBtn = e.target.closest('[data-payroll-action]');
+            if (!actionBtn) return;
+
+            e.preventDefault();
+            if (actionBtn.dataset.payrollAction === 'export-bank-csv') {
+                window.exportBankScheduleCsv();
+            } else if (actionBtn.dataset.payrollAction === 'export-cheque-csv') {
+                window.exportChequeScheduleCsv();
+            } else if (actionBtn.dataset.payrollAction === 'print-cheque-register') {
+                window.printChequeRegister();
+            } else if (actionBtn.dataset.payrollAction === 'export-statutory-csv') {
+                const isSessi = document.getElementById('subtab-sessi-btn')?.classList.contains('active');
+                if (isSessi) {
+                    window.exportSessiScheduleCsv();
+                } else {
+                    window.exportEobiScheduleCsv();
+                }
+            } else if (actionBtn.dataset.payrollAction === 'print-page') {
+                window.print();
+            }
+        });
+    }
+
+    // Helper: export table rows to sanitized CSV
+    function exportHtmlTableToCsv(table, defaultFilename) {
         let csv = [];
         const rows = table.querySelectorAll('tr');
         rows.forEach(row => {
@@ -318,6 +1400,10 @@
             let rowData = [];
             cols.forEach(col => {
                 let text = col.innerText.replace(/"/g, '""').trim();
+                // Sanitize spreadsheet formula injection
+                if (/^[=+\-@\t\r]/.test(text)) {
+                    text = "'" + text;
+                }
                 rowData.push('"' + text + '"');
             });
             csv.push(rowData.join(','));
@@ -326,10 +1412,96 @@
         const csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv.join('\n'));
         const link = document.createElement('a');
         link.setAttribute('href', csvContent);
-        link.setAttribute('download', 'Bank_Alfalah_Salary_Advice_' + new Date().toISOString().slice(0, 10) + '.csv');
+        link.setAttribute('download', defaultFilename);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+    }
+
+    // 7. Export Bank Schedule CSV
+    window.exportBankScheduleCsv = function () {
+        const table = document.getElementById('bankScheduleTable');
+        if (!table) {
+            if (typeof showToast === 'function') showToast('Please load a bank transfer schedule first.', 'warning');
+            return;
+        }
+        exportHtmlTableToCsv(table, 'Salary_Bank_Advice_' + new Date().toISOString().slice(0, 10) + '.csv');
+    };
+
+    // 7b. Export Cheque Register CSV
+    window.exportChequeScheduleCsv = function () {
+        const table = document.getElementById('chequeScheduleTable');
+        if (!table) {
+            if (typeof showToast === 'function') showToast('Please load a cheque payroll register first.', 'warning');
+            return;
+        }
+        exportHtmlTableToCsv(table, 'Cheque_Payroll_Register_' + new Date().toISOString().slice(0, 10) + '.csv');
+    };
+
+    // 7c. Print Cheque Register (salary72.frx)
+    window.printChequeRegister = function () {
+        const table = document.getElementById('chequeScheduleTable');
+        if (!table) {
+            if (typeof showToast === 'function') showToast('Please load a cheque payroll register first.', 'warning');
+            return;
+        }
+        const runId = window.activePayrollRunId;
+        if (runId && runId > 0) {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = 'export_payroll.php';
+            form.target = '_blank';
+
+            const csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = 'csrf_token';
+            csrfInput.value = window.csrfToken || '';
+            form.appendChild(csrfInput);
+
+            const typeInput = document.createElement('input');
+            typeInput.type = 'hidden';
+            typeInput.name = 'export_type';
+            typeInput.value = 'cheque_register';
+            form.appendChild(typeInput);
+
+            const formatInput = document.createElement('input');
+            formatInput.type = 'hidden';
+            formatInput.name = 'format';
+            formatInput.value = 'pdf';
+            form.appendChild(formatInput);
+
+            const runInput = document.createElement('input');
+            runInput.type = 'hidden';
+            runInput.name = 'run_id';
+            runInput.value = String(runId);
+            form.appendChild(runInput);
+
+            document.body.appendChild(form);
+            form.submit();
+            document.body.removeChild(form);
+        } else {
+            window.print();
+        }
+    };
+
+    // 8. Export EOBI Schedule CSV
+    window.exportEobiScheduleCsv = function () {
+        const table = document.querySelector('#eobiScheduleContent table');
+        if (!table) {
+            if (typeof showToast === 'function') showToast('Please load an EOBI statutory schedule first.', 'warning');
+            return;
+        }
+        exportHtmlTableToCsv(table, 'EOBI_Statutory_Schedule_' + new Date().toISOString().slice(0, 10) + '.csv');
+    };
+
+    // 9. Export SESSI Schedule CSV
+    window.exportSessiScheduleCsv = function () {
+        const table = document.querySelector('#sessiScheduleContent table');
+        if (!table) {
+            if (typeof showToast === 'function') showToast('Please load a SESSI statutory schedule first.', 'warning');
+            return;
+        }
+        exportHtmlTableToCsv(table, 'SESSI_Statutory_Schedule_' + new Date().toISOString().slice(0, 10) + '.csv');
     };
 
     function escapeHtml(str) {

@@ -78,6 +78,7 @@ $cases = [
     ['GET',  '/student_management/library_analytics.php'],
     ['GET',  '/student_management/library_report_export.php'],
     ['GET',  '/student_management/fee_reports.php'],
+    ['GET',  '/student_management/daybook.php'],
     ['GET',  '/student_management/export_payroll.php'],
     ['GET',  '/student_management/homework_review.php?id=1'],
     ['GET',  '/student_management/student_quiz_review.php?attempt_id=1'],
@@ -122,6 +123,7 @@ $cases = [
     ['POST', '/student_management/email_center.php', ['ajax' => '1', 'action' => 'process_queue']],
     ['POST', '/student_management/setup_wizard_ajax.php', ['action' => 'create_initial_session', 'session_name' => 'Test']],
     ['POST', '/student_management/staff_profile.php', ['action' => 'upload_avatar']],
+    ['POST', '/student_management/daybook.php', ['action' => 'post_voucher']],
     ['POST', '/student_management/settings/install_addon.php', ['action' => 'install']],
 ];
 

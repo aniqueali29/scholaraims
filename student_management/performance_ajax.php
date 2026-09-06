@@ -87,6 +87,43 @@ switch ($action) {
         echo json_encode($res);
         break;
 
+    case 'get_student_performance_snapshot':
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            http_response_code(405);
+            echo json_encode(['success' => false, 'message' => 'Method Not Allowed. Snapshot requests must use POST.']);
+            break;
+        }
+
+        if (empty($_SESSION['csrf_token']) || empty($csrf) || !hash_equals($_SESSION['csrf_token'], $csrf)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Invalid or missing security token']);
+            break;
+        }
+
+        $student_id = (int)($_POST['student_id'] ?? 0);
+        $student_token = trim((string)($_POST['student_token'] ?? ''));
+        if ($student_id <= 0 && $student_token !== '') {
+            $student_id = PerformanceService::resolveStudentId($conn, $institution_id, $student_token, 0);
+        }
+        if ($student_id <= 0) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'message' => 'Valid student ID or token required']);
+            break;
+        }
+
+        $snapshot = PerformanceService::getStudentPerformanceSnapshot(
+            $conn,
+            $institution_id,
+            $student_id,
+            $user_tech_ids,
+            $isAdmin
+        );
+        if (!$snapshot['success']) {
+            http_response_code(404);
+        }
+        echo json_encode($snapshot);
+        break;
+
     case 'get_session_filters':
         $res = PerformanceService::getSessionFilters($conn, $institution_id, $_POST);
         echo json_encode($res);

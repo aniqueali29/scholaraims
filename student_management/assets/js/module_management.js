@@ -161,9 +161,9 @@ function updateDependencyUI() {
     
     if (!regActive) {
         admitCardToggle.prop('checked', false).prop('disabled', true);
-        admitCardRow.addClass('module-dependency-disabled').attr('title', 'Requires Online Registration');
+        admitCardRow.addClass('module-dependency-disabled').attr('title', 'Requires Online Admissions');
         if (!admitCardRow.find('.dep-warn').length) {
-            admitCardRow.find('.module-content').append('<p class="dep-warn text-danger">(Needs Registration Module)</p>');
+            admitCardRow.find('.module-content').append('<p class="dep-warn text-danger">(Needs Online Admissions Module)</p>');
         }
     } else {
         admitCardToggle.prop('disabled', false);

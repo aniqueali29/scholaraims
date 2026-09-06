@@ -149,35 +149,39 @@
         });
     }
 
-    document.addEventListener('click', function(e) {
-        const classBtn = e.target.closest('.js-btn-rename-class[data-class-name]');
-        if (classBtn) {
-            const className = classBtn.dataset.className;
-            openRenameModal(className);
-            return;
-        }
+    if (!window.classesDelegatedEventsBound) {
+        window.classesDelegatedEventsBound = true;
 
-        const secBtn = e.target.closest('.js-btn-rename-section[data-section-name]');
-        if (secBtn) {
-            const secName = secBtn.dataset.sectionName;
-            openRenameSectionModal(secName);
-            return;
-        }
-    });
+        document.addEventListener('click', function(e) {
+            const classBtn = e.target.closest('.js-btn-rename-class[data-class-name]');
+            if (classBtn) {
+                const className = classBtn.dataset.className;
+                openRenameModal(className);
+                return;
+            }
 
-    document.addEventListener('submit', function(e) {
-        const classForm = e.target.closest('#formRenameClass');
-        if (classForm) {
-            processRenameClass(e, classForm);
-            return;
-        }
+            const secBtn = e.target.closest('.js-btn-rename-section[data-section-name]');
+            if (secBtn) {
+                const secName = secBtn.dataset.sectionName;
+                openRenameSectionModal(secName);
+                return;
+            }
+        });
 
-        const secForm = e.target.closest('#formRenameSection');
-        if (secForm) {
-            processRenameSection(e, secForm);
-            return;
-        }
-    });
+        document.addEventListener('submit', function(e) {
+            const classForm = e.target.closest('#formRenameClass');
+            if (classForm) {
+                processRenameClass(e, classForm);
+                return;
+            }
+
+            const secForm = e.target.closest('#formRenameSection');
+            if (secForm) {
+                processRenameSection(e, secForm);
+                return;
+            }
+        });
+    }
 
     window.openRenameModal = openRenameModal;
     window.processRenameClass = processRenameClass;

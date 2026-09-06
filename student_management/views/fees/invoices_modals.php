@@ -13,30 +13,30 @@ if (!defined('CSP_NONCE')) exit;
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-0">
-                <form id="recordPaymentForm" data-ajax-self="true" data-fee-submit="submit-payment">
+                <form id="recordPaymentForm" method="POST" data-ajax-self="true" data-fee-submit="submit-payment">
                     <input type="hidden" name="action" value="record_payment">
                     <input type="hidden" name="invoice_id" id="payInvId">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                     <div class="p-4 bg-white border-bottom">
                         <div class="d-flex align-items-center gap-3 mb-3">
-                            <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center" style="width: 50px; height: 50px; min-width: 50px;">
+                            <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center pay-avatar-badge">
                                 <i class="fas fa-user-graduate"></i>
                             </div>
                             <div>
-                                <h6 class="fw-bold mb-0 text-dark" id="payStudentName" style="font-size: 1.1rem;">—</h6>
+                                <h6 class="fw-bold mb-0 text-dark pay-student-name" id="payStudentName">—</h6>
                                 <div class="small text-muted" id="payStudentMeta">—</div>
                             </div>
                         </div>
                         <div class="row g-2">
                             <div class="col-6 d-flex">
                                 <div class="p-3 rounded-4 border bg-light bg-opacity-50 w-100">
-                                    <small class="text-secondary d-block mb-1 text-uppercase fw-bold" style="font-size: 0.65rem;">Voucher Ref</small>
+                                    <small class="text-secondary d-block mb-1 text-uppercase fw-bold pay-meta-label">Voucher Ref</small>
                                     <span class="fw-bold text-dark d-block" id="payInvRef">#000</span>
                                 </div>
                             </div>
                             <div class="col-6 d-flex">
                                 <div class="p-3 rounded-4 border bg-light bg-opacity-50 w-100">
-                                    <small class="text-secondary d-block mb-1 text-uppercase fw-bold" style="font-size: 0.65rem;">Amount Paid</small>
+                                    <small class="text-secondary d-block mb-1 text-uppercase fw-bold pay-meta-label">Amount Paid</small>
                                     <span class="fw-bold text-success d-block" id="payAlreadyPaid"><?php echo INST_CURRENCY_SYMBOL; ?> 0.00</span>
                                 </div>
                             </div>
@@ -47,8 +47,8 @@ if (!defined('CSP_NONCE')) exit;
                             <div class="col-12">
                                 <label class="form-label fw-bold small text-secondary">PAYMENT AMOUNT <span class="text-danger">*</span></label>
                                 <div class="input-group input-group-lg shadow-sm">
-                                    <span class="input-group-text bg-white border-end-0 text-muted" style="border-radius: 12px 0 0 12px;"><?php echo INST_CURRENCY_SYMBOL; ?></span>
-                                    <input type="number" step="0.01" name="amount" id="payAmount" class="form-control border-start-0 fw-bold" style="border-radius: 0 12px 12px 0;" placeholder="0.00" required>
+                                    <span class="input-group-text bg-white border-end-0 text-muted pay-input-addon"><?php echo INST_CURRENCY_SYMBOL; ?></span>
+                                    <input type="number" step="0.01" name="amount" id="payAmount" class="form-control border-start-0 fw-bold pay-input-field" placeholder="0.00" required>
                                 </div>
                                 <div class="d-flex justify-content-between mt-2 px-1">
                                     <small class="text-muted">Remaining Balance:</small>
@@ -90,7 +90,7 @@ if (!defined('CSP_NONCE')) exit;
             </div>
             <div class="modal-body p-4">
                 <p class="text-secondary small mb-4">Enter the Voucher ID (e.g. #210) or Consumer Number to record a payment.</p>
-                <form data-ajax-self data-fee-submit="find-invoice-by-ref">
+                <form method="POST" data-ajax-self="true" data-fee-submit="find-invoice-by-ref">
                     <div class="mb-3">
                         <label class="form-label fw-bold">Voucher ID / Consumer #</label>
                         <input type="text" id="voucherRefInput" class="form-control form-control-lg rounded-pill px-4" placeholder="Enter here..." required>
@@ -112,14 +112,14 @@ if (!defined('CSP_NONCE')) exit;
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <form id="bulkForm" data-ajax-self data-fee-submit="submit-bulk-gen">
+                <form id="bulkForm" method="POST" data-ajax-self="true" data-fee-submit="submit-bulk-gen">
                     <input type="hidden" name="action" value="bulk_generate">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                     <input type="hidden" name="custom_amount" id="bulkCustomAmount" value="0">
                     <div class="mb-3">
                         <label class="form-label fw-bold text-primary">Billing Method</label>
                         <select class="form-select border-primary fw-bold" name="billing_mode" id="bulkBillingMode" required>
-                            <option value="auto" style="color: #4B49AC;">[AUTO] Use Student's Assigned Fee Plan</option>
+                            <option value="auto" class="bulk-mode-auto-opt">[AUTO] Use Student's Assigned Fee Plan</option>
                             <option value="plan">Use Specific Fee Plan (Select below)</option>
                             <option value="fixed">Use Fixed Fee Type (Select below)</option>
                         </select>
@@ -135,11 +135,11 @@ if (!defined('CSP_NONCE')) exit;
                             <?php endforeach; ?>
                         </select>
                         <div id="bulkPlanBreakdown" class="mt-2 d-none">
-                            <div id="bulkItemsList" class="bg-white rounded-3 p-2 border border-primary border-opacity-25" style="max-height: 120px; overflow-y: auto;">
+                            <div id="bulkItemsList" class="bg-white rounded-3 p-2 border border-primary border-opacity-25 bulk-items-list-box">
                                 <!-- Items populated by JS -->
                             </div>
                             <div class="d-flex justify-content-between align-items-center mt-2 px-2 py-2 bg-primary bg-opacity-10 rounded-3 border border-primary border-opacity-25">
-                                <span class="small fw-bold text-primary text-uppercase" style="letter-spacing: 0.5px;">Total Plan Amount</span>
+                                <span class="small fw-bold text-primary text-uppercase letter-spacing-sm">Total Plan Amount</span>
                                 <span class="fw-bolder text-primary h6 mb-0" id="bulkPlanTotalDisplay"><?php echo INST_CURRENCY_SYMBOL; ?> 0</span>
                             </div>
                         </div>
@@ -187,8 +187,8 @@ if (!defined('CSP_NONCE')) exit;
 
                     <!-- Students Count Display -->
                     <div class="d-flex justify-content-between align-items-center mb-4 px-3 py-2 bg-light rounded-3 border border-dashed">
-                        <span class="small fw-bold text-secondary text-uppercase" style="letter-spacing: 0.5px;">Students to Invoice (Live)</span>
-                        <span class="badge bg-dark rounded-pill fw-bold" id="bulkStudentCount" style="font-size: 0.9rem; padding: 5px 12px;">0</span>
+                        <span class="small fw-bold text-secondary text-uppercase letter-spacing-sm">Students to Invoice (Live)</span>
+                        <span class="badge bg-dark rounded-pill fw-bold bulk-count-badge" id="bulkStudentCount">0</span>
                     </div>
 
                     <button type="submit" class="btn btn-primary w-100 rounded-pill">Generate Invoices</button>
@@ -208,7 +208,7 @@ if (!defined('CSP_NONCE')) exit;
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <form id="createInvoiceForm" data-ajax-self data-fee-submit="submit-create-invoice">
+                <form id="createInvoiceForm" method="POST" data-ajax-self="true" data-fee-submit="submit-create-invoice">
                     <input type="hidden" name="action" value="create_invoice">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                     <div class="mb-4">
@@ -216,7 +216,7 @@ if (!defined('CSP_NONCE')) exit;
                         <div class="position-relative">
                             <input type="text" id="stdSearchInput" class="form-control form-control-lg rounded-pill px-4 border-2" placeholder="Type Student Name or Roll No..." autocomplete="off">
                             <input type="hidden" name="student_id" id="hiddenStudentId" required>
-                            <div id="stdDropdown" class="card position-absolute w-100 shadow-lg border-0 mt-1 d-none" style="z-index: 1050; max-height: 250px; overflow-y: auto;">
+                            <div id="stdDropdown" class="card position-absolute w-100 shadow-lg border-0 mt-1 d-none std-dropdown-menu">
                                 <ul class="list-group list-group-flush small" id="stdMatchList"></ul>
                             </div>
                         </div>
@@ -235,7 +235,7 @@ if (!defined('CSP_NONCE')) exit;
                         <div class="form-text small text-primary opacity-75 mt-1">Assigning a plan automates the Title and Amount.</div>
                         <div id="planItemsBreakdown" class="mt-3 d-none">
                             <label class="form-label small fw-bold text-primary mb-2">Plan Breakdown (Check items to include)</label>
-                            <div id="itemsList" class="bg-white rounded-3 p-2 border border-primary border-opacity-25" style="max-height: 150px; overflow-y: auto;">
+                            <div id="itemsList" class="bg-white rounded-3 p-2 border border-primary border-opacity-25 plan-breakdown-list">
                                 <!-- Items populated by JS -->
                             </div>
                         </div>
@@ -288,10 +288,10 @@ if (!defined('CSP_NONCE')) exit;
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-body p-4 text-center">
-                <div class="bg-info bg-opacity-10 text-info rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;"><i class="fas fa-calendar-alt fs-4"></i></div>
+                <div class="bg-info bg-opacity-10 text-info rounded-circle d-inline-flex align-items-center justify-content-center mb-3 modal-icon-badge"><i class="fas fa-calendar-alt fs-4"></i></div>
                 <h5 class="fw-bold mb-2">Split Invoice</h5>
                 <p class="text-muted small mb-3">Customize the due date for each installment.</p>
-                <form id="splitForm" data-ajax-self data-fee-submit="submit-split">
+                <form id="splitForm" method="POST" data-ajax-self="true" data-fee-submit="submit-split">
                     <input type="hidden" name="action" value="split_invoice">
                     <input type="hidden" name="invoice_id" id="splitInvId">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
@@ -308,7 +308,7 @@ if (!defined('CSP_NONCE')) exit;
                         </div>
                     </div>
                     <div class="text-start mb-2"><label class="form-label small fw-bold text-secondary">Installment Schedule</label></div>
-                    <div id="datesContainer" class="bg-light rounded-3 p-3 mb-4" style="max-height: 300px; overflow-y: auto;"></div>
+                    <div id="datesContainer" class="bg-light rounded-3 p-3 mb-4 dates-container-box"></div>
                     <button type="submit" class="btn btn-info w-100 rounded-pill text-white fw-bold">Confirm &amp; Split</button>
                     <button type="button" class="btn btn-light w-100 rounded-pill mt-2 text-muted" data-bs-dismiss="modal">Cancel</button>
                 </form>
@@ -322,10 +322,10 @@ if (!defined('CSP_NONCE')) exit;
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-body p-4 text-center">
-                <div class="bg-warning bg-opacity-10 text-warning rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;"><i class="fas fa-percent fs-4"></i></div>
+                <div class="bg-warning bg-opacity-10 text-warning rounded-circle d-inline-flex align-items-center justify-content-center mb-3 modal-icon-badge"><i class="fas fa-percent fs-4"></i></div>
                 <h5 class="fw-bold mb-2">Apply Discount</h5>
                 <p class="text-muted small mb-3">Reduce the invoice amount. This cannot be reversed easily.</p>
-                <form data-ajax-self data-fee-submit="submit-discount">
+                <form method="POST" data-ajax-self="true" data-fee-submit="submit-discount">
                     <input type="hidden" name="action" value="apply_discount">
                     <input type="hidden" name="invoice_id" id="discInvId">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
@@ -352,7 +352,7 @@ if (!defined('CSP_NONCE')) exit;
             <div class="modal-body p-4">
                 <button type="button" class="btn-close position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="Close late fee scanner"></button>
                 <div class="text-center mb-4">
-                    <div class="bg-dark bg-opacity-10 text-dark rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 60px; height: 60px;"><i class="fas fa-clock fa-2x"></i></div>
+                    <div class="bg-dark bg-opacity-10 text-dark rounded-circle d-inline-flex align-items-center justify-content-center mb-3 modal-icon-badge"><i class="fas fa-clock fa-2x"></i></div>
                     <h5 class="fw-bold">Late Fee Scanner</h5>
                     <p class="text-muted small">Find overdue invoices and apply a one-time penalty.</p>
                 </div>
@@ -387,7 +387,7 @@ if (!defined('CSP_NONCE')) exit;
                             </div>
                         </div>
                     </div>
-                    <form data-ajax-self data-fee-submit="submit-late-fee">
+                    <form method="POST" data-ajax-self="true" data-fee-submit="submit-late-fee">
                         <input type="hidden" name="action" value="apply_late_fees">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                         <button type="submit" class="btn btn-dark w-100 rounded-pill py-3 fw-bold shadow-sm">Process Automatic Late Fees</button>

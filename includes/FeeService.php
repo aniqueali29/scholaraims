@@ -85,10 +85,11 @@ class FeeService {
         $total_expenses = floatval($exp_stmt->get_result()->fetch_assoc()['total_expenses'] ?? 0);
         $exp_stmt->close();
 
-        // Payroll Aggregate
-        $pay_q = "SELECT COALESCE(SUM(net_salary), 0) as total_payroll
-                  FROM staff_payroll
-                  WHERE institution_id = ? AND status = 'paid'";
+        // Payroll Aggregate (Modern finalized runs only)
+        $pay_q = "SELECT COALESCE(SUM(i.net_salary), 0) as total_payroll
+                  FROM staff_payroll_items i
+                  JOIN staff_payroll_runs r ON i.payroll_run_id = r.id AND r.institution_id = i.institution_id
+                  WHERE i.institution_id = ? AND r.status = 'finalized'";
         $pay_stmt = $this->conn->prepare($pay_q);
         $pay_stmt->bind_param("i", $inst_id);
         $pay_stmt->execute();
@@ -318,9 +319,86 @@ class FeeService {
     }
 
     /**
+     * Get next dedicated challan sequence number based on institution scope
+     */
+    public function getNextChallanSequenceNo(?int $sessionId = null): ?int {
+        $stmt = $this->conn->prepare("SELECT challan_sequence_scope FROM institutions WHERE id = ?");
+        $stmt->bind_param("i", $this->institutionId);
+        $stmt->execute();
+        $scope = $stmt->get_result()->fetch_assoc()['challan_sequence_scope'] ?? 'invoice';
+        $stmt->close();
+
+        if ($scope === 'invoice') {
+            return null;
+        }
+
+        $scope_key = 'inst_' . $this->institutionId;
+        if ($scope === 'year') {
+            $scope_key = 'year_' . (new DateTime('now', $this->instTz))->format('Y');
+        } elseif ($scope === 'session') {
+            $sid = $sessionId ?: ($this->activeSessionId ?: 0);
+            $scope_key = 'sess_' . $sid;
+        }
+
+        $chk = $this->conn->prepare("SELECT next_seq FROM fee_challan_sequences WHERE institution_id = ? AND scope_key = ? FOR UPDATE");
+        $chk->bind_param("is", $this->institutionId, $scope_key);
+        $chk->execute();
+        $res = $chk->get_result()->fetch_assoc();
+        $chk->close();
+
+        if ($res) {
+            $seq = (int)$res['next_seq'];
+            $upd = $this->conn->prepare("UPDATE fee_challan_sequences SET next_seq = next_seq + 1 WHERE institution_id = ? AND scope_key = ?");
+            $upd->bind_param("is", $this->institutionId, $scope_key);
+            $upd->execute();
+            $upd->close();
+        } else {
+            $seq = 1;
+            $ins = $this->conn->prepare("INSERT INTO fee_challan_sequences (institution_id, scope_key, next_seq) VALUES (?, ?, 2)");
+            $ins->bind_param("is", $this->institutionId, $scope_key);
+            $ins->execute();
+            $ins->close();
+        }
+
+        return $seq;
+    }
+
+    /**
      * Save Fee Plan (Create or Update)
      */
-    public function savePlan(int $planId, string $name, string $planType, string $description, ?string $appliesClass, ?int $deptId, ?int $techId, ?int $planSessionId, array $itemLabels, array $itemAmounts, array $itemNotes, array $itemMandatory, string $userEmail): array {
+    public function savePlan(
+        int $planId,
+        string $name,
+        string $planType,
+        string $description,
+        ?string $appliesClass,
+        ?int $deptId,
+        ?int $techId,
+        ?int $planSessionId,
+        array $itemLabels,
+        array $itemAmounts,
+        ...$extraArgs
+    ): array {
+        $installmentNos = [];
+        $academicYearNos = [];
+        $skipForDirectEntry = [];
+        $itemNotes = [];
+        $itemMandatory = [];
+        $userEmail = '';
+
+        if (count($extraArgs) >= 6) {
+            $installmentNos = is_array($extraArgs[0]) ? $extraArgs[0] : [];
+            $academicYearNos = is_array($extraArgs[1]) ? $extraArgs[1] : [];
+            $skipForDirectEntry = is_array($extraArgs[2]) ? $extraArgs[2] : [];
+            $itemNotes = is_array($extraArgs[3]) ? $extraArgs[3] : [];
+            $itemMandatory = is_array($extraArgs[4]) ? $extraArgs[4] : [];
+            $userEmail = (string)($extraArgs[5] ?? '');
+        } else {
+            $itemNotes = isset($extraArgs[0]) && is_array($extraArgs[0]) ? $extraArgs[0] : [];
+            $itemMandatory = isset($extraArgs[1]) && is_array($extraArgs[1]) ? $extraArgs[1] : [];
+            $userEmail = isset($extraArgs[2]) ? (string)$extraArgs[2] : '';
+        }
+
         $valid_types = ['admission', 'tuition', 'monthly', 'scholarship', 'supplementary', 'custom'];
         if (empty($name) || strlen($name) > 255) return ['status' => 'error', 'message' => 'Plan name is required (max 255 chars)'];
         if (!in_array($planType, $valid_types)) return ['status' => 'error', 'message' => 'Invalid plan type'];
@@ -356,15 +434,18 @@ class FeeService {
                 $log_msg = "Created fee plan: $name (ID: $planId)";
             }
 
-            $ins_item = $this->conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, notes, is_mandatory, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
+            $ins_item = $this->conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $valid_items = 0;
             foreach ($itemLabels as $i => $label) {
                 $label = trim($label);
                 if (empty($label)) continue;
                 $amt = floatval($itemAmounts[$i] ?? 0);
+                $inst_no = (isset($installmentNos[$i]) && $installmentNos[$i] !== '' && $installmentNos[$i] !== null) ? intval($installmentNos[$i]) : null;
+                $acad_yr = (isset($academicYearNos[$i]) && $academicYearNos[$i] !== '' && $academicYearNos[$i] !== null) ? intval($academicYearNos[$i]) : null;
+                $skip_dir = !empty($skipForDirectEntry[$i]) ? 1 : 0;
                 $note = trim($itemNotes[$i] ?? '');
                 $mand = isset($itemMandatory[$i]) ? 1 : 0;
-                $ins_item->bind_param("isdsii", $planId, $label, $amt, $note, $mand, $i);
+                $ins_item->bind_param("isdiiisii", $planId, $label, $amt, $inst_no, $acad_yr, $skip_dir, $note, $mand, $i);
                 $ins_item->execute();
                 $valid_items++;
             }
@@ -429,14 +510,14 @@ class FeeService {
             $new_plan_id = $this->conn->insert_id;
             $ins->close();
 
-            $items_stmt = $this->conn->prepare("SELECT label, amount, notes, is_mandatory, sort_order FROM fee_plan_items WHERE plan_id = ?");
+            $items_stmt = $this->conn->prepare("SELECT label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order FROM fee_plan_items WHERE plan_id = ?");
             $items_stmt->bind_param("i", $sourceId);
             $items_stmt->execute();
             $items_res = $items_stmt->get_result();
 
-            $ins_item = $this->conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, notes, is_mandatory, sort_order) VALUES (?, ?, ?, ?, ?, ?)");
+            $ins_item = $this->conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
             while ($item = $items_res->fetch_assoc()) {
-                $ins_item->bind_param("isdsii", $new_plan_id, $item['label'], $item['amount'], $item['notes'], $item['is_mandatory'], $item['sort_order']);
+                $ins_item->bind_param("isdiiisii", $new_plan_id, $item['label'], $item['amount'], $item['installment_no'], $item['academic_year_no'], $item['skip_for_direct_entry'], $item['notes'], $item['is_mandatory'], $item['sort_order']);
                 $ins_item->execute();
             }
             $items_stmt->close();
@@ -454,7 +535,7 @@ class FeeService {
     /**
      * Create Single Invoice
      */
-    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings): array {
+    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null): array {
         if ($studentId <= 0) return ['status' => 'error', 'message' => 'Please select a valid student'];
 
         $verify_stmt = $this->conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ?");
@@ -466,6 +547,13 @@ class FeeService {
         }
         $verify_stmt->close();
 
+        $adm_stmt = $this->conn->prepare("SELECT admission_type FROM students WHERE id = ? AND institution_id = ?");
+        $adm_stmt->bind_param("ii", $studentId, $this->institutionId);
+        $adm_stmt->execute();
+        $adm_res = $adm_stmt->get_result()->fetch_assoc();
+        $adm_stmt->close();
+        $is_direct_entry = (($adm_res['admission_type'] ?? '') === 'direct_2nd_year');
+
         if ($feePlanId && $feePlanId > 0) {
             $p_stmt = $this->conn->prepare("SELECT name, total_amount FROM fee_plans WHERE id = ? AND institution_id = ?");
             $p_stmt->bind_param("ii", $feePlanId, $this->institutionId);
@@ -476,7 +564,17 @@ class FeeService {
                 return ['status' => 'error', 'message' => 'Invalid fee plan selected'];
             }
             if (empty($title)) $title = $plan_data['name'];
-            if ($amount <= 0) $amount = floatval($plan_data['total_amount']);
+            if ($amount <= 0) {
+                if ($is_direct_entry) {
+                    $sum_stmt = $this->conn->prepare("SELECT COALESCE(SUM(amount), 0) as direct_total FROM fee_plan_items WHERE plan_id = ? AND skip_for_direct_entry = 0");
+                    $sum_stmt->bind_param("i", $feePlanId);
+                    $sum_stmt->execute();
+                    $amount = floatval($sum_stmt->get_result()->fetch_assoc()['direct_total'] ?? 0);
+                    $sum_stmt->close();
+                } else {
+                    $amount = floatval($plan_data['total_amount']);
+                }
+            }
         }
 
         if (empty($title) || strlen($title) > 255) return ['status' => 'error', 'message' => 'Invoice title is required (max 255 chars)'];
@@ -493,16 +591,17 @@ class FeeService {
 
         $this->conn->begin_transaction();
         try {
-            $stmt = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, token, email_sent) VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, 1)");
-            $stmt->bind_param("iiiissdss", $this->institutionId, $this->activeSessionId, $studentId, $feePlanId, $title, $dueDate, $amount, $consumer_number, $token);
+            $challan_seq = $this->getNextChallanSequenceNo($this->activeSessionId);
+            $stmt = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, challan_sequence_no, token, email_sent) VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?, 1)");
+            $stmt->bind_param("iiiissdsis", $this->institutionId, $this->activeSessionId, $studentId, $feePlanId, $title, $dueDate, $amount, $consumer_number, $challan_seq, $token);
             if (!$stmt->execute()) {
                 throw new Exception($stmt->error, $this->conn->errno);
             }
             $new_invoice_id = $this->conn->insert_id;
             $stmt->close();
 
-            $get_sname = $this->conn->prepare("SELECT name FROM students WHERE id = ?");
-            $get_sname->bind_param("i", $studentId);
+            $get_sname = $this->conn->prepare("SELECT name FROM students WHERE id = ? AND institution_id = ?");
+            $get_sname->bind_param("ii", $studentId, $this->institutionId);
             $get_sname->execute();
             $s_name = $get_sname->get_result()->fetch_assoc()['name'] ?? 'Unknown Student';
             $get_sname->close();
@@ -539,7 +638,7 @@ class FeeService {
     /**
      * Record Invoice Payment
      */
-    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution): array {
+    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null): array {
         $allowed_methods = ['cash', 'bank', 'online', 'cheque', 'bank_transfer', 'other'];
         if (!in_array($method, $allowed_methods)) return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
         if ($invoiceId <= 0) return ['status' => 'error', 'message' => 'Invalid invoice ID'];
@@ -579,13 +678,26 @@ class FeeService {
             $upd_stmt->execute();
             $upd_stmt->close();
 
-            $pay_stmt = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?)");
-            $pay_stmt->bind_param("iiiidsi", $this->institutionId, $this->activeSessionId, $invoiceId, $invoice['student_id'], $amount, $method, $userId);
+            $actualPaymentDate = (!empty($paymentDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $paymentDate)) ? $paymentDate : date('Y-m-d');
+            $pay_stmt = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, payment_date, recorded_by, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'captured')");
+            $pay_stmt->bind_param("iiiidssi", $this->institutionId, $this->activeSessionId, $invoiceId, $invoice['student_id'], $amount, $method, $actualPaymentDate, $userId);
             $pay_stmt->execute();
+            $paymentId = (int)$this->conn->insert_id;
             $pay_stmt->close();
 
             logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_RECORD", "Recorded payment of $amount for invoice #$invoiceId (Student: " . $invoice['student_name'] . ")");
             $this->conn->commit();
+
+            // Automated Daybook accounting hook (fails gracefully if Chart of Accounts is not configured)
+            $accountingResult = null;
+            try {
+                require_once __DIR__ . '/DaybookService.php';
+                $daybookService = new DaybookService($this->conn, $this->institutionId);
+                $accountingResult = $daybookService->postFeeCollectionVoucher($paymentId, $userId);
+            } catch (Throwable $e) {
+                error_log("Fee payment accounting hook exception: " . $e->getMessage());
+                $accountingResult = ['success' => false, 'message' => $e->getMessage()];
+            }
 
             try {
                 if (!empty($invoice['student_email'])) {
@@ -595,7 +707,19 @@ class FeeService {
                 error_log("Payment confirmation alert failed: " . $e->getMessage());
             }
 
-            return ['status' => 'success', 'message' => 'Payment recorded successfully'];
+            $voucherNotice = '';
+            if (!empty($accountingResult['voucher_no'])) {
+                $voucherNotice = " (Voucher: {$accountingResult['voucher_no']})";
+            } elseif (!empty($accountingResult['setup_missing'])) {
+                $voucherNotice = " (Note: Accounting voucher not posted - {$accountingResult['message']})";
+            }
+
+            return [
+                'status'     => 'success',
+                'message'    => 'Payment recorded successfully' . $voucherNotice,
+                'payment_id' => $paymentId,
+                'accounting' => $accountingResult
+            ];
         } catch (Throwable $e) {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Error recording payment: ' . $e->getMessage()];
@@ -637,8 +761,8 @@ class FeeService {
             $upd_i->execute();
             $upd_i->close();
 
-            $upd_p = $this->conn->prepare("UPDATE fee_payments SET status = 'voided' WHERE id = ?");
-            $upd_p->bind_param("i", $paymentId);
+            $upd_p = $this->conn->prepare("UPDATE fee_payments SET status = 'voided' WHERE id = ? AND institution_id = ? AND status = 'captured'");
+            $upd_p->bind_param("ii", $paymentId, $this->institutionId);
             $upd_p->execute();
             $upd_p->close();
 
@@ -650,8 +774,22 @@ class FeeService {
             $s_name = $inv_meta['name'] ?? 'Unknown Student';
 
             logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_VOID", "Voided payment ID $paymentId of amount $amount for invoice #$invoice_id (Student: $s_name)");
+
+            // Automated Daybook hook: reverse/void associated accounting voucher if one was posted
+            $daybookNotice = '';
+            try {
+                require_once __DIR__ . '/DaybookService.php';
+                $daybookService = new DaybookService($this->conn, $this->institutionId);
+                $daybookRes = $daybookService->voidFeePaymentVoucher($paymentId, "Voided by {$userEmail}");
+                if (!empty($daybookRes['voucher_no']) && ($daybookRes['action'] ?? '') === 'voided') {
+                    $daybookNotice = " (Voucher {$daybookRes['voucher_no']} voided)";
+                }
+            } catch (Throwable $e) {
+                error_log("Error voiding accounting voucher for payment #{$paymentId}: " . $e->getMessage());
+            }
+
             $this->conn->commit();
-            return ['status' => 'success', 'message' => 'Payment voided and balance adjusted successfully.'];
+            return ['status' => 'success', 'message' => 'Payment voided and balance adjusted successfully.' . $daybookNotice];
         } catch (Throwable $e) {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => $e->getMessage()];
@@ -993,9 +1131,13 @@ class FeeService {
         }
 
         $payroll_history = [];
-        $curr_month = date('n');
-        $curr_year = date('Y');
-        $pay_hist_q = "SELECT p.*, u.name as staff_name, u.role as staff_role FROM staff_payroll p JOIN users u ON p.user_id = u.id WHERE p.institution_id = ? ORDER BY p.year DESC, p.month DESC, p.id DESC LIMIT 100";
+        $curr_month = (int)date('n');
+        $curr_year = (int)date('Y');
+        $pay_hist_q = "SELECT i.*, r.payroll_month, r.payroll_year, r.run_date, r.status as run_status
+                       FROM staff_payroll_items i
+                       JOIN staff_payroll_runs r ON i.payroll_run_id = r.id AND r.institution_id = i.institution_id
+                       WHERE i.institution_id = ?
+                       ORDER BY r.payroll_year DESC, r.month_number DESC, i.id DESC LIMIT 100";
         $ph_stmt = $this->conn->prepare($pay_hist_q);
         if ($ph_stmt) {
             $ph_stmt->bind_param("i", $this->institutionId);
@@ -1008,9 +1150,11 @@ class FeeService {
         // Payroll Stats (Month vs Year)
         $sal_stats = ['this_month' => 0, 'this_year' => 0];
         $sal_stmt = $this->conn->prepare("SELECT
-            SUM(CASE WHEN month = ? AND year = ? AND status = 'paid' THEN net_salary ELSE 0 END) as this_month,
-            SUM(CASE WHEN year = ? AND status = 'paid' THEN net_salary ELSE 0 END) as this_year
-            FROM staff_payroll WHERE institution_id = ?");
+            SUM(CASE WHEN r.month_number = ? AND r.payroll_year = ? AND r.status = 'finalized' THEN i.net_salary ELSE 0 END) as this_month,
+            SUM(CASE WHEN r.payroll_year = ? AND r.status = 'finalized' THEN i.net_salary ELSE 0 END) as this_year
+            FROM staff_payroll_items i
+            JOIN staff_payroll_runs r ON i.payroll_run_id = r.id AND r.institution_id = i.institution_id
+            WHERE i.institution_id = ?");
         if ($sal_stmt) {
             $sal_stmt->bind_param("iiii", $curr_month, $curr_year, $curr_year, $this->institutionId);
             $sal_stmt->execute();
@@ -1197,7 +1341,7 @@ class FeeService {
             FROM fee_payments
             WHERE institution_id = ?
               AND status = 'captured'
-              AND DATE(created_at) BETWEEN ? AND ?
+              AND COALESCE(payment_date, DATE(created_at)) BETWEEN ? AND ?
         ");
         if ($stmt) {
             $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
@@ -1262,7 +1406,7 @@ class FeeService {
             LEFT JOIN academic_sessions sess ON p.session_id = sess.id AND sess.institution_id = p.institution_id
             WHERE p.institution_id = ?
               AND p.status = 'captured'
-              AND DATE(p.created_at) BETWEEN ? AND ?
+              AND COALESCE(p.payment_date, DATE(p.created_at)) BETWEEN ? AND ?
             ORDER BY p.created_at DESC
         ");
         if ($stmt) {
@@ -1290,10 +1434,11 @@ class FeeService {
         if ($isStudentRole) {
             $sql = "SELECT
                     i.id as invoice_id, i.student_id, i.title, i.total_amount, i.due_date,
-                    i.created_at as issue_date, i.consumer_number, i.late_fee_applied,
+                    i.created_at as issue_date, i.consumer_number, i.challan_sequence_no, i.late_fee_applied,
                     s.name as student_name, s.father_name, s.roll_no, s.class_name,
                     inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url,
-                    inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions
+                    inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions,
+                    inst.challan_copy_labels, inst.challan_line_padding, inst.challan_serial_pattern, inst.challan_sequence_scope
                 FROM fee_invoices i
                 LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                 LEFT JOIN institutions inst ON i.institution_id = inst.id
@@ -1304,10 +1449,11 @@ class FeeService {
         } else {
             $sql = "SELECT
                     i.id as invoice_id, i.student_id, i.title, i.total_amount, i.due_date,
-                    i.created_at as issue_date, i.consumer_number, i.late_fee_applied,
+                    i.created_at as issue_date, i.consumer_number, i.challan_sequence_no, i.late_fee_applied,
                     s.name as student_name, s.father_name, s.roll_no, s.class_name,
                     inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url,
-                    inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions
+                    inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions,
+                    inst.challan_copy_labels, inst.challan_line_padding, inst.challan_serial_pattern, inst.challan_sequence_scope
                 FROM fee_invoices i
                 LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                 LEFT JOIN institutions inst ON i.institution_id = inst.id
@@ -1380,9 +1526,30 @@ class FeeService {
             $logo_src = rtrim($app_root_url, '/') . '/' . ltrim($logo_src, '/');
         }
 
+        $serialPattern = trim($data['challan_serial_pattern'] ?? '');
+        if (!empty($serialPattern)) {
+            $issueDt = !empty($data['issue_date']) ? new DateTime($data['issue_date']) : new DateTime('now', $this->instTz);
+            $seqVal = !empty($data['challan_sequence_no']) ? (int)$data['challan_sequence_no'] : (int)$data['invoice_id'];
+            $replacements = [
+                '{YEAR_4}'          => $issueDt->format('Y'),
+                '{YEAR_2}'          => $issueDt->format('y'),
+                '{MONTH}'           => $issueDt->format('m'),
+                '{INVOICE_ID}'      => (string)$data['invoice_id'],
+                '{STUDENT_ID}'      => (string)$data['student_id'],
+                '{CONSUMER_NUMBER}' => (string)($data['consumer_number'] ?? ''),
+                '{SEQ}'             => (string)$seqVal,
+                '{SEQ_PAD4}'        => str_pad((string)$seqVal, 4, '0', STR_PAD_LEFT),
+                '{SEQ_PAD6}'        => str_pad((string)$seqVal, 6, '0', STR_PAD_LEFT),
+            ];
+            $voucher_no = str_replace(array_keys($replacements), array_values($replacements), $serialPattern);
+        } else {
+            $voucher_no = date('ymd', strtotime($data['issue_date'])) . str_pad($data['invoice_id'], 6, '0', STR_PAD_LEFT);
+        }
+        $data['voucher_no'] = $voucher_no;
+
         $currency_name = defined('INST_CURRENCY_NAME') ? INST_CURRENCY_NAME : 'PKR';
-        $amount_in_words = $this->numberToWords((float)$data['total_amount'], $currency_name);
-        $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Customer Copy'];
+        $amount_in_words = self::numberToWords((float)$data['total_amount'], $currency_name);
+        $copies = self::parseChallanCopies($data['challan_copy_labels'] ?? '');
 
         return [
             'data' => $data,
@@ -1391,15 +1558,30 @@ class FeeService {
             'acc_num' => $acc_num,
             'logo_src' => $logo_src,
             'amount_in_words' => $amount_in_words,
-            'copies' => $copies
+            'copies' => $copies,
+            'line_item_padding' => (int)($data['challan_line_padding'] ?? 1)
         ];
+    }
+
+    /**
+     * Parse Challan Copies from newline-separated string
+     */
+    public static function parseChallanCopies(?string $raw): array {
+        if (empty($raw)) {
+            return ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Customer Copy'];
+        }
+        $copies = array_filter(array_map('trim', explode("\n", str_replace("\r", "", $raw))));
+        return !empty($copies) ? array_values($copies) : ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Customer Copy'];
     }
 
     /**
      * Convert numeric amount to words (e.g. PKR Three Thousand Five Hundred Only)
      */
     public static function numberToWords(float $number, string $currencyName = 'PKR'): string {
-        if ($number == 0) {
+        $integerPart = (int)$number;
+        $fractionalPart = (int)round(($number - $integerPart) * 100);
+
+        if ($integerPart === 0 && $fractionalPart === 0) {
             return $currencyName . " Zero Only";
         }
 
@@ -1414,7 +1596,15 @@ class FeeService {
             1000000 => 'Million', 1000000000 => 'Billion', 1000000000000 => 'Trillion'
         ];
 
-        $words = self::convertSubNumberToWords((int)$number, $dictionary);
+        $words = $integerPart > 0 ? self::convertSubNumberToWords($integerPart, $dictionary) : '';
+        if ($fractionalPart > 0) {
+            $paisaWords = self::convertSubNumberToWords($fractionalPart, $dictionary);
+            if ($integerPart > 0) {
+                return $currencyName . " " . $words . " and " . $paisaWords . " Paisa Only";
+            } else {
+                return $currencyName . " " . $paisaWords . " Paisa Only";
+            }
+        }
         return $currencyName . " " . $words . " Only";
     }
 
@@ -1597,8 +1787,12 @@ class FeeService {
 
         $where_sql = " WHERE " . implode(" AND ", $where_clauses);
 
-        // Count total
-        $count_query = "SELECT COUNT(*) FROM fee_invoices i JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)" . $where_sql;
+        // Count total - include tech joins only if filtering by tech or dept
+        $count_joins = " JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id";
+        if ($f_tech || $f_dept) {
+            $count_joins .= " LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)";
+        }
+        $count_query = "SELECT COUNT(*) FROM fee_invoices i" . $count_joins . $where_sql;
         $count_stmt = $this->conn->prepare($count_query);
         $count_stmt->bind_param($types, ...$params);
         $count_stmt->execute();
@@ -1747,8 +1941,17 @@ class FeeService {
             }
         }
 
+        $directPlanAmount = null;
+        if ($billingMode === 'plan' && $customAmount <= 0 && $feePlanId) {
+            $sum_stmt = $this->conn->prepare("SELECT COALESCE(SUM(amount), 0) as direct_total FROM fee_plan_items WHERE plan_id = ? AND skip_for_direct_entry = 0");
+            $sum_stmt->bind_param("i", $feePlanId);
+            $sum_stmt->execute();
+            $directPlanAmount = floatval($sum_stmt->get_result()->fetch_assoc()['direct_total'] ?? 0);
+            $sum_stmt->close();
+        }
+
         if ($billingMode === 'auto') {
-            $query = "SELECT s.id, s.institution_id, s.session_id, s.name, s.roll_no, s.parent_phone, s.class_name, s.section, s.fee_plan_id, fp.name as plan_title, fp.total_amount as plan_amount
+            $query = "SELECT s.id, s.institution_id, s.session_id, s.name, s.roll_no, s.parent_phone, s.class_name, s.section, s.admission_type, s.fee_plan_id, fp.name as plan_title, fp.total_amount as plan_amount
                       FROM students s
                       LEFT JOIN fee_plans fp ON s.fee_plan_id = fp.id AND fp.institution_id = s.institution_id
                       LEFT JOIN fee_invoices i ON (s.id = i.student_id AND i.title COLLATE utf8mb4_unicode_ci = fp.name COLLATE utf8mb4_unicode_ci AND i.due_date = ? AND i.institution_id = s.institution_id AND i.institution_id = ?)
@@ -1756,14 +1959,14 @@ class FeeService {
             $params = [$dueDate, $this->institutionId];
             $types = "si";
         } elseif ($billingMode === 'plan') {
-            $query = "SELECT s.id, s.institution_id, s.session_id, s.name, s.roll_no, s.parent_phone, s.class_name, s.section, CAST(? AS UNSIGNED) as fee_plan_id, CAST(? AS CHAR) as plan_title, CAST(? AS DECIMAL(10,2)) as plan_amount
+            $query = "SELECT s.id, s.institution_id, s.session_id, s.name, s.roll_no, s.parent_phone, s.class_name, s.section, s.admission_type, CAST(? AS UNSIGNED) as fee_plan_id, CAST(? AS CHAR) as plan_title, CAST(? AS DECIMAL(10,2)) as plan_amount
                       FROM students s
                       LEFT JOIN fee_invoices i ON (s.id = i.student_id AND i.fee_plan_id = ? AND i.due_date = ? AND i.institution_id = s.institution_id AND i.institution_id = ?)
                       ";
             $params = [$feePlanId, (string)$plan_data['name'], (float)$plan_data['total_amount'], $feePlanId, $dueDate, $this->institutionId];
             $types = "isdisi";
         } else {
-            $query = "SELECT s.id, s.institution_id, s.session_id, s.name, s.roll_no, s.parent_phone, s.class_name, s.section, NULL as fee_plan_id, CAST(? AS CHAR) as plan_title, CAST(? AS DECIMAL(10,2)) as plan_amount
+            $query = "SELECT s.id, s.institution_id, s.session_id, s.name, s.roll_no, s.parent_phone, s.class_name, s.section, s.admission_type, NULL as fee_plan_id, CAST(? AS CHAR) as plan_title, CAST(? AS DECIMAL(10,2)) as plan_amount
                       FROM students s
                       LEFT JOIN fee_invoices i ON (s.id = i.student_id AND i.title COLLATE utf8mb4_unicode_ci = CAST(? AS CHAR) COLLATE utf8mb4_unicode_ci AND i.due_date = ? AND i.institution_id = s.institution_id AND i.institution_id = ?)
                       ";
@@ -1804,11 +2007,11 @@ class FeeService {
         $now = new DateTime('now', $this->instTz);
         $year_prefix = $now->format('y');
         $month_prefix = $now->format('m');
-        $sql_base = "INSERT IGNORE INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, token) VALUES ";
+        $sql_base = "INSERT IGNORE INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, challan_sequence_no, token) VALUES ";
 
         $process_batch = function($batch) use ($sql_base) {
             if (empty($batch)) return 0;
-            $placeholders = implode(',', array_fill(0, count($batch), "(?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?)"));
+            $placeholders = implode(',', array_fill(0, count($batch), "(?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?)"));
             $final_sql = $sql_base . $placeholders;
             $stmt = $this->conn->prepare($final_sql);
 
@@ -1819,7 +2022,7 @@ class FeeService {
 
             $b_types = ''; $b_params = [];
             foreach ($batch as $row) {
-                $b_types .= "iiiissdss";
+                $b_types .= "iiiissdsis";
                 $b_params[] = $row['institution_id'];
                 $b_params[] = $row['session_id'];
                 $b_params[] = $row['student_id'];
@@ -1828,6 +2031,7 @@ class FeeService {
                 $b_params[] = $row['due_date'];
                 $b_params[] = $row['total_amount'];
                 $b_params[] = $row['consumer_number'];
+                $b_params[] = $row['challan_sequence_no'];
                 $b_params[] = $row['token'];
             }
 
@@ -1848,6 +2052,9 @@ class FeeService {
             while ($row = $result->fetch_assoc()) {
                 $title = $row['plan_title'];
                 $amount = floatval($row['plan_amount']);
+                if ($billingMode === 'plan' && $customAmount <= 0 && ($row['admission_type'] ?? '') === 'direct_2nd_year' && $directPlanAmount !== null) {
+                    $amount = $directPlanAmount;
+                }
 
                 if (empty($title) || $amount <= 0) continue;
 
@@ -1856,17 +2063,19 @@ class FeeService {
                 $rnd_p = str_pad(random_int(0, 999), 3, '0', STR_PAD_LEFT);
                 $consumer_number = "{$inst_p}{$year_prefix}{$month_prefix}{$std_p}{$rnd_p}";
                 $token = bin2hex(random_bytes(16));
+                $challan_seq = $this->getNextChallanSequenceNo($row['session_id'] ?? $this->activeSessionId);
 
                 $current_batch[] = [
-                    'institution_id'  => $this->institutionId,
-                    'session_id'      => $row['session_id'] ?? $this->activeSessionId,
-                    'student_id'      => $row['id'],
-                    'fee_plan_id'     => $row['fee_plan_id'],
-                    'title'           => $title,
-                    'due_date'        => $dueDate,
-                    'total_amount'    => $amount,
-                    'consumer_number' => $consumer_number,
-                    'token'           => $token
+                    'institution_id'      => $this->institutionId,
+                    'session_id'          => $row['session_id'] ?? $this->activeSessionId,
+                    'student_id'          => $row['id'],
+                    'fee_plan_id'         => $row['fee_plan_id'],
+                    'title'               => $title,
+                    'due_date'            => $dueDate,
+                    'total_amount'        => $amount,
+                    'consumer_number'     => $consumer_number,
+                    'challan_sequence_no' => $challan_seq,
+                    'token'               => $token
                 ];
 
                 if (count($current_batch) >= $batch_size) {
@@ -1908,6 +2117,18 @@ class FeeService {
                 return ['status' => 'error', 'message' => 'Cannot delete an invoice with recorded payments. Please reverse payments first.'];
             }
 
+            // Guard against deleting invoices with payment audit history (even if voided)
+            $payChk = $this->conn->prepare("SELECT 1 FROM fee_payments WHERE invoice_id = ? AND institution_id = ? LIMIT 1");
+            $payChk->bind_param("ii", $id, $this->institutionId);
+            $payChk->execute();
+            $hasPayments = $payChk->get_result()->num_rows > 0;
+            $payChk->close();
+
+            if ($hasPayments) {
+                $this->conn->rollback();
+                return ['status' => 'error', 'message' => 'Cannot delete an invoice with payment audit history.'];
+            }
+
             $del = $this->conn->prepare("DELETE FROM fee_invoices WHERE id=? AND institution_id=?");
             $del->bind_param("ii", $id, $this->institutionId);
             $del->execute();
@@ -1933,6 +2154,23 @@ class FeeService {
             $placeholders = implode(',', array_fill(0, count($sanitized_ids), '?'));
             $types = str_repeat('i', count($sanitized_ids)) . 'i';
             $params = array_merge($sanitized_ids, [$this->institutionId]);
+
+            // Guard against deleting any invoice that has payment history or is not unpaid
+            $chkSql = "SELECT i.id FROM fee_invoices i
+                       WHERE i.id IN ($placeholders) AND i.institution_id = ?
+                         AND (i.paid_amount > 0 OR i.status != 'unpaid' OR EXISTS (
+                             SELECT 1 FROM fee_payments p WHERE p.invoice_id = i.id AND p.institution_id = i.institution_id
+                         )) LIMIT 1";
+            $chkStmt = $this->conn->prepare($chkSql);
+            $chkStmt->bind_param($types, ...$params);
+            $chkStmt->execute();
+            $hasPaymentHistory = $chkStmt->get_result()->num_rows > 0;
+            $chkStmt->close();
+
+            if ($hasPaymentHistory) {
+                $this->conn->rollback();
+                return ['status' => 'error', 'message' => 'Cannot delete invoices with payment history or non-unpaid status.'];
+            }
 
             // Ensure no paid/partially-paid invoices are deleted
             $sql = "DELETE FROM fee_invoices WHERE id IN ($placeholders) AND institution_id = ? AND paid_amount = 0 AND status = 'unpaid'";
@@ -1978,6 +2216,7 @@ class FeeService {
             $upd = $this->conn->prepare("UPDATE fee_invoices SET paid_amount = total_amount, status = 'paid' WHERE id = ? AND institution_id = ?");
             $ins_pay = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, recorded_by, payment_date, status) VALUES (?, ?, ?, ?, ?, 'cash', ?, ?, 'captured')");
 
+            $insertedPaymentIds = [];
             foreach ($unpaid_invoices as $inv) {
                 $rem = round(floatval($inv['total_amount']) - floatval($inv['paid_amount']), 2);
                 if ($rem > 0) {
@@ -1988,6 +2227,7 @@ class FeeService {
                     $stud_id = !empty($inv['student_id']) ? (int)$inv['student_id'] : null;
                     $ins_pay->bind_param("iiiidis", $this->institutionId, $sess_id, $inv['id'], $stud_id, $rem, $userId, $curr_date);
                     $ins_pay->execute();
+                    $insertedPaymentIds[] = (int)$this->conn->insert_id;
                     $count++;
                 }
             }
@@ -1996,6 +2236,20 @@ class FeeService {
 
             $this->conn->commit();
             logAdminAction($this->conn, $this->institutionId, $userEmail, "BULK_MARK_PAID", "Marked $count invoices as paid.");
+
+            // Automated Daybook hook: post CRV vouchers for bulk recorded cash payments
+            if (!empty($insertedPaymentIds)) {
+                try {
+                    require_once __DIR__ . '/DaybookService.php';
+                    $daybookService = new DaybookService($this->conn, $this->institutionId);
+                    foreach ($insertedPaymentIds as $pid) {
+                        $daybookService->postFeeCollectionVoucher($pid, $userId);
+                    }
+                } catch (Throwable $e) {
+                    error_log("Daybook voucher posting in bulkMarkPaid exception: " . $e->getMessage());
+                }
+            }
+
             return ['status' => 'success', 'message' => "Successfully marked $count invoices as paid."];
         } catch (Throwable $e) {
             $this->conn->rollback();
@@ -2183,6 +2437,17 @@ class FeeService {
             return ['status' => 'error', 'message' => 'Invalid split parameters (2-12 installments allowed).'];
         }
 
+        if (count($dueDates) !== $parts) {
+            return ['status' => 'error', 'message' => "Exactly $parts due dates are required."];
+        }
+
+        foreach ($dueDates as $d) {
+            $dObj = DateTime::createFromFormat('Y-m-d', $d);
+            if (!$dObj || $dObj->format('Y-m-d') !== $d) {
+                return ['status' => 'error', 'message' => "Invalid due date format: $d"];
+            }
+        }
+
         $this->conn->begin_transaction();
         try {
             $stmt = $this->conn->prepare("SELECT * FROM fee_invoices WHERE id = ? AND institution_id = ? FOR UPDATE");
@@ -2211,7 +2476,7 @@ class FeeService {
             $upd->close();
 
             // Insert remainder parts
-            $ins = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, token) VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?)");
+            $ins = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, challan_sequence_no, token) VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?)");
 
             $now = new DateTime('now', $this->instTz);
             $year_prefix = $now->format('y');
@@ -2225,9 +2490,10 @@ class FeeService {
                 $rnd_p = str_pad(random_int(0, 999), 3, '0', STR_PAD_LEFT);
                 $p_consumer = "{$inst_p}{$year_prefix}{$month_prefix}{$std_p}{$rnd_p}";
                 $p_token = bin2hex(random_bytes(16));
+                $p_challan_seq = $this->getNextChallanSequenceNo($inv['session_id'] ?? $this->activeSessionId);
 
                 $ins->bind_param(
-                    "iiisssdss",
+                    "iiiissdsis",
                     $this->institutionId,
                     $inv['session_id'],
                     $inv['student_id'],
@@ -2236,6 +2502,7 @@ class FeeService {
                     $p_due,
                     $base_amount,
                     $p_consumer,
+                    $p_challan_seq,
                     $p_token
                 );
                 $ins->execute();
@@ -2494,7 +2761,14 @@ class FeeService {
             $types .= "i";
         }
 
-        if (!empty($f_status) && $f_status !== 'all') {
+        $valid_statuses = ['all', 'paid', 'unpaid', 'partial', 'cancelled', 'installments'];
+        if (!in_array($f_status, $valid_statuses, true)) {
+            return [];
+        }
+
+        if ($f_status === 'installments') {
+            $where_clauses[] = "i.title LIKE '%(Inst%'";
+        } elseif (!empty($f_status) && $f_status !== 'all') {
             $where_clauses[] = "i.status = ?";
             $params[] = $f_status;
             $types .= "s";
@@ -2558,22 +2832,52 @@ class FeeService {
     }
 
     /**
-     * Save/Update global finance settings for the institution
+     * Save/Update global finance settings for the institution and challan/banking details
      */
-    public function saveFinanceSettings(array $params): array {
+    public function saveFinanceSettings(array $params, array $files = []): array {
         $enable_sms = isset($params['enable_sms']) ? 1 : 0;
-        $msg_mode = $params['messaging_mode'] ?? 'sms';
+        $msg_mode = in_array($params['messaging_mode'] ?? '', ['sms', 'whatsapp'], true) ? $params['messaging_mode'] : 'sms';
         $sms_fees = isset($params['enable_sms_fees']) ? 1 : 0;
         $template_fees = trim($params['sms_template_fees'] ?? '');
-        $late_fee_type = in_array($params['late_fee_type'] ?? '', ['fixed', 'percentage']) ? $params['late_fee_type'] : 'fixed';
+        $late_fee_type = in_array($params['late_fee_type'] ?? '', ['fixed', 'percentage'], true) ? $params['late_fee_type'] : 'fixed';
         $late_fee_value = max(0, floatval($params['late_fee_value'] ?? 0));
-        $grace_days = max(0, intval($params['late_fee_grace_days'] ?? 0));
-        $bank_acc = trim($params['bank_account_info'] ?? '');
-        $voucher_notes = trim($params['voucher_notes'] ?? '');
+        $grace_days = max(0, intval($params['late_fee_grace_days'] ?? $params['late_fee_grace'] ?? 0));
+
+        $bank_name = trim($params['bank_name'] ?? '');
+        $account_title = trim($params['account_title'] ?? '');
+        $account_number = trim($params['account_number'] ?? '');
+        $challan_instructions = trim($params['challan_instructions'] ?? $params['challan_notes'] ?? '');
+        $challan_copy_labels = trim($params['challan_copy_labels'] ?? "Bank Copy\nCampus Copy\nStudent Copy");
+        $challan_line_padding = isset($params['challan_line_padding']) ? max(0, min(20, intval($params['challan_line_padding']))) : 1;
+        $challan_serial_pattern = trim($params['challan_serial_pattern'] ?? '');
+        $challan_sequence_scope = in_array($params['challan_sequence_scope'] ?? '', ['invoice', 'institution', 'year', 'session'], true)
+            ? $params['challan_sequence_scope']
+            : 'invoice';
+
+        // Logo upload handling
+        $voucher_logo_url = null;
+        if (!empty($files['voucher_logo']['tmp_name']) && ($files['voucher_logo']['error'] ?? 1) === UPLOAD_ERR_OK) {
+            require_once(__DIR__ . '/security.php');
+            $validation = validateUploadedFile($files['voucher_logo'], ['image'], 2 * 1024 * 1024);
+            if (!$validation['valid']) {
+                return ['status' => 'error', 'message' => $validation['error'] ?? 'Invalid voucher logo file.'];
+            }
+            $ext = $validation['ext'];
+            $upload_dir = __DIR__ . '/../uploads/institutions/voucher_logos/';
+            if (!file_exists($upload_dir)) {
+                @mkdir($upload_dir, 0755, true);
+            }
+            $fname = 'voucher_' . uniqid() . '_' . time() . '.' . $ext;
+            if (move_uploaded_file($files['voucher_logo']['tmp_name'], $upload_dir . $fname)) {
+                $voucher_logo_url = 'uploads/institutions/voucher_logos/' . $fname;
+            }
+        }
 
         $this->conn->begin_transaction();
         try {
             unset(self::$financeSettingsCache[$this->institutionId]);
+
+            // 1. Update or Insert global_attendance_settings
             $chk = $this->conn->prepare("SELECT id FROM global_attendance_settings WHERE institution_id = ?");
             $chk->bind_param("i", $this->institutionId);
             $chk->execute();
@@ -2581,16 +2885,32 @@ class FeeService {
             $chk->close();
 
             if ($exists) {
-                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=?, bank_account_info=?, voucher_notes=? WHERE institution_id=?");
-                $upd->bind_param("isisdsissi", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $bank_acc, $voucher_notes, $this->institutionId);
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=? WHERE institution_id=?");
+                $upd->bind_param("isisdsii", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $this->institutionId);
                 $upd->execute();
                 $upd->close();
             } else {
-                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, bank_account_info, voucher_notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $ins->bind_param("iisisdsiss", $this->institutionId, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $bank_acc, $voucher_notes);
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins->bind_param("iisisdsi", $this->institutionId, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days);
                 $ins->execute();
                 $ins->close();
             }
+
+            // 2. Update institutions table with challan and banking details
+            if ($voucher_logo_url !== null) {
+                $instStmt = $this->conn->prepare("UPDATE institutions SET bank_name = ?, account_title = ?, account_number = ?, challan_instructions = ?, challan_copy_labels = ?, challan_line_padding = ?, challan_serial_pattern = ?, challan_sequence_scope = ?, voucher_logo_url = ? WHERE id = ?");
+                $instStmt->bind_param("sssssisssi", $bank_name, $account_title, $account_number, $challan_instructions, $challan_copy_labels, $challan_line_padding, $challan_serial_pattern, $challan_sequence_scope, $voucher_logo_url, $this->institutionId);
+            } else {
+                $instStmt = $this->conn->prepare("UPDATE institutions SET bank_name = ?, account_title = ?, account_number = ?, challan_instructions = ?, challan_copy_labels = ?, challan_line_padding = ?, challan_serial_pattern = ?, challan_sequence_scope = ? WHERE id = ?");
+                $instStmt->bind_param("sssssissi", $bank_name, $account_title, $account_number, $challan_instructions, $challan_copy_labels, $challan_line_padding, $challan_serial_pattern, $challan_sequence_scope, $this->institutionId);
+            }
+            $instStmt->execute();
+            $instStmt->close();
+
+            if (isset($_SESSION['institution_cache'])) {
+                unset($_SESSION['institution_cache']);
+            }
+
             $this->conn->commit();
             return ['status' => 'success', 'message' => 'Settings saved successfully.'];
         } catch (Throwable $e) {
@@ -2602,7 +2922,7 @@ class FeeService {
     /**
      * Fetch and process bulk voucher invoices data with just-in-time late fee calculation
      */
-    public static function getBulkVoucherData(mysqli $conn, int $instId, array $tokens, array $institution): array {
+    public static function getBulkVoucherData(mysqli $conn, int $instId, array $tokens, array $institution, ?int $studentId = null, bool $isStudentRole = false): array {
 
         if (empty($tokens)) {
             return [];
@@ -2618,13 +2938,20 @@ class FeeService {
                 LEFT JOIN institutions inst ON i.institution_id = inst.id
                 WHERE i.token IN ($placeholders) AND i.institution_id = ?";
 
+        $types = str_repeat('s', count($tokens)) . 'i';
+        $params = array_merge($tokens, [$instId]);
+
+        if ($isStudentRole) {
+            $sql .= " AND i.student_id = ?";
+            $types .= "i";
+            $params[] = $studentId ?? 0;
+        }
+
         $stmt = $conn->prepare($sql);
         if (!$stmt) {
             return [];
         }
 
-        $types = str_repeat('s', count($tokens)) . 'i';
-        $params = array_merge($tokens, [$instId]);
         $stmt->bind_param($types, ...$params);
         $stmt->execute();
         $results = $stmt->get_result();
@@ -2704,9 +3031,9 @@ class FeeService {
      */
     public static function getStudentPortalInvoices(mysqli $conn, int $student_id, int $institution_id): array {
         $className = 'Class';
-        $bread_stmt = $conn->prepare("SELECT class_name FROM students WHERE id = ?");
+        $bread_stmt = $conn->prepare("SELECT class_name FROM students WHERE id = ? AND institution_id = ?");
         if ($bread_stmt) {
-            $bread_stmt->bind_param("i", $student_id);
+            $bread_stmt->bind_param("ii", $student_id, $institution_id);
             $bread_stmt->execute();
             $student_data = $bread_stmt->get_result()->fetch_assoc();
             $className = $student_data['class_name'] ?? 'Class';
@@ -2733,5 +3060,512 @@ class FeeService {
             'class_name' => $className,
             'invoices'   => $invoices
         ];
+    }
+
+    /**
+     * Upload and stage a bank scroll file (CSV) with matching engine evaluation.
+     * Does NOT mutate invoice/payment balances during upload.
+     */
+    public function uploadBankScroll(array $file, int $uploadedBy, ?string $bankName = null, ?string $statementDate = null): array {
+        if (!isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
+            return ['status' => 'error', 'message' => 'Upload failed or no valid file was provided.'];
+        }
+
+        $maxBytes = 10 * 1024 * 1024; // 10MB
+        if (($file['size'] ?? 0) <= 0 || $file['size'] > $maxBytes) {
+            return ['status' => 'error', 'message' => 'File size must be between 1 byte and 10MB.'];
+        }
+
+        $ext = strtolower(pathinfo($file['name'] ?? '', PATHINFO_EXTENSION));
+        if ($ext !== 'csv') {
+            return ['status' => 'error', 'message' => 'Only CSV bank scroll files are supported. Received .' . htmlspecialchars($ext)];
+        }
+
+        if (function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $detectedMime = finfo_file($finfo, $file['tmp_name']);
+                finfo_close($finfo);
+                $allowedMimes = ['text/csv', 'text/plain', 'application/vnd.ms-excel', 'application/csv', 'text/x-csv', 'application/x-csv', 'text/comma-separated-values'];
+                if ($detectedMime && !in_array($detectedMime, $allowedMimes, true)) {
+                    return ['status' => 'error', 'message' => 'Security Error: Uploaded file does not have a genuine CSV signature (' . htmlspecialchars($detectedMime) . ').'];
+                }
+            }
+        }
+
+        $handle = @fopen($file['tmp_name'], 'r');
+        if (!$handle) {
+            return ['status' => 'error', 'message' => 'Unable to open and read uploaded CSV file.'];
+        }
+
+        $rawHeader = fgetcsv($handle);
+        if (!$rawHeader || count($rawHeader) < 2) {
+            fclose($handle);
+            return ['status' => 'error', 'message' => 'CSV file appears empty or missing table headers.'];
+        }
+
+        // Clean UTF-8 BOM if present
+        $rawHeader[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string)$rawHeader[0]);
+
+        $refIdx = null;
+        $amtIdx = null;
+        $dateIdx = null;
+
+        foreach ($rawHeader as $idx => $hdr) {
+            $norm = strtolower(trim((string)preg_replace('/[^a-zA-Z0-9]/', '', (string)$hdr)));
+            if (in_array($norm, ['consumernumber', 'challanno', 'referenceno', 'voucherno', 'billreference', 'refno', 'reference', 'consumerno', 'challannumber', 'invoiceid', 'challan', 'ref', 'challansequence', 'challanseq'], true)) {
+                if ($refIdx === null) $refIdx = $idx;
+            } elseif (in_array($norm, ['amount', 'paidamount', 'transamount', 'receivedamount', 'paymentamount', 'depositamount', 'totalamount', 'netamount', 'paid'], true)) {
+                if ($amtIdx === null) $amtIdx = $idx;
+            } elseif (in_array($norm, ['date', 'paiddate', 'transactiondate', 'valuedate', 'paymentdate', 'depositdate', 'txndate'], true)) {
+                if ($dateIdx === null) $dateIdx = $idx;
+            }
+        }
+
+        if ($refIdx === null || $amtIdx === null) {
+            fclose($handle);
+            return ['status' => 'error', 'message' => 'CSV headers must contain reference/consumer number and amount columns. Found: ' . htmlspecialchars(implode(', ', $rawHeader))];
+        }
+
+        $safeStmtDate = (!empty($statementDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $statementDate)) ? $statementDate : null;
+        $originalFilename = basename($file['name'] ?? 'bank_scroll.csv');
+
+        $this->conn->begin_transaction();
+        try {
+            // 1. Insert Batch Record
+            $batchStmt = $this->conn->prepare("INSERT INTO fee_bank_scroll_batches
+                (institution_id, uploaded_by, original_filename, bank_name, statement_date, status, total_rows, matched_rows, exception_rows, posted_rows)
+                VALUES (?, ?, ?, ?, ?, 'uploaded', 0, 0, 0, 0)");
+            $batchStmt->bind_param('iisss', $this->institutionId, $uploadedBy, $originalFilename, $bankName, $safeStmtDate);
+            $batchStmt->execute();
+            $batchId = (int)$this->conn->insert_id;
+            $batchStmt->close();
+
+            // 2. Prepare statements for row insertion and matching
+            $rowStmt = $this->conn->prepare("INSERT INTO fee_bank_scroll_rows
+                (institution_id, batch_id, row_number, reference_no, paid_amount, paid_date, raw_payload, matched_invoice_id, match_status, exception_reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+
+            $invStmt = $this->conn->prepare("SELECT id, student_id, total_amount, paid_amount, status, consumer_number, challan_sequence_no
+                FROM fee_invoices
+                WHERE institution_id = ? AND (consumer_number = ? OR id = ? OR challan_sequence_no = ?)
+                LIMIT 1");
+
+            $dupStmt = $this->conn->prepare("SELECT id, batch_id FROM fee_bank_scroll_rows
+                WHERE institution_id = ? AND reference_no = ? AND paid_amount = ? AND paid_date = ? AND match_status = 'posted'
+                LIMIT 1");
+
+            $totalRows = 0;
+            $matchedRows = 0;
+            $exceptionRows = 0;
+            $seenInBatch = [];
+
+            while (($row = fgetcsv($handle, 4096, ",")) !== false) {
+                // Skip fully empty rows
+                if (empty(array_filter($row, fn($v) => trim((string)$v) !== ''))) {
+                    continue;
+                }
+
+                $totalRows++;
+                $rowNumber = $totalRows;
+                $rawRef = trim((string)($row[$refIdx] ?? ''));
+                $rawAmt = trim((string)($row[$amtIdx] ?? ''));
+                $rawDt = ($dateIdx !== null) ? trim((string)($row[$dateIdx] ?? '')) : '';
+                $rawPayload = json_encode($row, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+                $matchStatus = 'unmatched';
+                $exceptionReason = null;
+                $matchedInvoiceId = null;
+
+                // Validate Reference
+                if ($rawRef === '') {
+                    $matchStatus = 'invalid';
+                    $exceptionReason = 'Missing consumer / challan reference number';
+                }
+
+                // Validate Amount
+                $cleanAmt = str_replace([',', ' ', 'PKR', 'Rs.', 'Rs', 'rs', '$'], '', $rawAmt);
+                if ($matchStatus !== 'invalid' && (!is_numeric($cleanAmt) || (float)$cleanAmt <= 0)) {
+                    $matchStatus = 'invalid';
+                    $exceptionReason = 'Invalid or non-positive amount: ' . $rawAmt;
+                }
+                $paidAmount = ($matchStatus === 'invalid') ? 0.00 : round((float)$cleanAmt, 2);
+
+                // Parse Date
+                $paidDate = null;
+                if ($matchStatus !== 'invalid') {
+                    if ($rawDt !== '') {
+                        $parsedDt = null;
+                        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y', 'm/d/Y', 'Y/m/d'] as $fmt) {
+                            $d = DateTime::createFromFormat($fmt, $rawDt);
+                            if ($d && $d->format($fmt) === $rawDt) {
+                                $parsedDt = $d->format('Y-m-d');
+                                break;
+                            }
+                        }
+                        if ($parsedDt) {
+                            $paidDate = $parsedDt;
+                        } else {
+                            $matchStatus = 'invalid';
+                            $exceptionReason = 'Invalid transaction date format: ' . $rawDt;
+                        }
+                    } elseif ($safeStmtDate) {
+                        $paidDate = $safeStmtDate;
+                    } else {
+                        $paidDate = date('Y-m-d');
+                    }
+                }
+
+                // Duplicate Check in Current Batch & Previous Posted Batches
+                if ($matchStatus !== 'invalid') {
+                    $batchKey = $rawRef . '|' . $paidAmount . '|' . ($paidDate ?? '');
+                    if (isset($seenInBatch[$batchKey])) {
+                        $matchStatus = 'duplicate';
+                        $exceptionReason = 'Duplicate bank reference transaction detected in this batch';
+                    } else {
+                        $seenInBatch[$batchKey] = true;
+
+                        // Check previously posted bank rows
+                        $dupStmt->bind_param('isds', $this->institutionId, $rawRef, $paidAmount, $paidDate);
+                        $dupStmt->execute();
+                        $dupRow = $dupStmt->get_result()->fetch_assoc();
+                        if ($dupRow) {
+                            $matchStatus = 'duplicate';
+                            $exceptionReason = 'Transaction already posted in batch #' . $dupRow['batch_id'];
+                        }
+                    }
+                }
+
+                // Invoice Matching (if not already invalid or duplicate)
+                if ($matchStatus !== 'invalid' && $matchStatus !== 'duplicate') {
+                    $cleanRef = ltrim($rawRef, '#');
+                    $intRef = is_numeric($cleanRef) ? (int)$cleanRef : -1;
+
+                    $invStmt->bind_param('isii', $this->institutionId, $rawRef, $intRef, $intRef);
+                    $invStmt->execute();
+                    $invResult = $invStmt->get_result();
+
+                    if ($invResult->num_rows === 0) {
+                        $matchStatus = 'unmatched';
+                        $exceptionReason = 'No matching invoice found for reference: ' . $rawRef;
+                    } else {
+                        $invoice = $invResult->fetch_assoc();
+                        $matchedInvoiceId = (int)$invoice['id'];
+
+                        if ($invoice['status'] === 'paid' || (float)$invoice['paid_amount'] >= (float)$invoice['total_amount']) {
+                            $matchStatus = 'duplicate';
+                            $exceptionReason = 'Invoice #' . $matchedInvoiceId . ' is already fully paid';
+                        } else {
+                            $outstanding = round((float)$invoice['total_amount'] - (float)$invoice['paid_amount'], 2);
+                            if ($paidAmount > $outstanding) {
+                                $matchStatus = 'invalid';
+                                $exceptionReason = 'Overpayment: Paid amount (' . number_format($paidAmount, 2) . ') exceeds outstanding balance (' . number_format($outstanding, 2) . ')';
+                            } elseif (abs($paidAmount - $outstanding) < 0.005) {
+                                $matchStatus = 'matched';
+                                $exceptionReason = null;
+                            } else {
+                                $matchStatus = 'partial';
+                                $exceptionReason = 'Partial payment: Remaining balance will be ' . number_format($outstanding - $paidAmount, 2);
+                            }
+                        }
+                    }
+                }
+
+                if (in_array($matchStatus, ['matched', 'partial'], true)) {
+                    $matchedRows++;
+                } else {
+                    $exceptionRows++;
+                }
+
+                // Insert Row
+                $rowStmt->bind_param(
+                    'iiisdssiss',
+                    $this->institutionId,
+                    $batchId,
+                    $rowNumber,
+                    $rawRef,
+                    $paidAmount,
+                    $paidDate,
+                    $rawPayload,
+                    $matchedInvoiceId,
+                    $matchStatus,
+                    $exceptionReason
+                );
+                $rowStmt->execute();
+            }
+
+            fclose($handle);
+            $rowStmt->close();
+            $invStmt->close();
+            $dupStmt->close();
+
+            // 3. Update Batch Summary
+            $updBatch = $this->conn->prepare("UPDATE fee_bank_scroll_batches
+                SET total_rows = ?, matched_rows = ?, exception_rows = ?, status = 'reviewed'
+                WHERE id = ? AND institution_id = ?");
+            $updBatch->bind_param('iiiii', $totalRows, $matchedRows, $exceptionRows, $batchId, $this->institutionId);
+            $updBatch->execute();
+            $updBatch->close();
+
+            $this->conn->commit();
+
+            return [
+                'status'         => 'success',
+                'message'        => "Bank scroll uploaded successfully. Processed {$totalRows} rows ({$matchedRows} eligible, {$exceptionRows} exceptions).",
+                'batch_id'       => $batchId,
+                'total_rows'     => $totalRows,
+                'matched_rows'   => $matchedRows,
+                'exception_rows' => $exceptionRows
+            ];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            if (is_resource($handle)) fclose($handle);
+            error_log("uploadBankScroll exception: " . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Failed to process bank scroll: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Get paginated bank scroll batches for institution
+     */
+    public function getBankScrollBatches(int $limit = 20, int $offset = 0): array {
+        $limit = max(1, min(100, $limit));
+        $offset = max(0, $offset);
+
+        $totalStmt = $this->conn->prepare("SELECT COUNT(*) FROM fee_bank_scroll_batches WHERE institution_id = ?");
+        $totalStmt->bind_param('i', $this->institutionId);
+        $totalStmt->execute();
+        $total = (int)$totalStmt->get_result()->fetch_row()[0];
+        $totalStmt->close();
+
+        $stmt = $this->conn->prepare("SELECT b.*, u.username as uploader_name, u.email as uploader_email
+            FROM fee_bank_scroll_batches b
+            LEFT JOIN users u ON b.uploaded_by = u.id
+            WHERE b.institution_id = ?
+            ORDER BY b.id DESC
+            LIMIT ? OFFSET ?");
+        $stmt->bind_param('iii', $this->institutionId, $limit, $offset);
+        $stmt->execute();
+        $batches = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        return [
+            'total'   => $total,
+            'limit'   => $limit,
+            'offset'  => $offset,
+            'batches' => $batches
+        ];
+    }
+
+    /**
+     * Get single batch metadata
+     */
+    public function getBankScrollBatchDetails(int $batchId): ?array {
+        $stmt = $this->conn->prepare("SELECT b.*, u.username as uploader_name, u.email as uploader_email
+            FROM fee_bank_scroll_batches b
+            LEFT JOIN users u ON b.uploaded_by = u.id
+            WHERE b.id = ? AND b.institution_id = ?
+            LIMIT 1");
+        $stmt->bind_param('ii', $batchId, $this->institutionId);
+        $stmt->execute();
+        $batch = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $batch;
+    }
+
+    /**
+     * Get rows for a batch with optional status filter
+     */
+    public function getBankScrollBatchRows(int $batchId, ?string $statusFilter = null): array {
+        $allowedStatuses = ['matched', 'partial', 'duplicate', 'unmatched', 'invalid', 'posted'];
+        $whereSql = "r.institution_id = ? AND r.batch_id = ?";
+        $params = [$this->institutionId, $batchId];
+        $types = 'ii';
+
+        if (!empty($statusFilter) && in_array($statusFilter, $allowedStatuses, true)) {
+            $whereSql .= " AND r.match_status = ?";
+            $params[] = $statusFilter;
+            $types .= 's';
+        }
+
+        $sql = "SELECT r.*,
+                    i.title as invoice_title, i.total_amount as invoice_total, i.paid_amount as invoice_paid, i.status as invoice_status,
+                    s.name as student_name, s.roll_no as student_roll_no, s.class_name as student_class
+                FROM fee_bank_scroll_rows r
+                LEFT JOIN fee_invoices i ON r.matched_invoice_id = i.id AND i.institution_id = r.institution_id
+                LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = r.institution_id
+                WHERE {$whereSql}
+                ORDER BY r.row_number ASC";
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        return $rows;
+    }
+
+    /**
+     * Post matched/partial rows through the existing payment pipeline (FeeService::recordPayment).
+     * Automatically triggers Daybook BRV hooks and updates row match_status to 'posted'.
+     * Idempotent: previously posted rows are skipped safely.
+     */
+    public function postBankScrollRows(int $batchId, array $rowIds = [], int $userId = 0, string $userEmail = '', array $institution = []): array {
+        $batch = $this->getBankScrollBatchDetails($batchId);
+        if (!$batch) {
+            return ['status' => 'error', 'message' => 'Bank scroll batch not found or access denied.'];
+        }
+
+        // Determine candidate rows
+        if (!empty($rowIds)) {
+            $idPlaceholders = implode(',', array_fill(0, count($rowIds), '?'));
+            $types = 'ii' . str_repeat('i', count($rowIds));
+            $params = array_merge([$this->institutionId, $batchId], array_map('intval', $rowIds));
+            $sql = "SELECT * FROM fee_bank_scroll_rows
+                    WHERE institution_id = ? AND batch_id = ? AND id IN ({$idPlaceholders})
+                    ORDER BY row_number ASC";
+        } else {
+            $sql = "SELECT * FROM fee_bank_scroll_rows
+                    WHERE institution_id = ? AND batch_id = ? AND match_status IN ('matched', 'partial') AND posted_payment_id IS NULL
+                    ORDER BY row_number ASC";
+            $types = 'ii';
+            $params = [$this->institutionId, $batchId];
+        }
+
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $candidateRows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        if (empty($candidateRows)) {
+            return ['status' => 'error', 'message' => 'No eligible unposted rows found to process.'];
+        }
+
+        $postedCount = 0;
+        $failedCount = 0;
+        $skippedCount = 0;
+        $errors = [];
+
+        foreach ($candidateRows as $row) {
+            $rowId = (int)$row['id'];
+            $invoiceId = (int)($row['matched_invoice_id'] ?? 0);
+            $amount = (float)($row['paid_amount'] ?? 0);
+            $paidDate = $row['paid_date'] ?? date('Y-m-d');
+
+            // Idempotency: Skip if already posted
+            if ($row['match_status'] === 'posted' || !empty($row['posted_payment_id'])) {
+                $skippedCount++;
+                continue;
+            }
+
+            if (!in_array($row['match_status'], ['matched', 'partial'], true) || $invoiceId <= 0 || $amount <= 0) {
+                $skippedCount++;
+                continue;
+            }
+
+            // Post payment through centralized payment engine
+            $payRes = $this->recordPayment($invoiceId, $amount, 'bank_transfer', $userId, $userEmail, $institution, $paidDate);
+
+            if (($payRes['status'] ?? '') === 'success') {
+                $paymentId = (int)($payRes['payment_id'] ?? 0);
+                $updStmt = $this->conn->prepare("UPDATE fee_bank_scroll_rows
+                    SET match_status = 'posted', posted_payment_id = ?, exception_reason = NULL
+                    WHERE id = ? AND institution_id = ?");
+                $updStmt->bind_param('iii', $paymentId, $rowId, $this->institutionId);
+                $updStmt->execute();
+                $updStmt->close();
+                $postedCount++;
+            } else {
+                $failedCount++;
+                $errMsg = $payRes['message'] ?? 'Payment record failed';
+                $errors[] = "Row #{$row['row_number']} (Ref: {$row['reference_no']}): {$errMsg}";
+                $updStmt = $this->conn->prepare("UPDATE fee_bank_scroll_rows
+                    SET exception_reason = ?
+                    WHERE id = ? AND institution_id = ?");
+                $updStmt->bind_param('sii', $errMsg, $rowId, $this->institutionId);
+                $updStmt->execute();
+                $updStmt->close();
+            }
+        }
+
+        // Reconcile batch posted_rows and status
+        $statStmt = $this->conn->prepare("SELECT
+            SUM(CASE WHEN match_status = 'posted' THEN 1 ELSE 0 END) as posted_count,
+            SUM(CASE WHEN match_status IN ('matched', 'partial') THEN 1 ELSE 0 END) as remaining_matched
+            FROM fee_bank_scroll_rows
+            WHERE batch_id = ? AND institution_id = ?");
+        $statStmt->bind_param('ii', $batchId, $this->institutionId);
+        $statStmt->execute();
+        $batchStats = $statStmt->get_result()->fetch_assoc();
+        $statStmt->close();
+
+        $totalPosted = (int)($batchStats['posted_count'] ?? 0);
+        $remainingMatched = (int)($batchStats['remaining_matched'] ?? 0);
+        $newStatus = ($remainingMatched === 0 && $totalPosted > 0) ? 'posted' : 'reviewed';
+
+        $batchUpd = $this->conn->prepare("UPDATE fee_bank_scroll_batches
+            SET posted_rows = ?, status = ?
+            WHERE id = ? AND institution_id = ?");
+        $batchUpd->bind_param('isii', $totalPosted, $newStatus, $batchId, $this->institutionId);
+        $batchUpd->execute();
+        $batchUpd->close();
+
+        return [
+            'status'        => 'success',
+            'message'       => "Batch reconciliation processed: {$postedCount} posted, {$failedCount} failed, {$skippedCount} skipped.",
+            'posted_count'  => $postedCount,
+            'failed_count'  => $failedCount,
+            'skipped_count' => $skippedCount,
+            'errors'        => $errors
+        ];
+    }
+
+    /**
+     * Export exception rows as a CSV string
+     */
+    public function exportBankScrollExceptions(int $batchId): ?string {
+        $batch = $this->getBankScrollBatchDetails($batchId);
+        if (!$batch) {
+            return null;
+        }
+
+        $stmt = $this->conn->prepare("SELECT row_number, reference_no, paid_amount, paid_date, match_status, exception_reason
+            FROM fee_bank_scroll_rows
+            WHERE batch_id = ? AND institution_id = ? AND match_status IN ('unmatched', 'duplicate', 'invalid')
+            ORDER BY row_number ASC");
+        $stmt->bind_param('ii', $batchId, $this->institutionId);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $output = fopen('php://temp', 'r+');
+        fputcsv($output, ['Row Number', 'Reference Number', 'Paid Amount', 'Paid Date', 'Status', 'Exception Reason']);
+
+        $sanitize = function($val) {
+            $str = (string)$val;
+            if (preg_match('/^[=\+\-\@\t\r]/', $str)) {
+                $str = "'" . $str;
+            }
+            return $str;
+        };
+
+        foreach ($rows as $r) {
+            fputcsv($output, [
+                $r['row_number'],
+                $sanitize($r['reference_no'] ?? ''),
+                number_format((float)$r['paid_amount'], 2, '.', ''),
+                $r['paid_date'] ?? 'N/A',
+                strtoupper($r['match_status']),
+                $sanitize($r['exception_reason'] ?? '')
+            ]);
+        }
+
+        rewind($output);
+        $csvContent = stream_get_contents($output);
+        fclose($output);
+
+        return $csvContent;
     }
 }

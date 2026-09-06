@@ -7,7 +7,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 
 ob_start();
 ?>
-<button type="button" class="btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap" data-fees-action="load-module" data-module="fee_invoices.php" style="font-weight: 600; font-size: 0.9rem;">
+<button type="button" class="btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap btn-go-invoices" data-fees-action="load-module" data-module="fee_invoices.php">
     <i class="fas fa-file-invoice"></i>
     <span>Go to Invoices</span>
 </button>
@@ -46,14 +46,14 @@ renderPageHeader([
     <div class="col-lg-8">
         <div class="card border-0 shadow-sm rounded-4 h-100 analytics-card">
             <div class="card-header bg-white border-0 pt-3 pb-2 px-4 d-flex justify-content-between align-items-center">
-                <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2" style="font-size: 0.95rem;">
+                <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2 trends-heading">
                     <i class="fas fa-chart-line text-primary"></i>
                     <span>Revenue Trends (6 Months)</span>
                 </h6>
-                <span class="badge rounded-pill fw-normal px-3 py-1.5" style="background-color: #f0f9ff; color: #0284c7; font-size: 0.8rem; font-weight: 500;">Realtime</span>
+                <span class="badge rounded-pill fw-normal px-3 py-1.5 realtime-badge">Realtime</span>
             </div>
             <div class="card-body px-4 pb-4 pt-2">
-                 <div class="fees-chart-box" style="height: 270px; width: 100%;">
+                 <div class="fees-chart-box">
                      <canvas id="revenueChart"></canvas>
                  </div>
             </div>

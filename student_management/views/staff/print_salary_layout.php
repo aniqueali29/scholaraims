@@ -43,8 +43,13 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             <?php
             $rawLogo = (string)($pay['logo_path'] ?? '');
             $logoUrl = '';
-            if (!empty($rawLogo)) {
-                $logoUrl = rtrim($appRootUrl ?? getAppBaseUrl(), '/') . '/' . ltrim(str_replace(['..', '\\'], ['', '/'], $rawLogo), '/');
+            $logoName = basename(str_replace('\\', '/', $rawLogo));
+            if ($logoName !== '' && preg_match('/\.(png|jpe?g|gif|webp|svg)$/i', $logoName)) {
+                $candidate = realpath(__DIR__ . '/../../../uploads/institutions/' . $logoName);
+                $logoRoot = realpath(__DIR__ . '/../../../uploads/institutions');
+                if ($candidate && $logoRoot && strpos($candidate, $logoRoot . DIRECTORY_SEPARATOR) === 0) {
+                    $logoUrl = rtrim($appRootUrl ?? getAppBaseUrl(), '/') . '/uploads/institutions/' . rawurlencode($logoName);
+                }
             }
             if (!empty($logoUrl)): ?>
                 <img src="<?php echo htmlspecialchars($logoUrl); ?>" class="logo mb-2" alt="Logo">
@@ -68,8 +73,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
         </div>
         <div class="col-6 text-end">
             <span class="detail-label d-block">Pay Period</span>
-            <h5 class="fw-bold text-dark mb-1"><?php echo date('F Y', strtotime($pay['payment_date'] ?? $pay['created_at'])); ?></h5>
-            <span class="badge <?php echo $pay['status'] === 'paid' ? 'bg-success' : 'bg-warning'; ?> text-uppercase">
+            <h5 class="fw-bold text-dark mb-1"><?php echo htmlspecialchars(trim(($pay['payroll_month'] ?? '') . ' ' . ($pay['payroll_year'] ?? '')) ?: date('F Y', strtotime($pay['run_date'] ?? $pay['created_at']))); ?></h5>
+            <span class="badge <?php echo in_array($pay['status'] ?? '', ['finalized', 'disbursed', 'paid'], true) ? 'bg-success' : 'bg-warning'; ?> text-uppercase">
                 <?php echo htmlspecialchars($pay['status']); ?>
             </span>
         </div>

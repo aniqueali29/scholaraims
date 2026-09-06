@@ -14,10 +14,25 @@ require_once('../includes/license_helper.php');
 require_once('../includes/DashboardService.php');
 require_once('../includes/BackupService.php');
 
+
 // REQUIRE LOGIN
 if (!isset($_SESSION['user_id'])) {
   header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
   exit;
+}
+
+// Enforce Canonical Clean Routes for direct browser visits to student_management folder/index.php
+$rawUriPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '';
+if (PHP_SAPI !== 'cli' && empty($_GET['ajax']) && (!isset($_SERVER['HTTP_X_REQUESTED_WITH']) || strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) !== 'xmlhttprequest')) {
+  if (str_contains($rawUriPath, '/student_management/') || str_ends_with($rawUriPath, '/student_management')) {
+    $mod = trim($_GET['module'] ?? 'dashboard_home.php');
+    $route = getCleanModuleRoute($mod);
+    $cleanQuery = $_GET;
+    unset($cleanQuery['module'], $cleanQuery['ajax'], $cleanQuery['activated'], $cleanQuery['sync_license'], $cleanQuery['sync']);
+    $qs = !empty($cleanQuery) ? '?' . http_build_query($cleanQuery) : '';
+    header('Location: ' . getAppBaseUrl() . $route . $qs, true, 302);
+    exit;
+  }
 }
 
 $transientKeys = ['activated', 'sync_license', 'sync'];

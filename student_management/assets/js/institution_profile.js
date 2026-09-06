@@ -467,4 +467,16 @@
         }
         if (typeof toggleGatewayFields === 'function') toggleGatewayFields(this.value);
     });
+
+    // Academic Risk Policy: Auto-check custom radio when input is focused
+    document.addEventListener('focusin', function(e) {
+        if (!e.target) return;
+        if (e.target.id === 'custom_min_average' || e.target.id === 'custom_min_average_card') {
+            const radio = document.getElementById(e.target.id === 'custom_min_average_card' ? 'avg_source_custom_card' : 'avg_source_custom');
+            if (radio) radio.checked = true;
+        } else if (e.target.id === 'custom_min_attendance' || e.target.id === 'custom_min_attendance_card') {
+            const radio = document.getElementById(e.target.id === 'custom_min_attendance_card' ? 'att_source_custom_card' : 'att_source_custom');
+            if (radio) radio.checked = true;
+        }
+    });
 })();

@@ -9,18 +9,18 @@ if (!defined('CSP_NONCE')) exit;
     <table class="table table-hover align-middle table-compact invoice-table">
         <thead class="bg-light text-secondary">
             <tr class="text-uppercase small fw-bold">
-                <th style="width: 35px;" class="text-center invoice-col-select">
+                <th class="text-center invoice-col-select">
                     <input type="checkbox" class="form-check-input" id="selectAllInvoices" aria-label="Select all invoices">
                 </th>
-                <th class="text-center invoice-col-ref" style="width: 55px; cursor: pointer;" data-fee-action="sort-table" data-column="1">Ref <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                <th class="text-center invoice-col-consumer" style="width: 130px; cursor: pointer;" data-fee-action="sort-table" data-column="2">Consumer # <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                <th class="invoice-student-header invoice-col-student" style="min-width: 130px; max-width: 160px;">Student</th>
-                <th class="invoice-title-header invoice-col-title" style="width: 170px; max-width: 190px;">Title</th>
-                <th class="text-nowrap invoice-col-due" style="width: 95px; cursor: pointer;" data-fee-action="sort-table" data-column="5">Due Date <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                <th class="text-nowrap invoice-col-amount" style="width: 100px; cursor: pointer;" data-fee-action="sort-table" data-column="6">Amount <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                <th class="text-nowrap invoice-col-paid" style="width: 90px; cursor: pointer;" data-fee-action="sort-table" data-column="7">Paid <i class="fas fa-sort sort-icon ms-1" style="color:#cbd5e1; font-size:0.75rem;"></i></th>
-                <th class="text-center invoice-col-status" style="width: 85px;">Status</th>
-                <th class="text-center invoice-col-action" style="width: 100px;">Action</th>
+                <th class="text-center invoice-col-ref" data-fee-action="sort-table" data-column="1">Ref <i class="fas fa-sort sort-icon ms-1 invoice-sort-icon"></i></th>
+                <th class="text-center invoice-col-consumer" data-fee-action="sort-table" data-column="2">Consumer # <i class="fas fa-sort sort-icon ms-1 invoice-sort-icon"></i></th>
+                <th class="invoice-student-header invoice-col-student">Student</th>
+                <th class="invoice-title-header invoice-col-title">Title</th>
+                <th class="text-nowrap invoice-col-due" data-fee-action="sort-table" data-column="5">Due Date <i class="fas fa-sort sort-icon ms-1 invoice-sort-icon"></i></th>
+                <th class="text-nowrap invoice-col-amount" data-fee-action="sort-table" data-column="6">Amount <i class="fas fa-sort sort-icon ms-1 invoice-sort-icon"></i></th>
+                <th class="text-nowrap invoice-col-paid" data-fee-action="sort-table" data-column="7">Paid <i class="fas fa-sort sort-icon ms-1 invoice-sort-icon"></i></th>
+                <th class="text-center invoice-col-status">Status</th>
+                <th class="text-center invoice-col-action">Action</th>
             </tr>
         </thead>
         <tbody>
@@ -39,7 +39,7 @@ if (!defined('CSP_NONCE')) exit;
                     <span class="badge bg-light text-dark border font-monospace badge-consumer"><?php echo $consumer_ref; ?></span>
                 </td>
                 <td class="invoice-student-cell invoice-cell-student" data-label="Student">
-                    <div class="fw-bold text-dark text-truncate invoice-student-name" style="max-width: 160px;" title="<?php echo htmlspecialchars($inv['student_name']); ?>"><?php echo htmlspecialchars($inv['student_name']); ?></div>
+                    <div class="fw-bold text-dark text-truncate invoice-student-name" title="<?php echo htmlspecialchars($inv['student_name']); ?>"><?php echo htmlspecialchars($inv['student_name']); ?></div>
                     <div class="small text-muted invoice-student-meta">
                         <span><?php echo htmlspecialchars($inv['class_name'] . ' Class' . (!empty($inv['section']) ? ' ('.$inv['section'].')' : '')); ?></span>
                         <?php if (!empty($inv['tech_name'])): ?>
@@ -88,35 +88,35 @@ if (!defined('CSP_NONCE')) exit;
                             <button class="btn btn-sm btn-white text-secondary border rounded-circle shadow-sm btn-action-sm dropdown-toggle no-caret invoice-btn-more" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="More Options">
                                 <i class="fas fa-ellipsis-v"></i><span class="invoice-btn-label">More</span>
                             </button>
-                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 py-2 invoice-action-dropdown" style="font-size: 0.85rem; min-width: 190px; z-index: 1070;">
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 py-2 invoice-action-dropdown">
                                 <li>
                                     <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="open-ledger" data-student-id="<?php echo (int)$inv['student_id']; ?>">
-                                        <i class="fas fa-list-ul text-primary" style="width: 18px;"></i> Student Ledger
+                                        <i class="fas fa-list-ul text-primary invoice-action-icon"></i> Student Ledger
                                     </button>
                                 </li>
                                 <?php if ($inv['status'] !== 'paid' && floatval($inv['paid_amount']) <= 0): ?>
                                 <li>
                                     <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="split-invoice" data-id="<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?>" data-total="<?php echo htmlspecialchars($inv['total_amount'], ENT_QUOTES, 'UTF-8'); ?>" data-due-date="<?php echo htmlspecialchars($inv['due_date'], ENT_QUOTES, 'UTF-8'); ?>">
-                                        <i class="fas fa-columns text-info" style="width: 18px;"></i> Split Installments
+                                        <i class="fas fa-columns text-info invoice-action-icon"></i> Split Installments
                                     </button>
                                 </li>
                                 <li>
                                     <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="open-discount-modal" data-id="<?php echo htmlspecialchars($inv['id'], ENT_QUOTES, 'UTF-8'); ?>" data-total="<?php echo htmlspecialchars($inv['total_amount'], ENT_QUOTES, 'UTF-8'); ?>">
-                                        <i class="fas fa-percent text-warning" style="width: 18px;"></i> Apply Discount
+                                        <i class="fas fa-percent text-warning invoice-action-icon"></i> Apply Discount
                                     </button>
                                 </li>
                                 <?php endif; ?>
                                 <?php if ($is_email_enabled): ?>
                                 <li>
                                     <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="resend-email" data-id="<?php echo (int)$inv['id']; ?>">
-                                        <i class="far fa-envelope text-info" style="width: 18px;"></i> Resend Email
+                                        <i class="far fa-envelope text-info invoice-action-icon"></i> Resend Email
                                     </button>
                                 </li>
                                 <?php endif; ?>
                                 <?php if ($is_sms_enabled): ?>
                                 <li>
                                     <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2" data-fee-action="resend-sms" data-id="<?php echo (int)$inv['id']; ?>">
-                                        <i class="fas fa-sms text-warning" style="width: 18px;"></i> Resend SMS
+                                        <i class="fas fa-sms text-warning invoice-action-icon"></i> Resend SMS
                                     </button>
                                 </li>
                                 <?php endif; ?>
@@ -124,7 +124,7 @@ if (!defined('CSP_NONCE')) exit;
                                 <li><hr class="dropdown-divider my-1"></li>
                                 <li>
                                     <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger" data-fee-action="delete-invoice" data-id="<?php echo (int)$inv['id']; ?>">
-                                        <i class="fas fa-trash" style="width: 18px;"></i> Delete Invoice
+                                        <i class="fas fa-trash invoice-action-icon"></i> Delete Invoice
                                     </button>
                                 </li>
                                 <?php endif; ?>
@@ -163,7 +163,7 @@ if (!defined('CSP_NONCE')) exit;
             for ($i = $start_page; $i <= $end_page; $i++):
             ?>
                 <li class="page-item <?php echo $page == $i ? 'active' : ''; ?>">
-                    <button type="button" class="page-link rounded-2 border-0 shadow-none <?php echo $page == $i ? 'text-white' : 'bg-white text-dark'; ?>" style="<?php echo $page == $i ? 'background-color: #4B49AC !important;' : ''; ?>" data-fee-action="page-search" data-page="<?php echo $i; ?>"><?php echo $i; ?></button>
+                    <button type="button" class="page-link rounded-2 border-0 shadow-none <?php echo $page == $i ? 'text-white invoice-page-active' : 'bg-white text-dark'; ?>" data-fee-action="page-search" data-page="<?php echo $i; ?>"><?php echo $i; ?></button>
                 </li>
             <?php endfor;
             if ($end_page < $total_pages) {

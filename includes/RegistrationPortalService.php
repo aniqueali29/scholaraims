@@ -508,7 +508,7 @@ class RegistrationPortalService {
         $submissionId = (int)$data['id'];
         $stmt->close();
 
-        $nameStmt = $conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ? AND field_name IN ('full_name', 'name', 'student_name', 'email')");
+        $nameStmt = $conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ? AND LOWER(field_name) IN ('full_name', 'name', 'student_name', 'applicant_name', 'fullname', 'email')");
         $studentName = 'Applicant';
         $studentEmail = '';
         if ($nameStmt) {
@@ -516,11 +516,13 @@ class RegistrationPortalService {
             $nameStmt->execute();
             $nameRes = $nameStmt->get_result();
             while ($row = $nameRes->fetch_assoc()) {
-                if (in_array($row['field_name'], ['full_name', 'name', 'student_name']) && !empty($row['field_value'])) {
-                    $studentName = $row['field_value'];
+                $fName = strtolower(trim((string)$row['field_name']));
+                $fVal = trim((string)$row['field_value']);
+                if (in_array($fName, ['full_name', 'name', 'student_name', 'applicant_name', 'fullname'], true) && $fVal !== '') {
+                    $studentName = $fVal;
                 }
-                if ($row['field_name'] === 'email') {
-                    $studentEmail = $row['field_value'];
+                if ($fName === 'email' && $fVal !== '') {
+                    $studentEmail = $fVal;
                 }
             }
             $nameStmt->close();
@@ -537,16 +539,33 @@ class RegistrationPortalService {
             'Interviewing' => '#3b82f6'
         ];
 
+        $statusLabel = ucfirst($data['status'] ?: 'Pending');
+        $paymentStatus = $data['payment_status'] ?: 'Unpaid';
+        $color = $statusColors[$data['status']] ?? '#64748b';
+
         return [
             'success' => true,
+            'status' => $statusLabel,
+            'student_name' => $studentName,
+            'student_email' => $studentEmail,
+            'reference_id' => $data['reference_id'],
+            'session_name' => $data['session_name'],
+            'payment_status' => $paymentStatus,
+            'status_color' => $color,
             'data' => [
                 'refId' => $data['reference_id'],
+                'reference_id' => $data['reference_id'],
                 'studentName' => $studentName,
+                'student_name' => $studentName,
                 'studentEmail' => $studentEmail,
-                'status' => ucfirst($data['status'] ?: 'Pending'),
-                'paymentStatus' => $data['payment_status'] ?: 'Unpaid',
+                'student_email' => $studentEmail,
+                'status' => $statusLabel,
+                'paymentStatus' => $paymentStatus,
+                'payment_status' => $paymentStatus,
                 'session' => $data['session_name'],
-                'statusColor' => $statusColors[$data['status']] ?? '#64748b'
+                'session_name' => $data['session_name'],
+                'statusColor' => $color,
+                'status_color' => $color
             ]
         ];
     }

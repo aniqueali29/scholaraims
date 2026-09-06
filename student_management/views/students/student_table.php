@@ -33,7 +33,7 @@
                                     ? "../api/view_attachment.php?file=" . urlencode($student['student_image']) 
                                     : "assets/img/student_default.png";
                             ?>
-                            <img src="<?php echo $img_p; ?>" class="student-avatar-img shadow-sm" alt="Student">
+                            <img src="<?php echo $img_p; ?>" class="student-avatar-img shadow-sm" alt="Student" loading="lazy" decoding="async">
                         </div>
                         <div class="flex-grow-1 overflow-hidden">
                             
@@ -119,12 +119,12 @@
     $pagination_end = min($students_total_pages, $students_page + 2);
 ?>
 
-<div class="d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 mt-4">
+<div class="students-pagination-wrap d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 mt-4">
     <div class="text-muted small">
         Showing <?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?> students
     </div>
     <?php if ($students_total_pages > 1): ?>
-        <nav aria-label="Students pagination">
+        <nav class="students-pagination-nav" aria-label="Students pagination">
             <ul class="pagination pagination-sm mb-0">
                 <li class="page-item <?php echo $students_page <= 1 ? 'disabled' : ''; ?>">
                     <button type="button" class="page-link js-student-page" data-page="<?php echo max(1, $students_page - 1); ?>">Prev</button>

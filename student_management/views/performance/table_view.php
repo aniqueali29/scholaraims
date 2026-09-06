@@ -39,4 +39,17 @@
             </tbody>
         </table>
     </div>
+
+    <div class="perf-table-footer d-none" id="performancePager">
+        <div class="perf-page-summary" id="performancePageSummary">Showing 0 of 0 students</div>
+        <div class="perf-page-actions" aria-label="Student roster pagination">
+            <button type="button" class="perf-page-btn" id="performancePrevPage" aria-label="Previous page">
+                <i class="fas fa-chevron-left"></i>
+            </button>
+            <div class="perf-page-numbers" id="performancePageNumbers"></div>
+            <button type="button" class="perf-page-btn" id="performanceNextPage" aria-label="Next page">
+                <i class="fas fa-chevron-right"></i>
+            </button>
+        </div>
+    </div>
 </div>

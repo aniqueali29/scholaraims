@@ -604,7 +604,7 @@
                 if (efName) efName.value = name;
                 
                 const efRoll = document.getElementById('ef_roll');
-                if (efRoll) efRoll.value = result.suggested_roll || '';
+                if (efRoll) efRoll.value = '';
                 
                 const efPhone = document.getElementById('ef_phone');
                 if (efPhone) efPhone.value = result.data.phone || result.data.phonenumber || result.data.contact || result.data['phone number'] || '';
@@ -631,6 +631,20 @@
                     else if (['female', 'f'].includes(gender)) efGender.value = 'female';
                 }
 
+                const admissionType = String((result.data && (result.data.admission_type || result.data.admissiontype || result.data['admission type'])) || 'regular').toLowerCase();
+                const efAdmissionType = document.getElementById('ef_admission_type');
+                if (efAdmissionType && ['regular', 'direct_2nd_year', 'transfer', 'readmission'].includes(admissionType)) {
+                    efAdmissionType.value = admissionType;
+                }
+
+                const shiftValue = String((result.data && (result.data.shift || result.data.session_shift || result.data['shift'])) || 'Morning').toLowerCase();
+                const efShift = document.getElementById('ef_shift');
+                if (efShift) {
+                    if (shiftValue === 'evening') efShift.value = 'Evening';
+                    else if (shiftValue === 'weekend') efShift.value = 'Weekend';
+                    else efShift.value = 'Morning';
+                }
+
                 let sessHtml = '';
                 (result.sessions || []).forEach(s => {
                     sessHtml += `<option value="${escapeHtml(s.id)}" ${s.id == result.active_session_id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`;
@@ -644,6 +658,29 @@
                 });
                 const efClass = document.getElementById('ef_class');
                 if (efClass) efClass.innerHTML = classHtml;
+                const ensureClassOption = (value) => {
+                    if (!efClass || !value) return;
+                    const exists = Array.from(efClass.options).some(opt => opt.value === value);
+                    if (!exists) {
+                        const opt = document.createElement('option');
+                        opt.value = value;
+                        opt.textContent = value;
+                        efClass.appendChild(opt);
+                    }
+                    efClass.value = value;
+                };
+                const submittedClass = String((result.data && (result.data.class_name || result.data.class || result.data['class name'])) || '');
+                if (submittedClass) {
+                    ensureClassOption(submittedClass);
+                }
+                if (efAdmissionType && efClass) {
+                    efAdmissionType.addEventListener('change', function() {
+                        if (this.value === 'direct_2nd_year' && !efClass.value) {
+                            ensureClassOption('2nd Year');
+                        }
+                    });
+                    efAdmissionType.dispatchEvent(new Event('change'));
+                }
 
                 let deptHtml = '<option value="">Select Department</option>';
                 (result.depts || []).forEach(d => {
@@ -694,7 +731,8 @@
                     'phone', 'phonenumber', 'contact', 'phone number', 
                     'email', 'emailaddress', 'email address', 
                     'gender', 'sex', 'session_id', 'class_name', 'department_id', 'technology_id',
-                    'program', 'course', 'technology', 'department', 'dept'
+                    'program', 'course', 'technology', 'department', 'dept',
+                    'admission_type', 'admissiontype', 'admission type', 'shift', 'session_shift'
                 ];
                 if (result.tech_matched_key) {
                     standardKeys.push(result.tech_matched_key);

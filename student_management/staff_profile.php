@@ -23,6 +23,14 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
+// Redirect GET requests to App Shell if accessed directly in the browser
+if (!$isAjax && !defined('APP_SHELL_LOADED') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    $targetParam = isset($_GET['id']) ? '&id=' . (int)$_GET['id'] : '';
+    $focusParam  = isset($_GET['focus']) ? '&focus=' . urlencode((string)$_GET['focus']) : '';
+    header("Location: index.php?module=staff_profile.php" . $targetParam . $focusParam);
+    exit;
+}
+
 $institution    = requireInstitutionApproval($conn, getLoginUrl());
 $institution_id = (int)$institution['id'];
 $current_uid    = (int)$_SESSION['user_id'];

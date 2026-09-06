@@ -25,8 +25,21 @@ async function openInvoices(page, width = 1280, search = prefix, limit = 25) {
 async function expectModalFrom(page, action, modalId) {
   await page.locator(`[data-fee-action="${action}"]`).first().tap();
   await expect(page.locator(`#${modalId}`)).toBeVisible();
-  await page.locator(`#${modalId} .btn-close`).click();
-  await expect(page.locator(`#${modalId}`)).toBeHidden();
+  await closeModal(page, modalId);
+}
+
+async function closeModal(page, modalId) {
+  const modal = page.locator(`#${modalId}`);
+  const dismiss = modal.locator('.btn-close:visible, [data-bs-dismiss="modal"]:visible').first();
+  await expect(dismiss).toBeVisible({ timeout: 5000 });
+  await dismiss.click();
+  try {
+    await expect(modal).toBeHidden({ timeout: 5000 });
+  } catch (error) {
+    await page.keyboard.press('Escape');
+    await expect(modal).toBeHidden({ timeout: 15000 });
+  }
+  await page.locator('.modal-backdrop').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
 }
 
 test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
@@ -215,19 +228,20 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await expect(row).toBeVisible();
 
     await row.locator('[data-fee-action="open-payment-modal"]').tap();
-    await expect(page.locator('#payModal')).toBeVisible();
-    await page.locator('#payModal .btn-close').click();
+    const payModal = page.locator('#payModal');
+    await expect(payModal).toBeVisible();
+    await closeModal(page, 'payModal');
 
     await row.locator('.invoice-btn-more').click();
     await row.locator('[data-fee-action="open-discount-modal"]').click();
     await expect(page.locator('#discountModal')).toBeVisible();
-    await page.locator('#discountModal [data-bs-dismiss="modal"]').click();
+    await closeModal(page, 'discountModal');
 
     await row.locator('.invoice-btn-more').click();
     await row.locator('[data-fee-action="open-ledger"]').click();
     await expect(page.locator('#ledgerModal')).toBeVisible();
     await expect(page.locator('#ledgerStudentName')).toContainText(prefix);
-    await page.locator('#ledgerModal .btn-close').click();
+    await closeModal(page, 'ledgerModal');
 
     await row.locator('.invoice-btn-more').click();
     await row.locator('[data-fee-action="split-invoice"]').click();
@@ -235,7 +249,7 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await page.locator('#smartConfirmBtn').click();
     await expect(page.locator('#splitModal')).toBeVisible();
     await expect(page.locator('#datesContainer input[name="due_dates[]"]')).toHaveCount(2);
-    await page.locator('#splitModal [data-bs-dismiss="modal"]').click();
+    await closeModal(page, 'splitModal');
 
     await row.locator('.invoice-btn-more').click();
     const deleteResponse = page.waitForResponse(response => response.url().includes('fees.php?ajax=1') && response.request().method() === 'POST' && response.request().postData()?.includes('delete_invoice'));

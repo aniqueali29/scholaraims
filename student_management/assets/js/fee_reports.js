@@ -132,12 +132,44 @@
         }
     };
 
+    function loadExternalScript(src) {
+        return new Promise(function(resolve) {
+            const existing = document.querySelector('script[src="' + src + '"]');
+            if (existing) {
+                if (existing.dataset.loaded === 'true') {
+                    resolve();
+                } else {
+                    existing.addEventListener('load', resolve, { once: true });
+                    existing.addEventListener('error', resolve, { once: true });
+                }
+                return;
+            }
+            const script = document.createElement('script');
+            const nonceEl = document.querySelector('script[nonce]');
+            const nonce = nonceEl ? (nonceEl.nonce || nonceEl.getAttribute('nonce')) : '';
+            if (nonce) {
+                script.setAttribute('nonce', nonce);
+            }
+            script.src = src;
+            script.onload = function() {
+                script.dataset.loaded = 'true';
+                resolve();
+            };
+            script.onerror = function() {
+                script.dataset.loaded = 'error';
+                resolve();
+            };
+            document.head.appendChild(script);
+        });
+    }
+
     window.initFeeReportsTable = function() {
         if (typeof $ !== 'undefined' && $.fn.DataTable && !$.fn.DataTable.isDataTable('#reportsTable')) {
             $('#reportsTable').DataTable({
-                "pageLength": 50,
+                "paging": false,
                 "ordering": false,
-                "dom": 'rt<"d-flex justify-content-between align-items-center mt-3"ip>',
+                "info": false,
+                "dom": 'rt',
                 "language": {
                     "search": "",
                     "searchPlaceholder": "Search records..."
@@ -146,11 +178,13 @@
         } else if (typeof $ !== 'undefined' && !$.fn.DataTable) {
             if (!window._dtReportsLoading) {
                 window._dtReportsLoading = true;
-                $.getScript('assets/vendors/datatables/jquery.dataTables.min.js', function() {
-                    $.getScript('assets/vendors/datatables/dataTables.bootstrap5.min.js', function() {
+                loadExternalScript('assets/vendors/datatables/jquery.dataTables.min.js')
+                    .then(function() {
+                        return loadExternalScript('assets/vendors/datatables/dataTables.bootstrap5.min.js');
+                    })
+                    .then(function() {
                         window.initFeeReportsTable();
                     });
-                });
             }
         }
     };

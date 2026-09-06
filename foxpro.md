@@ -75,6 +75,7 @@ All modules migrated from FoxPro into ScholarAIMS must strictly comply with the 
   - [includes/PayrollService.php](file:///c:/xampp/htdocs/scholaraims/includes/PayrollService.php)  
   - [student_management/payroll.php](file:///c:/xampp/htdocs/scholaraims/student_management/payroll.php) & [views/payroll/payroll_layout.php](file:///c:/xampp/htdocs/scholaraims/student_management/views/payroll/payroll_layout.php)  
   - [tests/test_payroll_and_eobi_lifecycle.php](file:///c:/xampp/htdocs/scholaraims/tests/test_payroll_and_eobi_lifecycle.php) (12/12 passed).
+* **Legacy Salary Retirement:** The old, un-itemized "Staff Salary" tab inside Fee & Expenses (`student_management/fees.php`) has been retired in favor of this dedicated Payroll & EOBI module (`payroll.php`). Fee & Expenses now stays focused on fee structures, expenses, invoices, challans, and payment settings without duplicated salary UI.
 
 ---
 

@@ -581,3 +581,203 @@
   border-top: 1px solid var(--sa-table-row-border) !important;
   padding: var(--sa-modal-footer-y) var(--sa-modal-footer-x) !important;
 }
+
+/* ────────────────────────────────────────────────────────────────
+   Unified Pill-Style Input Group & Radio Label Components (Shared)
+   ──────────────────────────────────────────────────────────────── */
+.cg-radio-label {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  cursor: pointer !important;
+  user-select: none !important;
+}
+
+.cg-radio-label .form-check-input {
+  margin: 0 !important;
+  margin-right: 8px !important;
+  flex-shrink: 0 !important;
+  float: none !important;
+  vertical-align: middle !important;
+  cursor: pointer !important;
+}
+
+.cg-input-group {
+  display: inline-flex !important;
+  align-items: stretch !important;
+  position: relative !important;
+  border-radius: 8px !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  overflow: hidden !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+  padding: 0 !important;
+  vertical-align: middle !important;
+}
+
+.cg-input-group:focus-within {
+  border-color: #0056b3 !important;
+  box-shadow: 0 0 0 3px rgba(0, 86, 179, 0.15) !important;
+}
+
+.cg-input-group .form-control,
+.cg-input-group input,
+.modal .cg-input-group .form-control,
+#main-wrapper .modal .cg-input-group .form-control {
+  border: none !important;
+  border-top: none !important;
+  border-bottom: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  max-height: 100% !important;
+  padding: 0 8px !important;
+  font-size: 0.88rem !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+  text-align: center !important;
+  box-shadow: none !important;
+  outline: none !important;
+  flex: 1 1 auto !important;
+  margin: 0 !important;
+  line-height: normal !important;
+  -webkit-appearance: none !important;
+}
+
+.cg-input-group .cg-input-addon,
+.cg-input-group .input-group-text {
+  border: none !important;
+  border-top: none !important;
+  border-bottom: none !important;
+  border-right: none !important;
+  border-left: 1px solid #e2e8f0 !important;
+  border-radius: 0 !important;
+  background: #f8fafc !important;
+  background-color: #f8fafc !important;
+  color: #475569 !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  max-height: 100% !important;
+  user-select: none !important;
+  white-space: nowrap !important;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s !important;
+}
+
+.cg-input-group:focus-within .cg-input-addon,
+.cg-input-group:focus-within .input-group-text {
+  background: #eff6ff !important;
+  background-color: #eff6ff !important;
+  color: #0056b3 !important;
+  border-left-color: #bfdbfe !important;
+}
+
+.cg-input-group input[type="number"]::-webkit-outer-spin-button,
+.cg-input-group input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none !important;
+  margin: 0 !important;
+}
+
+.cg-input-group input[type="number"] {
+  -moz-appearance: textfield !important;
+}
+
+.cg-w-100 { width: 100px !important; }
+.cg-w-130 { width: 130px !important; }
+.cg-w-135 { width: 135px !important; }
+.cg-w-140 { width: 140px !important; }
+
+/* ────────────────────────────────────────────────────────────────
+   Academic Risk Policy Shared Classes
+   ──────────────────────────────────────────────────────────────── */
+.risk-modal-icon-badge {
+  width: 42px;
+  height: 42px;
+  font-size: 1.25rem;
+  box-shadow: 0 2px 6px rgba(225, 29, 72, 0.15);
+}
+
+.risk-modal-heading {
+  font-size: clamp(1rem, 4vw, 1.25rem);
+}
+
+.risk-modal-subheading {
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+}
+
+.risk-rule-card {
+  border-color: #e2e8f0 !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.risk-rule-card:hover {
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+.risk-rule-icon {
+  width: 32px;
+  height: 32px;
+  font-size: 0.85rem;
+}
+
+.risk-sub-options {
+  transition: opacity 0.25s ease, filter 0.25s ease;
+}
+
+.risk-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+  user-select: none;
+  filter: grayscale(40%);
+}
+
+.risk-trigger-select {
+  max-width: 340px;
+  text-overflow: ellipsis;
+}
+
+.btn-preview-impact {
+  font-size: 0.78rem;
+}
+
+.btn-reset-risk {
+  max-width: 200px;
+}
+
+.shadow-xs {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+@media (max-width: 576px) {
+  .risk-modal-icon-badge {
+    width: 36px !important;
+    height: 36px !important;
+    font-size: 1rem !important;
+  }
+  .risk-rule-card {
+    padding: 0.85rem !important;
+  }
+}

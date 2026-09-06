@@ -49,6 +49,118 @@ CREATE TABLE `student_notifications` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `accounting_accounts`
+--
+
+CREATE TABLE `accounting_accounts` (
+  `id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `account_code` varchar(40) NOT NULL,
+  `account_name` varchar(120) NOT NULL,
+  `account_type` enum('asset','liability','equity','income','expense') NOT NULL,
+  `normal_balance` enum('debit','credit') NOT NULL DEFAULT 'debit',
+  `opening_balance` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `is_cash_account` tinyint(1) NOT NULL DEFAULT 0,
+  `is_bank_account` tinyint(1) NOT NULL DEFAULT 0,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `accounting_account_mappings`
+--
+
+CREATE TABLE `accounting_account_mappings` (
+  `id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `mapping_key` varchar(50) NOT NULL,
+  `account_id` int(10) unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `accounting_voucher_types`
+--
+
+CREATE TABLE `accounting_voucher_types` (
+  `id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `type_code` varchar(10) NOT NULL,
+  `label` varchar(80) NOT NULL,
+  `prefix` varchar(20) NOT NULL,
+  `affects_cashbook` tinyint(1) NOT NULL DEFAULT 0,
+  `affects_bankbook` tinyint(1) NOT NULL DEFAULT 0,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `accounting_voucher_sequences`
+--
+
+CREATE TABLE `accounting_voucher_sequences` (
+  `id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `type_code` varchar(10) NOT NULL,
+  `fiscal_year` varchar(20) NOT NULL,
+  `next_seq` int(10) unsigned NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `accounting_vouchers`
+--
+
+CREATE TABLE `accounting_vouchers` (
+  `id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `voucher_type_id` int(10) unsigned NOT NULL,
+  `voucher_no` varchar(60) NOT NULL,
+  `voucher_date` date NOT NULL,
+  `fiscal_year` varchar(20) NOT NULL,
+  `description` text DEFAULT NULL,
+  `source_module` varchar(40) DEFAULT NULL,
+  `source_id` int(10) unsigned DEFAULT NULL,
+  `status` enum('draft','posted','void') NOT NULL DEFAULT 'posted',
+  `created_by` int(10) unsigned DEFAULT NULL,
+  `posted_at` timestamp NULL DEFAULT current_timestamp(),
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `accounting_ledger_entries`
+--
+
+CREATE TABLE `accounting_ledger_entries` (
+  `id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `voucher_id` int(10) unsigned NOT NULL,
+  `account_id` int(10) unsigned NOT NULL,
+  `entry_date` date NOT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `debit` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `credit` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `created_at` timestamp NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `academic_risk_settings`
 --
 
@@ -406,6 +518,64 @@ CREATE TABLE `email_template_overrides` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `exam_policies`
+--
+
+CREATE TABLE `exam_policies` (
+  `id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `name` varchar(120) NOT NULL DEFAULT 'Default Exam Policy',
+  `board_label` varchar(120) NOT NULL DEFAULT 'Examination Board',
+  `result_label` varchar(80) NOT NULL DEFAULT 'Result',
+  `pass_percentage` decimal(5,2) NOT NULL DEFAULT 40.00,
+  `grace_marks_limit` decimal(6,2) NOT NULL DEFAULT 0.00,
+  `is_default` tinyint(1) NOT NULL DEFAULT 1,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `exam_policy_components`
+--
+
+CREATE TABLE `exam_policy_components` (
+  `id` int(10) unsigned NOT NULL,
+  `policy_id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `component_key` varchar(40) NOT NULL,
+  `label` varchar(100) NOT NULL,
+  `weight_percentage` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `max_marks` decimal(8,2) NOT NULL DEFAULT 100.00,
+  `sort_order` smallint(5) unsigned NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `admit_card_clearance_rules`
+--
+
+CREATE TABLE `admit_card_clearance_rules` (
+  `id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `policy_id` int(10) unsigned DEFAULT NULL,
+  `rule_group` varchar(80) NOT NULL DEFAULT 'default',
+  `fee_head_label` varchar(120) NOT NULL,
+  `fee_plan_item_id` int(10) unsigned DEFAULT NULL,
+  `required_status` enum('paid','not_overdue','zero_balance') NOT NULL DEFAULT 'zero_balance',
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `expenses`
 --
 
@@ -443,12 +613,28 @@ CREATE TABLE `fee_invoices` (
   `paid_amount` decimal(10,2) DEFAULT 0.00,
   `status` enum('paid','partial','unpaid','overdue') DEFAULT 'unpaid',
   `consumer_number` varchar(50) DEFAULT NULL,
+  `challan_sequence_no` int(10) unsigned DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `token` varchar(64) DEFAULT NULL,
   `email_sent` tinyint(1) DEFAULT 0,
   `late_fee_applied` tinyint(1) DEFAULT 0,
   `late_fee_amount` decimal(10,2) DEFAULT 0.00,
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `fee_challan_sequences`
+--
+
+CREATE TABLE `fee_challan_sequences` (
+  `id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `scope_key` varchar(80) NOT NULL,
+  `next_seq` int(10) unsigned NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -473,6 +659,52 @@ CREATE TABLE `fee_payments` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `fee_bank_scroll_batches`
+--
+
+CREATE TABLE `fee_bank_scroll_batches` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `uploaded_by` int(10) UNSIGNED NOT NULL,
+  `original_filename` varchar(255) NOT NULL,
+  `stored_filename` varchar(255) DEFAULT NULL,
+  `bank_name` varchar(100) DEFAULT NULL,
+  `statement_date` date DEFAULT NULL,
+  `status` enum('uploaded','reviewed','posted','failed') NOT NULL DEFAULT 'uploaded',
+  `total_rows` int(10) UNSIGNED NOT NULL DEFAULT 0,
+  `matched_rows` int(10) UNSIGNED NOT NULL DEFAULT 0,
+  `exception_rows` int(10) UNSIGNED NOT NULL DEFAULT 0,
+  `posted_rows` int(10) UNSIGNED NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `fee_bank_scroll_rows`
+--
+
+CREATE TABLE `fee_bank_scroll_rows` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `batch_id` int(10) UNSIGNED NOT NULL,
+  `row_number` int(10) UNSIGNED NOT NULL,
+  `reference_no` varchar(100) NOT NULL,
+  `paid_amount` decimal(10,2) NOT NULL,
+  `paid_date` date DEFAULT NULL,
+  `raw_payload` text DEFAULT NULL,
+  `matched_invoice_id` int(10) UNSIGNED DEFAULT NULL,
+  `match_status` enum('matched','partial','duplicate','unmatched','invalid','posted') NOT NULL DEFAULT 'unmatched',
+  `exception_reason` varchar(255) DEFAULT NULL,
+  `posted_payment_id` int(10) UNSIGNED DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -508,6 +740,9 @@ CREATE TABLE `fee_plan_items` (
   `plan_id` int(11) NOT NULL,
   `label` varchar(255) NOT NULL,
   `amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `installment_no` tinyint(3) unsigned DEFAULT NULL,
+  `academic_year_no` tinyint(3) unsigned DEFAULT NULL,
+  `skip_for_direct_entry` tinyint(1) NOT NULL DEFAULT 0,
   `notes` varchar(500) DEFAULT NULL,
   `is_mandatory` tinyint(1) NOT NULL DEFAULT 1,
   `sort_order` int(11) NOT NULL DEFAULT 0,
@@ -848,6 +1083,10 @@ CREATE TABLE `institutions` (
   `logo_url` varchar(255) DEFAULT NULL,
   `voucher_logo_url` varchar(255) DEFAULT NULL,
   `challan_instructions` text DEFAULT NULL,
+  `challan_copy_labels` text DEFAULT NULL,
+  `challan_line_padding` tinyint(3) unsigned NOT NULL DEFAULT 1,
+  `challan_serial_pattern` varchar(120) DEFAULT NULL,
+  `challan_sequence_scope` enum('invoice','institution','year','session') NOT NULL DEFAULT 'invoice',
   `active_session_id` int(11) DEFAULT -1,
   `registration_fee` decimal(10,2) DEFAULT 0.00,
   `bank_details` text DEFAULT NULL,
@@ -1419,6 +1658,315 @@ CREATE TABLE `staff_payroll` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `payroll_settings`
+--
+
+CREATE TABLE `payroll_settings` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `basic_rate_percent` decimal(5,2) NOT NULL DEFAULT 63.00,
+  `house_rate_percent` decimal(5,2) NOT NULL DEFAULT 17.00,
+  `medical_rate_percent` decimal(5,2) NOT NULL DEFAULT 10.00,
+  `conveyance_rate_percent` decimal(5,2) NOT NULL DEFAULT 5.00,
+  `default_bank_name` varchar(100) DEFAULT NULL,
+  `enable_excess_leave_deduction` tinyint(1) NOT NULL DEFAULT 1,
+  `enable_late_joining_deduction` tinyint(1) NOT NULL DEFAULT 1,
+  `salary_day_divisor` int(10) UNSIGNED NOT NULL DEFAULT 30,
+  `paid_leave_allowance_per_month` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `deduction_basis` enum('gross_salary','basic_salary') NOT NULL DEFAULT 'gross_salary',
+  `allow_manual_override` tinyint(1) NOT NULL DEFAULT 1,
+  `enable_income_tax_withholding` tinyint(1) NOT NULL DEFAULT 1,
+  `enable_sessi` tinyint(1) NOT NULL DEFAULT 1,
+  `tax_calculation_basis` enum('taxable_gross','basic_salary') NOT NULL DEFAULT 'taxable_gross',
+  `annualization_mode` enum('monthly_x12') NOT NULL DEFAULT 'monthly_x12',
+  `allow_tax_manual_override` tinyint(1) NOT NULL DEFAULT 1,
+  `tax_effective_from` date NOT NULL DEFAULT '1970-01-01',
+  `tax_effective_to` date DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `payroll_tax_slabs`
+--
+
+CREATE TABLE `payroll_tax_slabs` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `fiscal_year` varchar(20) NOT NULL,
+  `slab_name` varchar(100) NOT NULL,
+  `annual_income_from` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `annual_income_to` decimal(12,2) DEFAULT NULL,
+  `fixed_tax_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `rate_percent` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `excess_over_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `effective_from` date NOT NULL DEFAULT '1970-01-01',
+  `effective_to` date DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `payroll_sessi_policies`
+--
+
+CREATE TABLE `payroll_sessi_policies` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `policy_name` varchar(100) NOT NULL,
+  `contribution_basis` enum('fixed','gross_salary','basic_salary') NOT NULL DEFAULT 'fixed',
+  `employee_rate_percent` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `employer_rate_percent` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `employee_fixed_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `employer_fixed_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `wage_ceiling` decimal(10,2) DEFAULT NULL,
+  `effective_from` date NOT NULL DEFAULT '1970-01-01',
+  `effective_to` date DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `payroll_eobi_slabs`
+--
+
+CREATE TABLE `payroll_eobi_slabs` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `slab_name` varchar(100) NOT NULL,
+  `minimum_wage` decimal(10,2) NOT NULL,
+  `employee_rate_percent` decimal(5,2) DEFAULT 1.00,
+  `employer_rate_percent` decimal(5,2) DEFAULT 5.00,
+  `contribution_basis` enum('fixed','minimum_wage','gross_salary') NOT NULL DEFAULT 'fixed',
+  `employee_fixed_amount` decimal(10,2) NOT NULL,
+  `employer_fixed_amount` decimal(10,2) NOT NULL,
+  `effective_from` date NOT NULL DEFAULT '1970-01-01',
+  `effective_to` date DEFAULT NULL,
+  `is_active` tinyint(1) DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `staff_loan_accounts`
+--
+
+CREATE TABLE `staff_loan_accounts` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `staff_id` int(10) UNSIGNED NOT NULL,
+  `loan_type` enum('loan','advance') NOT NULL DEFAULT 'loan',
+  `reference_no` varchar(40) NOT NULL,
+  `principal_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `monthly_installment` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `recovered_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `balance_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `issued_date` date NOT NULL,
+  `status` enum('active','paused','settled','cancelled') NOT NULL DEFAULT 'active',
+  `notes` varchar(255) DEFAULT NULL,
+  `created_by` int(10) UNSIGNED DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `staff_loan_recoveries`
+--
+
+CREATE TABLE `staff_loan_recoveries` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `loan_account_id` int(10) UNSIGNED NOT NULL,
+  `staff_id` int(10) UNSIGNED NOT NULL,
+  `payroll_run_id` int(10) UNSIGNED DEFAULT NULL,
+  `recovery_date` date NOT NULL,
+  `amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `recovery_type` enum('payroll','manual','adjustment') NOT NULL DEFAULT 'manual',
+  `notes` varchar(255) DEFAULT NULL,
+  `created_by` int(10) UNSIGNED DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `staff_salary_structures`
+--
+
+CREATE TABLE `staff_salary_structures` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `staff_id` int(10) UNSIGNED NOT NULL,
+  `employee_code` varchar(50) DEFAULT NULL,
+  `gross_salary` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `basic_salary` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `house_rent` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `medical_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `conveyance_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `utility_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `evening_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `special_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `eobi_slab_id` int(10) UNSIGNED DEFAULT NULL,
+  `is_eobi_exempt` tinyint(1) DEFAULT 0,
+  `is_sessi_active` tinyint(1) DEFAULT 0,
+  `sessi_amount` decimal(10,2) DEFAULT 0.00,
+  `is_pf_active` tinyint(1) DEFAULT 0,
+  `pf_rate_percent` decimal(5,2) DEFAULT 0.00,
+  `disbursement_mode` enum('Bank','Cash','Cheque') DEFAULT 'Bank',
+  `bank_name` varchar(100) DEFAULT NULL,
+  `bank_account_no` varchar(50) DEFAULT NULL,
+  `status` enum('active','inactive') DEFAULT 'active',
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `staff_payroll_runs`
+--
+
+CREATE TABLE `staff_payroll_runs` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `payroll_month` varchar(20) NOT NULL,
+  `payroll_year` int(11) NOT NULL,
+  `month_number` tinyint(4) NOT NULL,
+  `run_date` date NOT NULL,
+  `total_staff_count` int(11) NOT NULL DEFAULT 0,
+  `total_gross_amount` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `total_deductions_amount` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `total_net_payable` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `total_eobi_employee` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `total_eobi_employer` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `total_sessi_employee` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `total_sessi_employer` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `status` enum('draft','finalized','disbursed') DEFAULT 'draft',
+  `created_by` int(10) UNSIGNED NOT NULL,
+  `finalized_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `staff_payroll_items`
+--
+
+CREATE TABLE `staff_payroll_items` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `payroll_run_id` int(10) UNSIGNED NOT NULL,
+  `staff_id` int(10) UNSIGNED NOT NULL,
+  `employee_code` varchar(50) DEFAULT NULL,
+  `staff_name` varchar(150) NOT NULL,
+  `cnic_no` varchar(20) DEFAULT NULL,
+  `designation` varchar(100) DEFAULT NULL,
+  `department` varchar(100) DEFAULT NULL,
+  `disbursement_mode` enum('Bank','Cash','Cheque') DEFAULT 'Bank',
+  `bank_account_no` varchar(50) DEFAULT NULL,
+  `morning_gross` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `basic_salary` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `house_rent` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `medical_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `conveyance_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `utility_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `evening_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `special_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `arrears` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `bonus` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `period_load` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `total_gross` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `eobi_employee` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `eobi_employer` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `sessi_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `sessi_employer` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `income_tax` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `provident_fund` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `loan_deduction` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `excess_leave_deduction` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `other_deductions` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `total_deductions` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `net_salary` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `created_at` timestamp NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `staff_payroll_month_adjustments`
+--
+
+CREATE TABLE `staff_payroll_month_adjustments` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `staff_id` int(10) UNSIGNED NOT NULL,
+  `payroll_month` varchar(20) NOT NULL,
+  `payroll_year` int(11) NOT NULL,
+  `excess_leave_days` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `manual_excess_leave_deduction` decimal(10,2) DEFAULT NULL,
+  `notes` varchar(255) DEFAULT NULL,
+  `created_by` int(10) UNSIGNED DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `roll_number_configurations`
+--
+
+CREATE TABLE `roll_number_configurations` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `name` varchar(100) NOT NULL DEFAULT 'Default Pattern',
+  `is_default` tinyint(1) DEFAULT 1,
+  `format_template` varchar(255) NOT NULL DEFAULT '{YEAR_2}-{PROGRAM_CODE}-{TECH_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ}',
+  `default_program_code` varchar(20) NOT NULL DEFAULT 'GEN',
+  `shift_code_map` text DEFAULT NULL,
+  `admission_type_code_map` text DEFAULT NULL,
+  `class_code_map` text DEFAULT NULL,
+  `old_roll_template` varchar(255) NOT NULL DEFAULT '{YEAR_2}-{TECH_CODE2}T-{SEQ}',
+  `old_roll_template_direct` varchar(255) NOT NULL DEFAULT '{YEAR_2}-{TECH_CODE2}T-II-{SEQ}',
+  `reset_scope` enum('institution','session','program_session','tech_shift_session') DEFAULT 'tech_shift_session',
+  `seq_padding` int(10) UNSIGNED DEFAULT 1,
+  `starting_seq` int(10) UNSIGNED DEFAULT 1,
+  `allow_manual_override` tinyint(1) DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `roll_number_sequences`
+--
+
+CREATE TABLE `roll_number_sequences` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `config_id` int(10) UNSIGNED NOT NULL,
+  `scope_key` varchar(100) NOT NULL,
+  `current_seq` int(10) UNSIGNED NOT NULL DEFAULT 0,
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `students`
 --
 
@@ -1427,7 +1975,8 @@ CREATE TABLE `students` (
   `institution_id` int(11) DEFAULT NULL,
   `session_id` int(11) DEFAULT 0,
   `technology_id` int(11) DEFAULT NULL,
-  `roll_no` varchar(20) NOT NULL,
+  `roll_no` varchar(64) NOT NULL,
+  `old_roll_no` varchar(64) DEFAULT NULL,
   `name` varchar(100) NOT NULL,
   `father_name` varchar(255) DEFAULT NULL,
   `gender` enum('Male','Female','Other') DEFAULT NULL,
@@ -1441,6 +1990,8 @@ CREATE TABLE `students` (
   `department_id` int(11) DEFAULT NULL,
   `section` varchar(10) DEFAULT NULL,
   `enrollment_date` date DEFAULT NULL,
+  `admission_type` enum('regular','direct_2nd_year','transfer','readmission') DEFAULT 'regular',
+  `shift` enum('Morning','Evening','Weekend') DEFAULT 'Morning',
   `status` enum('active','inactive','suspended','graduated') DEFAULT 'active',
   `suspension_reason` text DEFAULT NULL,
   `username` varchar(50) DEFAULT NULL,
@@ -1538,6 +2089,7 @@ CREATE TABLE `technologies` (
   `id` int(11) NOT NULL,
   `dept_id` int(11) NOT NULL,
   `name` varchar(100) NOT NULL,
+  `code` varchar(20) DEFAULT NULL,
   `coordinator_id` int(11) DEFAULT NULL,
   `description` text DEFAULT NULL,
   `seat_capacity` int(10) unsigned NOT NULL DEFAULT 0,
@@ -1638,6 +2190,54 @@ CREATE TABLE `user_technologies` (
 --
 -- Indexes for dumped tables
 --
+
+--
+-- Indexes for table `accounting_accounts`
+--
+ALTER TABLE `accounting_accounts`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_accounting_account_code` (`institution_id`,`account_code`),
+  ADD KEY `idx_accounting_accounts_inst_type` (`institution_id`,`account_type`,`is_active`);
+
+--
+-- Indexes for table `accounting_voucher_types`
+--
+ALTER TABLE `accounting_voucher_types`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_accounting_voucher_type` (`institution_id`,`type_code`);
+
+--
+-- Indexes for table `accounting_voucher_sequences`
+--
+ALTER TABLE `accounting_voucher_sequences`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_accounting_voucher_sequence` (`institution_id`,`type_code`,`fiscal_year`);
+
+--
+-- Indexes for table `accounting_account_mappings`
+--
+ALTER TABLE `accounting_account_mappings`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_inst_mapping_key` (`institution_id`,`mapping_key`),
+  ADD KEY `idx_accounting_mappings_account` (`institution_id`,`account_id`);
+
+--
+-- Indexes for table `accounting_vouchers`
+--
+ALTER TABLE `accounting_vouchers`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_accounting_voucher_no` (`institution_id`,`voucher_no`),
+  ADD KEY `idx_accounting_vouchers_daybook` (`institution_id`,`voucher_date`,`status`),
+  ADD KEY `idx_acc_vouchers_inst_date_id` (`institution_id`,`voucher_date`,`id`),
+  ADD UNIQUE KEY `uniq_accounting_vouchers_source` (`institution_id`,`source_module`,`source_id`);
+
+--
+-- Indexes for table `accounting_ledger_entries`
+--
+ALTER TABLE `accounting_ledger_entries`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_accounting_entries_voucher` (`institution_id`,`voucher_id`),
+  ADD KEY `idx_accounting_entries_account_date` (`institution_id`,`account_id`,`entry_date`);
 
 --
 -- Indexes for table `academic_risk_settings`
@@ -1780,6 +2380,29 @@ ALTER TABLE `email_template_overrides`
   ADD KEY `idx_email_template_institution` (`institution_id`);
 
 --
+-- Indexes for table `exam_policies`
+--
+ALTER TABLE `exam_policies`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_exam_policies_inst_default` (`institution_id`,`is_default`,`is_active`);
+
+--
+-- Indexes for table `exam_policy_components`
+--
+ALTER TABLE `exam_policy_components`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_exam_policy_component` (`policy_id`,`component_key`),
+  ADD KEY `idx_exam_components_inst_policy` (`institution_id`,`policy_id`);
+
+--
+-- Indexes for table `admit_card_clearance_rules`
+--
+ALTER TABLE `admit_card_clearance_rules`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_admit_rules_inst_policy` (`institution_id`,`policy_id`,`is_active`),
+  ADD KEY `idx_admit_rules_fee_item` (`fee_plan_item_id`);
+
+--
 -- Indexes for table `expenses`
 --
 ALTER TABLE `expenses`
@@ -1800,7 +2423,16 @@ ALTER TABLE `fee_invoices`
   ADD KEY `idx_student_fkeys` (`student_id`),
   ADD KEY `idx_fi_status` (`institution_id`,`status`),
   ADD KEY `idx_fi_duedate` (`institution_id`,`due_date`),
-  ADD KEY `idx_inst_student_status` (`institution_id`,`student_id`,`status`);
+  ADD KEY `idx_inst_student_status` (`institution_id`,`student_id`,`status`),
+  ADD KEY `idx_fi_inst_sess_id` (`institution_id`,`session_id`,`id`),
+  ADD KEY `idx_fi_inst_sess_status_id` (`institution_id`,`session_id`,`status`,`id`);
+
+--
+-- Indexes for table `fee_challan_sequences`
+--
+ALTER TABLE `fee_challan_sequences`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_challan_sequence_scope` (`institution_id`,`scope_key`);
 
 --
 -- Indexes for table `fee_payments`
@@ -1810,6 +2442,24 @@ ALTER TABLE `fee_payments`
   ADD KEY `institution_id` (`institution_id`),
   ADD KEY `invoice_id` (`invoice_id`),
   ADD KEY `idx_fee_pay_inst_date` (`institution_id`,`payment_date`);
+
+--
+-- Indexes for table `fee_bank_scroll_batches`
+--
+ALTER TABLE `fee_bank_scroll_batches`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_inst_scroll_batch` (`institution_id`,`created_at`),
+  ADD KEY `idx_batch_status` (`institution_id`,`status`);
+
+--
+-- Indexes for table `fee_bank_scroll_rows`
+--
+ALTER TABLE `fee_bank_scroll_rows`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_inst_batch` (`institution_id`,`batch_id`),
+  ADD KEY `idx_batch_match_status` (`batch_id`,`match_status`),
+  ADD KEY `idx_inst_matched_inv` (`institution_id`,`matched_invoice_id`),
+  ADD KEY `idx_inst_dup_lookup` (`institution_id`,`reference_no`,`paid_amount`,`paid_date`);
 
 --
 -- Indexes for table `fee_plans`
@@ -2147,6 +2797,105 @@ ALTER TABLE `staff_payroll`
   ADD PRIMARY KEY (`id`);
 
 --
+-- Indexes for table `payroll_eobi_slabs`
+--
+ALTER TABLE `payroll_eobi_slabs`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_inst` (`institution_id`),
+  ADD KEY `idx_inst_active_effective` (`institution_id`,`is_active`,`effective_from`,`effective_to`);
+
+--
+-- Indexes for table `payroll_settings`
+--
+ALTER TABLE `payroll_settings`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uk_inst_payroll_settings` (`institution_id`);
+
+--
+-- Indexes for table `payroll_tax_slabs`
+--
+ALTER TABLE `payroll_tax_slabs`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_inst_tax_slabs` (`institution_id`,`fiscal_year`,`is_active`),
+  ADD KEY `idx_inst_tax_range` (`institution_id`,`is_active`,`annual_income_from`);
+
+--
+-- Indexes for table `payroll_sessi_policies`
+--
+ALTER TABLE `payroll_sessi_policies`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_inst_sessi` (`institution_id`,`is_active`,`effective_from`,`effective_to`);
+
+
+--
+-- Indexes for table `staff_loan_accounts`
+--
+ALTER TABLE `staff_loan_accounts`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_staff_loan_reference` (`institution_id`,`reference_no`),
+  ADD KEY `idx_staff_loan_staff_status` (`institution_id`,`staff_id`,`status`),
+  ADD KEY `idx_staff_loan_institution` (`institution_id`);
+
+--
+-- Indexes for table `staff_loan_recoveries`
+--
+ALTER TABLE `staff_loan_recoveries`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_staff_recovery_loan` (`institution_id`,`loan_account_id`),
+  ADD KEY `idx_staff_recovery_staff` (`institution_id`,`staff_id`),
+  ADD KEY `idx_staff_recovery_run` (`institution_id`,`payroll_run_id`);
+
+--
+-- Indexes for table `staff_salary_structures`
+--
+ALTER TABLE `staff_salary_structures`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uk_inst_staff` (`institution_id`,`staff_id`),
+  ADD KEY `idx_inst` (`institution_id`);
+
+--
+-- Indexes for table `staff_payroll_runs`
+--
+ALTER TABLE `staff_payroll_runs`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uk_inst_month_year` (`institution_id`,`payroll_month`,`payroll_year`),
+  ADD KEY `idx_inst` (`institution_id`),
+  ADD KEY `idx_payroll_runs_inst_year_month` (`institution_id`,`payroll_year`,`month_number`);
+
+--
+-- Indexes for table `staff_payroll_items`
+--
+ALTER TABLE `staff_payroll_items`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_inst` (`institution_id`),
+  ADD KEY `idx_run` (`payroll_run_id`),
+  ADD KEY `idx_staff` (`staff_id`);
+
+--
+-- Indexes for table `staff_payroll_month_adjustments`
+--
+ALTER TABLE `staff_payroll_month_adjustments`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_staff_month_adj` (`institution_id`,`staff_id`,`payroll_month`,`payroll_year`),
+  ADD KEY `idx_inst_month_year` (`institution_id`,`payroll_month`,`payroll_year`);
+
+--
+-- Indexes for table `roll_number_configurations`
+--
+ALTER TABLE `roll_number_configurations`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_inst` (`institution_id`),
+  ADD KEY `idx_inst_def` (`institution_id`,`is_default`);
+
+--
+-- Indexes for table `roll_number_sequences`
+--
+ALTER TABLE `roll_number_sequences`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uk_inst_config_scope` (`institution_id`,`config_id`,`scope_key`),
+  ADD KEY `idx_inst` (`institution_id`);
+
+--
 -- Indexes for table `students`
 --
 ALTER TABLE `students`
@@ -2235,6 +2984,42 @@ ALTER TABLE `user_technologies`
 --
 -- AUTO_INCREMENT for dumped tables
 --
+
+--
+-- AUTO_INCREMENT for table `accounting_accounts`
+--
+ALTER TABLE `accounting_accounts`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `accounting_voucher_types`
+--
+ALTER TABLE `accounting_voucher_types`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `accounting_voucher_sequences`
+--
+ALTER TABLE `accounting_voucher_sequences`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `accounting_vouchers`
+--
+ALTER TABLE `accounting_vouchers`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `accounting_account_mappings`
+--
+ALTER TABLE `accounting_account_mappings`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `accounting_ledger_entries`
+--
+ALTER TABLE `accounting_ledger_entries`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `academic_risk_settings`
@@ -2327,6 +3112,24 @@ ALTER TABLE `email_template_overrides`
   MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `exam_policies`
+--
+ALTER TABLE `exam_policies`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `exam_policy_components`
+--
+ALTER TABLE `exam_policy_components`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `admit_card_clearance_rules`
+--
+ALTER TABLE `admit_card_clearance_rules`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `expenses`
 --
 ALTER TABLE `expenses`
@@ -2339,10 +3142,28 @@ ALTER TABLE `fee_invoices`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `fee_challan_sequences`
+--
+ALTER TABLE `fee_challan_sequences`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `fee_payments`
 --
 ALTER TABLE `fee_payments`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `fee_bank_scroll_batches`
+--
+ALTER TABLE `fee_bank_scroll_batches`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `fee_bank_scroll_rows`
+--
+ALTER TABLE `fee_bank_scroll_rows`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `fee_plans`
@@ -2591,6 +3412,79 @@ ALTER TABLE `staff_payroll`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `payroll_eobi_slabs`
+--
+ALTER TABLE `payroll_eobi_slabs`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `payroll_settings`
+--
+ALTER TABLE `payroll_settings`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `payroll_tax_slabs`
+--
+ALTER TABLE `payroll_tax_slabs`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `payroll_sessi_policies`
+--
+ALTER TABLE `payroll_sessi_policies`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+
+--
+-- AUTO_INCREMENT for table `staff_loan_accounts`
+--
+ALTER TABLE `staff_loan_accounts`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `staff_loan_recoveries`
+--
+ALTER TABLE `staff_loan_recoveries`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `staff_salary_structures`
+--
+ALTER TABLE `staff_salary_structures`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `staff_payroll_runs`
+--
+ALTER TABLE `staff_payroll_runs`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `staff_payroll_items`
+--
+ALTER TABLE `staff_payroll_items`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `staff_payroll_month_adjustments`
+--
+ALTER TABLE `staff_payroll_month_adjustments`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `roll_number_configurations`
+--
+ALTER TABLE `roll_number_configurations`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `roll_number_sequences`
+--
+ALTER TABLE `roll_number_sequences`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `students`
 --
 ALTER TABLE `students`
@@ -2687,6 +3581,19 @@ ALTER TABLE `fee_invoices`
 ALTER TABLE `fee_payments`
   ADD CONSTRAINT `fee_payments_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fee_payments_ibfk_2` FOREIGN KEY (`invoice_id`) REFERENCES `fee_invoices` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `fee_bank_scroll_batches`
+--
+ALTER TABLE `fee_bank_scroll_batches`
+  ADD CONSTRAINT `fk_fee_bank_scroll_batches_inst` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `fee_bank_scroll_rows`
+--
+ALTER TABLE `fee_bank_scroll_rows`
+  ADD CONSTRAINT `fk_fee_bank_scroll_rows_inst` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_fee_bank_scroll_rows_batch` FOREIGN KEY (`batch_id`) REFERENCES `fee_bank_scroll_batches` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `fee_plan_items`
@@ -2837,6 +3744,13 @@ ALTER TABLE `timetables`
   ADD CONSTRAINT `timetables_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `timetables_ibfk_2` FOREIGN KEY (`subject_id`) REFERENCES `subjects` (`id`) ON DELETE CASCADE;
 SET FOREIGN_KEY_CHECKS = 1;
+
+--
+-- Constraints for table `staff_loan_recoveries`
+--
+ALTER TABLE `staff_loan_recoveries`
+  ADD CONSTRAINT `fk_staff_loan_recoveries_account` FOREIGN KEY (`loan_account_id`) REFERENCES `staff_loan_accounts` (`id`) ON DELETE CASCADE;
+
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

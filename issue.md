@@ -1,7 +1,7 @@
 # ScholarAIMS Whole-System Remaining Work Plan
 
 Snapshot date: **2026-09-04**
-Current HEAD: **`ce4c494`** (`feat(dashboard): implement role- and permission-based dashboard section access`)
+Current HEAD: **`9c48cc8`** (`docs(foxpro): add final cutover and delta go-live migration protocol to blueprint`)
 Working version: **`4.3.0-dev`**
 Purpose: canonical actionable backlog for completing, validating, and releasing the current ScholarAIMS development line.
 
@@ -17,6 +17,7 @@ Purpose: canonical actionable backlog for completing, validating, and releasing 
 - `tools/audit_modernization.php`: 17 PHP files and 3 JS files checked with 0 errors; UI/CSS consistency audit 7/7 passed.
 - `tools/audit_production_readiness.php`: 11 passed, 0 warnings, 0 failed.
 - Playwright Browser E2E Specs: `specs/14_module_management.spec.js` and `specs/37_staff_communication_and_configuration.spec.js` 100% passing.
+- Legacy Staff Salary Retirement: Retired the duplicated, legacy "Staff Salary" tab and partial in Fee & Expenses (`student_management/fees.php`) in favor of the dedicated Staff Payroll & EOBI console (`payroll.php`). Preserved historical salary records in `staff_payroll` and maintained backward compatibility on `FeeService`.
 
 ## Priority definitions
 
@@ -27,9 +28,142 @@ Purpose: canonical actionable backlog for completing, validating, and releasing 
 
 ---
 
-## Phase 0 — Re-establish a controlled development baseline (P0)
+## Phase FoxPro Productization — Keep legacy strength, remove single-college assumptions (P0/P1)
 
-- [x] Review every current modified/untracked file and classify it into reviewable batches:
+Goal: preserve the useful FoxPro-derived workflows while making every school-specific rule configurable per institution before licensing this as a reusable product.
+
+| Chunk | Area | What to make generic first | Done when |
+| :--- | :--- | :--- | :--- |
+| 1 | Data integrity + installer | Tenant-scope every new payroll/roll lookup, make roll sequence generation atomic, update `install/schema.sql` for `m040`/`m041`, and keep migrated historical values immutable. | Fresh install and upgraded install both have the same payroll/EOBI/roll schema and no cross-institution reads. |
+| 2 | Branding | Replace JPI/Jinnah labels, preset names, Bank Alfalah defaults, report filenames, and UI text with institution settings or neutral labels. | A new customer can run the module without seeing JPI wording anywhere except historical import docs. |
+| 3 | Roll numbers + enrollment | Make program code, class/year codes, shift codes, admission-type codes, manual override policy, old-roll format, and reset scope institution-configurable. | Regular, lateral, transfer, and readmission flows generate predictable roll numbers for any institute pattern. |
+| 4 | EOBI + payroll | Add institution-managed EOBI policies, effective dates, exempt staff handling, contribution basis, salary allocation rules, and bank/export settings. | Payroll can match JPI legacy rules or another school's policy without code edits. |
+| 5 | FoxPro module backlog | Use `logic_foxpro.md` as the source reference for fees/challans, exams/SBTE, accounts, ETL, and reconciliation, but implement each as configurable product behavior. | Future modules reuse the FoxPro-tested logic without hardcoding one institute's names, banks, codes, or amounts. |
+
+### Immediate checklist
+
+- [x] Audit all Module A/B/D UI strings, seeded data, filenames, and defaults for JPI/Jinnah/Alfalah-specific wording.
+- [x] Fix roll number generation so sequence allocation and enrollment commit as one transaction, with no random-format fallback.
+- [x] Tenant-scope technology/program resolution inside `RollNumberService`.
+- [x] Expose roll pattern tokens and presets as neutral institution-level settings.
+  - Added configurable default program code, shift/type/class code maps, `{TECH_CODE2}`, and old-roll templates on `roll_number_configurations`.
+- [x] Align enrollment conversion UI with configurable roll/admission rules.
+  - Roll number is optional for automatic generation; admission type and shift are explicit generic fields, with direct-2nd-year class defaulting handled in the browser.
+- [x] Add an EOBI policy/settings screen instead of only seeded slabs.
+- [x] Make salary split and bank export settings configurable per institution.
+- [x] Update fresh-install schema after validating migrations `m040` and `m041`.
+- [x] Add focused tests for two institutions with different roll patterns, EOBI policies, bank settings, and branding.
+  - Current targeted checks: `tests/test_roll_number_and_lateral_entry.php` now uses an isolated `DEV_TEST_` institution/config, and `tests/test_payroll_and_eobi_lifecycle.php` covers generic bank-transfer wording and CNIC snapshots.
+- [x] Extend EOBI policies with effective dates and contribution-basis modes before treating statutory reporting as release-complete.
+
+### Module C fee/challan productization checklist
+
+- [x] Rewrite the FoxPro Module C roadmap so Bank Alfalah and 4-copy challans are treated as legacy presets, not product-wide defaults.
+- [x] Add institution-level challan settings for copy labels, line-item padding, and bank/account display.
+- [x] Add configurable challan serial pattern using stable invoice IDs as the first sequence source.
+- [x] Add dedicated challan sequence scopes for institution, year, and session counters independent from invoice IDs.
+- [x] Add configurable fee-plan item schedule metadata so 14-installment DAE logic can be represented as a preset, not the only model.
+- [x] Make `direct_2nd_year` billing skip configured fee-plan lines through data rules, not hard-coded class names.
+- [x] Add tests for two institutions with different challan formats.
+- [x] Add tests for two institutions with different installment schedules.
+
+### Module E examination/admit-card productization checklist
+
+- [x] Rewrite the FoxPro Module E roadmap so SBTE ratios, fee blocks, and grace marks are treated as configurable board-policy presets.
+- [x] Add institution/board exam policy settings for internal/final mark ratios, pass thresholds, grace-mark limits, and result labels.
+- [x] Add configurable admit-card clearance rule groups tied to fee heads/invoice balances instead of fixed convocation/project/visit amounts.
+- [x] Implement a service-layer mark compiler that calculates results from policy rows and preserves historical compiled results.
+- [x] Implement admit-card eligibility checks using tenant-scoped fee balances and exam-session context.
+- [x] Add tests for two institutions with different exam ratios, grace rules, board labels, and admit-card fee clearance rules.
+  - Covered by `tests/test_exam_policy_service.php`, including tenant-isolated eligibility checks and configurable fee-head clearance rules.
+
+### Module F accounting/daybook productization checklist
+
+- [x] Rewrite the FoxPro Module F roadmap so CRV/BRV/CPV/BPV, account heads, and cash/bank books are institution-configurable.
+- [x] Add accounting policy/settings migration for voucher types, fiscal periods, cash/bank account labels, and opening balances.
+  - Added `m050_accounting_daybook_foundation.php` with accounts, voucher types, voucher sequences, vouchers, and ledger entries; mirrored in `install/schema.sql`.
+- [x] Implement `DaybookService.php` for balanced debit/credit postings and immutable voucher numbering.
+- [x] Add daily cashbook/bankbook summary logic that reconciles opening balance, receipts, payments, and closing balance.
+- [x] Add two-institution tests with separate account labels, voucher prefixes, and daybook balances.
+  - Covered by `tests/test_daybook_service.php`, including balanced vouchers, sequence prefixes, cross-tenant account rejection, and cash/bank closing balances.
+- [x] Module F Chunk A UI Shell: Thin controller (`student_management/daybook.php`), view partials (`modals.php`, `table.php`, `tabs.php`), and CSRF AJAX actions for accounts, voucher types, manual voucher posting, and daybook summary. Verified with `tests/test_daybook_ui_and_routes.php` (30/30 passed).
+- [x] Module F Chunk B Automated Accounting Hooks (Hardened & Review Clean):
+  - Added `m051_accounting_automated_hooks.php` migration for `accounting_account_mappings` table and `UNIQUE KEY uniq_accounting_vouchers_source (institution_id, source_module, source_id)` on vouchers; mirrored in `install/schema.sql`.
+  - Added atomic duplicate voucher prevention via DB unique constraint, in-transaction `FOR UPDATE` pessimistic check, and MySQL 1062 catch.
+  - Added system account resolution (`DaybookService::resolveSystemAccount`) with fallback to account types and dynamic purpose discovery.
+  - Connected `FeeService::recordPayment()` to post balanced CRV (cash) or BRV (bank) vouchers (`source_module = 'fee_payment'`).
+  - Connected `PayrollService::finalizePayrollRun()` to post balanced CPV (cash) and BPV (bank) disbursement vouchers (`source_module = 'payroll_run_cash' / 'payroll_run_bank'`), with accounting result details returned to caller and `payroll_ajax.php`.
+  - Restored missing `PayrollService` methods: `getPayrollSettings`, `savePayrollSettings`, `saveEobiSlab`, with date-aware policy resolution.
+  - Added Automated Account Mappings UI tab and partial (`mappings_tab.php`) in Daybook with CSRF-protected AJAX save/revert handling in `daybook.js`.
+  - Graceful failure contract: missing chart of accounts returns `setup_missing => true` without breaking operational fee collection or payroll finalization.
+  - Resolved live test regressions in `test_payroll_and_eobi_lifecycle.php`, `test_finance_reconciliation_and_lifecycle.php`, and `test_portals_and_printables_hardening.php`.
+  - Verified with `tests/test_automated_accounting_hooks.php` (43/43 passed), `tests/test_daybook_ui_and_routes.php` (42/42 passed), `tests/test_daybook_service.php` (24/24 passed), and `tools/audit_route_security.php`.
+
+### Module G FoxPro ETL productization checklist
+
+- [x] Module G Chunk C — ETL Dry-Run Skeleton & DBF Inspection Tool:
+  - Built standalone CLI tool `tools/migrate_foxpro_to_mysql.php` with `--dry-run` as default mode, `--source=<path>`, `--format=text|json`, `--help`, and fail-closed `--execute` mode requiring `--institution-id=<ID>`.
+  - Added low-level binary DBF header and geometry parser (`FoxProDbfReader::parseHeader`) reporting table name, record count, header length, record length, field descriptors, and deleted-record count (`*` marker).
+  - Added legacy-to-ScholarAIMS table mapping (`FoxProMigrator::mapTargetTable`) for `STUDENT`, `FEEREC`, `VOUCHER`, `SALARY`, `MARKS`, `ATTEND`, etc.
+  - Guaranteed zero database mutation in dry-run mode and fail-closed scaffold safeguard in execute mode (strictly validating that the target institution exists in the database).
+  - Added test suite `tests/test_foxpro_etl_dry_run.php` (60/60 assertions passed) verifying help, missing directory validation, dry-run arguments, execute mode tenant existence requirement (rejecting fake/non-existent IDs), binary mock DBF parsing, and zero database mutation.
+- [x] Module G Chunk D — ETL Record Reader + Staging Manifest:
+  - Extended `tools/migrate_foxpro_to_mysql.php` to read binary record data, skipping deleted records marked with `*`.
+  - Added legacy character encoding decoding (default `CP1252` via `--encoding=<enc>`) to UTF-8.
+  - Implemented typed field parsing: strings (`C`/`M`), numbers (`N`/`F`), dates (`D`), and logicals (`L`) with null handling for blanks.
+  - Added data quality diagnostics collecting warnings for invalid dates, numeric parse failures, unexpected logical values, truncated records, premature EOF, and empty core operational tables.
+  - Added `--sample-size=<N>` (default 5) to control active record sampling per table.
+  - Added `--manifest=<path>` to persist a complete dry-run JSON manifest to disk.
+  - Extended `tests/test_foxpro_etl_dry_run.php` to 99 assertions (99/99 passed) verifying deleted row skipping, CP1252 decoding, typed field parsing, warnings collection, sample size limit, manifest generation, and zero DB writes.
+- [x] Module G Chunk E — Student Profile & Admissions DBF Import Mapping:
+  - Extended `tools/migrate_foxpro_to_mysql.php` with `FoxProStudentMapper` to detect student and admission DBF files (`addmition.dbf`, `student.dbf`, `students.dbf`, `stu_info.dbf`, `admission.dbf`, `addmition_admin_old.dbf`).
+  - Added field alias mapping engine (`FoxProStudentMapper::resolveFieldMap`) for canonical fields: `roll_no`, `old_roll_no`, `full_name`, `father_name`, `class_year`, `technology_program`, `session_year`, `admission_type`, `admission_date`, `shift`, etc.
+  - Added data normalization layer: trimming strings, CP1252 decoding to UTF-8, null normalization for empty strings, calendar date parsing and validation (`checkdate`).
+  - Added direct second-year lateral entry indicator detection (`is_direct_2nd_year = true`, `admission_type = 'direct_2nd_year'`).
+  - Added data quality and conflict detection: missing roll numbers, missing full names, duplicate roll numbers with matching names, conflicting roll numbers with differing student names, and unmapped technology codes flagged as unrecognized against legacy/default presets.
+  - Enforced DB-free dry-run contract: dry-run never touches MySQL when `--institution-id` is omitted, running file-only validation and adding neutral notes to the manifest.
+  - Preserved historical reference metadata in planned records: `legacy_table`, `legacy_record_index`, `legacy_roll_no`, and SHA-256 `source_hash`.
+  - Excluded deleted student records from planned active records while preserving audit counts.
+  - Added `student_admissions_plan` to dry-run JSON manifest and detailed summary in CLI text output.
+  - Maintained strict zero database mutation guarantee (`database_writes: 0`).
+  - Extended `tests/test_foxpro_etl_dry_run.php` to 183 assertions (183/183 passed) verifying student table detection, alias mapping, lateral tagging, duplicate and conflict detection, offline DB-free guarantees, manifest metadata, and zero database mutations.
+- [x] Module G Chunk F — Fee & Challan Payment DBF Import Mapping:
+  - Extended `tools/migrate_foxpro_to_mysql.php` with `FoxProFeeMapper` to detect legacy fee payment and challan DBFs (`feerec.dbf`, `feerec1.dbf`, `fee_rec.dbf`, `voucher_mas.dbf`, `voucher_det.dbf`, `voucher102.dbf`, `other_fee.dbf`, `other_fee_ii.dbf`).
+  - Isolated institutional fee rate/schedule master tables (`fee.dbf`, `fees.dbf`, `fee_calc.dbf`, `other_name.dbf`, `counter_fee_name.dbf`) into `FoxProFeeMapper::isFeeStructureTable()` routing them to `fee_structures / fee_heads` and strictly excluding them from `fee_payments_plan`.
+  - Added alias mapping for canonical fields: `roll_no`, `challan_no`, `amount`, `payment_date`, `receipt_no`, `fee_head`, `payment_method`, `month`, `year`, `cashier`.
+  - Added two-pass execution: Pass 1 compiles staged student rolls from admissions DBFs; Pass 2 cross-references fee receipts against this student pool regardless of directory file order.
+  - Added defect detection: missing roll numbers with positive payments, orphan receipts pointing to non-existent students, duplicate challans, conflicting challans, non-positive amounts, and invalid dates.
+  - Enforced offline DB-free dry-run contract (`tenant_validation_skipped: true`) when `--institution-id` is omitted, with zero database queries or mutations.
+  - Preserved historical reference metadata: `legacy_table`, `legacy_record_index`, `legacy_roll_no`, `legacy_challan_no`, and SHA-256 `source_hash`.
+  - Extended `tests/test_foxpro_etl_dry_run.php` to 299 assertions (299/299 passed) verifying fee payment detection, fee structure master isolation, alias mapping, orphan/duplicate/conflict detection, offline dry-run guarantees, and zero database writes.
+- [x] Module G Chunk G — Accounting & Daybook DBF Import Mapping:
+  - Extended `tools/migrate_foxpro_to_mysql.php` with `FoxProVoucherMapper` to detect legacy voucher and daybook DBFs (`voucher.dbf`, `vouchers.dbf`, `vouch.dbf`, `daybook.dbf`, `journal.dbf`, `cashbook.dbf`, `bankbook.dbf`, `ledger.dbf`), while cleanly isolating fee challan vouchers (`voucher_mas.dbf`, `voucher_det.dbf`, `voucher102.dbf`) and fee catalogs (Chunk F).
+  - Added alias mapping for canonical fields: `voucher_no`, `voucher_type`, `voucher_date`, `debit`, `credit`, `amount`, `account_code`, `account_name`, `description`, `cheque_no`, `bank_name`, `cashier`.
+  - Added canonical voucher type normalization (`FoxProVoucherMapper::normalizeVoucherType`) mapping raw strings and prefix codes (`CRV`, `CPV`, `BRV`, `BPV`, `JV`).
+  - Added three-pass directory execution: Pass 1 parses students; Pass 2 parses fees and indexes challans; Pass 3 analyzes voucher ledgers, matching fee receipts and identifying staff payroll disbursements.
+  - Added double-entry compilation: synthesizes balanced opposing legs for single-row vouchers based on voucher type (`CRV`, `CPV`, `BRV`, `BPV`, `JV`), and groups consecutive records with the same voucher number into itemized multi-line vouchers.
+  - Added double-entry balancing verification: verifies total debits equal total credits ($\Delta \le 0.01$), tracking unbalanced entries with discrepancy amounts in `unbalanced` diagnostics.
+  - Added duplicate voucher detection: maintains a shared global voucher index (`$globalSeenVouchers`) across all staged accounting DBFs (`VOUCHER.DBF`, `VOUCHERS.DBF`, `DAYBOOK.DBF`, `CASHBOOK.DBF`, `LEDGER.DBF`), flagging both intra-file and cross-file duplicate vouchers with provenance (`first_source`, `duplicate_source`, `is_cross_file`) and excluding duplicate rows from planned vouchers and debit/credit sums.
+  - Preserved historical reference metadata: `legacy_table`, `legacy_record_index`, `legacy_voucher_no`, `legacy_voucher_type`, and SHA-256 `source_hash`.
+  - Enforced offline DB-free dry-run contract (`tenant_validation_skipped: true`) when `--institution-id` is omitted, guaranteeing 0 database queries or writes.
+- [x] Module G Chunk H — Safe `--execute` Import Engine:
+  - Extracted shared three-pass planning engine (`FoxProMigrator::buildMigrationManifest`) unifying dry-run inspection and live transactional execution.
+  - Implemented transactional live execution (`FoxProMigrator::runExecute`) wrapped in a single atomic MySQL transaction (`BEGIN ... COMMIT / ROLLBACK`) ensuring fail-closed integrity.
+  - Phase 1 (Students): Inserts students into `students` table, pre-loading existing student roll numbers (`SELECT id, roll_no FROM students WHERE institution_id = ?`) for O(1) duplicate skipping without overwriting existing records.
+  - Phase 2 (Fee Invoices & Payments): Inserts into `fee_invoices` and `fee_payments` with student ID foreign key resolution; pre-loads existing challan numbers (`consumer_number`) and payment transaction references (`transaction_ref`) to prevent duplicate invoice/payment creation on re-execution; skips orphan receipts.
+  - Phase 3 (Accounting Vouchers & Ledger Entries): Enforces double-entry balance invariant in execute mode (`is_balanced === true`), throwing `RuntimeException` and aborting on any discrepancy; pre-resolves all ledger entry accounts before inserting the parent voucher (rejecting unresolvable accounts or missing entries); dynamically resolves and auto-seeds voucher types in `accounting_voucher_types` and account heads in `accounting_accounts` if absent; pre-loads existing voucher numbers (`SELECT id, voucher_no FROM accounting_vouchers WHERE institution_id = ?`) to enforce strict idempotency and avoid duplicate key violations on `uniq_accounting_voucher_no`.
+  - Fail-closed error handling: on any `RuntimeException`, the transaction is rolled back (`ROLLBACK`), autocommit restored, and non-zero exit code returned.
+  - Complete output formatting: human-readable progress and summary for standard CLI usage; pure, parseable JSON output when `--format=json` is requested reporting `mode: "execute"` and actual `database_writes`.
+  - Comprehensive live database verification tests in `tests/test_foxpro_etl_dry_run.php` (Tests 18, 19, 20, 21, 22) with automated DB cleanup of all test rows:
+    - Test 18: live multi-table import into MySQL verifying row additions across `students`, `fee_invoices`, `fee_payments`, `accounting_vouchers`, and `accounting_ledger_entries`, plus field-level fidelity checks.
+    - Test 19: multi-run idempotency test verifying that re-running `--execute` on already-imported data exits 0 and results in zero duplicate rows across all 5 domain tables.
+    - Test 20: JSON format verification testing `database_writes: 0` on re-execute vs `database_writes > 0` on initial execute and dry-run `database_writes: 0`.
+    - Test 21: fail-closed rollback verification on unbalanced vouchers (Dr 5,000 != Cr 3,000), proving exit code 1 and zero new rows committed across students, vouchers, and ledger tables.
+    - Test 22: fail-closed rollback verification on unresolvable accounts / missing ledger legs, proving exit code 1 and zero new rows committed across all tables.
+  - Total test suite now at 508 assertions (508/508 passed).
+
+---
+## Phase 0 — Re-establish a controlled development baseline (P0)
   - Batch 1 (`ae5ebdf`): Library Module Automation, Fee Penalties, Scanner Desk, Stock Audit & Email Reminders.
   - Batch 2 (`ac4a10c`): Admissions Intake Funnel, Program Seat Quotas, Concurrency Locking & Timetable UI Polish.
   - Batch 3 (`f188007`): Timetable Session Scoping, Conflict Engines & Lifecycle Test Coverage.
@@ -240,8 +374,8 @@ Run a deliberate module matrix rather than treating a passing syntax audit as fe
 
 - [x] Focused configuration/communication regression: role and staff-boundary PHP checks plus module management, institution-profile secret controls, and Email Center browser checks passed.
 - [x] Staff CRUD, role templates/custom roles, program assignments, password reset, blocking, payroll, and profile views (decoupled role assignment from official designations, verified permission access matrix across 24 modules and 8 system roles in `tests/test_permission_access_matrix.php`, modernized responsive KPI metrics in `1719055`, fixed profile photo upload CSP block and view_avatar image serving, and implemented role- and permission-based dashboard section access with fail-closed security in `tests/test_dashboard_access_matrix.php`).
-- [ ] Announcements, email center, SMS queue/worker, templates, delivery logging, retries, and permission boundaries (SMS/Email queue retry helpers and debug controller action wired with canceled-message resurrection guard in `includes/SmsService.php`; template authoring GUI and persistent cron worker daemon scripts remain active).
-- [ ] Institution profile, academic sessions, modules/add-ons, backups, setup wizard, and license status (module anti-lockout & dependency gating, session creation, and profile token encryption verified in `tests/test_staff_comm_config_lifecycle_and_verification.php`; backup engine restore drills, setup wizard flow, and license authority failover remain active).
+- [ ] Announcements, email center, SMS queue/worker, templates, delivery logging, retries, and permission boundaries (`tests/test_staff_comm_config_lifecycle_and_verification.php` passed all 12 focused Phase 4.6 cases on 2026-09-05, including announcement audience scoping and SMS queue processing; SMS/Email template-authoring GUI and persistent cron-worker daemon scripts remain active).
+- [ ] Institution profile, academic sessions, modules/add-ons, backups, setup wizard, and license status (`tests/test_staff_comm_config_lifecycle_and_verification.php` passed all 12 focused Phase 4.6 cases on 2026-09-05, including module dependency gating, academic-session ownership, and profile-secret encryption; backup restore drills, setup-wizard flow, and license authority failover remain active).
 
 ### 4.7 Portals and printables
 

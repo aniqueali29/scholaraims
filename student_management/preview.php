@@ -87,9 +87,16 @@ if (!isset($allowedSources[$source])) {
     die("<div class='container py-5 text-center'><div class='alert alert-warning shadow-sm fw-bold'>Invalid preview source requested.</div></div>");
 }
 
-$hasPreviewPermission = $source === 'fee_reports'
-    ? (checkPermission('finance') || checkPermission('fee_invoices'))
-    : checkPermission($allowedSources[$source]['permission']);
+$userRole = $_SESSION['role'] ?? '';
+$allowedPayrollRoles = ['admin', 'institution_admin', 'accountant'];
+
+if ($source === 'fee_reports') {
+    $hasPreviewPermission = checkPermission('finance') || checkPermission('fee_invoices') || in_array($userRole, $allowedPayrollRoles, true);
+} elseif ($source === 'staff_payroll') {
+    $hasPreviewPermission = in_array($userRole, $allowedPayrollRoles, true) && (checkPermission('finance') || checkPermission('staff_management'));
+} else {
+    $hasPreviewPermission = checkPermission($allowedSources[$source]['permission']);
+}
 if (!$hasPreviewPermission) {
     http_response_code(403);
     die("<div class='container py-5 text-center'><div class='alert alert-danger shadow-sm fw-bold'>Access Denied: You do not have permission to view or export {$source} records.</div></div>");

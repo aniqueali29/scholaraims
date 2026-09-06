@@ -17,7 +17,13 @@ function test_assert(bool $condition, string $message): void {
     echo "  [PASS] $message\n";
 }
 
-$institutionId = 1;
+$institutionId = 0;
+$sessionId = 0;
+$deptId = 0;
+$techId = 0;
+$testConfigId = 0;
+$institutionId2 = 0;
+$testConfigId2 = 0;
 $createdStudentIds = [];
 $createdSubmissionIds = [];
 $createdUsernames = [];
@@ -25,9 +31,51 @@ $createdUsernames = [];
 try {
     echo "=== Starting Customizable Roll Numbering & Lateral Admission Test Suite ===\n\n";
 
-    $rollService = new RollNumberService($conn, $institutionId);
+    $suffix = strtoupper(bin2hex(random_bytes(4)));
+    $instName = 'DEV_TEST Roll Inst ' . $suffix;
+    $instEmail = 'dev_test_roll_' . strtolower($suffix) . '@example.invalid';
+    $instStmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status) VALUES (?, ?, 'approved')");
+    $instStmt->bind_param('ss', $instName, $instEmail);
+    $instStmt->execute();
+    $institutionId = (int)$conn->insert_id;
+    $instStmt->close();
+    test_assert($institutionId > 0, "Created isolated test institution");
 
-    // 1. Verify Default DAE Polytechnic Configuration Exists
+    $sessionName = 'DEV_TEST_SESS_' . $suffix;
+    $sessStmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, end_date, is_active) VALUES (?, ?, ?, '2026-01-01', '2026-12-31', 1)");
+    $sessStmt->bind_param('iss', $institutionId, $sessionName, $sessionName);
+    $sessStmt->execute();
+    $sessionId = (int)$conn->insert_id;
+    $sessStmt->close();
+
+    $deptName = 'DEV_TEST Engineering ' . $suffix;
+    $deptStmt = $conn->prepare("INSERT INTO departments (institution_id, name) VALUES (?, ?)");
+    $deptStmt->bind_param('is', $institutionId, $deptName);
+    $deptStmt->execute();
+    $deptId = (int)$conn->insert_id;
+    $deptStmt->close();
+
+    $techName = 'DEV_TEST Software ' . $suffix;
+    $techStmt = $conn->prepare("INSERT INTO technologies (dept_id, name, code) VALUES (?, ?, 'SOF')");
+    $techStmt->bind_param('is', $deptId, $techName);
+    $techStmt->execute();
+    $techId = (int)$conn->insert_id;
+    $techStmt->close();
+
+    $rollService = new RollNumberService($conn, $institutionId);
+    $seedConfig = $rollService->saveConfiguration([
+        'name'                  => 'DEV_TEST Technical Pattern',
+        'format_template'       => '{YEAR_2}-{PROGRAM_CODE}-{TECH_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ}',
+        'reset_scope'           => 'tech_shift_session',
+        'seq_padding'           => 1,
+        'starting_seq'          => 1,
+        'allow_manual_override' => 1,
+        'is_default'            => 1
+    ]);
+    test_assert($seedConfig['success'] === true, "Created isolated default roll number configuration");
+    $testConfigId = (int)$seedConfig['id'];
+
+    // 1. Verify default configuration exists
     $defaultConfig = $rollService->getDefaultConfiguration();
     test_assert($defaultConfig !== null, "Default roll number configuration exists for institution $institutionId");
     test_assert(!empty($defaultConfig['format_template']), "Format template is non-empty: " . ($defaultConfig['format_template'] ?? ''));
@@ -42,7 +90,7 @@ try {
     $expectedYear2 = date('y');
     test_assert($preview === "$expectedYear2-DAE-ELT-M-R-042", "Live preview generated correct formatted string: $preview");
 
-    // 3. Test Generation: Regular 1st Year (Jinnah Polytechnic Pattern)
+    // 3. Test Generation: Regular 1st Year
     $gen1 = $rollService->generateRollNumber([
         'tech_code'      => 'MEC',
         'program_code'   => 'DAE',
@@ -51,7 +99,7 @@ try {
     ], null, true);
 
     test_assert($gen1['success'] === true, "Generated Regular 1st Year Roll Number successfully");
-    test_assert(str_contains($gen1['roll_no'], "$expectedYear2-DAE-MEC-M-R-"), "Roll number conforms to DAE format: " . $gen1['roll_no']);
+    test_assert(str_contains($gen1['roll_no'], "$expectedYear2-DAE-MEC-M-R-"), "Roll number conforms to configured technical format: " . $gen1['roll_no']);
     test_assert(str_contains($gen1['old_roll_no'], "$expectedYear2-MET-"), "Legacy abbreviated roll conforms to old format: " . $gen1['old_roll_no']);
     $seq1 = $gen1['sequence'];
 
@@ -79,7 +127,13 @@ try {
     // 6. Test Custom Institutional Pattern (e.g. University Style)
     $customConfigRes = $rollService->saveConfiguration([
         'name'                  => 'DEV_TEST University Pattern',
-        'format_template'       => '{YEAR_4}/BS/{TECH_CODE}/{SHIFT_CODE}/{SEQ_PAD4}',
+        'format_template'       => '{YEAR_4}/{PROGRAM_CODE}/{TECH_CODE}/{SHIFT_CODE}/{TYPE_CODE}/{CLASS_CODE}/{SEQ_PAD4}',
+        'default_program_code'  => 'BS',
+        'shift_code_map'        => '{"morning":"AM","evening":"PM"}',
+        'admission_type_code_map' => '{"regular":"N","direct_2nd_year":"L","transfer":"T","readmission":"R"}',
+        'class_code_map'        => '{"1st Year":"Y1","2nd Year":"Y2"}',
+        'old_roll_template'     => 'OLD-{YEAR_2}-{TECH_CODE2}-{SEQ_PAD3}',
+        'old_roll_template_direct' => 'OLD-{YEAR_2}-{TECH_CODE2}-L2-{SEQ_PAD3}',
         'reset_scope'           => 'program_session',
         'seq_padding'           => 4,
         'starting_seq'          => 101,
@@ -91,12 +145,14 @@ try {
 
     $customGen = $rollService->generateRollNumber([
         'tech_code'    => 'CIT',
-        'shift'        => 'Evening'
+        'shift'        => 'Evening',
+        'class_name'   => '2nd Year'
     ], $customConfigId, true);
 
     $expectedYear4 = date('Y');
     test_assert($customGen['success'] === true, "Generated roll using custom pattern");
-    test_assert($customGen['roll_no'] === "$expectedYear4/BS/CIT/E/0101", "Roll number matches custom padded template: " . $customGen['roll_no']);
+    test_assert($customGen['roll_no'] === "$expectedYear4/BS/CIT/PM/N/Y2/0101", "Roll number matches custom mapped padded template: " . $customGen['roll_no']);
+    test_assert($customGen['old_roll_no'] === "OLD-$expectedYear2-CI-101", "Old roll number matches custom template: " . $customGen['old_roll_no']);
 
     // 7. Test Sequence Counter Reset
     $resetOk = $rollService->resetSequence($customConfigId);
@@ -110,17 +166,8 @@ try {
 
     // 8. Test AdmissionsService Auto-Generation Integration
     // Create an approved submission without roll_no
-    $sessStmt = $conn->query("SELECT id FROM academic_sessions WHERE institution_id = $institutionId ORDER BY is_active DESC, id DESC LIMIT 1");
-    $sessRow = $sessStmt->fetch_assoc();
-    $sessionId = (int)$sessRow['id'];
-
-    $progStmt = $conn->query("SELECT d.id as dept_id, t.id as tech_id, t.code as tech_code FROM departments d JOIN technologies t ON t.dept_id = d.id WHERE d.institution_id = $institutionId LIMIT 1");
-    $progRow = $progStmt->fetch_assoc();
-    $deptId = (int)$progRow['dept_id'];
-    $techId = (int)$progRow['tech_id'];
-
-    $suffix = bin2hex(random_bytes(3));
-    $refId = 'DEV_TEST_AUTO_' . strtoupper($suffix);
+    $autoSuffix = bin2hex(random_bytes(3));
+    $refId = 'DEV_TEST_AUTO_' . strtoupper($autoSuffix);
 
     $subStmt = $conn->prepare("INSERT INTO reg_submissions (session_id, reference_id, status, document_status) VALUES (?, ?, 'approved', 'verified')");
     $subStmt->bind_param("is", $sessionId, $refId);
@@ -130,7 +177,7 @@ try {
     $subStmt->close();
 
     $fieldStmt = $conn->prepare("INSERT INTO reg_submission_data (submission_id, field_name, field_value) VALUES (?, 'full_name', ?)");
-    $fullName = 'DEV_TEST Student ' . strtoupper($suffix);
+    $fullName = 'DEV_TEST Student ' . strtoupper($autoSuffix);
     $fieldStmt->bind_param("is", $subId, $fullName);
     $fieldStmt->execute();
     $fieldStmt->close();
@@ -172,6 +219,72 @@ try {
         $createdUsernames[] = $studentRow['username'];
     }
 
+    $lockConfig = $rollService->saveConfiguration([
+        'id'                    => $testConfigId,
+        'name'                  => 'DEV_TEST Locked Technical Pattern',
+        'format_template'       => '{YEAR_2}-{PROGRAM_CODE}-{TECH_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ}',
+        'default_program_code'  => 'GEN',
+        'reset_scope'           => 'tech_shift_session',
+        'seq_padding'           => 1,
+        'starting_seq'          => 1,
+        'allow_manual_override' => 0,
+        'is_default'            => 1
+    ]);
+    test_assert($lockConfig['success'] === true, "Manual override policy disabled for test institution");
+
+    $manualSuffix = bin2hex(random_bytes(3));
+    $manualRefId = 'DEV_TEST_MANUAL_' . strtoupper($manualSuffix);
+    $manualSubStmt = $conn->prepare("INSERT INTO reg_submissions (session_id, reference_id, status, document_status) VALUES (?, ?, 'approved', 'verified')");
+    $manualSubStmt->bind_param("is", $sessionId, $manualRefId);
+    $manualSubStmt->execute();
+    $manualSubId = (int)$manualSubStmt->insert_id;
+    $createdSubmissionIds[] = $manualSubId;
+    $manualSubStmt->close();
+
+    $manualResult = $admService->completeEnrollment([
+        'submission_id'  => $manualSubId,
+        'roll_no'        => 'MANUAL-ROLL-001',
+        'full_name'      => 'DEV_TEST Manual Block ' . strtoupper($manualSuffix),
+        'session_id'     => $sessionId,
+        'department_id'  => $deptId,
+        'technology_id'  => $techId,
+        'class_name'     => '1st Year',
+        'section'        => 'C',
+        'admission_type' => 'regular',
+        'shift'          => 'Morning',
+        'gender'         => 'male'
+    ], 'dev_test_admin@example.com', ['name' => 'ScholarAIMS Test Institute']);
+    test_assert($manualResult['success'] === false, "Manual roll override rejected when institution policy disables it");
+
+    $instName2 = 'DEV_TEST Roll Inst B ' . $suffix;
+    $instEmail2 = 'dev_test_roll_b_' . strtolower($suffix) . '@example.invalid';
+    $instStmt2 = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status) VALUES (?, ?, 'approved')");
+    $instStmt2->bind_param('ss', $instName2, $instEmail2);
+    $instStmt2->execute();
+    $institutionId2 = (int)$conn->insert_id;
+    $instStmt2->close();
+
+    $rollService2 = new RollNumberService($conn, $institutionId2);
+    $config2 = $rollService2->saveConfiguration([
+        'name'                  => 'DEV_TEST Second Institute Pattern',
+        'format_template'       => 'B-{YEAR_2}-{PROGRAM_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ_PAD2}',
+        'default_program_code'  => 'CERT',
+        'shift_code_map'        => '{"morning":"M2"}',
+        'admission_type_code_map' => '{"regular":"REG"}',
+        'reset_scope'           => 'institution',
+        'seq_padding'           => 2,
+        'starting_seq'          => 7,
+        'allow_manual_override' => 1,
+        'is_default'            => 1
+    ]);
+    test_assert($config2['success'] === true, "Created second institution roll policy");
+    $testConfigId2 = (int)$config2['id'];
+    $genInst2 = $rollService2->generateRollNumber([
+        'shift' => 'Morning',
+        'admission_type' => 'regular'
+    ], null, true);
+    test_assert($genInst2['roll_no'] === "B-$expectedYear2-CERT-M2-REG-07", "Second institution keeps separate roll pattern: " . $genInst2['roll_no']);
+
     echo "\n>>> ALL 12 ROLL NUMBER & LATERAL ADMISSION TESTS PASSED (12/12) <<<\n\n";
 
 } catch (Throwable $e) {
@@ -202,6 +315,28 @@ try {
         $conn->query("DELETE FROM roll_number_sequences WHERE config_id = $customConfigId");
         $conn->query("DELETE FROM roll_number_configurations WHERE id = $customConfigId");
     }
-    $conn->query("DELETE FROM roll_number_sequences WHERE scope_key LIKE '%CIT%' OR scope_key LIKE '%DEV_TEST%'");
+    if ($testConfigId > 0) {
+        $conn->query("DELETE FROM roll_number_sequences WHERE config_id = $testConfigId");
+        $conn->query("DELETE FROM roll_number_configurations WHERE id = $testConfigId");
+    }
+    if ($testConfigId2 > 0) {
+        $conn->query("DELETE FROM roll_number_sequences WHERE config_id = $testConfigId2");
+        $conn->query("DELETE FROM roll_number_configurations WHERE id = $testConfigId2");
+    }
+    if ($techId > 0) {
+        $conn->query("DELETE FROM technologies WHERE id = $techId");
+    }
+    if ($deptId > 0) {
+        $conn->query("DELETE FROM departments WHERE id = $deptId");
+    }
+    if ($sessionId > 0) {
+        $conn->query("DELETE FROM academic_sessions WHERE id = $sessionId");
+    }
+    if ($institutionId > 0) {
+        $conn->query("DELETE FROM institutions WHERE id = $institutionId");
+    }
+    if ($institutionId2 > 0) {
+        $conn->query("DELETE FROM institutions WHERE id = $institutionId2");
+    }
     echo "Teardown complete.\n";
 }

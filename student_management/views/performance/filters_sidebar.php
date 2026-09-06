@@ -18,16 +18,21 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
             <button type="button" class="btn-close d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#filterSidebar" aria-label="Close"></button>
         </div>
 
-        <form id="performanceFilterForm" class="w-100" data-ajax-self="true" onsubmit="return false;">
+        <form id="performanceFilterForm" class="w-100" data-ajax-self="true">
             <div class="row g-3 align-items-end">
                 
                 <!-- Row 1: Session & Academic Dimensions -->
                 <div class="col-12 col-md-6 col-lg-3">
                     <label class="form-label small fw-bold text-dark mb-1">Session</label>
-                    <select id="filter-session" class="filter-select-input">
-                        <option value="-1">All Sessions</option>
+                    <select id="filter-session" class="filter-select-input"
+                            data-active-start="<?php echo htmlspecialchars($def_start, ENT_QUOTES, 'UTF-8'); ?>"
+                            data-active-end="<?php echo htmlspecialchars($def_end, ENT_QUOTES, 'UTF-8'); ?>">
+                        <option value="-1" data-start="<?php echo htmlspecialchars($def_start, ENT_QUOTES, 'UTF-8'); ?>" data-end="<?php echo htmlspecialchars($def_end, ENT_QUOTES, 'UTF-8'); ?>">All Sessions</option>
                         <?php foreach($sessions_list as $s): ?>
-                            <option value="<?php echo (int)$s['id']; ?>" <?php echo !empty($s['is_active']) ? 'selected' : ''; ?>>
+                            <option value="<?php echo (int)$s['id']; ?>"
+                                    data-start="<?php echo htmlspecialchars($s['start_date'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                    data-end="<?php echo htmlspecialchars($s['end_date'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                    <?php echo !empty($s['is_active']) ? 'selected' : ''; ?>>
                                 <?php echo htmlspecialchars($s['session_name'], ENT_QUOTES, 'UTF-8'); ?>
                             </option>
                         <?php endforeach; ?>
@@ -83,7 +88,7 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
                 </div>
 
                 <!-- Row 2: Date Range & Action Buttons -->
-                <div class="col-12 col-lg-6">
+                <div class="col-12 col-lg-7">
                     <label class="form-label small fw-bold text-dark mb-1">Date Range</label>
                     <div class="d-flex flex-column flex-sm-row align-items-center gap-2">
                         <div class="filter-date-input-wrap w-100">
@@ -99,9 +104,17 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
                                    value="<?php echo htmlspecialchars($def_end, ENT_QUOTES, 'UTF-8'); ?>">
                         </div>
                     </div>
+                    <!-- Quick Date Presets -->
+                    <div class="perf-date-presets d-flex flex-wrap align-items-center gap-1 mt-2" role="group" aria-label="Date Range Presets">
+                        <span class="text-muted small me-1"><i class="fas fa-bolt text-warning me-1"></i>Presets:</span>
+                        <button type="button" class="btn btn-xs rounded-pill perf-date-preset-btn" data-preset="current-session">Current Session</button>
+                        <button type="button" class="btn btn-xs rounded-pill perf-date-preset-btn" data-preset="this-month">This Month</button>
+                        <button type="button" class="btn btn-xs rounded-pill perf-date-preset-btn" data-preset="last-30">Last 30 Days</button>
+                        <button type="button" class="btn btn-xs rounded-pill perf-date-preset-btn" data-preset="full-year">Full Academic Year</button>
+                    </div>
                 </div>
 
-                <div class="col-12 col-lg-6 d-flex flex-column flex-sm-row align-items-stretch align-items-lg-center justify-content-lg-end gap-2 pt-2 pt-lg-0">
+                <div class="col-12 col-lg-5 d-flex flex-column flex-sm-row align-items-stretch align-items-lg-center justify-content-lg-end gap-2 pt-2 pt-lg-0">
                     <button type="button" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm d-inline-flex align-items-center justify-content-center gap-2 order-1 order-sm-2 text-nowrap" id="btnApplyPerfFilters">
                         <i class="fas fa-filter"></i>
                         <span>Apply Filters</span>
@@ -109,6 +122,20 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
                     <button type="button" class="btn btn-outline-secondary rounded-pill px-4 py-2 order-2 order-sm-1 text-nowrap text-center" id="btnResetPerfFilters" title="Reset All Filters">
                         <i class="fas fa-rotate-left me-1"></i>Reset
                     </button>
+                </div>
+
+                <!-- Row 3: Active Filter Scope Summary Row -->
+                <div class="col-12 mt-2 pt-2 border-top">
+                    <div class="perf-filter-summary-row d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div class="d-flex align-items-center flex-wrap gap-1">
+                            <span class="perf-filter-summary-label me-1">
+                                <i class="fas fa-sliders text-primary me-1"></i>Active Scope:
+                            </span>
+                            <span id="perfFilterSummaryText" class="perf-filter-summary-text">
+                                Session <?php echo htmlspecialchars($institution['active_session_name'] ?? date('Y'), ENT_QUOTES, 'UTF-8'); ?> &bull; Current Session
+                            </span>
+                        </div>
+                    </div>
                 </div>
 
             </div>
@@ -124,4 +151,17 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
             </select>
         </form>
     </div>
+</div>
+
+<!-- Mobile-only quick active scope summary strip when filter sidebar is collapsed -->
+<div class="d-lg-none glass-panel p-2 px-3 mb-3 d-flex align-items-center justify-content-between gap-2 shadow-xs" id="perfMobileFilterStrip">
+    <div class="d-flex align-items-center gap-2 overflow-hidden text-truncate small">
+        <i class="fas fa-sliders text-primary flex-shrink-0"></i>
+        <span id="perfMobileFilterSummaryText" class="text-truncate text-secondary fw-semibold">
+            Session <?php echo htmlspecialchars($institution['active_session_name'] ?? date('Y'), ENT_QUOTES, 'UTF-8'); ?> &bull; Current Session
+        </span>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2 flex-shrink-0" data-bs-toggle="offcanvas" data-bs-target="#filterSidebar">
+        <i class="fas fa-filter me-1"></i>Filters
+    </button>
 </div>

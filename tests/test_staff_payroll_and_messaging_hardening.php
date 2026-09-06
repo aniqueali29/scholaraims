@@ -32,6 +32,8 @@ $tenantB = 0;
 $staffA1 = 0;
 $staffA2 = 0;
 $staffB1 = 0;
+$modernRunA = 0;
+$modernRunB = 0;
 
 try {
     // -------------------------------------------------------------------------
@@ -171,14 +173,27 @@ try {
     sp_assert(abs(floatval($allRow['net_salary']) - 56000.00) < 0.01, "Persisted net salary mismatch");
 
     // -------------------------------------------------------------------------
-    // 7. Salary Slip Generation & Column Resolution
+    // 7. Modern Compiled Salary Slip Generation & Column Resolution
     // -------------------------------------------------------------------------
-    echo "[Case 7] Testing salary slip generation and column resolution...\n";
-    $slip = StaffService::getSalarySlipData($conn, $payRecordId1, $tenantA);
-    sp_assert(!empty($slip), "Failed to retrieve salary slip for Tenant A record");
-    sp_assert(isset($slip['basic_salary']), "Missing 'basic_salary' alias in salary slip data");
+    echo "[Case 7] Testing compiled payroll salary slip generation and column resolution...\n";
+    $stmt = $conn->prepare("INSERT INTO staff_payroll_runs (institution_id, payroll_month, payroll_year, month_number, run_date, total_staff_count, total_gross_amount, total_deductions_amount, total_net_payable, status, created_by) VALUES (?, 'September', 2026, 9, '2026-09-28', 1, 80000.00, 10000.00, 70000.00, 'finalized', ?)");
+    $stmt->bind_param('ii', $tenantA, $staffA1);
+    $stmt->execute();
+    $modernRunA = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO staff_payroll_items (institution_id, payroll_run_id, staff_id, staff_name, basic_salary, house_rent, medical_allowance, conveyance_allowance, utility_allowance, evening_allowance, special_allowance, arrears, bonus, period_load, total_gross, total_deductions, net_salary) VALUES (?, ?, ?, ?, 75000.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 5000.00, 0.00, 0.00, 80000.00, 10000.00, 70000.00)");
+    $stmt->bind_param('iiis', $tenantA, $modernRunA, $staffA1, $sNameA1);
+    $stmt->execute();
+    $payItemId1 = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $slip = StaffService::getSalarySlipData($conn, $payItemId1, $tenantA);
+    sp_assert(!empty($slip), "Failed to retrieve compiled salary slip for Tenant A record");
+    sp_assert(isset($slip['basic_salary']), "Missing 'basic_salary' in compiled salary slip data");
     sp_assert(abs(floatval($slip['basic_salary']) - 75000.00) < 0.01, "Basic salary in slip mismatch");
-    sp_assert(abs(floatval($slip['deductions']) - 5000.00) < 0.01, "Deductions in slip mismatch");
+    sp_assert(abs(floatval($slip['allowances']) - 5000.00) < 0.01, "Allowances in slip mismatch");
+    sp_assert(abs(floatval($slip['deductions']) - 10000.00) < 0.01, "Deductions in slip mismatch");
     sp_assert(abs(floatval($slip['net_salary']) - 70000.00) < 0.01, "Net salary in slip mismatch");
     sp_assert(($slip['staff_name'] ?? '') === $sNameA1, "Staff name in slip mismatch");
     sp_assert(($slip['institution_name'] ?? '') === $nameA, "Institution name in slip mismatch");
@@ -188,7 +203,7 @@ try {
     // 8. Cross-Tenant Salary Slip Access Protection
     // -------------------------------------------------------------------------
     echo "[Case 8] Testing cross-tenant salary slip access protection...\n";
-    $crossSlip = StaffService::getSalarySlipData($conn, $payRecordId1, $tenantB);
+    $crossSlip = StaffService::getSalarySlipData($conn, $payItemId1, $tenantB);
     sp_assert($crossSlip === null, "Tenant B was able to fetch Tenant A's salary slip data!");
 
     // -------------------------------------------------------------------------
@@ -228,9 +243,16 @@ try {
     // 11. Payroll Export Scoping
     // -------------------------------------------------------------------------
     echo "[Case 11] Testing payroll export data tenant scoping...\n";
-    // Record salary for Tenant B staff
-    $recB = $feeServiceB->recordSalary($staffB1, 9, 2026, 60000.00, 'Tenant B September', 1, $emailB);
-    sp_assert(($recB['status'] ?? '') === 'success', "Failed to record Tenant B salary");
+    $stmt = $conn->prepare("INSERT INTO staff_payroll_runs (institution_id, payroll_month, payroll_year, month_number, run_date, total_staff_count, total_gross_amount, total_deductions_amount, total_net_payable, status, created_by) VALUES (?, 'September', 2026, 9, '2026-09-28', 1, 60000.00, 0.00, 60000.00, 'finalized', ?)");
+    $stmt->bind_param('ii', $tenantB, $staffB1);
+    $stmt->execute();
+    $modernRunB = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO staff_payroll_items (institution_id, payroll_run_id, staff_id, staff_name, basic_salary, total_gross, total_deductions, net_salary) VALUES (?, ?, ?, ?, 60000.00, 60000.00, 0.00, 60000.00)");
+    $stmt->bind_param('iiis', $tenantB, $modernRunB, $staffB1, $sNameB1);
+    $stmt->execute();
+    $stmt->close();
 
     $exportA = StaffService::getPayrollExportData($conn, $tenantA);
     sp_assert(!empty($exportA), "Tenant A export data is empty");
@@ -346,6 +368,8 @@ try {
     // Teardown all test fixtures cleanly
     echo "Teardown: Purging test records...\n";
     if ($tenantA > 0) {
+        $conn->query("DELETE FROM staff_payroll_items WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM staff_payroll_runs WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM staff_payroll WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM sms_queue WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM email_queue WHERE institution_id = {$tenantA}");
@@ -354,6 +378,8 @@ try {
         $conn->query("DELETE FROM institutions WHERE id = {$tenantA}");
     }
     if ($tenantB > 0) {
+        $conn->query("DELETE FROM staff_payroll_items WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM staff_payroll_runs WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM staff_payroll WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM sms_queue WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM email_queue WHERE institution_id = {$tenantB}");

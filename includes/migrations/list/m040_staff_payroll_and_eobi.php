@@ -7,6 +7,24 @@
  */
 
 return function(mysqli $conn): bool {
+    // 0. Table: payroll_settings
+    $sqlSettings = "CREATE TABLE IF NOT EXISTS `payroll_settings` (
+        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        `institution_id` INT UNSIGNED NOT NULL,
+        `basic_rate_percent` DECIMAL(5,2) NOT NULL DEFAULT 63.00,
+        `house_rate_percent` DECIMAL(5,2) NOT NULL DEFAULT 17.00,
+        `medical_rate_percent` DECIMAL(5,2) NOT NULL DEFAULT 10.00,
+        `conveyance_rate_percent` DECIMAL(5,2) NOT NULL DEFAULT 5.00,
+        `default_bank_name` VARCHAR(100) NULL,
+        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY `uk_inst_payroll_settings` (`institution_id`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+
+    if (!$conn->query($sqlSettings)) {
+        return false;
+    }
+
     // 1. Table: payroll_eobi_slabs
     $sqlEobi = "CREATE TABLE IF NOT EXISTS `payroll_eobi_slabs` (
         `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -15,11 +33,15 @@ return function(mysqli $conn): bool {
         `minimum_wage` DECIMAL(10,2) NOT NULL,
         `employee_rate_percent` DECIMAL(5,2) DEFAULT 1.00,
         `employer_rate_percent` DECIMAL(5,2) DEFAULT 5.00,
+        `contribution_basis` ENUM('fixed','minimum_wage','gross_salary') NOT NULL DEFAULT 'fixed',
         `employee_fixed_amount` DECIMAL(10,2) NOT NULL,
         `employer_fixed_amount` DECIMAL(10,2) NOT NULL,
+        `effective_from` DATE NOT NULL DEFAULT '1970-01-01',
+        `effective_to` DATE NULL,
         `is_active` TINYINT(1) DEFAULT 1,
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX `idx_inst` (`institution_id`)
+        INDEX `idx_inst` (`institution_id`),
+        INDEX `idx_inst_active_effective` (`institution_id`, `is_active`, `effective_from`, `effective_to`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
     
     if (!$conn->query($sqlEobi)) {
@@ -47,7 +69,7 @@ return function(mysqli $conn): bool {
         `is_pf_active` TINYINT(1) DEFAULT 0,
         `pf_rate_percent` DECIMAL(5,2) DEFAULT 0.00,
         `disbursement_mode` ENUM('Bank', 'Cash', 'Cheque') DEFAULT 'Bank',
-        `bank_name` VARCHAR(100) DEFAULT 'Bank Alfalah',
+        `bank_name` VARCHAR(100) DEFAULT NULL,
         `bank_account_no` VARCHAR(50) NULL,
         `status` ENUM('active', 'inactive') DEFAULT 'active',
         `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -152,8 +174,8 @@ return function(mysqli $conn): bool {
     ];
 
     $seedStmt = $conn->prepare("INSERT INTO `payroll_eobi_slabs` 
-        (`institution_id`, `slab_name`, `minimum_wage`, `employee_rate_percent`, `employer_rate_percent`, `employee_fixed_amount`, `employer_fixed_amount`, `is_active`)
-        SELECT ?, ?, ?, ?, ?, ?, ?, ?
+        (`institution_id`, `slab_name`, `minimum_wage`, `employee_rate_percent`, `employer_rate_percent`, `contribution_basis`, `employee_fixed_amount`, `employer_fixed_amount`, `effective_from`, `is_active`)
+        SELECT ?, ?, ?, ?, ?, 'fixed', ?, ?, '1970-01-01', ?
         FROM DUAL
         WHERE NOT EXISTS (
             SELECT 1 FROM `payroll_eobi_slabs` WHERE `institution_id` = ? AND `slab_name` = ?

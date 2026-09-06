@@ -141,7 +141,7 @@ class DashboardService {
             if (file_exists($defaultSmallLogo)) {
                 $profilePic = $appBase . 'student_management/assets/img/scholaraims_favicon.png';
             } else {
-                $profilePic = $appBase . 'includes/favicon_icon.php';
+                $profilePic = $appBase . 'favicon.php';
             }
         }
 

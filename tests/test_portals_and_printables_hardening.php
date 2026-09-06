@@ -151,6 +151,9 @@ try {
     $invB = (int)$stmt->insert_id;
     $stmt->close();
 
+    $conn->query("UPDATE institutions SET challan_serial_pattern = '{YEAR_4} - {SEQ_PAD6}', challan_copy_labels = 'Bank Copy\nCampus Copy\nStudent Copy', challan_line_padding = 9 WHERE id = {$tenantA}");
+    $conn->query("UPDATE institutions SET challan_serial_pattern = 'B-{YEAR_2}-{INVOICE_ID}', challan_copy_labels = 'Office Copy\nFamily Copy', challan_line_padding = 2 WHERE id = {$tenantB}");
+
     // Seed Homework Assignments
     $stmt = $conn->prepare("INSERT INTO homework (institution_id, class_name, section, session_id, title, description, due_date, created_by) VALUES (?, ?, 'A', ?, 'Math Homework A', 'Solve page 10', '2026-09-20', ?)");
     $stmt->bind_param('isis', $tenantA, $clsA, $sessA, $emailA);
@@ -234,10 +237,12 @@ try {
     $portalFeeA = FeeService::getStudentPortalInvoices($conn, $studentA, $tenantA);
     sp_assert(count($portalFeeA['invoices']) === 1, "Student A fee invoices should have 1 invoice");
     sp_assert($portalFeeA['invoices'][0]['token'] === $tokenA, "Student A invoice token mismatch");
+    sp_assert(($portalFeeA['class_name'] ?? null) === $clsA, "Student A breadcrumb class should come from the same institution");
 
-    // Cross-tenant: Tenant A querying Student B must yield 0 invoices
+    // Cross-tenant: Tenant A querying Student B must yield 0 invoices and no foreign breadcrumb
     $crossFee = FeeService::getStudentPortalInvoices($conn, $studentB, $tenantA);
     sp_assert(empty($crossFee['invoices']), "Cross-tenant fee invoice query returned data!");
+    sp_assert(($crossFee['class_name'] ?? null) === 'Class', "Cross-tenant fee breadcrumb leaked a foreign student class!");
 
     // -------------------------------------------------------------------------
     // 3. Student Fee Challan Double-Layer Scoping
@@ -249,6 +254,15 @@ try {
     $challanA = $feeServiceA->getPrintChallanData($tokenA, $studentA, true, ['id' => $tenantA]);
     sp_assert(!empty($challanA), "Student A failed to retrieve own print challan data");
     sp_assert((int)($challanA['data']['invoice_id'] ?? 0) === $invA, "Invoice ID mismatch in challan data");
+    sp_assert(($challanA['data']['voucher_no'] ?? '') === '2026 - ' . str_pad((string)$invA, 6, '0', STR_PAD_LEFT), "Tenant A challan serial pattern mismatch");
+    sp_assert(count($challanA['copies'] ?? []) === 3, "Tenant A challan copy labels were not applied");
+    sp_assert(($challanA['line_item_padding'] ?? 0) === 9, "Tenant A challan line padding was not applied");
+
+    $ownChallanB = $feeServiceB->getPrintChallanData($tokenB, $studentB, true, ['id' => $tenantB]);
+    sp_assert(!empty($ownChallanB), "Student B failed to retrieve own print challan data");
+    sp_assert(($ownChallanB['data']['voucher_no'] ?? '') === 'B-26-' . $invB, "Tenant B challan serial pattern mismatch");
+    sp_assert(count($ownChallanB['copies'] ?? []) === 2, "Tenant B challan copy labels were not applied");
+    sp_assert(($ownChallanB['line_item_padding'] ?? 0) === 2, "Tenant B challan line padding was not applied");
 
     // Student B attempting to access Token A must fail
     $crossChallan1 = $feeServiceB->getPrintChallanData($tokenA, $studentB, true, ['id' => $tenantB]);
@@ -261,6 +275,16 @@ try {
     // Student A with correct token but mismatched institution must fail
     $crossChallan3 = $feeServiceB->getPrintChallanData($tokenA, $studentA, true, ['id' => $tenantB]);
     sp_assert($crossChallan3 === null, "Mismatched institution was able to access challan data!");
+
+    $bulkOwn = FeeService::getBulkVoucherData($conn, $tenantA, [$tokenA], ['id' => $tenantA], $studentA, true);
+    sp_assert(count($bulkOwn) === 1, "Student A bulk challan should include their own invoice");
+    sp_assert((int)($bulkOwn[0]['invoice_id'] ?? 0) === $invA, "Student A bulk challan invoice mismatch");
+
+    $bulkCrossStudent = FeeService::getBulkVoucherData($conn, $tenantA, [$tokenA], ['id' => $tenantA], $studentB, true);
+    sp_assert(empty($bulkCrossStudent), "Student role bulk challan leaked another student's invoice!");
+
+    $bulkAdmin = FeeService::getBulkVoucherData($conn, $tenantA, [$tokenA], ['id' => $tenantA], null, false);
+    sp_assert(count($bulkAdmin) === 1, "Admin bulk challan should still include tenant-scoped invoice");
 
     // -------------------------------------------------------------------------
     // 4. Student Homework Submission Audience Scoping

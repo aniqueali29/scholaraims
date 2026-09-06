@@ -13,7 +13,9 @@ if (!isset($_SESSION['user_id'])) {
     http_response_code(401);
     exit('Unauthorized');
 }
-if (!checkPermission('staff_management')) {
+$user_role = $_SESSION['role'] ?? '';
+$allowedRoles = ['admin', 'institution_admin', 'accountant'];
+if (!in_array($user_role, $allowedRoles, true)) {
     http_response_code(403);
     exit('Access denied');
 }
@@ -24,17 +26,21 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $csrfToken = $_POST['csrf_token'] ?? '';
-if (!hash_equals($_SESSION['csrf_token'] ?? '', $csrfToken)) {
+if (empty($csrfToken) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $csrfToken)) {
     http_response_code(403);
     exit('Invalid request token');
 }
 
 $id = intval($_POST['id'] ?? 0);
-$institution_id = $_SESSION['institution_id'] ?? 1;
+$institution = requireInstitutionApproval($conn);
+$institution_id = (int)$institution['id'];
 
 $pay = StaffService::getSalarySlipData($conn, $id, $institution_id);
 
-if (!$pay) die("Record not found");
+if (!$pay) {
+    http_response_code(404);
+    die("Record not found");
+}
 
 $status_text = strtoupper($pay['status']);
 $appRootUrl = getAppBaseUrl();

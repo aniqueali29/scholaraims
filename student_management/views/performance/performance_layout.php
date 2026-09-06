@@ -20,12 +20,14 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
+    <link rel="stylesheet" href="assets/css/ui_components.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/performance.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>
     <?php include('../includes/layout/nav.php'); ?>
 <?php else: ?>
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
+    <link rel="stylesheet" href="assets/css/ui_components.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/performance.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
@@ -42,16 +44,17 @@ if (!$isAjax): ?>
 </div>
 
 <!-- Academic Risk Policy Configuration Modal (Shared Component) -->
-<div class="modal fade academic-risk-modal" id="academicRiskModal" tabindex="-1" aria-labelledby="academicRiskModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-            <?php
-            $is_modal = true;
-            include(__DIR__ . '/../settings/components/academic_risk_policy.php');
-            ?>
-        </div>
+<div class="modal fade cg-settings-modal academic-risk-modal" id="academicRiskModal" tabindex="-1" aria-labelledby="academicRiskModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <?php
+        $is_modal = true;
+        include(__DIR__ . '/../settings/components/academic_risk_policy.php');
+        ?>
     </div>
 </div>
+
+<!-- Student Quick Preview Offcanvas Drawer -->
+<?php include(__DIR__ . '/student_preview_drawer.php'); ?>
 
 <script src="assets/js/performance.js?v=<?php echo getAssetVersion(); ?>"></script>
 

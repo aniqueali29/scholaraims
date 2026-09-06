@@ -89,12 +89,22 @@ window.showToast = function(message, type = 'danger', delay = 5000) {
     </div>
     `;
 
-    // Inject into container
-    const container = document.querySelector('.toast-container');
+    // Inject into the dedicated high-layer container. Keep it attached directly
+    // to <body> so parent stacking contexts from SPA modules cannot trap it
+    // behind Bootstrap modals/backdrops.
+    let container = document.querySelector('.toast-container-high');
     if (!container) {
-        console.error('Toast container not found!');
-        return;
+        container = document.createElement('div');
+        container.className = 'toast-container position-fixed bottom-0 end-0 p-3 toast-container-high';
     }
+    document.body.appendChild(container);
+    container.classList.remove('top-0');
+    container.classList.add('bottom-0', 'end-0');
+    container.style.setProperty('z-index', '2147483647', 'important');
+    container.style.setProperty('position', 'fixed', 'important');
+    container.style.setProperty('right', '0', 'important');
+    container.style.setProperty('bottom', '0', 'important');
+    container.style.setProperty('top', 'auto', 'important');
     
     // Create element from string
     const tempDiv = document.createElement('div');
@@ -306,7 +316,16 @@ if (!window._toast_style_applied) {
     if (cspNonce) toastStyle.setAttribute('nonce', cspNonce);
     toastStyle.innerHTML = `
         .slide-in-bottom { animation: slideInBottom 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) both; }
-        .toast-container-high { z-index: 10600; }
+        .toast-container,
+        .toast-container-high {
+            position: fixed !important;
+            z-index: 2147483647 !important;
+            pointer-events: none;
+        }
+        .toast-container .toast,
+        .toast-container-high .toast {
+            pointer-events: auto;
+        }
         .smart-confirm-modal { z-index: 11050; display: none; }
         .smart-confirm-modal.is-open { display: block; }
         .smart-confirm-dialog {

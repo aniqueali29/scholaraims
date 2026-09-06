@@ -38,7 +38,10 @@
 
         fetch(ajaxUrl, {
             method: 'POST',
-            body: formData
+            body: formData,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
         })
         .then(r => r.json())
         .then(data => {
@@ -99,10 +102,14 @@
         }
 
         const ajaxUrl = typeof getAjaxTargetUrl === 'function'
-            ? getAjaxTargetUrl(`settings/save_role_ajax.php?action=get_role&id=${id}`)
-            : `settings/save_role_ajax.php?action=get_role&id=${id}`;
+            ? getAjaxTargetUrl(`settings/save_role_ajax.php?action=get_role&id=${id}&ajax=1`)
+            : `settings/save_role_ajax.php?action=get_role&id=${id}&ajax=1`;
 
-        fetch(ajaxUrl)
+        fetch(ajaxUrl, {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
         .then(r => r.text())
         .then(html => {
             const content = document.getElementById('roleEditContent');
@@ -135,7 +142,10 @@
 
         fetch(ajaxUrl, {
             method: 'POST',
-            body: formData
+            body: formData,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
         })
         .then(r => r.json())
         .then(data => {
@@ -182,7 +192,10 @@
 
             fetch(ajaxUrl, {
                 method: 'POST',
-                body: formData
+                body: formData,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
             })
             .then(r => r.json())
             .then(data => {

@@ -29,81 +29,93 @@ class ModuleService {
                 'desc'  => 'Core module for managing student profiles, admissions, and records.',
                 'icon'  => 'ti ti-users',
                 'color' => '#4f46e5',
-                'locked' => true
+                'locked' => true,
+                'items' => ['Student Profiles', 'Enrollment Records', 'Class/Section Assignment', 'Student Portal Access']
             ],
             'attendance' => [
                 'name'  => 'Attendance System',
                 'desc'  => 'Track subject-wise and daily card-scanning attendance.',
                 'icon'  => 'ti ti-calendar-time',
-                'color' => '#0ea5e9'
+                'color' => '#0ea5e9',
+                'items' => ['Subject Attendance', 'Attendance Records', 'Card Scan Kiosk', 'Daily Scan Records']
             ],
             'performance' => [
                 'name'  => 'Performance Analytics',
                 'desc'  => 'Generate reports and analyze student academic progress.',
                 'icon'  => 'ti ti-chart-bar',
-                'color' => '#10b981'
+                'color' => '#10b981',
+                'items' => ['Performance Dashboard', 'Progress Analytics', 'Subject Ranking']
             ],
             'finance' => [
                 'name'        => 'Finance & Fees',
                 'desc'        => 'Manage fee structures, payments, and financial records.',
                 'icon'        => 'ti ti-cash',
                 'color'       => '#f59e0b',
-                'sub_modules' => ['fee_invoices']
+                'sub_modules' => ['fee_invoices'],
+                'items'       => ['Fee Structures', 'Fee Invoices', 'Fee Reports', 'Payroll & EOBI', 'Accounting Daybook']
             ],
             'academics' => [
                 'name'        => 'Academics Suite',
                 'desc'        => 'Includes Homework, Quizzes, and Online Classes management.',
                 'icon'        => 'ti ti-book-2',
                 'color'       => '#8b5cf6',
-                'sub_modules' => ['homework', 'quizzes', 'online_classes']
+                'sub_modules' => ['homework', 'quizzes', 'online_classes'],
+                'items'       => ['Assessment Setup', 'Homework', 'Online Classes', 'Quizzes']
             ],
             'registration' => [
-                'name'        => 'Online Registration',
-                'desc'        => 'Form builder for admissions and registration record tracking.',
+                'name'        => 'Online Admissions',
+                'desc'        => 'Online admission form builder and applicant record tracking.',
                 'icon'        => 'ti ti-user-plus',
                 'color'       => '#ec4899',
-                'sub_modules' => ['registration_form', 'registration_records']
+                'sub_modules' => ['registration_form', 'registration_records'],
+                'items'       => ['Admission Form Builder', 'Admission Records', 'Public Applicant Portal']
             ],
             'admit_cards' => [
                 'name'        => 'Admit Card Designer',
                 'desc'        => 'Customize and generate provisional admit cards for registrations.',
                 'icon'        => 'ti ti-id-badge',
                 'color'       => '#14b8a6',
-                'sub_modules' => ['admit_card_builder']
+                'sub_modules' => ['admit_card_builder'],
+                'items'       => ['Admit Card Builder', 'Printable Admit Cards', 'Roll Slip Verification']
             ],
             'id_cards' => [
                 'name'        => 'Student ID Cards',
                 'desc'        => 'Professional ID card builder with custom layout and theme options.',
                 'icon'        => 'ti ti-id-badge-2',
                 'color'       => '#6366f1',
-                'sub_modules' => ['id_card_builder']
+                'sub_modules' => ['id_card_builder'],
+                'items'       => ['ID Card Designer', 'Batch ID Card Printing']
             ],
             'qr_generator' => [
                 'name'  => 'Bulk QR Generator',
                 'desc'  => 'Generate and print high-quality QR codes for students in bulk.',
                 'icon'  => 'ti ti-qrcode',
-                'color' => '#f59e0b'
+                'color' => '#f59e0b',
+                'items' => ['Bulk QR Code Generator', 'Printable QR Sheets']
             ],
             'announcements' => [
                 'name'        => 'Communications',
                 'desc'        => 'Manage announcements, email, SMS, and communication logs.',
                 'icon'        => 'ti ti-speakerphone',
                 'color'       => '#f43f5e',
-                'sub_modules' => ['communication_logs', 'email_center', 'sms_monitoring']
+                'sub_modules' => ['communication_logs', 'email_center', 'sms_monitoring'],
+                'items'       => ['Announcements', 'Communication Logs', 'Email Center', 'SMS Monitor']
             ],
             'core_setup' => [
                 'name'        => 'Core School Setup',
                 'desc'        => 'Manage Departments, Classes, Sections, and Subjects configuration.',
                 'icon'        => 'ti ti-settings',
                 'color'       => '#64748b',
-                'sub_modules' => ['departments', 'manage_classes', 'subjects', 'timetable']
+                'sub_modules' => ['departments', 'manage_classes', 'subjects', 'timetable'],
+                'items'       => ['Departments', 'Classes & Sections', 'Subjects', 'Timetable']
             ],
             'library' => [
                 'name'        => 'Library Management',
                 'desc'        => 'Manage book catalogs, shelf locations, and track loans/fines for students & staff.',
                 'icon'        => 'ti ti-books',
                 'color'       => '#10b981',
-                'sub_modules' => ['library_books', 'library_transactions', 'student_library', 'staff_library']
+                'sub_modules' => ['library_books', 'library_transactions', 'student_library', 'staff_library'],
+                'items'       => ['Library Analytics', 'Book Inventory', 'Book Transactions', 'Student Library', 'Staff Library']
             ]
         ];
     }

@@ -34,7 +34,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 
         <div class="details-section">
             <div class="headings">
-                <div class="row-kv">Voucher #: <?php echo (int)$data['invoice_id']; ?></div>
+                <div class="row-kv">Voucher #: <?php echo htmlspecialchars((string)($data['voucher_no'] ?? $data['invoice_id'])); ?></div>
                 <div class="row-kv">Acc #: <?php echo htmlspecialchars($acc_num); ?></div>
                 <div class="row-kv"><b><?php echo htmlspecialchars($bank_name); ?></b></div>
             </div>
@@ -54,6 +54,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                 </tr>
             </thead>
             <tbody>
+                <?php $linePadding = max(1, (int)($line_item_padding ?? 1)); ?>
                 <tr>
                     <td class="desc-cell">
                         <?php echo htmlspecialchars($data['title']); ?>
@@ -62,6 +63,12 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                         <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($data['total_amount']); ?>/=
                     </td>
                 </tr>
+                <?php for ($i = 1; $i < $linePadding; $i++): ?>
+                    <tr>
+                        <td class="desc-cell">&nbsp;</td>
+                        <td class="text-center-cell">&nbsp;</td>
+                    </tr>
+                <?php endfor; ?>
                 <tr class="total-row">
                     <td class="text-center-cell">Total:</td>
                     <td class="text-center-cell"><?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($data['total_amount']); ?>/=</td>

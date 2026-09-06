@@ -11,6 +11,7 @@
 require_once(__DIR__ . '/app_context.php');
 require_once(__DIR__ . '/performance_helper.php');
 require_once(__DIR__ . '/GradingEngine.php');
+require_once(__DIR__ . '/AttachmentService.php');
 
 class PerformanceService {
 
@@ -140,7 +141,7 @@ class PerformanceService {
 
         try {
             // Sessions
-            $sess_query = "SELECT id, session_name, is_active FROM academic_sessions WHERE institution_id = ? ORDER BY is_active DESC, session_name DESC";
+            $sess_query = "SELECT id, session_name, is_active, start_date, end_date FROM academic_sessions WHERE institution_id = ? ORDER BY is_active DESC, session_name DESC";
             if ($stmt = $conn->prepare($sess_query)) {
                 $stmt->bind_param("i", $institution_id);
                 $stmt->execute();
@@ -548,6 +549,293 @@ class PerformanceService {
     }
 
     /**
+     * Get compact academic performance snapshot for a student (Quick Preview Drawer).
+     */
+    public static function getStudentPerformanceSnapshot(
+        mysqli $conn,
+        int $institution_id,
+        int $student_id,
+        array $user_tech_ids = [],
+        bool $isAdmin = false
+    ): array {
+        // Non-admin callers must have explicit technology assignments; fail closed otherwise
+        if (!$isAdmin && empty($user_tech_ids)) {
+            return ['success' => false, 'message' => 'Student not found or access denied'];
+        }
+
+        // 1. Student identity & demographics (strictly tenant-scoped & technology-scoped)
+        $q = "SELECT s.id, s.name, s.roll_no, s.class_name, s.section, s.username as student_token,
+                     s.session_id, s.technology_id, s.student_image,
+                     CASE WHEN d.id IS NOT NULL THEN t.name ELSE NULL END as technology_name
+              FROM students s
+              LEFT JOIN technologies t ON s.technology_id = t.id
+              LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = ?
+              WHERE s.id = ? AND s.institution_id = ?";
+        $params = [$institution_id, $student_id, $institution_id];
+        $types = "iii";
+
+        if (!$isAdmin) {
+            $inPlaceholders = implode(',', array_fill(0, count($user_tech_ids), '?'));
+            $q .= " AND s.technology_id IN ($inPlaceholders)";
+            foreach ($user_tech_ids as $tid) {
+                $params[] = (int)$tid;
+                $types .= "i";
+            }
+        }
+
+        $stmt = $conn->prepare($q);
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Database error: ' . $conn->error];
+        }
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $student = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$student) {
+            return ['success' => false, 'message' => 'Student not found or access denied'];
+        }
+
+        $session_id = (int)($student['session_id'] ?? 1);
+        $className = $student['class_name'] ?? '';
+        $section = $student['section'] ?? '';
+        $technologyId = (int)($student['technology_id'] ?? 0);
+        $imageFile = basename((string)($student['student_image'] ?? ''));
+        $photoUrl = '';
+        if ($imageFile !== '' && !in_array($imageFile, ['placeholder.png', 'student_default.png'], true) && AttachmentService::resolveFilePath($imageFile)) {
+            $photoUrl = (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/') . 'attachment/' . rawurlencode($imageFile);
+        }
+
+        // 2. Attendance Summary
+        $attStmt = $conn->prepare("SELECT
+            COUNT(*) as total_days,
+            SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
+            SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
+            SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
+            SUM(CASE WHEN status = 'leave' THEN 1 ELSE 0 END) as excused
+            FROM global_attendance
+            WHERE student_id = ? AND institution_id = ?");
+        $attStats = ['total_days' => 0, 'present' => 0, 'absent' => 0, 'late' => 0, 'excused' => 0];
+        if ($attStmt) {
+            $attStmt->bind_param("ii", $student_id, $institution_id);
+            $attStmt->execute();
+            $attRes = $attStmt->get_result()->fetch_assoc();
+            if ($attRes) $attStats = $attRes;
+            $attStmt->close();
+        }
+
+        $totalDays = (int)($attStats['total_days'] ?? 0);
+        $presentDays = (int)($attStats['present'] ?? 0) + (int)($attStats['late'] ?? 0);
+        $attendancePercentage = $totalDays > 0 ? round(($presentDays / $totalDays) * 100, 1) : null;
+
+        // 3. Academic Metrics & Subject Breakdown (GradingEngine)
+        $gradingMetrics = GradingEngine::computeAcademicMetrics($conn, $student_id, $institution_id, $session_id);
+        $subjectMetricsMap = GradingEngine::computeBulkSubjectMetrics($conn, [$student_id], $institution_id, $session_id);
+        $studentSubjMetrics = $subjectMetricsMap[$student_id] ?? [];
+
+        $subjectNames = [];
+        $subjectStmt = $conn->prepare("SELECT id, subject_name
+                                     FROM subjects
+                                     WHERE institution_id = ?
+                                       AND (technology_id = ? OR technology_id = 0 OR technology_id IS NULL)
+                                       AND (class_name = ? OR class_name = '' OR class_name IS NULL)
+                                       AND (section = ? OR section = '' OR section IS NULL)
+                                       AND (is_archived = 0 OR is_archived IS NULL)
+                                     ORDER BY subject_name ASC");
+        if ($subjectStmt) {
+            $subjectStmt->bind_param("iiss", $institution_id, $technologyId, $className, $section);
+            $subjectStmt->execute();
+            $sRes = $subjectStmt->get_result();
+            while ($r = $sRes->fetch_assoc()) {
+                $subjectNames[(int)$r['id']] = $r['subject_name'];
+            }
+            $subjectStmt->close();
+        }
+
+        foreach ($studentSubjMetrics as $subId => $_m) {
+            $subId = (int)$subId;
+            if (!isset($subjectNames[$subId])) {
+                $subjectNames[$subId] = 'Subject #' . $subId;
+            }
+        }
+
+        $failedSubjectsCount = 0;
+        $subjectBreakdown = [];
+        foreach ($subjectNames as $subId => $subjectName) {
+            $m = $studentSubjMetrics[$subId] ?? null;
+            $subAvg = $m['subject_academic_average'] ?? null;
+            $gradeDetails = self::getGradeDetails($subAvg);
+            if ($subAvg !== null && $subAvg < 50.0) {
+                $failedSubjectsCount++;
+            }
+            $subjectBreakdown[] = [
+                'subject_id' => $subId,
+                'subject_name' => $subjectName,
+                'average' => $subAvg !== null ? round($subAvg, 1) : null,
+                'grade' => $gradeDetails['grade'] ?? '-',
+                'coverage' => round($m['subject_coverage'] ?? 0, 1),
+                'evidence_status' => $m['evidence_status'] ?? 'No Assessments'
+            ];
+        }
+
+        usort($subjectBreakdown, function($a, $b) {
+            if ($a['average'] === null && $b['average'] === null) return 0;
+            if ($a['average'] === null) return 1;
+            if ($b['average'] === null) return -1;
+            return $b['average'] <=> $a['average'];
+        });
+
+        // 4. Academic Risk Evaluation
+        require_once __DIR__ . '/AcademicRiskService.php';
+        $riskSettings = AcademicRiskService::getEffectiveSettings($conn, $institution_id, $session_id);
+        $riskEvidence = [
+            'student_id'                => $student_id,
+            'academic_average'          => $gradingMetrics['academic_average'],
+            'academic_data_available'   => ($gradingMetrics['academic_average'] !== null),
+            'graded_assessment_count'   => ($gradingMetrics['assessment_coverage'] ?? 0) > 0 ? 1 : 0,
+            'attendance_rate'           => $attendancePercentage,
+            'total_att_days'            => $totalDays,
+            'attendance_data_available' => ($totalDays > 0),
+            'attendance_data_complete'  => ($totalDays > 0),
+            'assessed_subjects_count'   => count($studentSubjMetrics),
+            'failed_subjects_count'     => $failedSubjectsCount
+        ];
+        $riskEval = AcademicRiskService::evaluateStudentRisk($riskEvidence, $riskSettings);
+
+        // 5. Missed Assessments (Past Due Homework & Past Quizzes without submission/attempt)
+        $missedAssessments = [];
+        if (!empty($className)) {
+            // Overdue unsubmitted homework
+            $hwStmt = $conn->prepare("SELECT h.id, h.title, h.due_date, s.subject_name
+                                     FROM homework h
+                                     LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
+                                     WHERE h.institution_id = ? AND h.class_name = ?
+                                       AND h.due_date < CURDATE()
+                                       AND NOT EXISTS (
+                                           SELECT 1 FROM homework_submissions hs
+                                           WHERE hs.homework_id = h.id AND hs.student_id = ?
+                                       )
+                                     ORDER BY h.due_date DESC
+                                     LIMIT 5");
+            if ($hwStmt) {
+                $hwStmt->bind_param("isi", $institution_id, $className, $student_id);
+                $hwStmt->execute();
+                $hwRes = $hwStmt->get_result();
+                while ($row = $hwRes->fetch_assoc()) {
+                    $missedAssessments[] = [
+                        'type' => 'Homework',
+                        'title' => $row['title'],
+                        'subject' => $row['subject_name'] ?? 'General',
+                        'due_date' => $row['due_date']
+                    ];
+                }
+                $hwStmt->close();
+            }
+
+            // Past unattempted quizzes
+            $quizStmt = $conn->prepare("SELECT q.id, q.title, q.end_time, s.subject_name
+                                       FROM quizzes q
+                                       LEFT JOIN subjects s ON q.subject_id = s.id AND s.institution_id = q.institution_id
+                                       WHERE q.institution_id = ? AND q.class_name = ?
+                                         AND q.end_time < NOW()
+                                         AND NOT EXISTS (
+                                             SELECT 1 FROM quiz_attempts qa
+                                             WHERE qa.quiz_id = q.id AND qa.student_id = ?
+                                         )
+                                       ORDER BY q.end_time DESC
+                                       LIMIT 5");
+            if ($quizStmt) {
+                $quizStmt->bind_param("isi", $institution_id, $className, $student_id);
+                $quizStmt->execute();
+                $quizRes = $quizStmt->get_result();
+                while ($row = $quizRes->fetch_assoc()) {
+                    $dueStr = (!empty($row['end_time']) && strpos($row['end_time'], '0000') === false) ? substr($row['end_time'], 0, 10) : 'Overdue';
+                    $missedAssessments[] = [
+                        'type' => 'Quiz',
+                        'title' => $row['title'],
+                        'subject' => $row['subject_name'] ?? 'General',
+                        'due_date' => $dueStr
+                    ];
+                }
+                $quizStmt->close();
+            }
+        }
+
+
+        // 6. Recent Results (Exam / Performance entries)
+        $recentResults = [];
+        $recStmt = $conn->prepare("SELECT p.id, p.marks, p.max_marks, p.percentage, p.grade, p.exam_date, p.exam_type, p.exam_name,
+                                          s.subject_name, ae.title as event_title
+                                   FROM performance p
+                                   JOIN subjects s ON p.subject_id = s.id AND s.institution_id = p.institution_id
+                                   LEFT JOIN assessment_events ae ON p.assessment_event_id = ae.id
+                                   WHERE p.student_id = ? AND p.institution_id = ?
+                                   ORDER BY p.exam_date DESC, p.created_at DESC
+                                   LIMIT 6");
+        if ($recStmt) {
+            $recStmt->bind_param("ii", $student_id, $institution_id);
+            $recStmt->execute();
+            $recRes = $recStmt->get_result();
+            while ($row = $recRes->fetch_assoc()) {
+                $marks = (float)$row['marks'];
+                $maxMarks = (float)$row['max_marks'];
+                $pct = $row['percentage'] !== null ? (float)$row['percentage'] : ($maxMarks > 0 ? round(($marks / $maxMarks) * 100, 1) : null);
+                $recentResults[] = [
+                    'id' => (int)$row['id'],
+                    'exam_date' => $row['exam_date'],
+                    'exam_type' => $row['exam_type'] ?: 'Assessment',
+                    'exam_name' => $row['exam_name'] ?: ($row['event_title'] ?: $row['exam_type']),
+                    'subject_name' => $row['subject_name'],
+                    'marks' => $marks,
+                    'max_marks' => $maxMarks,
+                    'percentage' => $pct,
+                    'grade' => $row['grade'] ?: '-'
+                ];
+            }
+            $recStmt->close();
+        }
+
+        $overallGrade = self::getGradeDetails($gradingMetrics['academic_average']);
+
+        return [
+            'success' => true,
+            'data' => [
+                'student' => [
+                    'id' => (int)$student['id'],
+                    'name' => $student['name'],
+                    'roll_no' => $student['roll_no'] ?: 'N/A',
+                    'class_name' => $student['class_name'] ?: 'N/A',
+                    'section' => $student['section'] ?: '-',
+                    'technology_name' => $student['technology_name'] ?? '',
+                    'student_token' => $student['student_token'],
+                    'photo_url' => $photoUrl
+                ],
+                'summary' => [
+                    'academic_average' => $gradingMetrics['academic_average'] !== null ? round($gradingMetrics['academic_average'], 1) : null,
+                    'coverage' => round($gradingMetrics['assessment_coverage'] ?? 0, 1),
+                    'grade' => $overallGrade['grade'] ?? 'N/A',
+                    'grade_class' => $overallGrade['class'] ?? 'grade-muted',
+                    'attendance_percentage' => $attendancePercentage,
+                    'attendance_present' => (int)$attStats['present'] + (int)$attStats['late'],
+                    'attendance_total' => $totalDays,
+                    'failed_subjects_count' => $failedSubjectsCount,
+                    'missed_assessments_count' => count($missedAssessments)
+                ],
+                'risk' => [
+                    'status' => $riskEval['status'] ?? 'Insufficient Data',
+                    'is_at_risk' => !empty($riskEval['is_at_risk']),
+                    'status_badge_class' => $riskEval['status_badge_class'] ?? 'status-insufficient',
+                    'matched_rules' => $riskEval['matched_rules'] ?? [],
+                    'reasons' => $riskEval['reasons'] ?? []
+                ],
+                'subject_breakdown' => $subjectBreakdown,
+                'missed_assessments' => $missedAssessments,
+                'recent_results' => $recentResults
+            ]
+        ];
+    }
+
+    /**
      * Compute Student Portal Performance view metrics (Exams, Quizzes, HW, Weighted index)
      */
     public static function getStudentPortalPerformance(mysqli $conn, int $student_id): array {
@@ -758,13 +1046,21 @@ class PerformanceService {
         $riskSettings = AcademicRiskService::resolveSettings($riskSettings);
 
         $students = [];
-        $total_weighted_pct = 0;
         $top_weighted_score = 0;
         $top_performer = 'N/A';
         $eligible_student_found = false;
         $at_risk_count = 0;
         $global_categories = [];
         
+        $grade_bands = [
+            'A+' => ['count' => 0, 'min_pct' => 90.0, 'max_pct' => 100.0, 'label' => 'A+ (90-100%)', 'color' => '#10b981'],
+            'A'  => ['count' => 0, 'min_pct' => 80.0, 'max_pct' => 89.9,  'label' => 'A (80-89%)',   'color' => '#059669'],
+            'B'  => ['count' => 0, 'min_pct' => 70.0, 'max_pct' => 79.9,  'label' => 'B (70-79%)',   'color' => '#3b82f6'],
+            'C'  => ['count' => 0, 'min_pct' => 60.0, 'max_pct' => 69.9,  'label' => 'C (60-69%)',   'color' => '#f59e0b'],
+            'D'  => ['count' => 0, 'min_pct' => 50.0, 'max_pct' => 59.9,  'label' => 'D (50-59%)',   'color' => '#64748b'],
+            'F'  => ['count' => 0, 'min_pct' => 0.0,  'max_pct' => 49.9,  'label' => 'F (<50%)',     'color' => '#ef4444'],
+        ];
+
         foreach ($raw_students as $row) {
             $sid = (int)$row['id'];
             $metrics = $gradingMetrics[$sid] ?? ['academic_average' => 0.0, 'assessment_coverage' => 0.0, 'earned_points' => 0.0, 'categories' => []];
@@ -795,11 +1091,25 @@ class PerformanceService {
             $weighted_score = $metrics['academic_average'];
              
             $row['weighted_score'] = $weighted_score;
+            $row['academic_average'] = $weighted_score;
             $row['assessment_coverage'] = $metrics['assessment_coverage'];
             $row['avg_exam_score'] = $weighted_score; // fallback for legacy views
             $row['avg_quiz_score'] = 0; // legacy
             $row['avg_hw_score'] = 0; // legacy
             $row['rank_eligible'] = $metrics['assessment_coverage'] > 0 ? true : false;
+
+            if ($row['rank_eligible'] && $weighted_score !== null) {
+                $gradeDetails = self::getGradeDetails($weighted_score);
+                $g = $gradeDetails['grade'];
+                if (isset($grade_bands[$g])) {
+                    $grade_bands[$g]['count']++;
+                }
+                $row['grade'] = $g;
+                $row['grade_class'] = $gradeDetails['class'];
+            } else {
+                $row['grade'] = '-';
+                $row['grade_class'] = 'grade-muted';
+            }
             
             $riskStats = [
                 'academic_average' => $metrics['academic_average'],
@@ -824,8 +1134,6 @@ class PerformanceService {
                     $eligible_student_found = true;
                 }
             }
-            
-            $total_weighted_pct += $weighted_score;
         }
         
         if (!$eligible_student_found) {
@@ -867,19 +1175,35 @@ class PerformanceService {
             $t_stmt->close();
         }
 
-        // 5. Overall Pass Rate
+        // 5. Overall Pass Rate, Average Score & Grade Distribution
         $passed_count = 0;
         $assessed_count = 0;
+        $assessed_weighted_sum = 0.0;
         foreach ($students as $stu) {
-            if ($stu['rank_eligible']) {
+            if ($stu['rank_eligible'] && $stu['weighted_score'] !== null) {
                 $assessed_count++;
+                $assessed_weighted_sum += (float)$stu['weighted_score'];
                 if ($stu['weighted_score'] >= AcademicRiskService::SCHOLARAIMS_BASELINE_PASS_MARK) {
                     $passed_count++;
                 }
             }
         }
         $pass_rate = $assessed_count > 0 ? round(($passed_count / $assessed_count) * 100, 1) : 0;
+        $avg_score = $assessed_count > 0 ? round($assessed_weighted_sum / $assessed_count, 1) : 0;
         $insufficient_data_count = count($students) - $assessed_count;
+
+        $grade_distribution = [];
+        foreach ($grade_bands as $gKey => $gMeta) {
+            $count = $gMeta['count'];
+            $pct = $assessed_count > 0 ? round(($count / $assessed_count) * 100, 1) : 0.0;
+            $grade_distribution[] = [
+                'grade' => $gKey,
+                'label' => $gMeta['label'],
+                'count' => $count,
+                'percentage' => $pct,
+                'color' => $gMeta['color']
+            ];
+        }
 
         $total_students = max(1, count($students));
         $avg_coverage = 0;
@@ -890,7 +1214,7 @@ class PerformanceService {
             'success' => true,
             'students' => $students,
             'stats' => [
-                'avg' => round($total_weighted_pct / $total_students, 1),
+                'avg' => $avg_score,
                 'pass_rate' => $pass_rate,
                 'assessed_count' => $assessed_count,
                 'total_enrolled' => count($students),
@@ -901,7 +1225,8 @@ class PerformanceService {
                 'risk_policy' => $riskSettings,
                 'category_breakdown' => $category_breakdown,
                 'trend_labels' => $trend_labels,
-                'trend_data' => $trend_data
+                'trend_data' => $trend_data,
+                'grade_distribution' => $grade_distribution
             ]
         ];
     }
@@ -1401,5 +1726,3 @@ if (!function_exists('getGradeDetails')) {
         return PerformanceService::getGradeDetails($percentage !== null ? floatval($percentage) : null);
     }
 }
-
-

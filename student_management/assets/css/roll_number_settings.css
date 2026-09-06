@@ -71,8 +71,8 @@
 /* 2-Column Workstation Grid */
 .rn-grid-main {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 420px;
-    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1fr) 370px;
+    gap: 1.25rem;
     align-items: start;
 }
 
@@ -119,17 +119,20 @@
 /* 1-Click Preset Badges */
 .rn-presets-bar {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+    flex-wrap: nowrap;
+    gap: 0.35rem;
     margin-bottom: 1.25rem;
+    width: 100%;
+    align-items: center;
 }
 
 .rn-preset-item {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.45rem 0.95rem;
-    font-size: 0.82rem;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0.32rem 0.55rem;
+    font-size: 0.74rem;
     font-weight: 600;
     color: var(--sa-text-muted);
     background: var(--sa-surface);
@@ -137,6 +140,8 @@
     border-radius: var(--sa-radius-pill);
     cursor: pointer;
     transition: all 0.2s ease;
+    white-space: nowrap;
+    flex: 0 0 auto;
 }
 
 .rn-preset-item:hover {
@@ -531,4 +536,90 @@
 
 .rn-data-table tr:hover td {
     background: #fbfcfe;
+}
+
+/* Helper typography, badge & lateral guide classes */
+.rn-btn-header-link {
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+.rn-header-icon {
+    color: var(--sa-primary);
+    font-size: 1.25rem;
+}
+.rn-header-icon-success {
+    font-size: 1.3rem;
+}
+.rn-badge-active-pill {
+    background: #eef0ff;
+    color: #4b49ac;
+    font-weight: 700;
+    padding: 6px 14px;
+}
+.rn-badge-success-pill {
+    background: #dcfce7;
+    color: #15803d;
+    font-weight: 700;
+    padding: 6px 14px;
+}
+.rn-toggle-title {
+    font-size: 0.9rem;
+    color: var(--sa-text-primary);
+}
+.rn-toggle-desc {
+    font-size: 0.8rem;
+}
+.rn-evaluator-pill-label {
+    font-size: 0.72rem;
+    color: rgba(255,255,255,0.7);
+    font-weight: 600;
+}
+.rn-lateral-guide-title {
+    font-size: 0.95rem;
+    color: var(--sa-text-primary);
+}
+.rn-lateral-step-icon {
+    background: #eef0ff;
+    color: #4b49ac;
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+}
+.rn-lateral-step-title {
+    font-size: 0.92rem;
+    color: var(--sa-text-primary);
+}
+.rn-lateral-step-desc {
+    font-size: 0.85rem;
+}
+.rn-sim-card-muted {
+    background: #f8fafc;
+}
+.rn-sim-desc {
+    font-size: 0.82rem;
+    margin-bottom: 1rem;
+}
+.rn-btn-simulate {
+    background: #16a34a;
+    box-shadow: 0 4px 14px rgba(22, 163, 74, 0.35);
+}
+.rn-lateral-sim-val {
+    color: #16a34a;
+    letter-spacing: 0.5px;
+}
+.rn-scope-code {
+    color: var(--sa-primary-dark);
+    font-weight: 700;
+}
+.rn-seq-badge {
+    background: #eef0ff;
+    color: #4b49ac;
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+.rn-btn-reset-seq {
+    font-size: 0.78rem;
 }

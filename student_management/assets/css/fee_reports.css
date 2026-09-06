@@ -556,3 +556,40 @@
     .fee-report-custom-dates > div { justify-content: space-between; }
     .fee-report-custom-dates .date-input { flex: 1; }
 }
+
+/* ==========================================================================
+   7. Fee Reports Clean Semantic Classes (Zero-Inline-Style Hardening)
+   ========================================================================== */
+.fee-report-date-label {
+    font-size: 0.78rem;
+}
+.sa-btn-export {
+    min-width: 110px;
+}
+.sa-export-menu {
+    min-width: 220px;
+}
+.report-col-date {
+    width: 120px;
+}
+.report-col-receipt {
+    width: 100px;
+}
+.report-col-student {
+    min-width: 190px;
+}
+.report-col-class {
+    width: 110px;
+}
+.report-col-session {
+    width: 145px;
+}
+.report-col-invoice {
+    min-width: 190px;
+}
+.report-col-method {
+    width: 135px;
+}
+.report-col-amount {
+    width: 125px;
+}

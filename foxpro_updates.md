@@ -1,0 +1,551 @@
+# FoxPro Finance Updates & Feature Parity Guide
+
+_Last updated: 2026-09-07_
+
+This file tracks how the legacy Visual FoxPro finance workflows map into ScholarAIMS and what still needs to be implemented. It complements `foxpro.md`, `logic_foxpro.md`, and `issue.md`.
+
+## Purpose
+
+The goal is not to copy one college's FoxPro setup exactly. The goal is to preserve the strong operational logic from FoxPro and rebuild it as configurable, tenant-scoped ScholarAIMS product behavior.
+
+Every finance feature must follow the project baseline:
+
+- Thin controller -> domain service -> view partials.
+- 100% prepared SQL.
+- Every query scoped by `institution_id`.
+- CSRF on state-changing endpoints.
+- No native `alert()`, `confirm()`, or `prompt()`.
+- No inline styles or inline event handlers in touched UI.
+- Fresh-install schema and migrations must stay aligned.
+
+## Current Finance Parity Snapshot
+
+| FoxPro area | Legacy source | ScholarAIMS current coverage | Status | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Staff payroll gross split | `employee.dbf`, `salary.dbf` | `includes/PayrollService.php` | Implemented | Supports configurable 63/17/10/5/5 style salary allocation. |
+| Payroll monthly run | `salary.dbf`, payroll forms/reports | `PayrollService.php`, `student_management/payroll.php`, payroll views/assets | Implemented | Draft/final payroll lifecycle exists with duplicate finalization protection. |
+| EOBI employee/employer split | `sessi_eobi.scx`, `eobi.frx` | `PayrollService.php`, EOBI slabs/settings | Implemented | Employee/employer contribution engine exists with effective policy slabs. |
+| Payroll disbursement accounting | Payroll/bank/cash reports | `PayrollService.php`, `DaybookService.php` | Implemented | Payroll finalization posts CPV/BPV style daybook vouchers through automated hooks. |
+| Fee plan/invoice engine | `fee.dbf`, `other_fee.dbf` | `includes/FeeService.php` | Implemented | Fee plans, invoices, payments, discounts, late fees, bulk operations, and reports exist. |
+| Direct-entry/lateral fee handling | `direct2ndyear.scx`, fee schedule fields | `FeeService.php`, `fee_plan_items` metadata | Implemented | Uses `academic_year_no`, `installment_no`, and `skip_for_direct_entry` instead of hardcoded FoxPro year rules. |
+| Challan numbering | `voucher.scx`, `voucher_mas.dbf` | `FeeService.php`, `fee_challan_sequences`, institution challan settings | Implemented | Supports configurable sequence scope and serial pattern instead of hardcoding Bank Alfalah format. |
+| Printable challan layout | `voucher1.frx` | fee print views/CSS | Implemented | Supports configurable copy labels and line padding. |
+| Fee payment daybook hook | Cash/bank receipt flows | `FeeService.php`, `DaybookService.php` | Implemented | Fee payments post CRV/BRV vouchers with source duplicate protection. |
+| Daybook vouchers | `vouch.dbf`, `cash_rec.scx`, `bank_rec.scx` | `DaybookService.php`, `student_management/daybook.php` | Implemented | CRV, BRV, CPV, BPV, JV, voucher types, account heads, cashbook/bankbook summary. |
+| Balanced voucher posting | Daybook ledger | `DaybookService.php` | Implemented | Debit/credit validation, transaction use, tenant-scoped voucher numbering, duplicate source guard. |
+| Admit card fee blocking | `exam_3rd_conv_print.scx` | `includes/ExamPolicyService.php` | Implemented | Configurable clearance rules tied to fee heads/invoice balances. |
+| SBTE/session marks policy | `sessional.scx`, `marks.scx`, `result.scx` | `ExamPolicyService.php` | Implemented / policy-level | Configurable assessment components and grace rules exist. |
+| Staff loans/advances | `ADVANCE.DBF`, `loan.DBF`, `tax_leaves.DBF` | `PayrollService.php`, payroll Loans & Advances tab, `staff_loan_accounts`, `staff_loan_recoveries` | Implemented | Tenant-scoped loan/advance accounts with manual recoveries, pause/resume, and ledger tracking. |
+| Excess leave deduction | `tax_leaves.DBF` | `PayrollService.php`, `payroll_settings`, `staff_payroll_month_adjustments` | Implemented | Configurable salary day divisor (default 30), paid leave allowance, gross or basic basis, tenant-scoped month adjustments, and manual override guard. |
+| Late joining deduction | `tax_leaves.DBF` | `PayrollService.php`, `users.joining_date` | Implemented | Automatic pro-ration from join date (deducts non-worked pre-joining days) using configured divisor and basis. |
+| SESSI statutory workflow | `sessi_eobi.scx` | `PayrollService.php`, `payroll_sessi_policies`, payroll views/assets | Implemented | Tenant-scoped SESSI policies (fixed/gross/basic basis, wage ceiling, dual employee/employer rates), staff eligibility/override, monthly schedule, and compilation integration. |
+| Bank scroll import/reconciliation | bank challan/payment workflow | `FeeService.php`, `student_management/fees.php`, Bank Scroll tab/views/assets, `fee_bank_scroll_batches`, `fee_bank_scroll_rows` | Implemented | Tenant-scoped CSV upload, alias header parsing, staged matching engine, exception CSV export, and FeeService::recordPayment() posting with Daybook BRV hooks. |
+| Cheque payroll register/export | `salary72.frx` legacy parity | `PayrollService.php`, `StaffService.php`, `student_management/export_payroll.php`, payroll views/assets | Implemented | Tenant-scoped cheque register query, separate bank/cheque disbursement tabs, formula-sanitized CSV export, formal signature layout, and dedicated Daybook BPV hooks (`payroll_run_cheque`). |
+
+## Completed Productization Updates
+
+### Fee & Challan Engine
+
+ScholarAIMS now treats the old Bank Alfalah and four-copy challan model as an institution preset, not as a product-wide hardcode.
+
+Current product behavior includes:
+
+- Institution-level challan settings.
+- Configurable challan copy labels.
+- Configurable line-item padding for print alignment.
+- Configurable challan serial pattern.
+- Dedicated challan sequence scopes: invoice, institution, year, or session.
+- Fee plan metadata for installment number and academic year.
+- Direct-entry skip rules through fee-plan item configuration.
+- Tenant-scoped invoice/payment queries.
+- Daybook voucher hooks for fee payments.
+
+### Payroll & EOBI
+
+Current product behavior includes:
+
+- Configurable gross salary allocation percentages.
+- EOBI slabs with employee and employer shares.
+- EOBI exemption handling.
+- Staff salary structures.
+- Monthly payroll generation and finalization.
+- Disbursement modes: Bank, Cash, Cheque.
+- Automated accounting hooks for payroll disbursement.
+- Duplicate finalization protection.
+
+### Accounting & Daybook
+
+Current product behavior includes:
+
+- Tenant-scoped account heads.
+- Configurable voucher types.
+- CRV, BRV, CPV, BPV, and JV support.
+- Cashbook and bankbook impact flags.
+- Balanced voucher posting.
+- Source-module/source-id duplicate prevention.
+- Immutable voucher numbering.
+- Daily filtered daybook view.
+- Automated account mappings for fee and payroll hooks.
+
+### Exam Fee Clearance
+
+Current product behavior includes:
+
+- Configurable admit-card clearance policies.
+- Fee-head and invoice-balance based blocking.
+- Grace rules and assessment weighting at policy level.
+- Tenant-scoped eligibility checks.
+
+## Current FoxPro Work Status
+
+FoxPro finance parity is currently treated as **complete and verified** for the v4.3.0 release candidate. The remaining FoxPro migration work is paused until the next product decision.
+
+### Completed Finance Parity
+
+These areas have been implemented in ScholarAIMS with tenant scoping, prepared SQL, CSRF-protected state changes, modern UI feedback, and proportional automated tests:
+
+- Staff payroll gross salary split and monthly payroll run lifecycle.
+- EOBI employee/employer contribution workflow.
+- SESSI statutory workflow and monthly schedules.
+- Income tax withholding engine with configurable slabs.
+- Excess leave and late joining deduction workflow.
+- Staff loans/advances with manual recovery, payroll auto-recovery, pause/resume, settlement, rollback safety, and audit-safe recovery rows.
+- Fee plan, invoice, challan, discount, installment, late-fee, payment, and void lifecycle.
+- Bank scroll upload, staged reconciliation, exception export, and approved posting.
+- Accounting daybook, chart of accounts, voucher types, CRV/BRV/CPV/BPV/JV posting, cashbook/bankbook impact flags, and automated accounting hooks.
+- Bank payroll schedule and cheque payroll register/export (`salary60.frx` / `salary72.frx` parity).
+- Finance print/export hardening, browser regression coverage, performance indexes, pagination/event-listener fixes, modal responsiveness, and shared toast/confirmation polish.
+
+### Remaining FoxPro Backlog
+
+These items are intentionally left for later work and should not block the completed finance modernization sign-off.
+
+#### P1 — SBTE Examination & Sessional Marks Full Module
+
+Current status: **Partial / policy-level implemented**.
+
+Existing coverage includes configurable exam/admit-card policies through `includes/ExamPolicyService.php`, including fee-clearance style blocking and grace/weighting policy foundations. Full FoxPro parity still needs a dedicated product pass.
+
+Remaining behavior to implement or verify:
+
+- Sessional marks entry workflow.
+- SBTE 20% sessional + 80% board result calculation.
+- Practical/theory alternate weighting where required.
+- Board exam marks entry/import.
+- Pass/fail/absent/withheld/grace/not-entered result states.
+- Grace marks application with raw marks and grace stored separately.
+- Admit card/defaulter clearance UI and reports.
+- Tenant-scoped exam result reports and print/export flows.
+
+Suggested starting files:
+
+- `logic_foxpro.md`
+- `foxpro.md`
+- `includes/ExamPolicyService.php`
+- `includes/PerformanceService.php`
+- `student_management/performance_ajax.php`
+- `student_management/views/performance/*`
+- `student_management/assets/js/performance.js`
+- `student_management/assets/css/performance.css`
+- `student_management/views/settings/components/academic_risk_policy.php`
+- `includes/migrations/list/m049_exam_policy_settings.php`
+- `tests/test_exam_policy_service.php`
+
+#### P2 — Automated FoxPro ETL Pipeline
+
+Current status: **Dry-run tooling exists / full import parity pending**.
+
+Existing files include `tools/migrate_foxpro_to_mysql.php` and `tests/test_foxpro_etl_dry_run.php`. A later phase should decide which legacy tables are imported into live customer databases and which remain archival/reference-only.
+
+Remaining behavior to implement or verify:
+
+- DBF import coverage for selected FoxPro domains.
+- CP1252/OEM encoding conversion into UTF-8.
+- FoxPro soft-deleted record filtering.
+- Legacy-to-modern ID mapping tables or reports.
+- Tenant-safe import mode.
+- Dry-run summary showing inserted, skipped, invalid, duplicate, and unmapped rows.
+- Rollback-safe real import mode if approved.
+
+Suggested starting files:
+
+- `logic_foxpro.md`
+- `foxpro.md`
+- `tools/migrate_foxpro_to_mysql.php`
+- `tests/test_foxpro_etl_dry_run.php`
+- `includes/FeeService.php`
+- `includes/PayrollService.php`
+- `includes/RollNumberService.php`
+- `includes/ExamPolicyService.php`
+
+#### P2 — Historical Student/Fee/Payroll Archive Migration
+
+Current status: **Pending product decision**.
+
+FoxPro contains large historical datasets, including old admissions, old fee registers, and payroll archives. ScholarAIMS has active operational modules, but historical import/display requirements need a separate decision because they affect storage size, search performance, and report UX.
+
+Decision needed later:
+
+- Import full history into active tables, import into archive tables, or keep as external reference.
+- Which old reports must remain searchable by student, staff, roll number, challan number, month, and year.
+- Whether imported legacy records are editable, read-only, or locked audit records.
+
+#### P3 — Legacy Report Parity Beyond Finance
+
+Current status: **Pending inventory**.
+
+FoxPro contains many `.frx` report layouts. Finance-critical print/export flows are modernized, but non-finance report parity still needs a scoped report inventory.
+
+Remaining behavior to review later:
+
+- SBTE reports.
+- Admission/register reports.
+- Student certificate/recommendation/verification letters.
+- Staff HR reports outside payroll finance.
+- Any government/statutory reports not already covered by payroll/EOBI/SESSI.
+
+## Resume Guide for Later FoxPro Work
+
+When FoxPro work resumes, start with the backlog item selected by product priority. Do not reopen completed finance phases unless a bug is reported.
+
+Recommended next feature when ready:
+
+1. **SBTE Examination & Sessional Marks Full Module** — highest product value remaining.
+2. **Automated FoxPro ETL Pipeline** — required if legacy data must be imported into new installations.
+3. **Historical Archive Migration** — only after deciding archive vs active-table strategy.
+4. **Legacy Report Parity Inventory** — convert only reports that are still operationally useful.
+
+Baseline commands for any resumed FoxPro phase:
+
+```powershell
+C:\xampp\php\php.exe -l <touched PHP file>
+node -c <touched JS file>
+git diff --check
+C:\xampp\php\php.exe tests/test_endpoint_security_guards.php
+```
+
+For finance regression safety after touching shared finance code:
+
+```powershell
+C:\xampp\php\php.exe tests/test_finance_reconciliation_and_lifecycle.php
+C:\xampp\php\php.exe tests/test_payroll_and_eobi_lifecycle.php
+C:\xampp\php\php.exe tests/test_automated_accounting_hooks.php
+cd tests/e2e
+npm.cmd test -- --project=chromium specs/40_finance_browser_regression_pack.spec.js
+```
+
+## Next Recommended Task
+
+FoxPro parity work is **paused**. Continue with the next user-selected product task.
+
+If the next task is release-focused, run **Production Distribution & Packaging Verification** using `tools/build_release_package.php` and `RELEASE_CHECKLIST.md`.
+
+If the next task is feature-focused, start from the paused backlog above, preferably **SBTE Examination & Sessional Marks Full Module**.
+## Update Log
+
+### 2026-09-07 — Phase 10 Finance Final Security Review / Release Gate
+
+Completed final security, correctness, browser regression, and release-gate verification across all finance-sensitive modules and shared assets:
+
+- **Security Boundary Gate**:
+  - 100% of finance endpoints enforce strict session authentication (`auth/login.php` redirect or 401 Unauthorized for APIs).
+  - 100% of stateful POST mutations, print sheets, and CSV exports enforce CSRF tokens (403 Forbidden on missing/invalid token).
+  - Zero GET mutation endpoints across all finance controllers.
+  - Multi-tenant boundary isolation enforced on 100% of reads and writes via prepared statements scoped to `institution_id` (fail-closed).
+  - Bank scroll CSV upload strictly validates file type, extension (`.csv`), MIME type, and size limits.
+  - Anti-CSV injection protection active across all table and file export handlers.
+  - Zero native browser dialogs (`alert()`, `confirm()`, `prompt()`) detected across all specs; modern `showToast()` uses a body-attached bottom-right high-layer container above Bootstrap modals, while `smartConfirm()` uses the shared centered modal layer.
+- **Financial Correctness Gate**:
+  - Full financial reconciliation confirmed: `Invoices == Payments == Fee Reports == Daybook == Dashboard Metrics`.
+  - Daybook CRV/BRV/CPV/BPV/JV balanced ledger lines verified across cash, bank, and journal vouchers.
+  - Payroll gross/net, EOBI, SESSI, income tax withholding, leave deductions, and loan auto-recovery verified across all calculation tiers.
+  - Finalized payroll runs verified immutable; re-finalization and re-posting operations are idempotent and fail-closed.
+- **Performance & Pagination Gate**:
+  - Verified Phase 9 composite indexes (`idx_fi_inst_sess_id`, `idx_fi_inst_sess_status_id`, `idx_acc_vouchers_inst_date_id`, `idx_payroll_runs_inst_year_month`).
+  - Invoice search input debouncing (400ms) and inflight locks (`window.invoiceNavInflight`) prevent duplicate network dispatches and race conditions.
+  - Inter-module SPA transitions (Fees <-> Daybook <-> Payroll) execute with zero event handler stacking.
+- **Real Browser UI & Responsive Gate**:
+  - Modals across Daybook, Fees, and Payroll open centered and scroll internally on all devices.
+  - Responsive layouts tested at 375px (mobile) and 768px (tablet) maintain zero horizontal scroll (`scrollWidth <= clientWidth + 1`).
+  - Floating action bar safe clearance (`padding-bottom: 90px`) guarantees uninterrupted pagination access.
+- **Verification Summary**:
+  - `tools/run_database_migrations.php`: Up to date.
+  - `php -l` across 46 finance PHP files: 100% PASS (0 syntax errors).
+  - `node -c` across finance JS files & specs: 100% PASS (0 syntax errors).
+  - `git diff --check`: 100% PASS (0 whitespace errors).
+  - `tools/audit_modernization.php`: 100% PASS.
+  - `tools/audit_route_security.php`: 100% PASS (all routes protected).
+  - `tests/test_endpoint_security_guards.php`: PASS.
+  - `tests/test_finance_reconciliation_and_lifecycle.php`: 11/11 cases PASS.
+  - `tests/test_payroll_and_eobi_lifecycle.php`: 20/20 sections PASS.
+  - `tests/test_automated_accounting_hooks.php`: 55/55 assertions PASS.
+  - `specs/32_finance_lifecycle_reconciliation.spec.js`: 10/10 PASS (1.4m).
+  - `specs/39_daybook_modal_behavior.spec.js`: 8/8 PASS (1.4m).
+  - `specs/40_finance_browser_regression_pack.spec.js`: 9/9 PASS (1.4m).
+  - `specs/41_finance_performance_pagination.spec.js`: 4/4 PASS (30.0s).
+  - **Overall Status**: **PASS — APPROVED FOR PRODUCTION RELEASE SIGN-OFF**.
+
+### 2026-09-07 — Phase 9 Finance Performance & Pagination Audit
+
+Conducted full performance, query efficiency, DOM rendering, and browser event binding audit across all finance modules (Fees/Invoices, Fee Reports, Accounting Daybook, Payroll & Statutory, and Bank Scroll Reconciliation):
+
+- **Database Index Optimization (`m057_finance_performance_indexes.php` & `schema.sql`)**:
+  - Analyzed slow query logs and unindexed table scans on high-traffic finance tables.
+  - Added composite indexes:
+    - `fee_invoices`: `idx_fi_inst_sess_id (institution_id, session_id, id)` and `idx_fi_inst_sess_status_id (institution_id, session_id, status, id)` to optimize invoice overview filtering and pagination.
+    - `accounting_vouchers`: `idx_acc_vouchers_inst_date_id (institution_id, voucher_date, id)` to eliminate unindexed table scans on date-range daybook filters.
+    - `staff_payroll_runs`: `idx_payroll_runs_inst_year_month (institution_id, payroll_year, month_number)` for fast payroll run lookups.
+  - Executed migration and verified schema synchronization via `MigrationRunner`.
+- **Backend Query Plan Tuning (`includes/FeeService.php`)**:
+  - In `getInvoicesOverview()`, optimized the `COUNT(*)` total records query to dynamically omit table joins on `technologies` and `departments` unless active technology or department filters are specified.
+- **Client-Side Event Listener Idempotency & Debounce**:
+  - **Fee Invoices (`assets/js/fee_invoices.js`)**:
+    - Wrapped document event listeners with `window.feeInvoicesDelegatedEventsBound` idempotency guard.
+    - Integrated 400ms search input debounce on `#invoiceSearch` and navigation lock via `window.invoiceNavInflight` to prevent race conditions and duplicate AJAX dispatches.
+  - **Accounting Daybook (`assets/js/daybook.js`)**:
+    - Replaced hard `window.location.reload()` calls with `reloadDaybookModule(tab)` using SPA `loadModule()`.
+    - Added element-level idempotency guards (`dataset.listenerBound`) on forms and filter inputs.
+    - Converted voucher view, account edit, and voucher type edit buttons to document event delegation guarded by `window.daybookDelegatedEventsBound`.
+  - **Fees & Bank Scroll (`assets/js/fees.js`)**:
+    - Guarded bank scroll document click listeners with `window.feesBankScrollEventsBound`.
+    - Idempotent click bindings on `#bank_scroll` tab and finance tabs navigation.
+  - **Payroll & Statutory (`assets/js/payroll.js`)**:
+    - Implemented `addIdempotentListener()` utility across all payroll sub-tabs, forms, and filter controls.
+    - Guarded document click listeners with `window.payrollLoanClickBound` and `window.payrollActionsClickBound`.
+    - Replaced hard `location.reload()` with `reloadPayrollModule(tab)`.
+- **Responsive Clearance (`assets/css/fee_invoices.css`)**:
+  - Added safe bottom clearance (`padding-bottom: 90px`) to `.finance-container` on desktop and mobile (`max-width: 767.98px`) to ensure floating multi-select action bars never obstruct pagination controls.
+- **Playwright Test Suite (`tests/e2e/specs/41_finance_performance_pagination.spec.js`)**:
+  - **41.01**: Verified rapid search keystrokes are debounced (400ms) with at most 1-2 network dispatches and `window.invoiceNavInflight` cleanly locks/unlocks.
+  - **41.02**: Inter-module SPA switching (Fees -> Daybook -> Payroll -> Daybook) preserves idempotency with zero event listener stacking.
+  - **41.03**: Small-screen responsive viewports (375px and 768px) maintain zero horizontal overflow (`scrollWidth <= clientWidth + 1`) and verified floating action bar clearance.
+  - **41.04**: Daybook voucher view modal opens centered and cleanly via delegated event listener.
+- **Verification**:
+  - PHP Lint: 0 syntax errors on all modified files.
+  - JS Lint (`node -c`): 0 syntax errors on all modified files.
+  - `git diff --check`: 0 errors.
+  - `test_finance_reconciliation_and_lifecycle.php`: 11 passed | 0 failed.
+  - `test_payroll_and_eobi_lifecycle.php`: 20 sections passed | 0 failed.
+  - `test_automated_accounting_hooks.php`: 55 passed | 0 failed.
+  - `test_endpoint_security_guards.php`: passed.
+  - `specs/32_finance_lifecycle_reconciliation.spec.js`: 10 passed | 0 failed (1.1m).
+  - `specs/39_daybook_modal_behavior.spec.js`: 8 passed | 0 failed (49.7s).
+  - `specs/40_finance_browser_regression_pack.spec.js`: 9 passed | 0 failed (1.5m).
+  - `specs/41_finance_performance_pagination.spec.js`: 4 passed | 0 failed (23.9s).
+  - Total 31/31 real browser finance regression tests passed (100%).
+
+### 2026-09-07 — Phase 8 Real Browser Finance Regression Pack
+
+Implemented comprehensive, real browser Playwright E2E coverage for finance-sensitive UI flows across Fees, Invoices, Daybook, Payroll, EOBI, SESSI, Bank Scroll Reconciliation, and Print/Export endpoints:
+
+- **Automated Fixtures (`tests/e2e/setup_finance_regression_fixtures.php`)**:
+  - Isolated fixture manager supporting deterministic `setup` and `cleanup` CLI workflows.
+  - Creates isolated test entities prefixed with `E2E_TEST_FRP_` (student, 3 invoices [matched, partial, paid], staff user, salary structure, staff loan account, and CSV statement file).
+  - Clean cascade deletion during teardown across `fee_bank_scroll_rows`, `fee_bank_scroll_batches`, `fee_payments`, `fee_invoices`, `students`, `staff_loan_recoveries`, `staff_loan_accounts`, `staff_salary_structures`, `users`, and temporary CSV files. Zero data leaks.
+- **Playwright Regression Spec (`tests/e2e/specs/40_finance_browser_regression_pack.spec.js`)**:
+  - **40.01**: Bank scroll reconciliation tab, KPI metrics cards, batch history table, and centered upload modal presentation without console errors.
+  - **40.02**: Bank scroll CSV upload, batch review workspace, status filter pills (`all`, `matched`, `partial`, `duplicate`, `unmatched`, `invalid`), and exception export download verification.
+  - **40.03**: Post payment flow engaging `smartConfirm`, cancellation state preservation, and single-row payment posting to invoices and Daybook.
+  - **40.04**: Payroll console tab switching (`runs`, `structures`, `loans`, `bank`, `eobi`, `settings`) and active tab URL persistence.
+  - **40.05**: Payroll modals (`#compilePayrollModal`, `#monthAdjustmentsModal`, `#eobiPolicyModal`, `#taxSlabModal`, `#sessiPolicyModal`) centered presentation and internal scroll behavior.
+  - **40.06**: Staff loan creation (`#staffLoanForm`), ledger rendering, action dropdowns, Pause/Resume lifecycle with `smartConfirm`, and recovery modal.
+  - **40.07**: Bank Advice, EOBI Schedule, SESSI Schedule sub-tabs, and safe CSV export warning toasts when data is empty.
+  - **40.08**: Responsive viewport checks across 375x667 (mobile) and 768x1024 (tablet) ensuring zero horizontal overflow (`scrollWidth <= clientWidth + 1`).
+  - **40.09**: Finance print/export endpoint security guards rejecting unauthenticated, cross-tenant, and non-CSRF requests (`export_payroll.php` 403 on no CSRF; `print_salary.php` 405 on GET, 403 on no CSRF; `fees.php` exception export CSRF guard).
+- **Bugs Discovered & Fixed**:
+  - **CSRF Token Desynchronization (`fees.php`)**: Destructive per-request CSRF token rotation in `fees.php` caused race conditions during rapid or parallel AJAX requests in the SPA. Fixed by stabilizing the session token across AJAX responses while maintaining strict validation.
+  - **Form Hijacking in SPA Wrapper (`views/fees/modals.php`)**: `#bankScrollUploadForm` was missing `data-ajax-self="true"`, causing `app_router.js`'s global form submit listener to intercept the submission and wipe the `#module-content` container upon receiving a JSON response. Added `data-ajax-self="true"` and `method="POST"`.
+  - **Duplicate Submit Listeners (`fees.js`)**: Delegated submit listener on `document` and direct listener on `#bankScrollUploadForm` caused double execution. Consolidated into delegated listener with inflight debounce guards.
+- **Verification**:
+  - `specs/40_finance_browser_regression_pack.spec.js`: 9 passed | 0 failed (1.0m).
+  - `specs/32_finance_lifecycle_reconciliation.spec.js`: 10 passed | 0 failed (56.5s).
+  - `specs/39_daybook_modal_behavior.spec.js`: 8 passed | 0 failed (52.7s).
+  - Total 27/27 real browser finance regression tests passed (100%).
+
+### 2026-09-06 — Phase 7 Finance Reports / Export & Print Hardening
+
+Hardened all downloadable finance documents, print sheets, and CSV/PDF export endpoints:
+
+- **Security & Authorization**:
+  - Enforced strict session authentication and RBAC finance/payroll permissions on all print and export scripts (`export_payroll.php`, `print_salary.php`, `print_challan.php`, `fee_reports.php`).
+  - Strict `institution_id` tenant scoping and prepared SQL statements on dynamic parameters.
+  - IDOR prevention: verified all invoice, salary slip, payroll run, and scroll batch records belong to the authenticated user's institution before streaming output.
+  - Strict CSRF token verification on stateful export triggers; restricted `print_salary.php` to HTTP POST (`405 Method Not Allowed` on GET).
+  - Anti-CSV injection: wrapped dynamic text cells with formula sanitization (`cleanCsvField()`).
+
+### 2026-09-06 — Phase 6 Bank Scroll Upload & Reconciliation
+
+Implemented secure, tenant-scoped Bank Scroll Upload, Staged Reconciliation, and Centralized Daybook Posting workflow (`bank challan/payment workflow` FoxPro parity):
+
+- **Database & Migration (`m056_fee_bank_scroll_reconciliation.php` & `schema.sql`)**:
+  - Created `fee_bank_scroll_batches`: `id`, `institution_id`, `uploaded_by`, `original_filename`, `stored_filename`, `bank_name`, `statement_date`, `status` (`uploaded`, `reviewed`, `posted`, `failed`), `total_rows`, `matched_rows`, `exception_rows`, `posted_rows`, `created_at`, `updated_at`.
+  - Created `fee_bank_scroll_rows`: `id`, `institution_id`, `batch_id`, `row_number`, `reference_no`, `paid_amount`, `paid_date`, `raw_payload`, `matched_invoice_id`, `match_status` (`matched`, `partial`, `duplicate`, `unmatched`, `invalid`, `posted`), `exception_reason`, `posted_payment_id`, `created_at`, `updated_at`.
+  - Added indexes on `(institution_id, batch_id)`, `(institution_id, reference_no)`, `(institution_id, matched_invoice_id)`, and `(batch_id, match_status)`.
+  - Added unique composite key `(institution_id, reference_no, paid_amount, paid_date)` to prevent duplicate bank transactions across batches.
+- **Service Layer (`includes/FeeService.php`)**:
+  - Updated `recordPayment()` with optional `$paymentDate = null` parameter, defaulting to `CURDATE()` if omitted while preserving historical statement dates from bank scrolls.
+  - Implemented `uploadBankScroll()`:
+    - Centralized upload validation restricting to genuine CSV MIME types and extensions.
+    - Flexible header alias mapping (`consumer_number`, `challan_no`, `reference_no`; `amount`, `paid_amount`; `date`, `paid_date`, `transaction_date`).
+    - Staged matching against `fee_invoices` without mutating invoice balances during upload scan.
+    - Status assignment: `matched` (exact outstanding balance), `partial` (less than outstanding), `duplicate` (invoice already paid, duplicate reference in batch, or previously posted duplicate bank reference), `unmatched` (reference not found for institution), `invalid` (non-positive amount, unparseable date, or overpayment exceeding outstanding balance).
+  - Implemented `getBankScrollBatches()`, `getBankScrollBatchDetails()`, and `getBankScrollBatchRows()` with tenant scoping and optional status filtering.
+  - Implemented `postBankScrollRows()`:
+    - Atomically processes selected matched/partial rows.
+    - Calls centralized `FeeService::recordPayment()` with statement date and `payment_method = 'bank_transfer'`.
+    - Automatically triggers Daybook BRV automated accounting voucher hooks.
+    - Stores `posted_payment_id` on each row and transitions status to `posted`.
+    - Idempotent: skips already posted rows without duplicate payments or vouchers.
+  - Implemented `exportBankScrollExceptions()`: streams CSV containing only unmatched, duplicate, and invalid exception rows with exception reasons.
+- **Controller & AJAX (`student_management/fees.php`)**:
+  - Added AJAX actions: `upload_bank_scroll`, `get_bank_scroll_batches`, `get_bank_scroll_batch_rows`, `post_bank_scroll_rows`, `export_bank_scroll_exceptions`.
+  - Added 4th navigation pill "Bank Scroll Reconciliation" (`#bank_scroll`).
+  - Added strict RBAC finance permission guard before POST dispatcher (`checkPermission('finance') || checkPermission('fee_invoices')`).
+- **UI & Presentation (`student_management/views/fees/tab_bank_scroll.php`, `modals.php`, `fees.css`, `fees.js`)**:
+  - Added Bank Scroll tab with summary KPI cards (Batches Uploaded, Rows Reconciled, Exceptions Pending, Total Reconciled PKR).
+  - Added Batch Upload History table with status badges, row metrics, and Review Batch action.
+  - Added Batch Reconciliation Review section with status filter pills (`all`, `matched`, `partial`, `duplicate`, `unmatched`, `invalid`, `posted`), itemized row table, select all/individual checkboxes, "Post Matched & Partial Rows" primary action, and "Download Exception CSV" button.
+  - Added `#uploadBankScrollModal` with bank name, statement date, CSV file picker, and instructions.
+  - Zero inline JS, zero inline styles, custom toast notifications (`showToast()`), and modal confirmation (`smartConfirm()`).
+- **Automated Verification**:
+  - Extended `tests/test_finance_reconciliation_and_lifecycle.php` with Case 11 covering all 14 lifecycle assertions: non-mutating upload scan, match accuracy (`matched`, `partial`, `duplicate`, `unmatched`, `invalid`, `overpayment`), posting matched row creates `fee_payments` and Daybook BRV, posting partial row updates invoice with remaining balance, idempotent re-posting prevention, duplicate reference detection across batches, exception CSV correctness, and multi-tenant boundary isolation. All 11 cases in the test suite pass cleanly (100% pass rate).
+  - Verified `tests/test_automated_accounting_hooks.php` (55 passed | 0 failed).
+  - Verified `tests/test_endpoint_security_guards.php` (passed).
+  - Verified Playwright E2E `specs/32_finance_lifecycle_reconciliation.spec.js` (10 passed | 0 failed).
+
+### 2026-09-07 — FoxPro Parity: Cheque Payroll Register & Export Completion (`salary72.frx`)
+
+Completed and verified explicit Visual FoxPro feature parity for the **Cheque Payroll Register & Export** (`salary72.frx` legacy parity) in the ScholarAIMS Payroll & EOBI module:
+
+- **Service Layer (`includes/PayrollService.php`, `includes/StaffService.php`, `includes/DaybookService.php`)**:
+  - `PayrollService::getMonthlyChequeRegister(int $institutionId, int $runId)`: Queries `staff_payroll_items` joined with `staff_salary_structures` and `payroll_settings` to output tenant-scoped cheque register records with designation, CNIC, bank drawn on, cheque/PO number, and net amount.
+  - `PayrollService::getPayrollSummaryByMode()`: Returns `cheque_items` and distinct mode summary alongside bank items.
+  - `StaffService::getChequeRegisterExportData()`: Fetches export-ready records with formula-injection sanitization.
+  - `StaffService::exportChequeRegister()`: Generates formula-sanitized CSV and printable HTML layout with formal signature blocks (Prepared By, Checked By, Accounts Officer, Principal / Director).
+  - `DaybookService::postPayrollDisbursementVouchers()`: Maps Cheque disbursements to `sourceModule = 'payroll_run_cheque'` with dedicated BPV voucher type and distinct narration, eliminating duplicate key collisions with `payroll_run_bank`.
+- **AJAX & Controller (`student_management/payroll_ajax.php`, `student_management/export_payroll.php`)**:
+  - Added thin controller actions: `'get_cheque_register'` in `payroll_ajax.php`.
+  - Added support for `export_type = 'cheque_register'` in `export_payroll.php` with CSRF verification and tenant isolation.
+- **UI & Presentation (`student_management/views/payroll/payroll_layout.php`, `payroll.js`)**:
+  - Tab 1: Added `.btn-view-cheque` ("Cheque Register") to the payroll run dropdown menu.
+  - Tab 3: Added sub-pills (`#subtab-bank-btn` and `#subtab-cheque-btn`), preserving `#bankScheduleContent` under `#disbursement-bank-pane` and adding `#chequeScheduleContent` under `#disbursement-cheque-pane`.
+  - Added header buttons for `export-cheque-csv` and `print-cheque-register`.
+  - JavaScript: Added `window.viewChequeRegister()`, `renderChequeRegister()`, `window.exportChequeScheduleCsv()`, and `window.printChequeRegister()`.
+  - Backward compatibility: Preserved all existing `#tab-bank`, `#bankScheduleContent`, and `export-bank-csv` selectors.
+- **Automated Verification**:
+  - Added Section 21 to `tests/test_payroll_and_eobi_lifecycle.php` covering salary72 items, summary breakdown, export data, cross-tenant isolation, and automated Daybook BPV voucher hooks (All 21 sections PASS).
+  - Verified `tests/test_fee_salary_route_retirement.php` (PASS).
+  - Verified `tests/test_automated_accounting_hooks.php` (55/55 PASS).
+  - Verified `tests/test_endpoint_security_guards.php` (PASS).
+  - Verified Playwright browser regression pack:
+    - `specs/37_staff_communication_and_configuration.spec.js` (9/9 PASS).
+    - `specs/40_finance_browser_regression_pack.spec.js` (9/9 PASS).
+    - `specs/41_finance_performance_pagination.spec.js` (4/4 PASS).
+  - Validated zero git whitespace errors (`git diff --check`).
+
+### 2026-09-06 — Phase 5 SESSI Statutory Workflow
+
+Implemented configurable, tenant-scoped Sindh Employees Social Security Institution (SESSI) statutory workflow and schedule reporting (`sessi_eobi.scx` FoxPro parity):
+
+- **Database & Migration (`m055_payroll_sessi_statutory_workflow.php` & `schema.sql`)**:
+  - Added `enable_sessi` boolean to `payroll_settings`.
+  - Created `payroll_sessi_policies` table: `institution_id`, `policy_name`, `contribution_basis` (`fixed`, `gross_salary`, `basic_salary`), `employee_rate_percent`, `employer_rate_percent`, `employee_fixed_amount`, `employer_fixed_amount`, `wage_ceiling`, `effective_from`, `effective_to`, `is_active`.
+  - Added `sessi_employer` to `staff_payroll_items` to store employer statutory contribution alongside employee deduction `sessi_amount`.
+  - Added `total_sessi_employee` and `total_sessi_employer` to `staff_payroll_runs` for monthly run level statutory reconciliation.
+- **Service Layer (`includes/PayrollService.php`)**:
+  - Added `saveSessiPolicy(int $institutionId, array $data): bool` with date validation and tenant scoping.
+  - Added `getSessiPolicies(int $institutionId, bool $activeOnly = false): array`.
+  - Added `calculateSessi(float $grossSalary, float $basicSalary, bool $isStaffActive, float $staffOverrideAmount, int $institutionId, ?string $payrollDate = null): array`:
+    - Fails closed to zero if staff is not SESSI active (`is_sessi_active = 0`) or global SESSI is disabled (`enable_sessi = 0`).
+    - Staff-level fixed override (`staff_salary_structures.sessi_amount > 0`) overrides employee contribution directly while employer contribution takes policy fixed amount.
+    - Policy calculation: supports `fixed`, `gross_salary`, and `basic_salary`. Applies `wage_ceiling` capping (`min(salary, wage_ceiling)`) before percentage calculation.
+    - Resolves active policy scoped by `institution_id` and effective dates.
+  - Added `getMonthlySessiSchedule(int $institutionId, int $runId): array` producing itemized breakdowns, total employee share, total employer share, grand total, and count of participating staff.
+  - Updated `generateMonthlyPayroll()`: writes `sessi_amount` and `sessi_employer`, updates run statutory totals, includes `sessi_amount` in `total_deductions`, and reduces `net_salary`.
+- **AJAX & Controller (`student_management/payroll_ajax.php`, `payroll.php`)**:
+  - Added thin controller actions: `save_sessi_policy`, `get_sessi_policies`, `get_sessi_schedule`.
+  - Enforced CSRF tokens and staff management permissions.
+- **UI & Presentation (`student_management/views/payroll/payroll_layout.php`, `payroll.js`)**:
+  - Dual statutory sub-tabs in Tab 4 (EOBI Schedule / SESSI Schedule) with print preview, summary cards, and item table.
+  - Added "SESSI Schedule" action to Tab 1 compilation runs action dropdown (`.btn-view-sessi`).
+  - Added SESSI Total column in compilation runs table.
+  - Added global SESSI toggle, SESSI Statutory Policies Card, and Add/Edit policy modal (`#sessiPolicyModal`) in Tab 5.
+  - Zero inline JS, zero inline styles, custom toast notifications and smart confirmation.
+- **Automated Verification**:
+  - Added Section 20 to `tests/test_payroll_and_eobi_lifecycle.php` covering 11 comprehensive test assertions (global disabled, staff inactive, staff fixed override, policy fixed basis, gross salary basis, basic salary basis, wage ceiling capping, effective date selection, schedule reconciliation, multi-tenant isolation, and deduction/net salary impact). All 59 tests in the test suite pass with 100% success rate.
+
+### 2026-09-06 — Phase 4 Income Tax Withholding Engine
+
+Implemented configurable, tenant-scoped income tax withholding engine with annualized salary projection, slab bracket evaluation, and payroll compilation integration (`tax_calculator.scx` FoxPro parity):
+
+- **Database & Migration (`m054_payroll_income_tax_engine.php` & `schema.sql`)**:
+  - Added income tax withholding policy columns to `payroll_settings`: `enable_income_tax_withholding`, `tax_calculation_basis` (`taxable_gross` vs `basic_salary`), `annualization_mode` (`monthly_x12`), `allow_tax_manual_override`, `tax_effective_from`, `tax_effective_to`.
+  - Created `payroll_tax_slabs` table supporting multi-tenant tax brackets by fiscal year with open-ended top slab (`annual_income_to` nullable), fixed tax, rate percent, and excess over amount thresholds.
+- **Service Layer (`includes/PayrollService.php`)**:
+  - Added `saveIncomeTaxSlab()` and `getIncomeTaxSlabs()` with full boundary and date validation.
+  - Implemented `calculateIncomeTax(float $monthlyTaxable, int $institutionId, ?string $payrollDate, ?string $fiscalYear)`:
+    - Annualizes monthly taxable salary: `annual_taxable = round(monthly_taxable * 12, 2)`.
+    - Locates matching active slab bracket scoped by `institution_id` and effective dates.
+    - Calculates annual tax: `fixed_tax_amount + (max(0, annual_taxable - excess_over_amount) * rate_percent / 100)`.
+    - Withholding deduction: `monthly_tax = round(annual_tax / 12, 2)`.
+    - Fails closed to 0.00 tax if no matching slab is configured for the institution.
+  - Updated `generateMonthlyPayroll()`:
+    - Computes monthly taxable salary from configured policy basis (`taxable_gross` which includes all gross components, or `basic_salary`).
+    - Automatically populates `staff_payroll_items.income_tax`.
+    - Enforces manual override policy: accepted when `allow_tax_manual_override = 1`, rejected with `InvalidArgumentException` when disallowed or negative.
+    - Accurately integrates income tax into `total_deductions` and reduces `net_salary`.
+- **AJAX & Controller (`student_management/payroll_ajax.php`, `payroll.php`)**:
+  - Added thin controller actions: `save_income_tax_policy`, `save_income_tax_slab`, `get_income_tax_slabs`, `calculate_tax_preview`.
+  - Enforced CSRF tokens and admin/accountant permissions.
+- **UI & Presentation (`student_management/views/payroll/payroll_layout.php`, `payroll.js`)**:
+  - Integrated income tax policy configuration into Payroll Settings.
+  - Added Income Tax Slabs & Brackets management table with Add/Edit modal (`#taxSlabModal`).
+  - Added Live Income Tax Preview Calculator widget.
+  - Zero inline JS, zero inline styles, custom toast notifications and smart confirmation.
+- **Automated Verification**:
+  - Added Section 19 to `tests/test_payroll_and_eobi_lifecycle.php` covering all 12 test assertions (withholding disabled, gross/basic annualization, slab lower/upper boundaries, open-ended top slab, fixed-plus-excess %, manual overrides allowed/rejected/negative, tenant isolation, and payroll totals). All 48 tests pass cleanly.
+
+### 2026-09-06 — Phase 3 Excess Leave + Late Joining Payroll Deductions
+
+Implemented configurable, tenant-scoped payroll deduction engine for excess unpaid leaves and late joining pro-ration (`tax_leaves.DBF` parity):
+
+- Added deduction policy in `payroll_settings` (configurable divisor default 30, paid leave allowance, gross vs basic basis, manual override guard).
+- Added `staff_payroll_month_adjustments` table for tenant-scoped per-staff excess leave days and notes.
+- Integrated automated excess leave and late joining pro-ration into `generateMonthlyPayroll()`.
+- Verified all 11 Section 18 test assertions.
+
+### 2026-09-06 — Phase 2 Automatic Staff Loan Recovery During Payroll
+
+Integrated automatic active loan recovery into the monthly payroll generation and finalization lifecycle:
+
+- **Generation Calculation**:
+  - `PayrollService::generateMonthlyPayroll()` automatically queries active loan accounts (`status = 'active' AND balance_amount > 0`).
+  - Calculates recovery as `min(monthly_installment, balance_amount)` per active loan, capped at outstanding balance.
+  - Excludes paused, settled, or cancelled loans.
+  - Sums scheduled recoveries into `staff_payroll_items.loan_deduction`, updates `total_deductions`, and reduces `net_salary`.
+  - Draft payroll generation and recalculation never mutate loan balances and never insert recovery rows.
+- **Finalization & Audit Records**:
+  - `PayrollService::finalizePayrollRun()` invokes `applyPayrollLoanRecoveries()`.
+  - Inserts immutable `staff_loan_recoveries` records with `recovery_type = 'payroll'`, `payroll_run_id`, `recovery_date`, `amount`, and `created_by`.
+  - Atomically updates `staff_loan_accounts`: `recovered_amount += amount`, `balance_amount -= amount`.
+  - Automatically transitions `status = 'settled'` when `balance_amount` reaches 0.
+  - Idempotency guard prevents duplicate recovery rows on finalization retries.
+- **Atomic Accounting Rollback**:
+  - If Daybook voucher posting encounters hard failure during finalization, `PayrollService::rollbackPayrollLoanRecoveries()` reverses loan account updates (`recovered_amount -= amount`, `balance_amount += amount`, restores `'active'` status if settled), deletes recovery rows, and reverts the payroll run to `'draft'`.
+- **UI Integration**:
+  - Added auto-recovery badge and updated informational copy in the Loans & Advances tab in `student_management/views/payroll/payroll_layout.php`.
+- **Test Coverage**:
+  - Extended `tests/test_payroll_and_eobi_lifecycle.php` with 10 explicit test assertions covering active deduction, paused exclusion, balance capping, draft non-mutation, recovery audit rows, balance updates, auto-settle, duplicate protection, accounting rollback, and multi-tenant isolation. All tests pass (55 accounting tests + full payroll suite).
+
+### 2026-09-06 — Phase 1 Staff Loan & Advance Ledger Foundation
+
+Implements the first loan/advance foundation inside the existing Payroll module:
+
+- Added `staff_loan_accounts` for tenant-scoped staff loan/advance account tracking.
+- Added `staff_loan_recoveries` for recovery audit rows.
+- Added payroll service methods to list, summarize, save, change status, and post manual recoveries.
+- Added AJAX actions in `student_management/payroll_ajax.php`.
+- Added a new Payroll tab: Loans & Advances.
+- Added create/edit form, summary cards, ledger table, three-dot actions, and manual recovery modal.
+- Added responsive payroll CSS for the new ledger table.
+- Verified over-recovery prevention and cancellation guard after recovery.

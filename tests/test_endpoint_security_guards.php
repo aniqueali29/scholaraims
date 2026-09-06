@@ -9,11 +9,57 @@ function endpoint_guard_assert(bool $condition, string $message): void {
 try {
     $performanceAjax = file_get_contents(__DIR__ . '/../student_management/performance_ajax.php');
     $payrollExport = file_get_contents(__DIR__ . '/../student_management/export_payroll.php');
+    $payrollPrint = file_get_contents(__DIR__ . '/../student_management/print_salary.php');
+    $staffService = file_get_contents(__DIR__ . '/../includes/StaffService.php');
+    $payrollJs = file_get_contents(__DIR__ . '/../student_management/assets/js/payroll.js');
+    $payrollLayout = file_get_contents(__DIR__ . '/../student_management/views/payroll/payroll_layout.php');
 
     endpoint_guard_assert($performanceAjax !== false && str_contains($performanceAjax, '$stateChangingActions = [\'save_risk_settings\', \'reset_risk_settings\'];'), 'Performance state-changing actions are not explicitly listed.');
     endpoint_guard_assert(str_contains($performanceAjax, 'empty($_SESSION[\'csrf_token\']) || empty($csrf)'), 'Performance state-changing actions do not require a CSRF token.');
     endpoint_guard_assert($payrollExport !== false && str_contains($payrollExport, 'requireInstitutionApproval($conn)'), 'Payroll export does not resolve an approved institution.');
     endpoint_guard_assert(!str_contains($payrollExport, '$_SESSION[\'institution_id\'] ?? 1'), 'Payroll export still has a default institution fallback.');
+    endpoint_guard_assert($payrollPrint !== false && str_contains($payrollPrint, 'requireInstitutionApproval($conn)'), 'Salary slip print does not resolve an approved institution.');
+    endpoint_guard_assert(!str_contains($payrollPrint, '$_SESSION[\'institution_id\'] ?? 1'), 'Salary slip print still has a default institution fallback.');
+    foreach (['Payroll export' => $payrollExport, 'Salary slip print' => $payrollPrint] as $label => $content) {
+        endpoint_guard_assert(str_contains($content, 'empty($csrfToken) || empty($_SESSION[\'csrf_token\']) || !hash_equals($_SESSION[\'csrf_token\'], $csrfToken)'), $label . ' CSRF guard allows empty session/token bypass.');
+        endpoint_guard_assert(str_contains($content, '$allowedRoles = [\'admin\', \'institution_admin\', \'accountant\'];'), $label . ' does not use the payroll role gate.');
+        endpoint_guard_assert(!str_contains($content, "checkPermission('staff_management')"), $label . ' still uses broad staff_management permission.');
+    }
+    endpoint_guard_assert($staffService !== false && str_contains($staffService, 'FROM staff_payroll_items p'), 'StaffService payroll print/export still does not read compiled payroll items.');
+    endpoint_guard_assert(!preg_match('/FROM\\s+staff_payroll\\s+p/i', $staffService), 'StaffService still reads legacy staff_payroll for payroll print/export.');
+    $salaryLayout = file_get_contents(__DIR__ . '/../student_management/views/staff/print_salary_layout.php');
+    endpoint_guard_assert($salaryLayout !== false && str_contains($salaryLayout, 'realpath(__DIR__'), 'Salary slip logo path is not realpath-contained.');
+    endpoint_guard_assert(!str_contains($salaryLayout, "str_replace(['..', '\\\\'], ['', '/'], \$rawLogo)"), 'Salary slip logo path still uses naive traversal string replacement.');
+
+
+    endpoint_guard_assert($payrollJs !== false && str_contains($payrollJs, 'function parsePayrollResponse'), 'Payroll JS lacks centralized response parsing.');
+    endpoint_guard_assert(!str_contains($payrollJs, '.then(res => res.json())'), 'Payroll JS still parses AJAX responses without HTTP-status handling.');
+    endpoint_guard_assert(!str_contains($payrollJs, 'executeLock();
+        }'), 'Payroll finalization still fails open when smartConfirm is unavailable.');
+    endpoint_guard_assert($payrollLayout !== false && str_contains($payrollLayout, 'name="year" min="2000"'), 'Payroll compile year field lacks lower bound.');
+    endpoint_guard_assert(str_contains($payrollLayout, 'max="<?= date(\'Y\') + 1 ?>"'), 'Payroll compile year field lacks upper bound.');
+
+    $feesContent = file_get_contents(__DIR__ . '/../student_management/fees.php');
+    endpoint_guard_assert(!str_contains($feesContent, "case 'record_salary':"), 'fees.php still handles record_salary action.');
+    endpoint_guard_assert(!str_contains($feesContent, "case 'void_salary':"), 'fees.php still handles void_salary action.');
+    endpoint_guard_assert(!str_contains($feesContent, "case 'get_staff_base_salary':"), 'fees.php still handles get_staff_base_salary action.');
+    endpoint_guard_assert(str_contains($feesContent, "checkPermission('finance')"), 'fees.php does not require finance permission.');
+    endpoint_guard_assert(str_contains($feesContent, "checkPermission('fee_invoices')"), 'fees.php does not allow the scoped fee_invoices permission.');
+    endpoint_guard_assert(strpos($feesContent, 'if (!$can_manage_finance)') !== false, 'fees.php does not fail closed when finance permissions are missing.');
+    endpoint_guard_assert(strpos($feesContent, 'if (!$can_manage_finance)') < strpos($feesContent, "if ($" . "_SERVER['REQUEST_METHOD'] === 'POST' && isset($" . "_POST['action']))"), 'fees.php permission guard runs after the POST dispatcher.');
+
+    $bulkPrintContent = file_get_contents(__DIR__ . '/../student_management/print_bulk_challans.php');
+    endpoint_guard_assert($bulkPrintContent !== false && str_contains($bulkPrintContent, "student_security_helpers.php"), 'Bulk challan printing does not load student session helpers.');
+    endpoint_guard_assert(str_contains($bulkPrintContent, '$isStudentRole'), 'Bulk challan printing does not separate student-role access.');
+    endpoint_guard_assert(str_contains($bulkPrintContent, 'getStudentIdForSession($conn)'), 'Bulk challan printing does not resolve the authenticated student id.');
+    endpoint_guard_assert(str_contains($bulkPrintContent, '$student_id, $isStudentRole'), 'Bulk challan printing does not pass student scope into FeeService.');
+    endpoint_guard_assert(str_contains($bulkPrintContent, "/^[a-f0-9]{32,64}$/i"), 'Bulk challan printing accepts overly broad token shapes.');
+
+    $feeServiceContent = file_get_contents(__DIR__ . '/../includes/FeeService.php');
+    endpoint_guard_assert($feeServiceContent !== false && str_contains($feeServiceContent, '?int $studentId = null, bool $isStudentRole = false'), 'FeeService bulk voucher API lacks explicit student-scope parameters.');
+    endpoint_guard_assert(str_contains($feeServiceContent, '$sql .= " AND i.student_id = ?";'), 'FeeService bulk voucher query does not apply student_id filtering for student-role calls.');
+    endpoint_guard_assert(str_contains($feeServiceContent, 'public static function parseChallanCopies(?string $raw): array'), 'FeeService lacks the shared challan copy parser required by bulk challan printing.');
+    endpoint_guard_assert(str_contains($feeServiceContent, 'SELECT class_name FROM students WHERE id = ? AND institution_id = ?'), 'Student portal fee breadcrumb query is not tenant-scoped.');
 
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {

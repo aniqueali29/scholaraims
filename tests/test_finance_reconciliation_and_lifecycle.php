@@ -56,6 +56,8 @@ try {
     $stmt->execute();
     $tenantB = (int)$conn->insert_id;
     $stmt->close();
+    $conn->query("UPDATE institutions SET challan_sequence_scope = 'year', challan_serial_pattern = '{YEAR_4}-{SEQ_PAD4}' WHERE id = {$tenantA}");
+    $conn->query("UPDATE institutions SET challan_sequence_scope = 'session', challan_serial_pattern = 'S-{SEQ_PAD4}' WHERE id = {$tenantB}");
 
     // Users
     $uStmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role) VALUES (?, ?, ?, 'hash', 'admin')");
@@ -100,6 +102,7 @@ try {
     $stdStmt->bind_param('iiss', $tenantA, $sessionA, $rollA2, $nameA2);
     $stdStmt->execute();
     $studentA2 = (int)$conn->insert_id;
+    $conn->query("UPDATE students SET admission_type = 'direct_2nd_year' WHERE id = {$studentA2} AND institution_id = {$tenantA}");
 
     $rollB1 = "FIN-B1-{$suffix}";
     $nameB1 = "Student Gamma {$suffixLetters}";
@@ -113,6 +116,39 @@ try {
     $studentServiceA = new StudentService($conn, $tenantA, $sessionA);
 
     // -----------------------------------------------------------------
+    // CASE 0: Finance Settings Persistence
+    // -----------------------------------------------------------------
+    echo "--- Case 0: Finance Settings Persistence ---\n";
+    $settingsRes = $feeServiceA->saveFinanceSettings([
+        'late_fee_type' => 'fixed',
+        'late_fee_value' => '25.50',
+        'late_fee_grace' => '4',
+        'bank_name' => 'DEV_TEST Bank ' . $suffix,
+        'account_title' => 'DEV_TEST Account ' . $suffix,
+        'account_number' => 'PK00-DEV-' . $suffix,
+        'challan_notes' => 'DEV_TEST challan instructions',
+        'challan_copy_labels' => "Bank Copy\nCampus Copy\nStudent Copy",
+        'challan_line_padding' => '7',
+        'challan_serial_pattern' => '{YEAR_4}-{SEQ_PAD4}',
+        'challan_sequence_scope' => 'year'
+    ]);
+    fin_test_assert(($settingsRes['status'] ?? '') === 'success', "Finance settings save failed: " . ($settingsRes['message'] ?? ''));
+
+    $settingsRow = $conn->query("SELECT late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = {$tenantA}")->fetch_assoc();
+    fin_test_assert(abs((float)$settingsRow['late_fee_value'] - 25.50) < 0.01, "Late fee value was not saved.");
+    fin_test_assert((int)$settingsRow['late_fee_grace_days'] === 4, "Late fee grace alias from form was not saved.");
+
+    $instSettings = $conn->query("SELECT bank_name, account_title, account_number, challan_instructions, challan_copy_labels, challan_line_padding, challan_serial_pattern, challan_sequence_scope FROM institutions WHERE id = {$tenantA}")->fetch_assoc();
+    fin_test_assert($instSettings['bank_name'] === 'DEV_TEST Bank ' . $suffix, "Bank name was not persisted to institutions.");
+    fin_test_assert($instSettings['account_title'] === 'DEV_TEST Account ' . $suffix, "Account title was not persisted to institutions.");
+    fin_test_assert($instSettings['account_number'] === 'PK00-DEV-' . $suffix, "Account number was not persisted to institutions.");
+    fin_test_assert($instSettings['challan_instructions'] === 'DEV_TEST challan instructions', "Challan instructions were not persisted.");
+    fin_test_assert((int)$instSettings['challan_line_padding'] === 7, "Challan line padding was not persisted.");
+    fin_test_assert($instSettings['challan_serial_pattern'] === '{YEAR_4}-{SEQ_PAD4}', "Challan serial pattern was not persisted.");
+    fin_test_assert($instSettings['challan_sequence_scope'] === 'year', "Challan sequence scope was not persisted.");
+    echo "  [PASS] Finance settings persist to the challan-facing institution columns\n";
+
+    // -----------------------------------------------------------------
     // CASE 1: Fee Plan & Items Lifecycle with Automatic Total Rollup
     // -----------------------------------------------------------------
     echo "--- Case 1: Fee Plan Creation with Itemized Total Rollup ---\n";
@@ -124,7 +160,7 @@ try {
 
     $createPlanA = $feeServiceA->savePlan(
         0, $planNameA, 'tuition', 'Standard grade 10 tuition', 'Grade 10',
-        null, null, $sessionA, $itemsA, $amountsA, $notesA, $mandA, $uEmailA
+        null, null, $sessionA, $itemsA, $amountsA, [1, 2, 4], [1, 1, 2], [0, 0, 1], $notesA, $mandA, $uEmailA
     );
     fin_test_assert(($createPlanA['status'] ?? '') === 'success', "Failed to create fee plan A: " . ($createPlanA['message'] ?? ''));
 
@@ -137,12 +173,24 @@ try {
     fin_test_assert($planRowA !== null, "Fee plan A not found in database.");
     $planA = (int)$planRowA['id'];
     fin_test_assert(abs((float)$planRowA['total_amount'] - 650.00) < 0.01, "Fee plan total_amount was not rolled up (expected 650.00, got {$planRowA['total_amount']}).");
-    echo "  [PASS] Fee plan created and automatically rolled up total_amount to 650.00\n";
+    $scheduleRows = $conn->query("SELECT installment_no, academic_year_no, skip_for_direct_entry FROM fee_plan_items WHERE plan_id = {$planA} ORDER BY sort_order ASC")->fetch_all(MYSQLI_ASSOC);
+    fin_test_assert((int)$scheduleRows[2]['installment_no'] === 4, "Fee plan item installment number was not saved.");
+    fin_test_assert((int)$scheduleRows[2]['academic_year_no'] === 2, "Fee plan item academic year was not saved.");
+    fin_test_assert((int)$scheduleRows[2]['skip_for_direct_entry'] === 1, "Direct-entry skip rule was not saved.");
+    $planDetailsA = $feeServiceA->getPlanDetails($planA);
+    fin_test_assert((int)$planDetailsA['items'][2]['installment_no'] === 4, "Plan detail API did not return installment metadata.");
+
+    $cloneRes = $feeServiceA->clonePlan($planA, $sessionA, "Clone Plan A {$suffix}", $uEmailA);
+    fin_test_assert(($cloneRes['status'] ?? '') === 'success', "Failed to clone fee plan with schedule metadata.");
+    $clonePlanId = (int)$cloneRes['new_plan_id'];
+    $cloneSchedule = $conn->query("SELECT installment_no, academic_year_no, skip_for_direct_entry FROM fee_plan_items WHERE plan_id = {$clonePlanId} ORDER BY sort_order ASC")->fetch_all(MYSQLI_ASSOC);
+    fin_test_assert((int)$cloneSchedule[2]['installment_no'] === 4 && (int)$cloneSchedule[2]['skip_for_direct_entry'] === 1, "Cloned fee plan did not preserve schedule metadata.");
+    echo "  [PASS] Fee plan created, cloned, and automatically rolled up total_amount to 650.00\n";
 
     // Create plan for Tenant B
     $createPlanB = $feeServiceB->savePlan(
         0, "Plan B {$suffix}", 'tuition', 'Tenant B plan', 'Grade 10',
-        null, null, $sessionB, ['Tuition'], [999.00], ['Note'], [1], $uEmailB
+        null, null, $sessionB, ['Tuition'], [999.00], [7], [3], [], ['Note'], [1], $uEmailB
     );
     fin_test_assert(($createPlanB['status'] ?? '') === 'success', "Failed to create fee plan B");
     $pChk = $conn->prepare("SELECT id FROM fee_plans WHERE name = ? AND institution_id = ?");
@@ -151,6 +199,8 @@ try {
     $pChk->execute();
     $planB = (int)$pChk->get_result()->fetch_assoc()['id'];
     $pChk->close();
+    $scheduleB = $conn->query("SELECT installment_no, academic_year_no, skip_for_direct_entry FROM fee_plan_items WHERE plan_id = {$planB}")->fetch_assoc();
+    fin_test_assert((int)$scheduleB['installment_no'] === 7 && (int)$scheduleB['academic_year_no'] === 3, "Tenant B fee schedule metadata was not saved independently.");
 
     // -----------------------------------------------------------------
     // CASE 2: Tenant Isolation on Fee Plan Assignment
@@ -190,19 +240,26 @@ try {
     fin_test_assert(($inv1Res['status'] ?? '') === 'success', "Failed to create invoice with inherited plan: " . ($inv1Res['message'] ?? ''));
     $inv1Id = (int)$inv1Res['invoice_id'];
 
-    $inv1Stmt = $conn->prepare("SELECT total_amount, title, fee_plan_id FROM fee_invoices WHERE id = ?");
+    $inv1Stmt = $conn->prepare("SELECT total_amount, title, fee_plan_id, challan_sequence_no FROM fee_invoices WHERE id = ?");
     $inv1Stmt->bind_param('i', $inv1Id);
     $inv1Stmt->execute();
     $inv1Row = $inv1Stmt->get_result()->fetch_assoc();
     $inv1Stmt->close();
     fin_test_assert(abs((float)$inv1Row['total_amount'] - 650.00) < 0.01, "Invoice did not inherit plan total (expected 650.00, got {$inv1Row['total_amount']})");
     fin_test_assert($inv1Row['title'] === $planNameA, "Invoice did not inherit plan title.");
+    fin_test_assert((int)$inv1Row['challan_sequence_no'] === 1, "Year-scoped challan sequence did not start at 1.");
 
     // Invoice with custom amount override (1000.00)
     $inv2Res = $feeServiceA->createInvoice($studentA2, 'Custom Term Fee', 1000.00, $normalDueDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
     fin_test_assert(($inv2Res['status'] ?? '') === 'success', "Failed to create custom invoice: " . ($inv2Res['message'] ?? ''));
     $inv2Id = (int)$inv2Res['invoice_id'];
-    echo "  [PASS] Single invoices created cleanly with inherited plan total (650.00) and custom amount (1000.00)\n";
+    $directInvRes = $feeServiceA->createInvoice($studentA2, '', 0, date('Y-m-d', strtotime('+12 days')), $planA, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
+    fin_test_assert(($directInvRes['status'] ?? '') === 'success', "Failed to create direct-entry invoice with inherited plan: " . ($directInvRes['message'] ?? ''));
+    $directInvId = (int)$directInvRes['invoice_id'];
+    $directInvRow = $conn->query("SELECT total_amount, challan_sequence_no FROM fee_invoices WHERE id = {$directInvId}")->fetch_assoc();
+    fin_test_assert(abs((float)$directInvRow['total_amount'] - 600.00) < 0.01, "Direct-entry invoice did not skip configured fee line (expected 600.00, got {$directInvRow['total_amount']}).");
+    fin_test_assert((int)$directInvRow['challan_sequence_no'] === 3, "Year-scoped challan sequence did not increment across single invoices.");
+    echo "  [PASS] Single invoices created cleanly with inherited plan total, direct-entry skip rules, and custom amount\n";
 
     // -----------------------------------------------------------------
     // CASE 4: Bulk Invoice Generation with Fixed Batch Types
@@ -218,7 +275,7 @@ try {
     fin_test_assert(($bulkRes['count'] ?? 0) >= 1, "Bulk generation did not insert invoices.");
 
     // Check generated invoices have correct types, due_date and consumer_number
-    $bChk = $conn->prepare("SELECT id, due_date, total_amount, consumer_number, token FROM fee_invoices WHERE institution_id = ? AND due_date = ?");
+    $bChk = $conn->prepare("SELECT id, student_id, due_date, total_amount, consumer_number, challan_sequence_no, token FROM fee_invoices WHERE institution_id = ? AND due_date = ?");
     $bChk->bind_param('is', $tenantA, $futureDue);
     $bChk->execute();
     $bulkRows = $bChk->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -226,10 +283,21 @@ try {
     fin_test_assert(count($bulkRows) > 0, "No bulk generated invoices found for future due date.");
     foreach ($bulkRows as $bRow) {
         fin_test_assert($bRow['due_date'] === $futureDue, "Bulk invoice due_date corrupted (expected {$futureDue}, got {$bRow['due_date']}).");
-        fin_test_assert(abs((float)$bRow['total_amount'] - 650.00) < 0.01, "Bulk invoice total_amount mismatch.");
+        $expectedBulkAmount = ((int)$bRow['student_id'] === $studentA2) ? 600.00 : 650.00;
+        fin_test_assert(abs((float)$bRow['total_amount'] - $expectedBulkAmount) < 0.01, "Bulk invoice total_amount mismatch.");
+        fin_test_assert((int)$bRow['challan_sequence_no'] >= 4, "Bulk invoice did not receive dedicated challan sequence.");
         fin_test_assert(strlen($bRow['consumer_number']) >= 10, "Bulk invoice consumer_number invalid.");
         fin_test_assert(strlen($bRow['token']) === 32, "Bulk invoice token length invalid.");
     }
+
+    $tenantBInvoice = $feeServiceB->createInvoice($studentB1, '', 0, date('Y-m-d', strtotime('+14 days')), $planB, $adminUserB, $uEmailB, ['institution_name' => $nameB], null);
+    fin_test_assert(($tenantBInvoice['status'] ?? '') === 'success', "Tenant B session-scoped invoice failed.");
+    $tenantBInvoiceId = (int)$tenantBInvoice['invoice_id'];
+    $tenantBSeq = $conn->query("SELECT challan_sequence_no FROM fee_invoices WHERE id = {$tenantBInvoiceId}")->fetch_assoc();
+    fin_test_assert((int)$tenantBSeq['challan_sequence_no'] === 1, "Tenant B session-scoped challan sequence did not remain independent.");
+    $tenantBToken = $conn->query("SELECT token FROM fee_invoices WHERE id = {$tenantBInvoiceId}")->fetch_assoc()['token'] ?? '';
+    $tenantBPrint = $feeServiceB->getPrintChallanData($tenantBToken, $studentB1, true, ['id' => $tenantB]);
+    fin_test_assert(($tenantBPrint['data']['voucher_no'] ?? '') === 'S-0001', "Tenant B printed challan did not use dedicated session sequence.");
     echo "  [PASS] Bulk invoice generation created valid records with correct types and date formatting\n";
 
     // -----------------------------------------------------------------
@@ -250,6 +318,9 @@ try {
     fin_test_assert($dRow['discount_reason'] === 'Sibling Concession', "Discount reason not recorded.");
 
     // Split custom invoice inv2 (1000.00) into 2 installments of 500.00
+    $invalidSplit = $feeServiceA->splitInvoice($inv2Id, 3, [$normalDueDate, 'not-a-date'], $uEmailA);
+    fin_test_assert(($invalidSplit['status'] ?? '') === 'error', "Invalid split due dates were accepted.");
+
     $splitRes = $feeServiceA->splitInvoice($inv2Id, 2, [$normalDueDate, date('Y-m-d', strtotime('+20 days'))], $uEmailA);
     fin_test_assert(($splitRes['status'] ?? '') === 'success', "Invoice split failed: " . ($splitRes['message'] ?? ''));
 
@@ -331,6 +402,9 @@ try {
     fin_test_assert(abs((float)$inv1State['paid_amount'] - 200.00) < 0.01, "Paid amount mismatch after partial payment.");
     fin_test_assert($inv1State['status'] === 'partial', "Invoice status not partial (got {$inv1State['status']}).");
 
+    $pay1Status = $conn->query("SELECT status FROM fee_payments WHERE id = " . (int)$pay1['payment_id'])->fetch_assoc()['status'] ?? null;
+    fin_test_assert($pay1Status === 'captured', "Recorded payment did not persist explicit captured status.");
+
     // Pay remaining balance (400.00) via bank_transfer
     $pay2 = $feeServiceA->recordPayment($inv1Id, 400.00, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
     fin_test_assert(($pay2['status'] ?? '') === 'success', "Final payment failed: " . ($pay2['message'] ?? ''));
@@ -365,7 +439,35 @@ try {
     $invChk->close();
     fin_test_assert(abs((float)$inv1State3['paid_amount'] - 200.00) < 0.01, "Paid amount did not revert after voiding (expected 200.00, got {$inv1State3['paid_amount']}).");
     fin_test_assert($inv1State3['status'] === 'partial', "Status did not revert to partial.");
-    echo "  [PASS] Multi-tier payments, overpayment guards, and payment voids operate reliably\n";
+
+    $voidAgain = $feeServiceA->voidPayment((int)$lastPay['id'], $uEmailA);
+    fin_test_assert(($voidAgain['status'] ?? '') === 'error', "Non-captured payment was allowed to be voided again.");
+
+    $deleteVoidedHistory = $feeServiceA->deleteInvoice($inv1Id, $adminUserA, $uEmailA);
+    fin_test_assert(($deleteVoidedHistory['status'] ?? '') === 'error', "Invoice with voided payment history was allowed to be deleted.");
+
+    $decimalInv = $feeServiceA->createInvoice($studentA2, 'Decimal Precision Invoice', 100.01, '2026-10-15', null, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
+    fin_test_assert(($decimalInv['status'] ?? '') === 'success', "Decimal invoice creation failed: " . ($decimalInv['message'] ?? ''));
+    $decimalInvId = (int)$decimalInv['invoice_id'];
+    $decimalPay1 = $feeServiceA->recordPayment($decimalInvId, 33.34, 'cash', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    $decimalPay2 = $feeServiceA->recordPayment($decimalInvId, 66.67, 'cash', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    fin_test_assert(($decimalPay1['status'] ?? '') === 'success' && ($decimalPay2['status'] ?? '') === 'success', "Decimal split payments failed.");
+    $decimalState = $conn->query("SELECT total_amount, paid_amount, status FROM fee_invoices WHERE id = {$decimalInvId}")->fetch_assoc();
+    fin_test_assert(abs((float)$decimalState['paid_amount'] - 100.01) < 0.001, "Decimal paid amount drifted from 100.01.");
+    fin_test_assert($decimalState['status'] === 'paid', "Decimal invoice did not close as paid.");
+
+    $allExportRows = $feeServiceA->getInvoicesForExport(['f_status' => 'all'], 2000);
+    $invalidStatusExportRows = $feeServiceA->getInvoicesForExport(['f_status' => 'not-a-status'], 2000);
+    $installmentExportRows = $feeServiceA->getInvoicesForExport(['f_status' => 'installments'], 2000);
+    fin_test_assert(empty($invalidStatusExportRows), "Invalid export status filter did not fail closed.");
+    fin_test_assert(count($allExportRows) > count($installmentExportRows), "All export should include more rows than the installment-only filter.");
+    fin_test_assert(count($installmentExportRows) >= 2, "Installment export filter did not return split invoices.");
+    fin_test_assert(FeeService::parseChallanCopies("Bank Copy\nCampus Copy") === ['Bank Copy', 'Campus Copy'], "Challan copy parser did not parse configured copy labels.");
+
+    fin_test_assert(FeeService::numberToWords(100.25) === 'PKR One Hundred and Twenty-Five Paisa Only', "Amount words did not include paisa for decimal values.");
+    fin_test_assert(FeeService::numberToWords(100.00) === 'PKR One Hundred Only', "Whole amount wording changed unexpectedly.");
+
+    echo "  [PASS] Multi-tier payments, overpayment guards, decimal rounding, amount words, and payment voids operate reliably\n";
 
     // -----------------------------------------------------------------
     // CASE 8: Bulk Mark Paid Relational Completeness
@@ -381,6 +483,9 @@ try {
 
     $bulkMarkRes = $feeServiceA->bulkMarkPaid($unpaidList, $adminUserA, $uEmailA, ['institution_name' => $nameA]);
     fin_test_assert(($bulkMarkRes['status'] ?? '') === 'success', "Bulk mark paid failed: " . ($bulkMarkRes['message'] ?? ''));
+
+    $bulkDeleteWithHistory = $feeServiceA->bulkDeleteInvoices([$inv1Id], $adminUserA, $uEmailA);
+    fin_test_assert(($bulkDeleteWithHistory['status'] ?? '') === 'error', "Bulk delete allowed an invoice with payment history.");
 
     // Check fee_payments created by bulkMarkPaid
     $pRelStmt = $conn->prepare("SELECT p.*, i.session_id as inv_session_id, i.student_id as inv_student_id
@@ -431,7 +536,7 @@ try {
     // -----------------------------------------------------------------
     echo "--- Case 10: Cross-Tenant Boundary Isolation ---\n";
     // Tenant B cannot fetch Tenant A invoices
-    $bInvOverview = $feeServiceB->getInvoicesOverview();
+    $bInvOverview = $feeServiceB->getInvoicesOverview(['view_id' => $inv1Id]);
     fin_test_assert((int)$bInvOverview['total_records'] === 0, "Tenant B can see invoices belonging to Tenant A.");
 
     // Tenant B cannot record payment on Tenant A invoice
@@ -456,7 +561,207 @@ try {
     fin_test_assert(count($reportB['payments']) === 0, "Tenant B report includes foreign payment records.");
     echo "  [PASS] Multi-tenant boundary isolation strictly enforced across all finance paths\n";
 
-    echo "\n🎉 ALL 10 FINANCE & RECONCILIATION TEST CASES PASSED SUCCESSFULLY!\n";
+    // -----------------------------------------------------------------
+    // CASE 11: Bank Scroll Upload & Reconciliation Lifecycle (Phase 6)
+    // -----------------------------------------------------------------
+    echo "--- Case 11: Bank Scroll Upload & Reconciliation Lifecycle (Phase 6) ---\n";
+    $consA1 = "CONS-A1-{$suffix}";
+    $consA2 = "CONS-A2-{$suffix}";
+    $consA3 = "CONS-A3-{$suffix}";
+    $consA4 = "CONS-A4-{$suffix}";
+    $consB1 = "CONS-B1-{$suffix}";
+
+    // Seed Invoice A1: Exact match candidate (500.00)
+    $invA1Res = $feeServiceA->createInvoice($studentA1, 'Scroll Match Test 1', 500.00, $normalDueDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    $invA1Id = (int)$invA1Res['invoice_id'];
+    $conn->query("UPDATE fee_invoices SET consumer_number = '{$consA1}' WHERE id = {$invA1Id}");
+
+    // Seed Invoice A2: Partial match candidate (800.00)
+    $invA2Res = $feeServiceA->createInvoice($studentA2, 'Scroll Partial Test 2', 800.00, $normalDueDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    $invA2Id = (int)$invA2Res['invoice_id'];
+    $conn->query("UPDATE fee_invoices SET consumer_number = '{$consA2}' WHERE id = {$invA2Id}");
+
+    // Seed Invoice A3: Fully paid candidate (300.00)
+    $invA3Res = $feeServiceA->createInvoice($studentA1, 'Scroll Paid Test 3', 300.00, $normalDueDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    $invA3Id = (int)$invA3Res['invoice_id'];
+    $conn->query("UPDATE fee_invoices SET consumer_number = '{$consA3}' WHERE id = {$invA3Id}");
+    $feeServiceA->recordPayment($invA3Id, 300.00, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+
+    // Seed Invoice A4: Overpayment candidate (250.00)
+    $invA4Res = $feeServiceA->createInvoice($studentA2, 'Scroll Overpay Test 4', 250.00, $normalDueDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    $invA4Id = (int)$invA4Res['invoice_id'];
+    $conn->query("UPDATE fee_invoices SET consumer_number = '{$consA4}' WHERE id = {$invA4Id}");
+
+    // Seed Tenant B Invoice: for tenant isolation test
+    $invB1Res = $feeServiceB->createInvoice($studentB1, 'Scroll Tenant B Test', 500.00, $normalDueDate, null, $adminUserB, $uEmailB, ['institution_name' => $nameB]);
+    $invB1Id = (int)$invB1Res['invoice_id'];
+    $conn->query("UPDATE fee_invoices SET consumer_number = '{$consB1}' WHERE id = {$invB1Id}");
+
+    // Seed Daybook chart of accounts for Tenant A so automated BRV hook posts real vouchers
+    require_once __DIR__ . '/../includes/DaybookService.php';
+    $daybookA = new DaybookService($conn, $tenantA);
+    $bankAccA = (int)$daybookA->saveAccount([
+        'account_code'    => 'BANK_RECON_' . $suffix,
+        'account_name'    => 'Main Bank Account',
+        'account_type'    => 'asset',
+        'normal_balance'  => 'debit',
+        'opening_balance' => 0.00,
+        'is_cash_account' => 0,
+        'is_bank_account' => 1
+    ])['id'];
+    $incAccA = (int)$daybookA->saveAccount([
+        'account_code'    => 'INC_RECON_' . $suffix,
+        'account_name'    => 'Tuition Revenue',
+        'account_type'    => 'income',
+        'normal_balance'  => 'credit',
+        'opening_balance' => 0.00,
+        'is_cash_account' => 0,
+        'is_bank_account' => 0
+    ])['id'];
+    $daybookA->ensureDefaultVoucherTypes();
+    $daybookA->saveAccountMapping('fee_bank', $bankAccA);
+    $daybookA->saveAccountMapping('fee_income', $incAccA);
+
+    // Create CSV 1 in temporary storage
+    $csvPath1 = sys_get_temp_dir() . DIRECTORY_SEPARATOR . "bank_scroll_test_1_{$suffix}.csv";
+    $csvContent1 = "consumer_number,paid_amount,paid_date\n"
+        . "{$consA1},500.00,2026-09-01\n"
+        . "{$consA2},350.00,2026-09-02\n"
+        . "{$consA3},300.00,2026-09-03\n"
+        . "UNKNOWN_REF_99999,400.00,2026-09-04\n"
+        . "{$consA1},-50.00,2026-09-05\n"
+        . "{$consA4},600.00,2026-09-06\n"
+        . "{$consA1},500.00,2026-09-01\n";
+    file_put_contents($csvPath1, $csvContent1);
+
+    $fileUpload1 = [
+        'name'     => "bank_scroll_1.csv",
+        'type'     => 'text/csv',
+        'tmp_name' => $csvPath1,
+        'error'    => UPLOAD_ERR_OK,
+        'size'     => strlen($csvContent1)
+    ];
+
+    // 1. Upload scan
+    $uploadRes1 = $feeServiceA->uploadBankScroll($fileUpload1, $adminUserA, 'Test Bank Alfalah', '2026-09-01');
+    fin_test_assert(($uploadRes1['status'] ?? '') === 'success', "Failed to upload bank scroll: " . ($uploadRes1['message'] ?? ''));
+    $batch1Id = (int)$uploadRes1['batch_id'];
+    fin_test_assert((int)$uploadRes1['total_rows'] === 7, "Expected 7 total rows, got " . $uploadRes1['total_rows']);
+    fin_test_assert((int)$uploadRes1['matched_rows'] === 2, "Expected 2 matched rows (1 matched + 1 partial), got " . $uploadRes1['matched_rows']);
+    fin_test_assert((int)$uploadRes1['exception_rows'] === 5, "Expected 5 exception rows, got " . $uploadRes1['exception_rows']);
+
+    // 2. Verify Upload scan does NOT mutate invoice/payment balances
+    $chkA1 = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$invA1Id}")->fetch_assoc();
+    $chkA2 = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$invA2Id}")->fetch_assoc();
+    fin_test_assert((float)$chkA1['paid_amount'] === 0.0 && $chkA1['status'] === 'unpaid', "Upload scan prematurely mutated invoice A1 balance!");
+    fin_test_assert((float)$chkA2['paid_amount'] === 0.0 && $chkA2['status'] === 'unpaid', "Upload scan prematurely mutated invoice A2 balance!");
+    echo "  [PASS] Upload scan does not mutate invoice or payment balances\n";
+
+    // 3. Verify individual row match statuses
+    $rows1 = $feeServiceA->getBankScrollBatchRows($batch1Id);
+    fin_test_assert(count($rows1) === 7, "Expected 7 batch rows retrieved");
+    fin_test_assert($rows1[0]['match_status'] === 'matched' && (int)$rows1[0]['matched_invoice_id'] === $invA1Id, "Row 1 was not matched to Invoice A1");
+    fin_test_assert($rows1[1]['match_status'] === 'partial' && (int)$rows1[1]['matched_invoice_id'] === $invA2Id, "Row 2 was not flagged as partial for Invoice A2");
+    fin_test_assert($rows1[2]['match_status'] === 'duplicate', "Row 3 (already paid) was not flagged as duplicate");
+    fin_test_assert($rows1[3]['match_status'] === 'unmatched', "Row 4 (unknown reference) was not flagged as unmatched");
+    fin_test_assert($rows1[4]['match_status'] === 'invalid', "Row 5 (negative amount) was not flagged as invalid");
+    fin_test_assert($rows1[5]['match_status'] === 'invalid' && stripos($rows1[5]['exception_reason'] ?? '', 'Overpayment') !== false, "Row 6 (overpayment) was not flagged as overpayment exception");
+    fin_test_assert($rows1[6]['match_status'] === 'duplicate', "Row 7 (duplicate in batch) was not flagged as duplicate");
+    echo "  [PASS] Row matching engine accurately identified matched, partial, duplicate, unmatched, invalid, and overpayment rows\n";
+
+    // 4. Posting matched row creates payment and updates invoice
+    $postRes1 = $feeServiceA->postBankScrollRows($batch1Id, [(int)$rows1[0]['id']], $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    fin_test_assert(($postRes1['status'] ?? '') === 'success', "Posting matched row failed: " . ($postRes1['message'] ?? ''));
+    fin_test_assert((int)$postRes1['posted_count'] === 1, "Expected 1 posted row");
+
+    $chkA1After = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$invA1Id}")->fetch_assoc();
+    fin_test_assert(abs((float)$chkA1After['paid_amount'] - 500.00) < 0.01 && $chkA1After['status'] === 'paid', "Invoice A1 was not marked as paid after posting");
+    $payRowA1 = $conn->query("SELECT id, payment_method, payment_date FROM fee_payments WHERE invoice_id = {$invA1Id} AND status = 'captured'")->fetch_assoc();
+    fin_test_assert($payRowA1 !== null, "No fee_payments record created for posted bank row");
+    fin_test_assert($payRowA1['payment_method'] === 'bank_transfer', "Payment method was not bank_transfer");
+    fin_test_assert($payRowA1['payment_date'] === '2026-09-01', "Payment date did not preserve bank statement date 2026-09-01");
+
+    // Verify Daybook BRV hook created a voucher
+    $vChkRes = $conn->query("
+        SELECT v.id, v.voucher_no, vt.type_code
+        FROM accounting_vouchers v
+        JOIN accounting_voucher_types vt ON vt.id = v.voucher_type_id
+        WHERE v.institution_id = {$tenantA} AND v.source_module = 'fee_payment' AND v.source_id = {$payRowA1['id']}
+    ");
+    $vChk = $vChkRes ? $vChkRes->fetch_assoc() : null;
+    fin_test_assert($vChk !== null, "Automated accounting voucher record not found for posted bank payment");
+    fin_test_assert($vChk['type_code'] === 'BRV', "Automated accounting voucher for bank payment was not BRV");
+    echo "  [PASS] Posting matched row created bank_transfer payment with statement date, marked invoice paid, and triggered Daybook BRV\n";
+
+    // 5. Posting partial row creates partial payment and leaves balance
+    $postRes2 = $feeServiceA->postBankScrollRows($batch1Id, [(int)$rows1[1]['id']], $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    fin_test_assert(($postRes2['status'] ?? '') === 'success', "Posting partial row failed");
+    fin_test_assert((int)$postRes2['posted_count'] === 1, "Expected 1 partial row posted");
+    $chkA2After = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$invA2Id}")->fetch_assoc();
+    fin_test_assert(abs((float)$chkA2After['paid_amount'] - 350.00) < 0.01 && $chkA2After['status'] === 'partial', "Invoice A2 was not marked as partial with 350.00 paid");
+    echo "  [PASS] Posting partial row updated invoice paid_amount to 350.00 and left status as partial\n";
+
+    // 6. Idempotency test: Re-posting already posted rows
+    $repostRes = $feeServiceA->postBankScrollRows($batch1Id, [(int)$rows1[0]['id'], (int)$rows1[1]['id']], $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    fin_test_assert((int)$repostRes['posted_count'] === 0 && (int)$repostRes['skipped_count'] === 2, "Re-posting was not idempotent (did not skip already posted rows)");
+    $countPaymentsA1 = (int)$conn->query("SELECT COUNT(*) FROM fee_payments WHERE invoice_id = {$invA1Id} AND status = 'captured'")->fetch_row()[0];
+    fin_test_assert($countPaymentsA1 === 1, "Duplicate payments created on idempotent re-post!");
+    echo "  [PASS] Re-posting same row is idempotent and creates zero duplicate payments\n";
+
+    // 7. Duplicate bank reference detection across batches
+    $csvPath2 = sys_get_temp_dir() . DIRECTORY_SEPARATOR . "bank_scroll_test_2_{$suffix}.csv";
+    $csvContent2 = "reference_no,amount,date\n"
+        . "{$consA1},500.00,2026-09-01\n";
+    file_put_contents($csvPath2, $csvContent2);
+    $uploadRes2 = $feeServiceA->uploadBankScroll([
+        'name'     => 'bank_scroll_2.csv',
+        'type'     => 'text/csv',
+        'tmp_name' => $csvPath2,
+        'error'    => UPLOAD_ERR_OK,
+        'size'     => strlen($csvContent2)
+    ], $adminUserA, 'Test Bank', '2026-09-01');
+    $batch2Id = (int)$uploadRes2['batch_id'];
+    $rows2 = $feeServiceA->getBankScrollBatchRows($batch2Id);
+    fin_test_assert(count($rows2) === 1 && $rows2[0]['match_status'] === 'duplicate', "Transaction already posted in batch 1 was not detected as duplicate in batch 2");
+    echo "  [PASS] Duplicate transaction reference across batches detected and marked as duplicate\n";
+
+    // 8. Exception CSV export contains only exception rows
+    $exceptionCsv = $feeServiceA->exportBankScrollExceptions($batch1Id);
+    fin_test_assert($exceptionCsv !== null, "Exception CSV export returned null");
+    fin_test_assert(strpos($exceptionCsv, 'Row Number') !== false, "Exception CSV missing header");
+    fin_test_assert(strpos($exceptionCsv, 'UNKNOWN_REF_99999') !== false, "Exception CSV missing unmatched row");
+    fin_test_assert(strpos($exceptionCsv, 'Overpayment') !== false, "Exception CSV missing overpayment row");
+    fin_test_assert(strpos($exceptionCsv, "{$consA2},350.00") === false, "Exception CSV erroneously contains posted partial row 2!");
+    fin_test_assert(strpos($exceptionCsv, "1,{$consA1}") === false, "Exception CSV erroneously contains posted matched row 1!");
+    fin_test_assert(strpos($exceptionCsv, "7,{$consA1}") !== false, "Exception CSV missing duplicate exception row 7!");
+    echo "  [PASS] Exception CSV contains only exception rows and excludes posted/matched rows\n";
+
+    // 9. Multi-Tenant Isolation: Tenant B cannot match or post Tenant A invoice
+    $csvPathB = sys_get_temp_dir() . DIRECTORY_SEPARATOR . "bank_scroll_test_b_{$suffix}.csv";
+    $csvContentB = "challan_no,paid_amount,paid_date\n"
+        . "{$consA2},450.00,2026-09-07\n";
+    file_put_contents($csvPathB, $csvContentB);
+    $uploadResB = $feeServiceB->uploadBankScroll([
+        'name'     => 'bank_scroll_b.csv',
+        'type'     => 'text/csv',
+        'tmp_name' => $csvPathB,
+        'error'    => UPLOAD_ERR_OK,
+        'size'     => strlen($csvContentB)
+    ], $adminUserB, 'Tenant B Bank');
+    $batchBId = (int)$uploadResB['batch_id'];
+    $rowsB = $feeServiceB->getBankScrollBatchRows($batchBId);
+    fin_test_assert(count($rowsB) === 1 && $rowsB[0]['match_status'] === 'unmatched', "Tenant B was able to match Tenant A invoice!");
+
+    // Tenant B cannot post Tenant A batch
+    $crossPost = $feeServiceB->postBankScrollRows($batch1Id, [], $adminUserB, $uEmailB, ['institution_name' => $nameB]);
+    fin_test_assert(($crossPost['status'] ?? '') === 'error', "Tenant B was allowed to post Tenant A batch!");
+    echo "  [PASS] Multi-tenant isolation verified: Tenant B cannot match or post Tenant A bank scrolls\n";
+
+    @unlink($csvPath1);
+    @unlink($csvPath2);
+    @unlink($csvPathB);
+
+    echo "\n🎉 ALL 11 FINANCE & RECONCILIATION TEST CASES PASSED SUCCESSFULLY!\n";
 
 } catch (Throwable $e) {
     fwrite(STDERR, "\nFAIL: " . $e->getFile() . ":" . $e->getLine() . " - " . $e->getMessage() . "\n");
@@ -466,8 +771,17 @@ try {
     // Teardown test institutions and related records
     foreach ([$tenantA, $tenantB] as $tId) {
         if ($tId > 0) {
+            $conn->query("DELETE FROM accounting_ledger_entries WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM accounting_vouchers WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM accounting_account_mappings WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM accounting_voucher_sequences WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM accounting_voucher_types WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM accounting_accounts WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM fee_bank_scroll_rows WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM fee_bank_scroll_batches WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_payments WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM fee_challan_sequences WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_plan_items WHERE plan_id IN (SELECT id FROM fee_plans WHERE institution_id = {$tId})");
             $conn->query("DELETE FROM fee_plans WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM global_attendance_settings WHERE institution_id = {$tId}");

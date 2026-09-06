@@ -12,7 +12,6 @@
     // --- CSRF SYNC LOGIC ---
     window.updateCsrfState = function(token) {
         if (!token) return;
-        if (window.currentCsrfToken === token) return;
         window.currentCsrfToken = token;
         document.querySelectorAll('input[name="csrf_token"]').forEach(el => el.value = token);
     };
@@ -24,6 +23,39 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#039;');
+    }
+
+    function safeConfirm(title, message, callback) {
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm(title, message, callback);
+            return;
+        }
+        if (typeof smartConfirm === 'function') {
+            smartConfirm(title, message, callback);
+            return;
+        }
+        console.warn('smartConfirm not available; failing closed for safety.');
+        if (typeof window.showToast === 'function') {
+            window.showToast('Confirmation dialog unavailable. Action blocked for safety.', 'warning');
+        } else if (typeof showToast === 'function') {
+            showToast('Confirmation dialog unavailable. Action blocked for safety.', 'warning');
+        }
+    }
+
+    function parseFeeResponse(response) {
+        return response.text().then(text => {
+            let data = null;
+            try {
+                data = JSON.parse(text);
+            } catch (err) {
+                const preview = text.slice(0, 160).replace(/\s+/g, ' ').trim();
+                throw new Error(preview ? `Invalid server response: ${preview}` : 'Empty response from server');
+            }
+            if (!response.ok && (!data || !data.message)) {
+                throw new Error(`Server returned HTTP ${response.status}`);
+            }
+            return data;
+        });
     }
 
     function getModal(id) {
@@ -70,7 +102,7 @@
         fd.set('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (d.status === 'success') {
@@ -99,14 +131,14 @@
     };
 
     window.deleteExpense = function(id) {
-        window.smartConfirm('Delete Expense', 'Are you sure you want to delete this expense record?', function() {
+        safeConfirm('Delete Expense', 'Are you sure you want to delete this expense record?', function() {
             const fd = new FormData();
             fd.append('action', 'delete_expense');
             fd.append('id', id);
             fd.append('csrf_token', window.currentCsrfToken);
 
             fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(d => {
                 if (d.new_csrf) window.updateCsrfState(d.new_csrf);
                 if (d.status === 'success') {
@@ -120,138 +152,6 @@
         });
     };
 
-    // --- STAFF PAYROLL MANAGEMENT ---
-    window.recordSalary = function(e) {
-        e.preventDefault();
-        const form = e.target;
-        const btn = form.querySelector('button[type="submit"]');
-        const originalText = btn ? btn.innerHTML : '';
-        if (btn) {
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Processing...';
-        }
-
-        const fd = new FormData(form);
-        fd.set('csrf_token', window.currentCsrfToken);
-
-        fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(d => {
-            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
-            if (d.status === 'success') {
-                if (typeof showToast === 'function') showToast(d.message, 'success');
-                setTimeout(() => {
-                    if (typeof loadModule === 'function') loadModule('fees.php?tab=salary');
-                    else window.location.href = 'fees.php?tab=salary';
-                }, 300);
-            } else {
-                if (typeof showToast === 'function') showToast(d.message || 'Error recording salary', 'danger');
-                if (btn) {
-                    btn.disabled = false;
-                    btn.innerHTML = originalText;
-                }
-            }
-        })
-        .catch(err => {
-            console.error(err);
-            if (btn) {
-                btn.disabled = false;
-                btn.innerHTML = originalText;
-            }
-        });
-    };
-
-    window.fetchStaffBaseSalary = function(select) {
-        const userId = select.value;
-        const amountInput = document.getElementById('salaryAmountInput');
-        if (!userId || !amountInput) {
-            if (amountInput) amountInput.value = '';
-            return;
-        }
-        const fd = new FormData();
-        fd.append('action', 'get_staff_base_salary');
-        fd.append('user_id', userId);
-        fd.append('csrf_token', window.currentCsrfToken);
-
-        fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(d => {
-            if (d.status === 'success') {
-                amountInput.value = d.salary;
-                amountInput.classList.add('bg-success-subtle');
-                setTimeout(() => amountInput.classList.remove('bg-success-subtle'), 1000);
-            }
-        });
-    };
-
-    window.voidSalary = function(id) {
-        window.smartConfirm('Void Payroll', 'Are you sure you want to void this payroll record? This action will be logged.', function() {
-            const fd = new FormData();
-            fd.append('action', 'void_salary');
-            fd.append('id', id);
-            fd.append('csrf_token', window.currentCsrfToken);
-
-            fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-            .then(r => r.json())
-            .then(d => {
-                if (d.new_csrf) window.updateCsrfState(d.new_csrf);
-                if (d.status === 'success') {
-                    if (typeof showToast === 'function') showToast(d.message, 'success');
-                    if (typeof loadModule === 'function') loadModule('fees.php?tab=salary');
-                    else window.location.href = 'fees.php?tab=salary';
-                } else {
-                    if (typeof showToast === 'function') showToast(d.message || 'Error voiding salary', 'danger');
-                }
-            });
-        });
-    };
-
-    window.printSalaryReceipt = function(id) {
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = 'print_salary.php';
-        form.target = '_blank';
-
-        const fields = { id, csrf_token: window.currentCsrfToken || '' };
-        Object.keys(fields).forEach((name) => {
-            const input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = name;
-            input.value = fields[name];
-            form.appendChild(input);
-        });
-
-        document.body.appendChild(form);
-        form.submit();
-        form.remove();
-    };
-
-    window.exportPayroll = function(format) {
-        if (format === 'excel') format = 'csv';
-        if (typeof showToast === 'function') showToast(`Exporting payroll as ${format.toUpperCase()}...`, 'info');
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
-        form.target = 'scholaraims_payroll_preview';
-
-        const fields = { 
-            source: 'staff_payroll',
-            doc_type: format, 
-            csrf_token: window.currentCsrfToken || '' 
-        };
-        Object.keys(fields).forEach((name) => {
-            const input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = name;
-            input.value = fields[name];
-            form.appendChild(input);
-        });
-
-        document.body.appendChild(form);
-        form.submit();
-        form.remove();
-    };
-
     // --- PAYMENT SETTINGS & CSV IMPORT ---
     window.saveSettings = function(e) {
         e.preventDefault();
@@ -263,7 +163,7 @@
         fd.set('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (btn) btn.disabled = false;
@@ -284,7 +184,7 @@
     };
 
     window.clearPaymentSettings = function() {
-        window.smartConfirm('Remove Integration', 'Are you sure you want to remove payment settings?', function() {
+        safeConfirm('Remove Integration', 'Are you sure you want to remove payment settings?', function() {
             const pref = document.getElementById('pref_in');
             const key = document.getElementById('key_in');
             if (pref) pref.value = '';
@@ -295,7 +195,7 @@
                 const fd = new FormData(form);
                 fd.set('csrf_token', window.currentCsrfToken);
                 fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-                .then(r => r.json())
+                .then(parseFeeResponse)
                 .then(d => {
                     if (d.new_csrf) window.updateCsrfState(d.new_csrf);
                     if (typeof showToast === 'function') showToast('Settings cleared.', 'success');
@@ -319,7 +219,7 @@
         formData.set('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php', { method: 'POST', body: formData })
-        .then(res => res.json())
+        .then(parseFeeResponse)
         .then(data => {
             if (btn) {
                 btn.innerHTML = origBtnHtml;
@@ -390,7 +290,7 @@
         fd.set('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (btn) {
@@ -470,7 +370,7 @@
         fd.set('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (btn) {
@@ -496,14 +396,14 @@
     };
 
     window.deleteStructure = function(id) {
-        window.smartConfirm('Delete Fee Type', 'Are you sure you want to delete this fee structure?', function() {
+        safeConfirm('Delete Fee Type', 'Are you sure you want to delete this fee structure?', function() {
             const fd = new FormData();
             fd.append('action', 'delete_structure');
             fd.append('id', id);
             fd.append('csrf_token', window.currentCsrfToken);
 
             fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(d => {
                 if (d.new_csrf) window.updateCsrfState(d.new_csrf);
                 if (d.status === 'success') {
@@ -539,7 +439,7 @@
         fd.set('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (d.status === 'success') {
@@ -625,7 +525,7 @@
             fd.append('csrf_token', window.currentCsrfToken);
 
             fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(d => {
                 if (d.status !== 'success') {
                     if (typeof showToast === 'function') showToast(d.message || 'Failed to load plan', 'danger');
@@ -680,7 +580,7 @@
         fd.set('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = orig; }
@@ -700,14 +600,14 @@
     };
 
     window.deletePlan = function(id) {
-        window.smartConfirm('Delete Fee Plan', 'This will permanently delete the fee plan and all its line items. Continue?', function() {
+        safeConfirm('Delete Fee Plan', 'This will permanently delete the fee plan and all its line items. Continue?', function() {
             const fd = new FormData();
             fd.append('action', 'delete_plan');
             fd.append('id', id);
             fd.append('csrf_token', window.currentCsrfToken);
 
             fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(d => {
                 if (d.new_csrf) window.updateCsrfState(d.new_csrf);
                 if (d.status === 'success') {
@@ -747,7 +647,7 @@
         fd.set('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (d.status === 'success') {
@@ -796,7 +696,7 @@
             fd.append('csrf_token', window.currentCsrfToken);
 
             fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(data => {
                 if (!list) return;
                 list.innerHTML = '';
@@ -804,7 +704,7 @@
                     data.forEach(s => {
                         const li = document.createElement('li');
                         li.className = 'list-group-item list-group-item-action cursor-pointer';
-                        li.onclick = () => window.selectStudent(s.id, s.name, s.class_name, s.roll_number);
+                        li.addEventListener('click', () => window.selectStudent(s.id, s.name, s.class_name, s.roll_number));
                         const safeName = escapeHtml(s.name);
                         const safeClass = escapeHtml(s.class_name);
                         const safeRoll = escapeHtml(s.roll_number);
@@ -848,7 +748,7 @@
         fd.set('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (d.status === 'success') {
@@ -914,7 +814,7 @@
         fd.append('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             btn.disabled = false;
@@ -988,7 +888,7 @@
         fd.set('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (d.status === 'success') {
@@ -1018,7 +918,7 @@
     let currentInvoiceDueDate = '';
 
     window.splitInvoice = function(id, total, originalDueDate) {
-        window.smartConfirm('Split Invoice', 'Are you sure you want to split this invoice? You will be able to set custom due dates.', function() {
+        safeConfirm('Split Invoice', 'Are you sure you want to split this invoice? You will be able to set custom due dates.', function() {
             document.getElementById('splitInvId').value = id;
             currentSplitTotal = total;
             currentInvoiceDueDate = originalDueDate || new Date().toISOString().split('T')[0];
@@ -1083,7 +983,7 @@
         formData.set('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: formData })
-        .then(res => res.json())
+        .then(parseFeeResponse)
         .then(data => {
             if (data.new_csrf) window.updateCsrfState(data.new_csrf);
             if (data.status === 'success') {
@@ -1126,7 +1026,7 @@
         fd.set('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (d.status === 'success') {
@@ -1160,7 +1060,7 @@
         fd.append('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (scanLoading) scanLoading.classList.add('d-none');
@@ -1181,7 +1081,7 @@
         const btn = e.target.querySelector('button[type="submit"]');
         const originalText = btn ? btn.innerText : '';
 
-        window.smartConfirm('Apply Late Fees', 'Are you sure you want to apply penalties to all overdue invoices?', function() {
+        safeConfirm('Apply Late Fees', 'Are you sure you want to apply penalties to all overdue invoices?', function() {
             if (btn) {
                 btn.disabled = true;
                 btn.innerText = 'Applying...';
@@ -1191,7 +1091,7 @@
             fd.set('csrf_token', window.currentCsrfToken);
 
             fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(d => {
                 if (d.new_csrf) window.updateCsrfState(d.new_csrf);
                 if (d.status === 'success') {
@@ -1232,7 +1132,7 @@
         fd.append('csrf_token', window.currentCsrfToken);
 
         fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.status === 'success') {
                 const nameEl = document.getElementById('ledgerStudentName');
@@ -1281,14 +1181,14 @@
     };
 
     window.voidPayment = function(payId, amount) {
-        window.smartConfirm('Void Payment', `Are you sure you want to void this payment of ${amount}? This will increase the invoice balance and revert its status.`, function() {
+        safeConfirm('Void Payment', `Are you sure you want to void this payment of ${amount}? This will increase the invoice balance and revert its status.`, function() {
             const fd = new FormData();
             fd.append('action', 'void_payment');
             fd.append('payment_id', payId);
             fd.append('csrf_token', window.currentCsrfToken);
 
             fetch('fees.php?ajax=1', { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(d => {
                 if (d.status === 'success') {
                     if (typeof showToast === 'function') showToast(d.message, 'success');
@@ -1338,7 +1238,7 @@
         const instName = escapeHtml(window.institutionName || 'ScholarAIMS');
         const instAddr = escapeHtml(window.institutionAddress || 'Official Student Statement');
         const logoUrl = window.institutionLogo ? (window.institutionLogo.startsWith('http') ? window.institutionLogo : (window.location.origin + '/' + window.institutionLogo.replace(/^\.\.\//, ''))) : '';
-        const instLogo = logoUrl ? `<img src="${escapeHtml(logoUrl)}" class="inst-logo" alt="" onerror="this.style.display='none'">` : `<div class="inst-brand-text" style="font-size: 18px; font-weight: 800; color: #4338ca; text-transform: uppercase;">${instName}</div>`;
+        const instLogo = logoUrl ? `<img src="${escapeHtml(logoUrl)}" class="inst-logo" alt="">` : `<div class="inst-brand-text">${instName}</div>`;
         const cspNonce = document.querySelector('script[nonce]')?.nonce || document.querySelector('style[nonce]')?.nonce || '';
 
         const htmlPayload = `<!DOCTYPE html>
@@ -1349,106 +1249,129 @@
     <style nonce="${cspNonce}">
         @page { size: A4 portrait; margin: 12mm 15mm; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #1e293b; background: #ffffff; padding: 32px 36px; font-size: 13px; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        .statement-wrap { max-width: 820px; margin: 0 auto; }
-        .header-section { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 18px; margin-bottom: 22px; }
-        .doc-title { font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; margin-bottom: 4px; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #1e293b; background: #eef2f7; padding: 42px 24px; font-size: 13px; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .preview-actions { max-width: 960px; margin: 0 auto 12px; display: flex; justify-content: flex-end; gap: 8px; }
+        .preview-actions button { min-height: 38px; padding: 8px 16px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; color: #334155; font: inherit; font-weight: 700; cursor: pointer; }
+        .preview-actions .primary { border-color: #2563eb; background: #2563eb; color: #fff; }
+        .statement-wrap { max-width: 960px; margin: 0 auto; padding: 42px 48px 32px; border: 1px solid #dbe3ee; border-radius: 8px; background: #fff; box-shadow: 0 18px 45px rgba(15, 23, 42, 0.12); }
+        .header-section { display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; border-bottom: 3px solid #172554; padding-bottom: 24px; margin-bottom: 0; }
+        .doc-heading { text-align: right; }
+        .doc-kicker { margin-bottom: 5px; color: #64748b; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+        .doc-title { font-size: 27px; font-weight: 750; color: #0f172a; letter-spacing: -0.7px; margin-bottom: 4px; }
         .doc-subtitle { color: #64748b; font-size: 12px; }
-        .inst-info-box { text-align: right; }
-        .inst-brand-text { font-size: 18px; font-weight: 800; color: #4338ca; text-transform: uppercase; letter-spacing: -0.3px; }
-        .inst-logo { max-height: 55px; max-width: 180px; object-fit: contain; }
+        .inst-info-box { display: flex; align-items: center; gap: 12px; max-width: 420px; text-align: left; }
+        .inst-brand-text { font-size: 17px; font-weight: 750; color: #0f172a; line-height: 1.25; }
+        .inst-logo { max-height: 52px; max-width: 150px; object-fit: contain; }
         .inst-addr { font-size: 11px; color: #64748b; margin-top: 3px; }
-        .info-grid { display: flex; gap: 16px; margin-bottom: 22px; width: 100%; }
-        .info-card { flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; }
-        .info-card.inst { text-align: right; }
-        .info-label { font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; margin-bottom: 3px; }
-        .info-value { font-size: 15px; font-weight: 700; color: #0f172a; }
+        .info-grid { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 0; margin-bottom: 0; border-bottom: 1px solid #e2e8f0; width: 100%; }
+        .info-card { min-width: 0; }
+        .info-card.statement-meta { flex: 0 0 auto; text-align: right; }
+        .info-label { font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.7px; margin-bottom: 4px; }
+        .info-value { font-size: 16px; font-weight: 750; color: #0f172a; }
         .info-sub { font-size: 12px; color: #475569; margin-top: 2px; }
-        .summary-box { display: flex; gap: 14px; margin-bottom: 24px; width: 100%; }
-        .summary-card { flex: 1; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; }
-        .summary-card.billed { background: #f8fafc; }
-        .summary-card.paid { background: #f0fdf4; border-color: #bbf7d0; }
-        .summary-card.balance { background: #fef2f2; border-color: #fecaca; }
+        .summary-box { display: flex; margin: 24px 0 30px; width: 100%; border: 1px solid #dbe3ee; border-radius: 12px; background: #f8fafc; overflow: hidden; }
+        .summary-card { flex: 1; padding: 17px 20px; border-right: 1px solid #dbe3ee; }
+        .summary-card:last-child { border-right: 0; }
         .summary-card .s-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px; }
-        .summary-card .s-val { font-size: 19px; font-weight: 800; color: #0f172a; }
-        .summary-card.paid .s-val { color: #059669; }
-        .summary-card.balance .s-val { color: #dc2626; }
-        .section-title { font-size: 12.5px; font-weight: 800; text-transform: uppercase; color: #1e293b; letter-spacing: 0.5px; margin-top: 22px; margin-bottom: 10px; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 12px; }
-        th { background: #f8fafc !important; color: #475569; font-weight: 700; text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; padding: 9px 12px; border: 1px solid #e2e8f0; text-align: left; }
-        td { padding: 9px 12px; border: 1px solid #e2e8f0; color: #1e293b; vertical-align: middle; }
-        tr:nth-child(even) td { background: #fcfdfe; }
+        .summary-card .s-val { font-size: 20px; font-weight: 750; color: #0f172a; }
+        .summary-card.paid .s-val { color: #047857; }
+        .summary-card.balance .s-val { color: #b91c1c; }
+        .section-title { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 750; color: #0f172a; margin-top: 26px; margin-bottom: 9px; }
+        .section-title::after { content: ''; height: 1px; flex: 1; background: #e2e8f0; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 22px; font-size: 12px; }
+        th { background: #f8fafc !important; color: #64748b; font-weight: 700; text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.6px; padding: 10px 12px; border-top: 1px solid #dbe3ee; border-bottom: 1px solid #dbe3ee; text-align: left; }
+        td { padding: 11px 12px; border-bottom: 1px solid #e8edf4; color: #334155; vertical-align: middle; }
         .text-end, th.text-end, td.text-end { text-align: right !important; }
         .text-center, th.text-center, td.text-center { text-align: center !important; }
         .text-muted { color: #64748b; }
         .fw-bold { font-weight: 700; }
         .badge, .inv-status, [class*="bg-danger"], [class*="bg-success"], [class*="bg-warning"], [class*="bg-light"] { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
-        .text-danger, [class*="bg-danger"], [class*="status-unpaid"] { background: #fee2e2 !important; color: #b91c1c !important; }
-        .text-success, [class*="bg-success"], [class*="status-paid"] { background: #dcfce7 !important; color: #15803d !important; }
-        .text-warning, [class*="bg-warning"], [class*="status-partial"] { background: #fef3c7 !important; color: #b45309 !important; }
+        .badge.text-danger, [class*="bg-danger"], [class*="status-unpaid"] { background: #fee2e2 !important; color: #b91c1c !important; }
+        .badge.text-success, [class*="bg-success"], [class*="status-paid"] { background: #dcfce7 !important; color: #15803d !important; }
+        .badge.text-warning, [class*="bg-warning"], [class*="status-partial"] { background: #fef3c7 !important; color: #b45309 !important; }
+        .text-success { color: #047857 !important; }
         .border { border: 1px solid #cbd5e1; }
-        .footer-note { font-size: 11px; color: #94a3b8; text-align: center; margin-top: 36px; border-top: 1px solid #e2e8f0; padding-top: 16px; line-height: 1.6; }
-        @media print { body { padding: 0; } .no-print { display: none !important; } }
+        .empty-records-text { color: #64748b; font-style: italic; margin: 8px 0; }
+        .footer-note { display: flex; justify-content: space-between; gap: 24px; font-size: 10.5px; color: #94a3b8; margin-top: 34px; border-top: 1px solid #e2e8f0; padding-top: 15px; line-height: 1.5; }
+        .footer-note strong { color: #64748b; }
+        @media (max-width: 700px) { body { padding: 0; } .preview-actions { padding: 10px; margin: 0; } .statement-wrap { padding: 24px 18px; border-right: 0; border-left: 0; border-radius: 0; } .header-section, .info-grid, .summary-box, .footer-note { flex-direction: column; } .doc-heading, .info-card.statement-meta { text-align: left; } .inst-info-box { max-width: none; } .info-card, .summary-card { width: 100%; } .summary-card { border-right: 0; border-bottom: 1px solid #dbe3ee; } .summary-card:last-child { border-bottom: 0; } }
+        @media print { body { padding: 0; background: #fff; } .no-print { display: none !important; } .statement-wrap { max-width: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; } }
     </style>
 </head>
 <body>
-    <div class="statement-wrap" style="max-width: 820px; margin: 0 auto;">
-        <div class="header-section" style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 18px; margin-bottom: 22px;">
-            <div>
-                <h1 class="doc-title" style="font-size: 24px; font-weight: 800; color: #0f172a; margin-bottom: 4px;">Account Statement</h1>
-                <p class="doc-subtitle" style="color: #64748b; font-size: 12px;">Report generated on ${new Date().toLocaleDateString('en-US', { dateStyle: 'long' })}</p>
-            </div>
-            <div class="inst-info-box" style="text-align: right;">
+    <div class="preview-actions no-print">
+        <button type="button" id="previewCloseBtn">Close preview</button>
+        <button type="button" class="primary" id="previewPrintBtn">Print statement</button>
+    </div>
+    <div class="statement-wrap">
+        <div class="header-section">
+            <div class="inst-info-box">
                 ${instLogo}
-                <div class="inst-addr" style="font-size: 11px; color: #64748b; margin-top: 3px;">${instAddr}</div>
+                <div><div class="inst-brand-text">${instName}</div><div class="inst-addr">${instAddr}</div></div>
+            </div>
+            <div class="doc-heading">
+                <div class="doc-kicker">Official financial record</div>
+                <h1 class="doc-title">Account Statement</h1>
+                <p class="doc-subtitle">Issued ${new Date().toLocaleDateString('en-US', { dateStyle: 'long' })}</p>
             </div>
         </div>
 
-        <div class="info-grid" style="display: flex; gap: 16px; margin-bottom: 22px; width: 100%;">
-            <div class="info-card" style="flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px;">
-                <div class="info-label" style="font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; margin-bottom: 3px;">Prepared For</div>
-                <div class="info-value" style="font-size: 15px; font-weight: 700; color: #0f172a;">${student}</div>
-                <div class="info-sub" style="font-size: 12px; color: #475569; margin-top: 2px;">${meta}</div>
+        <div class="info-grid">
+            <div class="info-card">
+                <div class="info-label">Statement for</div>
+                <div class="info-value">${student}</div>
+                <div class="info-sub">${meta}</div>
             </div>
-            <div class="info-card inst" style="flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; text-align: right;">
-                <div class="info-label" style="font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; margin-bottom: 3px;">Issuing Authority</div>
-                <div class="info-value" style="font-size: 15px; font-weight: 700; color: #0f172a;">${instName}</div>
-                <div class="info-sub" style="font-size: 12px; color: #475569; margin-top: 2px;">Student Financial Records</div>
-            </div>
-        </div>
-
-        <div class="summary-box" style="display: flex; gap: 14px; margin-bottom: 24px; width: 100%;">
-            <div class="summary-card billed" style="flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px;">
-                <div class="s-label" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px;">Total Billed</div>
-                <div class="s-val" style="font-size: 19px; font-weight: 800; color: #0f172a;">${totalBilled}</div>
-            </div>
-            <div class="summary-card paid" style="flex: 1; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px 16px;">
-                <div class="s-label" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px;">Total Paid</div>
-                <div class="s-val" style="font-size: 19px; font-weight: 800; color: #059669;">${totalPaid}</div>
-            </div>
-            <div class="summary-card balance" style="flex: 1; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 14px 16px;">
-                <div class="s-label" style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px;">Outstanding Balance</div>
-                <div class="s-val" style="font-size: 19px; font-weight: 800; color: #dc2626;">${balance}</div>
+            <div class="info-card statement-meta">
+                <div class="info-label">Statement period</div>
+                <div class="info-value">All transactions</div>
+                <div class="info-sub">Currency: ${escapeHtml(window.INST_CURRENCY_CODE || 'PKR')}</div>
             </div>
         </div>
 
-        <div class="section-title" style="font-size: 12.5px; font-weight: 800; text-transform: uppercase; color: #1e293b; margin-top: 22px; margin-bottom: 10px;">Invoice History</div>
-        ${invoicesTable ? invoicesTable.outerHTML : '<p style="color: #64748b;">No invoices recorded.</p>'}
+        <div class="summary-box">
+            <div class="summary-card billed">
+                <div class="s-label">Total billed</div>
+                <div class="s-val">${totalBilled}</div>
+            </div>
+            <div class="summary-card paid">
+                <div class="s-label">Payments received</div>
+                <div class="s-val">${totalPaid}</div>
+            </div>
+            <div class="summary-card balance">
+                <div class="s-label">Amount outstanding</div>
+                <div class="s-val">${balance}</div>
+            </div>
+        </div>
 
-        <div class="section-title" style="font-size: 12.5px; font-weight: 800; text-transform: uppercase; color: #1e293b; margin-top: 22px; margin-bottom: 10px;">Transaction Receipts</div>
-        ${paymentsTable ? paymentsTable.outerHTML : '<p style="color: #64748b;">No payment records found.</p>'}
+        <div class="section-title">Invoice history</div>
+        ${invoicesTable ? invoicesTable.outerHTML : '<p class="empty-records-text">No invoices recorded.</p>'}
 
-        <div class="footer-note" style="font-size: 11px; color: #94a3b8; text-align: center; margin-top: 36px; border-top: 1px solid #e2e8f0; padding-top: 16px;">
-            This is a computer-generated account statement and does not require a physical signature.<br>
-            <strong>ScholarAIMS Finance Management System</strong> | Generated on ${new Date().toLocaleString()}
+        <div class="section-title">Payment activity</div>
+        ${paymentsTable ? paymentsTable.outerHTML : '<p class="empty-records-text">No payment records found.</p>'}
+
+        <div class="footer-note">
+            <span>This computer-generated statement is valid without a physical signature.</span>
+            <span><strong>ScholarAIMS Finance</strong><br>Generated ${new Date().toLocaleString()}</span>
         </div>
     </div>
+    <script nonce="${cspNonce}">
+        document.getElementById('previewCloseBtn')?.addEventListener('click', function() { window.close(); });
+        document.getElementById('previewPrintBtn')?.addEventListener('click', function() { window.print(); });
+        document.querySelector('.inst-logo')?.addEventListener('error', function() { this.style.display = 'none'; });
+    </script>
 </body>
 </html>`;
 
         win.document.open();
         win.document.write(htmlPayload);
         win.document.close();
+
+        try {
+            win.document.getElementById('previewCloseBtn')?.addEventListener('click', () => win.close());
+            win.document.getElementById('previewPrintBtn')?.addEventListener('click', () => win.print());
+            win.document.querySelector('.inst-logo')?.addEventListener('error', function() { this.style.display = 'none'; });
+        } catch (e) {}
 
         setTimeout(() => {
             win.focus();
@@ -1483,9 +1406,6 @@
             if (action === 'delete-structure') window.deleteStructure(el.dataset.id);
             if (action === 'open-expense-modal') window.openExpenseModal();
             if (action === 'delete-expense') window.deleteExpense(el.dataset.id);
-            if (action === 'export-payroll') window.exportPayroll(el.dataset.format || 'excel');
-            if (action === 'print-salary-receipt') window.printSalaryReceipt(el.dataset.id);
-            if (action === 'void-salary') window.voidSalary(el.dataset.id);
             if (action === 'submit-plan-form') window.submitPlanForm();
             if (action === 'add-plan-item') window.addPlanItem();
             if (action === 'submit-structure-manual') window.submitStructureManual();
@@ -1502,8 +1422,8 @@
         document.addEventListener('submit', function(e) {
             const form = e.target.closest('[data-fees-submit]');
             if (!form) return;
+            e.stopImmediatePropagation();
 
-            if (form.dataset.feesSubmit === 'record-salary') window.recordSalary(e);
             if (form.dataset.feesSubmit === 'record-expense') window.recordExpense(e);
             if (form.dataset.feesSubmit === 'save-settings') window.saveSettings(e);
             if (form.dataset.feesSubmit === 'import-historical-data') window.importHistoricalData(e);
@@ -1515,10 +1435,10 @@
             if (form.dataset.feesSubmit === 'submit-split') window.submitSplit(e);
             if (form.dataset.feesSubmit === 'submit-discount') window.submitDiscount(e);
             if (form.dataset.feesSubmit === 'submit-late-fee') window.submitLateFee(e);
+            if (form.dataset.feesSubmit === 'upload-bank-scroll' || form.id === 'bankScrollUploadForm') window.submitBankScrollUpload(e);
         });
 
         document.addEventListener('change', function(e) {
-            if (e.target.matches('#salaryStaffSelect')) window.fetchStaffBaseSalary(e.target);
             if (e.target.matches('#lateFeeType')) window.toggleLateFeeUnit();
             if (e.target.matches('#feeTypeSelect')) window.autoFillInvoice(e.target);
             if (e.target.matches('#splitParts')) window.updateSplitPreview();
@@ -1527,6 +1447,7 @@
         document.addEventListener('input', function(e) {
             if (e.target.matches('#planItemsContainer .plan-item-amt') && typeof window.recalcPlanTotal === 'function') window.recalcPlanTotal();
             if (e.target.matches('[data-fees-input="reset-fee-dropdown"]')) window.resetFeeDropdown(e.target);
+            if (e.target.matches('#stdSearchInput')) window.filterStudents(e.target);
         });
 
         document.addEventListener('keydown', function(e) {
@@ -1536,17 +1457,448 @@
         });
     }
 
+    // ==========================================
+    // BANK SCROLL RECONCILIATION CLIENT MODULE
+    // ==========================================
+    let activeBatchId = null;
+    let currentBatchRows = [];
+    let currentFilter = '';
+
+    function getBadgeHtml(status) {
+        switch (status) {
+            case 'matched':
+                return '<span class="badge badge-scroll-matched rounded-pill px-3 py-1"><i class="fas fa-check-circle me-1"></i>Matched</span>';
+            case 'partial':
+                return '<span class="badge badge-scroll-partial rounded-pill px-3 py-1"><i class="fas fa-adjust me-1"></i>Partial</span>';
+            case 'duplicate':
+                return '<span class="badge badge-scroll-duplicate rounded-pill px-3 py-1"><i class="fas fa-copy me-1"></i>Duplicate</span>';
+            case 'unmatched':
+                return '<span class="badge badge-scroll-unmatched rounded-pill px-3 py-1"><i class="fas fa-question-circle me-1"></i>Unmatched</span>';
+            case 'invalid':
+                return '<span class="badge badge-scroll-invalid rounded-pill px-3 py-1"><i class="fas fa-exclamation-triangle me-1"></i>Invalid</span>';
+            case 'posted':
+                return '<span class="badge badge-scroll-posted rounded-pill px-3 py-1"><i class="fas fa-check-double me-1"></i>Posted</span>';
+            default:
+                return `<span class="badge bg-light text-dark rounded-pill px-3 py-1">${escapeHtml(status)}</span>`;
+        }
+    }
+
+    let isScrollBatchesLoading = false;
+    window.loadScrollBatches = function() {
+        const tbody = document.getElementById('bankScrollBatchesTbody');
+        if (!tbody || isScrollBatchesLoading) return;
+        isScrollBatchesLoading = true;
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Loading statement batches...</td></tr>';
+
+        const fd = new FormData();
+        fd.append('action', 'get_bank_scroll_batches');
+        fd.append('csrf_token', window.currentCsrfToken);
+
+        fetch('fees.php?ajax=1', { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(res => {
+                if (res.new_csrf) window.updateCsrfState(res.new_csrf);
+                if (res.status !== 'success') {
+                    tbody.innerHTML = `<tr><td colspan="11" class="text-center py-4 text-danger">${escapeHtml(res.message || 'Failed to load batches')}</td></tr>`;
+                    return;
+                }
+
+                const batches = res.data?.batches || [];
+                let totalScanned = 0;
+                let totalPosted = 0;
+                let totalExceptions = 0;
+
+                batches.forEach(b => {
+                    totalScanned += parseInt(b.total_rows || 0, 10);
+                    totalPosted += parseInt(b.posted_rows || 0, 10);
+                    totalExceptions += parseInt(b.exception_rows || 0, 10);
+                });
+
+                const statBatchesEl = document.getElementById('scrollStatBatches');
+                const statTotalRowsEl = document.getElementById('scrollStatTotalRows');
+                const statPostedEl = document.getElementById('scrollStatPosted');
+                const statExceptionsEl = document.getElementById('scrollStatExceptions');
+
+                if (statBatchesEl) statBatchesEl.textContent = batches.length;
+                if (statTotalRowsEl) statTotalRowsEl.textContent = totalScanned.toLocaleString();
+                if (statPostedEl) statPostedEl.textContent = totalPosted.toLocaleString();
+                if (statExceptionsEl) statExceptionsEl.textContent = totalExceptions.toLocaleString();
+
+                if (batches.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted">No bank scrolls uploaded yet. Click "Upload Bank Scroll (CSV)" to get started.</td></tr>';
+                    return;
+                }
+
+                let html = '';
+                batches.forEach(b => {
+                    const statusBadge = b.status === 'posted'
+                        ? '<span class="badge bg-success rounded-pill px-3 py-1">Posted</span>'
+                        : (b.status === 'reviewed' ? '<span class="badge bg-primary rounded-pill px-3 py-1">Reviewed</span>' : '<span class="badge bg-secondary rounded-pill px-3 py-1">Uploaded</span>');
+
+                    html += `<tr>
+                        <td class="ps-4 fw-bold">#${b.id}</td>
+                        <td>${escapeHtml(b.bank_name || 'N/A')}</td>
+                        <td>${escapeHtml(b.statement_date || 'N/A')}</td>
+                        <td class="fw-semibold text-truncate bank-scroll-filename-cell" title="${escapeHtml(b.original_filename)}">${escapeHtml(b.original_filename)}</td>
+                        <td class="text-center fw-bold">${parseInt(b.total_rows || 0, 10)}</td>
+                        <td class="text-center text-success fw-bold">${parseInt(b.matched_rows || 0, 10)}</td>
+                        <td class="text-center text-danger fw-bold">${parseInt(b.exception_rows || 0, 10)}</td>
+                        <td class="text-center text-primary fw-bold">${parseInt(b.posted_rows || 0, 10)}</td>
+                        <td>${statusBadge}</td>
+                        <td class="small text-muted">${escapeHtml((b.created_at || '').substring(0, 16))}</td>
+                        <td class="text-end pe-4">
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 me-1 btn-review-batch" data-batch-id="${b.id}">
+                                <i class="fas fa-tasks me-1"></i>Review
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 btn-export-exceptions" data-batch-id="${b.id}" title="Download Exceptions">
+                                <i class="fas fa-file-download"></i>
+                            </button>
+                        </td>
+                    </tr>`;
+                });
+                tbody.innerHTML = html;
+            })
+            .catch(err => {
+                tbody.innerHTML = `<tr><td colspan="11" class="text-center py-4 text-danger">${escapeHtml(err.message)}</td></tr>`;
+            })
+            .finally(() => {
+                isScrollBatchesLoading = false;
+            });
+    };
+
+    window.openBatchReview = function(batchId) {
+        activeBatchId = batchId;
+        const container = document.getElementById('batchReviewContainer');
+        const rowsTbody = document.getElementById('scrollRowsTbody');
+        if (!container || !rowsTbody) return;
+
+        rowsTbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Loading batch transactions...</td></tr>';
+        container.classList.remove('d-none');
+        container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+        const fd = new FormData();
+        fd.append('action', 'get_bank_scroll_batch_rows');
+        fd.append('batch_id', batchId);
+        fd.append('csrf_token', window.currentCsrfToken);
+
+        fetch('fees.php?ajax=1', { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(res => {
+                if (res.new_csrf) window.updateCsrfState(res.new_csrf);
+                if (res.status !== 'success') {
+                    if (typeof window.showToast === 'function') window.showToast(res.message || 'Failed to load rows', 'danger');
+                    return;
+                }
+
+                const batch = res.batch;
+                currentBatchRows = res.rows || [];
+
+                const idBadge = document.getElementById('reviewBatchIdBadge');
+                const fnEl = document.getElementById('reviewBatchFilename');
+                const metaEl = document.getElementById('reviewBatchMeta');
+
+                if (idBadge) idBadge.textContent = `Batch #${batch.id}`;
+                if (fnEl) fnEl.textContent = batch.original_filename;
+                if (metaEl) metaEl.textContent = `Bank: ${batch.bank_name || 'N/A'} | Statement Date: ${batch.statement_date || 'N/A'} | Uploaded by: ${batch.uploader_name || batch.uploader_email || 'System'}`;
+
+                // Update filter pill counts
+                const counts = { all: currentBatchRows.length, matched: 0, partial: 0, duplicate: 0, unmatched: 0, invalid: 0, posted: 0 };
+                currentBatchRows.forEach(r => {
+                    if (counts[r.match_status] !== undefined) counts[r.match_status]++;
+                });
+
+                document.getElementById('countFilterAll').textContent = counts.all;
+                document.getElementById('countFilterMatched').textContent = counts.matched;
+                document.getElementById('countFilterPartial').textContent = counts.partial;
+                document.getElementById('countFilterDuplicate').textContent = counts.duplicate;
+                document.getElementById('countFilterUnmatched').textContent = counts.unmatched;
+                document.getElementById('countFilterInvalid').textContent = counts.invalid;
+                document.getElementById('countFilterPosted').textContent = counts.posted;
+
+                currentFilter = '';
+                document.querySelectorAll('.scroll-filter-btn').forEach(btn => {
+                    btn.classList.toggle('active', (btn.getAttribute('data-status') || '') === '');
+                });
+
+                renderBatchRows('');
+                window.loadScrollBatches();
+            })
+            .catch(err => {
+                rowsTbody.innerHTML = `<tr><td colspan="9" class="text-center py-4 text-danger">${escapeHtml(err.message)}</td></tr>`;
+            });
+    };
+
+    function renderBatchRows(filterStatus) {
+        const tbody = document.getElementById('scrollRowsTbody');
+        if (!tbody) return;
+
+        const filtered = filterStatus
+            ? currentBatchRows.filter(r => r.match_status === filterStatus)
+            : currentBatchRows;
+
+        if (filtered.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="9" class="text-center py-4 text-muted">No rows match the selected filter (${filterStatus || 'all'}).</td></tr>`;
+            return;
+        }
+
+        let html = '';
+        filtered.forEach(r => {
+            const sym = window.INST_CURRENCY_SYMBOL || 'Rs.';
+            const amtStr = `${sym} ${parseFloat(r.paid_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            const invText = r.matched_invoice_id
+                ? `<span class="fw-bold text-primary">#${r.matched_invoice_id}</span> - ${escapeHtml(r.invoice_title || 'Fee')}`
+                : '<span class="text-muted fst-italic">None</span>';
+            const stdText = r.student_name
+                ? `${escapeHtml(r.student_name)} <span class="badge bg-light text-dark ms-1">${escapeHtml(r.student_roll_no || '')}</span>`
+                : '<span class="text-muted">--</span>';
+            const detailText = r.match_status === 'posted'
+                ? `<span class="text-success"><i class="fas fa-receipt me-1"></i>Payment #${r.posted_payment_id || ''}</span>`
+                : (r.exception_reason ? `<span class="text-danger small">${escapeHtml(r.exception_reason)}</span>` : '<span class="text-success small">Ready to post</span>');
+
+            const canPost = (r.match_status === 'matched' || r.match_status === 'partial') && !r.posted_payment_id;
+            const actionBtn = canPost
+                ? `<button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 btn-post-single-row" data-row-id="${r.id}">Post</button>`
+                : (r.match_status === 'posted' ? '<i class="fas fa-check text-success"></i>' : '--');
+
+            html += `<tr>
+                <td class="ps-4 text-muted">${r.row_number}</td>
+                <td class="fw-bold font-monospace">${escapeHtml(r.reference_no)}</td>
+                <td class="text-end fw-bold">${amtStr}</td>
+                <td>${escapeHtml(r.paid_date || 'N/A')}</td>
+                <td>${invText}</td>
+                <td>${stdText}</td>
+                <td class="text-center">${getBadgeHtml(r.match_status)}</td>
+                <td>${detailText}</td>
+                <td class="text-end pe-4">${actionBtn}</td>
+            </tr>`;
+        });
+        tbody.innerHTML = html;
+    }
+
+    window.submitBankScrollUpload = function(e) {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        const form = e ? (e.target.closest('form') || e.target) : document.getElementById('bankScrollUploadForm');
+        const btn = document.getElementById('btnSubmitBankScroll');
+        const origBtnText = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Uploading & Scanning...';
+        }
+
+        const fd = new FormData(form);
+        fd.set('csrf_token', window.currentCsrfToken);
+
+        fetch('fees.php?ajax=1', { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(res => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origBtnText;
+                }
+                if (res.new_csrf) window.updateCsrfState(res.new_csrf);
+
+                if (res.status === 'success') {
+                    if (typeof window.showToast === 'function') {
+                        window.showToast(res.message || 'Scroll uploaded successfully', 'success');
+                    }
+                    const modalEl = document.getElementById('uploadBankScrollModal');
+                    if (modalEl && typeof bootstrap !== 'undefined') {
+                        const m = bootstrap.Modal.getInstance(modalEl);
+                        if (m) m.hide();
+                    }
+                    form.reset();
+                    if (res.batch_id) {
+                        window.openBatchReview(res.batch_id);
+                    } else {
+                        window.loadScrollBatches();
+                    }
+                } else {
+                    if (typeof window.showToast === 'function') {
+                        window.showToast(res.message || 'Upload failed', 'danger');
+                    }
+                }
+            })
+            .catch(err => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origBtnText;
+                }
+                if (typeof window.showToast === 'function') {
+                    window.showToast(err.message || 'Upload request failed', 'danger');
+                }
+            });
+    };
+
+    window.postBatchMatchedRows = function(rowIds) {
+        if (!activeBatchId) return;
+        const rowList = Array.isArray(rowIds) ? rowIds : [];
+        const promptMsg = rowList.length > 0
+            ? 'Post this payment record to the student ledger and Daybook?'
+            : 'Post all eligible matched and partial payment rows in this batch to student invoices and Daybook?';
+
+        safeConfirm('Confirm Bank Payment Posting', promptMsg, function() {
+            const btn = document.getElementById('btnPostBatchMatched');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Posting...';
+            }
+
+            const fd = new FormData();
+            fd.append('action', 'post_bank_scroll_rows');
+            fd.append('batch_id', activeBatchId);
+            if (rowList.length > 0) {
+                rowList.forEach(id => fd.append('row_ids[]', id));
+            }
+            fd.append('csrf_token', window.currentCsrfToken);
+
+            fetch('fees.php?ajax=1', { method: 'POST', body: fd })
+                .then(parseFeeResponse)
+                .then(res => {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="fas fa-check-circle me-1"></i>Post All Matched Rows';
+                    }
+                    if (res.new_csrf) window.updateCsrfState(res.new_csrf);
+
+                    if (res.status === 'success') {
+                        if (typeof window.showToast === 'function') {
+                            window.showToast(res.message || 'Bank payments posted successfully', 'success');
+                        }
+                        window.openBatchReview(activeBatchId);
+                    } else {
+                        if (typeof window.showToast === 'function') {
+                            window.showToast(res.message || 'Posting failed', 'danger');
+                        }
+                    }
+                })
+                .catch(err => {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="fas fa-check-circle me-1"></i>Post All Matched Rows';
+                    }
+                    if (typeof window.showToast === 'function') {
+                        window.showToast(err.message || 'Posting request failed', 'danger');
+                    }
+                });
+        });
+    };
+
+    window.downloadBatchExceptions = function(batchId) {
+        const bId = batchId || activeBatchId;
+        if (!bId) return;
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'fees.php';
+        form.style.display = 'none';
+
+        const aInput = document.createElement('input');
+        aInput.type = 'hidden';
+        aInput.name = 'action';
+        aInput.value = 'export_bank_scroll_exceptions';
+        form.appendChild(aInput);
+
+        const bInput = document.createElement('input');
+        bInput.type = 'hidden';
+        bInput.name = 'batch_id';
+        bInput.value = bId;
+        form.appendChild(bInput);
+
+        const cInput = document.createElement('input');
+        cInput.type = 'hidden';
+        cInput.name = 'csrf_token';
+        cInput.value = window.currentCsrfToken;
+        form.appendChild(cInput);
+
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+    };
+
+    // Bank Scroll Event Listeners
+    if (!window.feesBankScrollEventsBound) {
+        window.feesBankScrollEventsBound = true;
+        document.addEventListener('click', function(e) {
+            const reviewBtn = e.target.closest('.btn-review-batch');
+            if (reviewBtn) {
+                const bId = parseInt(reviewBtn.getAttribute('data-batch-id'), 10);
+                if (bId > 0) window.openBatchReview(bId);
+                return;
+            }
+
+            const exportBtn = e.target.closest('.btn-export-exceptions');
+            if (exportBtn) {
+                const bId = parseInt(exportBtn.getAttribute('data-batch-id'), 10);
+                if (bId > 0) window.downloadBatchExceptions(bId);
+                return;
+            }
+
+            const postSingleBtn = e.target.closest('.btn-post-single-row');
+            if (postSingleBtn) {
+                const rId = parseInt(postSingleBtn.getAttribute('data-row-id'), 10);
+                if (rId > 0) window.postBatchMatchedRows([rId]);
+                return;
+            }
+
+            if (e.target.closest('#btnRefreshScrollBatches')) {
+                window.loadScrollBatches();
+                return;
+            }
+
+            if (e.target.closest('#btnCloseBatchReview')) {
+                const container = document.getElementById('batchReviewContainer');
+                if (container) container.classList.add('d-none');
+                activeBatchId = null;
+                return;
+            }
+
+            if (e.target.closest('#btnPostBatchMatched')) {
+                window.postBatchMatchedRows();
+                return;
+            }
+
+            if (e.target.closest('#btnDownloadBatchExceptions')) {
+                window.downloadBatchExceptions();
+                return;
+            }
+
+            const filterBtn = e.target.closest('.scroll-filter-btn');
+            if (filterBtn) {
+                document.querySelectorAll('.scroll-filter-btn').forEach(b => b.classList.remove('active'));
+                filterBtn.classList.add('active');
+                const status = filterBtn.getAttribute('data-status') || '';
+                currentFilter = status;
+                renderBatchRows(status);
+                return;
+            }
+        });
+    }
+
+    const bankScrollTabBtn = document.querySelector('button[data-bs-target="#bank_scroll"]');
+    if (bankScrollTabBtn && !bankScrollTabBtn.dataset.listenerBound) {
+        bankScrollTabBtn.dataset.listenerBound = 'true';
+        bankScrollTabBtn.addEventListener('shown.bs.tab', function() {
+            window.loadScrollBatches();
+        });
+    }
+
+    if (document.querySelector('#bank_scroll.active')) {
+        window.loadScrollBatches();
+    }
+
     // --- TAB PERSISTENCE ---
     const tabButtons = document.querySelectorAll('#financeTabs button[data-bs-toggle="tab"]');
     tabButtons.forEach(btn => {
-        btn.addEventListener('shown.bs.tab', function(e) {
-            const tabId = e.target.getAttribute('data-bs-target').replace('#', '');
-            const url = new URL(window.location.href);
-            url.searchParams.set('tab', tabId);
-            window.history.replaceState(window.history.state, '', url);
-        });
+        if (!btn.dataset.tabListenerBound) {
+            btn.dataset.tabListenerBound = 'true';
+            btn.addEventListener('shown.bs.tab', function(e) {
+                const tabId = e.target.getAttribute('data-bs-target').replace('#', '');
+                const url = new URL(window.location.href);
+                url.searchParams.set('tab', tabId);
+                window.history.replaceState(window.history.state, '', url);
+            });
+        }
     });
 
 })(window.FinanceModule);
-
 

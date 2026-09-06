@@ -56,55 +56,59 @@
     $('.sidebar-link').removeClass('active');
     $('.sidebar-item').removeClass('selected active');
 
-    if (element && $(element).is('.sidebar-link')) {
-      const $el = $(element);
-      $el.addClass('active');
-      $el.closest('.sidebar-item').addClass('selected active');
-      return $el;
-    }
-
-    if (!url) return null;
-
-    const rawName = url.split('?')[0].replace(/\.php$/, '');
-    const cleanUrl = url.split('?')[0].replace(/\.php$/, '').replace(/_/g, '-');
-    const fileBaseName = rawName.split('/').pop();
-
     let matched = null;
 
-    $('.sidebar-link').each(function () {
-      const onclickAttr = $(this).attr('onclick') || '';
-      const hrefAttr = $(this).attr('href') || '';
-      const moduleAttr = $(this).data('module') || '';
-      const targetStr = (onclickAttr + ' ' + hrefAttr + ' ' + moduleAttr).toLowerCase();
+    if (element && $(element).is('.sidebar-link')) {
+      matched = $(element);
+    } else if (url) {
+      const rawName = url.split('?')[0].replace(/\.php$/, '');
+      const cleanUrl = url.split('?')[0].replace(/\.php$/, '').replace(/_/g, '-');
+      const fileBaseName = rawName.split('/').pop();
 
-      if (
-        targetStr.includes("'" + rawName.toLowerCase() + "'") ||
-        targetStr.includes("'" + fileBaseName.toLowerCase() + "'") ||
-        targetStr.includes("'" + cleanUrl.toLowerCase() + "'") ||
-        targetStr.includes(fileBaseName.toLowerCase() + '.php') ||
-        targetStr.includes(rawName.replace(/-/g, '_').toLowerCase()) ||
-        targetStr.includes(rawName.replace(/_/g, '-').toLowerCase())
-      ) {
-        $(this).addClass('active');
-        $(this).closest('.sidebar-item').addClass('selected active');
-        $(this).closest('ul.collapse').addClass('in show');
-        matched = $(this);
-        return false;
-      }
-    });
+      $('.sidebar-link:not(.has-arrow)').each(function () {
+        const onclickAttr = $(this).attr('onclick') || '';
+        const hrefAttr = $(this).attr('href') || '';
+        const moduleAttr = $(this).data('module') || '';
+        const targetStr = (onclickAttr + ' ' + hrefAttr + ' ' + moduleAttr).toLowerCase();
 
-    // Expand parent submenus for active items
-    document.querySelectorAll("ul#sidebarnav ul li a.active").forEach(function (link) {
-      var parentUl = link.closest("ul");
-      if (parentUl) {
-        parentUl.classList.add("in");
-        if (parentUl.parentElement) {
-          parentUl.parentElement.classList.add("selected");
+        if (
+          targetStr.includes("'" + rawName.toLowerCase() + "'") ||
+          targetStr.includes("'" + fileBaseName.toLowerCase() + "'") ||
+          targetStr.includes("'" + cleanUrl.toLowerCase() + "'") ||
+          targetStr.includes(fileBaseName.toLowerCase() + '.php') ||
+          targetStr.includes(rawName.replace(/-/g, '_').toLowerCase()) ||
+          targetStr.includes(rawName.replace(/_/g, '-').toLowerCase())
+        ) {
+          matched = $(this);
+          return false;
         }
-      }
-    });
+      });
+    }
 
-    if (matched) {
+    if (matched && matched.length) {
+      matched.addClass('active');
+      matched.closest('.sidebar-item').addClass('selected active');
+
+      // Expand parent submenu and close sibling submenus
+      const $parentUl = matched.closest('ul.first-level');
+      if ($parentUl.length) {
+        $('#sidebarnav ul.first-level').not($parentUl).removeClass('in show').attr('aria-expanded', 'false');
+        $('#sidebarnav .sidebar-item.has-submenu').not($parentUl.closest('.sidebar-item')).removeClass('selected active');
+        $('#sidebarnav a.has-arrow').not($parentUl.prev('a.has-arrow')).removeClass('active').attr('aria-expanded', 'false');
+
+        $parentUl.addClass('in show').attr('aria-expanded', 'true');
+        const $toggle = $parentUl.prev('a.has-arrow');
+        if ($toggle.length) {
+          $toggle.addClass('active').attr('aria-expanded', 'true');
+          $toggle.closest('.sidebar-item.has-submenu').addClass('selected');
+        }
+      } else {
+        // Direct top-level item (e.g. Dashboard): collapse all first-level submenus
+        $('#sidebarnav ul.first-level').removeClass('in show').attr('aria-expanded', 'false');
+        $('#sidebarnav .sidebar-item.has-submenu').removeClass('selected active');
+        $('#sidebarnav a.has-arrow').removeClass('active').attr('aria-expanded', 'false');
+      }
+
       setTimeout(function () {
         scrollSidebarItemIntoView(matched);
       }, 80);
@@ -190,24 +194,38 @@
     // Sidebar Submenu Accordion Toggle
     const hasArrowBtn = e.target.closest('#sidebarnav a.has-arrow, #sidebarnav .sidebar-item > a');
     if (hasArrowBtn && hasArrowBtn.nextElementSibling && hasArrowBtn.nextElementSibling.tagName === 'UL') {
+      e.preventDefault();
       const submenu = hasArrowBtn.nextElementSibling;
-      const isOpen = submenu.classList.contains('in');
+      const isOpen = submenu.classList.contains('in') || submenu.classList.contains('show');
       const parentUl = hasArrowBtn.closest('ul');
 
       if (!isOpen) {
         if (parentUl) {
-          parentUl.querySelectorAll('ul.in').forEach(function (sub) {
-            sub.classList.remove('in');
+          parentUl.querySelectorAll('ul.first-level').forEach(function (sub) {
+            sub.classList.remove('in', 'show');
+            sub.setAttribute('aria-expanded', 'false');
+            if (sub.previousElementSibling) {
+              sub.previousElementSibling.setAttribute('aria-expanded', 'false');
+              sub.previousElementSibling.classList.remove('active');
+            }
+            if (sub.parentElement) {
+              sub.parentElement.classList.remove('selected', 'active');
+            }
           });
         }
-        submenu.classList.add('in');
+        submenu.classList.add('in', 'show');
+        submenu.setAttribute('aria-expanded', 'true');
         hasArrowBtn.classList.add('active');
+        hasArrowBtn.setAttribute('aria-expanded', 'true');
         if (hasArrowBtn.parentElement) hasArrowBtn.parentElement.classList.add('selected');
       } else {
-        submenu.classList.remove('in');
+        submenu.classList.remove('in', 'show');
+        submenu.setAttribute('aria-expanded', 'false');
         hasArrowBtn.classList.remove('active');
-        if (hasArrowBtn.parentElement) hasArrowBtn.parentElement.classList.remove('selected');
+        hasArrowBtn.setAttribute('aria-expanded', 'false');
+        if (hasArrowBtn.parentElement) hasArrowBtn.parentElement.classList.remove('selected', 'active');
       }
+      return;
     }
 
     // SPA Module link navigation delegation

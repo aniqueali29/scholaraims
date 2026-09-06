@@ -16,14 +16,14 @@
         <table id="reportsTable" class="lib-table fee-report-table w-100">
             <thead>
                 <tr>
-                    <th class="ps-3 ps-md-4 report-col-date" style="width: 120px;">Date</th>
-                    <th class="report-col-receipt" style="width: 100px;">Receipt #</th>
-                    <th class="report-col-student" style="min-width: 190px;">Student</th>
-                    <th class="report-col-class" style="width: 110px;">Class</th>
-                    <th class="report-col-session" style="width: 145px;">Session</th>
-                    <th class="report-col-invoice" style="min-width: 190px;">Invoice Details</th>
-                    <th class="report-col-method" style="width: 135px;">Method</th>
-                    <th class="text-end pe-3 pe-md-4 report-col-amount" style="width: 125px;">Amount (<?php echo htmlspecialchars(INST_CURRENCY_CODE, ENT_QUOTES, 'UTF-8'); ?>)</th>
+                    <th class="ps-3 ps-md-4 report-col-date">Date</th>
+                    <th class="report-col-receipt">Receipt #</th>
+                    <th class="report-col-student">Student</th>
+                    <th class="report-col-class">Class</th>
+                    <th class="report-col-session">Session</th>
+                    <th class="report-col-invoice">Invoice Details</th>
+                    <th class="report-col-method">Method</th>
+                    <th class="text-end pe-3 pe-md-4 report-col-amount">Amount (<?php echo htmlspecialchars(INST_CURRENCY_CODE, ENT_QUOTES, 'UTF-8'); ?>)</th>
                 </tr>
             </thead>
             <tbody>

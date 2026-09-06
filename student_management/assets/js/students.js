@@ -110,17 +110,6 @@
         }
     };
 
-    // Search only when explicitly submitted with Enter.
-    $(document).on('keydown', '#liveSearch', function(e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            window.filterStudents(1);
-        }
-    });
-    $(document).on('click', '#clearSearchIcon', function() {
-        window.clearStudentSearch();
-    });
-
     window.clearStudentSearch = function() {
         const input = document.getElementById('liveSearch');
         if (input) {
@@ -131,9 +120,6 @@
     };
 
     // Bulk Selection Logic
-    const selectAll = document.getElementById('selectAll');
-    const selectAllMobile = document.getElementById('selectAllMobile');
-    
     window.updateCardSelectionState = function(item) {
         const card = item.querySelector('.student-card');
         const checkbox = item.querySelector('.student-checkbox');
@@ -180,7 +166,7 @@
         const isAll = allCount > 0 && checkedCount === allCount;
         const isIndeterminate = checkedCount > 0 && checkedCount < allCount;
         
-        [selectAll, selectAllMobile].forEach(el => {
+        [document.getElementById('selectAll'), document.getElementById('selectAllMobile')].forEach(el => {
             if (el) {
                 el.checked = isAll;
                 el.indeterminate = isIndeterminate;
@@ -197,23 +183,6 @@
         });
         window.updateBulkBtn();
     }
-
-    if (selectAll) {
-        selectAll.addEventListener('change', function() {
-            toggleAll(this.checked);
-        });
-    }
-    
-    if (selectAllMobile) {
-        selectAllMobile.addEventListener('change', function() {
-            toggleAll(this.checked);
-        });
-    }
-
-    const studentChecks = document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)');
-    studentChecks.forEach(cb => {
-        cb.addEventListener('change', window.updateBulkBtn);
-    });
 
     // Export to PDF/CSV
     window.exportStudentsDirectory = function(format) {
@@ -265,6 +234,10 @@
     };
 
     window.filterStudents = function(page = 1) {
+        if (window.studentsPageRequestLocked) return;
+        window.studentsPageRequestLocked = true;
+        setTimeout(() => { window.studentsPageRequestLocked = false; }, 900);
+
         const classVal = document.getElementById('classFilter')?.value || '';
         const sectionVal = document.getElementById('sectionFilter')?.value || '';
         const statusVal = document.getElementById('statusFilter')?.value || 'active';
@@ -1283,8 +1256,18 @@
         if (editParentPhoneIti) editParentPhoneIti.setNumber(parentPhone || "");
     };
 
-    // Global Click Delegation
-    document.addEventListener('click', function(e) {
+    // Global event delegation is bound once because this file can be re-executed by SPA navigation.
+    if (!window.studentsGlobalHandlersBound) {
+        window.studentsGlobalHandlersBound = true;
+
+        document.addEventListener('keydown', function(e) {
+            if (e.target && e.target.id === 'liveSearch' && e.key === 'Enter') {
+                e.preventDefault();
+                window.filterStudents(1);
+            }
+        });
+
+        document.addEventListener('click', function(e) {
         const editBtn = e.target.closest('.js-btn-edit-student');
         if (editBtn) {
             window.editStudent(editBtn);
@@ -1355,7 +1338,18 @@
         }
     });
 
-    document.addEventListener('change', function(e) {
+        document.addEventListener('change', function(e) {
+            if (e.target && e.target.classList && e.target.classList.contains('student-checkbox')) {
+                if (e.target.id === 'selectAll' || e.target.id === 'selectAllMobile') {
+                    toggleAll(e.target.checked);
+                } else {
+                    const item = e.target.closest('.student-item');
+                    if (item) window.updateCardSelectionState(item);
+                    window.updateBulkBtn();
+                }
+                return;
+            }
+
         if (e.target && e.target.id === 'toggleCustomPass') {
             const wrap = document.getElementById('customPassWrap');
             if (wrap) wrap.classList.toggle('d-none', !e.target.checked);
@@ -1387,7 +1381,8 @@
         if (e.target && e.target.name === 'promote_type') {
             window.togglePromoteFields();
         }
-    });
+        });
+    }
 
     // Initial Department Filter Sync
     const addDeptSelect = document.querySelector('#addStudentForm select[name="department_id"]');

@@ -6,6 +6,38 @@
 require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/SecurityHelper.php';
 require_once __DIR__ . '/ModuleService.php';
+require_once __DIR__ . '/url_helpers.php';
+
+// Direct Browser Route Guard:
+// If a module inside student_management/ is accessed directly via browser GET,
+// automatically enforce redirect to its canonical clean route.
+if (PHP_SAPI !== 'cli' && !defined('APP_SHELL_LOADED')) {
+    $visiblePath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '';
+    if (str_contains($visiblePath, '/student_management/') || str_ends_with($visiblePath, '/student_management')) {
+        $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
+        if (!str_ends_with($scriptName, '/index.php')) {
+            $scriptBase = basename($scriptName);
+            $standalonePrintables = [
+                'print_challan.php',
+                'print_timetable.php',
+                'print_student_dossier.php',
+                'id_card_print.php',
+                'preview.php',
+                'attendance_export.php',
+                'performance_export.php',
+                'library_report_export.php',
+                'export_payroll.php',
+                'print_bulk_challans.php',
+                'print_salary.php'
+            ];
+            $isAjaxOrWorker = str_contains(strtolower($scriptBase), 'ajax') || str_ends_with(strtolower($scriptBase), '_worker.php');
+            if (!in_array($scriptBase, $standalonePrintables, true) && !$isAjaxOrWorker) {
+                enforceCleanAppRoute($scriptBase);
+            }
+        }
+    }
+}
+
 
 /**
  * Sentinel value representing the "All Time" view (no session filter).

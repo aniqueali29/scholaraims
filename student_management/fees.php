@@ -43,11 +43,26 @@ $sms_settings = $feeService->getFinanceSettings();
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 $active_tab = trim($_GET['tab'] ?? 'structures');
+if ($active_tab === 'salary' || !in_array($active_tab, ['structures', 'expenses', 'settings', 'bank_scroll'], true)) {
+    $active_tab = 'structures';
+}
 $userEmail = $_SESSION['email'] ?? '';
 $userId = (int)($_SESSION['user_id'] ?? 0);
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+// RBAC Permission Check
+$can_manage_finance = checkPermission('finance') || checkPermission('fee_invoices');
+if (!$can_manage_finance) {
+    if ($isAjax || ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']))) {
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'error', 'message' => 'Unauthorized access. Finance permission required.']);
+        exit;
+    }
+    header("Location: index.php?error=unauthorized");
+    exit;
 }
 
 // ==========================================
@@ -58,12 +73,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     // CSRF Verification
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {
-        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         header('Content-Type: application/json');
         die(json_encode([
             'status' => 'error',
             'message' => 'Invalid or expired security token. Please try again.',
-            'new_csrf' => $_SESSION['csrf_token'],
+            'new_csrf' => $_SESSION['csrf_token'] ?? '',
         ]));
     }
 
@@ -310,36 +324,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $response = $feeService->deleteExpense(intval($_POST['id'] ?? 0), $userEmail);
             break;
 
-        // --- Payroll ---
-        case 'get_staff_base_salary':
-            $response = $feeService->getStaffBaseSalary(intval($_POST['user_id'] ?? 0));
-            break;
-
-        case 'record_salary':
-            $response = $feeService->recordSalary(
-                intval($_POST['user_id'] ?? 0),
-                intval($_POST['month'] ?? 0),
-                intval($_POST['year'] ?? 0),
-                floatval($_POST['net_salary'] ?? 0),
-                trim($_POST['remarks'] ?? ''),
-                $userId,
-                $userEmail
-            );
-            break;
-
-        case 'void_salary':
-            $response = $feeService->voidSalary(intval($_POST['id'] ?? 0), $userEmail);
-            break;
-
         // --- Finance Settings ---
         case 'save_settings':
             $response = $feeService->saveFinanceSettings($_POST);
             break;
+
+        // --- Bank Scroll Reconciliation ---
+        case 'upload_bank_scroll':
+            $bankName = trim($_POST['bank_name'] ?? '') ?: null;
+            $statementDate = trim($_POST['statement_date'] ?? '') ?: null;
+            if (!isset($_FILES['scroll_file'])) {
+                $response = ['status' => 'error', 'message' => 'Please select a CSV file to upload.'];
+            } else {
+                $response = $feeService->uploadBankScroll($_FILES['scroll_file'], $userId, $bankName, $statementDate);
+            }
+            break;
+
+        case 'get_bank_scroll_batches':
+            $limit = intval($_POST['limit'] ?? 20);
+            $offset = intval($_POST['offset'] ?? 0);
+            $data = $feeService->getBankScrollBatches($limit, $offset);
+            $response = ['status' => 'success', 'data' => $data];
+            break;
+
+        case 'get_bank_scroll_batch_rows':
+            $batchId = intval($_POST['batch_id'] ?? 0);
+            $statusFilter = !empty($_POST['status']) ? trim($_POST['status']) : null;
+            $batch = $feeService->getBankScrollBatchDetails($batchId);
+            if (!$batch) {
+                $response = ['status' => 'error', 'message' => 'Batch not found'];
+            } else {
+                $rows = $feeService->getBankScrollBatchRows($batchId, $statusFilter);
+                $response = ['status' => 'success', 'batch' => $batch, 'rows' => $rows];
+            }
+            break;
+
+        case 'post_bank_scroll_rows':
+            $batchId = intval($_POST['batch_id'] ?? 0);
+            $rowIds = !empty($_POST['row_ids']) && is_array($_POST['row_ids']) ? $_POST['row_ids'] : [];
+            $response = $feeService->postBankScrollRows($batchId, $rowIds, $userId, $userEmail, $institution);
+            break;
+
+        case 'export_bank_scroll_exceptions':
+            $batchId = intval($_POST['batch_id'] ?? 0);
+            $csv = $feeService->exportBankScrollExceptions($batchId);
+            if ($csv === null) {
+                $response = ['status' => 'error', 'message' => 'Batch not found.'];
+                break;
+            }
+            header('Content-Type: text/csv');
+            header('Content-Disposition: attachment; filename="bank_scroll_exceptions_batch_' . $batchId . '.csv"');
+            echo $csv;
+            exit;
     }
 
-    // CSRF Token Rotation
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-    $response['new_csrf'] = $_SESSION['csrf_token'];
+    $response['new_csrf'] = $_SESSION['csrf_token'] ?? '';
 
     header('Content-Type: application/json');
     echo json_encode($response);
@@ -403,10 +442,10 @@ if (!$isAjax): ?>
             <button class="nav-link <?= $active_tab == 'expenses' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#expenses">Expenses</button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'salary' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#salary">Staff Salary</button>
+            <button class="nav-link <?= $active_tab == 'settings' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#settings">Payment Settings</button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'settings' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#settings">Payment Settings</button>
+            <button class="nav-link <?= $active_tab == 'bank_scroll' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#bank_scroll">Bank Scroll</button>
         </li>
     </ul>
 
@@ -417,11 +456,11 @@ if (!$isAjax): ?>
         <!-- Expenses Tab -->
         <?php include(__DIR__ . '/views/fees/tab_expenses.php'); ?>
 
-        <!-- Staff Salary Tab -->
-        <?php include(__DIR__ . '/views/fees/tab_payroll.php'); ?>
-
         <!-- Payment Settings Tab -->
         <?php include(__DIR__ . '/views/fees/tab_settings.php'); ?>
+
+        <!-- Bank Scroll Reconciliation Tab -->
+        <?php if (file_exists(__DIR__ . '/views/fees/tab_bank_scroll.php')) include(__DIR__ . '/views/fees/tab_bank_scroll.php'); ?>
     </div>
 
 </div>
@@ -437,4 +476,8 @@ window.currentCsrfToken = <?= json_encode($_SESSION['csrf_token'] ?? '') ?>;
 </script>
 <script nonce="<?= CSP_NONCE ?>" src="assets/js/fees.js?v=<?= time() ?>"></script>
 
+<?php if (!$isAjax): ?>
+</body>
+</html>
+<?php endif; ?>
 <?php ob_end_flush(); ?>

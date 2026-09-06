@@ -25,9 +25,10 @@ if (!isset($_SESSION['user_id'])) {
 $user_role = $_SESSION['role'] ?? '';
 $isStudentRole = ($user_role === 'student');
 
-if (!$isStudentRole && !checkPermission('finance')) {
+$can_manage_finance = $isStudentRole || checkPermission('finance') || checkPermission('fee_invoices') || in_array($user_role, ['admin', 'institution_admin', 'accountant'], true);
+if (!$can_manage_finance) {
     http_response_code(403);
-    die("Access Denied: Permission 'finance' required.");
+    die("Access Denied: Permission 'finance' or 'fee_invoices' required.");
 }
 
 // 2. Resolve & Validate Secure Token

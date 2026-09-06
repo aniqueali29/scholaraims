@@ -450,6 +450,18 @@ body.doc-preview-body {
     box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.14);
 }
 
+.csv-search-wrapper {
+    max-width: 480px;
+}
+
+.csv-search-icon {
+    font-size: 0.85rem;
+}
+
+.csv-badge-count {
+    font-size: 0.78rem;
+}
+
 .csv-table-wrapper {
     max-height: 70vh;
     overflow: auto;

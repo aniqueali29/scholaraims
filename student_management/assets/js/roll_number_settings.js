@@ -4,8 +4,14 @@
  * Modern UI feedback: 0 native alert/confirm dialogs (uses showToast / smartConfirm).
  */
 
-document.addEventListener('DOMContentLoaded', function () {
-    const templateInput = document.getElementById('formatTemplate');
+(function () {
+    function initRollNumberSettings() {
+        const rollSettingsRoot = document.querySelector('.rn-settings-page, .rn-card, #rollNumberSettingsForm');
+        if (!rollSettingsRoot || rollSettingsRoot.dataset.rollNumberSettingsInit === '1') {
+            return;
+        }
+        rollSettingsRoot.dataset.rollNumberSettingsInit = '1';
+        const templateInput = document.getElementById('formatTemplate');
     const previewDisplay = document.getElementById('previewRollDisplay');
     const previewLegacy = document.getElementById('previewLegacyDisplay');
     const csrfToken = document.getElementById('csrfToken') ? document.getElementById('csrfToken').value : '';
@@ -18,6 +24,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const testSection = document.getElementById('testSection');
     const testSeq = document.getElementById('testSeq');
     const seqPadding = document.getElementById('seqPadding');
+    const defaultProgramCode = document.getElementById('defaultProgramCode');
+    const shiftCodeMap = document.getElementById('shiftCodeMap');
+    const admissionTypeCodeMap = document.getElementById('admissionTypeCodeMap');
+    const classCodeMap = document.getElementById('classCodeMap');
+    const oldRollTemplate = document.getElementById('oldRollTemplate');
+    const oldRollTemplateDirect = document.getElementById('oldRollTemplateDirect');
 
     /**
      * Fallback toast notification
@@ -53,6 +65,12 @@ document.addEventListener('DOMContentLoaded', function () {
             payload.append('preview_seq', previewSeq);
             payload.append('technology_id', testTech ? testTech.value : '0');
             payload.append('tech_code', techCode);
+            payload.append('default_program_code', defaultProgramCode ? defaultProgramCode.value : 'GEN');
+            payload.append('shift_code_map', shiftCodeMap ? shiftCodeMap.value : '');
+            payload.append('admission_type_code_map', admissionTypeCodeMap ? admissionTypeCodeMap.value : '');
+            payload.append('class_code_map', classCodeMap ? classCodeMap.value : '');
+            payload.append('old_roll_template', oldRollTemplate ? oldRollTemplate.value : '');
+            payload.append('old_roll_template_direct', oldRollTemplateDirect ? oldRollTemplateDirect.value : '');
             payload.append('shift', testShift ? testShift.value : 'Morning');
             payload.append('admission_type', testType ? testType.value : 'regular');
             payload.append('section', testSection ? testSection.value : 'A');
@@ -71,13 +89,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (data.success && previewDisplay) {
                     previewDisplay.textContent = data.preview;
 
-                    // Derive legacy preview
-                    const shiftLetter = (testShift && testShift.value.toLowerCase().startsWith('e')) ? 'E' : 'M';
-                    const typeLetter = (testType && testType.value === 'direct_2nd_year') ? 'II-' : '';
-                    const shortTech = techCode.substring(0, 2);
-                    const year2 = '26';
                     if (previewLegacy) {
-                        previewLegacy.textContent = `${year2}-${shortTech}T-${typeLetter}${previewSeq}`;
+                        previewLegacy.textContent = data.old_preview || '';
                     }
                 }
             })
@@ -96,6 +109,12 @@ document.addEventListener('DOMContentLoaded', function () {
     if (testShift) testShift.addEventListener('change', refreshPreview);
     if (testType) testType.addEventListener('change', refreshPreview);
     if (testSection) testSection.addEventListener('input', refreshPreview);
+    if (defaultProgramCode) defaultProgramCode.addEventListener('input', refreshPreview);
+    if (shiftCodeMap) shiftCodeMap.addEventListener('input', refreshPreview);
+    if (admissionTypeCodeMap) admissionTypeCodeMap.addEventListener('input', refreshPreview);
+    if (classCodeMap) classCodeMap.addEventListener('input', refreshPreview);
+    if (oldRollTemplate) oldRollTemplate.addEventListener('input', refreshPreview);
+    if (oldRollTemplateDirect) oldRollTemplateDirect.addEventListener('input', refreshPreview);
 
     const btnTestRoll = document.getElementById('btnTestRoll');
     if (btnTestRoll) {
@@ -121,23 +140,38 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // Preset Selection
-    document.querySelectorAll('.preset-btn').forEach(btn => {
-        btn.addEventListener('click', function () {
-            document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-            this.classList.add('active');
+    rollSettingsRoot.addEventListener('click', function (event) {
+        const btn = event.target.closest('.preset-btn');
+        if (!btn) {
+            return;
+        }
 
-            const tpl = this.getAttribute('data-template');
-            const pad = this.getAttribute('data-padding');
-            const scope = this.getAttribute('data-scope');
+        event.preventDefault();
+        rollSettingsRoot.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
 
-            if (templateInput) templateInput.value = tpl;
-            if (seqPadding && pad) seqPadding.value = pad;
-            const resetScope = document.getElementById('resetScope');
-            if (resetScope && scope) resetScope.value = scope;
+        const setValue = (element, value) => {
+            if (!element || value === null || value === undefined) {
+                return;
+            }
+            element.value = value;
+            element.dispatchEvent(new Event('input', { bubbles: true }));
+            element.dispatchEvent(new Event('change', { bubbles: true }));
+        };
 
-            notify('info', 'Preset applied. You can modify tokens or save.');
-            refreshPreview();
-        });
+        setValue(document.getElementById('configName'), btn.dataset.name);
+        setValue(templateInput, btn.dataset.template);
+        setValue(seqPadding, btn.dataset.padding);
+        setValue(defaultProgramCode, btn.dataset.program);
+        setValue(shiftCodeMap, btn.dataset.shiftMap);
+        setValue(admissionTypeCodeMap, btn.dataset.typeMap);
+        setValue(classCodeMap, btn.dataset.classMap);
+        setValue(oldRollTemplate, btn.dataset.oldTemplate);
+        setValue(oldRollTemplateDirect, btn.dataset.oldTemplateDirect);
+        setValue(document.getElementById('resetScope'), btn.dataset.scope);
+
+        notify('info', 'Preset applied. Review it, then save.');
+        refreshPreview();
     });
 
     // Configuration Form Save via AJAX
@@ -235,7 +269,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     const rollDisplay = document.getElementById('lateralSimRollNo');
                     const oldRollDisplay = document.getElementById('lateralSimOldRoll');
 
-                    if (simBox) simBox.style.display = 'block';
+                    if (simBox) {
+                        simBox.classList.remove('is-hidden');
+                        simBox.style.display = 'block';
+                    }
                     if (rollDisplay) rollDisplay.textContent = data.roll_no;
                     if (oldRollDisplay) oldRollDisplay.textContent = data.old_roll_no;
                     notify('success', 'Lateral admission simulation generated.');
@@ -340,4 +377,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Initial preview load
     refreshPreview();
-});
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initRollNumberSettings);
+    } else {
+        initRollNumberSettings();
+    }
+})();

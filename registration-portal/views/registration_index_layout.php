@@ -18,64 +18,6 @@ $assetVer = function_exists('getAssetVersion') ? getAssetVersion() : '1.0';
     <link rel="stylesheet" href="../student_management/assets/vendors/tabler-icons/tabler-icons.min.css">
     <link rel="stylesheet" href="css/style.css?v=<?php echo htmlspecialchars($assetVer); ?>">
     <?php include __DIR__ . '/../../includes/favicons.php'; ?>
-    <style>
-        .closed-wrapper {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-        }
-        .closed-container { 
-            text-align: center; 
-            background: white; 
-            padding: 50px 40px; 
-            border-radius: 16px; 
-            box-shadow: 0 10px 25px rgba(0,0,0,0.05); 
-            max-width: 480px; 
-            width: 90%; 
-            border: 1px solid #f1f5f9;
-        }
-        .icon-box { 
-            width: 80px; 
-            height: 80px; 
-            background: #fee2e2; 
-            border-radius: 50%; 
-            display: flex; 
-            align-items: center; 
-            justify-content: center; 
-            margin: 0 auto 24px; 
-            color: #ef4444; 
-            font-size: 2.2rem; 
-        }
-        .closed-container h1 { 
-            font-size: 1.5rem; 
-            color: #1e293b; 
-            margin-top: 0; 
-            margin-bottom: 16px;
-            font-weight: 600;
-        }
-        .closed-container p { 
-            color: #64748b; 
-            font-size: 0.95rem; 
-            line-height: 1.6; 
-            margin-bottom: 30px; 
-        }
-        .btn-support { 
-            display: inline-block; 
-            background: #0f172a; 
-            color: white; 
-            text-decoration: none; 
-            padding: 12px 24px; 
-            border-radius: 8px; 
-            font-weight: 500; 
-            font-size: 0.9rem; 
-            transition: all 0.2s; 
-        }
-        .btn-support:hover { 
-            background: #1e293b; 
-            color: white; 
-        }
-    </style>
 </head>
 <body>
 
@@ -152,21 +94,21 @@ $assetVer = function_exists('getAssetVersion') ? getAssetVersion() : '1.0';
     </div>
 
     <!-- In-Portal Track Application Modal -->
-    <div id="trackAppModal" class="portal-modal-overlay" style="display:none;">
+    <div id="trackAppModal" class="portal-modal-overlay is-hidden">
         <div class="portal-modal-card">
             <div class="portal-modal-header">
-                <h3><i class="fa-solid fa-magnifying-glass" style="color:var(--primary);"></i> Track Application</h3>
+                <h3><i class="fa-solid fa-magnifying-glass track-icon-primary"></i> Track Application</h3>
                 <button type="button" class="portal-modal-close" id="btnCloseTrackModal" aria-label="Close">&times;</button>
             </div>
             <div class="portal-modal-body">
-                <p style="color:#64748b; font-size:0.90rem; margin-bottom:16px;">Enter your Application Reference ID to check review status and print your admit card.</p>
+                <p class="track-modal-subtitle">Enter your Application Reference ID to check review status and print your admit card.</p>
                 <div class="track-input-wrap">
                     <input type="text" id="trackRefInput" class="track-modal-input" placeholder="e.g. SA-2026-9901" autocomplete="off">
                     <button type="button" id="btnDoTrack" class="btn-track-do">
                         <span>Check Status</span>
                     </button>
                 </div>
-                <div id="trackResultBox" class="track-result-box" style="display:none;"></div>
+                <div id="trackResultBox" class="track-result-box is-hidden"></div>
             </div>
         </div>
     </div>
@@ -185,21 +127,21 @@ document.addEventListener('DOMContentLoaded', () => {
     if (openBtn && modal) {
         openBtn.addEventListener('click', (e) => {
             e.preventDefault();
-            modal.style.display = 'flex';
+            modal.classList.remove('is-hidden');
             if (trackInput) trackInput.focus();
         });
     }
 
     if (closeBtn && modal) {
         closeBtn.addEventListener('click', () => {
-            modal.style.display = 'none';
+            modal.classList.add('is-hidden');
         });
     }
 
     if (modal) {
         modal.addEventListener('click', (e) => {
             if (e.target === modal) {
-                modal.style.display = 'none';
+                modal.classList.add('is-hidden');
             }
         });
     }
@@ -214,45 +156,51 @@ document.addEventListener('DOMContentLoaded', () => {
 
         trackBtn.disabled = true;
         trackBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking...';
-        resultBox.style.display = 'block';
-        resultBox.innerHTML = '<div style="text-align:center; padding:15px; color:#64748b;"><i class="fa-solid fa-spinner fa-spin fs-4"></i><div style="margin-top:8px; font-size:0.85rem;">Verifying reference...</div></div>';
+        resultBox.classList.remove('is-hidden');
+        resultBox.innerHTML = '<div class="track-loading-wrap"><i class="fa-solid fa-spinner fa-spin fs-4"></i><div class="track-loading-text">Verifying reference...</div></div>';
 
         try {
             const resp = await fetch(`../api/check_status.php?ref_id=${encodeURIComponent(refId)}`);
             const data = await resp.json();
 
             if (data && data.success) {
-                const st = (data.status || 'pending').toLowerCase();
-                let badgeBg = '#fef3c7', badgeColor = '#d97706', badgeText = 'Pending Review';
+                const payload = data.data || data;
+                const statusStr = payload.status || data.status || 'Pending';
+                const st = statusStr.toLowerCase();
+                const studentName = payload.studentName || payload.student_name || data.student_name || 'Applicant';
+                const ref = payload.refId || payload.reference_id || data.reference_id || refId;
+                const session = payload.session || payload.session_name || data.session_name || '';
+
+                let statusClass = 'track-status-pending', badgeText = 'Pending Review';
                 if (st === 'approved') {
-                    badgeBg = '#dcfce7'; badgeColor = '#16a34a'; badgeText = 'Approved';
+                    statusClass = 'track-status-approved'; badgeText = 'Approved';
                 } else if (st === 'rejected') {
-                    badgeBg = '#fee2e2'; badgeColor = '#dc2626'; badgeText = 'Rejected';
+                    statusClass = 'track-status-rejected'; badgeText = 'Rejected';
                 }
 
                 let html = `
-                    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:16px; text-align:left;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                            <span style="font-family:monospace; font-weight:700; color:#2563eb; font-size:0.95rem;">${escapeHtml(data.reference_id || refId)}</span>
-                            <span style="background:${badgeBg}; color:${badgeColor}; font-size:0.75rem; font-weight:700; padding:4px 10px; border-radius:50px; text-transform:uppercase;">${badgeText}</span>
+                    <div class="track-card">
+                        <div class="track-card-header">
+                            <span class="track-ref-badge">${escapeHtml(ref)}</span>
+                            <span class="track-status-pill ${statusClass}">${badgeText}</span>
                         </div>
-                        <div style="font-size:0.90rem; color:#1e293b; margin-bottom:4px;"><strong>Applicant:</strong> ${escapeHtml(data.student_name || 'Applicant')}</div>
-                        ${data.session_name ? `<div style="font-size:0.85rem; color:#64748b; margin-bottom:12px;"><strong>Session:</strong> ${escapeHtml(data.session_name)}</div>` : ''}
+                        <div class="track-applicant-name"><strong>Applicant:</strong> ${escapeHtml(studentName)}</div>
+                        ${session ? `<div class="track-session-name"><strong>Session:</strong> ${escapeHtml(session)}</div>` : ''}
                 `;
 
                 if (st === 'approved') {
                     html += `
-                        <a href="print_admit_card.php?ref_id=${encodeURIComponent(data.reference_id || refId)}" target="_blank" style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:10px; background:#10b981; color:#fff; border-radius:8px; font-weight:700; font-size:0.88rem; text-decoration:none; box-sizing:border-box; margin-top:8px;">
+                        <a href="print_admit_card.php?ref_id=${encodeURIComponent(ref)}" target="_blank" class="btn-track-print">
                             <i class="fa-solid fa-print"></i> Download / Print Admit Card
                         </a>
                     `;
                 } else if (st === 'rejected') {
                     html += `
-                        <div style="font-size:0.82rem; color:#dc2626; margin-top:6px;">This application has not been approved for the current session.</div>
+                        <div class="track-alert-error-text">This application has not been approved for the current session.</div>
                     `;
                 } else {
                     html += `
-                        <div style="font-size:0.82rem; color:#d97706; margin-top:6px;">Your application is currently undergoing departmental review.</div>
+                        <div class="track-alert-warning">Your application is currently undergoing departmental review.</div>
                     `;
                 }
 
@@ -260,7 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 resultBox.innerHTML = html;
             } else {
                 resultBox.innerHTML = `
-                    <div style="background:#fef2f2; border:1px solid #fee2e2; color:#b91c1c; border-radius:10px; padding:12px; font-size:0.88rem; display:flex; align-items:center; gap:8px;">
+                    <div class="track-alert-danger">
                         <i class="fa-solid fa-circle-exclamation fs-5"></i>
                         <span>${escapeHtml(data.message || 'No application record found for this reference ID.')}</span>
                     </div>
@@ -268,7 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (err) {
             resultBox.innerHTML = `
-                <div style="background:#fef2f2; border:1px solid #fee2e2; color:#b91c1c; border-radius:10px; padding:12px; font-size:0.88rem;">
+                <div class="track-alert-danger">
                     Failed to verify application status. Please try again.
                 </div>
             `;

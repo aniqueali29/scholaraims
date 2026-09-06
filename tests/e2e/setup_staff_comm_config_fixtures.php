@@ -12,6 +12,35 @@ function fail(string $message): void {
 function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $like = $prefix . '%';
 
+    // Delete test staff salary structures
+    $stmt = $conn->prepare("
+        DELETE s FROM staff_salary_structures s
+        JOIN users u ON s.staff_id = u.id AND u.institution_id = s.institution_id
+        WHERE s.institution_id = ? AND u.name LIKE ?
+    ");
+    $stmt->bind_param('is', $institutionId, $like);
+    $stmt->execute();
+    $stmt->close();
+
+    // Delete test compiled payroll records
+    $stmt = $conn->prepare("
+        DELETE pi FROM staff_payroll_items pi
+        JOIN users u ON pi.staff_id = u.id AND u.institution_id = pi.institution_id
+        WHERE pi.institution_id = ? AND u.name LIKE ?
+    ");
+    $stmt->bind_param('is', $institutionId, $like);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare("
+        DELETE pr FROM staff_payroll_runs pr
+        LEFT JOIN users u ON pr.created_by = u.id AND u.institution_id = pr.institution_id
+        WHERE pr.institution_id = ? AND (u.name LIKE ? OR (pr.payroll_month = 'September' AND pr.payroll_year = 2026))
+    ");
+    $stmt->bind_param('is', $institutionId, $like);
+    $stmt->execute();
+    $stmt->close();
+
     // Delete test payroll records
     $stmt = $conn->prepare("
         DELETE p FROM staff_payroll p
@@ -183,7 +212,18 @@ if (!$stmt->execute()) {
 $annId = (int)$stmt->insert_id;
 $stmt->close();
 
-// 7. Create Staff Payroll Record
+// 7. Create Staff Salary Structure & Payroll Records
+$structStmt = $conn->prepare("
+    INSERT INTO staff_salary_structures (institution_id, staff_id, employee_code, gross_salary, basic_salary, house_rent, medical_allowance, conveyance_allowance, utility_allowance, disbursement_mode, bank_name, bank_account_no, status)
+    VALUES (?, ?, 'EMP-E2E-01', 75000.00, 47250.00, 12750.00, 7500.00, 3750.00, 3750.00, 'Bank', 'Meezan Bank', 'PK99MEZN000123456789', 'active')
+    ON DUPLICATE KEY UPDATE gross_salary = VALUES(gross_salary)
+");
+$structStmt->bind_param('ii', $institutionId, $activeStaffId);
+if (!$structStmt->execute()) {
+    fail("Failed to create test salary structure: " . $structStmt->error);
+}
+$structStmt->close();
+
 $payStmt = $conn->prepare("
     INSERT INTO staff_payroll (institution_id, user_id, month, year, base_salary, allowances, deductions, net_salary, status, payment_date, remarks)
     VALUES (?, ?, 9, 2026, 75000.00, 0.00, 5000.00, 70000.00, 'paid', NOW(), 'E2E test salary')
@@ -195,6 +235,28 @@ if (!$payStmt->execute()) {
 $payrollId = (int)$payStmt->insert_id;
 $payStmt->close();
 
+$runStmt = $conn->prepare("
+    INSERT INTO staff_payroll_runs (institution_id, payroll_month, payroll_year, month_number, run_date, total_staff_count, total_gross_amount, total_deductions_amount, total_net_payable, total_eobi_employee, total_eobi_employer, status, created_by)
+    VALUES (?, 'September', 2026, 9, '2026-09-28', 1, 75000.00, 5000.00, 70000.00, 0.00, 0.00, 'draft', ?)
+");
+$runStmt->bind_param('ii', $institutionId, $activeStaffId);
+if (!$runStmt->execute()) {
+    fail("Failed to create compiled payroll run: " . $runStmt->error);
+}
+$payrollRunId = (int)$runStmt->insert_id;
+$runStmt->close();
+
+$itemStmt = $conn->prepare("
+    INSERT INTO staff_payroll_items (institution_id, payroll_run_id, staff_id, employee_code, staff_name, basic_salary, total_gross, total_deductions, net_salary, disbursement_mode, bank_account_no)
+    VALUES (?, ?, ?, 'EMP-E2E-01', ?, 47250.00, 75000.00, 5000.00, 70000.00, 'Bank', 'PK99MEZN000123456789')
+");
+$itemStmt->bind_param('iiis', $institutionId, $payrollRunId, $activeStaffId, $activeStaffName);
+if (!$itemStmt->execute()) {
+    fail("Failed to create compiled payroll item: " . $itemStmt->error);
+}
+$payrollItemId = (int)$itemStmt->insert_id;
+$itemStmt->close();
+
 echo json_encode([
     'success'         => true,
     'department_id'   => $deptId,
@@ -204,6 +266,8 @@ echo json_encode([
     'blocked_staff_id'=> $blockedStaffId,
     'announcement_id' => $annId,
     'payroll_id'      => $payrollId,
+    'payroll_run_id'  => $payrollRunId,
+    'payroll_item_id' => $payrollItemId,
     'prefix'          => $prefix
 ], JSON_PRETTY_PRINT) . PHP_EOL;
 

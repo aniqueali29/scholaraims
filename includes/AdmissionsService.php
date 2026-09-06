@@ -1017,42 +1017,14 @@ class AdmissionsService {
         $cnic           = trim($data['cnic'] ?? '');
         $student_image  = $data['student_image'] ?? 'placeholder.png';
 
-        if (empty($roll_no)) {
-            require_once(__DIR__ . '/RollNumberService.php');
-            $rollService = new RollNumberService($this->conn, $this->institutionId);
-            $genResult = $rollService->generateRollNumber([
-                'session_id'     => $sess_id,
-                'department_id'  => $dept_id,
-                'technology_id'  => $tech_id,
-                'class_name'     => $class_name,
-                'section'        => $section,
-                'admission_type' => $admission_type,
-                'shift'          => $shift
-            ], null, true);
-            if ($genResult['success']) {
-                $roll_no = $genResult['roll_no'];
-                if (empty($old_roll_no)) {
-                    $old_roll_no = $genResult['old_roll_no'] ?? '';
-                }
-            }
-        }
-
-        if (empty($roll_no)) {
-            return ['success' => false, 'message' => 'Roll number is required.'];
-        }
         if (empty($name)) {
             return ['success' => false, 'message' => 'Full name is required.'];
         }
 
-        if (rollNumberExists($this->conn, $this->institutionId, $roll_no)) {
+        if (!empty($roll_no) && rollNumberExists($this->conn, $this->institutionId, $roll_no)) {
             $safe_roll = htmlspecialchars($roll_no, ENT_QUOTES, 'UTF-8');
             return ['success' => false, 'message' => "Roll Number $safe_roll is already taken."];
         }
-
-        $username = generateUniqueUsername($this->conn, $this->institutionId, $roll_no, $name);
-        $placeholderPass = bin2hex(random_bytes(32));
-        $hashed_pass = password_hash($placeholderPass, PASSWORD_DEFAULT);
-        $user_email = $email !== '' ? $email : null;
 
         $this->conn->begin_transaction();
         try {
@@ -1126,6 +1098,45 @@ class AdmissionsService {
                     throw new Exception("Program '{$techCapRow['name']}' has reached its maximum seat capacity ({$cap} enrolled). Cannot complete enrollment.");
                 }
             }
+
+            require_once(__DIR__ . '/RollNumberService.php');
+            $rollService = new RollNumberService($this->conn, $this->institutionId);
+            $rollConfig = $rollService->getDefaultConfiguration();
+            if (!empty($roll_no) && $rollConfig && empty($rollConfig['allow_manual_override'])) {
+                throw new Exception('Manual roll number override is disabled for this institution.');
+            }
+
+            if (empty($roll_no)) {
+                $genResult = $rollService->generateRollNumber([
+                    'session_id'     => $sess_id,
+                    'department_id'  => $dept_id,
+                    'technology_id'  => $tech_id,
+                    'class_name'     => $class_name,
+                    'section'        => $section,
+                    'admission_type' => $admission_type,
+                    'shift'          => $shift
+                ], null, true);
+                if (empty($genResult['success'])) {
+                    throw new Exception($genResult['message'] ?? 'Failed to generate roll number.');
+                }
+                $roll_no = $genResult['roll_no'];
+                if (empty($old_roll_no)) {
+                    $old_roll_no = $genResult['old_roll_no'] ?? '';
+                }
+            }
+
+            if (empty($roll_no)) {
+                throw new Exception('Roll number is required.');
+            }
+            if (rollNumberExists($this->conn, $this->institutionId, $roll_no)) {
+                $safe_roll = htmlspecialchars($roll_no, ENT_QUOTES, 'UTF-8');
+                throw new Exception("Roll Number $safe_roll is already taken.");
+            }
+
+            $username = generateUniqueUsername($this->conn, $this->institutionId, $roll_no, $name);
+            $placeholderPass = bin2hex(random_bytes(32));
+            $hashed_pass = password_hash($placeholderPass, PASSWORD_DEFAULT);
+            $user_email = $email !== '' ? $email : null;
 
             // 1. Create User
             $u_stmt = $this->conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified) VALUES (?, ?, ?, ?, ?, 'student', 1)");

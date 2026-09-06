@@ -39,3 +39,39 @@
         </div>
     </div>
 </div>
+
+<!-- Grade Distribution Widget (Chunk B) -->
+<div class="perf-glass-card p-3 p-md-4 mb-4" id="gradeDistributionWidget">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex align-items-center gap-2">
+            <h3 class="perf-section-title mb-0">
+                <i class="fas fa-chart-bar text-primary"></i>
+                Grade Distribution
+            </h3>
+            <span class="text-muted small d-none d-sm-inline" id="gradeDistSubtitle">&bull; Academic Achievement Bands</span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-light text-secondary border fw-normal small py-1 px-2" id="gradeDistAssessedBadge">
+                Assessed: <strong class="text-dark" id="gradeDistAssessedCount">0</strong> / <span id="gradeDistTotalCount">0</span>
+            </span>
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0 small d-none" id="btnClearGradeFilter">
+                <i class="fas fa-times me-1"></i>Reset Filter
+            </button>
+        </div>
+    </div>
+
+    <!-- Segmented Distribution Bar -->
+    <div class="perf-grade-bar-wrapper mb-3">
+        <div class="perf-grade-segmented-bar" id="gradeSegmentedBar">
+            <!-- Dynamic segments injected via JS -->
+        </div>
+        <div class="perf-grade-empty text-center py-3 text-muted small d-none" id="gradeDistEmptyState">
+            <i class="fas fa-chart-pie text-muted me-1"></i> No graded student data available for the current filter selection.
+        </div>
+    </div>
+
+    <!-- Interactive Grade Cards Grid -->
+    <div class="perf-grade-grid" id="gradePillGrid">
+        <!-- Dynamic grade cards injected via JS: A+, A, B, C, D, F -->
+    </div>
+</div>

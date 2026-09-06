@@ -3,6 +3,11 @@
  * Pixel-Perfect Responsive Cards, Mobile Grid & Desktop Table
  */
 
+/* Container clearance for floating multi-select action bar */
+.finance-container {
+    padding-bottom: 90px;
+}
+
 /* ==========================================================================
    1. Status Badges & Inputs
    ========================================================================== */
@@ -20,6 +25,30 @@
 .st-partial { background-color: #fef9c3; color: #ca8a04; }
 .st-overdue { background-color: #fde8d8; color: #ea580c; }
 .st-installments { background-color: #e0e7ff; color: #4338ca; }
+
+/* Table Column Widths & Sort Headers */
+.invoice-col-select { width: 35px; }
+.invoice-col-ref { width: 55px; cursor: pointer; }
+.invoice-col-consumer { width: 130px; cursor: pointer; }
+.invoice-col-student { min-width: 130px; max-width: 160px; }
+.invoice-col-title { width: 170px; max-width: 190px; }
+.invoice-col-due { width: 95px; cursor: pointer; }
+.invoice-col-amount { width: 100px; cursor: pointer; }
+.invoice-col-paid { width: 90px; cursor: pointer; }
+.invoice-col-status { width: 85px; }
+.invoice-col-action { width: 100px; }
+.invoice-sort-icon { color: #cbd5e1; font-size: 0.75rem; }
+.invoice-student-name { max-width: 160px; }
+.invoice-action-dropdown { font-size: 0.85rem; min-width: 190px; z-index: 1070; }
+.invoice-action-icon { width: 18px; }
+.invoice-page-active { background-color: #4B49AC !important; }
+
+/* Toolbar Elements */
+.toolbar-search-container { min-width: 140px; max-width: 220px; }
+.toolbar-session-select { max-width: 140px; }
+.toolbar-dept-select { max-width: 160px; }
+.toolbar-status-select { max-width: 125px; }
+.btn-refresh-module { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; }
 
 .pro-search-input {
     height: 48px;
@@ -611,7 +640,7 @@
 @media (max-width: 767.98px) {
     .finance-container {
         margin: 0 !important;
-        padding: 10px 8px !important;
+        padding: 10px 8px 90px 8px !important;
         background: #f8fafc !important;
     }
     .finance-container > .card {
@@ -1166,4 +1195,69 @@
         background: #eff6ff !important;
         border-color: #bfdbfe !important;
     }
+}
+
+/* ==========================================================================
+   8. Invoices Modals Clean Semantic Classes (Zero-Inline-Style Hardening)
+   ========================================================================== */
+.pay-avatar-badge {
+    width: 50px;
+    height: 50px;
+    min-width: 50px;
+}
+.pay-student-name {
+    font-size: 1.1rem;
+}
+.pay-meta-label {
+    font-size: 0.65rem;
+}
+.pay-input-addon {
+    border-radius: 12px 0 0 12px !important;
+}
+.pay-input-field {
+    border-radius: 0 12px 12px 0 !important;
+}
+.bulk-mode-auto-opt {
+    color: #4B49AC;
+}
+.bulk-items-list-box {
+    max-height: 120px;
+    overflow-y: auto;
+}
+.letter-spacing-sm {
+    letter-spacing: 0.5px;
+}
+.bulk-count-badge {
+    font-size: 0.9rem;
+    padding: 5px 12px;
+}
+.std-dropdown-menu {
+    z-index: 1050;
+    max-height: 250px;
+    overflow-y: auto;
+}
+.plan-breakdown-list {
+    max-height: 150px;
+    overflow-y: auto;
+}
+.modal-icon-badge {
+    width: 60px;
+    height: 60px;
+}
+.dates-container-box {
+    max-height: 300px;
+    overflow-y: auto;
+}
+.split-badge-num {
+    min-width: 30px;
+}
+.split-amount-col {
+    min-width: 80px;
+    text-align: right;
+}
+.fees-status-small {
+    font-size: 0.65rem;
+}
+.ledger-date-cell {
+    font-size: 0.75rem;
 }

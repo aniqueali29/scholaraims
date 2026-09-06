@@ -12,15 +12,15 @@
 <div class="csv-preview-container">
     <!-- CSV Grid Search & Control Bar -->
     <div class="csv-toolbar d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <div class="d-flex align-items-center gap-2 flex-grow-1" style="max-width: 480px;">
+        <div class="d-flex align-items-center gap-2 flex-grow-1 csv-search-wrapper">
             <div class="position-relative w-100">
-                <i class="fas fa-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted" style="font-size: 0.85rem;"></i>
+                <i class="fas fa-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted csv-search-icon"></i>
                 <input type="text" class="csv-search-input" id="csvSearchInput" placeholder="Quick search in table rows...">
             </div>
-            <span class="badge bg-light text-secondary border px-3 py-2 fw-semibold" id="csvVisibleRowCount" style="font-size: 0.78rem;">
+            <span class="badge bg-light text-secondary border px-3 py-2 fw-semibold csv-badge-count" id="csvVisibleRowCount">
                 <?= count($rows) ?> records
             </span>
-            <span class="badge bg-light text-secondary border px-3 py-2 fw-semibold" style="font-size: 0.78rem;">
+            <span class="badge bg-light text-secondary border px-3 py-2 fw-semibold csv-badge-count">
                 <?= count($columns) ?> columns
             </span>
         </div>

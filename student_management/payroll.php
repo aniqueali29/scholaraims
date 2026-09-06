@@ -32,61 +32,34 @@ if (!$can_manage_payroll) {
 
 $payrollService = new PayrollService($conn);
 
-// Fetch data for view presentation
+// Fetch data for view presentation via service layer
 $eobi_slabs = $payrollService->getEobiSlabs($institution_id);
-
-// Fetch payroll runs
-$payroll_runs = [];
-$rStmt = $conn->prepare("SELECT * FROM staff_payroll_runs WHERE institution_id = ? ORDER BY payroll_year DESC, month_number DESC LIMIT 12");
-if ($rStmt) {
-    $rStmt->bind_param("i", $institution_id);
-    $rStmt->execute();
-    $payroll_runs = $rStmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $rStmt->close();
-}
-
-// Fetch staff salary structures
-$salary_structures = [];
-$sStmt = $conn->prepare("SELECT s.*, u.name as staff_name, u.role as staff_role, u.designation as user_designation,
-                                d.name as department_name, sl.slab_name
-                         FROM staff_salary_structures s
-                         JOIN users u ON u.id = s.staff_id AND u.institution_id = s.institution_id
-                         LEFT JOIN departments d ON d.id = u.department_id AND d.institution_id = s.institution_id
-                         LEFT JOIN payroll_eobi_slabs sl ON sl.id = s.eobi_slab_id AND sl.institution_id = s.institution_id
-                         WHERE s.institution_id = ?
-                         ORDER BY u.name ASC");
-if ($sStmt) {
-    $sStmt->bind_param("i", $institution_id);
-    $sStmt->execute();
-    $salary_structures = $sStmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $sStmt->close();
-}
-
-// Fetch staff users for dropdown (excluding students & super_admins)
-$staff_users = [];
-$uStmt = $conn->prepare("SELECT u.id, u.name, u.role, u.designation, d.name as department_name
-                         FROM users u
-                         LEFT JOIN departments d ON d.id = u.department_id AND d.institution_id = u.institution_id
-                         WHERE u.institution_id = ? AND u.role NOT IN ('student', 'super_admin')
-                         ORDER BY u.name ASC");
-if ($uStmt) {
-    $uStmt->bind_param("i", $institution_id);
-    $uStmt->execute();
-    $staff_users = $uStmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $uStmt->close();
-}
+$tax_slabs = $payrollService->getIncomeTaxSlabs($institution_id);
+$sessi_policies = $payrollService->getSessiPolicies($institution_id);
+$payroll_settings = $payrollService->getPayrollSettings($institution_id);
+$payroll_runs = $payrollService->getPayrollRuns($institution_id, 12);
+$salary_structures = $payrollService->getSalaryStructures($institution_id);
+$staff_users = $payrollService->getEligibleStaffUsers($institution_id);
+$loan_accounts = $payrollService->getStaffLoanAccounts($institution_id);
+$loan_summary = $payrollService->getStaffLoanSummary($institution_id);
 
 // Calculate summary metrics
 $total_configured_staff = count($salary_structures);
 $total_payroll_volume = 0.0;
 $total_eobi_remittance = 0.0;
+$total_sessi_remittance = 0.0;
 if (!empty($payroll_runs)) {
     $latestRun = $payroll_runs[0];
     $total_payroll_volume = (float)$latestRun['total_net_payable'];
     $total_eobi_remittance = (float)$latestRun['total_eobi_employee'] + (float)$latestRun['total_eobi_employer'];
+    $total_sessi_remittance = (float)($latestRun['total_sessi_employee'] ?? 0.0) + (float)($latestRun['total_sessi_employer'] ?? 0.0);
 }
 
+$allowed_tabs = ['runs', 'structures', 'loans', 'bank', 'eobi', 'settings'];
 $active_tab = trim($_GET['tab'] ?? 'runs');
+if (!in_array($active_tab, $allowed_tabs, true)) {
+    $active_tab = 'runs';
+}
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
 if (empty($_SESSION['csrf_token'])) {

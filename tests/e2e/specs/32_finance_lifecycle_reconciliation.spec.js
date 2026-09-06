@@ -121,4 +121,289 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
 
     errorMonitor.assertNoErrors('32.03 Printable Bank Challan');
   });
+
+  test('32.04: Fee & Expenses page shell, header, KPI cards, and tab switching render without console errors', async ({ page }) => {
+    test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
+
+    const errorMonitor = new ErrorMonitor(page);
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.accountant.email, credentials.accountant.password);
+
+    await page.goto('student_management/index.php?module=fees.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#financeTabs')).toBeVisible({ timeout: 15000 });
+
+    // Assert Header and Primary Button
+    await expect(page.locator('text=Finance Dashboard')).toBeVisible();
+    const invoiceBtn = page.locator('button[data-module="fee_invoices.php"]');
+    await expect(invoiceBtn).toBeVisible();
+
+    // Assert KPI cards with scoped selector
+    await expect(page.locator('.stat-card').first()).toBeVisible();
+    await expect(page.locator('.stat-card .stat-label', { hasText: 'TOTAL BILLED' })).toBeVisible();
+    await expect(page.locator('.stat-card .stat-label', { hasText: 'COLLECTED' })).toBeVisible();
+    await expect(page.locator('.stat-card .stat-label', { hasText: 'PENDING' })).toBeVisible();
+
+    // Switch tabs cleanly using data-bs-target
+    const tabs = ['button[data-bs-target="#expenses"]', 'button[data-bs-target="#settings"]', 'button[data-bs-target="#structures"]'];
+    for (const tabSelector of tabs) {
+      const tab = page.locator(tabSelector);
+      if (await tab.isVisible().catch(() => false)) {
+        await tab.click();
+        await page.waitForTimeout(200);
+      }
+    }
+
+    errorMonitor.assertNoErrors('32.04 Fees Shell');
+  });
+
+  test('32.05: Single invoice creation modal renders fields, validates missing inputs, and prevents SPA hijack', async ({ page }) => {
+    test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
+    expect(fixture?.studentId).toBeGreaterThan(0);
+
+    const errorMonitor = new ErrorMonitor(page);
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.accountant.email, credentials.accountant.password);
+
+    await page.goto(`student_management/index.php?module=fee_invoices.php&q_inv=${encodeURIComponent(prefix)}&f_sess=all`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
+
+    // Open create invoice modal
+    const createBtn = page.locator('button[data-fee-action="show-create-invoice-modal"]');
+    await expect(createBtn).toBeVisible({ timeout: 8000 });
+    await createBtn.click();
+
+    const modal = page.locator('#createInvoiceModal');
+    await expect(modal).toBeVisible({ timeout: 5000 });
+
+    // Verify student selector and billing plan render
+    await expect(modal.locator('#stdSearchInput')).toBeVisible();
+    await expect(modal.locator('#feePlanSelect')).toBeVisible();
+
+    // Toggle manual fields to reveal title, amount, due_date
+    const toggleManual = modal.locator('[data-fee-action="toggle-manual-fields"]');
+    await toggleManual.click();
+    await expect(modal.locator('input[name="title"]')).toBeVisible();
+    await expect(modal.locator('input[name="amount"]')).toBeVisible();
+    await expect(modal.locator('input[name="due_date"]')).toBeVisible();
+
+    // Test form validation: try submitting empty form (missing student)
+    const submitBtn = modal.locator('button[type="submit"]');
+    await submitBtn.click();
+
+    // Ensure we did NOT navigate away or get hijacked by SPA router
+    expect(page.url()).toMatch(/(fee_invoices\.php|invoices)/);
+    await expect(modal).toBeVisible();
+
+    // Fill valid form data
+    await modal.locator('#hiddenStudentId').evaluate((el, id) => { el.value = id; }, fixture.studentId);
+    await modal.locator('#stdSearchInput').fill(`${prefix}Student`);
+    const newInvoiceTitle = `${prefix}Single_Created_Invoice`;
+    await modal.locator('input[name="title"]').fill(newInvoiceTitle);
+    await modal.locator('input[name="amount"]').fill('2500.00');
+    await modal.locator('input[name="due_date"]').fill(new Date().toISOString().split('T')[0]);
+
+    // Submit form
+    await submitBtn.click();
+
+    // Toast notification appears
+    await expect(page.locator('.toast, .sa-toast, #toast-container').first()).toBeVisible({ timeout: 8000 });
+
+    errorMonitor.assertNoErrors('32.05 Create Invoice Modal');
+  });
+
+  test('32.06: Bulk invoice modal renders filters, student count, and validates submission with CSRF', async ({ page }) => {
+    test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
+
+    const errorMonitor = new ErrorMonitor(page);
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.accountant.email, credentials.accountant.password);
+
+    await page.goto(`student_management/index.php?module=fee_invoices.php&q_inv=${encodeURIComponent(prefix)}&f_sess=all`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
+
+    // Open bulk modal
+    const bulkBtn = page.locator('button[data-fee-action="show-bulk-modal"]');
+    await expect(bulkBtn).toBeVisible({ timeout: 8000 });
+    await bulkBtn.click();
+
+    const modal = page.locator('#bulkModal');
+    await expect(modal).toBeVisible({ timeout: 5000 });
+
+    // Verify filter elements
+    await expect(modal.locator('#bulkBillingMode')).toBeVisible();
+    await expect(modal.locator('select[name="target_class"]')).toBeVisible();
+    await expect(modal.locator('#bulkStudentCount')).toBeVisible();
+
+    // Changing class triggers count update
+    await modal.locator('select[name="target_class"]').selectOption('All');
+    await page.waitForTimeout(500);
+
+    // Verify submit with missing fields shows validation/error feedback without GET mutation
+    await modal.locator('input[name="due_date"]').fill('');
+    const submitBtn = modal.locator('button[type="submit"]');
+    await submitBtn.click();
+
+    // Confirm browser did not perform GET mutation and stayed on page
+    expect(page.url()).toMatch(/(fee_invoices\.php|invoices)/);
+
+    // Close modal if still visible
+    const closeBtn = modal.locator('.btn-close');
+    if (await closeBtn.isVisible().catch(() => false)) {
+      await closeBtn.click();
+      await expect(modal).toBeHidden({ timeout: 5000 });
+    }
+
+    errorMonitor.assertNoErrors('32.06 Bulk Invoice Modal');
+  });
+
+  test('32.07: Payment collection enforces overpayment guard and updates invoice balance', async ({ page }) => {
+    test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
+    expect(fixture?.invoiceIds?.length).toBeGreaterThan(0);
+
+    const errorMonitor = new ErrorMonitor(page);
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.accountant.email, credentials.accountant.password);
+
+    await page.goto(`student_management/index.php?module=fee_invoices.php&q_inv=${encodeURIComponent(prefix)}&f_sess=all`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
+
+    // Click collect payment on first unpaid invoice
+    const payBtn = page.locator('button[data-fee-action="open-payment-modal"]').first();
+    await expect(payBtn).toBeVisible({ timeout: 8000 });
+    await payBtn.click();
+
+    const modal = page.locator('#payModal');
+    await expect(modal).toBeVisible({ timeout: 5000 });
+
+    // Try overpaying: set huge amount
+    const amountInput = modal.locator('#payAmount');
+    await amountInput.fill('999999999');
+
+    const submitBtn = modal.locator('button[type="submit"]');
+    await submitBtn.click();
+
+    // Verify toast error is surfaced
+    await expect(page.locator('.toast, .sa-toast, #toast-container, .alert-danger')).toBeVisible({ timeout: 8000 });
+    // Modal stays open or rejects overpayment
+    expect(page.url()).toMatch(/(fee_invoices\.php|invoices)/);
+
+    // Now record a valid small partial payment
+    await amountInput.fill('150.00');
+    // Select cash method
+    const cashCard = modal.locator('.method-card').first();
+    await cashCard.click();
+
+    await submitBtn.click();
+    // Toast notification appears
+    await expect(page.locator('.toast, .sa-toast, #toast-container').first()).toBeVisible({ timeout: 8000 });
+
+    errorMonitor.assertNoErrors('32.07 Payment Overpayment Guard');
+  });
+
+  test('32.08: Void payment flow engages smartConfirm, and cancelling preserves state', async ({ page }) => {
+    test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
+    expect(fixture?.studentId).toBeGreaterThan(0);
+
+    const errorMonitor = new ErrorMonitor(page);
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.accountant.email, credentials.accountant.password);
+
+    await page.goto(`student_management/index.php?module=fee_invoices.php&q_inv=${encodeURIComponent(prefix)}&f_sess=all`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
+
+    // Open Student Ledger for the fixture student
+    const moreBtn = page.locator('button.invoice-btn-more').first();
+    await moreBtn.click();
+    const ledgerBtn = page.locator('button[data-fee-action="open-ledger"]').first();
+    await ledgerBtn.click();
+
+    const ledgerModal = page.locator('#ledgerModal');
+    await expect(ledgerModal).toBeVisible({ timeout: 8000 });
+
+    // Check if any payment exists in ledger
+    const voidBtn = page.locator('button[data-fee-action="void-payment"]').first();
+    if (await voidBtn.isVisible({ timeout: 4000 }).catch(() => false)) {
+      await voidBtn.click();
+
+      // smartConfirm dialog appears
+      const confirmModal = page.locator('#smartConfirmModal');
+      await expect(confirmModal).toBeVisible({ timeout: 5000 });
+
+      // Click Cancel
+      const cancelBtn = confirmModal.locator('[data-smart-confirm-cancel], .smart-confirm-cancel');
+      await cancelBtn.click();
+      await expect(confirmModal).toBeHidden({ timeout: 5000 });
+
+      // Ledger modal remains open and record not deleted
+      await expect(ledgerModal).toBeVisible();
+    }
+
+    // Close ledger modal
+    const closeBtn = ledgerModal.locator('.btn-close');
+    await closeBtn.click();
+    await expect(ledgerModal).toBeHidden({ timeout: 5000 });
+
+    errorMonitor.assertNoErrors('32.08 Void Payment Confirmation');
+  });
+
+  test('32.09: Print challan and bulk print endpoints reject missing or invalid CSRF requests with 403', async ({ page }) => {
+    test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
+
+    const errorMonitor = new ErrorMonitor(page);
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.accountant.email, credentials.accountant.password);
+
+    // Direct POST without CSRF token to print_challan.php
+    const resNoCsrf = await page.request.post('student_management/print_challan.php', {
+      form: { token: 'invalid_token_123' }
+    });
+    expect([400, 403]).toContain(resNoCsrf.status());
+
+    // Direct POST without CSRF token to print_bulk_challans.php
+    const resBulkNoCsrf = await page.request.post('student_management/print_bulk_challans.php', {
+      form: { 'tokens[]': 'invalid_token_123' }
+    });
+    expect([400, 403]).toContain(resBulkNoCsrf.status());
+
+    // Direct POST with invalid CSRF token to print_bulk_challans.php
+    const resInvalidCsrf = await page.request.post('student_management/print_bulk_challans.php', {
+      form: { 'tokens[]': 'invalid_token_123', csrf_token: 'bogus_csrf_token_value' }
+    });
+    expect([400, 403]).toContain(resInvalidCsrf.status());
+
+    errorMonitor.assertNoErrors('32.09 Print Security Guards');
+  });
+
+  test('32.10: Fee reports tab renders filters and updates cleanly on date and status change', async ({ page }) => {
+    test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
+
+    const errorMonitor = new ErrorMonitor(page);
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.accountant.email, credentials.accountant.password);
+
+    await page.goto('student_management/index.php?module=fee_reports.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#reportFilterForm')).toBeVisible({ timeout: 15000 });
+
+    // Assert inputs and filter buttons render
+    await expect(page.locator('.fee-report-quick-filters')).toBeVisible();
+    await expect(page.locator('#startDate')).toBeAttached();
+    await expect(page.locator('#endDate')).toBeAttached();
+
+    // Click quick preset button (e.g. This Month or Custom)
+    const monthPreset = page.locator('button[data-fee-reports-filter="this_month"]');
+    if (await monthPreset.isVisible().catch(() => false)) {
+      await monthPreset.click();
+      await page.waitForTimeout(300);
+    }
+
+    // Submit filter form
+    const submitBtn = page.locator('#reportFilterForm button[type="submit"]');
+    await submitBtn.click();
+    await page.waitForLoadState('domcontentloaded');
+
+    // Confirm reports view rendered cleanly without errors
+    await expect(page.locator('#reportFilterForm')).toBeVisible();
+
+    errorMonitor.assertNoErrors('32.10 Fee Reports Filters');
+  });
 });
