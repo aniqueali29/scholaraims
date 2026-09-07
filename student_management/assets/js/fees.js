@@ -170,8 +170,8 @@
             if (d.status === 'success') {
                 if (typeof showToast === 'function') showToast('Settings saved successfully.', 'success');
                 setTimeout(() => {
-                    if (typeof loadModule === 'function') loadModule('fees.php?tab=settings');
-                    else window.location.href = 'fees.php?tab=settings';
+                    if (typeof loadModule === 'function') loadModule('finance_settings.php?tab=voucher_bank');
+                    else window.location.href = 'finance_settings.php?tab=voucher_bank';
                 }, 200);
             } else {
                 if (typeof showToast === 'function') showToast(d.message || 'Error saving settings', 'danger');
@@ -199,7 +199,7 @@
                 .then(d => {
                     if (d.new_csrf) window.updateCsrfState(d.new_csrf);
                     if (typeof showToast === 'function') showToast('Settings cleared.', 'success');
-                    if (typeof loadModule === 'function') loadModule('fees.php?tab=settings');
+                    if (typeof loadModule === 'function') loadModule('finance_settings.php?tab=voucher_bank');
                 });
             }
         });
@@ -229,7 +229,7 @@
             if (data.status === 'success') {
                 if (typeof showToast === 'function') showToast(data.message, 'success', 7000);
                 setTimeout(() => {
-                    if (typeof loadModule === 'function') loadModule('fees.php?tab=settings');
+                    if (typeof loadModule === 'function') loadModule('finance_settings.php?tab=data_import');
                     else window.location.reload();
                 }, 1500);
             } else if (data.status === 'warning') {

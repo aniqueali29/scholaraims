@@ -45,6 +45,13 @@
                 return;
             }
 
+            const emptyFilterButton = event.target.closest('[data-empty-filter]');
+            if (emptyFilterButton) {
+                event.preventDefault();
+                window.setFilter(emptyFilterButton.dataset.emptyFilter);
+                return;
+            }
+
             const actionButton = event.target.closest('[data-fee-reports-action]');
             if (!actionButton) return;
             event.preventDefault();
@@ -52,6 +59,72 @@
                 window.openFeeReportPreview('pdf');
             } else if (actionButton.dataset.feeReportsAction === 'export-csv') {
                 window.openFeeReportPreview('csv');
+            }
+        });
+
+        function filterFeeHeads(filterType, filterLabel) {
+            filterType = filterType || 'all';
+            var buttons = document.querySelectorAll('.fee-head-filter-btn');
+            buttons.forEach(function(b) {
+                var bType = b.dataset.filterType || b.dataset.filter || 'all';
+                if (bType === filterType) {
+                    b.classList.add('active', 'btn-primary', 'text-white');
+                    b.classList.remove('btn-white', 'text-dark');
+                } else {
+                    b.classList.remove('active', 'btn-primary', 'text-white');
+                    b.classList.add('btn-white', 'text-dark');
+                }
+            });
+
+            var rows = document.querySelectorAll('#feeHeadsTable tbody tr[data-category-type]');
+            var visibleCount = 0;
+            rows.forEach(function(row) {
+                if (filterType === 'all' || row.dataset.categoryType === filterType) {
+                    row.style.display = '';
+                    visibleCount++;
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+
+            var emptyCard = document.getElementById('feeHeadsFilterEmptyCard');
+            var tableEl = document.getElementById('feeHeadsTable');
+            var tableWrap = tableEl ? tableEl.closest('.table-responsive') : null;
+            if (emptyCard) {
+                if (visibleCount === 0 && rows.length > 0) {
+                    var catNameEl = document.getElementById('feeHeadsEmptyCategoryName');
+                    if (catNameEl) catNameEl.textContent = filterLabel || filterType;
+                    emptyCard.style.display = '';
+                    if (tableWrap) tableWrap.style.display = 'none';
+                } else {
+                    emptyCard.style.display = 'none';
+                    if (tableWrap) tableWrap.style.display = '';
+                }
+            }
+
+            var countEl = document.getElementById('feeHeadsShowingText');
+            if (countEl) {
+                countEl.textContent = 'Showing ' + visibleCount + ' fee head' + (visibleCount === 1 ? '' : 's');
+            }
+        }
+        window.filterFeeHeads = filterFeeHeads;
+
+        // Classification filter pill handling for Fee Heads & Categories
+        document.addEventListener('click', function(event) {
+            const headFilterBtn = event.target.closest('.fee-head-filter-btn');
+            if (headFilterBtn) {
+                event.preventDefault();
+                const filterType = headFilterBtn.dataset.filterType || headFilterBtn.dataset.filter || 'all';
+                const filterLabel = headFilterBtn.innerText.replace(/[0-9]/g, '').trim();
+                filterFeeHeads(filterType, filterLabel);
+                return;
+            }
+
+            const resetFilterBtn = event.target.closest('#feeHeadsResetFilterBtn');
+            if (resetFilterBtn) {
+                event.preventDefault();
+                filterFeeHeads('all', 'All Categories');
+                return;
             }
         });
         document.addEventListener('submit', function(event) {
@@ -164,16 +237,76 @@
     }
 
     window.initFeeReportsTable = function() {
-        if (typeof $ !== 'undefined' && $.fn.DataTable && !$.fn.DataTable.isDataTable('#reportsTable')) {
-            $('#reportsTable').DataTable({
-                "paging": false,
-                "ordering": false,
-                "info": false,
-                "dom": 'rt',
-                "language": {
-                    "search": "",
-                    "searchPlaceholder": "Search records..."
+        if (typeof $ !== 'undefined' && $.fn.DataTable) {
+            // ScholarAIMS Rule 3: Zero native browser dialogs (suppress DataTables alert)
+            if ($.fn.dataTable && $.fn.dataTable.ext) {
+                $.fn.dataTable.ext.errMode = 'none';
+            }
+
+            // Only initialize DataTables if actual data rows exist (avoids TN/18 colspan error on empty state)
+            if (!$.fn.DataTable.isDataTable('#reportsTable') && $('#reportsTable tbody tr.report-row').length > 0) {
+                $('#reportsTable').DataTable({
+                    "paging": false,
+                    "ordering": false,
+                    "info": false,
+                    "dom": 'rt',
+                    "language": {
+                        "search": "",
+                        "searchPlaceholder": "Search records..."
+                    }
+                });
+            }
+            if (!$.fn.DataTable.isDataTable('#defaultersTable') && $('#defaultersTable tbody tr.defaulter-row').length > 0) {
+                $('#defaultersTable').DataTable({
+                    "paging": false,
+                    "ordering": false,
+                    "info": false,
+                    "dom": 'rt',
+                    "language": {
+                        "search": "",
+                        "searchPlaceholder": "Search defaulters..."
+                    }
+                });
+            }
+            if (!$.fn.DataTable.isDataTable('#bankScrollTable') && $('#bankScrollTable tbody tr.bank-scroll-row').length > 0) {
+                $('#bankScrollTable').DataTable({
+                    "paging": false,
+                    "ordering": false,
+                    "info": false,
+                    "dom": 'rt',
+                    "language": {
+                        "search": "",
+                        "searchPlaceholder": "Search bank scroll records..."
+                    }
+                });
+            }
+            if (!$.fn.DataTable.isDataTable('#feeHeadsTable') && $('#feeHeadsTable tbody tr[data-category-type]').length > 0) {
+                $('#feeHeadsTable').DataTable({
+                    "paging": false,
+                    "ordering": true,
+                    "order": [[5, "desc"]],
+                    "info": false,
+                    "autoWidth": false,
+                    "dom": 'rt',
+                    "language": {
+                        "search": "",
+                        "searchPlaceholder": "Search fee heads..."
+                    }
+                });
+            }
+            // Ensure columns adjust when switching between tabs
+            $('button[data-bs-toggle="pill"]').off('shown.bs.tab.feeReports').on('shown.bs.tab.feeReports', function () {
+                if ($.fn.dataTable) {
+                    $($.fn.dataTable.tables(true)).DataTable().columns.adjust();
                 }
+            });
+
+            // Fee Heads category classification filter button handler
+            $(document).off('click.feeHeadsFilter', '.fee-head-filter-btn').on('click.feeHeadsFilter', '.fee-head-filter-btn', function(e) {
+                e.preventDefault();
+                var filterType = $(this).data('filter') || $(this).data('filter-type') || 'all';
+                var filterLabel = $(this).text().replace(/[0-9]/g, '').trim();
+                filterFeeHeads(filterType, filterLabel);
             });
         } else if (typeof $ !== 'undefined' && !$.fn.DataTable) {
             if (!window._dtReportsLoading) {

@@ -109,9 +109,9 @@
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'settings' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-settings" data-payroll-tab="settings">
-                <i class="fas fa-gear me-2"></i>Settings
-            </button>
+            <a class="nav-link rounded-pill px-4 text-decoration-none js-load-module" href="finance_settings.php?tab=salary_policy" data-module="finance_settings?tab=salary_policy">
+                <i class="fas fa-gear me-2"></i>Finance Settings
+            </a>
         </li>
     </ul>
 

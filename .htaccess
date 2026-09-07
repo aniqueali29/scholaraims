@@ -91,6 +91,7 @@ RewriteRule ^staff-library$ student_management/index.php?module=staff_library.ph
 RewriteRule ^finance$ student_management/index.php?module=fees.php [QSA,L]
 RewriteRule ^invoices$ student_management/index.php?module=fee_invoices.php [QSA,L]
 RewriteRule ^fee-reports$ student_management/index.php?module=fee_reports.php [QSA,L]
+RewriteRule ^finance-settings$ student_management/index.php?module=finance_settings.php [QSA,L]
 RewriteRule ^classes$ student_management/index.php?module=manage_classes.php [QSA,L]
 RewriteRule ^students$ student_management/index.php?module=students.php [QSA,L]
 RewriteRule ^subjects$ student_management/index.php?module=subjects.php [QSA,L]

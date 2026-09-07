@@ -97,36 +97,36 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
         </div>
     </div>
 
-    <!-- Navigation Pills -->
-    <ul class="nav nav-pills mb-4 gap-2" id="daybookTabs" role="tablist">
+    <!-- Navigation Pills Bar -->
+    <ul class="nav nav-pills mb-4 payroll-tabbar finance-tabbar sa-pill-tabbar" id="daybookTabs" role="tablist">
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab === 'daybook' ? 'active' : '' ?> rounded-pill px-4" 
-                    id="tab-daybook-btn" data-bs-toggle="pill" data-bs-target="#pane-daybook" type="button" role="tab">
-                <i class="ti ti-calendar-event me-1"></i>Daily Daybook
+            <button class="nav-link <?= $active_tab === 'daybook' ? 'active' : '' ?>"
+                    id="tab-daybook-btn" data-bs-toggle="tab" data-bs-target="#pane-daybook" data-tab-name="daybook" type="button" role="tab">
+                <i class="fas fa-calendar-day me-2"></i>Daily Daybook
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab === 'vouchers' ? 'active' : '' ?> rounded-pill px-4" 
-                    id="tab-vouchers-btn" data-bs-toggle="pill" data-bs-target="#pane-vouchers" type="button" role="tab">
-                <i class="ti ti-file-text me-1"></i>Posted Vouchers
+            <button class="nav-link <?= $active_tab === 'vouchers' ? 'active' : '' ?>"
+                    id="tab-vouchers-btn" data-bs-toggle="tab" data-bs-target="#pane-vouchers" data-tab-name="vouchers" type="button" role="tab">
+                <i class="fas fa-file-invoice-dollar me-2"></i>Posted Vouchers
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab === 'accounts' ? 'active' : '' ?> rounded-pill px-4" 
-                    id="tab-accounts-btn" data-bs-toggle="pill" data-bs-target="#pane-accounts" type="button" role="tab">
-                <i class="ti ti-chart-dots me-1"></i>Chart of Accounts
+            <button class="nav-link <?= $active_tab === 'accounts' ? 'active' : '' ?>"
+                    id="tab-accounts-btn" data-bs-toggle="tab" data-bs-target="#pane-accounts" data-tab-name="accounts" type="button" role="tab">
+                <i class="fas fa-sitemap me-2"></i>Chart of Accounts
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab === 'types' ? 'active' : '' ?> rounded-pill px-4" 
-                    id="tab-types-btn" data-bs-toggle="pill" data-bs-target="#pane-types" type="button" role="tab">
-                <i class="ti ti-tags me-1"></i>Voucher Types
+            <button class="nav-link <?= $active_tab === 'types' ? 'active' : '' ?>"
+                    id="tab-types-btn" data-bs-toggle="tab" data-bs-target="#pane-types" data-tab-name="types" type="button" role="tab">
+                <i class="fas fa-tags me-2"></i>Voucher Types
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab === 'mappings' ? 'active' : '' ?> rounded-pill px-4" 
-                    id="tab-mappings-btn" data-bs-toggle="pill" data-bs-target="#pane-mappings" type="button" role="tab">
-                <i class="ti ti-link me-1"></i>Automated Mappings
+            <button class="nav-link <?= $active_tab === 'mappings' ? 'active' : '' ?>"
+                    id="tab-mappings-btn" data-bs-toggle="tab" data-bs-target="#pane-mappings" data-tab-name="mappings" type="button" role="tab">
+                <i class="fas fa-link me-2"></i>Automated Mappings
             </button>
         </li>
     </ul>

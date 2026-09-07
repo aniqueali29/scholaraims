@@ -69,6 +69,21 @@
     const accounts = Array.isArray(window.daybookAccounts) ? window.daybookAccounts : [];
     const voucherTypes = Array.isArray(window.daybookVoucherTypes) ? window.daybookVoucherTypes : [];
 
+    // --------------------------------------------------------------------------
+    // Tab Persistence & URL State Synchronization (matches Finance Settings)
+    // --------------------------------------------------------------------------
+    const tabButtons = document.querySelectorAll('#daybookTabs button[data-bs-toggle="tab"]');
+    tabButtons.forEach(btn => {
+        btn.addEventListener('shown.bs.tab', function (e) {
+            const tabName = e.target.getAttribute('data-tab-name') || '';
+            if (tabName) {
+                const url = new URL(window.location.href);
+                url.searchParams.set('tab', tabName);
+                window.history.replaceState(window.history.state, '', url);
+            }
+        });
+    });
+
     // ==========================================
     // DYNAMIC VOUCHER ENTRY ROWS & BALANCING
     // ==========================================

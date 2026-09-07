@@ -85,6 +85,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'fees'                      => 'finance',
             'fee_invoices'              => 'invoices',
             'fee_reports'               => 'fee-reports',
+            'finance_settings'          => 'finance-settings',
             'manage_classes'            => 'classes',
             'registration_builder'      => 'reg-builder',
             'performance'               => 'performance',
@@ -149,6 +150,19 @@ if (!function_exists('enforceCleanAppRoute')) {
         // 5. Bypass explicit download / export actions
         if (!empty($_GET['action']) && in_array($_GET['action'], ['download_csv_template', 'export', 'download', 'csv', 'excel', 'pdf', 'connect_gdrive', 'gdrive_callback'], true)) {
             return;
+        }
+
+        // Legacy finance / payroll settings tab redirect
+        if (isset($_GET['tab']) && $_GET['tab'] === 'settings') {
+            $baseMod = basename($moduleFile);
+            if (in_array($baseMod, ['fees.php', 'fees'], true)) {
+                header('Location: ' . getAppBaseUrl() . 'finance-settings?tab=voucher_bank', true, 302);
+                exit;
+            }
+            if (in_array($baseMod, ['payroll.php', 'payroll'], true)) {
+                header('Location: ' . getAppBaseUrl() . 'finance-settings?tab=salary_policy', true, 302);
+                exit;
+            }
         }
 
         // 6. Standalone printables & exports that render dedicated documents outside the shell

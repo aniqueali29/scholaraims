@@ -55,7 +55,13 @@ if (!empty($payroll_runs)) {
     $total_sessi_remittance = (float)($latestRun['total_sessi_employee'] ?? 0.0) + (float)($latestRun['total_sessi_employer'] ?? 0.0);
 }
 
-$allowed_tabs = ['runs', 'structures', 'loans', 'bank', 'eobi', 'settings'];
+if (isset($_GET['tab']) && $_GET['tab'] === 'settings') {
+    $redirectRoute = function_exists('getCleanModuleRoute') ? getCleanModuleRoute('finance_settings') : 'finance_settings.php';
+    header("Location: " . $redirectRoute . "?tab=salary_policy", true, 302);
+    exit;
+}
+
+$allowed_tabs = ['runs', 'structures', 'loans', 'bank', 'eobi'];
 $active_tab = trim($_GET['tab'] ?? 'runs');
 if (!in_array($active_tab, $allowed_tabs, true)) {
     $active_tab = 'runs';

@@ -33,9 +33,51 @@ if (!$isAjax): ?>
     include __DIR__ . '/../fee_reports/filter_form.php';
     echo '<div id="fee-reports-dynamic-content">';
     include __DIR__ . '/../fee_reports/stat_cards.php';
-    include __DIR__ . '/../fee_reports/payments_table.php';
-    echo '</div>';
+    include __DIR__ . '/../fee_reports/breakdowns.php';
     ?>
+
+    <!-- Report View Tabs: Collections vs Defaulters -->
+    <div class="fee-reports-tabs-wrap mb-3">
+        <ul class="nav nav-pills fee-reports-nav-pills" id="feeReportViewTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active fee-report-tab-btn" id="tab-collections-btn" data-bs-toggle="pill" data-bs-target="#tab-collections" type="button" role="tab" aria-controls="tab-collections" aria-selected="true">
+                    <i class="fas fa-receipt me-2 text-primary"></i>Fee Collections <span class="badge bg-primary rounded-pill ms-1"><?php echo count($payments ?? []); ?></span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link fee-report-tab-btn" id="tab-defaulters-btn" data-bs-toggle="pill" data-bs-target="#tab-defaulters" type="button" role="tab" aria-controls="tab-defaulters" aria-selected="false">
+                    <i class="fas fa-user-clock me-2 text-danger"></i>Outstanding & Defaulters <span class="badge bg-danger rounded-pill ms-1"><?php echo count($defaulters ?? []); ?></span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link fee-report-tab-btn" id="tab-reconciliation-btn" data-bs-toggle="pill" data-bs-target="#tab-reconciliation" type="button" role="tab" aria-controls="tab-reconciliation" aria-selected="false">
+                    <i class="fas fa-university me-2 text-info"></i>Bank Reconciliation <span class="badge bg-info rounded-pill ms-1"><?php echo count($bank_reconciliation['rows'] ?? []); ?></span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link fee-report-tab-btn" id="tab-fee-heads-btn" data-bs-toggle="pill" data-bs-target="#tab-fee-heads" type="button" role="tab" aria-controls="tab-fee-heads" aria-selected="false">
+                    <i class="fas fa-layer-group me-2 text-warning"></i>Other Fees / Fee Heads <span class="badge bg-warning text-dark rounded-pill ms-1"><?php echo count($invoice_titles ?? []); ?></span>
+                </button>
+            </li>
+        </ul>
+    </div>
+
+    <!-- Tab Content -->
+    <div class="tab-content" id="feeReportTabContent">
+        <div class="tab-pane fade show active" id="tab-collections" role="tabpanel" aria-labelledby="tab-collections-btn">
+            <?php include __DIR__ . '/../fee_reports/payments_table.php'; ?>
+        </div>
+        <div class="tab-pane fade" id="tab-defaulters" role="tabpanel" aria-labelledby="tab-defaulters-btn">
+            <?php include __DIR__ . '/../fee_reports/defaulters_table.php'; ?>
+        </div>
+        <div class="tab-pane fade" id="tab-reconciliation" role="tabpanel" aria-labelledby="tab-reconciliation-btn">
+            <?php include __DIR__ . '/../fee_reports/reconciliation_tab.php'; ?>
+        </div>
+        <div class="tab-pane fade" id="tab-fee-heads" role="tabpanel" aria-labelledby="tab-fee-heads-btn">
+            <?php include __DIR__ . '/../fee_reports/fee_heads_tab.php'; ?>
+        </div>
+    </div>
+    <?php echo '</div>'; ?>
 </div>
 
 <script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/fee_reports.js?v=<?php echo getAssetVersion(); ?>"></script>

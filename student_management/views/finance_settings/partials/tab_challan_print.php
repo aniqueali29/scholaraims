@@ -1,0 +1,99 @@
+<?php
+/**
+ * Finance Settings - Challan & Invoice Printing Tab Partial
+ */
+defined('APP_SECURE') or define('APP_SECURE', true);
+?>
+<div class="tab-pane fade <?= $active_tab === 'challan_print' ? 'show active' : '' ?>" id="tab-challan-print" role="tabpanel">
+    <div class="card finance-settings-card border-0 shadow-sm rounded-4 p-4">
+        <div class="d-flex align-items-center gap-3 mb-4">
+            <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0 fs-card-icon-amber">
+                <i class="fas fa-print fs-5"></i>
+            </div>
+            <div>
+                <h5 class="fw-bold mb-0 text-dark">Challan &amp; Invoice Print Settings</h5>
+                <p class="text-muted small mb-0">Customize voucher copy names, numbering serial patterns, print padding, and late penalty automation</p>
+            </div>
+        </div>
+
+        <form id="challanPrintForm" method="POST">
+            <input type="hidden" name="action" value="save_challan_print">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+
+            <!-- Challan Instructions -->
+            <div class="mb-4">
+                <label class="form-label fw-bold small text-uppercase mb-2 text-muted">CHALLAN FOOTER INSTRUCTIONS</label>
+                <textarea class="form-control border-0 bg-light" name="challan_notes" rows="2" placeholder="Note: Please deposit fee by 10th of every month."><?= htmlspecialchars($institution['challan_instructions'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+                <div class="form-text small text-muted">Printed at the bottom of student fee receipts and bank deposit slips.</div>
+            </div>
+
+            <!-- Copy Labels & Line Padding -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-8">
+                    <label class="form-label fw-bold small text-uppercase mb-2 text-muted">CHALLAN COPY LABELS</label>
+                    <textarea class="form-control border-0 bg-light" name="challan_copy_labels" rows="3" placeholder="Bank Copy&#10;Office Copy&#10;Student Copy"><?= htmlspecialchars($institution['challan_copy_labels'] ?? "Bank Copy\nOffice Copy\nStudent/Cust File Copy\nStudent/Customer Copy", ENT_QUOTES, 'UTF-8') ?></textarea>
+                    <div class="form-text small text-muted">Specify one copy label per line. Each line generates a dedicated voucher slip.</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-bold small text-uppercase mb-2 text-muted">MINIMUM FEE LINES</label>
+                    <input type="number" min="0" max="20" class="form-control border-0 bg-light fw-semibold" name="challan_line_padding" value="<?= (int)($institution['challan_line_padding'] ?? 1) ?>">
+                    <div class="form-text small text-muted">Controls vertical height padding on printed slips (9 for legacy FoxPro physical vouchers).</div>
+                </div>
+            </div>
+
+            <!-- Serial Pattern & Sequence Scope -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-7">
+                    <label class="form-label fw-bold small text-uppercase mb-2 text-muted">CHALLAN SERIAL NUMBER PATTERN</label>
+                    <input type="text" class="form-control border-0 bg-light fw-semibold font-monospace" name="challan_serial_pattern" placeholder="{YEAR_4} - {SEQ_PAD6}" value="<?= htmlspecialchars($institution['challan_serial_pattern'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="form-text small text-muted">Available tokens: <code>{YEAR_4}</code>, <code>{YEAR_2}</code>, <code>{MONTH}</code>, <code>{INVOICE_ID}</code>, <code>{STUDENT_ID}</code>, <code>{SEQ_PAD6}</code>, <code>{CONSUMER_NUMBER}</code>.</div>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label fw-bold small text-uppercase mb-2 text-muted">SEQUENCE SCOPE</label>
+                    <?php $challanScope = $institution['challan_sequence_scope'] ?? 'invoice'; ?>
+                    <select class="form-select border-0 bg-light fw-semibold" name="challan_sequence_scope">
+                        <option value="invoice" <?= $challanScope === 'invoice' ? 'selected' : '' ?>>Direct Invoice ID (Legacy Default)</option>
+                        <option value="institution" <?= $challanScope === 'institution' ? 'selected' : '' ?>>Institution-wide Continuous Sequence</option>
+                        <option value="year" <?= $challanScope === 'year' ? 'selected' : '' ?>>Reset Numbering Every Calendar Year</option>
+                        <option value="session" <?= $challanScope === 'session' ? 'selected' : '' ?>>Reset Numbering Every Academic Session</option>
+                    </select>
+                </div>
+            </div>
+
+            <hr class="my-4">
+
+            <!-- Late Fee Automation Section -->
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <i class="fas fa-clock text-warning"></i>
+                <h6 class="fw-bold mb-0 text-dark">Overdue &amp; Late Fee Automation Policy</h6>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Penalty Type</label>
+                    <select id="lateFeeType" class="form-select border-0 bg-light fw-semibold" name="late_fee_type">
+                        <option value="fixed" <?= ($sms_settings['late_fee_type'] ?? 'fixed') === 'fixed' ? 'selected' : '' ?>>Fixed Fine</option>
+                        <option value="percentage" <?= ($sms_settings['late_fee_type'] ?? '') === 'percentage' ? 'selected' : '' ?>>% Percentage of Total</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Fine Amount</label>
+                    <div class="input-group">
+                        <span class="input-group-text border-0 bg-light text-muted fw-semibold" id="lateFeeUnit"><?= (($sms_settings['late_fee_type'] ?? 'fixed') === 'percentage' ? '%' : (defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.')) ?></span>
+                        <input type="number" step="0.01" class="form-control border-0 bg-light fw-semibold" name="late_fee_value" value="<?= floatval($sms_settings['late_fee_value'] ?? 0) ?>">
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Grace Days Before Fine</label>
+                    <input type="number" min="0" class="form-control border-0 bg-light fw-semibold" name="late_fee_grace" value="<?= (int)($sms_settings['late_fee_grace_days'] ?? 0) ?>">
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-end">
+                <button type="submit" class="btn btn-primary rounded-pill px-4 py-2.5 fw-bold shadow-sm">
+                    <i class="fas fa-save me-2"></i>Save Print &amp; Penalty Settings
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

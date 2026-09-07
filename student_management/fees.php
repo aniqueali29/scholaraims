@@ -42,8 +42,14 @@ $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_t
 $sms_settings = $feeService->getFinanceSettings();
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+if (isset($_GET['tab']) && $_GET['tab'] === 'settings') {
+    $redirectRoute = function_exists('getCleanModuleRoute') ? getCleanModuleRoute('finance_settings') : 'finance_settings.php';
+    header("Location: " . $redirectRoute . "?tab=voucher_bank", true, 302);
+    exit;
+}
+
 $active_tab = trim($_GET['tab'] ?? 'structures');
-if ($active_tab === 'salary' || !in_array($active_tab, ['structures', 'expenses', 'settings', 'bank_scroll'], true)) {
+if (!in_array($active_tab, ['structures', 'expenses', 'bank_scroll'], true)) {
     $active_tab = 'structures';
 }
 $userEmail = $_SESSION['email'] ?? '';
@@ -434,18 +440,21 @@ if (!$isAjax): ?>
     <?php include(__DIR__ . '/views/fees/overview_metrics.php'); ?>
 
     <!-- Tabs Navigation -->
-    <ul class="nav nav-pills mb-4 gap-2" id="financeTabs" role="tablist">
+    <ul class="nav nav-pills mb-4 payroll-tabbar finance-tabbar" id="financeTabs" role="tablist">
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'structures' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#structures">Fee Structures</button>
+            <button class="nav-link <?= $active_tab == 'structures' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#structures">
+                <i class="fas fa-layer-group me-2"></i>Fee Structures
+            </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'expenses' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#expenses">Expenses</button>
+            <button class="nav-link <?= $active_tab == 'expenses' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#expenses">
+                <i class="fas fa-receipt me-2"></i>Expenses
+            </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'settings' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#settings">Payment Settings</button>
-        </li>
-        <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'bank_scroll' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#bank_scroll">Bank Scroll</button>
+            <button class="nav-link <?= $active_tab == 'bank_scroll' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#bank_scroll">
+                <i class="fas fa-university me-2"></i>Bank Scroll
+            </button>
         </li>
     </ul>
 
@@ -455,9 +464,6 @@ if (!$isAjax): ?>
 
         <!-- Expenses Tab -->
         <?php include(__DIR__ . '/views/fees/tab_expenses.php'); ?>
-
-        <!-- Payment Settings Tab -->
-        <?php include(__DIR__ . '/views/fees/tab_settings.php'); ?>
 
         <!-- Bank Scroll Reconciliation Tab -->
         <?php if (file_exists(__DIR__ . '/views/fees/tab_bank_scroll.php')) include(__DIR__ . '/views/fees/tab_bank_scroll.php'); ?>

@@ -34,6 +34,8 @@
     'fees': 'finance',
     'fee_invoices': 'invoices',
     'fee_reports': 'fee-reports',
+    'finance_settings': 'finance-settings',
+    'finance_settings.php': 'finance-settings',
     'manage_classes': 'classes',
     'registration_builder': 'reg-builder',
     'performance': 'performance',
@@ -57,7 +59,8 @@
 
   const REVERSE_SHORT_NAMES = {};
   for (let key in MODULE_SHORT_NAMES) {
-    REVERSE_SHORT_NAMES[MODULE_SHORT_NAMES[key]] = key + '.php';
+    const cleanKey = key.replace(/\.php$/, '');
+    REVERSE_SHORT_NAMES[MODULE_SHORT_NAMES[key]] = cleanKey + '.php';
   }
   REVERSE_SHORT_NAMES['sms-report'] = 'sms_report.php';
   REVERSE_SHORT_NAMES['role-designation'] = 'settings/role_management.php';
@@ -74,6 +77,15 @@
     let parts = u.split('?');
     let file = parts[0].replace(/\.php$/, '');
     let query = parts.length > 1 ? '?' + parts.slice(1).join('?') : '';
+
+    if (query.includes('tab=settings')) {
+      if (file === 'fees' || file === 'finance' || file === 'fees.php') {
+        return 'finance_settings.php?tab=voucher_bank';
+      }
+      if (file === 'payroll' || file === 'payroll.php') {
+        return 'finance_settings.php?tab=salary_policy';
+      }
+    }
 
     if (REVERSE_SHORT_NAMES[file]) {
       return REVERSE_SHORT_NAMES[file] + query;

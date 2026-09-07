@@ -24,6 +24,18 @@ if (!isset($_SESSION['user_id'])) {
 // Enforce Canonical Clean Routes for direct browser visits to student_management folder/index.php
 $rawUriPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '';
 if (PHP_SAPI !== 'cli' && empty($_GET['ajax']) && (!isset($_SERVER['HTTP_X_REQUESTED_WITH']) || strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) !== 'xmlhttprequest')) {
+  // Legacy settings tab redirection
+  if (isset($_GET['tab']) && $_GET['tab'] === 'settings') {
+    $reqMod = basename($_GET['module'] ?? '');
+    if (in_array($reqMod, ['fees.php', 'fees'], true)) {
+      header('Location: ' . getAppBaseUrl() . 'finance-settings?tab=voucher_bank', true, 302);
+      exit;
+    }
+    if (in_array($reqMod, ['payroll.php', 'payroll'], true)) {
+      header('Location: ' . getAppBaseUrl() . 'finance-settings?tab=salary_policy', true, 302);
+      exit;
+    }
+  }
   if (str_contains($rawUriPath, '/student_management/') || str_ends_with($rawUriPath, '/student_management')) {
     $mod = trim($_GET['module'] ?? 'dashboard_home.php');
     $route = getCleanModuleRoute($mod);

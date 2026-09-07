@@ -66,20 +66,221 @@
 }
 
 /* ==========================================================================
-   2. KPI Summary Grid
+   2. KPI Summary Grid & Responsive Card Layout
    ========================================================================== */
-.fee-report-kpi-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.fee-report-kpi-card { background: var(--sa-card-bg, #ffffff); border: 1px solid var(--sa-card-border, #e2e8f0); border-radius: var(--sa-card-radius, 16px); box-shadow: var(--sa-card-shadow, 0 1px 3px rgba(0,0,0,0.05)); display: flex; flex-direction: column; justify-content: space-between; min-height: 154px; overflow: hidden; padding: 1.25rem; transition: transform .2s, box-shadow .2s; }
-.fee-report-kpi-card:hover { box-shadow: 0 10px 20px rgba(15, 23, 42, .06); transform: translateY(-3px); }
-.fee-report-kpi-head { align-items: flex-start; display: flex; justify-content: space-between; }
-.fee-report-stat-label { color: #64748b; font-size: .76rem; font-weight: 700; letter-spacing: .04em; line-height: 1.25; margin: 0; text-transform: uppercase; }
-.fee-report-stat-icon { align-items: center; border-radius: 11px; display: inline-flex; font-size: 1rem; height: 38px; justify-content: center; width: 38px; }
-.fee-report-stat-value { color: #0f172a; font-size: 1.75rem; font-weight: 650; letter-spacing: -.03em; line-height: 1.15; margin: 1.25rem 0 .55rem; }
-.fee-report-stat-context { align-items: center; color: #94a3b8; display: flex; font-size: .75rem; font-weight: 500; gap: .4rem; line-height: 1.35; }
+.fee-report-kpi-grid {
+    display: grid;
+    gap: 1rem;
+    align-items: stretch;
+    grid-template-columns: repeat(6, 1fr);
+}
+
+.fee-report-kpi-card {
+    background: var(--sa-card-bg, #ffffff);
+    border: 1px solid var(--sa-card-border, #e2e8f0);
+    border-radius: var(--sa-card-radius, 16px);
+    box-shadow: var(--sa-card-shadow, 0 1px 3px rgba(0,0,0,0.05));
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 144px;
+    padding: 1.15rem 1rem;
+    transition: transform .2s, box-shadow .2s;
+    position: relative;
+    overflow: hidden;
+}
+
+.fee-report-kpi-card:hover {
+    box-shadow: 0 10px 20px rgba(15, 23, 42, .06);
+    transform: translateY(-3px);
+}
+
+.fee-report-kpi-head {
+    align-items: flex-start;
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 2.35em;
+}
+
+.fee-report-stat-label {
+    color: #64748b;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.035em;
+    line-height: 1.25;
+    margin: 0;
+    text-transform: uppercase;
+}
+
+.fee-report-stat-icon {
+    align-items: center;
+    border-radius: 10px;
+    display: inline-flex;
+    font-size: 0.95rem;
+    height: 36px;
+    width: 36px;
+    min-width: 36px;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.fee-report-stat-value {
+    color: #0f172a;
+    font-size: clamp(1.2rem, 1.35vw, 1.55rem);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+    margin: 0.75rem 0 0.35rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fee-report-stat-context {
+    align-items: center;
+    color: #94a3b8;
+    display: flex;
+    font-size: 0.72rem;
+    font-weight: 500;
+    gap: 0.35rem;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fee-report-stat-basis {
+    margin-top: 0.35rem;
+    max-width: 100%;
+}
+
+.fee-report-stat-basis .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    max-width: 100%;
+    white-space: normal;
+    text-align: left;
+    line-height: 1.25;
+    word-break: break-word;
+}
+
+.fee-report-kpi-billed .fee-report-stat-icon { background: #eff6ff; color: #2563eb; }
 .fee-report-kpi-collected .fee-report-stat-icon { background: #ecfdf5; color: #059669; }
 .fee-report-kpi-discount .fee-report-stat-icon { background: #fffbeb; color: #d97706; }
 .fee-report-kpi-pending .fee-report-stat-icon { background: #fff1f2; color: #e11d48; }
 .fee-report-kpi-pending .fee-report-stat-value, .fee-report-kpi-pending .fee-report-stat-context { color: #e11d48; }
+.fee-report-kpi-rate .fee-report-stat-icon { background: #f5f3ff; color: #7c3aed; }
+
+/* Responsive KPI Card Breakpoints */
+/* Widescreen Desktop (>= 1480px) */
+@media (min-width: 1480px) {
+    .fee-report-kpi-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 1rem;
+    }
+    .fee-report-kpi-card {
+        grid-column: auto !important;
+    }
+}
+
+/* Standard Desktops & Laptops (992px to 1479.98px) */
+@media (max-width: 1479.98px) and (min-width: 992px) {
+    .fee-report-kpi-grid {
+        grid-template-columns: repeat(6, 1fr);
+        gap: 0.9rem;
+    }
+    .fee-report-kpi-card:nth-child(1),
+    .fee-report-kpi-card:nth-child(2),
+    .fee-report-kpi-card:nth-child(3) {
+        grid-column: span 2;
+    }
+    .fee-report-kpi-card:nth-child(4),
+    .fee-report-kpi-card:nth-child(5) {
+        grid-column: span 3;
+    }
+}
+
+/* Breakdowns & Tabs Styling */
+.fee-report-breakdown-card {
+    background: var(--sa-card-bg, #ffffff);
+    border: 1px solid var(--sa-card-border, #e2e8f0);
+    border-radius: var(--sa-card-radius, 16px);
+    box-shadow: var(--sa-card-shadow, 0 1px 3px rgba(0,0,0,0.05));
+    padding: 1.25rem;
+    transition: transform .2s, box-shadow .2s;
+}
+.fee-report-breakdown-card:hover {
+    box-shadow: 0 8px 16px rgba(15, 23, 42, .05);
+}
+.fee-report-breakdown-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+}
+.fee-report-breakdown-title {
+    color: #1e293b;
+    font-size: 0.92rem;
+    font-weight: 700;
+}
+.fee-report-method-icon-wrap {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.9rem;
+    flex-shrink: 0;
+}
+.fee-report-methods-list .fee-report-method-item:last-child {
+    margin-bottom: 0 !important;
+}
+.font-size-13 { font-size: 0.8125rem; }
+.font-size-11 { font-size: 0.6875rem; }
+
+/* View Tabs */
+.fee-reports-tabs-wrap {
+    margin-top: 0.5rem;
+}
+.fee-reports-nav-pills {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 9999px;
+    display: inline-flex;
+    padding: 4px;
+    gap: 4px;
+}
+.fee-report-tab-btn {
+    border-radius: 9999px !important;
+    border: none !important;
+    color: #475569 !important;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 7px 18px !important;
+    transition: all 0.2s ease;
+}
+.fee-report-tab-btn:hover:not(.active) {
+    background-color: #e2e8f0 !important;
+    color: #1e293b !important;
+}
+.fee-report-tab-btn.active {
+    background-color: var(--bs-primary, #4B49AC) !important;
+    box-shadow: 0 4px 10px rgba(75, 73, 172, 0.25);
+    color: #ffffff !important;
+}
+.fee-report-tab-btn.active .badge {
+    background-color: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
 
 /* ==========================================================================
    3. Desktop Table Layout (>= 768px)
@@ -166,8 +367,23 @@
 /* ==========================================================================
    4. Medium Tablet Viewport (768px - 991.98px)
    ========================================================================== */
+@media (max-width: 991.98px) and (min-width: 768px) {
+    .fee-report-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.85rem;
+    }
+    .fee-report-kpi-card:nth-child(1),
+    .fee-report-kpi-card:nth-child(2),
+    .fee-report-kpi-card:nth-child(3),
+    .fee-report-kpi-card:nth-child(4) {
+        grid-column: span 1;
+    }
+    .fee-report-kpi-card:nth-child(5) {
+        grid-column: span 2;
+    }
+}
+
 @media (max-width: 991.98px) {
-    .fee-report-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .fee-report-filter-bar {
         flex-wrap: wrap;
     }
@@ -195,6 +411,7 @@
         gap: 10px !important;
     }
     .fee-report-kpi-card {
+        grid-column: auto !important;
         min-height: 120px !important;
         padding: 1rem !important;
     }
@@ -537,11 +754,20 @@
     .fee-report-table tr,
     .fee-report-table tbody tr.report-row,
     .fee-report-table tbody tr.report-empty-row,
+    .fee-report-table tbody tr.defaulter-empty-row,
+    .fee-report-table tbody tr.bank-scroll-empty-row,
+    .fee-report-table tbody tr.fee-heads-empty-row,
     .fee-report-table tfoot tr.report-footer-row { display: table-row !important; }
     .fee-report-table th,
     .fee-report-table td { display: table-cell !important; width: auto !important; }
-    .fee-report-table tbody tr.report-empty-row { padding: 0 !important; }
-    .fee-report-table tbody tr.report-empty-row td { padding: 2.5rem 1rem !important; }
+    .fee-report-table tbody tr.report-empty-row,
+    .fee-report-table tbody tr.defaulter-empty-row,
+    .fee-report-table tbody tr.bank-scroll-empty-row,
+    .fee-report-table tbody tr.fee-heads-empty-row { padding: 0 !important; }
+    .fee-report-table tbody tr.report-empty-row td,
+    .fee-report-table tbody tr.defaulter-empty-row td,
+    .fee-report-table tbody tr.bank-scroll-empty-row td,
+    .fee-report-table tbody tr.fee-heads-empty-row td { padding: 2.5rem 1rem !important; }
 }
 
 /* ==========================================================================
@@ -592,4 +818,193 @@
 }
 .report-col-amount {
     width: 125px;
+}
+
+/* ==========================================================================
+   Bank Reconciliation & Scroll Analytics Styles (Phase 2)
+   ========================================================================== */
+.fee-recon-stat-box,
+.fee-head-stat-box {
+    border-radius: 12px;
+    transition: all 0.2s ease-in-out;
+    background: #ffffff;
+}
+.fee-recon-stat-box:hover,
+.fee-head-stat-box:hover {
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+}
+.fee-recon-stat-icon {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    font-size: 1rem;
+}
+.tracking-wider {
+    letter-spacing: 0.05em;
+}
+.font-size-9 {
+    font-size: 9px !important;
+}
+
+/* ==========================================================================
+   Fee Heads & Category Analytics Styles (Phase 3)
+   ========================================================================== */
+.fee-head-filter-btn {
+    background: #ffffff !important;
+    border-color: #e2e8f0 !important;
+    color: #475569 !important;
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    transition: all 0.2s ease;
+}
+.fee-head-filter-btn:hover {
+    background-color: #f1f5f9 !important;
+    color: #1e293b !important;
+}
+.fee-head-filter-btn.active {
+    background-color: var(--bs-primary, #4B49AC) !important;
+    border-color: var(--bs-primary, #4B49AC) !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 8px rgba(75, 73, 172, 0.25);
+}
+.fee-head-filter-btn.active .badge {
+    background-color: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
+#feeHeadsTable tbody tr {
+    transition: background-color 0.15s ease-in-out;
+}
+#feeHeadsTable tbody tr:hover {
+    background-color: #f8fafc !important;
+}
+
+/* Fee Heads Table Column Density & Natural Fit (Eliminate Excessive Column Gaps & Overflow) */
+#feeHeadsTable {
+    width: 100% !important;
+}
+
+@media (min-width: 992px) {
+    #feeHeadsTable {
+        table-layout: fixed !important;
+    }
+}
+
+#feeHeadsTable th {
+    white-space: normal !important;
+    vertical-align: middle !important;
+    line-height: 1.15 !important;
+    padding: 6px 3px !important;
+    font-size: 0.68rem !important;
+    letter-spacing: 0.01em;
+}
+
+#feeHeadsTable td {
+    padding: 7px 3px !important;
+    font-size: 0.78rem !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#feeHeadsTable td:first-child {
+    white-space: normal !important;
+}
+
+.fee-head-title-col {
+    max-width: 200px;
+    min-width: 130px;
+}
+
+#feeHeadsTable .badge {
+    font-size: 0.68rem !important;
+    padding: 0.20em 0.45em !important;
+    white-space: nowrap;
+}
+
+/* ==========================================================================
+   8. Unified Modern Empty Screen Component for Fee Report Tables
+   ========================================================================== */
+.sa-table-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 3.5rem 1.5rem;
+    max-width: 540px;
+    margin: 0 auto;
+}
+
+.sa-table-empty-icon {
+    width: 68px;
+    height: 68px;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.85rem;
+    margin-bottom: 1.25rem;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+}
+
+.sa-table-empty-state:hover .sa-table-empty-icon {
+    transform: scale(1.06) translateY(-2px);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.07);
+}
+
+.sa-table-empty-icon.icon-primary {
+    background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+    color: var(--bs-primary, #4B49AC);
+    border: 1px solid #c7d2fe;
+}
+
+.sa-table-empty-icon.icon-success {
+    background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+    color: #059669;
+    border: 1px solid #a7f3d0;
+}
+
+.sa-table-empty-icon.icon-info {
+    background: linear-gradient(135deg, #f0fdf4 0%, #e0f2fe 100%);
+    color: #0284c7;
+    border: 1px solid #bae6fd;
+}
+
+.sa-table-empty-icon.icon-warning {
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+    color: #d97706;
+    border: 1px solid #fde68a;
+}
+
+.sa-table-empty-title {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #1e293b;
+    margin-bottom: 0.45rem;
+    letter-spacing: -0.01em;
+}
+
+.sa-table-empty-desc {
+    font-size: 0.86rem;
+    color: #64748b;
+    line-height: 1.55;
+    margin-bottom: 1.25rem;
+    max-width: 450px;
+}
+
+.sa-table-empty-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.sa-table-empty-screen-wrap {
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }

@@ -223,7 +223,15 @@
                     if (typeof showToast === 'function') {
                         showToast(data.message || 'Payroll settings saved.', data.status === 'success' ? 'success' : 'error');
                     }
-                    if (data.status === 'success') setTimeout(() => reloadPayrollModule('settings'), 700);
+                    if (data.status === 'success') {
+                        setTimeout(() => {
+                            if (typeof window.loadModule === 'function') {
+                                window.loadModule('finance_settings.php?tab=salary_policy');
+                            } else {
+                                reloadPayrollModule('runs');
+                            }
+                        }, 700);
+                    }
                 })
                 .catch(err => {
                     if (typeof showToast === 'function') showToast(err.message || 'Network error while saving payroll settings.', 'error');
@@ -489,7 +497,13 @@
                             const inst = bootstrap.Modal.getInstance(modalEl);
                             if (inst) inst.hide();
                         }
-                        setTimeout(() => reloadPayrollModule('settings'), 700);
+                        setTimeout(() => {
+                            if (typeof window.loadModule === 'function') {
+                                window.loadModule('finance_settings.php?tab=tax_statutory');
+                            } else {
+                                reloadPayrollModule('runs');
+                            }
+                        }, 700);
                     }
                 })
                 .catch(err => {

@@ -40,6 +40,9 @@ Every finance feature must follow the project baseline:
 | Late joining deduction | `tax_leaves.DBF` | `PayrollService.php`, `users.joining_date` | Implemented | Automatic pro-ration from join date (deducts non-worked pre-joining days) using configured divisor and basis. |
 | SESSI statutory workflow | `sessi_eobi.scx` | `PayrollService.php`, `payroll_sessi_policies`, payroll views/assets | Implemented | Tenant-scoped SESSI policies (fixed/gross/basic basis, wage ceiling, dual employee/employer rates), staff eligibility/override, monthly schedule, and compilation integration. |
 | Bank scroll import/reconciliation | bank challan/payment workflow | `FeeService.php`, `student_management/fees.php`, Bank Scroll tab/views/assets, `fee_bank_scroll_batches`, `fee_bank_scroll_rows` | Implemented | Tenant-scoped CSV upload, alias header parsing, staged matching engine, exception CSV export, and FeeService::recordPayment() posting with Daybook BRV hooks. |
+| Finance reports hub: collection and defaulters | `VOUCHER102`, `voucher_mas`, fee ledgers | `/fee-reports`, `FeeService::getPaymentReport()`, fee report partials | Implemented / Phase 1 complete | Reports billed, collected, discounts, outstanding, collection rate, payment methods, detailed collections, and active-session outstanding/defaulter rows. |
+| Finance reports hub: bank reconciliation analytics | Bank Alfalah challan/payment workflow | `/fee-reports` Bank Reconciliation tab, `fee_bank_scroll_batches`, `fee_bank_scroll_rows` | Implemented / Phase 2 complete | Reports bank scroll amount, proven captured bank-transfer posted amount, unreconciled difference, batch/row statuses, exceptions, and unmatched rows. |
+| Finance reports hub: other fees and fee-head categories | `other_fee.dbf`, `other_fee_ii.dbf`, `other_name.DBF`, SBTE/board fee reports | `/fee-reports` Other Fees / Fee Heads tab using `fee_invoices.title` | Implemented / Phase 3 complete | Category-level analytics only. Honest schema contract declares `is_line_itemized = false` until a real `fee_invoice_items` ledger exists. |
 | Cheque payroll register/export | `salary72.frx` legacy parity | `PayrollService.php`, `StaffService.php`, `student_management/export_payroll.php`, payroll views/assets | Implemented | Tenant-scoped cheque register query, separate bank/cheque disbursement tabs, formula-sanitized CSV export, formal signature layout, and dedicated Daybook BPV hooks (`payroll_run_cheque`). |
 
 ## Completed Productization Updates
@@ -96,9 +99,63 @@ Current product behavior includes:
 - Grace rules and assessment weighting at policy level.
 - Tenant-scoped eligibility checks.
 
+### Finance Reports & Analytics Hub
+
+The `/fee-reports` page has been expanded into a phased Finance Reports & Analytics hub while keeping controllers thin and report logic in `FeeService::getPaymentReport()`.
+
+Completed phases:
+
+1. **Phase 1 — Fee Collections + Outstanding / Defaulters**
+   - Keeps the original detailed collection report.
+   - Adds KPI cards for Total Billed, Total Collected, Discounts Granted, Outstanding Balance, and Collection Rate.
+   - Filters collections by actual `fee_payments.payment_date`, not invoice creation timestamp.
+   - Reports outstanding balances from unpaid/partial/overdue active-session invoices without incorrectly limiting them to the selected collection date range.
+   - Adds defaulter rows with student, roll number, class/program, challan/consumer number, due date, billed/paid/discount/balance, overdue days, and status.
+   - Adds payment method breakdown and invoice title billing-basis breakdown.
+
+2. **Phase 2 — Bank Reconciliation / Bank Scroll Reporting**
+   - Adds a Bank Reconciliation tab inside `/fee-reports`.
+   - Reports total bank scroll amount, realized/posted amount, and unreconciled difference.
+   - Uses bank statement/payment date basis: `COALESCE(fee_bank_scroll_rows.paid_date, fee_bank_scroll_batches.statement_date)`.
+   - Keeps unmatched, duplicate, invalid, and exception rows visible even when no invoice joins.
+   - Counts posted amount only when a linked `fee_payments` row is both `captured` and `bank_transfer`, so voided/non-captured payments cannot inflate realized bank collections.
+
+3. **Phase 3 — Other Fees / SBTE / Fee-Head Category Analytics**
+   - Adds an Other Fees / Fee Heads tab inside `/fee-reports`.
+   - Reports category analytics from current schema using `fee_invoices.title`.
+   - Shows gross billed, discounts, net billed, paid to date, outstanding balance, and collection rate per category.
+   - Classifies invoice titles into `tuition_academic`, `other_auxiliary`, and `sbte_board` buckets using conservative title matching.
+   - Clearly labels the basis as invoice-title/category reporting and declares `is_line_itemized = false`.
+
+Current finance report basis labels:
+
+- Collections: payment-date basis.
+- Outstanding/Defaulters: active-session open-balance basis.
+- Bank Reconciliation: bank statement/payment-date basis.
+- Other Fees / Fee Heads: invoice-created-date and invoice-title/category basis.
+
+Remaining phases for the finance reporting hub:
+
+1. **Phase 4 — True Fee Itemization**
+   - Design and add a real `fee_invoice_items` relational ledger.
+   - Standardize the FoxPro-style 77 fee-head catalog from `other_name.DBF` / related fee-name tables.
+   - Support per-challan multi-head breakdowns such as Tuition, Lab, Library, SBTE, fines, and auxiliary charges on one invoice.
+
+2. **Phase 5 — General Ledger / Daybook Reports**
+   - Add finance analytics for Trial Balance, Cash Book, Bank Book, voucher summaries, receivable aging, and ledger-backed collection reconciliation.
+   - Reuse `DaybookService.php` and existing accounting voucher tables instead of duplicating ledger logic inside Fee Reports.
+
+3. **Phase 6 — Expenses, Payroll, and Statutory Reports**
+   - Add operational expense reports.
+   - Add payroll summary and disbursement analytics.
+   - Add EOBI, SESSI, and income tax reporting dashboards/exports.
+   - Keep these under their correct module boundaries unless a product decision intentionally folds summaries into the finance hub.
+
+Before starting Phase 4, the combined worktree should remain green across the Finance Settings, Fee Reports, Bank Reconciliation, Fee Heads, and browser QA suites. Do not package a release until the full dirty-tree review and release checklist pass.
+
 ## Current FoxPro Work Status
 
-FoxPro finance parity is currently treated as **complete and verified** for the v4.3.0 release candidate. The remaining FoxPro migration work is paused until the next product decision.
+FoxPro finance parity for operational billing, payroll, statutory deductions, daybook posting, bank scroll reconciliation, and the first three Finance Reports hub phases is currently treated as **implemented and verified** for ongoing v4.3.0 release-candidate work. True line-item fee-head ledger reporting, broader daybook analytics, and expense/payroll/statutory reporting dashboards remain planned phases and should not be described as finished.
 
 ### Completed Finance Parity
 
@@ -115,10 +172,87 @@ These areas have been implemented in ScholarAIMS with tenant scoping, prepared S
 - Accounting daybook, chart of accounts, voucher types, CRV/BRV/CPV/BPV/JV posting, cashbook/bankbook impact flags, and automated accounting hooks.
 - Bank payroll schedule and cheque payroll register/export (`salary60.frx` / `salary72.frx` parity).
 - Finance print/export hardening, browser regression coverage, performance indexes, pagination/event-listener fixes, modal responsiveness, and shared toast/confirmation polish.
+- Finance Reports & Analytics Phases 1-3:
+  - Fee Collections + Outstanding/Defaulters.
+  - Bank Reconciliation / Bank Scroll reporting.
+  - Other Fees / SBTE / Fee Heads category analytics using invoice-title basis.
 
 ### Remaining FoxPro Backlog
 
 These items are intentionally left for later work and should not block the completed finance modernization sign-off.
+
+#### P1 — Finance Reports Phase 4: True Fee Itemization
+
+Current status: **Planned / schema decision needed**.
+
+The current Other Fees / Fee Heads report is intentionally invoice-title/category based. It does not yet provide true per-challan line-item reporting because the current schema does not include a dedicated `fee_invoice_items` table linked to `fee_invoices.id`.
+
+Remaining behavior to implement or verify:
+
+- Create a tenant-scoped `fee_invoice_items` ledger table through a migration.
+- Backfill or derive invoice item rows for existing invoices where possible.
+- Add an institutional fee-head catalog inspired by FoxPro `other_name.DBF`, `counter_fee_name`, and `voucher_other_name`.
+- Preserve discount, paid-to-date, balance, and collection-rate reconciliation per item/head.
+- Keep invoice totals equal to the sum of itemized heads.
+- Add print/export support for per-challan itemization.
+- Add tests proving tenant isolation, session scoping, item rollups, and backwards compatibility with existing invoice records.
+
+Suggested starting files:
+
+- `logic_foxpro.md`
+- `foxpro.md`
+- `includes/FeeService.php`
+- `student_management/fee_reports.php`
+- `student_management/views/fee_reports/fee_heads_tab.php`
+- `install/schema.sql`
+- `includes/migrations/list/*`
+- `tests/test_fee_heads_report.php`
+- `tests/test_finance_reconciliation_and_lifecycle.php`
+
+#### P1 — Finance Reports Phase 5: General Ledger / Daybook Analytics
+
+Current status: **Planned / use existing DaybookService**.
+
+Remaining behavior to implement or verify:
+
+- Trial balance.
+- Cash book and bank book reports.
+- Voucher summaries by CRV, BRV, CPV, BPV, and JV.
+- Ledger-backed fee collection reconciliation.
+- Receivable aging tied to invoice balances and accounting vouchers.
+- Export and print flows with CSRF and tenant isolation.
+
+Suggested starting files:
+
+- `includes/DaybookService.php`
+- `student_management/daybook.php`
+- `student_management/views/daybook/*`
+- `student_management/views/fee_reports/*`
+- `tests/test_automated_accounting_hooks.php`
+- `tests/test_daybook_ui_and_routes.php`
+
+#### P1 — Finance Reports Phase 6: Expenses, Payroll, and Statutory Dashboards
+
+Current status: **Planned / module boundary decision needed**.
+
+Remaining behavior to implement or verify:
+
+- Expense summaries and category reports.
+- Payroll run summaries, disbursement mode analytics, and cheque/bank/cash breakdowns.
+- EOBI contribution reports.
+- SESSI contribution reports.
+- Income tax withholding reports.
+- Cross-module finance dashboard summaries without duplicating payroll/statutory business logic.
+
+Suggested starting files:
+
+- `includes/PayrollService.php`
+- `student_management/payroll.php`
+- `student_management/views/payroll/*`
+- `student_management/finance_settings.php`
+- `student_management/views/finance_settings/*`
+- `tests/test_payroll_and_eobi_lifecycle.php`
+- `tests/test_finance_settings_consolidation.php`
 
 #### P1 — SBTE Examination & Sessional Marks Full Module
 
@@ -242,6 +376,56 @@ If the next task is release-focused, run **Production Distribution & Packaging V
 
 If the next task is feature-focused, start from the paused backlog above, preferably **SBTE Examination & Sessional Marks Full Module**.
 ## Update Log
+
+### 2026-09-07 — Finance Reports & Analytics Hub Phases 1-3 Consolidation
+
+Completed and consolidated the first three Finance Reports & Analytics phases under the existing `/fee-reports` hub:
+
+- **Phase 1 — Fee Collections + Outstanding / Defaulters**:
+  - Expanded the old collection-only report into a richer fee recovery page.
+  - Added KPI cards for Total Billed, Total Collected, Discounts Granted, Outstanding Balance, and Collection Rate.
+  - Fixed collection reporting to use actual payment date (`fee_payments.payment_date`) while keeping system recorded timestamp visible for audit context.
+  - Fixed outstanding logic so active unpaid/partial/overdue balances are not incorrectly limited by invoice creation date.
+  - Added Outstanding & Defaulters table with student, roll number, class/program, challan/consumer number, due date, total, paid, discount, balance, overdue days, and status.
+  - Added payment method breakdown and invoice title billing-basis breakdown.
+- **Phase 2 — Bank Reconciliation / Bank Scroll Reporting**:
+  - Added Bank Reconciliation tab to `/fee-reports`.
+  - Reports total bank scroll amount, total realized/posted amount, and unreconciled difference.
+  - Uses statement/payment date basis with `COALESCE(fee_bank_scroll_rows.paid_date, fee_bank_scroll_batches.statement_date)`.
+  - Keeps unmatched, duplicate, invalid, and exception rows visible without requiring invoice joins.
+  - Hardened posted amount calculation so only captured `bank_transfer` rows linked through `posted_payment_id` count as realized posted money.
+  - Added regression coverage proving voided/non-captured linked payments do not reduce the unreconciled difference.
+- **Phase 3 — Other Fees / SBTE / Fee Heads Category Analytics**:
+  - Added Other Fees / Fee Heads tab to `/fee-reports`.
+  - Reports gross billed, discount, net billed, paid to date, outstanding, and collection rate by invoice title/category.
+  - Classifies invoice-title categories into tuition/academic, other/auxiliary, and SBTE/board buckets.
+  - Explicitly documents the honest schema boundary: current reporting is invoice-title/category based and returns `is_line_itemized = false`; true per-challan line items are reserved for Phase 4.
+- **Finance Settings Consolidation Context**:
+  - Finance settings were consolidated into a dedicated Finance Settings page.
+  - Regression coverage verifies voucher/bank, challan print, salary policy, EOBI, SESSI, income tax, and data import sections do not wipe each other's values.
+- **Browser QA / UI Consolidation Fixes**:
+  - Empty-state shortcut buttons now use `data-empty-filter`, preventing selector collisions with primary reporting-period buttons.
+  - Empty-state titles now use `<div class="sa-table-empty-title">`, preventing heading selector collisions in tab panes.
+  - Fee Heads desktop table was compacted to remove horizontal overflow at 1280px desktop width.
+  - Temporary `scratch/` debugging scripts were removed.
+
+Verified before moving toward push:
+
+- `C:\xampp\php\php.exe tests/test_finance_settings_consolidation.php`: 94 passed, 0 failed.
+- `C:\xampp\php\php.exe tests/test_fee_reports_phase1.php`: 14 passed, 0 failed.
+- `C:\xampp\php\php.exe tests/test_bank_reconciliation_report.php`: 7 passed, 0 failed.
+- `C:\xampp\php\php.exe tests/test_fee_heads_report.php`: 8 passed, 0 failed.
+- `cmd.exe /c npx playwright test specs/22_fee_reports.spec.js specs/45_bank_reconciliation_report.spec.js --config=playwright.config.js`: 7 passed, 0 failed.
+- `cmd.exe /c npx playwright test specs/46_fee_heads_report.spec.js --config=playwright.config.js`: 5 passed, 0 failed.
+- `cmd.exe /c npx playwright test specs/44_fee_reports_browser_qa.spec.js specs/42_finance_settings_browser_qa.spec.js --config=playwright.config.js`: 14 passed, 0 failed.
+
+Remaining finance reporting phases:
+
+1. **Phase 4 — True Fee Itemization**: add `fee_invoice_items`, fee-head catalog, per-challan multi-head rollups, print/export, and backfill strategy.
+2. **Phase 5 — General Ledger / Daybook Analytics**: trial balance, cash book, bank book, voucher summaries, receivable aging, and ledger-backed reconciliation.
+3. **Phase 6 — Expenses, Payroll, and Statutory Reports**: expense analytics, payroll summaries, EOBI/SESSI/income tax reports, and cross-module finance dashboard summaries.
+
+Pre-push note: this update documents feature and test status only. Before packaging a release, run the project release checklist, inspect the full dirty tree, and keep test artifacts such as `playwright-screenshots/` out of production packages.
 
 ### 2026-09-07 — Phase 10 Finance Final Security Review / Release Gate
 

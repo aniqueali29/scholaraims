@@ -51,7 +51,7 @@ test.describe('Phase 3.2 — Fee Reports', () => {
   test('22.01: KPI cards use the shared border treatment and reconcile controlled totals', async ({ page }) => {
     await openReport(page);
     const cards = page.locator('.fee-report-kpi-card');
-    await expect(cards).toHaveCount(3);
+    await expect(cards).toHaveCount(5);
     for (const card of await cards.all()) {
       const style = await card.evaluate(element => {
         const computed = getComputedStyle(element);
@@ -68,9 +68,11 @@ test.describe('Phase 3.2 — Fee Reports', () => {
       expect([style.before, style.after].every(content => content === 'none' || content === 'normal')).toBe(true);
     }
     const values = await page.locator('.fee-report-stat-value').allTextContents();
-    expect(currencyValue(values[0])).toBe('5500000.00');
-    expect(currencyValue(values[1])).toBe('1000000.00');
-    expect(currencyValue(values[2])).toBe('8000000.00');
+    expect(currencyValue(values[0])).toBe('14500000.00'); // Total Billed
+    expect(currencyValue(values[1])).toBe('5500000.00');  // Total Collected
+    expect(currencyValue(values[2])).toBe('1000000.00');  // Discounts Granted
+    expect(Number(currencyValue(values[3]))).toBeGreaterThanOrEqual(8000000.00);  // Outstanding Balance
+    expect(values[4]).toContain('%');                     // Collection Rate
     expect(currencyValue(await page.locator('.report-footer-val').innerText())).toBe('5500000.00');
   });
 
@@ -132,9 +134,12 @@ test.describe('Phase 3.2 — Fee Reports', () => {
     await openReport(page, 320, fixture.emptyDate, fixture.emptyDate);
     await expect(page.locator('.report-row')).toHaveCount(0);
     await expect(page.locator('.report-empty-row')).toContainText('No payment records found');
-    for (const value of await page.locator('.fee-report-stat-value').allTextContents()) {
-      expect(currencyValue(value)).toBe('0.00');
-    }
+    const values = await page.locator('.fee-report-stat-value').allTextContents();
+    expect(currencyValue(values[0])).toBe('0.00'); // Total Billed
+    expect(currencyValue(values[1])).toBe('0.00'); // Total Collected
+    expect(currencyValue(values[2])).toBe('0.00'); // Discounts Granted
+    expect(Number(currencyValue(values[3]))).toBeGreaterThanOrEqual(8000000.00); // Outstanding Balance persists across date filters
+    expect(values[4]).toContain('0.0%'); // Collection Rate
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
   });

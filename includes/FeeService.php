@@ -1285,7 +1285,7 @@ class FeeService {
         if ($connOrInst instanceof mysqli) {
             $conn = $connOrInst;
             $institutionId = (int)$instOrStart;
-            $active_session_id = $sessionOrEnd !== null ? (int)$sessionOrEnd : null;
+            $active_session_id = ($sessionOrEnd !== null && $sessionOrEnd !== '' && (int)$sessionOrEnd > 0) ? (int)$sessionOrEnd : null;
         } else {
             global $conn;
             $institutionId = (int)$connOrInst;
@@ -1316,35 +1316,82 @@ class FeeService {
 
         $result = [
             'summary' => [
-                'total_collected' => 0.0,
-                'total_discount'  => 0.0,
-                'total_pending'   => 0.0,
+                'total_billed'      => 0.0,
+                'total_collected'   => 0.0,
+                'total_discount'    => 0.0,
+                'total_pending'     => 0.0,
+                'total_outstanding' => 0.0,
+                'collection_rate'   => 0.0,
             ],
-            'total_collected' => 0.0,
-            'total_discount'  => 0.0,
-            'total_pending'   => 0.0,
-            'payments'        => [],
-            'active_preset'   => $filter_preset,
-            'filter'          => $filter_preset,
-            'start_date'      => $startDate,
-            'end_date'        => $endDate,
-            'display_range'   => date('M d, Y', strtotime($startDate)) . ' – ' . date('M d, Y', strtotime($endDate)),
+            'total_billed'      => 0.0,
+            'total_collected'   => 0.0,
+            'total_discount'    => 0.0,
+            'total_pending'     => 0.0,
+            'total_outstanding' => 0.0,
+            'collection_rate'   => 0.0,
+            'payments'          => [],
+            'defaulters'        => [],
+            'payment_methods'   => [],
+            'invoice_titles'    => [],
+            'fee_heads_summary' => [
+                'total_categories'   => 0,
+                'total_invoices'     => 0,
+                'total_billed'       => 0.0,
+                'total_discount'     => 0.0,
+                'net_billed'         => 0.0,
+                'total_paid'         => 0.0,
+                'total_balance'      => 0.0,
+                'collection_rate'    => 0.0,
+                'tuition_billed'     => 0.0,
+                'other_billed'       => 0.0,
+                'sbte_billed'        => 0.0,
+                'is_line_itemized'   => false,
+            ],
+            'bank_reconciliation' => [
+                'total_batches'          => 0,
+                'total_rows'             => 0,
+                'matched_rows'           => 0,
+                'posted_rows'            => 0,
+                'partial_rows'           => 0,
+                'duplicate_rows'         => 0,
+                'unmatched_rows'         => 0,
+                'invalid_rows'           => 0,
+                'exception_rows'         => 0,
+                'total_bank_amount'      => 0.0,
+                'total_posted_amount'    => 0.0,
+                'difference_amount'      => 0.0,
+                'rows'                   => [],
+            ],
+            'active_preset'     => $filter_preset,
+            'filter'            => $filter_preset,
+            'start_date'        => $startDate,
+            'end_date'          => $endDate,
+            'display_range'     => date('M d, Y', strtotime($startDate)) . ' – ' . date('M d, Y', strtotime($endDate)),
+            'session_id'        => $active_session_id,
         ];
 
         if (!$startDate || !$endDate || !$conn) {
             return $result;
         }
 
-        // 1. Total collected payments
-        $stmt = $conn->prepare("
+        // 1. Total collected payments (strictly filtered by payment date in period)
+        $collSql = "
             SELECT SUM(amount) AS total_amount
             FROM fee_payments
             WHERE institution_id = ?
               AND status = 'captured'
               AND COALESCE(payment_date, DATE(created_at)) BETWEEN ? AND ?
-        ");
+        ";
+        $collParams = [$institutionId, $startDate, $endDate];
+        $collTypes = "iss";
+        if ($active_session_id !== null) {
+            $collSql .= " AND session_id = ?";
+            $collParams[] = $active_session_id;
+            $collTypes .= "i";
+        }
+        $stmt = $conn->prepare($collSql);
         if ($stmt) {
-            $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
+            $stmt->bind_param($collTypes, ...$collParams);
             $stmt->execute();
             $row = $stmt->get_result()->fetch_assoc();
             $collected = (float)($row['total_amount'] ?? 0);
@@ -1353,15 +1400,48 @@ class FeeService {
             $stmt->close();
         }
 
-        // 2. Total discounts granted
-        $stmt = $conn->prepare("
+        // 2. Total billed in period (invoices created in period)
+        $billedSql = "
+            SELECT SUM(total_amount) AS total_billed
+            FROM fee_invoices
+            WHERE institution_id = ?
+              AND DATE(created_at) BETWEEN ? AND ?
+        ";
+        $billedParams = [$institutionId, $startDate, $endDate];
+        $billedTypes = "iss";
+        if ($active_session_id !== null) {
+            $billedSql .= " AND session_id = ?";
+            $billedParams[] = $active_session_id;
+            $billedTypes .= "i";
+        }
+        $stmt = $conn->prepare($billedSql);
+        if ($stmt) {
+            $stmt->bind_param($billedTypes, ...$billedParams);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $billed = (float)($row['total_billed'] ?? 0);
+            $result['total_billed'] = $billed;
+            $result['summary']['total_billed'] = $billed;
+            $stmt->close();
+        }
+
+        // 3. Total discounts granted in period
+        $discSql = "
             SELECT SUM(discount_amount) AS total_disc
             FROM fee_invoices
             WHERE institution_id = ?
               AND DATE(created_at) BETWEEN ? AND ?
-        ");
+        ";
+        $discParams = [$institutionId, $startDate, $endDate];
+        $discTypes = "iss";
+        if ($active_session_id !== null) {
+            $discSql .= " AND session_id = ?";
+            $discParams[] = $active_session_id;
+            $discTypes .= "i";
+        }
+        $stmt = $conn->prepare($discSql);
         if ($stmt) {
-            $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
+            $stmt->bind_param($discTypes, ...$discParams);
             $stmt->execute();
             $row = $stmt->get_result()->fetch_assoc();
             $discount = (float)($row['total_disc'] ?? 0);
@@ -1370,32 +1450,215 @@ class FeeService {
             $stmt->close();
         }
 
-        // 3. Total pending (unpaid + partial invoices)
-        $stmt = $conn->prepare("
+        // 4. Total outstanding / pending balance (all active unpaid/partial/overdue invoices, NOT limited by created_at)
+        $outSql = "
             SELECT SUM(GREATEST(0, total_amount - paid_amount - COALESCE(discount_amount, 0))) AS total_pending
             FROM fee_invoices
             WHERE institution_id = ?
-              AND status IN ('unpaid', 'partial')
-              AND DATE(created_at) BETWEEN ? AND ?
-        ");
+              AND status IN ('unpaid', 'partial', 'overdue')
+        ";
+        $outParams = [$institutionId];
+        $outTypes = "i";
+        if ($active_session_id !== null) {
+            $outSql .= " AND session_id = ?";
+            $outParams[] = $active_session_id;
+            $outTypes .= "i";
+        }
+        $stmt = $conn->prepare($outSql);
         if ($stmt) {
-            $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
+            $stmt->bind_param($outTypes, ...$outParams);
             $stmt->execute();
             $row = $stmt->get_result()->fetch_assoc();
             $pending = (float)($row['total_pending'] ?? 0);
             $result['total_pending'] = $pending;
+            $result['total_outstanding'] = $pending;
             $result['summary']['total_pending'] = $pending;
+            $result['summary']['total_outstanding'] = $pending;
             $stmt->close();
         }
 
-        // 4. Detailed payment list
-        $stmt = $conn->prepare("
+        // 5. Collection Rate % calculation (Collected vs Net Billed)
+        $netBilled = max(0.0, $result['total_billed'] - $result['total_discount']);
+        if ($netBilled > 0.0) {
+            $rate = round(($result['total_collected'] / $netBilled) * 100, 1);
+        } elseif ($result['total_billed'] > 0.0) {
+            $rate = round(($result['total_collected'] / $result['total_billed']) * 100, 1);
+        } elseif (($result['total_collected'] + $result['total_outstanding']) > 0.0) {
+            $rate = round(($result['total_collected'] / ($result['total_collected'] + $result['total_outstanding'])) * 100, 1);
+        } else {
+            $rate = 0.0;
+        }
+        $result['collection_rate'] = $rate;
+        $result['summary']['collection_rate'] = $rate;
+
+        // 6. Payment method breakdown for period
+        $payMethodSql = "
+            SELECT
+                COALESCE(NULLIF(TRIM(payment_method), ''), 'Unspecified') AS method,
+                COUNT(*) AS transaction_count,
+                SUM(amount) AS total_amount
+            FROM fee_payments
+            WHERE institution_id = ?
+              AND status = 'captured'
+              AND COALESCE(payment_date, DATE(created_at)) BETWEEN ? AND ?
+        ";
+        $pmParams = [$institutionId, $startDate, $endDate];
+        $pmTypes = "iss";
+        if ($active_session_id !== null) {
+            $payMethodSql .= " AND session_id = ?";
+            $pmParams[] = $active_session_id;
+            $pmTypes .= "i";
+        }
+        $payMethodSql .= " GROUP BY method ORDER BY total_amount DESC";
+        $stmt = $conn->prepare($payMethodSql);
+        if ($stmt) {
+            $stmt->bind_param($pmTypes, ...$pmParams);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $mTotal = (float)($row['total_amount'] ?? 0);
+                $pct = $result['total_collected'] > 0 ? round(($mTotal / $result['total_collected']) * 100, 1) : 0.0;
+                $row['percentage'] = $pct;
+                $row['total'] = $mTotal;
+                $row['total_amount'] = $mTotal;
+                $row['count'] = (int)($row['transaction_count'] ?? 0);
+                $row['transaction_count'] = (int)($row['transaction_count'] ?? 0);
+                $row['label'] = ucwords(str_replace('_', ' ', $row['method']));
+                $result['payment_methods'][] = $row;
+            }
+            $stmt->close();
+        }
+
+        // 7. Fee-Head / Invoice Title breakdown for period
+        $titleSql = "
+            SELECT
+                COALESCE(NULLIF(TRIM(title), ''), 'General Fee') AS invoice_title,
+                COUNT(*) AS invoice_count,
+                SUM(total_amount) AS total_billed,
+                SUM(paid_amount) AS total_paid,
+                SUM(COALESCE(discount_amount, 0)) AS total_discount,
+                SUM(GREATEST(0, total_amount - paid_amount - COALESCE(discount_amount, 0))) AS total_balance
+            FROM fee_invoices
+            WHERE institution_id = ?
+              AND DATE(created_at) BETWEEN ? AND ?
+        ";
+        $titleParams = [$institutionId, $startDate, $endDate];
+        $titleTypes = "iss";
+        if ($active_session_id !== null) {
+            $titleSql .= " AND session_id = ?";
+            $titleParams[] = $active_session_id;
+            $titleTypes .= "i";
+        }
+        $titleSql .= " GROUP BY invoice_title ORDER BY total_billed DESC";
+        $stmt = $conn->prepare($titleSql);
+        if ($stmt) {
+            $stmt->bind_param($titleTypes, ...$titleParams);
+            $stmt->execute();
+            $res = $stmt->get_result();
+
+            $feeHeadsSummary = [
+                'total_categories'   => 0,
+                'total_invoices'     => 0,
+                'total_billed'       => 0.0,
+                'total_discount'     => 0.0,
+                'net_billed'         => 0.0,
+                'total_paid'         => 0.0,
+                'total_balance'      => 0.0,
+                'collection_rate'    => 0.0,
+                'tuition_billed'     => 0.0,
+                'other_billed'       => 0.0,
+                'sbte_billed'        => 0.0,
+                'is_line_itemized'   => false,
+            ];
+
+            while ($row = $res->fetch_assoc()) {
+                $billed = (float)($row['total_billed'] ?? 0);
+                $paid = (float)($row['total_paid'] ?? 0);
+                $discount = (float)($row['total_discount'] ?? 0);
+                $balance = (float)($row['total_balance'] ?? 0);
+                $count = (int)($row['invoice_count'] ?? 0);
+                $netBilled = round(max(0, $billed - $discount), 2);
+                $collRate = $netBilled > 0.001 ? round(min(100.0, ($paid / $netBilled) * 100), 1) : 0.0;
+
+                // Classify category type (Tuition, Other/Auxiliary, SBTE/Board)
+                $rawTitle = strtolower($row['invoice_title'] ?? '');
+                if (preg_match('/(sbte|board|exam|supplementary|scrutiny|repeat|admit)/i', $rawTitle)) {
+                    $categoryType = 'sbte_board';
+                    $categoryLabel = 'SBTE & Board Exam';
+                    $categoryIcon = 'user-graduate';
+                    $categoryColor = 'info';
+                    $feeHeadsSummary['sbte_billed'] += $billed;
+                } elseif (preg_match('/(lib|lab|uniform|prospectus|convocation|project|visit|id[_\s-]?card|penalty|fine|readm|admission|development|sports)/i', $rawTitle)) {
+                    $categoryType = 'other_auxiliary';
+                    $categoryLabel = 'Other / Auxiliary Fee';
+                    $categoryIcon = 'puzzle-piece';
+                    $categoryColor = 'warning';
+                    $feeHeadsSummary['other_billed'] += $billed;
+                } else {
+                    $categoryType = 'tuition_academic';
+                    $categoryLabel = 'Tuition & Academic';
+                    $categoryIcon = 'graduation-cap';
+                    $categoryColor = 'primary';
+                    $feeHeadsSummary['tuition_billed'] += $billed;
+                }
+
+                $row['title'] = $row['invoice_title'];
+                $row['invoice_title'] = $row['invoice_title'];
+                $row['count'] = $count;
+                $row['invoice_count'] = $count;
+                $row['total_billed'] = $billed;
+                $row['total_paid'] = $paid;
+                $row['total_discount'] = $discount;
+                $row['net_billed'] = $netBilled;
+                $row['balance'] = $balance;
+                $row['total_balance'] = $balance;
+                $row['collection_rate'] = $collRate;
+                $row['category_type'] = $categoryType;
+                $row['category_label'] = $categoryLabel;
+                $row['category_icon'] = $categoryIcon;
+                $row['category_color'] = $categoryColor;
+
+                $feeHeadsSummary['total_categories']++;
+                $feeHeadsSummary['total_invoices'] += $count;
+                $feeHeadsSummary['total_billed'] += $billed;
+                $feeHeadsSummary['total_discount'] += $discount;
+                $feeHeadsSummary['net_billed'] += $netBilled;
+                $feeHeadsSummary['total_paid'] += $paid;
+                $feeHeadsSummary['total_balance'] += $balance;
+
+                $result['invoice_titles'][] = $row;
+            }
+
+            $feeHeadsSummary['total_billed'] = round($feeHeadsSummary['total_billed'], 2);
+            $feeHeadsSummary['total_discount'] = round($feeHeadsSummary['total_discount'], 2);
+            $feeHeadsSummary['net_billed'] = round($feeHeadsSummary['net_billed'], 2);
+            $feeHeadsSummary['total_paid'] = round($feeHeadsSummary['total_paid'], 2);
+            $feeHeadsSummary['total_balance'] = round($feeHeadsSummary['total_balance'], 2);
+            $feeHeadsSummary['tuition_billed'] = round($feeHeadsSummary['tuition_billed'], 2);
+            $feeHeadsSummary['other_billed'] = round($feeHeadsSummary['other_billed'], 2);
+            $feeHeadsSummary['sbte_billed'] = round($feeHeadsSummary['sbte_billed'], 2);
+
+            if ($feeHeadsSummary['net_billed'] > 0.001) {
+                $feeHeadsSummary['collection_rate'] = round(min(100.0, ($feeHeadsSummary['total_paid'] / $feeHeadsSummary['net_billed']) * 100), 1);
+            } else {
+                $feeHeadsSummary['collection_rate'] = 0.0;
+            }
+
+            $result['fee_heads_summary'] = $feeHeadsSummary;
+            $stmt->close();
+        }
+
+        // 8. Detailed payment collection list for period
+        $payListSql = "
             SELECT
                 p.id            AS receipt_id,
                 p.amount,
-                p.created_at    AS payment_date,
+                COALESCE(p.payment_date, DATE(p.created_at)) AS payment_date,
+                p.created_at    AS recorded_at,
                 p.payment_method,
+                p.transaction_ref,
                 i.title         AS invoice_title,
+                i.consumer_number,
                 s.name          AS student_name,
                 s.roll_no,
                 s.class_name,
@@ -1407,17 +1670,207 @@ class FeeService {
             WHERE p.institution_id = ?
               AND p.status = 'captured'
               AND COALESCE(p.payment_date, DATE(p.created_at)) BETWEEN ? AND ?
-            ORDER BY p.created_at DESC
-        ");
+        ";
+        $plParams = [$institutionId, $startDate, $endDate];
+        $plTypes = "iss";
+        if ($active_session_id !== null) {
+            $payListSql .= " AND p.session_id = ?";
+            $plParams[] = $active_session_id;
+            $plTypes .= "i";
+        }
+        $payListSql .= " ORDER BY COALESCE(p.payment_date, DATE(p.created_at)) DESC, p.id DESC";
+        $stmt = $conn->prepare($payListSql);
         if ($stmt) {
-            $stmt->bind_param("iss", $institutionId, $startDate, $endDate);
+            $stmt->bind_param($plTypes, ...$plParams);
             $stmt->execute();
             $res = $stmt->get_result();
             while ($row = $res->fetch_assoc()) {
+                $row['amount'] = (float)$row['amount'];
                 $result['payments'][] = $row;
             }
             $stmt->close();
         }
+
+        // 9. Defaulters & Outstanding Register (active unpaid/partial/overdue invoices across session)
+        $defSql = "
+            SELECT
+                i.id            AS invoice_id,
+                i.consumer_number,
+                COALESCE(NULLIF(i.consumer_number, ''), CONCAT('INV-', i.id)) AS challan_no,
+                i.title         AS invoice_title,
+                i.due_date,
+                i.total_amount,
+                i.paid_amount,
+                COALESCE(i.discount_amount, 0) AS discount_amount,
+                GREATEST(0, i.total_amount - i.paid_amount - COALESCE(i.discount_amount, 0)) AS balance,
+                DATEDIFF(CURRENT_DATE(), i.due_date) AS days_overdue,
+                i.status,
+                s.id            AS student_id,
+                s.name          AS student_name,
+                s.roll_no,
+                s.class_name,
+                s.phone,
+                sess.name       AS session_name
+            FROM fee_invoices i
+            JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
+            LEFT JOIN academic_sessions sess ON i.session_id = sess.id AND sess.institution_id = i.institution_id
+            WHERE i.institution_id = ?
+              AND i.status IN ('unpaid', 'partial', 'overdue')
+              AND (i.total_amount - i.paid_amount - COALESCE(i.discount_amount, 0)) > 0
+        ";
+        $defParams = [$institutionId];
+        $defTypes = "i";
+        if ($active_session_id !== null) {
+            $defSql .= " AND i.session_id = ?";
+            $defParams[] = $active_session_id;
+            $defTypes .= "i";
+        }
+        $defSql .= " ORDER BY balance DESC, days_overdue DESC LIMIT 500";
+        $stmt = $conn->prepare($defSql);
+        if ($stmt) {
+            $stmt->bind_param($defTypes, ...$defParams);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $row['balance'] = (float)$row['balance'];
+                $row['total_amount'] = (float)$row['total_amount'];
+                $row['paid_amount'] = (float)$row['paid_amount'];
+                $row['discount_amount'] = (float)$row['discount_amount'];
+                $row['days_overdue'] = (int)$row['days_overdue'];
+                $row['challan_no'] = !empty($row['challan_no']) ? $row['challan_no'] : (!empty($row['consumer_number']) ? $row['consumer_number'] : ('INV-' . $row['invoice_id']));
+                $result['defaulters'][] = $row;
+            }
+            $stmt->close();
+        }
+
+        // 10. Bank Reconciliation & Bank Scroll Reporting (Phase 2)
+        $bankRecon = [
+            'total_batches'          => 0,
+            'total_rows'             => 0,
+            'matched_rows'           => 0,
+            'posted_rows'            => 0,
+            'partial_rows'           => 0,
+            'duplicate_rows'         => 0,
+            'unmatched_rows'         => 0,
+            'invalid_rows'           => 0,
+            'exception_rows'         => 0,
+            'total_bank_amount'      => 0.0,
+            'total_posted_amount'    => 0.0,
+            'difference_amount'      => 0.0,
+            'rows'                   => [],
+        ];
+
+        $bankSql = "
+            SELECT
+                r.id,
+                r.batch_id,
+                r.row_number,
+                r.reference_no,
+                r.paid_amount,
+                COALESCE(r.paid_date, b.statement_date) AS statement_date,
+                r.match_status,
+                r.exception_reason,
+                r.matched_invoice_id,
+                r.posted_payment_id,
+                r.created_at AS row_created_at,
+                r.updated_at AS row_updated_at,
+                b.original_filename,
+                b.bank_name,
+                b.status AS batch_status,
+                b.created_at AS batch_created_at,
+                i.title AS invoice_title,
+                i.consumer_number AS invoice_consumer_number,
+                i.total_amount AS invoice_total,
+                i.status AS invoice_status,
+                s.id AS student_id,
+                s.name AS student_name,
+                s.roll_no AS student_roll_no,
+                s.class_name AS student_class,
+                p.id AS payment_id,
+                p.amount AS payment_amount,
+                p.transaction_ref AS payment_ref,
+                p.created_at AS payment_created_at
+            FROM fee_bank_scroll_rows r
+            JOIN fee_bank_scroll_batches b ON r.batch_id = b.id AND b.institution_id = r.institution_id
+            LEFT JOIN fee_invoices i ON r.matched_invoice_id = i.id AND i.institution_id = r.institution_id
+            LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = r.institution_id
+            LEFT JOIN fee_payments p ON r.posted_payment_id = p.id AND p.institution_id = r.institution_id AND p.status = 'captured' AND p.payment_method = 'bank_transfer'
+            WHERE r.institution_id = ?
+              AND COALESCE(r.paid_date, b.statement_date) BETWEEN ? AND ?
+        ";
+        $bankParams = [$institutionId, $startDate, $endDate];
+        $bankTypes = "iss";
+        if ($active_session_id !== null) {
+            $bankSql .= " AND (i.id IS NULL OR i.session_id = ? OR i.session_id IS NULL)";
+            $bankParams[] = $active_session_id;
+            $bankTypes .= "i";
+        }
+        $bankSql .= " ORDER BY COALESCE(r.paid_date, b.statement_date) DESC, r.id DESC";
+
+        $stmt = $conn->prepare($bankSql);
+        if ($stmt) {
+            $stmt->bind_param($bankTypes, ...$bankParams);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            $batchIds = [];
+            while ($row = $res->fetch_assoc()) {
+                $bankAmount = (float)$row['paid_amount'];
+                $isPosted = ($row['match_status'] === 'posted' && !empty($row['payment_id']));
+                $postedAmount = $isPosted ? (float)$row['payment_amount'] : 0.0;
+
+                $row['paid_amount'] = $bankAmount;
+                $row['bank_amount'] = $bankAmount;
+                $row['posted_amount'] = $postedAmount;
+                $row['is_posted'] = $isPosted;
+                $row['posting_status'] = $isPosted ? 'posted' : (in_array($row['match_status'], ['matched', 'partial'], true) ? 'pending_post' : 'exception');
+
+                $bankRecon['total_bank_amount'] += $bankAmount;
+                $bankRecon['total_posted_amount'] += $postedAmount;
+
+                if ($row['match_status'] === 'matched') {
+                    $bankRecon['matched_rows']++;
+                }
+                if ($isPosted) {
+                    $bankRecon['posted_rows']++;
+                }
+                if ($row['match_status'] === 'partial') {
+                    $bankRecon['partial_rows']++;
+                }
+                if ($row['match_status'] === 'duplicate') {
+                    $bankRecon['duplicate_rows']++;
+                }
+                if ($row['match_status'] === 'unmatched') {
+                    $bankRecon['unmatched_rows']++;
+                }
+                if ($row['match_status'] === 'invalid') {
+                    $bankRecon['invalid_rows']++;
+                }
+                if (in_array($row['match_status'], ['unmatched', 'duplicate', 'invalid'], true)) {
+                    $bankRecon['exception_rows']++;
+                }
+
+                $batchIds[$row['batch_id']] = true;
+                $bankRecon['rows'][] = $row;
+            }
+            $stmt->close();
+
+            $bankRecon['total_rows'] = count($bankRecon['rows']);
+            $bankRecon['total_batches'] = count($batchIds);
+
+            // If no rows with matching statement dates, count batches uploaded with statement_date in period
+            if ($bankRecon['total_batches'] === 0) {
+                $bStmt = $conn->prepare("SELECT COUNT(*) FROM fee_bank_scroll_batches WHERE institution_id = ? AND statement_date BETWEEN ? AND ?");
+                if ($bStmt) {
+                    $bStmt->bind_param('iss', $institutionId, $startDate, $endDate);
+                    $bStmt->execute();
+                    $bankRecon['total_batches'] = (int)$bStmt->get_result()->fetch_row()[0];
+                    $bStmt->close();
+                }
+            }
+            $bankRecon['difference_amount'] = round($bankRecon['total_bank_amount'] - $bankRecon['total_posted_amount'], 2);
+        }
+
+        $result['bank_reconciliation'] = $bankRecon;
 
         return $result;
     }
@@ -2833,26 +3286,61 @@ class FeeService {
 
     /**
      * Save/Update global finance settings for the institution and challan/banking details
+     * Hydrates missing fields from existing records to prevent accidental wiping.
      */
     public function saveFinanceSettings(array $params, array $files = []): array {
-        $enable_sms = isset($params['enable_sms']) ? 1 : 0;
-        $msg_mode = in_array($params['messaging_mode'] ?? '', ['sms', 'whatsapp'], true) ? $params['messaging_mode'] : 'sms';
-        $sms_fees = isset($params['enable_sms_fees']) ? 1 : 0;
-        $template_fees = trim($params['sms_template_fees'] ?? '');
-        $late_fee_type = in_array($params['late_fee_type'] ?? '', ['fixed', 'percentage'], true) ? $params['late_fee_type'] : 'fixed';
-        $late_fee_value = max(0, floatval($params['late_fee_value'] ?? 0));
-        $grace_days = max(0, intval($params['late_fee_grace_days'] ?? $params['late_fee_grace'] ?? 0));
+        $instRow = [];
+        $instStmt = $this->conn->prepare("SELECT bank_name, account_title, account_number, challan_instructions, challan_copy_labels, challan_line_padding, challan_serial_pattern, challan_sequence_scope FROM institutions WHERE id = ?");
+        if ($instStmt) {
+            $instStmt->bind_param("i", $this->institutionId);
+            $instStmt->execute();
+            $instRow = $instStmt->get_result()->fetch_assoc() ?: [];
+            $instStmt->close();
+        }
 
-        $bank_name = trim($params['bank_name'] ?? '');
-        $account_title = trim($params['account_title'] ?? '');
-        $account_number = trim($params['account_number'] ?? '');
-        $challan_instructions = trim($params['challan_instructions'] ?? $params['challan_notes'] ?? '');
-        $challan_copy_labels = trim($params['challan_copy_labels'] ?? "Bank Copy\nCampus Copy\nStudent Copy");
-        $challan_line_padding = isset($params['challan_line_padding']) ? max(0, min(20, intval($params['challan_line_padding']))) : 1;
-        $challan_serial_pattern = trim($params['challan_serial_pattern'] ?? '');
-        $challan_sequence_scope = in_array($params['challan_sequence_scope'] ?? '', ['invoice', 'institution', 'year', 'session'], true)
+        $gasRow = [];
+        $gasStmt = $this->conn->prepare("SELECT enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?");
+        if ($gasStmt) {
+            $gasStmt->bind_param("i", $this->institutionId);
+            $gasStmt->execute();
+            $gasRow = $gasStmt->get_result()->fetch_assoc() ?: [];
+            $gasStmt->close();
+        }
+
+        $enable_sms = array_key_exists('enable_sms', $params) ? (int)(bool)$params['enable_sms'] : (int)($gasRow['enable_sms'] ?? 0);
+        $msg_mode = array_key_exists('messaging_mode', $params) && in_array($params['messaging_mode'], ['sms', 'whatsapp'], true)
+            ? $params['messaging_mode']
+            : ($gasRow['messaging_mode'] ?? 'sms');
+        $sms_fees = array_key_exists('enable_sms_fees', $params) ? (int)(bool)$params['enable_sms_fees'] : (int)($gasRow['enable_sms_fees'] ?? 0);
+        $template_fees = array_key_exists('sms_template_fees', $params) ? trim((string)$params['sms_template_fees']) : ($gasRow['sms_template_fees'] ?? '');
+        $late_fee_type = array_key_exists('late_fee_type', $params) && in_array($params['late_fee_type'], ['fixed', 'percentage'], true)
+            ? $params['late_fee_type']
+            : ($gasRow['late_fee_type'] ?? 'fixed');
+        $late_fee_value = array_key_exists('late_fee_value', $params)
+            ? max(0, floatval($params['late_fee_value']))
+            : (array_key_exists('late_fee_amount', $params) ? max(0, floatval($params['late_fee_amount'])) : (float)($gasRow['late_fee_value'] ?? 0));
+        $grace_days = array_key_exists('late_fee_grace_days', $params)
+            ? max(0, intval($params['late_fee_grace_days']))
+            : (array_key_exists('late_fee_grace', $params) ? max(0, intval($params['late_fee_grace'])) : (int)($gasRow['late_fee_grace_days'] ?? 0));
+
+        $bank_name = array_key_exists('bank_name', $params) ? trim((string)$params['bank_name']) : ($instRow['bank_name'] ?? '');
+        $account_title = array_key_exists('account_title', $params) ? trim((string)$params['account_title']) : ($instRow['account_title'] ?? '');
+        $account_number = array_key_exists('account_number', $params) ? trim((string)$params['account_number']) : ($instRow['account_number'] ?? '');
+        $challan_instructions = array_key_exists('challan_instructions', $params)
+            ? trim((string)$params['challan_instructions'])
+            : (array_key_exists('challan_notes', $params) ? trim((string)$params['challan_notes']) : ($instRow['challan_instructions'] ?? ''));
+        $challan_copy_labels = array_key_exists('challan_copy_labels', $params)
+            ? trim((string)$params['challan_copy_labels'])
+            : ($instRow['challan_copy_labels'] ?? "Bank Copy\nCampus Copy\nStudent Copy");
+        $challan_line_padding = array_key_exists('challan_line_padding', $params)
+            ? max(0, min(20, intval($params['challan_line_padding'])))
+            : (isset($instRow['challan_line_padding']) ? (int)$instRow['challan_line_padding'] : 1);
+        $challan_serial_pattern = array_key_exists('challan_serial_pattern', $params)
+            ? trim((string)$params['challan_serial_pattern'])
+            : ($instRow['challan_serial_pattern'] ?? '');
+        $challan_sequence_scope = array_key_exists('challan_sequence_scope', $params) && in_array($params['challan_sequence_scope'], ['invoice', 'institution', 'year', 'session'], true)
             ? $params['challan_sequence_scope']
-            : 'invoice';
+            : ($instRow['challan_sequence_scope'] ?? 'invoice');
 
         // Logo upload handling
         $voucher_logo_url = null;
@@ -2916,6 +3404,116 @@ class FeeService {
         } catch (Throwable $e) {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Failed to save settings: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Dedicated section-specific save for Voucher & Bank Settings.
+     * Updates ONLY banking and logo fields without touching SMS, late fees, or challan print configuration.
+     */
+    public function saveVoucherBankSettings(array $params, array $files = []): array {
+        $bank_name = isset($params['bank_name']) ? trim((string)$params['bank_name']) : '';
+        $account_title = isset($params['account_title']) ? trim((string)$params['account_title']) : '';
+        $account_number = isset($params['account_number']) ? trim((string)$params['account_number']) : '';
+
+        // Logo upload handling
+        $voucher_logo_url = null;
+        if (!empty($files['voucher_logo']['tmp_name']) && ($files['voucher_logo']['error'] ?? 1) === UPLOAD_ERR_OK) {
+            require_once(__DIR__ . '/security.php');
+            $validation = validateUploadedFile($files['voucher_logo'], ['image'], 2 * 1024 * 1024);
+            if (!$validation['valid']) {
+                return ['status' => 'error', 'message' => $validation['error'] ?? 'Invalid voucher logo file.'];
+            }
+            $ext = $validation['ext'];
+            $upload_dir = __DIR__ . '/../uploads/institutions/voucher_logos/';
+            if (!file_exists($upload_dir)) {
+                @mkdir($upload_dir, 0755, true);
+            }
+            $fname = 'voucher_' . uniqid() . '_' . time() . '.' . $ext;
+            if (move_uploaded_file($files['voucher_logo']['tmp_name'], $upload_dir . $fname)) {
+                $voucher_logo_url = 'uploads/institutions/voucher_logos/' . $fname;
+            }
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            if ($voucher_logo_url !== null) {
+                $stmt = $this->conn->prepare("UPDATE institutions SET bank_name = ?, account_title = ?, account_number = ?, voucher_logo_url = ? WHERE id = ?");
+                $stmt->bind_param("ssssi", $bank_name, $account_title, $account_number, $voucher_logo_url, $this->institutionId);
+            } else {
+                $stmt = $this->conn->prepare("UPDATE institutions SET bank_name = ?, account_title = ?, account_number = ? WHERE id = ?");
+                $stmt->bind_param("sssi", $bank_name, $account_title, $account_number, $this->institutionId);
+            }
+            $stmt->execute();
+            $stmt->close();
+
+            if (isset($_SESSION['institution_cache'])) {
+                unset($_SESSION['institution_cache']);
+            }
+
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => 'Voucher and bank settings saved successfully.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Failed to save voucher & bank settings: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Dedicated section-specific save for Challan & Invoice Print Settings.
+     * Updates ONLY challan print columns and late fee penalty rules without touching banking details or SMS configuration.
+     */
+    public function saveChallanPrintSettings(array $params): array {
+        $challan_instructions = trim($params['challan_instructions'] ?? $params['challan_notes'] ?? '');
+        $challan_copy_labels = trim($params['challan_copy_labels'] ?? "Bank Copy\nCampus Copy\nStudent Copy");
+        $challan_line_padding = isset($params['challan_line_padding']) ? max(0, min(20, intval($params['challan_line_padding']))) : 1;
+        $challan_serial_pattern = trim($params['challan_serial_pattern'] ?? '');
+        $challan_sequence_scope = in_array($params['challan_sequence_scope'] ?? '', ['invoice', 'institution', 'year', 'session'], true)
+            ? $params['challan_sequence_scope']
+            : 'invoice';
+
+        $late_fee_type = in_array($params['late_fee_type'] ?? '', ['fixed', 'percentage'], true) ? $params['late_fee_type'] : 'fixed';
+        $late_fee_value = max(0, floatval($params['late_fee_amount'] ?? $params['late_fee_value'] ?? 0));
+        $grace_days = max(0, intval($params['late_fee_grace_days'] ?? $params['late_fee_grace'] ?? 0));
+
+        $this->conn->begin_transaction();
+        try {
+            unset(self::$financeSettingsCache[$this->institutionId]);
+
+            // 1. Update only late fee fields in global_attendance_settings without overwriting SMS configuration
+            $chk = $this->conn->prepare("SELECT id FROM global_attendance_settings WHERE institution_id = ?");
+            $chk->bind_param("i", $this->institutionId);
+            $chk->execute();
+            $exists = $chk->get_result()->num_rows > 0;
+            $chk->close();
+
+            if ($exists) {
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET late_fee_type = ?, late_fee_value = ?, late_fee_grace_days = ? WHERE institution_id = ?");
+                $upd->bind_param("sdii", $late_fee_type, $late_fee_value, $grace_days, $this->institutionId);
+                $upd->execute();
+                $upd->close();
+            } else {
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days) VALUES (?, ?, ?, ?)");
+                $ins->bind_param("isdi", $this->institutionId, $late_fee_type, $late_fee_value, $grace_days);
+                $ins->execute();
+                $ins->close();
+            }
+
+            // 2. Update institutions challan printing columns without touching bank details or logo
+            $instStmt = $this->conn->prepare("UPDATE institutions SET challan_instructions = ?, challan_copy_labels = ?, challan_line_padding = ?, challan_serial_pattern = ?, challan_sequence_scope = ? WHERE id = ?");
+            $instStmt->bind_param("ssissi", $challan_instructions, $challan_copy_labels, $challan_line_padding, $challan_serial_pattern, $challan_sequence_scope, $this->institutionId);
+            $instStmt->execute();
+            $instStmt->close();
+
+            if (isset($_SESSION['institution_cache'])) {
+                unset($_SESSION['institution_cache']);
+            }
+
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => 'Challan and invoice print settings saved successfully.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Failed to save challan print settings: ' . $e->getMessage()];
         }
     }
 

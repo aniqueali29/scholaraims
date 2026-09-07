@@ -126,15 +126,16 @@ class PayrollService {
     }
 
     /**
-     * Save or update institution payroll configuration
+     * Save or update payroll settings for an institution.
+     * Hydrates missing fields from existing records to prevent cross-section setting wipes.
      */
     public function savePayrollSettings(int $institutionId, array $data): bool {
         $existing = $this->getPayrollSettings($institutionId);
 
-        $basic = isset($data['basic_rate_percent']) ? (float)$data['basic_rate_percent'] : 63.00;
-        $house = isset($data['house_rate_percent']) ? (float)$data['house_rate_percent'] : 17.00;
-        $medical = isset($data['medical_rate_percent']) ? (float)$data['medical_rate_percent'] : 10.00;
-        $conveyance = isset($data['conveyance_rate_percent']) ? (float)$data['conveyance_rate_percent'] : 5.00;
+        $basic = isset($data['basic_rate_percent']) ? (float)$data['basic_rate_percent'] : (float)($existing['basic_rate_percent'] ?? 63.00);
+        $house = isset($data['house_rate_percent']) ? (float)$data['house_rate_percent'] : (float)($existing['house_rate_percent'] ?? 17.00);
+        $medical = isset($data['medical_rate_percent']) ? (float)$data['medical_rate_percent'] : (float)($existing['medical_rate_percent'] ?? 10.00);
+        $conveyance = isset($data['conveyance_rate_percent']) ? (float)$data['conveyance_rate_percent'] : (float)($existing['conveyance_rate_percent'] ?? 5.00);
         foreach (['Basic' => $basic, 'House' => $house, 'Medical' => $medical, 'Conveyance' => $conveyance] as $label => $rate) {
             if ($rate < 0.0 || $rate > 100.0) {
                 throw new InvalidArgumentException("{$label} allowance percentage must be between 0 and 100.");
@@ -143,7 +144,9 @@ class PayrollService {
         if (($basic + $house + $medical + $conveyance) > 100.0) {
             throw new InvalidArgumentException('Payroll allowance percentages cannot exceed 100% in total.');
         }
-        $bank = !empty($data['default_bank_name']) ? trim((string)$data['default_bank_name']) : null;
+        $bank = array_key_exists('default_bank_name', $data)
+            ? (!empty($data['default_bank_name']) ? trim((string)$data['default_bank_name']) : null)
+            : ($existing['default_bank_name'] ?? null);
 
         $policySubmitted = !empty($data['deduction_policy_submitted']);
 
@@ -236,6 +239,142 @@ class PayrollService {
         ");
         if (!$stmt) return false;
         $stmt->bind_param("iddddsiiidsiiisssss", $institutionId, $basic, $house, $medical, $conveyance, $bank, $enableExcessLeave, $enableLateJoining, $divisor, $paidLeaveAllowance, $deductionBasis, $allowManual, $enableTaxWithholding, $enableSessi, $taxBasis, $annualMode, $allowTaxManual, $taxEffectiveFrom, $taxEffectiveTo);
+        $res = $stmt->execute();
+        $stmt->close();
+        return (bool)$res;
+    }
+
+    /**
+     * Dedicated section-specific save for Salary Allocation & Attendance Deduction Policy.
+     * Updates ONLY salary percentages, bank, and leave deduction rules without touching tax or SESSI policies.
+     */
+    public function savePayrollPolicySettings(int $institutionId, array $data): bool {
+        $existing = $this->getPayrollSettings($institutionId);
+
+        $basic = isset($data['basic_rate_percent']) ? (float)$data['basic_rate_percent'] : (float)($existing['basic_rate_percent'] ?? 63.00);
+        $house = isset($data['house_rate_percent']) ? (float)$data['house_rate_percent'] : (float)($existing['house_rate_percent'] ?? 17.00);
+        $medical = isset($data['medical_rate_percent']) ? (float)$data['medical_rate_percent'] : (float)($existing['medical_rate_percent'] ?? 10.00);
+        $conveyance = isset($data['conveyance_rate_percent']) ? (float)$data['conveyance_rate_percent'] : (float)($existing['conveyance_rate_percent'] ?? 5.00);
+        foreach (['Basic' => $basic, 'House' => $house, 'Medical' => $medical, 'Conveyance' => $conveyance] as $label => $rate) {
+            if ($rate < 0.0 || $rate > 100.0) {
+                throw new InvalidArgumentException("{$label} allowance percentage must be between 0 and 100.");
+            }
+        }
+        if (($basic + $house + $medical + $conveyance) > 100.0) {
+            throw new InvalidArgumentException('Payroll allowance percentages cannot exceed 100% in total.');
+        }
+        $bank = array_key_exists('default_bank_name', $data)
+            ? (!empty($data['default_bank_name']) ? trim((string)$data['default_bank_name']) : null)
+            : ($existing['default_bank_name'] ?? null);
+
+        $policySubmitted = !empty($data['deduction_policy_submitted']);
+        $enableExcessLeave = isset($data['enable_excess_leave_deduction'])
+            ? (int)(bool)$data['enable_excess_leave_deduction']
+            : ($policySubmitted ? 0 : (int)($existing['enable_excess_leave_deduction'] ?? 1));
+
+        $enableLateJoining = isset($data['enable_late_joining_deduction'])
+            ? (int)(bool)$data['enable_late_joining_deduction']
+            : ($policySubmitted ? 0 : (int)($existing['enable_late_joining_deduction'] ?? 1));
+
+        $divisor = isset($data['salary_day_divisor'])
+            ? (int)$data['salary_day_divisor']
+            : (int)($existing['salary_day_divisor'] ?? 30);
+        if ($divisor < 1 || $divisor > 365) {
+            throw new InvalidArgumentException('Salary day divisor must be between 1 and 365.');
+        }
+
+        $paidLeaveAllowance = isset($data['paid_leave_allowance_per_month'])
+            ? (float)$data['paid_leave_allowance_per_month']
+            : (float)($existing['paid_leave_allowance_per_month'] ?? 0.00);
+        if ($paidLeaveAllowance < 0.0) {
+            throw new InvalidArgumentException('Paid leave allowance per month cannot be negative.');
+        }
+
+        $basisRaw = $data['deduction_basis'] ?? ($existing['deduction_basis'] ?? 'gross_salary');
+        $deductionBasis = in_array($basisRaw, ['gross_salary', 'basic_salary'], true) ? $basisRaw : 'gross_salary';
+
+        $allowManual = isset($data['allow_manual_override'])
+            ? (int)(bool)$data['allow_manual_override']
+            : ($policySubmitted ? 0 : (int)($existing['allow_manual_override'] ?? 1));
+
+        $stmt = $this->conn->prepare("
+            INSERT INTO payroll_settings (
+                institution_id, basic_rate_percent, house_rate_percent, medical_rate_percent, conveyance_rate_percent, default_bank_name,
+                enable_excess_leave_deduction, enable_late_joining_deduction, salary_day_divisor, paid_leave_allowance_per_month, deduction_basis, allow_manual_override
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                basic_rate_percent = VALUES(basic_rate_percent),
+                house_rate_percent = VALUES(house_rate_percent),
+                medical_rate_percent = VALUES(medical_rate_percent),
+                conveyance_rate_percent = VALUES(conveyance_rate_percent),
+                default_bank_name = VALUES(default_bank_name),
+                enable_excess_leave_deduction = VALUES(enable_excess_leave_deduction),
+                enable_late_joining_deduction = VALUES(enable_late_joining_deduction),
+                salary_day_divisor = VALUES(salary_day_divisor),
+                paid_leave_allowance_per_month = VALUES(paid_leave_allowance_per_month),
+                deduction_basis = VALUES(deduction_basis),
+                allow_manual_override = VALUES(allow_manual_override)
+        ");
+        if (!$stmt) return false;
+        $stmt->bind_param("iddddsiiidsi", $institutionId, $basic, $house, $medical, $conveyance, $bank, $enableExcessLeave, $enableLateJoining, $divisor, $paidLeaveAllowance, $deductionBasis, $allowManual);
+        $res = $stmt->execute();
+        $stmt->close();
+        return (bool)$res;
+    }
+
+    /**
+     * Dedicated section-specific save for Income Tax & SESSI Statutory Policies.
+     * Updates ONLY tax and SESSI rules without touching salary percentages or leave deductions.
+     */
+    public function saveTaxPolicySettings(int $institutionId, array $data): bool {
+        $existing = $this->getPayrollSettings($institutionId);
+
+        $taxPolicySubmitted = !empty($data['tax_policy_submitted']);
+        $enableTaxWithholding = isset($data['enable_income_tax_withholding'])
+            ? (int)(bool)$data['enable_income_tax_withholding']
+            : ($taxPolicySubmitted ? 0 : (int)($existing['enable_income_tax_withholding'] ?? 1));
+
+        $sessiPolicySubmitted = !empty($data['sessi_policy_submitted']);
+        $enableSessi = isset($data['enable_sessi'])
+            ? (int)(bool)$data['enable_sessi']
+            : ($sessiPolicySubmitted ? 0 : (int)($existing['enable_sessi'] ?? 1));
+
+        $taxBasisRaw = $data['tax_calculation_basis'] ?? ($existing['tax_calculation_basis'] ?? 'taxable_gross');
+        $taxBasis = in_array($taxBasisRaw, ['taxable_gross', 'basic_salary'], true) ? $taxBasisRaw : 'taxable_gross';
+
+        $annualModeRaw = $data['annualization_mode'] ?? ($existing['annualization_mode'] ?? 'monthly_x12');
+        $annualMode = in_array($annualModeRaw, ['monthly_x12'], true) ? $annualModeRaw : 'monthly_x12';
+
+        $allowTaxManual = isset($data['allow_tax_manual_override'])
+            ? (int)(bool)$data['allow_tax_manual_override']
+            : ($taxPolicySubmitted ? 0 : (int)($existing['allow_tax_manual_override'] ?? 1));
+
+        $taxEffectiveFrom = !empty($data['tax_effective_from']) ? trim((string)$data['tax_effective_from']) : ($existing['tax_effective_from'] ?? '1970-01-01');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $taxEffectiveFrom)) {
+            throw new InvalidArgumentException('Invalid income tax effective from date.');
+        }
+        $taxEffectiveTo = !empty($data['tax_effective_to']) ? trim((string)$data['tax_effective_to']) : ($existing['tax_effective_to'] ?? null);
+        if ($taxEffectiveTo !== null) {
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $taxEffectiveTo) || $taxEffectiveTo < $taxEffectiveFrom) {
+                throw new InvalidArgumentException('Income tax effective to date must be after effective from date.');
+            }
+        }
+
+        $stmt = $this->conn->prepare("
+            INSERT INTO payroll_settings (
+                institution_id, enable_income_tax_withholding, enable_sessi, tax_calculation_basis, annualization_mode, allow_tax_manual_override, tax_effective_from, tax_effective_to
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                enable_income_tax_withholding = VALUES(enable_income_tax_withholding),
+                enable_sessi = VALUES(enable_sessi),
+                tax_calculation_basis = VALUES(tax_calculation_basis),
+                annualization_mode = VALUES(annualization_mode),
+                allow_tax_manual_override = VALUES(allow_tax_manual_override),
+                tax_effective_from = VALUES(tax_effective_from),
+                tax_effective_to = VALUES(tax_effective_to)
+        ");
+        if (!$stmt) return false;
+        $stmt->bind_param("iiississ", $institutionId, $enableTaxWithholding, $enableSessi, $taxBasis, $annualMode, $allowTaxManual, $taxEffectiveFrom, $taxEffectiveTo);
         $res = $stmt->execute();
         $stmt->close();
         return (bool)$res;

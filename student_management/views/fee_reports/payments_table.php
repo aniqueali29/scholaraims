@@ -29,11 +29,23 @@
             <tbody>
                 <?php if (empty($payments)): ?>
                 <tr class="report-empty-row">
-                    <td colspan="8" class="text-center py-5 text-muted report-empty-state">
-                        <div class="empty-state">
-                            <i class="fas fa-receipt fa-3x mb-3 text-secondary opacity-50"></i>
-                            <h6 class="fw-bold">No payment records found</h6>
-                            <p class="small text-muted mb-0">Try selecting a different date range or filter preset.</p>
+                    <td colspan="8" class="text-center py-5 report-empty-state border-0">
+                        <div class="sa-table-empty-state">
+                            <div class="sa-table-empty-icon icon-primary">
+                                <i class="fas fa-receipt"></i>
+                            </div>
+                            <div class="sa-table-empty-title">No payment records found</div>
+                            <p class="sa-table-empty-desc mb-3">
+                                No fee collections were recorded during the period (<strong><?php echo htmlspecialchars(date('M d, Y', strtotime($start_date ?? 'today')), ENT_QUOTES, 'UTF-8'); ?></strong> &ndash; <strong><?php echo htmlspecialchars(date('M d, Y', strtotime($end_date ?? 'today')), ENT_QUOTES, 'UTF-8'); ?></strong>). Try selecting a different date range or filter preset.
+                            </p>
+                            <div class="sa-table-empty-actions">
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold" data-empty-filter="this_year">
+                                    <i class="fas fa-calendar-alt me-1"></i> View Entire Year
+                                </button>
+                                <button type="button" class="btn btn-sm btn-light border rounded-pill px-3 py-1.5 fw-semibold" data-empty-filter="this_month">
+                                    <i class="fas fa-calendar-day me-1"></i> This Month
+                                </button>
+                            </div>
                         </div>
                     </td>
                 </tr>
@@ -44,7 +56,11 @@
                         <span class="report-field-label">Date & Time</span>
                         <div class="report-field-value report-date-wrap">
                             <span class="small text-muted text-nowrap report-date-day"><?php echo date('M d, Y', strtotime($p['payment_date'])); ?></span>
-                            <span class="small text-muted report-date-time"><?php echo date('h:i A', strtotime($p['payment_date'])); ?></span>
+                            <?php if (!empty($p['recorded_at'])): ?>
+                                <span class="small text-muted report-date-time" title="System recorded at <?php echo htmlspecialchars($p['recorded_at'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo date('h:i A', strtotime($p['recorded_at'])); ?></span>
+                            <?php else: ?>
+                                <span class="small text-muted report-date-time"><?php echo date('h:i A', strtotime($p['payment_date'])); ?></span>
+                            <?php endif; ?>
                         </div>
                     </td>
                     <td class="text-muted report-cell-receipt" data-label="Receipt #">
@@ -96,12 +112,14 @@
                 <?php endforeach; ?>
                 <?php endif; ?>
             </tbody>
+            <?php if (!empty($payments)): ?>
             <tfoot>
                 <tr class="report-footer-row">
                     <th colspan="7" class="text-end fw-bold report-footer-label">Grand Total:</th>
                     <th class="text-end pe-3 pe-md-4 fw-bold text-success report-footer-val"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($total_collected, 2); ?></th>
                 </tr>
             </tfoot>
+            <?php endif; ?>
         </table>
     </div>
 </div>
