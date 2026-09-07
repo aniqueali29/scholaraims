@@ -32,6 +32,7 @@
     'library_audit': 'library-audit',
     'staff_library': 'staff-library',
     'fees': 'finance',
+    'expense_management': 'expense-management',
     'fee_invoices': 'invoices',
     'fee_reports': 'fee-reports',
     'finance_settings': 'finance-settings',
@@ -84,6 +85,12 @@
       }
       if (file === 'payroll' || file === 'payroll.php') {
         return 'finance_settings.php?tab=salary_policy';
+      }
+    }
+
+    if (query.includes('tab=expenses')) {
+      if (file === 'fees' || file === 'finance' || file === 'fees.php') {
+        return 'expense_management.php';
       }
     }
 

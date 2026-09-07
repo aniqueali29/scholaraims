@@ -35,12 +35,13 @@ $show_learning = ($can_see_grading || $can_see_performance || $can_see_homework 
 // 5. Finance & Accounts
 $has_finance_module = isModuleEnabled('finance', $institution);
 $can_see_fees = $has_finance_module && checkPermission('finance');
+$can_see_expenses = $has_finance_module && checkPermission('finance');
 $can_see_invoices = $has_finance_module && checkPermission('fee_invoices');
 $can_see_fee_reports = $has_finance_module && (checkPermission('finance') || checkPermission('fee_invoices'));
 $can_see_payroll = $has_finance_module && (checkPermission('finance') || checkPermission('staff_management') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin']));
 $can_see_daybook = $has_finance_module && (checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'accountant']));
 $can_see_finance_settings = $has_finance_module && (checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin']));
-$show_finance = ($can_see_fees || $can_see_invoices || $can_see_fee_reports || $can_see_payroll || $can_see_daybook || $can_see_finance_settings);
+$show_finance = ($can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_fee_reports || $can_see_payroll || $can_see_daybook || $can_see_finance_settings);
 
 // 6. Online Admissions
 $can_see_registration_records = isModuleEnabled('registration', $institution) && checkPermission('registration_records');
@@ -307,7 +308,15 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="fees.php" data-module="fees.php">
                         <span><i class="ti ti-cash"></i></span>
-                        <span class="hide-menu">Fee &amp; Expenses</span>
+                        <span class="hide-menu">Fee Management</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_expenses): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="expense_management.php" data-module="expense_management.php">
+                        <span><i class="ti ti-receipt"></i></span>
+                        <span class="hide-menu">Expense Management</span>
                       </a>
                     </li>
                   <?php endif; ?>

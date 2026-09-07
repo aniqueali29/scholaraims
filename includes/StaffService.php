@@ -29,7 +29,7 @@ class StaffService {
         'admit_card_builder'   => 'Admit Card Builder',
         'id_card_builder'      => 'Student ID Cards',
         'library'              => 'Library Management',
-        'finance'              => 'Fee Structures & Expenses',
+        'finance'              => 'Fee & Expense Management',
         'fee_invoices'         => 'Fee Invoices',
         'departments'          => 'Departments',
         'manage_classes'       => 'Manage Classes',

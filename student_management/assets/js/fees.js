@@ -101,7 +101,9 @@
         const fd = new FormData(form);
         fd.set('csrf_token', window.currentCsrfToken);
 
-        fetch('fees.php?ajax=1', { method: 'POST', body: fd })
+        const targetUrl = window.EXPENSE_ACTION_HUB || 'expense_management.php?ajax=1';
+
+        fetch(targetUrl, { method: 'POST', body: fd })
         .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
@@ -110,8 +112,9 @@
                 const modal = bootstrap.Modal.getInstance(document.getElementById('expenseModal'));
                 if (modal) modal.hide();
                 setTimeout(() => {
-                    if (typeof loadModule === 'function') loadModule('fees.php?tab=expenses');
-                    else window.location.href = 'fees.php?tab=expenses';
+                    const redirectUrl = window.EXPENSE_REDIRECT_ROUTE || 'expense_management.php';
+                    if (typeof loadModule === 'function') loadModule(redirectUrl);
+                    else window.location.href = redirectUrl;
                 }, 300);
             } else {
                 if (typeof showToast === 'function') showToast(d.message || 'Error recording expense', 'danger');
@@ -137,14 +140,17 @@
             fd.append('id', id);
             fd.append('csrf_token', window.currentCsrfToken);
 
-            fetch('fees.php?ajax=1', { method: 'POST', body: fd })
+            const targetUrl = window.EXPENSE_ACTION_HUB || 'expense_management.php?ajax=1';
+
+            fetch(targetUrl, { method: 'POST', body: fd })
             .then(parseFeeResponse)
             .then(d => {
                 if (d.new_csrf) window.updateCsrfState(d.new_csrf);
                 if (d.status === 'success') {
                     if (typeof showToast === 'function') showToast(d.message, 'success');
-                    if (typeof loadModule === 'function') loadModule('fees.php?tab=expenses');
-                    else window.location.href = 'fees.php?tab=expenses';
+                    const redirectUrl = window.EXPENSE_REDIRECT_ROUTE || 'expense_management.php';
+                    if (typeof loadModule === 'function') loadModule(redirectUrl);
+                    else window.location.href = redirectUrl;
                 } else {
                     if (typeof showToast === 'function') showToast(d.message || 'Error deleting expense', 'danger');
                 }

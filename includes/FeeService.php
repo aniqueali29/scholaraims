@@ -1167,6 +1167,61 @@ class FeeService {
     }
 
     /**
+     * Get Expenses List
+     */
+    public function getExpenses(?int $sessionId = null): array {
+        $sess = $sessionId !== null ? $sessionId : ($this->activeSessionId ?? -1);
+        $expenses = [];
+        $exp_q = "SELECT e.*, u.name as added_by_name FROM expenses e LEFT JOIN users u ON e.added_by = u.id WHERE e.institution_id = ? AND (e.session_id = ? OR ? = -1) ORDER BY e.expense_date DESC, e.id DESC";
+        $stmt = $this->conn->prepare($exp_q);
+        if ($stmt) {
+            $stmt->bind_param("iii", $this->institutionId, $sess, $sess);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $expenses[] = $row;
+            }
+            $stmt->close();
+        }
+        return $expenses;
+    }
+
+    /**
+     * Get Expense Metrics / Summary
+     */
+    public function getExpenseMetrics(?int $sessionId = null): array {
+        $sess = $sessionId !== null ? $sessionId : ($this->activeSessionId ?? -1);
+        $total = 0.0;
+        $this_month = 0.0;
+        $count = 0;
+
+        $currMonthStart = date('Y-m-01');
+        $currMonthEnd = date('Y-m-t');
+
+        $stmt = $this->conn->prepare("SELECT
+            COUNT(*) as total_count,
+            COALESCE(SUM(amount), 0) as total_amount,
+            COALESCE(SUM(CASE WHEN expense_date BETWEEN ? AND ? THEN amount ELSE 0 END), 0) as month_amount
+            FROM expenses
+            WHERE institution_id = ? AND (session_id = ? OR ? = -1)");
+        if ($stmt) {
+            $stmt->bind_param("ssiii", $currMonthStart, $currMonthEnd, $this->institutionId, $sess, $sess);
+            $stmt->execute();
+            $res = $stmt->get_result()->fetch_assoc();
+            $count = (int)($res['total_count'] ?? 0);
+            $total = (float)($res['total_amount'] ?? 0.0);
+            $this_month = (float)($res['month_amount'] ?? 0.0);
+            $stmt->close();
+        }
+
+        return [
+            'total_expenses' => $total,
+            'this_month'     => $this_month,
+            'count'          => $count,
+        ];
+    }
+
+    /**
      * Record Staff Salary
      */
     public function recordSalary(int $staffUserId, int $month, int $year, float $netSalary, string $remarks, int $adminUserId, string $userEmail): array {
@@ -1363,16 +1418,8 @@ class FeeService {
         }
 
         // Expenses List
-        $expenses = [];
-        $exp_q = "SELECT e.*, u.name as added_by_name FROM expenses e LEFT JOIN users u ON e.added_by = u.id WHERE e.institution_id = ? AND (e.session_id = ? OR ? = -1) ORDER BY e.expense_date DESC, e.id DESC";
-        $e_stmt = $this->conn->prepare($exp_q);
-        if ($e_stmt) {
-            $e_stmt->bind_param("iii", $this->institutionId, $this->activeSessionId, $this->activeSessionId);
-            $e_stmt->execute();
-            $e_res = $e_stmt->get_result();
-            while ($row = $e_res->fetch_assoc()) $expenses[] = $row;
-            $e_stmt->close();
-        }
+        $expenses = $this->getExpenses();
+
 
         // Staff List & Payroll History
         $staff_list = [];

@@ -83,6 +83,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'library_audit'             => 'library-audit',
             'staff_library'             => 'staff-library',
             'fees'                      => 'finance',
+            'expense_management'        => 'expense-management',
             'fee_invoices'              => 'invoices',
             'fee_reports'               => 'fee-reports',
             'finance_settings'          => 'finance-settings',
@@ -161,6 +162,15 @@ if (!function_exists('enforceCleanAppRoute')) {
             }
             if (in_array($baseMod, ['payroll.php', 'payroll'], true)) {
                 header('Location: ' . getAppBaseUrl() . 'finance-settings?tab=salary_policy', true, 302);
+                exit;
+            }
+        }
+
+        // Legacy finance expenses tab redirect
+        if (isset($_GET['tab']) && $_GET['tab'] === 'expenses') {
+            $baseMod = basename($moduleFile);
+            if (in_array($baseMod, ['fees.php', 'fees'], true)) {
+                header('Location: ' . getAppBaseUrl() . 'expense-management', true, 302);
                 exit;
             }
         }

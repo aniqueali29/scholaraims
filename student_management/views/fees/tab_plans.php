@@ -4,7 +4,7 @@
  * Part of the ScholarAIMS ERP Modularization Architecture
  */
 ?>
-<div class="tab-pane fade <?php echo ($active_tab == 'structures' || !in_array($active_tab, ['structures','expenses','salary','settings'])) ? 'show active' : ''; ?>" id="structures">
+<div class="tab-pane fade <?php echo ($active_tab == 'structures' || !in_array($active_tab, ['structures','bank_scroll'])) ? 'show active' : ''; ?>" id="structures">
 
     <!-- ── SECTION HEADER ─────────────────────────────── -->
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">

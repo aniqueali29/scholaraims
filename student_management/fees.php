@@ -48,8 +48,13 @@ if (isset($_GET['tab']) && $_GET['tab'] === 'settings') {
     exit;
 }
 
+if (isset($_GET['tab']) && $_GET['tab'] === 'expenses') {
+    header('Location: ' . getAppBaseUrl() . 'expense-management', true, 302);
+    exit;
+}
+
 $active_tab = trim($_GET['tab'] ?? 'structures');
-if (!in_array($active_tab, ['structures', 'expenses', 'bank_scroll'], true)) {
+if (!in_array($active_tab, ['structures', 'bank_scroll'], true)) {
     $active_tab = 'structures';
 }
 $userEmail = $_SESSION['email'] ?? '';
@@ -417,7 +422,7 @@ if (!$isAjax): ?>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Finance &amp; Fees - ScholarAIMS</title>
+    <title>Fee Management - ScholarAIMS</title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <script src="assets/vendors/chart.js/chart.umd.js"></script>
@@ -447,11 +452,6 @@ if (!$isAjax): ?>
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'expenses' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#expenses">
-                <i class="fas fa-receipt me-2"></i>Expenses
-            </button>
-        </li>
-        <li class="nav-item">
             <button class="nav-link <?= $active_tab == 'bank_scroll' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#bank_scroll">
                 <i class="fas fa-university me-2"></i>Bank Scroll
             </button>
@@ -461,9 +461,6 @@ if (!$isAjax): ?>
     <div class="tab-content">
         <!-- Fee Plans & Structures Tab -->
         <?php include(__DIR__ . '/views/fees/tab_plans.php'); ?>
-
-        <!-- Expenses Tab -->
-        <?php include(__DIR__ . '/views/fees/tab_expenses.php'); ?>
 
         <!-- Bank Scroll Reconciliation Tab -->
         <?php if (file_exists(__DIR__ . '/views/fees/tab_bank_scroll.php')) include(__DIR__ . '/views/fees/tab_bank_scroll.php'); ?>

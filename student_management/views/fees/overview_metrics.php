@@ -17,7 +17,7 @@ $feesHeaderActions = ob_get_clean();
 renderPageHeader([
     'icon' => 'fas fa-coins',
     'title' => 'Finance Dashboard',
-    'subtitle' => 'Fee Structures, Expenses, Payroll & Settings',
+    'subtitle' => 'Fee structures, billing plans, and bank scroll reconciliation',
     'actions' => $feesHeaderActions,
 ]);
 ?>

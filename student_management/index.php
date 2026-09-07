@@ -36,6 +36,14 @@ if (PHP_SAPI !== 'cli' && empty($_GET['ajax']) && (!isset($_SERVER['HTTP_X_REQUE
       exit;
     }
   }
+  // Legacy expenses tab redirection
+  if (isset($_GET['tab']) && $_GET['tab'] === 'expenses') {
+    $reqMod = basename($_GET['module'] ?? '');
+    if (in_array($reqMod, ['fees.php', 'fees'], true)) {
+      header('Location: ' . getAppBaseUrl() . 'expense-management', true, 302);
+      exit;
+    }
+  }
   if (str_contains($rawUriPath, '/student_management/') || str_ends_with($rawUriPath, '/student_management')) {
     $mod = trim($_GET['module'] ?? 'dashboard_home.php');
     $route = getCleanModuleRoute($mod);
