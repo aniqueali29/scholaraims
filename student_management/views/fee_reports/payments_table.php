@@ -11,7 +11,7 @@
         <i class="fas fa-list-ol text-primary me-2"></i>Detailed Collection Records
     </h5>
 </div>
-<div class="lib-table-card fee-report-table-card">
+<div class="lib-table-card fee-report-table-card" data-tour="reports-collections-table">
     <div class="table-responsive fee-report-table-responsive">
         <table id="reportsTable" class="lib-table fee-report-table w-100">
             <thead>

@@ -27,7 +27,7 @@ if (!$isAjax): ?>
 <link rel="stylesheet" href="assets/css/fee_reports.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="sa-module-page fee-reports-page-wrap">
+<div class="sa-module-page fee-reports-page-wrap" data-tour="reports-container">
     <?php
     include __DIR__ . '/../fee_reports/header.php';
     include __DIR__ . '/../fee_reports/filter_form.php';
@@ -38,35 +38,44 @@ if (!$isAjax): ?>
 
     <!-- Report View Tabs: Collections vs Defaulters vs Rollup -->
     <div class="fee-reports-tabs-wrap mb-3">
-        <ul class="nav nav-pills fee-reports-nav-pills" id="feeReportViewTabs" role="tablist">
+        <ul class="nav nav-pills fee-reports-nav-pills" id="feeReportViewTabs" role="tablist" data-tour="reports-tabs">
             <li class="nav-item" role="presentation">
-                <button class="nav-link <?= ($active_tab ?? 'collections') === 'collections' ? 'active' : '' ?> fee-report-tab-btn" id="tab-collections-btn" data-bs-toggle="pill" data-bs-target="#tab-collections" type="button" role="tab" aria-controls="tab-collections" aria-selected="<?= ($active_tab ?? 'collections') === 'collections' ? 'true' : 'false' ?>">
+                <button class="nav-link <?= ($active_tab ?? 'collections') === 'collections' ? 'active' : '' ?> fee-report-tab-btn" id="tab-collections-btn" data-bs-toggle="pill" data-bs-target="#tab-collections" type="button" role="tab" aria-controls="tab-collections" aria-selected="<?= ($active_tab ?? 'collections') === 'collections' ? 'true' : 'false' ?>" data-tour="reports-tab-collections">
                     <i class="fas fa-receipt me-2 text-primary"></i>Fee Collections <span class="badge bg-primary rounded-pill ms-1"><?php echo count($payments ?? []); ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link <?= ($active_tab ?? '') === 'defaulters' ? 'active' : '' ?> fee-report-tab-btn" id="tab-defaulters-btn" data-bs-toggle="pill" data-bs-target="#tab-defaulters" type="button" role="tab" aria-controls="tab-defaulters" aria-selected="<?= ($active_tab ?? '') === 'defaulters' ? 'true' : 'false' ?>">
+                <button class="nav-link <?= ($active_tab ?? '') === 'defaulters' ? 'active' : '' ?> fee-report-tab-btn" id="tab-defaulters-btn" data-bs-toggle="pill" data-bs-target="#tab-defaulters" type="button" role="tab" aria-controls="tab-defaulters" aria-selected="<?= ($active_tab ?? '') === 'defaulters' ? 'true' : 'false' ?>" data-tour="reports-tab-defaulters">
                     <i class="fas fa-user-clock me-2 text-danger"></i>Outstanding & Defaulters <span class="badge bg-danger rounded-pill ms-1"><?php echo count($defaulters ?? []); ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link <?= ($active_tab ?? '') === 'reconciliation' ? 'active' : '' ?> fee-report-tab-btn" id="tab-reconciliation-btn" data-bs-toggle="pill" data-bs-target="#tab-reconciliation" type="button" role="tab" aria-controls="tab-reconciliation" aria-selected="<?= ($active_tab ?? '') === 'reconciliation' ? 'true' : 'false' ?>">
+                <button class="nav-link <?= ($active_tab ?? '') === 'reconciliation' ? 'active' : '' ?> fee-report-tab-btn" id="tab-reconciliation-btn" data-bs-toggle="pill" data-bs-target="#tab-reconciliation" type="button" role="tab" aria-controls="tab-reconciliation" aria-selected="<?= ($active_tab ?? '') === 'reconciliation' ? 'true' : 'false' ?>" data-tour="reports-tab-reconciliation">
                     <i class="fas fa-university me-2 text-info"></i>Bank Reconciliation <span class="badge bg-info rounded-pill ms-1"><?php echo count($bank_reconciliation['rows'] ?? []); ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link <?= ($active_tab ?? '') === 'fee-heads' ? 'active' : '' ?> fee-report-tab-btn" id="tab-fee-heads-btn" data-bs-toggle="pill" data-bs-target="#tab-fee-heads" type="button" role="tab" aria-controls="tab-fee-heads" aria-selected="<?= ($active_tab ?? '') === 'fee-heads' ? 'true' : 'false' ?>">
+                <button class="nav-link <?= ($active_tab ?? '') === 'fee-heads' ? 'active' : '' ?> fee-report-tab-btn" id="tab-fee-heads-btn" data-bs-toggle="pill" data-bs-target="#tab-fee-heads" type="button" role="tab" aria-controls="tab-fee-heads" aria-selected="<?= ($active_tab ?? '') === 'fee-heads' ? 'true' : 'false' ?>" data-tour="reports-tab-fee-heads">
                     <i class="fas fa-layer-group me-2 text-warning"></i>Other Fees / Fee Heads <span class="badge bg-warning text-dark rounded-pill ms-1"><?php echo count($invoice_titles ?? []); ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link <?= ($active_tab ?? '') === 'ledger' ? 'active' : '' ?> fee-report-tab-btn" id="tab-ledger-btn" data-bs-toggle="pill" data-bs-target="#tab-ledger" type="button" role="tab" aria-controls="tab-ledger" aria-selected="<?= ($active_tab ?? '') === 'ledger' ? 'true' : 'false' ?>">
+                <button class="nav-link <?= ($active_tab ?? '') === 'ledger' ? 'active' : '' ?> fee-report-tab-btn" id="tab-ledger-btn" data-bs-toggle="pill" data-bs-target="#tab-ledger" type="button" role="tab" aria-controls="tab-ledger" aria-selected="<?= ($active_tab ?? '') === 'ledger' ? 'true' : 'false' ?>" data-tour="reports-tab-ledger">
                     <i class="fas fa-book-open me-2 text-success"></i>General Ledger & Daybook <span class="badge bg-success rounded-pill ms-1"><?php echo (int)($ledger_analytics['voucher_summary']['total_vouchers'] ?? 0); ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link <?= ($active_tab ?? '') === 'rollup' ? 'active' : '' ?> fee-report-tab-btn" id="tab-rollup-btn" data-bs-toggle="pill" data-bs-target="#tab-rollup" type="button" role="tab" aria-controls="tab-rollup" aria-selected="<?= ($active_tab ?? '') === 'rollup' ? 'true' : 'false' ?>">
-                    <i class="fas fa-chart-pie me-2 text-info"></i>Finance Rollup &amp; Overview <span class="badge bg-dark rounded-pill ms-1"><?php echo htmlspecialchars($finance_overview['reconciliation']['status'] ?? 'HEALTHY'); ?></span>
+                <button class="nav-link <?= ($active_tab ?? '') === 'rollup' ? 'active' : '' ?> fee-report-tab-btn" id="tab-rollup-btn" data-bs-toggle="pill" data-bs-target="#tab-rollup" type="button" role="tab" aria-controls="tab-rollup" aria-selected="<?= ($active_tab ?? '') === 'rollup' ? 'true' : 'false' ?>" data-tour="reports-tab-rollup">
+                    <?php
+                    $rollupRawStatus = $finance_overview['reconciliation']['status'] ?? 'HEALTHY';
+                    $rollupDisplayStatus = match ($rollupRawStatus) {
+                        'HEALTHY' => 'Balanced',
+                        'ACTION_REQUIRED' => 'Needs Review',
+                        'WARNING' => 'Review',
+                        default => $rollupRawStatus,
+                    };
+                    ?>
+                    <i class="fas fa-chart-pie me-2 text-info"></i>Finance Rollup &amp; Overview <span class="badge bg-dark rounded-pill ms-1"><?php echo htmlspecialchars($rollupDisplayStatus); ?></span>
                 </button>
             </li>
         </ul>

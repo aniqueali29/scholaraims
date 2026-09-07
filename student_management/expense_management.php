@@ -216,7 +216,7 @@ if (!$isAjax): ?>
 
 <?php if (!$isAjax) include('../includes/layout/nav.php'); ?>
 
-<div class="sa-module-page finance-container">
+<div class="sa-module-page finance-container" data-tour="expense-container">
 
     <!-- Page Header -->
     <?php
@@ -224,15 +224,15 @@ if (!$isAjax): ?>
     ob_start();
     ?>
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        <a href="<?= htmlspecialchars($exportUrl) ?>" class="btn btn-outline-secondary rounded-pill shadow-sm px-3 py-2 d-inline-flex align-items-center gap-2 text-nowrap" title="Download Expense Report CSV">
+        <a href="<?= htmlspecialchars($exportUrl) ?>" class="btn btn-outline-secondary rounded-pill shadow-sm px-3 py-2 d-inline-flex align-items-center gap-2 text-nowrap" title="Download Expense Report CSV" data-tour="expense-btn-export">
             <i class="fas fa-file-csv text-success"></i>
             <span>Export CSV</span>
         </a>
-        <button type="button" class="btn btn-outline-primary rounded-pill shadow-sm px-3 py-2 d-inline-flex align-items-center gap-2 text-nowrap" data-fees-action="open-vendor-modal">
+        <button type="button" class="btn btn-outline-primary rounded-pill shadow-sm px-3 py-2 d-inline-flex align-items-center gap-2 text-nowrap" data-fees-action="open-vendor-modal" data-tour="expense-btn-vendor">
             <i class="fas fa-building"></i>
             <span>Add Vendor</span>
         </button>
-        <button type="button" class="btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap" data-fees-action="open-expense-modal">
+        <button type="button" class="btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap" data-fees-action="open-expense-modal" data-tour="expense-btn-record">
             <i class="fas fa-plus"></i>
             <span>Record Expense</span>
         </button>
@@ -272,14 +272,14 @@ if (!$isAjax): ?>
 
     <!-- Subtab Navigation: Expenses & Bills vs Vendors & Suppliers -->
     <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
-        <ul class="nav nav-pills expense-nav-tabs bg-white p-1 rounded-pill shadow-sm" role="tablist">
+        <ul class="nav nav-pills expense-nav-tabs bg-white p-1 rounded-pill shadow-sm" role="tablist" data-tour="expense-tabs">
             <li class="nav-item" role="presentation">
-                <button class="nav-link <?= $active_subtab !== 'vendors' ? 'active' : '' ?>" id="tab-expenses-btn" data-bs-toggle="pill" data-bs-target="#tab-pane-expenses" type="button" role="tab" aria-selected="<?= $active_subtab !== 'vendors' ? 'true' : 'false' ?>">
+                <button class="nav-link <?= $active_subtab !== 'vendors' ? 'active' : '' ?>" id="tab-expenses-btn" data-bs-toggle="pill" data-bs-target="#tab-pane-expenses" type="button" role="tab" aria-selected="<?= $active_subtab !== 'vendors' ? 'true' : 'false' ?>" data-tour="expense-tab-expenses">
                     <i class="fas fa-receipt me-2"></i>Expenses & Bills
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link <?= $active_subtab === 'vendors' ? 'active' : '' ?>" id="tab-vendors-btn" data-bs-toggle="pill" data-bs-target="#tab-pane-vendors" type="button" role="tab" aria-selected="<?= $active_subtab === 'vendors' ? 'true' : 'false' ?>">
+                <button class="nav-link <?= $active_subtab === 'vendors' ? 'active' : '' ?>" id="tab-vendors-btn" data-bs-toggle="pill" data-bs-target="#tab-pane-vendors" type="button" role="tab" aria-selected="<?= $active_subtab === 'vendors' ? 'true' : 'false' ?>" data-tour="expense-tab-vendors">
                     <i class="fas fa-building me-2"></i>Vendors & Suppliers <span class="badge bg-light text-dark rounded-pill ms-1"><?= count($vendors) ?></span>
                 </button>
             </li>
@@ -291,12 +291,12 @@ if (!$isAjax): ?>
         <div class="tab-pane fade <?= $active_subtab !== 'vendors' ? 'show active' : '' ?>" id="tab-pane-expenses" role="tabpanel" aria-labelledby="tab-expenses-btn">
 
     <!-- Filter & Preset Bar -->
-    <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+    <div class="card border-0 shadow-sm rounded-4 bg-white mb-4" data-tour="expense-filter-bar">
         <div class="card-body p-3 p-md-4">
             <form id="expenseFilterForm" method="GET" action="expense_management.php" class="row g-3 align-items-end">
                 <div class="col-sm-6 col-md-3">
                     <label for="filterPreset" class="form-label small fw-bold text-muted text-uppercase mb-1">Period Preset</label>
-                    <select id="filterPreset" name="filter" class="form-select form-select-sm rounded-3 shadow-none">
+                    <select id="filterPreset" name="filter" class="form-select form-select-sm rounded-3 shadow-none" data-tour="expense-filter-preset">
                         <option value="this_month" <?= $filter_preset === 'this_month' ? 'selected' : '' ?>>This Month</option>
                         <option value="today" <?= $filter_preset === 'today' ? 'selected' : '' ?>>Today</option>
                         <option value="this_week" <?= $filter_preset === 'this_week' ? 'selected' : '' ?>>This Week</option>
@@ -307,7 +307,7 @@ if (!$isAjax): ?>
                 </div>
                 <div class="col-sm-6 col-md-3">
                     <label for="filterCategory" class="form-label small fw-bold text-muted text-uppercase mb-1">Category</label>
-                    <select id="filterCategory" name="category" class="form-select form-select-sm rounded-3 shadow-none">
+                    <select id="filterCategory" name="category" class="form-select form-select-sm rounded-3 shadow-none" data-tour="expense-filter-category">
                         <option value="">All Categories</option>
                         <?php foreach ($available_categories as $cat): ?>
                             <option value="<?= htmlspecialchars($cat) ?>" <?= $category_filter === $cat ? 'selected' : '' ?>><?= htmlspecialchars($cat) ?></option>
@@ -347,9 +347,9 @@ if (!$isAjax): ?>
     </div>
 
     <!-- KPI Summary Cards -->
-    <div class="row g-3 mb-4">
+    <div class="row g-3 mb-4" data-tour="expense-kpis">
         <div class="col-sm-6 col-xl-3">
-            <div class="stat-card expense-report-card p-4 h-100 d-flex align-items-center justify-content-between">
+            <div class="stat-card expense-report-card p-4 h-100 d-flex align-items-center justify-content-between" data-tour="expense-kpi-total">
                 <div>
                     <div class="stat-label text-uppercase text-muted small fw-bold">Total Expenses</div>
                     <div class="stat-value text-danger fs-3 fw-bold mt-1"><?= $currency ?> <?= number_format($metrics['total_amount'], 2) ?></div>
@@ -360,7 +360,7 @@ if (!$isAjax): ?>
             </div>
         </div>
         <div class="col-sm-6 col-xl-3">
-            <div class="stat-card expense-report-card p-4 h-100 d-flex align-items-center justify-content-between">
+            <div class="stat-card expense-report-card p-4 h-100 d-flex align-items-center justify-content-between" data-tour="expense-kpi-avg">
                 <div>
                     <div class="stat-label text-uppercase text-muted small fw-bold">Average Expense</div>
                     <div class="stat-value text-primary fs-3 fw-bold mt-1"><?= $currency ?> <?= number_format($metrics['avg_amount'], 2) ?></div>
@@ -371,7 +371,7 @@ if (!$isAjax): ?>
             </div>
         </div>
         <div class="col-sm-6 col-xl-3">
-            <div class="stat-card expense-report-card p-4 h-100 d-flex align-items-center justify-content-between">
+            <div class="stat-card expense-report-card p-4 h-100 d-flex align-items-center justify-content-between" data-tour="expense-kpi-highest">
                 <div>
                     <div class="stat-label text-uppercase text-muted small fw-bold">Highest Outflow</div>
                     <div class="stat-value text-warning fs-3 fw-bold mt-1"><?= $currency ?> <?= number_format($metrics['max_amount'], 2) ?></div>
@@ -382,7 +382,7 @@ if (!$isAjax): ?>
             </div>
         </div>
         <div class="col-sm-6 col-xl-3">
-            <div class="stat-card expense-report-card p-4 h-100 d-flex align-items-center justify-content-between">
+            <div class="stat-card expense-report-card p-4 h-100 d-flex align-items-center justify-content-between" data-tour="expense-kpi-count">
                 <div>
                     <div class="stat-label text-uppercase text-muted small fw-bold">Recorded Entries</div>
                     <div class="stat-value text-dark fs-3 fw-bold mt-1"><?= number_format($metrics['count']) ?></div>
@@ -398,7 +398,7 @@ if (!$isAjax): ?>
     <div class="row g-4 mb-4">
         <!-- Monthly Spending Trend (Last 6 Months) -->
         <div class="col-lg-7">
-            <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
+            <div class="card border-0 shadow-sm rounded-4 bg-white h-100" data-tour="expense-chart-trend">
                 <div class="card-body p-4 d-flex flex-column">
                     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                         <div>
@@ -426,7 +426,7 @@ if (!$isAjax): ?>
 
         <!-- Category Breakdown -->
         <div class="col-lg-5">
-            <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
+            <div class="card border-0 shadow-sm rounded-4 bg-white h-100" data-tour="expense-chart-category">
                 <div class="card-body p-4 d-flex flex-column">
                     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                         <div>

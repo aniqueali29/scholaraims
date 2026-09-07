@@ -18,7 +18,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
             </button>
         </div>
         <div class="table-responsive w-100">
-            <table class="table table-hover align-middle mb-0" id="vendorsTable">
+            <table class="table table-hover align-middle mb-0" id="vendorsTable" data-tour="expense-vendors-table">
                 <thead class="table-light">
                     <tr class="text-uppercase small">
                         <th>Vendor / Supplier</th>

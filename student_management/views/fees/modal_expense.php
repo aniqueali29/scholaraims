@@ -6,14 +6,14 @@
 $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 ?>
 <!-- RECORD EXPENSE MODAL -->
-<div class="modal fade" id="expenseModal" tabindex="-1" aria-labelledby="expenseModalTitle" aria-hidden="true">
+<div class="modal fade" id="expenseModal" tabindex="-1" aria-labelledby="expenseModalTitle" aria-hidden="true" data-tour="expense-modal-record">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-header border-0 bg-light py-3">
                 <h5 class="modal-title fw-bold text-dark" id="expenseModalTitle">
                     <i class="fas fa-file-invoice-dollar me-2 text-primary"></i>Record Expense / Supplier Bill
                 </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" data-tour="expense-modal-record-close"></button>
             </div>
             <div class="modal-body p-4">
                 <form id="recordExpenseForm" method="POST" data-ajax-self="true" data-fees-submit="record-expense">
@@ -24,11 +24,11 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
                     <div class="row g-3 mb-3">
                         <div class="col-md-7">
                             <label class="form-label small fw-bold">Expense Title / Description <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control rounded-3" name="title" id="expenseTitleInput" placeholder="e.g. Science Laboratory Equipment Bill" required maxlength="255">
+                            <input type="text" class="form-control rounded-3" name="title" id="expenseTitleInput" placeholder="e.g. Science Laboratory Equipment Bill" required maxlength="255" data-tour="expense-input-title">
                         </div>
                         <div class="col-md-5">
                             <label class="form-label small fw-bold">Vendor / Supplier</label>
-                            <select class="form-select rounded-3" name="vendor_id" id="expenseVendorSelect">
+                            <select class="form-select rounded-3" name="vendor_id" id="expenseVendorSelect" data-tour="expense-select-vendor">
                                 <option value="">None (Direct / Internal Expense)</option>
                                 <?php if (!empty($vendors)): ?>
                                     <?php foreach ($vendors as $ven): ?>
@@ -45,7 +45,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
                             <label class="form-label small fw-bold">Category</label>
-                            <select class="form-select rounded-3" name="category" id="expenseCategorySelect">
+                            <select class="form-select rounded-3" name="category" id="expenseCategorySelect" data-tour="expense-select-category">
                                 <option value="Utilities">Utilities</option>
                                 <option value="Rent">Rent</option>
                                 <option value="Maintenance">Maintenance</option>
@@ -87,7 +87,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold">Header Amount (<?php echo $currency; ?>) <span class="text-danger">*</span></label>
-                            <input type="number" step="0.01" min="0.01" class="form-control rounded-3 fw-bold text-end" name="amount" id="expenseAmountInput" placeholder="0.00" required>
+                            <input type="number" step="0.01" min="0.01" class="form-control rounded-3 fw-bold text-end" name="amount" id="expenseAmountInput" placeholder="0.00" required data-tour="expense-input-amount">
                             <small class="text-muted d-block text-end" id="amountSyncNotice"></small>
                         </div>
                     </div>

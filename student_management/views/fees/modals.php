@@ -6,12 +6,12 @@
 ?>
 
 <!-- 1. PAYMENT MODAL -->
-<div class="modal fade" id="payModal">
+<div class="modal fade" id="payModal" data-tour="fees-modal-pay">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
             <div class="modal-header border-0 bg-light py-3">
                 <h5 class="modal-title fw-bold text-dark"><i class="fas fa-cash-register me-2 text-primary"></i>Collect Payment</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" data-tour="fees-modal-pay-close"></button>
             </div>
             <div class="modal-body p-0">
                 <form method="POST" data-ajax-self="true" data-fees-submit="submit-payment">
@@ -54,7 +54,7 @@
                                 <label class="form-label fw-bold small text-secondary">PAYMENT AMOUNT <span class="text-danger">*</span></label>
                                 <div class="input-group input-group-lg shadow-sm">
                                     <span class="input-group-text bg-white border-end-0 text-muted fees-pay-prefix"><?php echo INST_CURRENCY_SYMBOL; ?></span>
-                                    <input type="number" step="0.01" name="amount" id="payAmount" class="form-control border-start-0 fw-bold fees-pay-input" placeholder="0.00" required>
+                                    <input type="number" step="0.01" name="amount" id="payAmount" class="form-control border-start-0 fw-bold fees-pay-input" placeholder="0.00" required data-tour="fees-pay-input">
                                 </div>
                                 <div class="d-flex justify-content-between mt-2 px-1">
                                     <small class="text-muted">Remaining Balance:</small>
@@ -65,7 +65,7 @@
                             <div class="col-12">
                                 <label class="form-label fw-bold small text-secondary mb-3">SELECT PAYMENT METHOD</label>
                                 <input type="hidden" name="method" id="selectedMethod" value="cash">
-                                <div class="method-grid">
+                                <div class="method-grid" data-tour="fees-pay-methods">
                                     <div class="method-card active" data-fees-action="select-method" data-method="cash">
                                         <i class="fas fa-money-bill-wave"></i>
                                         <span>Cash</span>
@@ -80,7 +80,7 @@
                     </div>
 
                     <div class="p-4">
-                        <button type="submit" class="btn btn-primary w-100 rounded-pill py-3 fw-bold shadow-lg fees-submit-wide">
+                        <button type="submit" class="btn btn-primary w-100 rounded-pill py-3 fw-bold shadow-lg fees-submit-wide" data-tour="fees-pay-submit">
                             <i class="fas fa-check-circle me-2"></i>CONFIRM &amp; RECORD PAYMENT
                         </button>
                     </div>

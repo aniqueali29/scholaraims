@@ -6,7 +6,7 @@
 defined('APP_SECURE') or define('APP_SECURE', true);
 $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 ?>
-<div class="modal fade" id="postVoucherModal" tabindex="-1" aria-labelledby="postVoucherModalLabel" aria-hidden="true">
+<div class="modal fade" id="postVoucherModal" tabindex="-1" aria-labelledby="postVoucherModalLabel" aria-hidden="true" data-tour="daybook-modal-post">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content rounded-4 border-0 shadow">
             <div class="modal-header border-bottom px-4 py-3">
@@ -19,7 +19,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
                         <p class="text-muted small mb-0">Record balanced multi-entry ledger transaction</p>
                     </div>
                 </div>
-                <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close" data-tour="daybook-modal-post-close"></button>
             </div>
 
             <form id="postVoucherForm" method="POST" data-ajax-self="true">
@@ -31,7 +31,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
                     <div class="row g-3 mb-4">
                         <div class="col-md-4">
                             <label for="pv_voucher_type" class="form-label small fw-bold text-muted">VOUCHER TYPE <span class="text-danger">*</span></label>
-                            <select class="form-select rounded-3 shadow-none" id="pv_voucher_type" name="type_code" required>
+                            <select class="form-select rounded-3 shadow-none" id="pv_voucher_type" name="type_code" required data-tour="daybook-post-type">
                                 <option value="">-- Select Voucher Type --</option>
                                 <?php foreach ($voucher_types as $vt): ?>
                                     <option value="<?= htmlspecialchars($vt['type_code'], ENT_QUOTES, 'UTF-8') ?>">
@@ -43,12 +43,12 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
                         <div class="col-md-4">
                             <label for="pv_voucher_date" class="form-label small fw-bold text-muted">TRANSACTION DATE <span class="text-danger">*</span></label>
                             <input type="date" class="form-control rounded-3 shadow-none" id="pv_voucher_date" name="voucher_date" 
-                                   value="<?= date('Y-m-d') ?>" required>
+                                   value="<?= date('Y-m-d') ?>" required data-tour="daybook-post-date">
                         </div>
                         <div class="col-md-4">
                             <label for="pv_description" class="form-label small fw-bold text-muted">NARRATION / SUMMARY</label>
                             <input type="text" class="form-control rounded-3 shadow-none" id="pv_description" name="description" 
-                                   placeholder="e.g. Monthly electricity bill payment / Cash fee deposit">
+                                   placeholder="e.g. Monthly electricity bill payment / Cash fee deposit" data-tour="daybook-post-desc">
                         </div>
                     </div>
 
@@ -58,7 +58,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
                             <h6 class="fw-bold mb-0 text-dark">
                                 <i class="ti ti-list-details me-1 text-primary"></i>Ledger Entries
                             </h6>
-                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold" id="btnAddEntryRow">
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold" id="btnAddEntryRow" data-tour="daybook-post-add-entry">
                                 <i class="ti ti-plus me-1"></i>Add Entry Row
                             </button>
                         </div>

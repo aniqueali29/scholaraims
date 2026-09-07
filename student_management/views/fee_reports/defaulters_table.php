@@ -20,7 +20,7 @@ $grand_total_defaulter_balance = 0.0;
     </span>
 </div>
 
-<div class="lib-table-card fee-report-table-card">
+<div class="lib-table-card fee-report-table-card" data-tour="reports-defaulters-table">
     <div class="table-responsive fee-report-table-responsive">
         <table id="defaultersTable" class="lib-table fee-report-table w-100">
             <thead>

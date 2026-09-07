@@ -6,7 +6,7 @@
 <div class="tab-pane fade <?= $active_tab == 'bank_scroll' ? 'show active' : '' ?>" id="bank_scroll" role="tabpanel">
 
     <!-- KPI Metric Cards for Bank Scroll -->
-    <div class="row g-3 mb-4">
+    <div class="row g-3 mb-4" data-tour="fees-scroll-kpis">
         <div class="col-md-3">
             <div class="stat-card">
                 <div class="stat-label">Total Batches</div>
@@ -48,14 +48,14 @@
                 <button type="button" class="btn btn-outline-secondary rounded-pill px-3" id="btnRefreshScrollBatches">
                     <i class="fas fa-sync-alt me-1"></i>Refresh
                 </button>
-                <button type="button" class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#uploadBankScrollModal">
+                <button type="button" class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#uploadBankScrollModal" data-tour="fees-btn-upload-scroll">
                     <i class="fas fa-cloud-upload-alt me-2"></i>Upload Bank Scroll (CSV)
                 </button>
             </div>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0" id="bankScrollBatchesTable">
+                <table class="table table-hover align-middle mb-0" id="bankScrollBatchesTable" data-tour="fees-scroll-table">
                     <thead class="table-light">
                         <tr>
                             <th class="ps-4">Batch #</th>

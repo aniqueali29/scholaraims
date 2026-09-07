@@ -7,7 +7,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 
 ob_start();
 ?>
-<button type="button" class="btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap btn-go-invoices" data-fees-action="load-module" data-module="fee_invoices.php">
+<button type="button" class="btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap btn-go-invoices" data-fees-action="load-module" data-module="fee_invoices.php" data-tour="fees-btn-go-invoices">
     <i class="fas fa-file-invoice"></i>
     <span>Go to Invoices</span>
 </button>
@@ -23,19 +23,19 @@ renderPageHeader([
 ?>
 
 <!-- STATS & ANALYTICS SECTION -->
-<div class="row g-4 mb-4">
+<div class="row g-4 mb-4" data-tour="fees-stats-section">
     <!-- Stats Cards (Left) -->
     <div class="col-lg-4">
         <div class="d-flex flex-column justify-content-between h-100 gap-3">
-            <div class="stat-card card border-0 shadow-sm rounded-4 p-4 bg-white flex-fill d-flex flex-column justify-content-center">
+            <div class="stat-card card border-0 shadow-sm rounded-4 p-4 bg-white flex-fill d-flex flex-column justify-content-center" data-tour="fees-kpi-billed">
                 <div class="stat-label">TOTAL BILLED</div>
                 <div class="stat-value text-dark"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($stats['total_billed'] ?? 0, 2); ?></div>
             </div>
-            <div class="stat-card card border-0 shadow-sm rounded-4 p-4 bg-white flex-fill d-flex flex-column justify-content-center">
+            <div class="stat-card card border-0 shadow-sm rounded-4 p-4 bg-white flex-fill d-flex flex-column justify-content-center" data-tour="fees-kpi-collected">
                 <div class="stat-label">COLLECTED</div>
                 <div class="stat-value text-success"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($stats['total_collected'] ?? 0, 2); ?></div>
             </div>
-            <div class="stat-card card border-0 shadow-sm rounded-4 p-4 bg-white flex-fill d-flex flex-column justify-content-center">
+            <div class="stat-card card border-0 shadow-sm rounded-4 p-4 bg-white flex-fill d-flex flex-column justify-content-center" data-tour="fees-kpi-pending">
                 <div class="stat-label">PENDING</div>
                 <div class="stat-value text-danger"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($stats['total_pending'] ?? $stats['pending'] ?? 0, 2); ?></div>
             </div>
@@ -44,7 +44,7 @@ renderPageHeader([
 
     <!-- Chart (Right) -->
     <div class="col-lg-8">
-        <div class="card border-0 shadow-sm rounded-4 h-100 analytics-card">
+        <div class="card border-0 shadow-sm rounded-4 h-100 analytics-card" data-tour="fees-chart-card">
             <div class="card-header bg-white border-0 pt-3 pb-2 px-4 d-flex justify-content-between align-items-center">
                 <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2 trends-heading">
                     <i class="fas fa-chart-line text-primary"></i>

@@ -21,13 +21,13 @@
 
 <?php include('../includes/layout/nav.php'); ?>
 
-<div class="sa-module-page finance-container">
+<div class="sa-module-page finance-container" data-tour="payroll-container">
 
     <?php
     require_once __DIR__ . '/../layout/page_header.php';
     ob_start();
     ?>
-    <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#compilePayrollModal">
+    <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#compilePayrollModal" data-tour="payroll-btn-run">
         <i class="fas fa-calculator me-2"></i>Run Monthly Payroll
     </button>
     <?php
@@ -43,7 +43,7 @@
     <!-- Overview Metrics Cards -->
     <div class="row g-3 mb-4">
         <div class="col-md-3">
-            <div class="card payroll-card p-3">
+            <div class="card payroll-card p-3" data-tour="payroll-kpi-net">
                 <div class="text-uppercase fw-bold mb-1 payroll-metric-label">Latest Payroll Net Volume</div>
                 <div class="fw-bold text-primary mb-1 payroll-metric-val">
                     <?= INST_CURRENCY_SYMBOL ?> <?= number_format($total_payroll_volume, 2) ?>
@@ -52,7 +52,7 @@
             </div>
         </div>
         <div class="col-md-3">
-            <div class="card payroll-card p-3">
+            <div class="card payroll-card p-3" data-tour="payroll-kpi-staff">
                 <div class="text-uppercase fw-bold mb-1 payroll-metric-label">Configured Staff</div>
                 <div class="fw-bold text-success mb-1 payroll-metric-val">
                     <?= $total_configured_staff ?> <small class="text-muted fw-normal">/ <?= count($staff_users) ?> staff</small>
@@ -61,7 +61,7 @@
             </div>
         </div>
         <div class="col-md-3">
-            <div class="card payroll-card p-3">
+            <div class="card payroll-card p-3" data-tour="payroll-kpi-eobi">
                 <div class="text-uppercase fw-bold mb-1 payroll-metric-label">Monthly EOBI Remittance</div>
                 <div class="fw-bold text-warning mb-1 payroll-metric-val">
                     <?= INST_CURRENCY_SYMBOL ?> <?= number_format($total_eobi_remittance, 2) ?>
@@ -70,7 +70,7 @@
             </div>
         </div>
         <div class="col-md-3">
-            <div class="card payroll-card p-3">
+            <div class="card payroll-card p-3" data-tour="payroll-kpi-wage">
                 <div class="text-uppercase fw-bold mb-1 payroll-metric-label">Statutory Wage Ceiling</div>
                 <div class="fw-bold text-info mb-1 payroll-metric-val">
                     Configured
@@ -81,40 +81,40 @@
     </div>
 
     <!-- Navigation Pills -->
-    <ul class="nav nav-pills mb-4 payroll-tabbar" id="payrollTabs" role="tablist">
+    <ul class="nav nav-pills mb-4 payroll-tabbar" id="payrollTabs" role="tablist" data-tour="payroll-tabs">
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'runs' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-runs" data-payroll-tab="runs">
+            <button class="nav-link <?= $active_tab == 'runs' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-runs" data-payroll-tab="runs" data-tour="payroll-tab-runs">
                 <i class="fas fa-calendar-alt me-2"></i>Monthly Compilation Runs
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'structures' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-structures" data-payroll-tab="structures">
+            <button class="nav-link <?= $active_tab == 'structures' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-structures" data-payroll-tab="structures" data-tour="payroll-tab-structures">
                 <i class="fas fa-sliders-h me-2"></i>Structures
             </button>
         </li>
 
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'loans' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-loans" data-payroll-tab="loans">
+            <button class="nav-link <?= $active_tab == 'loans' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-loans" data-payroll-tab="loans" data-tour="payroll-tab-loans">
                 <i class="fas fa-hand-holding-dollar me-2"></i>Loans
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'bank' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-bank" data-payroll-tab="bank">
+            <button class="nav-link <?= $active_tab == 'bank' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-bank" data-payroll-tab="bank" data-tour="payroll-tab-bank">
                 <i class="fas fa-university me-2"></i>Bank Transfer Schedule
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'eobi' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-eobi" data-payroll-tab="eobi">
+            <button class="nav-link <?= $active_tab == 'eobi' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-eobi" data-payroll-tab="eobi" data-tour="payroll-tab-eobi">
                 <i class="fas fa-receipt me-2"></i>EOBI Statutory Schedule
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'reports' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-reports" data-payroll-tab="reports">
+            <button class="nav-link <?= $active_tab == 'reports' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-reports" data-payroll-tab="reports" data-tour="payroll-tab-reports">
                 <i class="fas fa-chart-pie me-2"></i>Payroll &amp; Statutory Reports
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'annual' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-annual" data-payroll-tab="annual">
+            <button class="nav-link <?= $active_tab == 'annual' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-annual" data-payroll-tab="annual" data-tour="payroll-tab-annual">
                 <i class="fas fa-file-invoice-dollar me-2"></i>Annual Returns &amp; Certificates
             </button>
         </li>
@@ -134,13 +134,13 @@
                 <div class="d-flex justify-content-between align-items-center mb-4">
                     <h5 class="fw-bold mb-0 text-dark">Compiled Monthly Payroll Registers</h5>
                     <div class="d-flex align-items-center gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnOpenMonthAdjustmentsModal" data-bs-toggle="modal" data-bs-target="#monthAdjustmentsModal">
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnOpenMonthAdjustmentsModal" data-bs-toggle="modal" data-bs-target="#monthAdjustmentsModal" data-tour="payroll-btn-adjustments">
                             <i class="fas fa-calendar-check me-1"></i>Leave &amp; Adjustments
                         </button>
                         <form method="POST" action="export_payroll.php" class="d-inline" id="exportPayrollForm">
                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
                             <input type="hidden" name="format" value="excel">
-                            <button type="submit" class="btn btn-sm btn-outline-success rounded-pill px-3" id="btnExportPayroll">
+                            <button type="submit" class="btn btn-sm btn-outline-success rounded-pill px-3" id="btnExportPayroll" data-tour="payroll-btn-export">
                                 <i class="fas fa-file-excel me-1"></i>Export Payroll
                             </button>
                         </form>
@@ -149,7 +149,7 @@
                 </div>
 
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 payroll-runs-table">
+                    <table class="table table-hover align-middle mb-0 payroll-runs-table" data-tour="payroll-runs-table">
                         <thead class="bg-light">
                             <tr>
                                 <th class="py-3 px-3">RUN PERIOD</th>
@@ -175,7 +175,7 @@
                                 <?php foreach ($payroll_runs as $run): ?>
                                     <tr>
                                         <td class="px-3 fw-bold text-dark">
-                                            <?= htmlspecialchars($run['payroll_month'] . ' ' . $run['payroll_year']) ?>
+                                             <?= htmlspecialchars($run['payroll_month'] . ' ' . $run['payroll_year']) ?>
                                             <div class="small text-muted fw-normal">Run Date: <?= date('d M, Y', strtotime($run['run_date'])) ?></div>
                                         </td>
                                         <td class="px-3 fw-bold"><?= (int)$run['total_staff_count'] ?></td>
@@ -191,7 +191,7 @@
                                                 <span class="badge bg-warning text-dark px-3 py-1.5 rounded-pill"><i class="fas fa-edit me-1"></i>Draft</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td class="px-3 text-end payroll-run-actions-cell">
+                                        <td class="px-3 text-end payroll-run-actions-cell" data-tour="payroll-run-actions">
                                             <div class="dropdown payroll-run-actions">
                                                 <button type="button"
                                                         class="btn btn-sm payroll-action-menu-btn"
@@ -253,13 +253,13 @@
             <div class="row g-4">
                 <!-- Configuration Form -->
                 <div class="col-lg-5">
-                    <div class="card payroll-card p-4">
+                    <div class="card payroll-card p-4" data-tour="payroll-struct-card">
                         <h5 class="fw-bold mb-3 text-dark d-flex align-items-center">
                             <i class="fas fa-sliders-h me-2 text-primary"></i>Configure Staff Salary
                         </h5>
                         <p class="text-muted small mb-4">Enter the gross salary. Allowances are dynamically allocated using the institution payroll formula.</p>
 
-                        <form id="salaryStructureForm" method="POST" data-ajax-self="true">
+                        <form id="salaryStructureForm" method="POST" data-ajax-self="true" data-tour="payroll-struct-form">
                             <div class="mb-3">
                                 <label class="form-label small fw-bold text-dark">Staff Member *</label>
                                 <select class="form-select rounded-3 bg-light border-0" name="staff_id" id="structStaffSelect" required>
@@ -279,12 +279,12 @@
                                 </div>
                                 <div class="col-6">
                                     <label class="form-label small fw-bold text-dark">Monthly Gross Pay (PKR) *</label>
-                                    <input type="number" step="0.01" class="form-control rounded-3 bg-light border-0 fw-bold text-primary" name="gross_salary" id="grossSalaryInput" placeholder="100,000" required>
+                                    <input type="number" step="0.01" class="form-control rounded-3 bg-light border-0 fw-bold text-primary" name="gross_salary" id="grossSalaryInput" placeholder="100,000" required data-tour="payroll-gross-input">
                                 </div>
                             </div>
 
-                            <!-- Dynamic 63/17/10/5/5 Breakdown Preview -->
-                            <div class="p-3 bg-light rounded-4 mb-3 border">
+                            <!-- Dynamic Allocation Preview -->
+                            <div class="p-3 bg-light rounded-4 mb-3 border" data-tour="payroll-breakdown-preview">
                                 <div class="small fw-bold text-muted mb-2 text-uppercase payroll-preview-label">Live Allocation Preview</div>
                                 <div class="d-flex flex-wrap gap-1">
                                     <span class="breakdown-badge bg-basic">Basic: <strong id="lblBasic">Rs. 0</strong></span>
@@ -1446,12 +1446,12 @@
 </div>
 
 <!-- Compile Monthly Payroll Modal -->
-<div class="modal fade" id="compilePayrollModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="compilePayrollModal" tabindex="-1" aria-hidden="true" data-tour="payroll-modal-compile">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
             <div class="modal-header border-0 pb-0">
                 <h5 class="fw-bold text-dark mb-0"><i class="fas fa-calculator me-2 text-primary"></i>Compile Monthly Payroll</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" data-tour="payroll-modal-compile-close"></button>
             </div>
             <div class="modal-body p-4">
                 <p class="text-muted small mb-4">Executes the compilation pipeline across all active staff salary structures. Applies gross allowances, statutory EOBI deductions, and net pay calculations.</p>
@@ -1460,7 +1460,7 @@
                     <div class="row g-3 mb-4">
                         <div class="col-6">
                             <label class="form-label small fw-bold">Select Month</label>
-                            <select class="form-select rounded-3 bg-light border-0" name="month" required>
+                            <select class="form-select rounded-3 bg-light border-0" name="month" required data-tour="payroll-compile-month">
                                 <?php for ($m = 1; $m <= 12; $m++): ?>
                                     <option value="<?= date('F', mktime(0, 0, 0, $m, 1)) ?>" <?= $m == date('n') ? 'selected' : '' ?>>
                                         <?= date('F', mktime(0, 0, 0, $m, 1)) ?>
@@ -1470,11 +1470,11 @@
                         </div>
                         <div class="col-6">
                             <label class="form-label small fw-bold">Select Year</label>
-                            <input type="number" class="form-control rounded-3 bg-light border-0" name="year" min="2000" max="<?= date('Y') + 1 ?>" value="<?= date('Y') ?>" required>
+                            <input type="number" class="form-control rounded-3 bg-light border-0" name="year" min="2000" max="<?= date('Y') + 1 ?>" value="<?= date('Y') ?>" required data-tour="payroll-compile-year">
                         </div>
                     </div>
 
-                    <button type="submit" class="btn btn-primary w-100 rounded-pill py-2.5 fw-bold shadow-sm">
+                    <button type="submit" class="btn btn-primary w-100 rounded-pill py-2.5 fw-bold shadow-sm" data-tour="payroll-compile-submit">
                         <i class="fas fa-play me-2"></i>Compile &amp; Generate Run
                     </button>
                 </form>

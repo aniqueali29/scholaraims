@@ -30,13 +30,13 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 
 <?php if (!$isAjax) include('../includes/layout/nav.php'); ?>
 
-<div class="sa-module-page finance-container">
+<div class="sa-module-page finance-container" data-tour="daybook-container">
 
     <?php
     require_once __DIR__ . '/../layout/page_header.php';
     ob_start();
     ?>
-    <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#postVoucherModal">
+    <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm fw-bold" data-bs-toggle="modal" data-bs-target="#postVoucherModal" data-tour="daybook-btn-post">
         <i class="ti ti-plus me-1"></i>Post Voucher
     </button>
     <?php
@@ -52,7 +52,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
     <!-- Overview Metrics Cards -->
     <div class="row g-3 mb-4">
         <div class="col-sm-6 col-xl-3">
-            <div class="card daybook-card p-3">
+            <div class="card daybook-card p-3" data-tour="daybook-kpi-cash">
                 <div class="daybook-metric-title text-success mb-1">Cash in Hand</div>
                 <div class="daybook-metric-value text-dark mb-1 font-monospace" id="metricCashClosing">
                     <?= $currency ?> <?= number_format((float)($summary['cash_closing'] ?? 0), 2) ?>
@@ -63,7 +63,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
             </div>
         </div>
         <div class="col-sm-6 col-xl-3">
-            <div class="card daybook-card p-3">
+            <div class="card daybook-card p-3" data-tour="daybook-kpi-bank">
                 <div class="daybook-metric-title text-info mb-1">Bank Accounts</div>
                 <div class="daybook-metric-value text-dark mb-1 font-monospace" id="metricBankClosing">
                     <?= $currency ?> <?= number_format((float)($summary['bank_closing'] ?? 0), 2) ?>
@@ -74,7 +74,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
             </div>
         </div>
         <div class="col-sm-6 col-xl-3">
-            <div class="card daybook-card p-3">
+            <div class="card daybook-card p-3" data-tour="daybook-kpi-accounts">
                 <div class="daybook-metric-title text-primary mb-1">Active Accounts</div>
                 <div class="daybook-metric-value text-primary mb-1 font-monospace">
                     <?= count($accounts) ?>
@@ -85,7 +85,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
             </div>
         </div>
         <div class="col-sm-6 col-xl-3">
-            <div class="card daybook-card p-3">
+            <div class="card daybook-card p-3" data-tour="daybook-kpi-types">
                 <div class="daybook-metric-title text-warning mb-1">Voucher Types</div>
                 <div class="daybook-metric-value text-dark mb-1 font-monospace">
                     <?= count($voucher_types) ?>
@@ -98,34 +98,34 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
     </div>
 
     <!-- Navigation Pills Bar -->
-    <ul class="nav nav-pills mb-4 payroll-tabbar finance-tabbar sa-pill-tabbar" id="daybookTabs" role="tablist">
+    <ul class="nav nav-pills mb-4 payroll-tabbar finance-tabbar sa-pill-tabbar" id="daybookTabs" role="tablist" data-tour="daybook-tabs">
         <li class="nav-item">
             <button class="nav-link <?= $active_tab === 'daybook' ? 'active' : '' ?>"
-                    id="tab-daybook-btn" data-bs-toggle="tab" data-bs-target="#pane-daybook" data-tab-name="daybook" type="button" role="tab">
+                    id="tab-daybook-btn" data-bs-toggle="tab" data-bs-target="#pane-daybook" data-tab-name="daybook" type="button" role="tab" data-tour="daybook-tab-journal">
                 <i class="fas fa-calendar-day me-2"></i>Daily Daybook
             </button>
         </li>
         <li class="nav-item">
             <button class="nav-link <?= $active_tab === 'vouchers' ? 'active' : '' ?>"
-                    id="tab-vouchers-btn" data-bs-toggle="tab" data-bs-target="#pane-vouchers" data-tab-name="vouchers" type="button" role="tab">
+                    id="tab-vouchers-btn" data-bs-toggle="tab" data-bs-target="#pane-vouchers" data-tab-name="vouchers" type="button" role="tab" data-tour="daybook-tab-vouchers">
                 <i class="fas fa-file-invoice-dollar me-2"></i>Posted Vouchers
             </button>
         </li>
         <li class="nav-item">
             <button class="nav-link <?= $active_tab === 'accounts' ? 'active' : '' ?>"
-                    id="tab-accounts-btn" data-bs-toggle="tab" data-bs-target="#pane-accounts" data-tab-name="accounts" type="button" role="tab">
+                    id="tab-accounts-btn" data-bs-toggle="tab" data-bs-target="#pane-accounts" data-tab-name="accounts" type="button" role="tab" data-tour="daybook-tab-accounts">
                 <i class="fas fa-sitemap me-2"></i>Chart of Accounts
             </button>
         </li>
         <li class="nav-item">
             <button class="nav-link <?= $active_tab === 'types' ? 'active' : '' ?>"
-                    id="tab-types-btn" data-bs-toggle="tab" data-bs-target="#pane-types" data-tab-name="types" type="button" role="tab">
+                    id="tab-types-btn" data-bs-toggle="tab" data-bs-target="#pane-types" data-tab-name="types" type="button" role="tab" data-tour="daybook-tab-types">
                 <i class="fas fa-tags me-2"></i>Voucher Types
             </button>
         </li>
         <li class="nav-item">
             <button class="nav-link <?= $active_tab === 'mappings' ? 'active' : '' ?>"
-                    id="tab-mappings-btn" data-bs-toggle="tab" data-bs-target="#pane-mappings" data-tab-name="mappings" type="button" role="tab">
+                    id="tab-mappings-btn" data-bs-toggle="tab" data-bs-target="#pane-mappings" data-tab-name="mappings" type="button" role="tab" data-tour="daybook-tab-mappings">
                 <i class="fas fa-link me-2"></i>Automated Mappings
             </button>
         </li>

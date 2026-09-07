@@ -18,8 +18,8 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
             <div class="d-flex align-items-center gap-2">
                 <label for="daybookDateInput" class="small fw-semibold text-muted mb-0">Reconciliation Date:</label>
                 <input type="date" id="daybookDateInput" class="form-control form-control-sm rounded-pill px-3 shadow-none border daybook-date-filter" 
-                       value="<?= htmlspecialchars($filter_date, ENT_QUOTES, 'UTF-8') ?>">
-                <button type="button" id="btnTodayShortcut" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
+                       value="<?= htmlspecialchars($filter_date, ENT_QUOTES, 'UTF-8') ?>" data-tour="daybook-date-filter">
+                <button type="button" id="btnTodayShortcut" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold" data-tour="daybook-today-shortcut">
                     Today
                 </button>
             </div>
@@ -27,7 +27,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 
         <div class="row g-4">
             <!-- Cashbook Summary Column -->
-            <div class="col-lg-6">
+            <div class="col-lg-6" data-tour="daybook-cashbook-summary">
                 <div class="p-3 rounded-4 border bg-light h-100">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <span class="badge rounded-pill bg-success-subtle text-success fw-bold px-3 py-2 fs-7">
@@ -66,7 +66,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
             </div>
 
             <!-- Bankbook Summary Column -->
-            <div class="col-lg-6">
+            <div class="col-lg-6" data-tour="daybook-bankbook-summary">
                 <div class="p-3 rounded-4 border bg-light h-100">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <span class="badge rounded-pill bg-info-subtle text-info fw-bold px-3 py-2 fs-7">

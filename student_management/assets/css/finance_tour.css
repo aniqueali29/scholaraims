@@ -1,0 +1,217 @@
+/**
+ * ScholarAIMS - Interactive Guided Tour Styling (Driver.js Overrides)
+ * Clean, modern, accessible popover design for campus staff training
+ */
+
+/* Elevate Driver.js overlay above Bootstrap modals (fees.css modal is 99999) */
+.driver-overlay {
+    z-index: 100001 !important;
+}
+
+/* Ensure Driver popover is always above the overlay and all page elements */
+.driver-popover {
+    z-index: 1000000000 !important;
+    background: #ffffff !important;
+    color: #1e293b !important;
+    border-radius: 14px !important;
+    box-shadow: 0 20px 35px -5px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.05) !important;
+    padding: 1.25rem 1.35rem !important;
+    max-width: 380px !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+    border: none !important;
+}
+
+/* Unmistakable, high-contrast spotlight ring on the active element */
+#main-wrapper .driver-active-element,
+#module-content .driver-active-element,
+.modal .driver-active-element,
+body .driver-active-element,
+body .driver-active-element:focus,
+body .driver-active-element:focus-visible {
+    outline: 3.5px solid #4f46e5 !important;
+    outline-offset: 2.5px !important;
+    border-color: #4f46e5 !important;
+    box-shadow: 0 0 0 5px rgba(79, 70, 229, 0.35), 0 0 25px rgba(79, 70, 229, 0.45) !important;
+    transition: outline 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease !important;
+    animation: tourActivePulse 2s infinite ease-in-out !important;
+}
+
+/* Prevent full-screen modal wrapper itself from drawing an outline around the whole viewport */
+.modal.driver-active-element {
+    outline: none !important;
+    box-shadow: none !important;
+    animation: none !important;
+}
+
+/* Form input, select, textarea styling when active in tour */
+input.driver-active-element,
+select.driver-active-element,
+textarea.driver-active-element,
+.modal input.driver-active-element,
+.modal select.driver-active-element,
+.modal textarea.driver-active-element {
+    background-color: #eef2ff !important;
+    border-color: #4f46e5 !important;
+    color: #1e1b4b !important;
+    font-weight: 600 !important;
+}
+
+/* Button & action control styling when active in tour */
+button.driver-active-element,
+.btn.driver-active-element,
+.btn-close.driver-active-element {
+    outline: 3.5px solid #4f46e5 !important;
+    outline-offset: 3px !important;
+    box-shadow: 0 0 0 5px rgba(79, 70, 229, 0.4), 0 0 20px rgba(79, 70, 229, 0.5) !important;
+}
+
+@keyframes tourActivePulse {
+    0%, 100% {
+        outline-color: #4f46e5;
+        box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.3), 0 0 16px rgba(79, 70, 229, 0.4);
+    }
+    50% {
+        outline-color: #6366f1;
+        box-shadow: 0 0 0 7px rgba(99, 102, 241, 0.45), 0 0 28px rgba(99, 102, 241, 0.55);
+}
+
+.driver-popover-title {
+    font-size: 1.05rem !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    margin-bottom: 0.65rem !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.5rem !important;
+}
+
+.driver-popover-title::before {
+    content: "\f0eb";
+    font-family: "Font Awesome 6 Free";
+    font-weight: 900;
+    color: #4f46e5;
+    font-size: 0.95rem;
+}
+
+.driver-popover-description {
+    font-size: 0.88rem !important;
+    line-height: 1.55 !important;
+    color: #334155 !important;
+    margin-bottom: 0.85rem !important;
+}
+
+.driver-popover-footer {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    margin-top: 0.75rem !important;
+    padding-top: 0.75rem !important;
+    border-top: 1px solid #f1f5f9 !important;
+}
+
+.driver-popover-progress-text {
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    color: #64748b !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.04em !important;
+}
+
+.driver-popover-prev-btn,
+.driver-popover-next-btn,
+.driver-popover-close-btn {
+    border-radius: 8px !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    padding: 0.4rem 0.85rem !important;
+    transition: all 0.2s ease !important;
+}
+
+.driver-popover-prev-btn {
+    background: #f8fafc !important;
+    color: #475569 !important;
+    border: 1px solid #cbd5e1 !important;
+    text-shadow: none !important;
+}
+
+.driver-popover-prev-btn:hover {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+
+.driver-popover-next-btn {
+    background: #4f46e5 !important;
+    color: #ffffff !important;
+    border: 1px solid #4338ca !important;
+    text-shadow: none !important;
+    box-shadow: 0 2px 4px rgba(79, 70, 229, 0.25) !important;
+}
+
+.driver-popover-next-btn:hover {
+    background: #4338ca !important;
+}
+
+.driver-popover-close-btn {
+    color: #94a3b8 !important;
+    font-size: 1.25rem !important;
+    top: 10px !important;
+    right: 12px !important;
+}
+
+.driver-popover-close-btn:hover {
+    color: #ef4444 !important;
+}
+
+/* Tour Content Formatting Inside Popover */
+.tour-step-content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.tour-step-purpose {
+    color: #1e293b;
+    font-weight: 500;
+}
+
+.tour-step-usage {
+    background: #f8fafc;
+    border-left: 3px solid #3b82f6;
+    padding: 0.45rem 0.65rem;
+    border-radius: 0 6px 6px 0;
+    font-size: 0.82rem;
+    color: #334155;
+}
+
+.tour-step-avoid {
+    background: #fef2f2;
+    border-left: 3px solid #ef4444;
+    padding: 0.45rem 0.65rem;
+    border-radius: 0 6px 6px 0;
+    font-size: 0.82rem;
+    color: #991b1b;
+}
+
+/* Small keyboard shortcut badge shown on tour launch */
+.tour-launch-toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 1050;
+    background: #0f172a;
+    color: #f8fafc;
+    padding: 0.75rem 1.15rem;
+    border-radius: 50px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+    font-size: 0.85rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    animation: tourToastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes tourToastIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+}

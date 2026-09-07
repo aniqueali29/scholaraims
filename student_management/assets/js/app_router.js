@@ -37,6 +37,8 @@
     'fee_reports': 'fee-reports',
     'finance_settings': 'finance-settings',
     'finance_settings.php': 'finance-settings',
+    'finance_help': 'finance-help',
+    'finance_help.php': 'finance-help',
     'manage_classes': 'classes',
     'registration_builder': 'reg-builder',
     'performance': 'performance',

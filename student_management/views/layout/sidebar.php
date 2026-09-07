@@ -41,7 +41,8 @@ $can_see_fee_reports = $has_finance_module && (checkPermission('finance') || che
 $can_see_payroll = $has_finance_module && (checkPermission('finance') || checkPermission('staff_management') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin']));
 $can_see_daybook = $has_finance_module && (checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'accountant']));
 $can_see_finance_settings = $has_finance_module && (checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin']));
-$show_finance = ($can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_fee_reports || $can_see_payroll || $can_see_daybook || $can_see_finance_settings);
+$can_see_finance_help = $has_finance_module && ($can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_fee_reports || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || in_array($_SESSION['role'] ?? '', ['super_admin', 'admin', 'institution_admin', 'accountant', 'staff'], true));
+$show_finance = ($can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_fee_reports || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || $can_see_finance_help);
 
 // 6. Online Admissions
 $can_see_registration_records = isModuleEnabled('registration', $institution) && checkPermission('registration_records');
@@ -357,6 +358,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="finance_settings.php" data-module="finance_settings">
                         <span><i class="ti ti-settings"></i></span>
                         <span class="hide-menu">Finance Settings</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_finance_help): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="finance_help.php" data-module="finance_help.php">
+                        <span><i class="ti ti-help-circle"></i></span>
+                        <span class="hide-menu">Finance Help</span>
                       </a>
                     </li>
                   <?php endif; ?>

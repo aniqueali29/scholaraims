@@ -13,11 +13,11 @@
             <p class="text-muted small mb-0 fees-subheading">Manage fee plans, categories and quick fee types for your institution.</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-fee-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2" data-fees-action="open-plan-modal">
+            <button type="button" class="btn btn-fee-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2" data-fees-action="open-plan-modal" data-tour="fees-btn-create-plan">
                 <i class="fas fa-layer-group"></i>
                 <span>Create Fee Plan</span>
             </button>
-            <button type="button" class="btn btn-fee-outline rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2" data-fees-action="open-structure-modal">
+            <button type="button" class="btn btn-fee-outline rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2" data-fees-action="open-structure-modal" data-tour="fees-btn-quick-type">
                 <i class="fas fa-plus"></i>
                 <span>Quick Fee Type</span>
             </button>
@@ -31,7 +31,7 @@
             <span class="badge rounded-pill px-3 py-2 fw-bold badge-fee-plans">FEE PLANS</span>
             <small class="text-muted fees-plans-desc">Grouped multi-line fee structures (e.g. Admission Package, Tuition Breakdown)</small>
         </div>
-        <div class="row g-4">
+        <div class="row g-4" data-tour="fees-plans-grid">
             <?php
             $plan_type_meta = [
                 'admission'    => ['label'=>'Admission',    'color'=>'#0ea5e9', 'bg'=>'#e0f2fe', 'icon'=>'fa-door-open'],
@@ -127,7 +127,7 @@
 
     <!-- ── QUICK FEE TYPES (fee_structures) ──────────────── -->
     <?php if (!empty($structures)): ?>
-    <div class="mt-4">
+    <div class="mt-4" data-tour="fees-structures-list">
         <div class="d-flex align-items-center gap-2 mb-3">
             <span class="badge rounded-pill px-3 py-1.5 fw-bold badge-quick-fee-types">QUICK FEE TYPES</span>
             <small class="text-muted fees-quick-desc-header">Simple single-amount fee types used for bulk invoice generation</small>

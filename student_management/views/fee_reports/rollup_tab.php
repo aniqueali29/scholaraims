@@ -52,7 +52,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <?php if ($reconStatus === 'HEALTHY'): ?>
                     <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill font-size-12">
-                        <i class="fas fa-check-circle me-1"></i> Sub-Ledgers Reconciled
+                        <i class="fas fa-check-circle me-1"></i> Posting Ledgers Reconciled
                     </span>
                 <?php elseif ($reconStatus === 'WARNING'): ?>
                     <span class="badge bg-warning-subtle text-warning-emphasis border border-warning px-3 py-2 rounded-pill font-size-12">
@@ -60,7 +60,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
                     </span>
                 <?php else: ?>
                     <span class="badge bg-danger-subtle text-danger border border-danger px-3 py-2 rounded-pill font-size-12">
-                        <i class="fas fa-exclamation-circle me-1"></i> Action Required
+                        <i class="fas fa-exclamation-circle me-1"></i> Needs Review
                     </span>
                 <?php endif; ?>
 
@@ -84,7 +84,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
                         <i class="fas <?= $reconStatus === 'ACTION_REQUIRED' ? 'fa-exclamation-circle' : 'fa-exclamation-triangle' ?>"></i>
                     </div>
                     <div class="flex-grow-1">
-                        <h6 class="fw-bold mb-1">Sub-Ledger Reconciliation Notice</h6>
+                        <h6 class="fw-bold mb-1">Posting Reconciliation Notice</h6>
                         <ul class="mb-0 ps-3 font-size-13">
                             <?php foreach ($warnings as $warning): ?>
                                 <li><?= htmlspecialchars($warning) ?></li>
@@ -316,12 +316,12 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
             </div>
         </div>
 
-        <!-- Sub-Ledger Posting & Audit Health Matrix -->
+        <!-- Module Posting & Audit Health Matrix -->
         <div class="p-3 rounded-3 border bg-white shadow-none">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom gap-2">
                 <div>
                     <h6 class="fw-bold text-dark mb-0">
-                        <i class="fas fa-balance-scale text-primary me-2"></i>Sub-Ledger to General Daybook Posting Audit
+                        <i class="fas fa-balance-scale text-primary me-2"></i>Module Posting Audit
                     </h6>
                     <p class="text-muted font-size-12 mb-0">
                         Verifies that transactional modules have corresponding automated voucher entries in the Daybook.
@@ -337,7 +337,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
                 <table class="table table-hover align-middle font-size-13 mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th class="fw-semibold text-muted">Sub-Ledger Module</th>
+                            <th class="fw-semibold text-muted">Posting Ledger Module</th>
                             <th class="fw-semibold text-muted text-end">Captured Total</th>
                             <th class="fw-semibold text-muted text-end">Posted to Daybook</th>
                             <th class="fw-semibold text-muted text-end">Unposted Variance</th>
