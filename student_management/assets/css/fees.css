@@ -1091,3 +1091,92 @@
         flex: 0 0 auto;
     }
 }
+
+/* ==========================================================================
+   13. Expense Reports & Category Analytics (Phase 6)
+   ========================================================================== */
+
+.expense-report-card {
+    background: #ffffff;
+    border: 1px solid #f1f5f9;
+    border-radius: 1rem;
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.expense-report-card:hover {
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08);
+}
+
+.expense-kpi-icon-wrap {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    flex-shrink: 0;
+}
+
+.expense-kpi-danger {
+    background: rgba(239, 68, 68, 0.1);
+    color: #dc2626;
+}
+
+.expense-kpi-primary {
+    background: rgba(37, 99, 235, 0.1);
+    color: #2563eb;
+}
+
+.expense-kpi-warning {
+    background: rgba(245, 158, 11, 0.1);
+    color: #d97706;
+}
+
+.expense-kpi-info {
+    background: rgba(99, 102, 241, 0.1);
+    color: #4f46e5;
+}
+
+.expense-cat-progress {
+    height: 7px;
+    background-color: #f1f5f9;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.expense-cat-bar {
+    border-radius: 999px;
+    background: linear-gradient(90deg, #4b49ac, #2563eb);
+}
+
+.expense-top-table th {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #64748b;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.expense-top-table td {
+    font-size: 0.85rem;
+    padding: 0.65rem 0.75rem;
+}
+
+.expense-trend-chart-wrap {
+    min-height: 220px;
+}
+
+.expense-category-scroll {
+    max-height: 310px;
+}
+
+.expense-mini-badge {
+    font-size: 0.68rem;
+}
+
+.expense-cat-bar {
+    height: 100%;
+    width: 0;
+}

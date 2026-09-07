@@ -44,8 +44,8 @@ exp_assert(str_contains($expCode, "checkPermission('finance')"), "expense_manage
 exp_assert(str_contains($expCode, "case 'add_expense':"), "expense_management.php handles add_expense action");
 exp_assert(str_contains($expCode, "case 'delete_expense':"), "expense_management.php handles delete_expense action");
 exp_assert(str_contains($expCode, "hash_equals(\$_SESSION['csrf_token']"), "expense_management.php enforces CSRF validation");
-exp_assert(str_contains($expCode, "getExpenses()"), "expense_management.php calls FeeService getExpenses");
-exp_assert(str_contains($expCode, "getExpenseMetrics()"), "expense_management.php calls FeeService getExpenseMetrics");
+exp_assert(str_contains($expCode, "getExpenses") || str_contains($expCode, "getExpenseReport"), "expense_management.php calls FeeService getExpenses or getExpenseReport");
+exp_assert(str_contains($expCode, "getExpenseMetrics") || str_contains($expCode, "getExpenseReport"), "expense_management.php calls FeeService getExpenseMetrics or getExpenseReport");
 
 // 5. Inspect student_management/views/layout/sidebar.php
 echo "\n5. Checking sidebar.php...\n";

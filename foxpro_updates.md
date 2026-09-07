@@ -45,6 +45,7 @@ Every finance feature must follow the project baseline:
 | Finance reports hub: other fees and fee-head categories | `other_fee.dbf`, `other_fee_ii.dbf`, `other_name.DBF`, SBTE/board fee reports | `/fee-reports` Other Fees / Fee Heads tab, `fee_invoice_items`, `FeeService::getPaymentReport()` | Implemented / Phase 4 complete | Normalized `fee_invoice_items` ledger. Rollup prefers item rows with graceful fallback to title for legacy invoices. Reports declare `is_line_itemized = true`, `'mixed'`, or `false`. |
 | Finance reports hub: general ledger & daybook analytics | `vouch.dbf`, `cash_rec`, `bank_rec`, balance sheets | `/fee-reports` General Ledger tab, `DaybookService.php`, `FeeService.php` | Implemented / Phase 5 complete | Trial Balance with debit/credit double-entry reconciliation, Cash Book, Bank Book, Voucher Summary (CRV/BRV/CPV/BPV/JV), Fee Collection Reconciliation, and Receivable Aging. |
 | Cheque payroll register/export | `salary72.frx` legacy parity | `PayrollService.php`, `StaffService.php`, `student_management/export_payroll.php`, payroll views/assets | Implemented | Tenant-scoped cheque register query, separate bank/cheque disbursement tabs, formula-sanitized CSV export, formal signature layout, and dedicated Daybook BPV hooks (`payroll_run_cheque`). |
+| Standalone expense tracking & reports | operational expense ledgers, petty cash | `FeeService.php`, `student_management/expense_management.php`, `modal_expense.php`, `tab_expenses.php` | Implemented / Phase 6.1 complete | Standalone module with period/category filters, KPI metrics, 6-month monthly trend bar chart, category breakdown with progress bars, top outflows, and formula-protected CSV export. |
 
 ## Completed Productization Updates
 
@@ -219,26 +220,23 @@ Implemented behavior:
 
 #### P1 — Finance Reports Phase 6: Expenses, Payroll, and Statutory Dashboards
 
-Current status: **Planned / module boundary decision needed**.
+Current status: **In Progress — Phase 6.1 (Expense Reports & Category Analytics) Completed**.
 
-Remaining behavior to implement or verify:
+Completed in Phase 6.1:
+- **Dedicated Expense Reports**: Added directly inside the standalone Expense Management module (`student_management/expense_management.php`).
+- **Domain Service Layer**: `FeeService::getExpenseReport()` supporting period presets (`today`, `this_week`, `this_month`, `this_year`, `all`, `custom`), category filtering, summary KPIs (`total_amount`, `avg_amount`, `max_amount`, `count`), category breakdown with percentages, trailing 6-month monthly spending trend (anchor-calculated to prevent day 31 month-rollover bugs), and top 5 highest outflows.
+- **Visual Analytics**: Interactive 6-month spending trend bar chart powered by locally vendored Chart.js (`assets/vendors/chart.js/chart.umd.js`) with accessible data fallback grid; category breakdown card with animated progress bars.
+- **Period & Category Filtering**: Quick preset selector, category dropdown, dynamic start/end date inputs, and active filter criteria indicator.
+- **Sanitized CSV Export**: `FeeService::exportExpensesCsv()` with UTF-8 BOM, report metadata summary, and formula injection protection (`'` prefix on `=`, `+`, `-`, `@`, `\t`, `\r`).
+- **Clean Separation & Verification**: Completely decoupled from Fee Management (`fees.php`), preserving `#expenseModal` and full expense record tracker; verified via `tests/test_expense_separation.php`, `tests/test_expense_reports.php`, and Playwright E2E spec `48_expense_management_separation.spec.js`.
 
-- Expense summaries and category reports.
-- Payroll run summaries, disbursement mode analytics, and cheque/bank/cash breakdowns.
-- EOBI contribution reports.
-- SESSI contribution reports.
-- Income tax withholding reports.
-- Cross-module finance dashboard summaries without duplicating payroll/statutory business logic.
-
-Suggested starting files:
-
-- `includes/PayrollService.php`
-- `student_management/payroll.php`
-- `student_management/views/payroll/*`
-- `student_management/finance_settings.php`
-- `student_management/views/finance_settings/*`
-- `tests/test_payroll_and_eobi_lifecycle.php`
-- `tests/test_finance_settings_consolidation.php`
+Remaining in Phase 6:
+- Payroll run summaries, disbursement mode analytics, and cheque/bank/cash register reports.
+- EOBI monthly contribution schedule and export.
+- SESSI statutory contribution schedule and export.
+- Income tax withholding annual/monthly summary reports.
+- Cross-module finance dashboard rollup without duplicating payroll/statutory business logic.
+- Advanced operational expense items (vendor master, approval workflows, Daybook CPV auto-posting).
 
 #### P1 — SBTE Examination & Sessional Marks Full Module
 

@@ -79,14 +79,25 @@ test.describe('Phase 4.3 — Expense Management Separation QA Suite', () => {
 
     // Assert page elements
     await expect(page.locator('.expense-tracker-title')).toBeVisible({ timeout: 15000 });
-    await expect(page.locator('.finance-container').locator('text=Expense Management')).toBeVisible();
+    await expect(page.locator('.finance-container').locator('text=Expense Management').first()).toBeVisible();
 
-    // Verify 3 KPI cards
+    // Verify Filter Bar
+    await expect(page.locator('#filterPreset')).toBeVisible();
+    await expect(page.locator('#filterCategory')).toBeVisible();
+
+    // Verify 4 KPI cards
     await expect(page.locator('.stat-card', { hasText: 'TOTAL EXPENSES' })).toBeVisible();
-    await expect(page.locator('.stat-card', { hasText: 'THIS MONTH' })).toBeVisible();
+    await expect(page.locator('.stat-card', { hasText: 'AVERAGE EXPENSE' })).toBeVisible();
+    await expect(page.locator('.stat-card', { hasText: 'HIGHEST OUTFLOW' })).toBeVisible();
     await expect(page.locator('.stat-card', { hasText: 'RECORDED ENTRIES' })).toBeVisible();
 
-    // Verify Record Expense button exists
+    // Verify Visual Analytics: Spending Trend & Category Breakdown
+    await expect(page.locator('text=Spending Trend')).toBeVisible();
+    await expect(page.locator('#expenseTrendChart')).toBeVisible();
+    await expect(page.locator('text=Category Breakdown')).toBeVisible();
+
+    // Verify Export CSV and Record Expense buttons
+    await expect(page.locator('a[href*="action=export_csv"]')).toBeVisible();
     const recordBtn = page.locator('[data-fees-action="open-expense-modal"]').first();
     await expect(recordBtn).toBeVisible();
 

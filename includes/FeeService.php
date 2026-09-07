@@ -1222,8 +1222,319 @@ class FeeService {
     }
 
     /**
-     * Record Staff Salary
+     * Get Dedicated Expense Report & Analytics Data
      */
+    public function getExpenseReport(string $filterPreset = 'this_month', string $customStart = '', string $customEnd = '', ?string $categoryFilter = null): array {
+        // Resolve date range from preset
+        $today = date('Y-m-d');
+        if ($filterPreset === 'today') {
+            $startDate = $today;
+            $endDate = $today;
+        } elseif ($filterPreset === 'this_week') {
+            $startDate = date('Y-m-d', strtotime('monday this week'));
+            $endDate = date('Y-m-d', strtotime('sunday this week'));
+        } elseif ($filterPreset === 'this_year') {
+            $startDate = date('Y-01-01');
+            $endDate = date('Y-12-31');
+        } elseif ($filterPreset === 'all') {
+            $startDate = '2000-01-01';
+            $endDate = '2099-12-31';
+        } elseif ($filterPreset === 'custom' && !empty($customStart) && !empty($customEnd)) {
+            $startDate = $customStart;
+            $endDate = $customEnd;
+        } else {
+            $filterPreset = 'this_month';
+            $startDate = date('Y-m-01');
+            $endDate = date('Y-m-t');
+        }
+
+        $category = !empty($categoryFilter) ? trim($categoryFilter) : null;
+
+        // 1. KPI Summary Metrics
+        $totalAmount = 0.0;
+        $count = 0;
+        $avgAmount = 0.0;
+        $maxAmount = 0.0;
+
+        $kpiSql = "SELECT
+            COUNT(*) as total_count,
+            COALESCE(SUM(amount), 0) as total_amount,
+            COALESCE(AVG(amount), 0) as avg_amount,
+            COALESCE(MAX(amount), 0) as max_amount
+            FROM expenses
+            WHERE institution_id = ? AND expense_date BETWEEN ? AND ?";
+
+        $params = [$this->institutionId, $startDate, $endDate];
+        $types = "iss";
+
+        if ($category !== null) {
+            $kpiSql .= " AND category = ?";
+            $params[] = $category;
+            $types .= "s";
+        }
+
+        $stmt = $this->conn->prepare($kpiSql);
+        if ($stmt) {
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $kpiRes = $stmt->get_result()->fetch_assoc();
+            $count = (int)($kpiRes['total_count'] ?? 0);
+            $totalAmount = (float)($kpiRes['total_amount'] ?? 0.0);
+            $avgAmount = (float)($kpiRes['avg_amount'] ?? 0.0);
+            $maxAmount = (float)($kpiRes['max_amount'] ?? 0.0);
+            $stmt->close();
+        }
+
+        // 2. Category Breakdown
+        $categoryBreakdown = [];
+        $catSql = "SELECT
+            category,
+            COUNT(*) as cat_count,
+            COALESCE(SUM(amount), 0) as cat_amount
+            FROM expenses
+            WHERE institution_id = ? AND expense_date BETWEEN ? AND ?";
+
+        $catParams = [$this->institutionId, $startDate, $endDate];
+        $catTypes = "iss";
+
+        if ($category !== null) {
+            $catSql .= " AND category = ?";
+            $catParams[] = $category;
+            $catTypes .= "s";
+        }
+        $catSql .= " GROUP BY category ORDER BY cat_amount DESC";
+
+        $catStmt = $this->conn->prepare($catSql);
+        if ($catStmt) {
+            $catStmt->bind_param($catTypes, ...$catParams);
+            $catStmt->execute();
+            $catRes = $catStmt->get_result();
+            while ($row = $catRes->fetch_assoc()) {
+                $amt = (float)$row['cat_amount'];
+                $pct = $totalAmount > 0 ? round(($amt / $totalAmount) * 100, 1) : 0.0;
+                $categoryBreakdown[] = [
+                    'category'     => $row['category'] ?: 'Uncategorized',
+                    'count'        => (int)$row['cat_count'],
+                    'total_amount' => $amt,
+                    'percentage'   => $pct,
+                ];
+            }
+            $catStmt->close();
+        }
+
+        // 3. 6-Month Spending Trend (Trailing 6 calendar months up to current date or period end)
+        $trendMonths = [];
+        $todayFirst = new DateTime(date('Y-m-01'));
+        try {
+            $cand = new DateTime($endDate);
+            // If candidate is in the future or preset is 'all', anchor at current month
+            if ($cand > $todayFirst || $filterPreset === 'all') {
+                $refMonth = $todayFirst;
+            } else {
+                $refMonth = new DateTime($cand->format('Y-m-01'));
+            }
+        } catch (Throwable $e) {
+            $refMonth = $todayFirst;
+        }
+
+        for ($i = 5; $i >= 0; $i--) {
+            $m = clone $refMonth;
+            if ($i > 0) {
+                $m->modify("-$i month");
+            }
+            $ym = $m->format('Y-m');
+            $label = $m->format('M Y');
+            $trendMonths[$ym] = [
+                'month_key'    => $ym,
+                'month_label'  => $label,
+                'total_amount' => 0.0,
+                'count'        => 0,
+            ];
+        }
+
+        $trendStart = array_key_first($trendMonths) . '-01';
+        $trendEnd = (new DateTime(array_key_last($trendMonths) . '-01'))->format('Y-m-t');
+
+        $trendSql = "SELECT
+            DATE_FORMAT(expense_date, '%Y-%m') as ym,
+            COUNT(*) as m_count,
+            COALESCE(SUM(amount), 0) as m_amount
+            FROM expenses
+            WHERE institution_id = ? AND expense_date BETWEEN ? AND ?";
+
+        $trendParams = [$this->institutionId, $trendStart, $trendEnd];
+        $trendTypes = "iss";
+        if ($category !== null) {
+            $trendSql .= " AND category = ?";
+            $trendParams[] = $category;
+            $trendTypes .= "s";
+        }
+        $trendSql .= " GROUP BY ym ORDER BY ym ASC";
+
+        $trendStmt = $this->conn->prepare($trendSql);
+        if ($trendStmt) {
+            $trendStmt->bind_param($trendTypes, ...$trendParams);
+            $trendStmt->execute();
+            $trendRes = $trendStmt->get_result();
+            while ($tRow = $trendRes->fetch_assoc()) {
+                $ymKey = $tRow['ym'];
+                if (isset($trendMonths[$ymKey])) {
+                    $trendMonths[$ymKey]['total_amount'] = (float)$tRow['m_amount'];
+                    $trendMonths[$ymKey]['count'] = (int)$tRow['m_count'];
+                }
+            }
+            $trendStmt->close();
+        }
+        $monthlyTrend = array_values($trendMonths);
+
+        // 4. Highest / Top Expenses (Top 5 in period)
+        $topExpenses = [];
+        $topSql = "SELECT e.*, u.name as added_by_name
+            FROM expenses e
+            LEFT JOIN users u ON e.added_by = u.id
+            WHERE e.institution_id = ? AND e.expense_date BETWEEN ? AND ?";
+        $topParams = [$this->institutionId, $startDate, $endDate];
+        $topTypes = "iss";
+        if ($category !== null) {
+            $topSql .= " AND e.category = ?";
+            $topParams[] = $category;
+            $topTypes .= "s";
+        }
+        $topSql .= " ORDER BY e.amount DESC, e.id DESC LIMIT 5";
+
+        $topStmt = $this->conn->prepare($topSql);
+        if ($topStmt) {
+            $topStmt->bind_param($topTypes, ...$topParams);
+            $topStmt->execute();
+            $topRes = $topStmt->get_result();
+            while ($row = $topRes->fetch_assoc()) {
+                $topExpenses[] = $row;
+            }
+            $topStmt->close();
+        }
+
+        // 5. Filtered Full Expense Records
+        $expenses = [];
+        $expSql = "SELECT e.*, u.name as added_by_name
+            FROM expenses e
+            LEFT JOIN users u ON e.added_by = u.id
+            WHERE e.institution_id = ? AND e.expense_date BETWEEN ? AND ?";
+        $expParams = [$this->institutionId, $startDate, $endDate];
+        $expTypes = "iss";
+        if ($category !== null) {
+            $expSql .= " AND e.category = ?";
+            $expParams[] = $category;
+            $expTypes .= "s";
+        }
+        $expSql .= " ORDER BY e.expense_date DESC, e.id DESC";
+
+        $expStmt = $this->conn->prepare($expSql);
+        if ($expStmt) {
+            $expStmt->bind_param($expTypes, ...$expParams);
+            $expStmt->execute();
+            $expRes = $expStmt->get_result();
+            while ($row = $expRes->fetch_assoc()) {
+                $expenses[] = $row;
+            }
+            $expStmt->close();
+        }
+
+        // 6. Distinct Category Catalog for this Institution
+        $categories = [];
+        $catListStmt = $this->conn->prepare("SELECT DISTINCT category FROM expenses WHERE institution_id = ? AND category IS NOT NULL AND TRIM(category) != '' ORDER BY category ASC");
+        if ($catListStmt) {
+            $catListStmt->bind_param("i", $this->institutionId);
+            $catListStmt->execute();
+            $catListRes = $catListStmt->get_result();
+            while ($cRow = $catListRes->fetch_assoc()) {
+                $categories[] = $cRow['category'];
+            }
+            $catListStmt->close();
+        }
+
+        return [
+            'filter_preset'      => $filterPreset,
+            'start_date'         => $startDate,
+            'end_date'           => $endDate,
+            'category_filter'    => $category,
+            'metrics'            => [
+                'total_amount' => $totalAmount,
+                'count'        => $count,
+                'avg_amount'   => $avgAmount,
+                'max_amount'   => $maxAmount,
+            ],
+            'category_breakdown' => $categoryBreakdown,
+            'monthly_trend'      => $monthlyTrend,
+            'top_expenses'       => $topExpenses,
+            'expenses'           => $expenses,
+            'categories'         => $categories,
+        ];
+    }
+
+    /**
+     * Export Filtered Expenses as CSV (with Formula Injection Protection)
+     */
+    public function exportExpensesCsv(array $filters = [], string $institutionName = ''): void {
+        $preset = $filters['filter'] ?? 'this_month';
+        $customStart = $filters['start_date'] ?? '';
+        $customEnd = $filters['end_date'] ?? '';
+        $category = !empty($filters['category']) ? trim($filters['category']) : null;
+
+        $report = $this->getExpenseReport($preset, $customStart, $customEnd, $category);
+        $expenses = $report['expenses'] ?? [];
+
+        $filename = 'expense_report_' . ($report['start_date'] ?? date('Y-m-d')) . '_to_' . ($report['end_date'] ?? date('Y-m-d')) . '.csv';
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+
+        $out = fopen('php://output', 'w');
+        if ($out) {
+            // UTF-8 BOM for Microsoft Excel compatibility
+            fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
+
+            $csvSanitize = function ($value) {
+                $str = (string)($value ?? '');
+                if (preg_match('/^[=\+\-\@\t\r]/', $str)) {
+                    return "'" . $str;
+                }
+                return $str;
+            };
+
+            fputcsv($out, array_map($csvSanitize, ['ScholarAIMS Expense Report', $institutionName ?: ('Institution #' . $this->institutionId), 'Period: ' . $report['start_date'] . ' to ' . $report['end_date']]));
+            fputcsv($out, array_map($csvSanitize, ['Total Expenses:', number_format($report['metrics']['total_amount'], 2), 'Total Records:', (string)$report['metrics']['count'], 'Average:', number_format($report['metrics']['avg_amount'], 2)]));
+            fputcsv($out, []); // Blank line
+
+            // Table Header
+            fputcsv($out, array_map($csvSanitize, ['#', 'Date', 'Title', 'Category', 'Amount', 'Added By', 'Description']));
+
+            // Rows
+            $idx = 1;
+            foreach ($expenses as $row) {
+                fputcsv($out, array_map($csvSanitize, [
+                    $idx++,
+                    $row['expense_date'],
+                    $row['title'],
+                    $row['category'],
+                    number_format((float)$row['amount'], 2, '.', ''),
+                    $row['added_by_name'] ?? 'Staff',
+                    $row['description'] ?? '',
+                ]));
+            }
+
+            fclose($out);
+        }
+        exit;
+    }
+
+    /**
+     * Record Staff Salary
     public function recordSalary(int $staffUserId, int $month, int $year, float $netSalary, string $remarks, int $adminUserId, string $userEmail): array {
         if ($month < 1 || $month > 12) return ['status' => 'error', 'message' => 'Invalid month. Must be between 1 and 12.'];
         if ($year < 2000 || $year > 2100) return ['status' => 'error', 'message' => 'Invalid year.'];
