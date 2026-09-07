@@ -79,6 +79,14 @@
                 window.openFeeReportPreview(docType, source);
                 return;
             }
+
+            const rollupExportBtn = event.target.closest('[data-rollup-export]');
+            if (rollupExportBtn) {
+                event.preventDefault();
+                const docType = rollupExportBtn.dataset.rollupExport || 'csv';
+                window.openFeeReportPreview(docType, 'finance_rollup');
+                return;
+            }
         });
 
         function filterFeeHeads(filterType, filterLabel) {

@@ -24,8 +24,7 @@ class PreviewService {
      * Resolve Preview Payload for Whitelisted Sources
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
-        // Whitelist preview sources explicitly; unknown modules fail closed.
-        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll'];
+        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -78,6 +77,8 @@ class PreviewService {
                 return $this->resolveLibraryAnalyticsData($docType, $params, $institutionName);
             case 'staff_payroll':
                 return $this->resolveStaffPayrollData($docType, $params, $institutionName);
+            case 'finance_rollup':
+                return $this->resolveFinanceRollupData($docType, $params, $institutionName);
             default:
                 return null;
         }
@@ -1440,6 +1441,94 @@ class PreviewService {
             'total_records' => count($rows),
             'summary_cards' => [
                 ['label' => 'Total Records', 'value' => (string)count($rows)],
+            ],
+            'pdf_columns' => $columns,
+            'filters' => $params
+        ];
+    }
+
+    /**
+     * Resolve Cross-Module Finance Rollup / Overview Preview Payload
+     */
+    private function resolveFinanceRollupData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/FinanceOverviewService.php');
+        $overviewService = new FinanceOverviewService($this->conn, $this->institutionId, $this->activeSessionId, $this->timezone);
+        $overview = $overviewService->getFinanceOverviewReport($params);
+
+        $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
+
+        $rows = [
+            [
+                'section' => '1. Operational Inflows (Fees)',
+                'metric' => 'Total Fee Collections Captured',
+                'amount' => number_format((float)($overview['fee_collections']['total_collected'] ?? 0), 2),
+                'status' => ($overview['fee_collections']['transaction_count'] ?? 0) . ' Transactions'
+            ],
+            [
+                'section' => '1. Operational Inflows (Fees)',
+                'metric' => 'Pending Receivables (Unpaid Student Fees)',
+                'amount' => number_format((float)($overview['receivables']['total_receivables'] ?? 0), 2),
+                'status' => ($overview['receivables']['defaulters_count'] ?? 0) . ' Defaulters'
+            ],
+            [
+                'section' => '2. Operational Outflows (Expenses)',
+                'metric' => 'Total Operating Expenses Incurred',
+                'amount' => number_format((float)($overview['expenses']['total_expenses'] ?? 0), 2),
+                'status' => ($overview['expenses']['expense_count'] ?? 0) . ' Recorded Vouchers'
+            ],
+            [
+                'section' => '3. Human Resources & Payroll',
+                'metric' => 'Net Payroll Disbursed / Payable',
+                'amount' => number_format((float)($overview['payroll']['total_net_disbursed'] ?? 0), 2),
+                'status' => ($overview['payroll']['disbursed_runs_count'] ?? 0) . ' Finalized Cycles (' . ($overview['payroll']['total_staff_paid'] ?? 0) . ' Staff)'
+            ],
+            [
+                'section' => '4. Statutory Liabilities',
+                'metric' => 'Total Statutory Burden (EOBI, SESSI, Tax)',
+                'amount' => number_format((float)($overview['statutory']['total_statutory_liability'] ?? 0), 2),
+                'status' => 'EOBI: ' . number_format((float)($overview['statutory']['eobi_total'] ?? 0), 2) . ' | SESSI: ' . number_format((float)($overview['statutory']['sessi_total'] ?? 0), 2) . ' | Tax: ' . number_format((float)($overview['statutory']['income_tax_total'] ?? 0), 2)
+            ],
+            [
+                'section' => '5. Daybook & Cash/Bank Movement',
+                'metric' => 'Net Operating Movement (CRV+BRV - CPV-BPV)',
+                'amount' => number_format((float)($overview['daybook_summary']['net_operating_movement'] ?? 0), 2),
+                'status' => 'Inflow: ' . number_format((float)($overview['daybook_summary']['total_inflow'] ?? 0), 2) . ' | Outflow: ' . number_format((float)($overview['daybook_summary']['total_outflow'] ?? 0), 2)
+            ],
+            [
+                'section' => '6. Sub-Ledger Audit & Health',
+                'metric' => 'Reconciliation Status',
+                'amount' => $overview['reconciliation']['status'] ?? 'HEALTHY',
+                'status' => count($overview['reconciliation']['warnings'] ?? []) === 0 ? 'Fully Reconciled with Daybook' : implode('; ', $overview['reconciliation']['warnings'] ?? [])
+            ]
+        ];
+
+        $columns = [
+            ['key' => 'section', 'label' => 'Domain / Section'],
+            ['key' => 'metric', 'label' => 'Financial Metric'],
+            ['key' => 'amount', 'label' => 'Amount (' . $currency . ')'],
+            ['key' => 'status', 'label' => 'Operational Details / Status']
+        ];
+
+        $feeTotal = (float)($overview['fee_collections']['total_collected'] ?? 0);
+        $expenseTotal = (float)($overview['expenses']['total_expenses'] ?? 0);
+        $payrollTotal = (float)($overview['payroll']['total_net_disbursed'] ?? 0);
+        $netCashflow = $feeTotal - ($expenseTotal + $payrollTotal);
+
+        return [
+            'source' => 'finance_rollup',
+            'doc_type' => $docType,
+            'title' => 'Executive Cross-Module Finance Overview',
+            'subtitle' => $overview['date_range']['label'] ?? 'Financial Rollup',
+            'institution_name' => $institutionName,
+            'filename' => 'finance_rollup_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Fee Collections', 'value' => $currency . ' ' . number_format($feeTotal, 2), 'class' => 'text-positive'],
+                ['label' => 'Operating Expenses', 'value' => $currency . ' ' . number_format($expenseTotal, 2)],
+                ['label' => 'Payroll Disbursed', 'value' => $currency . ' ' . number_format($payrollTotal, 2)],
+                ['label' => 'Net Operating Surplus', 'value' => $currency . ' ' . number_format($netCashflow, 2), 'class' => $netCashflow >= 0 ? 'text-positive' : 'text-danger'],
             ],
             'pdf_columns' => $columns,
             'filters' => $params

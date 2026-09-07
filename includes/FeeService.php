@@ -5237,4 +5237,13 @@ class FeeService {
 
         return $csvContent;
     }
+
+    /**
+     * FoxPro Phase 6.3: Cross-Module Finance Overview & Rollup
+     */
+    public static function getFinanceOverviewReport(mysqli $conn, int $institutionId, array $filters = []): array {
+        require_once __DIR__ . '/FinanceOverviewService.php';
+        $svc = new FinanceOverviewService($conn, $institutionId);
+        return $svc->getFinanceOverviewReport($filters);
+    }
 }

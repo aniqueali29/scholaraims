@@ -19,6 +19,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/database_rate_limiter.php');
 require_once('../includes/FeeService.php');
 require_once('../includes/ExamPolicyService.php');
+require_once('../includes/FinanceOverviewService.php');
 
 $securityHelper = new SecurityHelper($conn);
 $institution     = requireInstitutionApproval($conn);
@@ -42,6 +43,19 @@ $inst_tz = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
 $filter_preset = $_GET['filter'] ?? 'this_month';
 $custom_start  = $_GET['start_date'] ?? '';
 $custom_end    = $_GET['end_date']   ?? '';
+$action        = trim($_GET['action'] ?? '');
+
+$overviewService = new FinanceOverviewService($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null, $inst_tz);
+
+// Handle direct CSV export for Executive Finance Rollup
+if (in_array($action, ['export_rollup_csv', 'export_finance_rollup'], true)) {
+    $overviewService->exportFinanceOverviewCsv([
+        'filter'     => $filter_preset,
+        'start_date' => $custom_start,
+        'end_date'   => $custom_end,
+    ], $institution['institution_name'] ?? '');
+    exit;
+}
 
 // Resolve institution-specific board label for customer-facing fee classifications
 $board_label = ExamPolicyService::resolveBoardLabel($conn, (int)$institution_id);
@@ -49,6 +63,17 @@ $board_label = ExamPolicyService::resolveBoardLabel($conn, (int)$institution_id)
 // Fetch Financial Report Overview via Service Layer
 $report = FeeService::getPaymentReport($conn, $institution_id, $active_session_id, $filter_preset, $custom_start, $custom_end, $inst_tz, $board_label);
 extract($report);
+
+// Fetch Cross-Module Executive Finance Rollup
+$finance_overview = $overviewService->getFinanceOverviewReport([
+    'filter'     => $filter_preset,
+    'start_date' => $custom_start,
+    'end_date'   => $custom_end,
+]);
+
+// Determine active tab (default: collections)
+$allowed_tabs = ['collections', 'defaulters', 'reconciliation', 'fee-heads', 'ledger', 'rollup'];
+$active_tab = isset($_GET['tab']) && in_array($_GET['tab'], $allowed_tabs, true) ? $_GET['tab'] : 'collections';
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/fees/fee_reports_layout.php');

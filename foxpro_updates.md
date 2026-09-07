@@ -149,7 +149,7 @@ Before starting Phase 6, the combined worktree should remain green across the Fi
 
 ## Current FoxPro Work Status
 
-FoxPro finance parity for operational billing, payroll, statutory deductions, daybook posting, bank scroll reconciliation, fee itemization, and daybook analytics is currently treated as **implemented and verified** for ongoing v4.3.0 release-candidate work. Expense, payroll, and statutory reporting dashboards remain planned Phase 6 work and should not be described as finished.
+FoxPro finance parity for operational billing, payroll, statutory deductions, daybook posting, bank scroll reconciliation, fee itemization, and daybook analytics is currently treated as **implemented and verified** for ongoing v4.3.0 release-candidate work. Expense reports, payroll/statutory reports, and the cross-module finance rollup are implemented; annual statutory returns and vendor/supplier expense management remain planned Phase 6 work.
 
 ### Completed Finance Parity
 
@@ -235,7 +235,6 @@ Remaining in Phase 6:
 - EOBI monthly contribution schedule and export.
 - SESSI statutory contribution schedule and export.
 - Income tax withholding annual/monthly summary reports.
-- Cross-module finance dashboard rollup without duplicating payroll/statutory business logic.
 - Advanced operational expense items (vendor master, approval workflows, Daybook CPV auto-posting).
 
 #### P1 — SBTE Examination & Sessional Marks Full Module
@@ -798,6 +797,21 @@ Built a dedicated reporting and statutory liability slice for the Payroll module
   - Verified full test suites pass (`tests/test_payroll_reports.php`, `tests/test_payroll_and_eobi_lifecycle.php`, `tests/test_endpoint_security_guards.php`, `tools/audit_route_security.php`).
 
 ### Remaining Phase 6 Backlog
-1. **Phase 6.3 — Cross-Module Finance Overview / Rollup Dashboard**: Consolidate Fee collections (`fee_payments`), Expenses (`expenses`), and Staff Payroll disbursements (`staff_payroll_runs`) into a single high-level financial health view.
+1. ~~**Phase 6.3 — Cross-Module Finance Overview / Rollup Dashboard**~~: ✅ Completed — see below.
 2. **Phase 6.4 — Annual Statutory Returns & Tax Certificates**: Generate individual staff annual income tax withholding certificates and annual EOBI compliance returns (`annual_eobi.frx` parity).
 3. **Phase 6.5 — Advanced Vendor/Supplier Expense Management**: Multi-item bills, vendor ledger accounts, and expense approval workflow.
+
+### 2026-09-07 — Phase 6.3: Cross-Module Finance Rollup & Overview Dashboard
+
+Built a consolidated executive finance overview that combines Fee Collections, Expenses, Payroll, Statutory Liabilities, Daybook Movement, and Sub-Ledger Reconciliation into a single cross-module dashboard tab:
+
+- **New Service (`includes/FinanceOverviewService.php`)**:
+  - `getFinanceOverviewReport(array $filters): array` — aggregates 7 financial domains in a single tenant-scoped query pass: Fee Collections & Billing, Pending Receivables & Defaulters, Operational Expenses (top 5 categories), Payroll & Statutory (EOBI/SESSI/Income Tax with employee+employer splits and disbursement modes), Daybook Vouchers & Cash/Bank Movement (CRV/BRV/CPV/BPV), Sub-Ledger Reconciliation & Risk Audit (health status: HEALTHY/WARNING/ACTION_REQUIRED), and Operating Cashflow Rollup (surplus/deficit with margin %).
+  - `exportFinanceOverviewCsv(array $filters, string $institutionName): void` — streams formula-sanitized CSV with UTF-8 BOM.
+- **Controller (`student_management/fee_reports.php`)**: Added FinanceOverviewService instantiation, finance_overview data fetch, CSV export actions (`export_rollup_csv`/`export_finance_rollup`), and `'rollup'` tab.
+- **FeeService Wrapper (`includes/FeeService.php`)**: Added `FeeService::getFinanceOverviewReport()` static delegate.
+- **PreviewService (`includes/PreviewService.php`)**: Added `'finance_rollup'` source and `resolveFinanceRollupData()` for PDF/CSV preview.
+- **View (`student_management/views/fee_reports/rollup_tab.php`)**: Executive 6-card KPI grid, Daybook Movement summary, Statutory Liabilities Breakdown, Sub-Ledger Posting Audit matrix, reconciliation health alerts, Direct CSV/PDF Preview/CSV Preview export buttons.
+- **Layout & Styling**: Added "Finance Rollup & Overview" tab pill, rollup CSS classes, and `data-rollup-export` JS handler.
+- **Routing (`includes/url_helpers.php`)**: Whitelisted rollup export actions in clean route bypass.
+- **Tests (`tests/test_finance_overview_report.php`)**: 6 tests covering totals aggregation, multi-tenant isolation, reconciliation health transitions (ACTION_REQUIRED → WARNING → HEALTHY), date range filtering, CSV sanitization, and FeeService delegate. All pass. Regression suites remain green.
