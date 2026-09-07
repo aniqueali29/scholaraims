@@ -883,16 +883,26 @@ class StaffService {
     /**
      * Fetch all institution payroll records for export
      */
-    public static function getPayrollExportData(mysqli $conn, int $institution_id): array {
+    public static function getPayrollExportData(mysqli $conn, int $institution_id, ?int $run_id = null): array {
+        $where = "p.institution_id = ?";
+        $types = "i";
+        $params = [$institution_id];
+
+        if ($run_id !== null && $run_id > 0) {
+            $where .= " AND p.payroll_run_id = ?";
+            $types .= "i";
+            $params[] = $run_id;
+        }
+
         $stmt = $conn->prepare("SELECT p.*, p.staff_id as user_id,
                                        COALESCE(NULLIF(TRIM(p.staff_name), ''), u.name) as staff_name,
                                        u.role as staff_role, u.email as staff_email
                                 FROM staff_payroll_items p
                                 LEFT JOIN users u ON p.staff_id = u.id
-                                WHERE p.institution_id = ?
+                                WHERE {$where}
                                 ORDER BY p.id DESC");
         if (!$stmt) return [];
-        $stmt->bind_param("i", $institution_id);
+        $stmt->bind_param($types, ...$params);
         $stmt->execute();
         $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
@@ -933,6 +943,82 @@ class StaffService {
         foreach ($data as $row) {
             echo '<tr><td>' . htmlspecialchars($row['id']) . '</td><td>' . htmlspecialchars($row['staff_name']) . '</td><td>' . htmlspecialchars($row['staff_role']) . '</td><td>PKR ' . number_format($row['net_salary'], 2) . '</td><td>' . htmlspecialchars($row['payment_date'] ?? $row['created_at']) . '</td><td>' . htmlspecialchars(strtoupper($row['status'])) . '</td></tr>';
         }
+        echo '</tbody></table><script>window.print();</script></body></html>';
+        exit;
+    }
+
+    /**
+     * Fetch cheque disbursement register items for export (salary72.frx parity)
+     */
+    public static function getChequeRegisterExportData(mysqli $conn, int $institution_id, int $run_id): array {
+        $sql = "SELECT i.id, i.staff_id, i.employee_code, i.staff_name, i.cnic_no,
+                       i.designation, i.department, i.disbursement_mode, i.bank_account_no, i.net_salary,
+                       COALESCE(sss.bank_name, ps.default_bank_name, '') as bank_drawn_on,
+                       COALESCE(sss.bank_name, ps.default_bank_name, '') as bank_name
+                FROM staff_payroll_items i
+                LEFT JOIN staff_salary_structures sss
+                       ON sss.staff_id = i.staff_id AND sss.institution_id = i.institution_id
+                LEFT JOIN payroll_settings ps
+                       ON ps.institution_id = i.institution_id
+                WHERE i.institution_id = ? AND i.payroll_run_id = ? AND i.disbursement_mode = 'Cheque'
+                ORDER BY i.staff_name ASC";
+
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) return [];
+        $stmt->bind_param("ii", $institution_id, $run_id);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $res ?: [];
+    }
+
+    /**
+     * Export Cheque Register to Excel or HTML Print Document (salary72.frx parity)
+     */
+    public static function exportChequeRegister(array $data, string $format, array $runInfo = [], string $institutionName = ''): void {
+        $cell = function($val) {
+            $value = str_replace(["\r", "\n", "\t"], ' ', (string)$val);
+            return preg_match('/^[=+\-@]/', $value) ? "'" . $value : $value;
+        };
+
+        $periodLabel = !empty($runInfo['payroll_month']) ? ($runInfo['payroll_month'] . ' ' . ($runInfo['payroll_year'] ?? '')) : date('F Y');
+
+        if ($format === 'excel') {
+            header('Content-Type: application/vnd.ms-excel');
+            header('Content-Disposition: attachment; filename="Cheque_Register_' . date('Y-m-d') . '.xls"');
+
+            echo "SR\tStaff Name\tEmployee Code\tCNIC\tDesignation\tDepartment\tBank Drawn On\tCheque No\tNet Salary\n";
+            $sr = 1;
+            foreach ($data as $row) {
+                echo implode("\t", [
+                    $cell($sr++),
+                    $cell($row['staff_name']),
+                    $cell($row['employee_code'] ?? ''),
+                    $cell($row['cnic_no'] ?? ''),
+                    $cell($row['designation'] ?? ''),
+                    $cell($row['department'] ?? ''),
+                    $cell($row['bank_drawn_on'] ?? $row['bank_name'] ?? ''),
+                    $cell($row['bank_account_no'] ?? ''),
+                    $cell(number_format((float)$row['net_salary'], 2))
+                ]) . "\n";
+            }
+            exit;
+        }
+
+        // Print / HTML Format
+        header('Content-Type: text/html; charset=utf-8');
+        echo '<!DOCTYPE html><html><head><title>Cheque Payment Register</title><link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet"><link rel="stylesheet" href="assets/css/app_shell.css"></head><body class="p-4">';
+        echo '<h3 class="mb-1">Cheque Payment Register</h3>';
+        echo '<p class="text-muted small mb-3">' . htmlspecialchars($institutionName) . ' — Period: ' . htmlspecialchars($periodLabel) . '</p>';
+        echo '<table class="table table-bordered align-middle"><thead><tr><th>#</th><th>Staff Name</th><th>Emp Code</th><th>CNIC</th><th>Designation</th><th>Bank</th><th>Cheque No</th><th class="text-end">Net Salary</th><th>Signature</th></tr></thead><tbody>';
+        $sr = 1;
+        $total = 0.0;
+        foreach ($data as $row) {
+            $net = (float)$row['net_salary'];
+            $total += $net;
+            echo '<tr><td>' . $sr++ . '</td><td>' . htmlspecialchars($row['staff_name']) . '</td><td>' . htmlspecialchars($row['employee_code'] ?? '') . '</td><td>' . htmlspecialchars($row['cnic_no'] ?? '') . '</td><td>' . htmlspecialchars($row['designation'] ?? '') . '</td><td>' . htmlspecialchars($row['bank_drawn_on'] ?? $row['bank_name'] ?? '') . '</td><td>' . htmlspecialchars($row['bank_account_no'] ?? '') . '</td><td class="text-end">PKR ' . number_format($net, 2) . '</td><td>&nbsp;</td></tr>';
+        }
+        echo '<tr class="table-light fw-bold"><td colspan="7" class="text-end">Grand Total</td><td class="text-end">PKR ' . number_format($total, 2) . '</td><td></td></tr>';
         echo '</tbody></table><script>window.print();</script></body></html>';
         exit;
     }

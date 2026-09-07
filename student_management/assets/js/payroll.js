@@ -1405,6 +1405,10 @@
         });
     }
 
+    document.querySelectorAll('[data-progress-percent]').forEach(progressBar => {
+        const percent = Number(progressBar.dataset.progressPercent || 0);
+        progressBar.style.width = Math.min(100, Math.max(0, percent)) + '%';
+    });
     // Helper: export table rows to sanitized CSV
     function exportHtmlTableToCsv(table, defaultFilename) {
         let csv = [];

@@ -297,3 +297,50 @@
         width: 100%;
     }
 }
+
+.payroll-report-filter-group {
+    width: auto;
+}
+
+.payroll-report-year-select {
+    min-width: 110px;
+}
+
+.payroll-report-run-select {
+    min-width: 170px;
+}
+
+.payroll-report-kpi {
+    border-left-width: 4px !important;
+}
+
+.payroll-report-kpi-gross { border-left-color: #0284c7 !important; }
+.payroll-report-kpi-net { border-left-color: #16a34a !important; }
+.payroll-report-kpi-deductions { border-left-color: #dc2626 !important; }
+.payroll-report-kpi-eobi { border-left-color: #d97706 !important; }
+.payroll-report-kpi-sessi { border-left-color: #0d9488 !important; }
+.payroll-report-kpi-tax { border-left-color: #7c3aed !important; }
+
+.payroll-report-kpi-label {
+    font-size: 0.72rem;
+    letter-spacing: 0.5px;
+}
+
+.payroll-report-kpi-sub {
+    font-size: 0.75rem;
+}
+
+.payroll-report-kpi-sub-tight {
+    font-size: 0.7rem;
+}
+
+.payroll-text-teal { color: #0d9488 !important; }
+.payroll-text-purple { color: #7c3aed !important; }
+
+.payroll-report-progress {
+    height: 6px;
+}
+
+.payroll-report-mode-meta {
+    font-size: 0.78rem;
+}

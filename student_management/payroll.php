@@ -55,18 +55,32 @@ if (!empty($payroll_runs)) {
     $total_sessi_remittance = (float)($latestRun['total_sessi_employee'] ?? 0.0) + (float)($latestRun['total_sessi_employer'] ?? 0.0);
 }
 
+// Handle CSV export request for payroll & statutory reports
+$action = trim($_GET['action'] ?? '');
+if (in_array($action, ['export_payroll_report', 'export_reports_csv'], true)) {
+    $filter_year = !empty($_GET['year']) && is_numeric($_GET['year']) ? (int)$_GET['year'] : null;
+    $filter_run_id = !empty($_GET['run_id']) && is_numeric($_GET['run_id']) ? (int)$_GET['run_id'] : null;
+    $payrollService->exportPayrollReportCsv($institution_id, $filter_year, $filter_run_id, $institution['institution_name'] ?? '');
+    exit;
+}
+
 if (isset($_GET['tab']) && $_GET['tab'] === 'settings') {
     $redirectRoute = function_exists('getCleanModuleRoute') ? getCleanModuleRoute('finance_settings') : 'finance_settings.php';
     header("Location: " . $redirectRoute . "?tab=salary_policy", true, 302);
     exit;
 }
 
-$allowed_tabs = ['runs', 'structures', 'loans', 'bank', 'eobi'];
+$allowed_tabs = ['runs', 'structures', 'loans', 'bank', 'eobi', 'reports'];
 $active_tab = trim($_GET['tab'] ?? 'runs');
 if (!in_array($active_tab, $allowed_tabs, true)) {
     $active_tab = 'runs';
 }
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+
+// Fetch Payroll & Statutory Report data
+$filter_year = !empty($_GET['year']) && is_numeric($_GET['year']) ? (int)$_GET['year'] : null;
+$filter_run_id = !empty($_GET['run_id']) && is_numeric($_GET['run_id']) ? (int)$_GET['run_id'] : null;
+$payroll_report = $payrollService->getPayrollReport($institution_id, $filter_year, $filter_run_id);
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

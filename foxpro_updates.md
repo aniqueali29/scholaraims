@@ -755,3 +755,49 @@ Completed a customer-facing wording cleanup so ScholarAIMS remains licenseable a
 - Left FoxPro references in developer comments, migration notes, and ETL tooling because they document source parity and are not customer-facing UI.
 
 Next productization step, if needed: reuse `FeeService::getCategoryLabel()` for any future board/exam category displays so views do not repeat fallback wording.
+
+### 2026-09-07 — Phase 6.1: Dedicated Expense Management Separation & Reporting
+
+- Separated Expense Management from Fee Management into a standalone finance module (`student_management/expense_management.php` / `expense-management`).
+- Renamed sidebar navigation item `Fee & Expenses` to `Fee Management` and added dedicated `Expense Management` navigation link under the Finance sidebar group.
+- Removed legacy Expenses tab from `student_management/fees.php` and redirected legacy queries (`fees.php?tab=expenses`).
+- Implemented `FeeService::getExpenseReport()` and `FeeService::exportExpensesCsv()` with formula injection sanitization and UTF-8 BOM.
+- Added comprehensive expense metrics (Total Expenses, Record Count, Monthly Average, Category Breakdown, and Monthly Trends).
+
+### 2026-09-07 — Phase 6.2: Payroll and Statutory Reports
+
+Built a dedicated reporting and statutory liability slice for the Payroll module without duplicating existing payroll calculation formulas:
+
+- **Service Layer (`includes/PayrollService.php`)**:
+  - Implemented `PayrollService::getPayrollReport(int $institutionId, ?int $year = null, ?int $runId = null): array`:
+    - Aggregates period-level KPIs across compiled runs: Total Gross Payroll, Total Net Payable, Total Deductions, Total EOBI (Employee + Employer shares), Total SESSI (Employee + Employer shares), and Income Tax withholding.
+    - Aggregates income tax from `staff_payroll_items` without recalculating tax slabs.
+    - Aggregates disbursement mode distribution across runs (`Bank`, `Cash`, `Cheque`) with staff counts, gross, deductions, net amounts, and volume share percentages.
+    - Scopes all queries strictly by `institution_id` (fail-closed multi-tenancy).
+  - Implemented `PayrollService::exportPayrollReportCsv(int $institutionId, ?int $year = null, ?int $runId = null, string $institutionName = ''): void`:
+    - Streams Excel-compatible CSV with UTF-8 BOM (`EF BB BF`) and formula-injection sanitization (`'"` prefix on dangerous characters).
+    - Includes metadata header, Period KPI Summary, Disbursement Breakdown table, and detailed Payroll Runs Register table.
+- **Controller & Routing (`student_management/payroll.php`, `includes/url_helpers.php`)**:
+  - Registered `'reports'` in `$allowed_tabs` (`['runs', 'structures', 'loans', 'bank', 'eobi', 'reports']`).
+  - Added export action dispatcher (`action=export_payroll_report` / `export_reports_csv`).
+  - Added clean route bypass for payroll report CSV export actions in `includes/url_helpers.php`.
+- **UI & Presentation (`student_management/views/payroll/tab_reports.php`, `payroll_layout.php`)**:
+  - Added "Payroll & Statutory Reports" navigation tab pill with chart icon.
+  - Built filter toolbar with Year selector, Payroll Run selector, Apply, Reset, Export CSV, and Print actions.
+  - Rendered 6 period KPI cards with color-coded statutory shares (Gross, Net Disbursed, Deductions, EOBI with employee/employer breakdown, SESSI with employee/employer breakdown, and Income Tax).
+  - Rendered Disbursement Mode distribution cards (Bank Transfer, Cash Disbursement, Cheque Payment) with progress bars and percentage volume shares.
+  - Rendered Compiled Payroll Cycles & Statutory Schedule table with run period, staff counts, gross, deductions, net payable, EOBI, SESSI, income tax, status badges, and table footer grand totals.
+  - Zero external CDN dependencies, zero native browser dialogs, responsive layout without page overflow.
+- **Automated Verification**:
+  - Added dedicated test suite `tests/test_payroll_reports.php` covering:
+    - Period KPI calculations (Gross, Net, Deductions, EOBI, SESSI, Income Tax).
+    - Disbursement breakdown (Bank, Cash, Cheque) counts, net amounts, and share percentages.
+    - Single run and year filter scoping.
+    - Multi-tenant isolation guard (Tenant B cannot read Tenant A report data, cross-tenant run query returns 0).
+    - Formula sanitization, UTF-8 BOM, and CSV streaming headers.
+  - Verified full test suites pass (`tests/test_payroll_reports.php`, `tests/test_payroll_and_eobi_lifecycle.php`, `tests/test_endpoint_security_guards.php`, `tools/audit_route_security.php`).
+
+### Remaining Phase 6 Backlog
+1. **Phase 6.3 — Cross-Module Finance Overview / Rollup Dashboard**: Consolidate Fee collections (`fee_payments`), Expenses (`expenses`), and Staff Payroll disbursements (`staff_payroll_runs`) into a single high-level financial health view.
+2. **Phase 6.4 — Annual Statutory Returns & Tax Certificates**: Generate individual staff annual income tax withholding certificates and annual EOBI compliance returns (`annual_eobi.frx` parity).
+3. **Phase 6.5 — Advanced Vendor/Supplier Expense Management**: Multi-item bills, vendor ledger accounts, and expense approval workflow.

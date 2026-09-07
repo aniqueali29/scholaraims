@@ -2595,4 +2595,321 @@ class PayrollService {
         $stmt->close();
         return $res ?: [];
     }
+
+    /**
+     * Get comprehensive Payroll & Statutory Report data
+     *
+     * @param int $institutionId Tenant institution ID
+     * @param int|null $year Optional year filter (null for all or current)
+     * @param int|null $runId Optional single run filter
+     * @return array
+     */
+    public function getPayrollReport(int $institutionId, ?int $year = null, ?int $runId = null): array {
+        // 1. Fetch available years for filter
+        $yearStmt = $this->conn->prepare("
+            SELECT DISTINCT payroll_year
+            FROM staff_payroll_runs
+            WHERE institution_id = ?
+            ORDER BY payroll_year DESC
+        ");
+        $years = [];
+        if ($yearStmt) {
+            $yearStmt->bind_param("i", $institutionId);
+            $yearStmt->execute();
+            $res = $yearStmt->get_result();
+            while ($yRow = $res->fetch_assoc()) {
+                $years[] = (int)$yRow['payroll_year'];
+            }
+            $yearStmt->close();
+        }
+        if (empty($years)) {
+            $years = [(int)date('Y')];
+        }
+
+        // 2. Fetch available runs for filter dropdown
+        $allRunsStmt = $this->conn->prepare("
+            SELECT id, payroll_month, payroll_year, status, run_date
+            FROM staff_payroll_runs
+            WHERE institution_id = ?
+            ORDER BY payroll_year DESC, month_number DESC, id DESC
+        ");
+        $availableRuns = [];
+        if ($allRunsStmt) {
+            $allRunsStmt->bind_param("i", $institutionId);
+            $allRunsStmt->execute();
+            $availableRuns = $allRunsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $allRunsStmt->close();
+        }
+
+        // 3. Build query for filtered runs
+        $whereClauses = ["r.institution_id = ?"];
+        $params = [$institutionId];
+        $types = "i";
+
+        if ($runId !== null && $runId > 0) {
+            $whereClauses[] = "r.id = ?";
+            $params[] = $runId;
+            $types .= "i";
+        } elseif ($year !== null && $year > 0) {
+            $whereClauses[] = "r.payroll_year = ?";
+            $params[] = $year;
+            $types .= "i";
+        }
+
+        $whereSql = implode(" AND ", $whereClauses);
+
+        $sql = "
+            SELECT r.*,
+                   COALESCE((
+                       SELECT SUM(i.income_tax)
+                       FROM staff_payroll_items i
+                       WHERE i.payroll_run_id = r.id AND i.institution_id = r.institution_id
+                   ), 0.00) AS total_income_tax
+            FROM staff_payroll_runs r
+            WHERE {$whereSql}
+            ORDER BY r.payroll_year DESC, r.month_number DESC, r.id DESC
+        ";
+
+        $stmt = $this->conn->prepare($sql);
+        $runs = [];
+        if ($stmt) {
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $eobiEmp = (float)($row['total_eobi_employee'] ?? 0.0);
+                $eobiEmpr = (float)($row['total_eobi_employer'] ?? 0.0);
+                $sessiEmp = (float)($row['total_sessi_employee'] ?? 0.0);
+                $sessiEmpr = (float)($row['total_sessi_employer'] ?? 0.0);
+
+                $row['total_eobi'] = round($eobiEmp + $eobiEmpr, 2);
+                $row['total_sessi'] = round($sessiEmp + $sessiEmpr, 2);
+                $row['total_income_tax'] = round((float)($row['total_income_tax'] ?? 0.0), 2);
+                $row['total_gross_amount'] = round((float)($row['total_gross_amount'] ?? 0.0), 2);
+                $row['total_deductions_amount'] = round((float)($row['total_deductions_amount'] ?? 0.0), 2);
+                $row['total_net_payable'] = round((float)($row['total_net_payable'] ?? 0.0), 2);
+                $row['total_staff_count'] = (int)($row['total_staff_count'] ?? 0);
+
+                $runs[] = $row;
+            }
+            $stmt->close();
+        }
+
+        // 4. Calculate Aggregate Period KPIs
+        $kpis = [
+            'total_gross_payroll'   => 0.0,
+            'total_net_payable'     => 0.0,
+            'total_deductions'      => 0.0,
+            'total_eobi'            => 0.0,
+            'total_eobi_employee'   => 0.0,
+            'total_eobi_employer'   => 0.0,
+            'total_sessi'           => 0.0,
+            'total_sessi_employee'  => 0.0,
+            'total_sessi_employer'  => 0.0,
+            'total_income_tax'      => 0.0,
+            'total_runs_count'      => count($runs),
+            'total_staff_disbursed' => 0,
+        ];
+
+        $runIds = [];
+        foreach ($runs as $r) {
+            $runIds[] = (int)$r['id'];
+            $kpis['total_gross_payroll']   += (float)$r['total_gross_amount'];
+            $kpis['total_net_payable']     += (float)$r['total_net_payable'];
+            $kpis['total_deductions']      += (float)$r['total_deductions_amount'];
+            $kpis['total_eobi']            += (float)$r['total_eobi'];
+            $kpis['total_eobi_employee']   += (float)$r['total_eobi_employee'];
+            $kpis['total_eobi_employer']   += (float)$r['total_eobi_employer'];
+            $kpis['total_sessi']           += (float)$r['total_sessi'];
+            $kpis['total_sessi_employee']  += (float)$r['total_sessi_employee'];
+            $kpis['total_sessi_employer']  += (float)$r['total_sessi_employer'];
+            $kpis['total_income_tax']      += (float)$r['total_income_tax'];
+            $kpis['total_staff_disbursed'] += (int)$r['total_staff_count'];
+        }
+
+        $kpis['total_gross_payroll']  = round($kpis['total_gross_payroll'], 2);
+        $kpis['total_net_payable']    = round($kpis['total_net_payable'], 2);
+        $kpis['total_deductions']     = round($kpis['total_deductions'], 2);
+        $kpis['total_eobi']           = round($kpis['total_eobi'], 2);
+        $kpis['total_eobi_employee']  = round($kpis['total_eobi_employee'], 2);
+        $kpis['total_eobi_employer']  = round($kpis['total_eobi_employer'], 2);
+        $kpis['total_sessi']          = round($kpis['total_sessi'], 2);
+        $kpis['total_sessi_employee'] = round($kpis['total_sessi_employee'], 2);
+        $kpis['total_sessi_employer'] = round($kpis['total_sessi_employer'], 2);
+        $kpis['total_income_tax']     = round($kpis['total_income_tax'], 2);
+
+        // 5. Disbursement Breakdown (Bank, Cash, Cheque)
+        $disbursement = [
+            'Bank'   => ['mode' => 'Bank',   'staff_count' => 0, 'total_gross' => 0.0, 'total_deductions' => 0.0, 'total_net' => 0.0, 'percentage' => 0.0],
+            'Cash'   => ['mode' => 'Cash',   'staff_count' => 0, 'total_gross' => 0.0, 'total_deductions' => 0.0, 'total_net' => 0.0, 'percentage' => 0.0],
+            'Cheque' => ['mode' => 'Cheque', 'staff_count' => 0, 'total_gross' => 0.0, 'total_deductions' => 0.0, 'total_net' => 0.0, 'percentage' => 0.0],
+        ];
+
+        if (!empty($runIds)) {
+            $inPlaceholders = implode(',', array_fill(0, count($runIds), '?'));
+            $disbSql = "
+                SELECT disbursement_mode,
+                       COUNT(*) as staff_count,
+                       SUM(total_gross) as total_gross,
+                       SUM(total_deductions) as total_deductions,
+                       SUM(net_salary) as total_net_salary
+                FROM staff_payroll_items
+                WHERE institution_id = ? AND payroll_run_id IN ({$inPlaceholders})
+                GROUP BY disbursement_mode
+            ";
+            $disbStmt = $this->conn->prepare($disbSql);
+            if ($disbStmt) {
+                $bindTypes = 'i' . str_repeat('i', count($runIds));
+                $bindVals = array_merge([$institutionId], $runIds);
+                $disbStmt->bind_param($bindTypes, ...$bindVals);
+                $disbStmt->execute();
+                $disbRes = $disbStmt->get_result();
+                while ($dRow = $disbRes->fetch_assoc()) {
+                    $mode = $dRow['disbursement_mode'];
+                    if (isset($disbursement[$mode])) {
+                        $disbursement[$mode]['staff_count'] = (int)$dRow['staff_count'];
+                        $disbursement[$mode]['total_gross'] = round((float)$dRow['total_gross'], 2);
+                        $disbursement[$mode]['total_deductions'] = round((float)$dRow['total_deductions'], 2);
+                        $disbursement[$mode]['total_net'] = round((float)$dRow['total_net_salary'], 2);
+                    }
+                }
+                $disbStmt->close();
+            }
+        }
+
+        // Calculate percentage of net payable
+        $totalNetVolume = $kpis['total_net_payable'];
+        foreach ($disbursement as $mKey => $mData) {
+            if ($totalNetVolume > 0.0) {
+                $disbursement[$mKey]['percentage'] = round(($mData['total_net'] / $totalNetVolume) * 100, 1);
+            } else {
+                $disbursement[$mKey]['percentage'] = 0.0;
+            }
+        }
+
+        return [
+            'years'           => $years,
+            'available_runs'  => $availableRuns,
+            'selected_year'   => $year,
+            'selected_run_id' => $runId,
+            'runs'            => $runs,
+            'kpis'            => $kpis,
+            'disbursement'    => $disbursement,
+        ];
+    }
+
+    /**
+     * Export Payroll & Statutory Report to CSV (Formula-Injection Protected)
+     *
+     * @param int $institutionId Tenant institution ID
+     * @param int|null $year Optional year filter
+     * @param int|null $runId Optional run filter
+     * @param string $institutionName Institution name for header
+     */
+    public function exportPayrollReportCsv(int $institutionId, ?int $year = null, ?int $runId = null, string $institutionName = ''): void {
+        $report = $this->getPayrollReport($institutionId, $year, $runId);
+        $kpis = $report['kpis'];
+        $runs = $report['runs'];
+        $disbursement = $report['disbursement'];
+
+        $filenamePeriod = $year ? (string)$year : ($runId ? ('run_' . $runId) : 'all_cycles');
+        $filename = 'payroll_statutory_report_' . $filenamePeriod . '_' . date('Ymd_His') . '.csv';
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+
+        if (!headers_sent()) {
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+        }
+
+        $out = fopen('php://output', 'w');
+        if ($out) {
+            // UTF-8 BOM for Microsoft Excel compatibility
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
+            $csvSanitize = function ($value) {
+                $str = (string)($value ?? '');
+                if (preg_match('/^[=\+\-\@\t\r]/', $str)) {
+                    return "'" . $str;
+                }
+                return $str;
+            };
+
+            // Metadata Header
+            fputcsv($out, array_map($csvSanitize, [
+                'ScholarAIMS Payroll & Statutory Compliance Report',
+                $institutionName ?: ('Institution #' . $institutionId),
+                'Generated: ' . date('Y-m-d H:i:s')
+            ]));
+            fputcsv($out, array_map($csvSanitize, [
+                'Filter Scope:',
+                $year ? ('Year ' . $year) : ($runId ? ('Run ID #' . $runId) : 'All Cycles')
+            ]));
+            fputcsv($out, []); // Blank line
+
+            // Section 1: KPI Summary
+            fputcsv($out, array_map($csvSanitize, ['--- PERIOD KPI SUMMARY ---']));
+            fputcsv($out, array_map($csvSanitize, [
+                'Metric', 'Amount (PKR)'
+            ]));
+            fputcsv($out, array_map($csvSanitize, ['Total Gross Payroll', number_format($kpis['total_gross_payroll'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total Net Payable', number_format($kpis['total_net_payable'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total Deductions', number_format($kpis['total_deductions'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['EOBI Total (Emp + Employer)', number_format($kpis['total_eobi'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['SESSI Total (Emp + Employer)', number_format($kpis['total_sessi'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Income Tax Total', number_format($kpis['total_income_tax'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total Payroll Runs', (string)$kpis['total_runs_count']]));
+            fputcsv($out, array_map($csvSanitize, ['Total Staff Disbursed', (string)$kpis['total_staff_disbursed']]));
+            fputcsv($out, []); // Blank line
+
+            // Section 2: Disbursement Breakdown
+            fputcsv($out, array_map($csvSanitize, ['--- DISBURSEMENT BREAKDOWN ---']));
+            fputcsv($out, array_map($csvSanitize, [
+                'Mode', 'Staff Count', 'Gross Amount', 'Deductions', 'Net Payable', 'Share %'
+            ]));
+            foreach (['Bank', 'Cash', 'Cheque'] as $m) {
+                $d = $disbursement[$m];
+                fputcsv($out, array_map($csvSanitize, [
+                    $d['mode'],
+                    (string)$d['staff_count'],
+                    number_format($d['total_gross'], 2, '.', ''),
+                    number_format($d['total_deductions'], 2, '.', ''),
+                    number_format($d['total_net'], 2, '.', ''),
+                    number_format($d['percentage'], 1, '.', '') . '%'
+                ]));
+            }
+            fputcsv($out, []); // Blank line
+
+            // Section 3: Payroll Runs Detail Table
+            fputcsv($out, array_map($csvSanitize, ['--- PAYROLL RUNS REGISTER ---']));
+            fputcsv($out, array_map($csvSanitize, [
+                'Run ID', 'Period Month/Year', 'Run Date', 'Staff Count', 'Gross Payroll',
+                'Deductions', 'Net Payable', 'EOBI Total', 'SESSI Total', 'Income Tax', 'Status'
+            ]));
+            foreach ($runs as $r) {
+                fputcsv($out, array_map($csvSanitize, [
+                    (string)$r['id'],
+                    $r['payroll_month'] . ' ' . $r['payroll_year'],
+                    $r['run_date'],
+                    (string)$r['total_staff_count'],
+                    number_format((float)$r['total_gross_amount'], 2, '.', ''),
+                    number_format((float)$r['total_deductions_amount'], 2, '.', ''),
+                    number_format((float)$r['total_net_payable'], 2, '.', ''),
+                    number_format((float)$r['total_eobi'], 2, '.', ''),
+                    number_format((float)$r['total_sessi'], 2, '.', ''),
+                    number_format((float)$r['total_income_tax'], 2, '.', ''),
+                    strtoupper($r['status'])
+                ]));
+            }
+
+            fclose($out);
+        }
+        if (PHP_SAPI !== 'cli') {
+            exit;
+        }
+    }
 }

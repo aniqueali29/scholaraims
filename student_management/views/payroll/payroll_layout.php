@@ -109,6 +109,11 @@
             </button>
         </li>
         <li class="nav-item">
+            <button class="nav-link <?= $active_tab == 'reports' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-reports" data-payroll-tab="reports">
+                <i class="fas fa-chart-pie me-2"></i>Payroll &amp; Statutory Reports
+            </button>
+        </li>
+        <li class="nav-item">
             <a class="nav-link rounded-pill px-4 text-decoration-none js-load-module" href="finance_settings.php?tab=salary_policy" data-module="finance_settings?tab=salary_policy">
                 <i class="fas fa-gear me-2"></i>Finance Settings
             </a>
@@ -746,6 +751,11 @@
                     </div>
                 </div>
             </div>
+        </div>
+
+        <!-- TAB 6: Payroll & Statutory Reports -->
+        <div class="tab-pane fade <?= $active_tab == 'reports' ? 'show active' : '' ?>" id="tab-reports">
+            <?php include __DIR__ . '/tab_reports.php'; ?>
         </div>
 
         <!-- TAB 5: Settings -->
