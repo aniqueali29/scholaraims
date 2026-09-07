@@ -583,15 +583,65 @@ CREATE TABLE `expenses` (
   `id` int(11) NOT NULL,
   `institution_id` int(11) NOT NULL,
   `session_id` int(11) DEFAULT NULL,
+  `vendor_id` int(11) DEFAULT NULL,
   `title` varchar(255) NOT NULL,
+  `bill_number` varchar(100) DEFAULT NULL,
   `category` varchar(100) DEFAULT 'General',
   `amount` decimal(10,2) NOT NULL,
+  `payment_method` enum('cash','bank','cheque','online') NOT NULL DEFAULT 'cash',
+  `status` enum('draft','submitted','approved','rejected','paid') NOT NULL DEFAULT 'paid',
+  `approved_by` int(11) DEFAULT NULL,
+  `approved_at` datetime DEFAULT NULL,
+  `voucher_id` int(11) DEFAULT NULL,
+  `payment_date` date DEFAULT NULL,
   `expense_date` date NOT NULL,
   `description` text DEFAULT NULL,
+  `notes` text DEFAULT NULL,
   `added_by` int(11) DEFAULT 0,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `expense_vendors`
+--
+
+CREATE TABLE `expense_vendors` (
+  `id` int(11) NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `vendor_name` varchar(150) NOT NULL,
+  `contact_person` varchar(100) DEFAULT NULL,
+  `phone` varchar(50) DEFAULT NULL,
+  `email` varchar(100) DEFAULT NULL,
+  `address` text DEFAULT NULL,
+  `ntn_tax_number` varchar(50) DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `expense_items`
+--
+
+CREATE TABLE `expense_items` (
+  `id` int(11) NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `expense_id` int(11) NOT NULL,
+  `item_description` varchar(255) NOT NULL,
+  `category` varchar(100) DEFAULT NULL,
+  `quantity` decimal(10,2) NOT NULL DEFAULT 1.00,
+  `unit_price` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `sort_order` int(11) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -2451,7 +2501,27 @@ ALTER TABLE `admit_card_clearance_rules`
 ALTER TABLE `expenses`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `unique_expense_entry` (`institution_id`,`title`,`amount`,`expense_date`),
-  ADD KEY `institution_id` (`institution_id`);
+  ADD KEY `institution_id` (`institution_id`),
+  ADD KEY `idx_inst_vendor` (`institution_id`,`vendor_id`),
+  ADD KEY `idx_inst_status` (`institution_id`,`status`),
+  ADD KEY `idx_inst_exp_date` (`institution_id`,`expense_date`),
+  ADD KEY `idx_voucher_id` (`voucher_id`);
+
+--
+-- Indexes for table `expense_vendors`
+--
+ALTER TABLE `expense_vendors`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uk_inst_vendor_name` (`institution_id`,`vendor_name`),
+  ADD KEY `idx_inst_vendor_active` (`institution_id`,`is_active`);
+
+--
+-- Indexes for table `expense_items`
+--
+ALTER TABLE `expense_items`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_inst_expense_id` (`institution_id`,`expense_id`),
+  ADD KEY `idx_expense_id` (`expense_id`);
 
 --
 -- Indexes for table `fee_invoices`
@@ -3197,6 +3267,18 @@ ALTER TABLE `admit_card_clearance_rules`
 -- AUTO_INCREMENT for table `expenses`
 --
 ALTER TABLE `expenses`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `expense_vendors`
+--
+ALTER TABLE `expense_vendors`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `expense_items`
+--
+ALTER TABLE `expense_items`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --

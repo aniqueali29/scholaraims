@@ -1180,3 +1180,116 @@
     height: 100%;
     width: 0;
 }
+
+/* ==========================================================================
+   FoxPro Phase 6.5: Vendor & Supplier Expense Management Styles
+   ========================================================================== */
+.expense-status-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.expense-status-draft {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+
+.expense-status-submitted {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+
+.expense-status-approved {
+    background: #f0fdf4;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+}
+
+.expense-status-paid {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+
+.expense-status-rejected {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+}
+
+.expense-voucher-badge {
+    font-size: 0.72rem;
+    background: #f8fafc;
+    color: #334155;
+    border: 1px solid #e2e8f0;
+    font-family: var(--bs-font-monospace);
+    font-weight: 600;
+    padding: 0.2rem 0.5rem;
+    border-radius: 6px;
+}
+
+.expense-method-badge {
+    font-size: 0.7rem;
+    font-weight: 500;
+    padding: 0.2rem 0.5rem;
+    border-radius: 6px;
+    background: #f8fafc;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+}
+
+.vendor-spend-badge {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.bill-items-table th {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    color: #64748b;
+    background: #f8fafc;
+}
+
+.bill-items-table td {
+    font-size: 0.85rem;
+    vertical-align: middle;
+}
+
+.bill-item-row input,
+.bill-item-row select {
+    font-size: 0.85rem;
+}
+
+.expense-nav-tabs .nav-link {
+    border-radius: 999px;
+    padding: 0.45rem 1.25rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #64748b;
+    border: 1px solid transparent;
+    transition: all 0.2s ease;
+}
+
+.expense-nav-tabs .nav-link.active {
+    background-color: #4B49AC;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(75, 73, 172, 0.25);
+}
+
+.expense-nav-tabs .nav-link:hover:not(.active) {
+    background-color: #f1f5f9;
+    color: #1e293b;
+}
+
+.pending-warning-card {
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+    border: 1px solid #fde68a;
+    border-radius: 16px;
+}

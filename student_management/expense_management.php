@@ -19,6 +19,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/security.php');
 require_once('../includes/url_helpers.php');
 require_once('../includes/FeeService.php');
+require_once('../includes/ExpenseService.php');
 
 // Canonical Clean URL Enforcement
 enforceCleanAppRoute('expense_management.php');
@@ -36,8 +37,9 @@ try {
     error_log("Invalid Timezone for Inst ID $institution_id: $inst_tz_name");
 }
 
-// Instantiate Service Layer
+// Instantiate Service Layers
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
+$expenseService = new ExpenseService($conn, $institution_id, $active_session_id, $inst_tz);
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 $userEmail = $_SESSION['email'] ?? '';
@@ -80,19 +82,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     switch ($action) {
         case 'add_expense':
-            $response = $feeService->addExpense(
-                trim($_POST['title'] ?? ''),
-                substr(strip_tags(trim($_POST['category'] ?? 'General')), 0, 100),
-                floatval($_POST['amount'] ?? 0),
-                $_POST['expense_date'] ?? date('Y-m-d'),
-                trim($_POST['description'] ?? ''),
-                $userId,
-                $userEmail
-            );
+            $items = [];
+            if (!empty($_POST['items'])) {
+                if (is_string($_POST['items'])) {
+                    $decoded = json_decode($_POST['items'], true);
+                    if (is_array($decoded)) {
+                        $items = $decoded;
+                    }
+                } elseif (is_array($_POST['items'])) {
+                    $items = $_POST['items'];
+                }
+            }
+            $expensePayload = [
+                'title'             => trim($_POST['title'] ?? ''),
+                'category'          => substr(strip_tags(trim($_POST['category'] ?? 'General')), 0, 100),
+                'amount'            => floatval($_POST['amount'] ?? 0),
+                'expense_date'      => $_POST['expense_date'] ?? date('Y-m-d'),
+                'description'       => trim($_POST['description'] ?? ''),
+                'vendor_id'         => !empty($_POST['vendor_id']) ? intval($_POST['vendor_id']) : null,
+                'bill_number'       => !empty($_POST['bill_number']) ? trim($_POST['bill_number']) : null,
+                'payment_method'    => trim($_POST['payment_method'] ?? 'cash'),
+                'status'            => trim($_POST['status'] ?? 'paid'),
+                'notes'             => trim($_POST['notes'] ?? ''),
+                'items'             => $items,
+                'auto_post_voucher' => !empty($_POST['auto_post_voucher']),
+            ];
+            $response = $expenseService->addExpense($expensePayload, $userId, $userEmail);
             break;
 
         case 'delete_expense':
-            $response = $feeService->deleteExpense(intval($_POST['id'] ?? 0), $userEmail);
+            $response = $expenseService->deleteExpense(intval($_POST['id'] ?? 0), $userEmail);
+            break;
+
+        case 'save_vendor':
+            $response = $expenseService->saveVendor($_POST, $userId);
+            break;
+
+        case 'delete_vendor':
+            $response = $expenseService->deleteVendor(intval($_POST['id'] ?? 0), $userEmail);
+            break;
+
+        case 'get_vendor':
+            $vendor = $expenseService->getVendorById(intval($_POST['id'] ?? 0));
+            $response = $vendor ? ['status' => 'success', 'vendor' => $vendor] : ['status' => 'error', 'message' => 'Vendor not found or access denied.'];
+            break;
+
+        case 'get_expense_details':
+            $exp = $expenseService->getExpenseById(intval($_POST['id'] ?? 0));
+            $response = $exp ? ['status' => 'success', 'expense' => $exp] : ['status' => 'error', 'message' => 'Expense not found or access denied.'];
+            break;
+
+        case 'update_status':
+            $response = $expenseService->updateStatus(
+                intval($_POST['id'] ?? 0),
+                trim($_POST['status'] ?? 'paid'),
+                $userId,
+                !empty($_POST['reason']) ? trim($_POST['reason']) : null,
+                !empty($_POST['post_voucher'])
+            );
+            break;
+
+        case 'post_voucher':
+            $response = $expenseService->postExpenseToDaybook(intval($_POST['id'] ?? 0), $userId);
             break;
     }
 
@@ -131,6 +182,8 @@ $category_breakdown = $report['category_breakdown'];
 $monthly_trend = $report['monthly_trend'];
 $top_expenses = $report['top_expenses'];
 $available_categories = $report['categories'];
+$vendors = $expenseService->getVendors();
+$active_subtab = trim($_GET['tab'] ?? 'expenses');
 $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 
 $exportParams = http_build_query(array_filter([
@@ -175,6 +228,10 @@ if (!$isAjax): ?>
             <i class="fas fa-file-csv text-success"></i>
             <span>Export CSV</span>
         </a>
+        <button type="button" class="btn btn-outline-primary rounded-pill shadow-sm px-3 py-2 d-inline-flex align-items-center gap-2 text-nowrap" data-fees-action="open-vendor-modal">
+            <i class="fas fa-building"></i>
+            <span>Add Vendor</span>
+        </button>
         <button type="button" class="btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap" data-fees-action="open-expense-modal">
             <i class="fas fa-plus"></i>
             <span>Record Expense</span>
@@ -190,6 +247,48 @@ if (!$isAjax): ?>
         'actions' => $expenseHeaderActions,
     ]);
     ?>
+
+    <!-- Pending Approval Warning Banner (If Any) -->
+    <?php if (!empty($metrics['pending_count']) && (int)$metrics['pending_count'] > 0): ?>
+    <div class="card border-0 shadow-sm rounded-4 pending-warning-card mb-4">
+        <div class="card-body p-3 p-md-4 d-flex align-items-center justify-content-between flex-wrap gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle bg-warning bg-opacity-25 p-3 text-warning-emphasis d-flex align-items-center justify-content-center">
+                    <i class="fas fa-exclamation-triangle fs-5 text-warning"></i>
+                </div>
+                <div>
+                    <h6 class="fw-bold mb-1 text-dark">Pending Expense Approvals Warning</h6>
+                    <p class="text-muted small mb-0">
+                        There are <strong><?= (int)$metrics['pending_count'] ?> pending bill(s)</strong> totaling <strong><?= $currency ?> <?= number_format((float)$metrics['pending_amount'], 2) ?></strong> awaiting authorization. Pending amounts are excluded from finalized operational outflows.
+                    </p>
+                </div>
+            </div>
+            <span class="badge bg-warning text-dark px-3 py-2 rounded-pill font-monospace small">
+                <?= $currency ?> <?= number_format((float)$metrics['pending_amount'], 2) ?> Pending
+            </span>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <!-- Subtab Navigation: Expenses & Bills vs Vendors & Suppliers -->
+    <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
+        <ul class="nav nav-pills expense-nav-tabs bg-white p-1 rounded-pill shadow-sm" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link <?= $active_subtab !== 'vendors' ? 'active' : '' ?>" id="tab-expenses-btn" data-bs-toggle="pill" data-bs-target="#tab-pane-expenses" type="button" role="tab" aria-selected="<?= $active_subtab !== 'vendors' ? 'true' : 'false' ?>">
+                    <i class="fas fa-receipt me-2"></i>Expenses & Bills
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link <?= $active_subtab === 'vendors' ? 'active' : '' ?>" id="tab-vendors-btn" data-bs-toggle="pill" data-bs-target="#tab-pane-vendors" type="button" role="tab" aria-selected="<?= $active_subtab === 'vendors' ? 'true' : 'false' ?>">
+                    <i class="fas fa-building me-2"></i>Vendors & Suppliers <span class="badge bg-light text-dark rounded-pill ms-1"><?= count($vendors) ?></span>
+                </button>
+            </li>
+        </ul>
+    </div>
+
+    <div class="tab-content" id="expenseMainTabContent">
+        <!-- TAB PANE 1: EXPENSES & BILLS -->
+        <div class="tab-pane fade <?= $active_subtab !== 'vendors' ? 'show active' : '' ?>" id="tab-pane-expenses" role="tabpanel" aria-labelledby="tab-expenses-btn">
 
     <!-- Filter & Preset Bar -->
     <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
@@ -415,10 +514,26 @@ if (!$isAjax): ?>
     include __DIR__ . '/views/fees/tab_expenses.php';
     ?>
 
+        </div>
+        <!-- /TAB PANE 1: EXPENSES & BILLS -->
+
+        <!-- TAB PANE 2: VENDORS & SUPPLIERS -->
+        <div class="tab-pane fade <?= $active_subtab === 'vendors' ? 'show active' : '' ?>" id="tab-pane-vendors" role="tabpanel" aria-labelledby="tab-vendors-btn">
+            <?php include __DIR__ . '/views/fees/tab_vendors.php'; ?>
+        </div>
+        <!-- /TAB PANE 2: VENDORS & SUPPLIERS -->
+    </div>
+
 </div>
 
 <!-- Record Expense Modal -->
 <?php include __DIR__ . '/views/fees/modal_expense.php'; ?>
+
+<!-- Vendor Modal -->
+<?php include __DIR__ . '/views/fees/modal_vendor.php'; ?>
+
+<!-- View Bill Details Modal -->
+<?php include __DIR__ . '/views/fees/modal_view_bill_items.php'; ?>
 
 <!-- Chart.js (Vendored locally) -->
 <script nonce="<?= CSP_NONCE ?>" src="assets/vendors/chart.js/chart.umd.js"></script>

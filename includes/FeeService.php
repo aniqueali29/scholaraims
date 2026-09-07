@@ -1150,6 +1150,13 @@ class FeeService {
             $exp_title = $exp_res->fetch_assoc()['title'] ?? 'Unknown';
             $get_exp->close();
 
+            $del_items = $this->conn->prepare("DELETE FROM expense_items WHERE expense_id = ? AND institution_id = ?");
+            if ($del_items) {
+                $del_items->bind_param("ii", $id, $this->institutionId);
+                $del_items->execute();
+                $del_items->close();
+            }
+
             $stmt = $this->conn->prepare("DELETE FROM expenses WHERE id = ? AND institution_id = ?");
             $stmt->bind_param("ii", $id, $this->institutionId);
             if (!$stmt->execute()) {
@@ -1199,11 +1206,15 @@ class FeeService {
         $currMonthEnd = date('Y-m-t');
 
         $stmt = $this->conn->prepare("SELECT
-            COUNT(*) as total_count,
-            COALESCE(SUM(amount), 0) as total_amount,
-            COALESCE(SUM(CASE WHEN expense_date BETWEEN ? AND ? THEN amount ELSE 0 END), 0) as month_amount
+            COUNT(CASE WHEN status IN ('approved', 'paid') THEN 1 END) as total_count,
+            COALESCE(SUM(CASE WHEN status IN ('approved', 'paid') THEN amount ELSE 0 END), 0) as total_amount,
+            COALESCE(SUM(CASE WHEN status IN ('approved', 'paid') AND expense_date BETWEEN ? AND ? THEN amount ELSE 0 END), 0) as month_amount,
+            COUNT(CASE WHEN status IN ('draft', 'submitted') THEN 1 END) as pending_count,
+            COALESCE(SUM(CASE WHEN status IN ('draft', 'submitted') THEN amount ELSE 0 END), 0) as pending_amount
             FROM expenses
             WHERE institution_id = ? AND (session_id = ? OR ? = -1)");
+        $pending_count = 0;
+        $pending_amount = 0.0;
         if ($stmt) {
             $stmt->bind_param("ssiii", $currMonthStart, $currMonthEnd, $this->institutionId, $sess, $sess);
             $stmt->execute();
@@ -1211,6 +1222,8 @@ class FeeService {
             $count = (int)($res['total_count'] ?? 0);
             $total = (float)($res['total_amount'] ?? 0.0);
             $this_month = (float)($res['month_amount'] ?? 0.0);
+            $pending_count = (int)($res['pending_count'] ?? 0);
+            $pending_amount = (float)($res['pending_amount'] ?? 0.0);
             $stmt->close();
         }
 
@@ -1218,6 +1231,8 @@ class FeeService {
             'total_expenses' => $total,
             'this_month'     => $this_month,
             'count'          => $count,
+            'pending_count'  => $pending_count,
+            'pending_amount' => $pending_amount,
         ];
     }
 
@@ -1262,7 +1277,7 @@ class FeeService {
             COALESCE(AVG(amount), 0) as avg_amount,
             COALESCE(MAX(amount), 0) as max_amount
             FROM expenses
-            WHERE institution_id = ? AND expense_date BETWEEN ? AND ?";
+            WHERE institution_id = ? AND expense_date BETWEEN ? AND ? AND status IN ('approved', 'paid')";
 
         $params = [$this->institutionId, $startDate, $endDate];
         $types = "iss";
@@ -1285,6 +1300,31 @@ class FeeService {
             $stmt->close();
         }
 
+        // Pending Expenses Risk / Warning Total
+        $pendingSql = "SELECT
+            COUNT(*) as pending_count,
+            COALESCE(SUM(amount), 0) as pending_amount
+            FROM expenses
+            WHERE institution_id = ? AND expense_date BETWEEN ? AND ? AND status IN ('draft', 'submitted')";
+        $pendingParams = [$this->institutionId, $startDate, $endDate];
+        $pendingTypes = "iss";
+        if ($category !== null) {
+            $pendingSql .= " AND category = ?";
+            $pendingParams[] = $category;
+            $pendingTypes .= "s";
+        }
+        $pendingCount = 0;
+        $pendingAmount = 0.0;
+        $pStmt = $this->conn->prepare($pendingSql);
+        if ($pStmt) {
+            $pStmt->bind_param($pendingTypes, ...$pendingParams);
+            $pStmt->execute();
+            $pRes = $pStmt->get_result()->fetch_assoc();
+            $pendingCount = (int)($pRes['pending_count'] ?? 0);
+            $pendingAmount = (float)($pRes['pending_amount'] ?? 0.0);
+            $pStmt->close();
+        }
+
         // 2. Category Breakdown
         $categoryBreakdown = [];
         $catSql = "SELECT
@@ -1292,7 +1332,7 @@ class FeeService {
             COUNT(*) as cat_count,
             COALESCE(SUM(amount), 0) as cat_amount
             FROM expenses
-            WHERE institution_id = ? AND expense_date BETWEEN ? AND ?";
+            WHERE institution_id = ? AND expense_date BETWEEN ? AND ? AND status IN ('approved', 'paid')";
 
         $catParams = [$this->institutionId, $startDate, $endDate];
         $catTypes = "iss";
@@ -1360,7 +1400,7 @@ class FeeService {
             COUNT(*) as m_count,
             COALESCE(SUM(amount), 0) as m_amount
             FROM expenses
-            WHERE institution_id = ? AND expense_date BETWEEN ? AND ?";
+            WHERE institution_id = ? AND expense_date BETWEEN ? AND ? AND status IN ('approved', 'paid')";
 
         $trendParams = [$this->institutionId, $trendStart, $trendEnd];
         $trendTypes = "iss";
@@ -1392,7 +1432,7 @@ class FeeService {
         $topSql = "SELECT e.*, u.name as added_by_name
             FROM expenses e
             LEFT JOIN users u ON e.added_by = u.id
-            WHERE e.institution_id = ? AND e.expense_date BETWEEN ? AND ?";
+            WHERE e.institution_id = ? AND e.expense_date BETWEEN ? AND ? AND e.status IN ('approved', 'paid')";
         $topParams = [$this->institutionId, $startDate, $endDate];
         $topTypes = "iss";
         if ($category !== null) {
@@ -1415,9 +1455,12 @@ class FeeService {
 
         // 5. Filtered Full Expense Records
         $expenses = [];
-        $expSql = "SELECT e.*, u.name as added_by_name
+        $expSql = "SELECT e.*, u.name as added_by_name, v.vendor_name, av.voucher_no, vt.type_code as voucher_type
             FROM expenses e
             LEFT JOIN users u ON e.added_by = u.id
+            LEFT JOIN expense_vendors v ON e.vendor_id = v.id
+            LEFT JOIN accounting_vouchers av ON e.voucher_id = av.id
+            LEFT JOIN accounting_voucher_types vt ON av.voucher_type_id = vt.id
             WHERE e.institution_id = ? AND e.expense_date BETWEEN ? AND ?";
         $expParams = [$this->institutionId, $startDate, $endDate];
         $expTypes = "iss";
@@ -1458,10 +1501,13 @@ class FeeService {
             'end_date'           => $endDate,
             'category_filter'    => $category,
             'metrics'            => [
-                'total_amount' => $totalAmount,
-                'count'        => $count,
-                'avg_amount'   => $avgAmount,
-                'max_amount'   => $maxAmount,
+                'total_amount'   => $totalAmount,
+                'total_expenses' => $totalAmount,
+                'count'          => $count,
+                'avg_amount'     => $avgAmount,
+                'max_amount'     => $maxAmount,
+                'pending_count'  => $pendingCount,
+                'pending_amount' => $pendingAmount,
             ],
             'category_breakdown' => $categoryBreakdown,
             'monthly_trend'      => $monthlyTrend,

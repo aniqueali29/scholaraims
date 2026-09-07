@@ -232,6 +232,7 @@ class FinanceOverviewService {
             FROM expenses
             WHERE institution_id = ?
               AND expense_date BETWEEN ? AND ?
+              AND status IN ('approved', 'paid')
         ";
         $expStmt = $this->conn->prepare($expQuery);
         $totalExpensesAmount = 0.0;
@@ -247,12 +248,37 @@ class FinanceOverviewService {
             $expStmt->close();
         }
 
-        // Top Expense Categories
+        // Pending Expenses Risk / Warning Total
+        $pendingExpQuery = "
+            SELECT
+                COUNT(*) as pending_expenses_count,
+                COALESCE(SUM(amount), 0) as pending_expenses_amount
+            FROM expenses
+            WHERE institution_id = ?
+              AND expense_date BETWEEN ? AND ?
+              AND status IN ('draft', 'submitted')
+        ";
+        $pendingExpStmt = $this->conn->prepare($pendingExpQuery);
+        $pendingExpensesAmount = 0.0;
+        $pendingExpensesCount = 0;
+        if ($pendingExpStmt) {
+            $pendingExpStmt->bind_param("iss", $this->institutionId, $startDate, $endDate);
+            $pendingExpStmt->execute();
+            $pRes = $pendingExpStmt->get_result()->fetch_assoc();
+            if ($pRes) {
+                $pendingExpensesAmount = round((float)$pRes['pending_expenses_amount'], 2);
+                $pendingExpensesCount = (int)$pRes['pending_expenses_count'];
+            }
+            $pendingExpStmt->close();
+        }
+
+        // Top Expense Categories (Approved & Paid Outflows)
         $expCatQuery = "
             SELECT category, COUNT(*) as count, COALESCE(SUM(amount), 0) as total_amount
             FROM expenses
             WHERE institution_id = ?
               AND expense_date BETWEEN ? AND ?
+              AND status IN ('approved', 'paid')
             GROUP BY category
             ORDER BY total_amount DESC
             LIMIT 5
@@ -556,10 +582,13 @@ class FinanceOverviewService {
         if ($draftPayrollRunsCount > 0) {
             $warnings[] = "Draft Payroll Cycles: {$draftPayrollRunsCount} payroll cycle(s) totaling PKR " . number_format($draftPayrollAmount, 2) . " remain in draft and have not been finalized or disbursed.";
         }
+        if ($pendingExpensesCount > 0) {
+            $warnings[] = "Pending Expense Approvals: {$pendingExpensesCount} expense bill(s) totaling PKR " . number_format($pendingExpensesAmount, 2) . " remain in draft or submitted status and are awaiting final approval.";
+        }
 
         // Determine Reconciliation Health Status
         $hasRisk = ($unpostedFeeCount > 0 || $unpostedPayrollRunsCount > 0);
-        $healthStatus = $hasRisk ? 'ACTION_REQUIRED' : ($draftPayrollRunsCount > 0 ? 'WARNING' : 'HEALTHY');
+        $healthStatus = $hasRisk ? 'ACTION_REQUIRED' : (($draftPayrollRunsCount > 0 || $pendingExpensesCount > 0) ? 'WARNING' : 'HEALTHY');
 
         // ==========================================
         // 7. OPERATING CASHFLOW ROLLUP
@@ -607,6 +636,8 @@ class FinanceOverviewService {
             'expense_count'  => $totalExpensesCount,
             'total_amount'   => $totalExpensesAmount,
             'total_expenses' => $totalExpensesAmount,
+            'pending_count'  => $pendingExpensesCount,
+            'pending_amount' => $pendingExpensesAmount,
             'categories'     => $expenseCategories,
             'by_category'    => $expenseCategories,
         ];
@@ -692,6 +723,8 @@ class FinanceOverviewService {
                 'total_fee_collected'         => $totalFeeCollected,
                 'total_pending_receivables'   => $totalPendingReceivables,
                 'total_expenses'              => $totalExpensesAmount,
+                'pending_expenses_count'      => $pendingExpensesCount,
+                'pending_expenses_amount'     => $pendingExpensesAmount,
                 'total_net_disbursed'         => $payrollData['net_disbursed'],
                 'total_net_payroll_all'       => $payrollData['net_payroll_all'],
                 'total_gross_payroll'         => $payrollData['gross_payroll'],
@@ -711,6 +744,7 @@ class FinanceOverviewService {
             'daybook'          => $daybookData,
             'daybook_summary'  => $daybookData,
             'reconciliation'   => $reconData,
+            'warnings'         => $warnings,
         ];
     }
 

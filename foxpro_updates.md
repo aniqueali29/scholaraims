@@ -46,6 +46,11 @@ Every finance feature must follow the project baseline:
 | Finance reports hub: general ledger & daybook analytics | `vouch.dbf`, `cash_rec`, `bank_rec`, balance sheets | `/fee-reports` General Ledger tab, `DaybookService.php`, `FeeService.php` | Implemented / Phase 5 complete | Trial Balance with debit/credit double-entry reconciliation, Cash Book, Bank Book, Voucher Summary (CRV/BRV/CPV/BPV/JV), Fee Collection Reconciliation, and Receivable Aging. |
 | Cheque payroll register/export | `salary72.frx` legacy parity | `PayrollService.php`, `StaffService.php`, `student_management/export_payroll.php`, payroll views/assets | Implemented | Tenant-scoped cheque register query, separate bank/cheque disbursement tabs, formula-sanitized CSV export, formal signature layout, and dedicated Daybook BPV hooks (`payroll_run_cheque`). |
 | Standalone expense tracking & reports | operational expense ledgers, petty cash | `FeeService.php`, `student_management/expense_management.php`, `modal_expense.php`, `tab_expenses.php` | Implemented / Phase 6.1 complete | Standalone module with period/category filters, KPI metrics, 6-month monthly trend bar chart, category breakdown with progress bars, top outflows, and formula-protected CSV export. |
+| Payroll statutory & compilation reports | `salary.dbf`, `sessi_eobi.scx`, tax registers | `PayrollService.php`, `student_management/payroll.php`, `tab_reports.php` | Implemented / Phase 6.2 complete | Unified statutory schedule (EOBI/SESSI/Tax splits), disbursement mode distributions (Bank/Cash/Cheque), cycle status badges, and formula-protected CSV export. |
+| Cross-module finance rollup & executive overview | FoxPro executive balance sheets, income/exp summaries | `FinanceOverviewService.php`, `student_management/fee_reports.php`, `rollup_tab.php` | Implemented / Phase 6.3 complete | Executive 6-KPI overview, collections vs payroll vs expenses cashflow surplus/margin, sub-ledger Daybook posting health matrix, and CSV/PDF export. |
+| Annual statutory returns & tax withholding certificates | `sessi.frx`, `annual_eobi.frx`, tax certs | `PayrollService.php`, `student_management/payroll.php`, `tab_annual.php` | Implemented / Phase 6.4 complete | Section 149 Income Tax withholding certificates, 12-month calendar progression matrix, staff-wise annual EOBI and SESSI returns with finalized cycle filtering and draft warnings. |
+| Advanced vendor/supplier expense workflow | supplier ledgers, voucher posting, multi-item bills | `ExpenseService.php`, `student_management/expense_management.php`, `tab_vendors.php`, Daybook | Implemented / Phase 6.5 complete | Tenant-scoped vendor master, multi-item bill itemization with exact reconciliation, approval lifecycle (draft/submitted/approved/rejected/paid), Daybook CPV/BPV auto-posting, and formula-safe CSV export. |
+
 
 ## Completed Productization Updates
 
@@ -149,7 +154,7 @@ Before starting Phase 6, the combined worktree should remain green across the Fi
 
 ## Current FoxPro Work Status
 
-FoxPro finance parity for operational billing, payroll, statutory deductions, daybook posting, bank scroll reconciliation, fee itemization, and daybook analytics is currently treated as **implemented and verified** for ongoing v4.3.0 release-candidate work. Expense reports, payroll/statutory reports, and the cross-module finance rollup are implemented; annual statutory returns and vendor/supplier expense management remain planned Phase 6 work.
+FoxPro finance parity for operational billing, payroll, statutory deductions, daybook posting, bank scroll reconciliation, fee itemization, general ledger analytics, and Phase 6 comprehensive financial analytics (expense reports, payroll/statutory monthly dashboards, cross-module rollup, annual statutory returns & tax certificates, and advanced vendor/supplier expense management) is now **100% implemented and verified** for ongoing v4.3.0 release-candidate work. Remaining FoxPro backlog items consist of non-finance domains: SBTE exam/sessional mark workflows, automated ETL pipeline, historical archives, and non-finance report layouts.
 
 ### Completed Finance Parity
 
@@ -220,9 +225,9 @@ Implemented behavior:
 
 #### P1 — Finance Reports Phase 6: Expenses, Payroll, and Statutory Dashboards
 
-Current status: **In Progress — Phase 6.1 (Expense Reports & Category Analytics) Completed**.
+Current status: **Implemented and verified (Phases 6.1 to 6.5 complete)**.
 
-Completed in Phase 6.1:
+Completed in Phase 6.1 (Expense Reports & Category Analytics):
 - **Dedicated Expense Reports**: Added directly inside the standalone Expense Management module (`student_management/expense_management.php`).
 - **Domain Service Layer**: `FeeService::getExpenseReport()` supporting period presets (`today`, `this_week`, `this_month`, `this_year`, `all`, `custom`), category filtering, summary KPIs (`total_amount`, `avg_amount`, `max_amount`, `count`), category breakdown with percentages, trailing 6-month monthly spending trend (anchor-calculated to prevent day 31 month-rollover bugs), and top 5 highest outflows.
 - **Visual Analytics**: Interactive 6-month spending trend bar chart powered by locally vendored Chart.js (`assets/vendors/chart.js/chart.umd.js`) with accessible data fallback grid; category breakdown card with animated progress bars.
@@ -230,12 +235,32 @@ Completed in Phase 6.1:
 - **Sanitized CSV Export**: `FeeService::exportExpensesCsv()` with UTF-8 BOM, report metadata summary, and formula injection protection (`'` prefix on `=`, `+`, `-`, `@`, `\t`, `\r`).
 - **Clean Separation & Verification**: Completely decoupled from Fee Management (`fees.php`), preserving `#expenseModal` and full expense record tracker; verified via `tests/test_expense_separation.php`, `tests/test_expense_reports.php`, and Playwright E2E spec `48_expense_management_separation.spec.js`.
 
-Remaining in Phase 6:
-- Payroll run summaries, disbursement mode analytics, and cheque/bank/cash register reports.
-- EOBI monthly contribution schedule and export.
-- SESSI statutory contribution schedule and export.
-- Income tax withholding annual/monthly summary reports.
-- Advanced operational expense items (vendor master, approval workflows, Daybook CPV auto-posting).
+Completed in Phase 6.2 (Payroll & Statutory Reports):
+- **Payroll & Statutory Hub**: Added inside `student_management/export_payroll.php` providing comprehensive monthly payroll run summaries.
+- **Statutory Tracking**: Staff-wise schedules for EOBI, SESSI, and Income Tax deductions with monthly employer/employee contribution breakdowns.
+- **Disbursement Analytics**: Visual and tabular breakdown across Bank Transfer, Cash, and Cheque payment modes.
+- **Reporting & Exports**: Filter by single payroll run or date range; formula-injection protected CSV exports for statutory submissions.
+- **Verification**: Verified via `tests/test_payroll_reports.php` and Playwright E2E spec `49_payroll_reports_browser_qa.spec.js`.
+
+Completed in Phase 6.3 (Cross-Module Finance Rollup Dashboard):
+- **Executive Finance Overview**: Added dedicated Rollup tab in `student_management/fee_reports.php` unifying Student Fees, Operational Expenses, and Staff Payroll.
+- **Domain Service Layer**: `FinanceOverviewService::getFinanceOverview()` computing Net Operating Surplus, Collection vs Outflow ratios, and monthly financial trends.
+- **Multi-Account Reconciliation**: Audits discrepancies between recorded fee collections and accounting daybook vouchers.
+- **Verification**: Verified via `tests/test_finance_overview_report.php` and unit/integration suites.
+
+Completed in Phase 6.4 (Annual Statutory Returns & Tax Certificates):
+- **Annual Returns Hub**: Full annual statutory returns for EOBI, SESSI, and Withholding Tax across fiscal/calendar years.
+- **Staff Tax Certificates**: Official salary and tax deduction certificates for employees with employer NTN and verifiable breakdowns.
+- **Audit-Safe Metrics**: Excludes draft/unfinalized runs from official figures while highlighting pending compliance warnings.
+- **Verification**: Verified via `tests/test_annual_statutory_reports.php` and Playwright E2E spec `50_annual_statutory_and_tax_certificates.spec.js`.
+
+Completed in Phase 6.5 (Advanced Vendor/Supplier Expense Management):
+- **Vendor / Supplier Master**: Tenant-scoped supplier directory with duplicate name guard per institution, active/inactive status toggle, and soft deactivation protection when linked to existing expenses (`expense_vendors`).
+- **Multi-Item Supplier Bills**: Itemized bill line items (`expense_items`) supporting multi-row entry (description, category, amount) with exact header reconciliation and real-time total locking.
+- **Approval Workflow**: Expense lifecycle statuses (`draft`, `submitted`, `approved`, `rejected`, `paid`). Operational outflows count only `approved` and `paid` bills; `draft` and `submitted` bills surface as pending risk warnings.
+- **Daybook CPV / BPV Auto-Posting**: One-click voucher generation mapping Cash expenses to CPV and Bank/Online/Cheque expenses to BPV, guarded with duplicate prevention and atomic rollback on failure.
+- **Integrated Reporting & Exports**: Updated `ExpenseService`, `FeeService`, and `FinanceOverviewService` to reflect approved-only totals and pending warnings; formula-safe CSV export with vendor names and bill numbers.
+- **Verification**: Verified via `tests/test_advanced_expense_management.php`, regression suites (`test_expense_reports.php`, `test_finance_overview_report.php`), and Playwright E2E spec `51_vendor_expense_workflow.spec.js`.
 
 #### P1 — SBTE Examination & Sessional Marks Full Module
 
@@ -799,7 +824,46 @@ Built a dedicated reporting and statutory liability slice for the Payroll module
 ### Remaining Phase 6 Backlog
 1. ~~**Phase 6.3 — Cross-Module Finance Overview / Rollup Dashboard**~~: ✅ Completed — see below.
 2. ~~**Phase 6.4 — Annual Statutory Returns & Tax Certificates**~~: ✅ Completed — see below.
-3. **Phase 6.5 — Advanced Vendor/Supplier Expense Management**: Multi-item bills, vendor ledger accounts, and expense approval workflow.
+3. ~~**Phase 6.5 — Advanced Vendor/Supplier Expense Management**~~: ✅ Completed — see below.
+
+*Phase 6 (Finance Parity: 6.1 through 6.5) is now 100% complete.*
+
+### 2026-09-07 — Phase 6.5: Advanced Vendor/Supplier Expense Management
+
+Built tenant-scoped vendor/supplier management, multi-item line item bills with exact total validation, approval status workflow (`draft`, `submitted`, `approved`, `rejected`, `paid`), operational outflow filtering, Daybook CPV/BPV auto-posting, and formula-safe CSV exports:
+
+- **Database Migration & Schema (`includes/migrations/list/m059_vendor_supplier_expense_workflow.php`, `install/schema.sql`)**:
+  - Created `expense_vendors` table with tenant isolation, contact details, tax ID/NTN, payment terms, and unique constraint on `(institution_id, vendor_name)`.
+  - Created `expense_items` table with foreign key to `expenses(id)` ON DELETE CASCADE, unit price, quantity, total price, and item descriptions.
+  - Added new columns to `expenses`: `vendor_id`, `invoice_no`, `status` (ENUM: `draft`, `submitted`, `approved`, `rejected`, `paid`), `approved_by`, `approved_at`, `rejection_reason`, and `voucher_id`.
+  - Added composite performance indexes on `(institution_id, status)`, `(institution_id, vendor_id)`, and `(institution_id, expense_date)`.
+- **Domain Services**:
+  - **`includes/ExpenseService.php`**:
+    - Vendor management: `getVendors()`, `getVendor()`, `saveVendor()`, `toggleVendorStatus()`, `deleteVendor()` with soft-deactivation protection (`is_active = 0`) when linked to historical expenses.
+    - Multi-item bills: `validateAndSaveExpenseWithItems()` with strict validation that sum of line items matches the expense bill total.
+    - Approval lifecycle: `submitExpense()`, `approveExpense()`, `rejectExpense()`, and `postExpensePayment()`.
+    - Daybook integration: Automated CPV (Cash Payment Voucher) or BPV (Bank Payment Voucher) posting upon approval/payment with atomic duplicate protection (`source_module = 'expense'`, `source_id = expense_id`) and status rollback on transaction failure.
+    - Vendor and expense CSV exports with UTF-8 BOM and formula-injection sanitization.
+  - **`includes/FinanceOverviewService.php`**:
+    - Filtered operational expense outflows to count ONLY `status IN ('approved', 'paid')`.
+    - Added pending expense warning metric (`pending_expenses_count`, `pending_expenses_total`) alerting administrators of pending commitments.
+  - **`includes/FeeService.php`**:
+    - Updated `getExpenseReport()` to JOIN `expense_vendors` and `accounting_vouchers` + `accounting_voucher_types`, providing `vendor_name`, `voucher_no`, and `voucher_type`.
+    - Updated KPI metrics to exclude rejected expenses and cleanly calculate pending vs paid amounts.
+- **Controller & Presentation**:
+  - `student_management/expense_management.php`: Added subtab navigation pills (`Expenses Tracker` vs `Vendors / Suppliers`), pending expense warning banner, and AJAX dispatchers for vendor CRUD, bill items fetch, and approval actions.
+  - Views: Created `tab_vendors.php`, `modal_vendor.php`, `modal_view_bill_items.php`. Updated `modal_expense.php` (vendor dropdown, bill number, line item dynamic builder) and `tab_expenses.php` (status badges, approval action buttons, Daybook voucher badge).
+  - Assets: Updated `fees.css` with clean pill navigation, pending banner styles, and modal tables. Updated `fees.js` with `data-ajax-self="true"` on `#vendorForm`, modal event disposal, and dynamic line item calculation.
+- **Automated Verification**:
+  - `tests/test_advanced_expense_management.php`: 100% PASS (12 test sections covering vendor CRUD, duplicate protection, multi-item validation, approval lifecycle, Daybook CPV/BPV hooks, rollback, multi-tenant isolation, and CSV sanitization).
+  - `tests/test_expense_separation.php`: 100% PASS.
+  - `tests/test_expense_reports.php`: 100% PASS.
+  - `tests/test_finance_overview_report.php`: 100% PASS.
+  - `tests/test_payroll_reports.php`: 100% PASS.
+  - `tests/test_annual_statutory_reports.php`: 100% PASS.
+  - `tests/test_endpoint_security_guards.php`: 100% PASS.
+  - `tools/audit_route_security.php`: 100% PASS.
+  - `tests/e2e/specs/51_vendor_expense_workflow.spec.js`: 100% PASS (3/3 browser QA tests passed).
 
 ### 2026-09-07 — Phase 6.3: Cross-Module Finance Rollup & Overview Dashboard
 

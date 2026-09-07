@@ -79,7 +79,14 @@
     fm.planModal = null;
     fm.cloneModal = null;
 
-    // --- EXPENSES MANAGEMENT ---
+    // --- EXPENSES & VENDORS MANAGEMENT ---
+    function escapeExpenseHtml(str) {
+        if (!str) return '';
+        return String(str).replace(/[&<>"']/g, function(m) {
+            return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m];
+        });
+    }
+
     window.openExpenseModal = function() {
         const modal = getModal('expenseModal');
         if (modal) {
@@ -88,17 +95,456 @@
         }
     };
 
-    window.recordExpense = function(e) {
+    window.openVendorModal = function(vendor) {
+        const modal = getModal('vendorModal');
+        if (!modal) return;
+        const form = document.getElementById('vendorForm');
+        const titleEl = document.getElementById('vendorModalActionLabel');
+        const submitBtn = document.getElementById('saveVendorSubmitBtn');
+
+        if (vendor && vendor.id) {
+            if (titleEl) titleEl.innerText = 'Edit Vendor';
+            if (submitBtn) submitBtn.innerText = 'Update Vendor';
+            document.getElementById('vendorIdInput').value = vendor.id;
+            document.getElementById('vendorNameInput').value = vendor.vendor_name || '';
+            document.getElementById('vendorContactInput').value = vendor.contact_person || '';
+            document.getElementById('vendorPhoneInput').value = vendor.phone || '';
+            document.getElementById('vendorEmailInput').value = vendor.email || '';
+            document.getElementById('vendorNtnInput').value = vendor.ntn_tax_number || '';
+            document.getElementById('vendorAddressInput').value = vendor.address || '';
+            const sw = document.getElementById('vendorActiveSwitch');
+            if (sw) sw.checked = Number(vendor.is_active) === 1;
+        } else {
+            if (titleEl) titleEl.innerText = 'Add New Vendor';
+            if (submitBtn) submitBtn.innerText = 'Save Vendor';
+            if (form) form.reset();
+            document.getElementById('vendorIdInput').value = 0;
+            const sw = document.getElementById('vendorActiveSwitch');
+            if (sw) sw.checked = true;
+        }
+        modal.show();
+    };
+
+    window.saveVendor = function(e) {
         e.preventDefault();
         const form = e.target;
         const btn = form.querySelector('button[type="submit"]');
         const originalText = btn ? btn.innerHTML : '';
         if (btn) {
             btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Saving...';
+        }
+
+        const fd = new FormData(form);
+        fd.set('csrf_token', window.currentCsrfToken);
+
+        const targetUrl = window.EXPENSE_ACTION_HUB || 'expense_management.php?ajax=1';
+
+        fetch(targetUrl, { method: 'POST', body: fd })
+        .then(parseFeeResponse)
+        .then(d => {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+            if (d.status === 'success') {
+                if (typeof showToast === 'function') showToast(d.message, 'success');
+                const modal = bootstrap.Modal.getInstance(document.getElementById('vendorModal'));
+                if (modal) modal.hide();
+                setTimeout(() => {
+                    const redirectUrl = window.EXPENSE_REDIRECT_ROUTE || 'expense_management.php';
+                    if (typeof loadModule === 'function') loadModule(redirectUrl);
+                    else window.location.href = redirectUrl;
+                }, 300);
+            } else {
+                if (typeof showToast === 'function') showToast(d.message || 'Error saving vendor', 'danger');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = originalText;
+                }
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+            }
+        });
+    };
+
+    window.deleteVendor = function(id, name) {
+        safeConfirm('Delete Vendor', 'Are you sure you want to delete or deactivate vendor "' + name + '"?', function() {
+            const fd = new FormData();
+            fd.append('action', 'delete_vendor');
+            fd.append('id', id);
+            fd.append('csrf_token', window.currentCsrfToken);
+
+            const targetUrl = window.EXPENSE_ACTION_HUB || 'expense_management.php?ajax=1';
+
+            fetch(targetUrl, { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(d => {
+                if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+                if (d.status === 'success') {
+                    if (typeof showToast === 'function') showToast(d.message, 'success');
+                    const redirectUrl = window.EXPENSE_REDIRECT_ROUTE || 'expense_management.php';
+                    if (typeof loadModule === 'function') loadModule(redirectUrl);
+                    else window.location.href = redirectUrl;
+                } else {
+                    if (typeof showToast === 'function') showToast(d.message || 'Error deleting vendor', 'danger');
+                }
+            });
+        });
+    };
+
+    window.addExpenseLineItem = function(desc, cat, qty, price, amt) {
+        const tbody = document.getElementById('expenseLineItemsBody');
+        const container = document.getElementById('expenseLineItemsContainer');
+        const clearBtn = document.getElementById('btnClearLineItems');
+        if (!tbody) return;
+
+        const d = desc || '';
+        const c = cat || 'General';
+        const q = (qty && qty > 0) ? qty : 1;
+        const p = (price && price > 0) ? price : '';
+        const a = (amt && amt > 0) ? amt : '';
+
+        const tr = document.createElement('tr');
+        tr.className = 'expense-item-row';
+        tr.innerHTML = `
+            <td><input type="text" class="form-control form-control-sm item-desc" placeholder="Item description" value="${escapeExpenseHtml(d)}" required></td>
+            <td>
+                <select class="form-select form-select-sm item-cat">
+                    <option value="General"${c === 'General' ? ' selected' : ''}>General</option>
+                    <option value="Utilities"${c === 'Utilities' ? ' selected' : ''}>Utilities</option>
+                    <option value="Office Supplies"${c === 'Office Supplies' ? ' selected' : ''}>Office Supplies</option>
+                    <option value="Maintenance"${c === 'Maintenance' ? ' selected' : ''}>Maintenance</option>
+                    <option value="Rent"${c === 'Rent' ? ' selected' : ''}>Rent</option>
+                    <option value="Marketing"${c === 'Marketing' ? ' selected' : ''}>Marketing</option>
+                    <option value="Other"${c === 'Other' ? ' selected' : ''}>Other</option>
+                </select>
+            </td>
+            <td><input type="number" class="form-control form-control-sm text-center item-qty" step="1" min="1" value="${q}"></td>
+            <td><input type="number" class="form-control form-control-sm text-end item-price" step="0.01" min="0" placeholder="0.00" value="${p}"></td>
+            <td><input type="number" class="form-control form-control-sm text-end item-amt" step="0.01" min="0.01" placeholder="0.00" value="${a}" required></td>
+            <td class="text-center">
+                <button type="button" class="btn btn-sm btn-light text-danger rounded-circle p-0" data-fees-action="remove-expense-item" title="Remove Item">
+                    <i class="fas fa-times"></i>
+                </button>
+            </td>
+        `;
+
+        const recalcRow = function() {
+            const rowQty = parseFloat(tr.querySelector('.item-qty').value) || 1;
+            const rowPrice = parseFloat(tr.querySelector('.item-price').value) || 0;
+            const amtInput = tr.querySelector('.item-amt');
+            if (rowPrice > 0 && (!amtInput.dataset.manual || amtInput.dataset.manual === '0')) {
+                amtInput.value = (rowQty * rowPrice).toFixed(2);
+            }
+            window.recalcExpenseLineItems();
+        };
+
+        tr.querySelector('.item-qty').addEventListener('input', recalcRow);
+        tr.querySelector('.item-price').addEventListener('input', function() {
+            tr.querySelector('.item-amt').dataset.manual = '0';
+            recalcRow();
+        });
+        tr.querySelector('.item-amt').addEventListener('input', function() {
+            tr.querySelector('.item-amt').dataset.manual = '1';
+            window.recalcExpenseLineItems();
+        });
+
+        tbody.appendChild(tr);
+        if (container) container.classList.remove('d-none');
+        if (clearBtn) clearBtn.classList.remove('d-none');
+        window.recalcExpenseLineItems();
+    };
+
+    window.recalcExpenseLineItems = function() {
+        const rows = document.querySelectorAll('#expenseLineItemsBody .expense-item-row');
+        const amountInput = document.getElementById('expenseAmountInput');
+        const sumDisplay = document.getElementById('lineItemsSumDisplay');
+        const syncNotice = document.getElementById('amountSyncNotice');
+        const cur = window.INST_CURRENCY_SYMBOL || 'Rs.';
+
+        if (rows.length === 0) {
+            if (amountInput) {
+                amountInput.readOnly = false;
+                amountInput.classList.remove('bg-light');
+            }
+            if (sumDisplay) sumDisplay.innerText = cur + ' 0.00';
+            if (syncNotice) syncNotice.innerText = '';
+            return;
+        }
+
+        let total = 0;
+        rows.forEach(function(r) {
+            const a = parseFloat(r.querySelector('.item-amt').value) || 0;
+            total += a;
+        });
+
+        const formatted = total.toFixed(2);
+        if (sumDisplay) {
+            sumDisplay.innerText = cur + ' ' + Number(formatted).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        }
+        if (amountInput) {
+            amountInput.value = formatted;
+            amountInput.readOnly = true;
+            amountInput.classList.add('bg-light');
+        }
+        if (syncNotice) {
+            syncNotice.innerText = 'Header amount locked to line items total (' + rows.length + ' item' + (rows.length > 1 ? 's' : '') + ')';
+        }
+    };
+
+    window.clearExpenseLineItems = function() {
+        const tbody = document.getElementById('expenseLineItemsBody');
+        const container = document.getElementById('expenseLineItemsContainer');
+        const clearBtn = document.getElementById('btnClearLineItems');
+        if (tbody) tbody.innerHTML = '';
+        if (container) container.classList.add('d-none');
+        if (clearBtn) clearBtn.classList.add('d-none');
+        window.recalcExpenseLineItems();
+    };
+
+    window.viewBillDetails = function(id) {
+        const modal = getModal('viewBillModal');
+        if (!modal) return;
+
+        const cur = window.INST_CURRENCY_SYMBOL || 'Rs.';
+        const fd = new FormData();
+        fd.append('action', 'get_expense_details');
+        fd.append('id', id);
+        fd.append('csrf_token', window.currentCsrfToken);
+
+        const targetUrl = window.EXPENSE_ACTION_HUB || 'expense_management.php?ajax=1';
+
+        fetch(targetUrl, { method: 'POST', body: fd })
+        .then(parseFeeResponse)
+        .then(d => {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+            if (d.status === 'success' && d.expense) {
+                const exp = d.expense;
+                const titleEl = document.getElementById('billDetailTitle');
+                const subEl = document.getElementById('billDetailSubtitle');
+                const dateEl = document.getElementById('billDetailDate');
+                const methEl = document.getElementById('billDetailMethod');
+                const amtEl = document.getElementById('billDetailAmount');
+
+                if (titleEl) titleEl.innerText = exp.title || 'Expense Bill Details';
+                if (subEl) subEl.innerText = 'Expense ID #' + exp.id + (exp.bill_number ? ' | Bill #' + exp.bill_number : '');
+                if (dateEl) dateEl.innerText = exp.expense_date || '—';
+                if (methEl) methEl.innerText = (exp.payment_method || 'CASH').toUpperCase();
+                if (amtEl) amtEl.innerText = cur + ' ' + Number(exp.amount).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+                // Status badge
+                const st = (exp.status || 'paid').toLowerCase();
+                const stBadge = document.getElementById('billDetailStatusBadge');
+                if (stBadge) {
+                    stBadge.className = 'badge expense-status-badge expense-status-' + st;
+                    stBadge.innerText = st.toUpperCase();
+                }
+
+                // Vendor info
+                const vName = document.getElementById('billDetailVendorName');
+                const vContact = document.getElementById('billDetailVendorContact');
+                const vNtn = document.getElementById('billDetailVendorNtn');
+                if (vName) vName.innerText = exp.vendor_name || 'Direct / Internal Expense';
+                if (vContact) vContact.innerText = exp.vendor_phone ? 'Phone: ' + exp.vendor_phone : (exp.vendor_email || '');
+                if (vNtn) vNtn.innerText = exp.vendor_ntn ? 'NTN: ' + exp.vendor_ntn : '';
+
+                // Daybook voucher info
+                const vInfo = document.getElementById('billDetailVoucherInfo');
+                const vBill = document.getElementById('billDetailBillNo');
+                if (vInfo) {
+                    if (exp.voucher_no) {
+                        vInfo.innerHTML = '<span class="badge expense-voucher-badge fs-6"><i class="fas fa-check-circle text-success me-1"></i>Voucher ' + escapeExpenseHtml(exp.voucher_no) + ' (' + escapeExpenseHtml(exp.voucher_type || 'CPV') + ')</span>';
+                    } else {
+                        vInfo.innerHTML = '<span class="badge bg-light text-muted border">Unposted</span>';
+                    }
+                }
+                if (vBill) vBill.innerText = exp.bill_number ? 'Supplier Bill #: ' + exp.bill_number : '';
+
+                // Line items
+                const tbody = document.getElementById('billItemsTableBody');
+                const sumFoot = document.getElementById('billItemsSumTotal');
+                if (tbody) {
+                    tbody.innerHTML = '';
+                    if (exp.items && exp.items.length > 0) {
+                        let iSum = 0;
+                        exp.items.forEach(function(it, idx) {
+                            const iAmt = parseFloat(it.amount) || 0;
+                            iSum += iAmt;
+                            const tr = document.createElement('tr');
+                            tr.innerHTML = `
+                                <td class="text-center text-muted">${idx + 1}</td>
+                                <td class="fw-semibold text-dark">${escapeExpenseHtml(it.item_description)}</td>
+                                <td><span class="badge bg-light text-dark border">${escapeExpenseHtml(it.category || 'General')}</span></td>
+                                <td class="text-center">${Number(it.quantity).toFixed(0)}</td>
+                                <td class="text-end">${cur} ${Number(it.unit_price).toFixed(2)}</td>
+                                <td class="text-end fw-bold">${cur} ${Number(iAmt).toFixed(2)}</td>
+                            `;
+                            tbody.appendChild(tr);
+                        });
+                        if (sumFoot) sumFoot.innerText = cur + ' ' + Number(iSum).toFixed(2);
+                    } else {
+                        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-3 text-muted">No line items recorded for this bill. Direct expense recorded at header level.</td></tr>';
+                        if (sumFoot) sumFoot.innerText = cur + ' ' + Number(exp.amount).toFixed(2);
+                    }
+                }
+
+                // Notes
+                const notesWrap = document.getElementById('billDetailNotesWrap');
+                const notesEl = document.getElementById('billDetailNotes');
+                if (notesWrap && notesEl) {
+                    const notesText = [exp.description, exp.notes].filter(Boolean).join('\n');
+                    if (notesText) {
+                        notesEl.innerText = notesText;
+                        notesWrap.classList.remove('d-none');
+                    } else {
+                        notesWrap.classList.add('d-none');
+                    }
+                }
+
+                // Modal footer actions
+                const btnBox = document.getElementById('billDetailActionButtons');
+                if (btnBox) {
+                    btnBox.innerHTML = '';
+                    if (st === 'draft' || st === 'submitted') {
+                        btnBox.innerHTML += `<button type="button" class="btn btn-success btn-sm rounded-pill px-3" data-fees-action="quick-approve-expense" data-id="${exp.id}"><i class="fas fa-check me-1"></i>Approve Bill</button>`;
+                        btnBox.innerHTML += `<button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3 ms-2" data-fees-action="quick-reject-expense" data-id="${exp.id}"><i class="fas fa-times me-1"></i>Reject</button>`;
+                    } else if (st === 'approved') {
+                        btnBox.innerHTML += `<button type="button" class="btn btn-primary btn-sm rounded-pill px-3" data-fees-action="quick-pay-expense" data-id="${exp.id}"><i class="fas fa-money-bill-wave me-1"></i>Mark as Paid</button>`;
+                    }
+                    if (!exp.voucher_no && (st === 'approved' || st === 'paid')) {
+                        btnBox.innerHTML += `<button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 ms-2" data-fees-action="quick-post-voucher" data-id="${exp.id}"><i class="fas fa-book me-1"></i>Post Daybook Voucher</button>`;
+                    }
+                }
+
+                modal.show();
+            } else {
+                if (typeof showToast === 'function') showToast(d.message || 'Error loading expense details', 'danger');
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            if (typeof showToast === 'function') showToast('Failed to load bill details', 'danger');
+        });
+    };
+
+    window.updateExpenseStatus = function(id, newStatus, reason) {
+        const fd = new FormData();
+        fd.append('action', 'update_status');
+        fd.append('id', id);
+        fd.append('status', newStatus);
+        if (reason) fd.append('reason', reason);
+        fd.append('csrf_token', window.currentCsrfToken);
+
+        const targetUrl = window.EXPENSE_ACTION_HUB || 'expense_management.php?ajax=1';
+
+        fetch(targetUrl, { method: 'POST', body: fd })
+        .then(parseFeeResponse)
+        .then(d => {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+            if (d.status === 'success') {
+                if (typeof showToast === 'function') showToast(d.message, 'success');
+                const modal = bootstrap.Modal.getInstance(document.getElementById('viewBillModal'));
+                if (modal) modal.hide();
+                setTimeout(() => {
+                    const redirectUrl = window.EXPENSE_REDIRECT_ROUTE || 'expense_management.php';
+                    if (typeof loadModule === 'function') loadModule(redirectUrl);
+                    else window.location.href = redirectUrl;
+                }, 300);
+            } else {
+                if (typeof showToast === 'function') showToast(d.message || 'Status update failed', 'danger');
+            }
+        });
+    };
+
+    window.postExpenseVoucher = function(id) {
+        safeConfirm('Post Daybook Voucher', 'Do you want to post an accounting Daybook voucher (CPV/BPV) for this expense?', function() {
+            const fd = new FormData();
+            fd.append('action', 'post_voucher');
+            fd.append('id', id);
+            fd.append('csrf_token', window.currentCsrfToken);
+
+            const targetUrl = window.EXPENSE_ACTION_HUB || 'expense_management.php?ajax=1';
+
+            fetch(targetUrl, { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(d => {
+                if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+                if (d.status === 'success') {
+                    if (typeof showToast === 'function') showToast(d.message, 'success');
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('viewBillModal'));
+                    if (modal) modal.hide();
+                    setTimeout(() => {
+                        const redirectUrl = window.EXPENSE_REDIRECT_ROUTE || 'expense_management.php';
+                        if (typeof loadModule === 'function') loadModule(redirectUrl);
+                        else window.location.href = redirectUrl;
+                    }, 300);
+                } else {
+                    if (typeof showToast === 'function') showToast(d.message || 'Failed to post voucher', 'danger');
+                }
+            });
+        });
+    };
+
+    window.recordExpense = function(e) {
+        e.preventDefault();
+        const form = e.target;
+        const btn = form.querySelector('button[type="submit"]');
+        const originalText = btn ? btn.innerHTML : '';
+
+        // Collect line items if any
+        const itemRows = document.querySelectorAll('#expenseLineItemsBody .expense-item-row');
+        const items = [];
+        let itemsSum = 0;
+        let hasItemError = false;
+
+        itemRows.forEach(function(r, idx) {
+            const desc = r.querySelector('.item-desc').value.trim();
+            const cat = r.querySelector('.item-cat').value;
+            const qty = parseFloat(r.querySelector('.item-qty').value) || 1;
+            const price = parseFloat(r.querySelector('.item-price').value) || 0;
+            const amt = parseFloat(r.querySelector('.item-amt').value) || 0;
+
+            if (!desc) {
+                hasItemError = true;
+                if (typeof showToast === 'function') showToast('Please enter a description for item row #' + (idx + 1), 'warning');
+                return;
+            }
+            if (amt <= 0) {
+                hasItemError = true;
+                if (typeof showToast === 'function') showToast('Item row #' + (idx + 1) + ' amount must be greater than zero', 'warning');
+                return;
+            }
+
+            itemsSum += amt;
+            items.push({
+                description: desc,
+                category: cat,
+                quantity: qty,
+                unit_price: price,
+                amount: amt
+            });
+        });
+
+        if (hasItemError) return;
+
+        const headerAmount = parseFloat(form.querySelector('[name="amount"]').value) || 0;
+        if (items.length > 0 && Math.abs(headerAmount - itemsSum) > 0.01) {
+            if (typeof showToast === 'function') showToast('Header amount (' + headerAmount.toFixed(2) + ') does not match line items sum (' + itemsSum.toFixed(2) + ')', 'warning');
+            return;
+        }
+
+        if (btn) {
+            btn.disabled = true;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Processing...';
         }
 
         const fd = new FormData(form);
+        if (items.length > 0) {
+            fd.set('items', JSON.stringify(items));
+        }
         fd.set('csrf_token', window.currentCsrfToken);
 
         const targetUrl = window.EXPENSE_ACTION_HUB || 'expense_management.php?ajax=1';
@@ -1412,6 +1858,25 @@
             if (action === 'delete-structure') window.deleteStructure(el.dataset.id);
             if (action === 'open-expense-modal') window.openExpenseModal();
             if (action === 'delete-expense') window.deleteExpense(el.dataset.id);
+            if (action === 'open-vendor-modal') window.openVendorModal();
+            if (action === 'edit-vendor') {
+                try {
+                    window.openVendorModal(JSON.parse(el.dataset.vendor || '{}'));
+                } catch(err) {
+                    if (typeof showToast === 'function') showToast('Failed to load vendor details.', 'danger');
+                }
+            }
+            if (action === 'delete-vendor') window.deleteVendor(el.dataset.id, el.dataset.name || '');
+            if (action === 'view-bill-details') window.viewBillDetails(el.dataset.id);
+            if (action === 'post-expense-voucher') window.postExpenseVoucher(el.dataset.id);
+            if (action === 'quick-approve-expense') window.updateExpenseStatus(el.dataset.id, 'approved');
+            if (action === 'quick-pay-expense') window.updateExpenseStatus(el.dataset.id, 'paid');
+            if (action === 'quick-reject-expense') window.updateExpenseStatus(el.dataset.id, 'rejected');
+            if (action === 'quick-post-voucher') window.postExpenseVoucher(el.dataset.id);
+            if (action === 'remove-expense-item') {
+                el.closest('.expense-item-row')?.remove();
+                if (typeof window.recalcExpenseLineItems === 'function') window.recalcExpenseLineItems();
+            }
             if (action === 'submit-plan-form') window.submitPlanForm();
             if (action === 'add-plan-item') window.addPlanItem();
             if (action === 'submit-structure-manual') window.submitStructureManual();
@@ -1425,12 +1890,22 @@
             }
         });
 
+        document.addEventListener('click', function(e) {
+            if (e.target.closest('#btnAddExpenseLineItem')) {
+                if (typeof window.addExpenseLineItem === 'function') window.addExpenseLineItem();
+            }
+            if (e.target.closest('#btnClearLineItems')) {
+                if (typeof window.clearExpenseLineItems === 'function') window.clearExpenseLineItems();
+            }
+        });
+
         document.addEventListener('submit', function(e) {
             const form = e.target.closest('[data-fees-submit]');
             if (!form) return;
             e.stopImmediatePropagation();
 
             if (form.dataset.feesSubmit === 'record-expense') window.recordExpense(e);
+            if (form.dataset.feesSubmit === 'save-vendor') window.saveVendor(e);
             if (form.dataset.feesSubmit === 'save-settings') window.saveSettings(e);
             if (form.dataset.feesSubmit === 'import-historical-data') window.importHistoricalData(e);
             if (form.dataset.feesSubmit === 'submit-payment') window.submitPayment(e);

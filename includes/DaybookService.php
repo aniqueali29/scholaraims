@@ -159,7 +159,8 @@ class DaybookService {
         string $description = '',
         ?int $createdBy = null,
         ?string $sourceModule = null,
-        ?int $sourceId = null
+        ?int $sourceId = null,
+        bool $manageTransaction = true
     ): array {
         $typeCode = strtoupper(trim($typeCode));
         $dateObj = DateTime::createFromFormat('Y-m-d', $date);
@@ -184,7 +185,9 @@ class DaybookService {
         }
 
         try {
-            $this->conn->begin_transaction();
+            if ($manageTransaction) {
+                $this->conn->begin_transaction();
+            }
 
             // Atomic duplicate prevention check with FOR UPDATE lock if source is specified
             if ($sourceModule !== null && $sourceId !== null) {
@@ -198,7 +201,9 @@ class DaybookService {
                 $existing = $checkStmt->get_result()->fetch_assoc();
                 $checkStmt->close();
                 if ($existing) {
-                    $this->conn->rollback();
+                    if ($manageTransaction) {
+                        $this->conn->rollback();
+                    }
                     return [
                         'success'        => false,
                         'already_posted' => true,
@@ -239,7 +244,9 @@ class DaybookService {
                 $errMsg = $this->conn->error;
                 $stmt->close();
                 if ($errCode === 1062 && $sourceModule !== null && $sourceId !== null) {
-                    $this->conn->rollback();
+                    if ($manageTransaction) {
+                        $this->conn->rollback();
+                    }
                     $dupLookup = $this->conn->prepare("
                         SELECT id, voucher_no FROM accounting_vouchers 
                         WHERE institution_id = ? AND source_module = ? AND source_id = ? 
@@ -282,10 +289,14 @@ class DaybookService {
             }
             $stmt->close();
 
-            $this->conn->commit();
+            if ($manageTransaction) {
+                $this->conn->commit();
+            }
             return ['success' => true, 'voucher_id' => $voucherId, 'voucher_no' => $voucherNo];
         } catch (Throwable $e) {
-            $this->conn->rollback();
+            if ($manageTransaction) {
+                $this->conn->rollback();
+            }
             return ['success' => false, 'message' => $e->getMessage()];
         }
     }
@@ -1892,5 +1903,3 @@ class DaybookService {
         ];
     }
 }
-
-
