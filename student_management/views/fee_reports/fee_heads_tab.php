@@ -23,6 +23,7 @@ $summary = $fee_heads_summary ?? [
 ];
 
 $titles = $invoice_titles ?? [];
+$boardLabel = $board_label ?? 'Board';
 ?>
 
 <div class="card border-0 shadow-sm rounded-4 fee-report-main-card">
@@ -192,13 +193,13 @@ $titles = $invoice_titles ?? [];
                     All Categories <span class="badge bg-secondary-subtle text-secondary rounded-pill ms-1"><?= count($titles) ?></span>
                 </button>
                 <button type="button" class="btn btn-sm btn-white border px-3 py-1 rounded-pill fee-head-filter-btn" data-filter="tuition_academic" data-filter-type="tuition_academic">
-                    <i class="fas fa-graduation-cap text-primary me-1"></i> Tuition & Academic
+                    <i class="fas fa-graduation-cap text-primary me-1"></i> <?= htmlspecialchars(FeeService::getCategoryLabel('tuition_academic'), ENT_QUOTES, 'UTF-8') ?>
                 </button>
                 <button type="button" class="btn btn-sm btn-white border px-3 py-1 rounded-pill fee-head-filter-btn" data-filter="other_auxiliary" data-filter-type="other_auxiliary">
-                    <i class="fas fa-puzzle-piece text-warning me-1"></i> Other & Auxiliary Fees
+                    <i class="fas fa-puzzle-piece text-warning me-1"></i> <?= htmlspecialchars(FeeService::getCategoryLabel('other_auxiliary'), ENT_QUOTES, 'UTF-8') ?>
                 </button>
                 <button type="button" class="btn btn-sm btn-white border px-3 py-1 rounded-pill fee-head-filter-btn" data-filter="sbte_board" data-filter-type="sbte_board">
-                    <i class="fas fa-user-graduate text-info me-1"></i> SBTE & Board Exams
+                    <i class="fas fa-user-graduate text-info me-1"></i> <?= htmlspecialchars(FeeService::getCategoryLabel('sbte_board', $boardLabel), ENT_QUOTES, 'UTF-8') ?>
                 </button>
             </div>
             <div class="font-size-12 text-muted" id="feeHeadsShowingText">
@@ -271,7 +272,7 @@ $titles = $invoice_titles ?? [];
                                 </td>
                                 <td class="text-center py-3">
                                     <span class="badge rounded-pill font-size-11 px-2 py-1 <?= $badgeClass ?>">
-                                        <?= htmlspecialchars($it['category_label'] ?? 'General', ENT_QUOTES, 'UTF-8') ?>
+                                        <?= htmlspecialchars($it['category_label'] ?? FeeService::getCategoryLabel($it['category_type'] ?? '', $boardLabel), ENT_QUOTES, 'UTF-8') ?>
                                     </span>
                                 </td>
                                 <td class="text-center py-3">

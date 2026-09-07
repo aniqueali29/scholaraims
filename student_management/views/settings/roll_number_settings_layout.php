@@ -236,7 +236,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                                     <label for="resetScope" class="rn-field-label">Sequence Reset Scope</label>
                                     <select class="rn-select-control" id="resetScope" name="reset_scope">
                                         <option value="tech_shift_session" <?= ($defaultConfig['reset_scope'] ?? '') === 'tech_shift_session' ? 'selected' : ''; ?>>
-                                            Per Tech + Shift + Type + Session (FoxPro Parity)
+                                            Program + Shift + Admission Type + Session
                                         </option>
                                         <option value="program_session" <?= ($defaultConfig['reset_scope'] ?? '') === 'program_session' ? 'selected' : ''; ?>>
                                             Per Program / Discipline + Session
@@ -386,7 +386,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                             <i class="ti ti-school text-success rn-header-icon-success"></i>
                             <span>Direct 2nd Year Lateral Admission Policy</span>
                         </h5>
-                        <small class="text-muted">Parity with FoxPro <code>direct2ndyear.scx</code> and Sindh Board of Technical Education (SBTE) standards</small>
+                        <small class="text-muted">Configure board-compliant roll-number rules for each institution</small>
                     </div>
                     <span class="badge rounded-pill rn-badge-success-pill">
                         <i class="ti ti-circle-check me-1"></i> Integrated Active Workflow

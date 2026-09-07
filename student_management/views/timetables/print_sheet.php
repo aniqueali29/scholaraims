@@ -18,7 +18,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                     <img src="<?php echo htmlspecialchars($logo_src); ?>" alt="Logo" class="inst-logo <?php echo $logo_type === 'small' ? 'logo-small-mode' : ''; ?>">
                 <?php endif; ?>
                 <div class="inst-info">
-                    <h1><?php echo htmlspecialchars($institution['institution_name'] ?? 'SCHOLARAIMS INSTITUTE'); ?></h1>
+                    <h1><?php echo htmlspecialchars($institution['institution_name'] ?? 'INSTITUTION NAME'); ?></h1>
                     <div class="inst-meta">
                         <?php if (!empty($institution['address'])): ?>
                             <span><i class="fas fa-map-marker-alt"></i> <?php echo htmlspecialchars($institution['address']); ?></span>

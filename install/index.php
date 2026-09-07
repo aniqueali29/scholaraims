@@ -343,7 +343,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
             throw new Exception("Invalid Administrator Password: Line breaks are not allowed.");
         }
         $session_name = preg_replace('/[^a-zA-Z0-9_]/', '', sanitize_env_input($_POST['session_name'] ?? 'portal_session', 'Session Name'));
-        $inst_name = sanitize_env_input($_POST['inst_name'] ?? '', 'Institution Name') ?: 'ScholarAims Academy';
+        $inst_name = sanitize_env_input($_POST['inst_name'] ?? '', 'Institution Name') ?: 'Institution Name';
         
         if (!extension_loaded('curl')) {
             $errorStep = 3;
@@ -1105,7 +1105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
                             <label class="field-label">Institution / School Name</label>
                             <div class="input-box">
                                 <i class="fas fa-school input-icon"></i>
-                                <input type="text" name="inst_name" id="inst_name" class="field-input" value="ScholarAims Academy" placeholder="e.g. ScholarAims Academy" required>
+                                <input type="text" name="inst_name" id="inst_name" class="field-input" value="" placeholder="e.g. Your Institution Name" required>
                             </div>
                         </div>
 

@@ -66,7 +66,7 @@ class RegistrationPortalService {
                 'id'               => 0,
                 'reference_id'     => 'SA-PREVIEW',
                 'institution_name' => 'Sample Institution',
-                'address'          => '123 Academic St, Education City',
+                'address'          => '',
                 'phone'            => '+123 456 7890',
                 'logo_path'        => '',
                 'session_name'     => '2024-25',

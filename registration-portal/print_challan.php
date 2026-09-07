@@ -107,7 +107,7 @@ if ($refId === 'PREVIEW') {
         'id' => 'TEMP',
         'amount' => $inst['registration_fee'] ?? 0,
         'reference_id' => 'PENDING',
-        'institution_name' => $inst['institution_name'] ?? 'ScholarAims Institute'
+        'institution_name' => $inst['institution_name'] ?? 'Institution Name'
     ]);
     $name = $_GET['name'] ?? 'Applicant';
 } else {
@@ -134,7 +134,7 @@ if ($refId === 'PREVIEW') {
 
     if (strtolower($data['status'] ?? '') === 'rejected') {
         http_response_code(403);
-        $instName = !empty($data['institution_name']) ? $data['institution_name'] : 'ScholarAims Institute';
+        $instName = !empty($data['institution_name']) ? $data['institution_name'] : 'Institution Name';
         $instPhone = !empty($data['phone']) ? $data['phone'] : '';
         $sessionTitle = !empty($data['session_name']) ? $data['session_name'] : 'Active Session';
         $portalHome = getAppBaseUrl() . 'registration-portal/';
@@ -497,7 +497,7 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
                         </div>
                     </div>
                     <div class="inst-info">
-                        <div class="inst-name"><?php echo htmlspecialchars($data['institution_name'] ?: 'ScholarAims Institute'); ?></div>
+                        <div class="inst-name"><?php echo htmlspecialchars($data['institution_name'] ?: 'Institution Name'); ?></div>
                         <div class="inst-sub">Software Generated Payment Challan</div>
                     </div>
                 </div>

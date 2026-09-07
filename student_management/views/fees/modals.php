@@ -828,7 +828,7 @@
 
                     <div class="mb-3">
                         <label class="form-label small fw-bold">Bank Name (Optional)</label>
-                        <input type="text" class="form-control rounded-3" name="bank_name" placeholder="e.g. Bank Alfalah, HBL, Meezan Bank">
+                        <input type="text" class="form-control rounded-3" name="bank_name" placeholder="e.g. HBL, Meezan Bank, Main Campus Bank">
                     </div>
 
                     <div class="mb-3">

@@ -81,7 +81,7 @@ foreach (['photo','profile_photo','student_photo','avatar'] as $phk) {
     }
 }
 
-$instName     = !empty($data['institution_name']) ? $data['institution_name'] : 'ScholarAims Institute';
+$instName     = !empty($data['institution_name']) ? $data['institution_name'] : 'Institution Name';
 $instAddress  = !empty($data['address']) ? $data['address'] : '';
 $instPhone    = !empty($data['phone']) ? $data['phone'] : '';
 $sessionTitle = !empty($data['session_name']) ? $data['session_name'] : 'Active Session';

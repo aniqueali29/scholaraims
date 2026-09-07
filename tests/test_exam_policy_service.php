@@ -102,6 +102,11 @@ try {
     $defaultB = $serviceB->getDefaultPolicy();
     exam_policy_assert($defaultB !== null && $defaultB['board_label'] === 'Institution Exam Board', 'Tenant B default policy is isolated');
     exam_policy_assert(count($defaultB['clearance_rules']) === 1, 'Tenant B clearance rules are isolated');
+    exam_policy_assert($serviceA->getBoardLabel() === 'SBTE', 'Tenant A getBoardLabel returns configured SBTE');
+    exam_policy_assert($serviceB->getBoardLabel() === 'Institution Exam Board', 'Tenant B getBoardLabel returns configured Institution Exam Board');
+    exam_policy_assert(ExamPolicyService::resolveBoardLabel($conn, $tenantA) === 'SBTE', 'Tenant A resolveBoardLabel returns configured SBTE');
+    exam_policy_assert(ExamPolicyService::resolveBoardLabel($conn, $tenantB) === 'Institution Exam Board', 'Tenant B resolveBoardLabel returns configured Institution Exam Board');
+    exam_policy_assert(ExamPolicyService::resolveBoardLabel($conn, 999999) === 'Board', 'Non-configured tenant falls back to Board');
 
     $compiledA = $serviceA->compileMarks(['sessional' => 80, 'board' => 28]);
     exam_policy_assert(($compiledA['success'] ?? false) === true, 'Compiled Tenant A weighted marks');

@@ -134,6 +134,23 @@ class ExamPolicyService {
         return $policy;
     }
 
+    /**
+     * Resolve the institution-specific board label with default fallback
+     */
+    public function getBoardLabel(): string {
+        $policy = $this->getDefaultPolicy();
+        $label = trim((string)($policy['board_label'] ?? ''));
+        return ($label !== '') ? $label : 'Board';
+    }
+
+    /**
+     * Static helper to resolve institution board label
+     */
+    public static function resolveBoardLabel(mysqli $conn, int $institutionId): string {
+        $service = new self($conn, $institutionId);
+        return $service->getBoardLabel();
+    }
+
     public function compileMarks(array $marksByComponent, ?int $policyId = null): array {
         $policy = $policyId ? $this->getPolicy($policyId) : $this->getDefaultPolicy();
         if (!$policy) {

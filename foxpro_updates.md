@@ -121,12 +121,13 @@ Completed phases:
    - Keeps unmatched, duplicate, invalid, and exception rows visible even when no invoice joins.
    - Counts posted amount only when a linked `fee_payments` row is both `captured` and `bank_transfer`, so voided/non-captured payments cannot inflate realized bank collections.
 
-3. **Phase 3 — Other Fees / SBTE / Fee-Head Category Analytics**
+3. **Phase 3 — Other Fees / Board & Exam / Fee-Head Category Analytics**
    - Adds an Other Fees / Fee Heads tab inside `/fee-reports`.
    - Reports category analytics from current schema using `fee_invoices.title`.
    - Shows gross billed, discounts, net billed, paid to date, outstanding balance, and collection rate per category.
    - Classifies invoice titles into `tuition_academic`, `other_auxiliary`, and `sbte_board` buckets using conservative title matching.
    - Clearly labels the basis as invoice-title/category reporting and declares `is_line_itemized = false`.
+   - Product-neutralized display helper `FeeService::getCategoryLabel($categoryType, $boardLabel)` and `ExamPolicyService::resolveBoardLabel($conn, $instId)` bind configured board labels (e.g. `{configured board label} & Exam Fees`, defaulting to `Board & Exam Fees`) across views, reports, and metadata without hardcoding institute-specific wording.
 
 Current finance report basis labels:
 
@@ -135,28 +136,19 @@ Current finance report basis labels:
 - Bank Reconciliation: bank statement/payment-date basis.
 - Other Fees / Fee Heads: invoice-created-date and invoice-title/category basis.
 
-Remaining phases for the finance reporting hub:
+Remaining phase for the finance reporting hub:
 
-1. **Phase 4 — True Fee Itemization**
-   - Design and add a real `fee_invoice_items` relational ledger.
-   - Standardize the FoxPro-style 77 fee-head catalog from `other_name.DBF` / related fee-name tables.
-   - Support per-challan multi-head breakdowns such as Tuition, Lab, Library, SBTE, fines, and auxiliary charges on one invoice.
-
-2. **Phase 5 — General Ledger / Daybook Reports**
-   - Add finance analytics for Trial Balance, Cash Book, Bank Book, voucher summaries, receivable aging, and ledger-backed collection reconciliation.
-   - Reuse `DaybookService.php` and existing accounting voucher tables instead of duplicating ledger logic inside Fee Reports.
-
-3. **Phase 6 — Expenses, Payroll, and Statutory Reports**
+1. **Phase 6 — Expenses, Payroll, and Statutory Reports**
    - Add operational expense reports.
    - Add payroll summary and disbursement analytics.
    - Add EOBI, SESSI, and income tax reporting dashboards/exports.
    - Keep these under their correct module boundaries unless a product decision intentionally folds summaries into the finance hub.
 
-Before starting Phase 4, the combined worktree should remain green across the Finance Settings, Fee Reports, Bank Reconciliation, Fee Heads, and browser QA suites. Do not package a release until the full dirty-tree review and release checklist pass.
+Before starting Phase 6, the combined worktree should remain green across the Finance Settings, Fee Reports, Bank Reconciliation, Fee Heads, Payroll, and browser QA suites. Do not package a release until the full dirty-tree review and release checklist pass.
 
 ## Current FoxPro Work Status
 
-FoxPro finance parity for operational billing, payroll, statutory deductions, daybook posting, bank scroll reconciliation, and the first three Finance Reports hub phases is currently treated as **implemented and verified** for ongoing v4.3.0 release-candidate work. True line-item fee-head ledger reporting, broader daybook analytics, and expense/payroll/statutory reporting dashboards remain planned phases and should not be described as finished.
+FoxPro finance parity for operational billing, payroll, statutory deductions, daybook posting, bank scroll reconciliation, fee itemization, and daybook analytics is currently treated as **implemented and verified** for ongoing v4.3.0 release-candidate work. Expense, payroll, and statutory reporting dashboards remain planned Phase 6 work and should not be described as finished.
 
 ### Completed Finance Parity
 
@@ -176,7 +168,7 @@ These areas have been implemented in ScholarAIMS with tenant scoping, prepared S
 - Finance Reports & Analytics Phases 1-3:
   - Fee Collections + Outstanding/Defaulters.
   - Bank Reconciliation / Bank Scroll reporting.
-  - Other Fees / SBTE / Fee Heads category analytics using invoice-title basis.
+  - Other Fees / Board & Exam / Fee Heads category analytics using invoice-title basis.
 
 ### Remaining FoxPro Backlog
 
@@ -326,7 +318,7 @@ FoxPro contains many `.frx` report layouts. Finance-critical print/export flows 
 
 Remaining behavior to review later:
 
-- SBTE reports.
+- Board/exam statutory reports.
 - Admission/register reports.
 - Student certificate/recommendation/verification letters.
 - Staff HR reports outside payroll finance.
@@ -413,11 +405,9 @@ Verified before moving toward push:
 - `cmd.exe /c npx playwright test specs/46_fee_heads_report.spec.js --config=playwright.config.js`: 5 passed, 0 failed.
 - `cmd.exe /c npx playwright test specs/44_fee_reports_browser_qa.spec.js specs/42_finance_settings_browser_qa.spec.js --config=playwright.config.js`: 14 passed, 0 failed.
 
-Remaining finance reporting phases:
+Remaining finance reporting phase:
 
-1. **Phase 4 — True Fee Itemization**: add `fee_invoice_items`, fee-head catalog, per-challan multi-head rollups, print/export, and backfill strategy.
-2. **Phase 5 — General Ledger / Daybook Analytics**: trial balance, cash book, bank book, voucher summaries, receivable aging, and ledger-backed reconciliation.
-3. **Phase 6 — Expenses, Payroll, and Statutory Reports**: expense analytics, payroll summaries, EOBI/SESSI/income tax reports, and cross-module finance dashboard summaries.
+1. **Phase 6 — Expenses, Payroll, and Statutory Reports**: expense analytics, payroll summaries, EOBI/SESSI/income tax reports, and cross-module finance dashboard summaries.
 
 Pre-push note: this update documents feature and test status only. Before packaging a release, run the project release checklist, inspect the full dirty tree, and keep test artifacts such as `playwright-screenshots/` out of production packages.
 
@@ -630,7 +620,7 @@ Implemented tenant-scoped normalized line-item relational fee ledger (`fee_invoi
   - Created `fee_invoice_items` relational ledger: `id`, `institution_id`, `invoice_id`, `fee_plan_item_id`, `fee_head_title`, `category_type`, `amount`, `discount_amount`, `paid_amount`, `sort_order`, `created_at`.
   - Enforced foreign keys with `ON DELETE CASCADE` and indexes for tenant isolation, invoice lookups, category types, and fee heads.
 - **Service Layer (`includes/FeeService.php`)**:
-  - Auto-seeded standard institutional fee heads catalog (`Tuition Fee`, `Admission Fee`, `Computer / IT Lab`, `SBTE Board Exam Fee`, `Sports & Activities`, etc.).
+  - Auto-seeded standard institutional fee heads catalog (`Tuition Fee`, `Admission Fee`, `Computer / IT Lab`, `Board Exam Fee`, `Sports & Activities`, etc.).
   - Auto-persists itemized lines into `fee_invoice_items` upon single invoice creation (`createInvoice`) and bulk generation (`bulkGenerateInvoices`), guaranteeing `SUM(items) == invoice.total_amount` with exact remainder allocation on final line item.
   - Attached itemized lines in `getPrintChallanData()` and `getBulkVoucherData()`.
   - Added explicit tenant-scoped cleanup in `deleteInvoice()` and `bulkDeleteInvoices()`.
@@ -753,3 +743,17 @@ Implements the first loan/advance foundation inside the existing Payroll module:
 - Added create/edit form, summary cards, ledger table, three-dot actions, and manual recovery modal.
 - Added responsive payroll CSS for the new ledger table.
 - Verified over-recovery prevention and cancellation guard after recovery.
+
+### 2026-09-07 — Product Neutralization Pass for Legacy/Institute-Specific UI Text
+
+Completed a customer-facing wording cleanup so ScholarAIMS remains licenseable across institutions instead of exposing one legacy FoxPro/customer setup:
+
+- Removed visible FoxPro report filenames from payroll disbursement UI (`salary60.frx`, `salary72.frx`).
+- Replaced visible SBTE/Sindh Board wording in fee reports and roll-number settings with neutral board/exam wording.
+- Wired `/fee-reports` fee-head classification label to the default exam policy `board_label`, falling back to `Board` when no policy label exists.
+- Replaced the hardcoded payroll bank fallback `Bank Alfalah` with `Configured Bank`.
+- Neutralized setup, admit-card, challan, timetable-print, bank-account, and SMTP placeholders/fallbacks that used sample ScholarAIMS institute branding or fake contact details.
+- Left stable internal keys such as `sbte_board` unchanged to avoid breaking existing enum data, reports, and migrations.
+- Left FoxPro references in developer comments, migration notes, and ETL tooling because they document source parity and are not customer-facing UI.
+
+Next productization step, if needed: reuse `FeeService::getCategoryLabel()` for any future board/exam category displays so views do not repeat fallback wording.

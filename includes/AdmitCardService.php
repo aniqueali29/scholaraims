@@ -36,9 +36,9 @@ class AdmitCardService {
         $stmt->close();
         $config['logo_style'] = $config['logo_style'] ?? 'normal';
 
-        $instName = $institution['institution_name'] ?? 'ScholarAIMS Institute';
-        $instAddress = $institution['address'] ?? '123 Academic St, Education City';
-        $instPhone = $institution['phone'] ?? '+92 300 1234567';
+        $instName = $institution['institution_name'] ?? 'Institution Name';
+        $instAddress = $institution['address'] ?? '';
+        $instPhone = $institution['phone'] ?? '';
         $mainLogo  = !empty($institution['logo_path']) ? '../' . ltrim($institution['logo_path'], '/') : '';
         $smallLogo = !empty($institution['logo_small_path']) ? '../' . ltrim($institution['logo_small_path'], '/') : $mainLogo;
         $instLogo  = (($config['logo_style'] ?? 'normal') === 'small') ? $smallLogo : $mainLogo;

@@ -51,7 +51,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             <div class="row g-3 mb-4">
                 <div class="col-md-6">
                     <label class="form-label fw-bold small text-uppercase mb-2 text-muted">ACCOUNT TITLE</label>
-                    <input type="text" class="form-control border-0 bg-light fw-semibold" name="account_title" placeholder="e.g. ScholarAIMS Institute Account" value="<?= htmlspecialchars($institution['account_title'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="text" class="form-control border-0 bg-light fw-semibold" name="account_title" placeholder="e.g. Institution Fee Collection Account" value="<?= htmlspecialchars($institution['account_title'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-bold small text-uppercase mb-2 text-muted">IBAN / ACCOUNT NO</label>

@@ -1135,7 +1135,7 @@ class PayrollService {
         $pfRate         = max(0.0, (float)($data['pf_rate_percent'] ?? 0.0));
         $rawMode        = $data['disbursement_mode'] ?? 'Bank';
         $disbursement   = in_array($rawMode, ['Bank', 'Cash', 'Cheque'], true) ? $rawMode : 'Bank';
-        $bankName       = trim((string)($data['bank_name'] ?? 'Bank Alfalah'));
+        $bankName       = trim((string)($data['bank_name'] ?? 'Configured Bank'));
         $bankAccNo      = trim((string)($data['bank_account_no'] ?? ''));
         $status         = ($data['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
 
@@ -2216,7 +2216,7 @@ class PayrollService {
     }
 
     /**
-     * Get Payroll Summary grouped by disbursement mode (Bank Alfalah letter, Cash, Cheque)
+     * Get Payroll Summary grouped by disbursement mode (bank transfer, Cash, Cheque)
      */
     public function getPayrollSummaryByMode(int $institutionId, int $runId): array {
         $sql = "SELECT disbursement_mode,
@@ -2247,7 +2247,7 @@ class PayrollService {
         }
         $stmt->close();
 
-        // Bank Alfalah transfer items
+        // Bank transfer items
         $bankSql = "SELECT id, employee_code, staff_name, cnic_no, designation, department, bank_account_no, net_salary
                     FROM staff_payroll_items
                     WHERE institution_id = ? AND payroll_run_id = ? AND disbursement_mode = 'Bank'

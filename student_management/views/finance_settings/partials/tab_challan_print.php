@@ -37,7 +37,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                 <div class="col-md-4">
                     <label class="form-label fw-bold small text-uppercase mb-2 text-muted">MINIMUM FEE LINES</label>
                     <input type="number" min="0" max="20" class="form-control border-0 bg-light fw-semibold" name="challan_line_padding" value="<?= (int)($institution['challan_line_padding'] ?? 1) ?>">
-                    <div class="form-text small text-muted">Controls vertical height padding on printed slips (9 for legacy FoxPro physical vouchers).</div>
+                    <div class="form-text small text-muted">Controls vertical height padding on printed slips for legacy physical voucher layouts.</div>
                 </div>
             </div>
 

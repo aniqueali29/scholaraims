@@ -615,7 +615,7 @@
                         <h5 class="fw-bold mb-1 text-dark d-flex align-items-center">
                             <i class="fas fa-university me-2 text-primary"></i>Disbursement Schedules (Bank &amp; Cheque)
                         </h5>
-                        <p class="text-muted small mb-0">Bank transfer advice sheets and cheque disbursement registers (FoxPro <code>salary60.frx</code> &amp; <code>salary72.frx</code>)</p>
+                        <p class="text-muted small mb-0">Bank transfer advice sheets and cheque disbursement registers</p>
                     </div>
                     <div class="payroll-disbursement-actions">
                         <div class="dropdown">
@@ -662,12 +662,12 @@
                 <ul class="nav nav-pills mb-3 disbursement-subtabs" id="disbursementSubTabs" role="tablist">
                     <li class="nav-item" role="presentation">
                         <button class="nav-link active rounded-pill px-3" id="subtab-bank-btn" data-bs-toggle="pill" data-bs-target="#disbursement-bank-pane" type="button" role="tab">
-                            <i class="fas fa-university me-1 text-primary"></i>Bank Transfer Advice (salary60)
+                            <i class="fas fa-university me-1 text-primary"></i>Bank Transfer Advice
                         </button>
                     </li>
                     <li class="nav-item" role="presentation">
                         <button class="nav-link rounded-pill px-3" id="subtab-cheque-btn" data-bs-toggle="pill" data-bs-target="#disbursement-cheque-pane" type="button" role="tab">
-                            <i class="fas fa-money-check-alt me-1 text-success"></i>Cheque Payment Register (salary72)
+                            <i class="fas fa-money-check-alt me-1 text-success"></i>Cheque Payment Register
                         </button>
                     </li>
                 </ul>

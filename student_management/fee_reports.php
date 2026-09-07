@@ -18,6 +18,7 @@ if (!isset($_SESSION['user_id'])) {
 require_once('../includes/app_context.php');
 require_once('../includes/database_rate_limiter.php');
 require_once('../includes/FeeService.php');
+require_once('../includes/ExamPolicyService.php');
 
 $securityHelper = new SecurityHelper($conn);
 $institution     = requireInstitutionApproval($conn);
@@ -42,8 +43,11 @@ $filter_preset = $_GET['filter'] ?? 'this_month';
 $custom_start  = $_GET['start_date'] ?? '';
 $custom_end    = $_GET['end_date']   ?? '';
 
+// Resolve institution-specific board label for customer-facing fee classifications
+$board_label = ExamPolicyService::resolveBoardLabel($conn, (int)$institution_id);
+
 // Fetch Financial Report Overview via Service Layer
-$report = FeeService::getPaymentReport($conn, $institution_id, $active_session_id, $filter_preset, $custom_start, $custom_end, $inst_tz);
+$report = FeeService::getPaymentReport($conn, $institution_id, $active_session_id, $filter_preset, $custom_start, $custom_end, $inst_tz, $board_label);
 extract($report);
 
 // Render Presentation Layout Shell

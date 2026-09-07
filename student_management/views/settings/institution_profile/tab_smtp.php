@@ -198,7 +198,7 @@ foreach ($emailTemplateUsage as $key => $meta) {
                         <label class="iph-label">Sender Name</label>
                         <input type="text" name="mail_from_name" class="iph-input" 
                             value="<?php echo htmlspecialchars($_ENV['MAIL_FROM_NAME'] ?? ''); ?>" 
-                            placeholder="e.g. ScholarAims Academy">
+                            placeholder="e.g. Your Institution Name">
                     </div>
                 </div>
 

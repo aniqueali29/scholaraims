@@ -244,6 +244,24 @@ try {
     fee_heads_test_assert($sbteRow['category_type'] === 'sbte_board', "SBTE category_type expected 'sbte_board', got {$sbteRow['category_type']}");
     recordPass("Category classifications cleanly segmented: Tuition -> tuition_academic, Library/Lab -> other_auxiliary, SBTE Exam -> sbte_board");
 
+    // Test 5b: Product-Neutralized Category Display Labels
+    echo "\n--- Test 5b: Product-Neutralized Category Display Labels ---\n";
+    fee_heads_test_assert(FeeService::getCategoryLabel('sbte_board', 'SBTE') === 'SBTE & Exam Fees', "Configured board label mismatch");
+    fee_heads_test_assert(FeeService::getCategoryLabel('sbte_board', 'Board') === 'Board & Exam Fees', "Default 'Board' fallback mismatch");
+    fee_heads_test_assert(FeeService::getCategoryLabel('sbte_board', null) === 'Board & Exam Fees', "Null board fallback mismatch");
+    fee_heads_test_assert(FeeService::getCategoryLabel('sbte_board', '') === 'Board & Exam Fees', "Empty board fallback mismatch");
+    fee_heads_test_assert(FeeService::getCategoryLabel('sbte_board', 'Federal Board') === 'Federal Board & Exam Fees', "Custom board label mismatch");
+    fee_heads_test_assert(FeeService::getCategoryLabel('sbte_board', 'Board & Exam Fees') === 'Board & Exam Fees', "Already suffixed board label mismatch");
+    fee_heads_test_assert(FeeService::getCategoryLabel('other_auxiliary') === 'Other & Auxiliary Fees', "Other/Auxiliary label mismatch");
+    fee_heads_test_assert(FeeService::getCategoryLabel('tuition_academic') === 'Tuition & Academic', "Tuition/Academic label mismatch");
+    $metaCustom = FeeService::getCategoryMeta('sbte_board', 'KPK Board');
+    fee_heads_test_assert($metaCustom['label'] === 'KPK Board & Exam Fees', "getCategoryMeta custom label mismatch");
+    $metaDefault = FeeService::getCategoryMeta('sbte_board');
+    fee_heads_test_assert($metaDefault['label'] === 'Board & Exam Fees', "getCategoryMeta default label mismatch");
+    $resolvedBoard = ExamPolicyService::resolveBoardLabel($conn, $t1Id);
+    fee_heads_test_assert(is_string($resolvedBoard) && $resolvedBoard !== '', "resolveBoardLabel returned invalid board label");
+    recordPass("Category display labels neutralized: dynamic board binding, graceful fallback, and meta integration");
+
     // Test 6: Schema Honesty Assertion
     echo "\n--- Test 6: Schema Honesty Assertion ---\n";
     fee_heads_test_assert($summary['is_line_itemized'] === false, "Report must declare is_line_itemized = false when relational line items are not present");

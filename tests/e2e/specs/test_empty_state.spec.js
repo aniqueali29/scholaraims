@@ -58,7 +58,7 @@ test('Test fee heads empty filter state', async ({ page }) => {
   const emptyCard = page.locator('#feeHeadsFilterEmptyCard');
   await expect(emptyCard).toBeVisible();
   await expect(emptyCard).toContainText('No Fee Heads in Selected Category');
-  await expect(emptyCard).toContainText('SBTE & Board Exams');
+  await expect(emptyCard).toContainText('Exam Fees');
   await expect(page.locator('#feeHeadsShowingText')).toContainText('Showing 0 fee heads');
 
   // Click Show All Categories

@@ -9,6 +9,7 @@ require_once(__DIR__ . '/sms_helper.php');
 require_once(__DIR__ . '/url_helpers.php');
 require_once(__DIR__ . '/student_security_helpers.php');
 require_once(__DIR__ . '/audit_helpers.php');
+require_once(__DIR__ . '/ExamPolicyService.php');
 
 class FeeService {
     private mysqli $conn;
@@ -133,26 +134,63 @@ class FeeService {
     }
 
     /**
-     * Category Presentation Metadata
+     * Resolve Customer-Facing Category Display Label
+     *
+     * Formats category display labels for views, tables, and reports without
+     * hardcoding local board or exam wording. For 'sbte_board', renders
+     * '{configured board label} & Exam Fees', falling back to 'Board & Exam Fees'.
+     *
+     * @param string $categoryType Internal category key ('sbte_board', 'other_auxiliary', 'tuition_academic')
+     * @param string|null $boardLabel Configured board label (e.g. from ExamPolicyService)
+     * @return string Human-friendly customer-facing display label
      */
-    public static function getCategoryMeta(string $categoryType): array {
+    public static function getCategoryLabel(string $categoryType, ?string $boardLabel = null): string {
+        switch ($categoryType) {
+            case 'sbte_board':
+                $clean = trim((string)$boardLabel);
+                if ($clean === '' || strcasecmp($clean, 'Board') === 0) {
+                    return 'Board & Exam Fees';
+                }
+                if (preg_match('/(&\s*Exam\s*Fees|Exam\s*Fees)$/i', $clean)) {
+                    return $clean;
+                }
+                return "{$clean} & Exam Fees";
+
+            case 'other_auxiliary':
+                return 'Other & Auxiliary Fees';
+
+            case 'tuition_academic':
+            default:
+                return 'Tuition & Academic';
+        }
+    }
+
+    /**
+     * Category Presentation Metadata
+     *
+     * @param string $categoryType Internal category key
+     * @param string|null $boardLabel Configured board label for institution
+     * @return array Metadata array with label, icon, and color
+     */
+    public static function getCategoryMeta(string $categoryType, ?string $boardLabel = null): array {
+        $label = self::getCategoryLabel($categoryType, $boardLabel);
         switch ($categoryType) {
             case 'sbte_board':
                 return [
-                    'label' => 'SBTE & Board Exam',
+                    'label' => $label,
                     'icon'  => 'user-graduate',
                     'color' => 'info'
                 ];
             case 'other_auxiliary':
                 return [
-                    'label' => 'Other / Auxiliary Fee',
+                    'label' => $label,
                     'icon'  => 'puzzle-piece',
                     'color' => 'warning'
                 ];
             case 'tuition_academic':
             default:
                 return [
-                    'label' => 'Tuition & Academic',
+                    'label' => $label,
                     'icon'  => 'graduation-cap',
                     'color' => 'primary'
                 ];
@@ -262,7 +300,7 @@ class FeeService {
             ['ADMISSION', 'Admission & Registration Fee', 'tuition_academic', 0.0, 'One-time admission registration fee'],
             ['LIB_LAB', 'Library & Laboratory Charges', 'other_auxiliary', 0.0, 'Resource and practical lab fee'],
             ['ID_CARD', 'Student Identity Card', 'other_auxiliary', 0.0, 'Card issuance and renewal'],
-            ['EXAM_REG', 'SBTE Board Examination Fee', 'sbte_board', 0.0, 'Statutory board examination registration'],
+            ['EXAM_REG', 'Board Examination Fee', 'sbte_board', 0.0, 'Board examination registration'],
             ['CERT_BONA', 'Bonafide & Character Certificate', 'other_auxiliary', 0.0, 'Official certificate issuance'],
             ['PROV_CERT', 'Provisional Certificate', 'other_auxiliary', 0.0, 'Provisional qualification certificate'],
             ['PROJECT_VISIT', 'Capstone Project & Industrial Visit Fee', 'other_auxiliary', 0.0, 'Field work and final year project'],
@@ -1467,25 +1505,6 @@ class FeeService {
     }
 
     /**
-     * Get Fee Payment Report Data for a given date range.
-     *
-     * Encapsulates the four report queries from fee_reports.php:
-     *  1. SUM of collected payments from fee_payments
-     *  2. SUM of discounts from fee_invoices
-     *  3. SUM of pending amounts from unpaid/partial invoices
-     *  4. Detailed payment list joined with students and academic_sessions
-     *
-     * @param  int    $institutionId   Institution (tenant) scope
-     * @param  string $startDate       Date range start (Y-m-d)
-     * @param  string $endDate         Date range end   (Y-m-d)
-     * @return array{
-     *   total_collected: float,
-     *   total_discount:  float,
-     *   total_pending:   float,
-     *   payments:        array<int, array<string, mixed>>
-     * }
-     */
-    /**
      * Generate financial payment report overview with flexible signature (static & instance support)
      *
      * @param mysqli|int $connOrInst
@@ -1495,9 +1514,10 @@ class FeeService {
      * @param string $custom_start
      * @param string $custom_end
      * @param DateTimeZone|null $inst_tz
+     * @param string|null $boardLabel
      * @return array
      */
-    public static function getPaymentReport($connOrInst, $instOrStart = '', $sessionOrEnd = '', string $filter_preset = 'this_month', string $custom_start = '', string $custom_end = '', ?DateTimeZone $inst_tz = null): array
+    public static function getPaymentReport($connOrInst, $instOrStart = '', $sessionOrEnd = '', string $filter_preset = 'this_month', string $custom_start = '', string $custom_end = '', ?DateTimeZone $inst_tz = null, ?string $boardLabel = null): array
     {
         if ($connOrInst instanceof mysqli) {
             $conn = $connOrInst;
@@ -1510,6 +1530,15 @@ class FeeService {
             $custom_end = (string)$sessionOrEnd;
             $filter_preset = 'custom';
             $active_session_id = null;
+        }
+
+        // Resolve board label for customer-facing fee head labels if not provided
+        if ($boardLabel === null && $conn instanceof mysqli && $institutionId > 0 && class_exists('ExamPolicyService')) {
+            $boardLabel = ExamPolicyService::resolveBoardLabel($conn, $institutionId);
+        }
+        $resolvedBoardLabel = trim((string)($boardLabel ?? 'Board'));
+        if ($resolvedBoardLabel === '') {
+            $resolvedBoardLabel = 'Board';
         }
 
         // Calculate start_date and end_date from preset if not already resolved
@@ -1593,6 +1622,7 @@ class FeeService {
             'end_date'          => $endDate,
             'display_range'     => date('M d, Y', strtotime($startDate)) . ' – ' . date('M d, Y', strtotime($endDate)),
             'session_id'        => $active_session_id,
+            'board_label'       => $resolvedBoardLabel,
         ];
 
         if (!$startDate || !$endDate || !$conn) {
@@ -1946,7 +1976,7 @@ class FeeService {
                 $collRate = $netBilledHead > 0.001 ? round(min(100.0, ($paid / $netBilledHead) * 100), 1) : 0.0;
 
                 $catType = $h['category_type'];
-                $meta = self::getCategoryMeta($catType);
+                $meta = self::getCategoryMeta($catType, $resolvedBoardLabel);
 
                 if ($catType === 'sbte_board') {
                     $feeHeadsSummary['sbte_billed'] += $billed;
