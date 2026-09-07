@@ -1,0 +1,105 @@
+// @ts-check
+const { test, expect } = require('@playwright/test');
+const { AuthHelper, getTestCredentials } = require('../helpers/auth.helper');
+const { ErrorMonitor } = require('../helpers/error-monitor');
+
+const credentials = getTestCredentials();
+
+test.describe('Phase 5 — General Ledger & Daybook Analytics Browser QA Suite', () => {
+  test.beforeEach(async ({ page }) => {
+    test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
+
+    page.on('dialog', dialog => {
+      dialog.dismiss();
+      throw new Error(`Forbidden native browser dialog detected (${dialog.type()}): "${dialog.message()}". ScholarAIMS must use smartConfirm or showToast.`);
+    });
+
+    const auth = new AuthHelper(page);
+    await auth.login(credentials.accountant.email, credentials.accountant.password);
+  });
+
+  test('47.01: General Ledger tab renders sub-tabs, double-entry badge, and switches sub-panes', async ({ page }) => {
+    const errorMonitor = new ErrorMonitor(page);
+
+    await page.goto('fee-reports', { waitUntil: 'domcontentloaded' });
+    await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+    await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
+
+    // Verify all 5 main tabs are present
+    await expect(page.locator('#tab-collections-btn')).toBeVisible();
+    await expect(page.locator('#tab-defaulters-btn')).toBeVisible();
+    await expect(page.locator('#tab-reconciliation-btn')).toBeVisible();
+    await expect(page.locator('#tab-fee-heads-btn')).toBeVisible();
+    const ledgerTabBtn = page.locator('#tab-ledger-btn');
+    await expect(ledgerTabBtn).toBeVisible();
+    await expect(ledgerTabBtn).toContainText('General Ledger & Daybook');
+
+    // Click General Ledger tab
+    await ledgerTabBtn.click();
+    await expect(ledgerTabBtn).toHaveClass(/active/);
+    const ledgerPane = page.locator('#tab-ledger');
+    await expect(ledgerPane).toBeVisible();
+
+    // Verify Tab Title & Double-Entry Reconciled Badge
+    await expect(ledgerPane.locator('h5').first()).toContainText('General Ledger & Daybook Analytics');
+    await expect(ledgerPane.locator('.badge').first()).toBeVisible();
+
+    // Verify all 6 subtabs exist
+    await expect(page.locator('#subtab-trial-balance-btn')).toBeVisible();
+    await expect(page.locator('#subtab-cash-book-btn')).toBeVisible();
+    await expect(page.locator('#subtab-bank-book-btn')).toBeVisible();
+    await expect(page.locator('#subtab-voucher-summary-btn')).toBeVisible();
+    await expect(page.locator('#subtab-fee-recon-btn')).toBeVisible();
+    await expect(page.locator('#subtab-aging-btn')).toBeVisible();
+
+    // Default subtab: Trial Balance active
+    await expect(page.locator('#subtab-trial-balance')).toBeVisible();
+    await expect(page.locator('#trialBalanceTable')).toBeVisible();
+
+    // Switch to Cash Book subtab
+    await page.locator('#subtab-cash-book-btn').click();
+    await expect(page.locator('#subtab-cash-book')).toBeVisible();
+    await expect(page.locator('#cashBookTable')).toBeVisible();
+
+    // Switch to Bank Book subtab
+    await page.locator('#subtab-bank-book-btn').click();
+    await expect(page.locator('#subtab-bank-book')).toBeVisible();
+    await expect(page.locator('#bankBookTable')).toBeVisible();
+
+    // Switch to Voucher Summary subtab
+    await page.locator('#subtab-voucher-summary-btn').click();
+    await expect(page.locator('#subtab-voucher-summary')).toBeVisible();
+    await expect(page.locator('#voucherSummaryTable')).toBeVisible();
+
+    // Switch to Fee Reconciliation subtab
+    await page.locator('#subtab-fee-recon-btn').click();
+    await expect(page.locator('#subtab-fee-recon')).toBeVisible();
+    await expect(page.locator('#feeReconTable')).toBeVisible();
+
+    // Switch to Receivable Aging subtab
+    await page.locator('#subtab-aging-btn').click();
+    await expect(page.locator('#subtab-aging')).toBeVisible();
+    await expect(page.locator('#receivableAgingTable')).toBeVisible();
+    await expect(page.locator('#subtab-aging .progress')).toBeVisible();
+
+    errorMonitor.assertNoErrors();
+  });
+
+  test('47.02: Responsive layout verification at mobile viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+
+    await page.goto('fee-reports', { waitUntil: 'domcontentloaded' });
+    await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+    await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
+
+    const ledgerTabBtn = page.locator('#tab-ledger-btn');
+    await expect(ledgerTabBtn).toBeVisible();
+    await ledgerTabBtn.click();
+    await expect(page.locator('#tab-ledger')).toBeVisible();
+
+    // Verify subtabs wrap without horizontal window overflow
+    const bodyWidth = await page.evaluate(() => document.body.scrollWidth);
+    const windowWidth = await page.evaluate(() => window.innerWidth);
+    expect(bodyWidth).toBeLessThanOrEqual(windowWidth + 5);
+  });
+});

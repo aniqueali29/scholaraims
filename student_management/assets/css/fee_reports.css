@@ -1008,3 +1008,63 @@
     background: #ffffff;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
+
+/* ==========================================================================
+   Phase 5: General Ledger & Daybook Analytics Styling
+   ========================================================================== */
+.ledger-subtabs-wrap {
+    border-bottom: 1px solid var(--sa-card-border, #e2e8f0);
+    padding-bottom: 0.85rem;
+}
+
+.ledger-subtab-btn {
+    color: #64748b;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    transition: all 0.2s ease-in-out;
+}
+
+.ledger-subtab-btn:hover {
+    color: #1e293b;
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+}
+
+.ledger-subtab-btn.active {
+    color: #ffffff !important;
+    background: #0f172a !important;
+    border-color: #0f172a !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.15);
+}
+
+.ledger-subtab-btn.active i {
+    color: #38bdf8 !important;
+}
+
+/* Subtle alert backgrounds */
+.alert-success-subtle {
+    background-color: #f0fdf4 !important;
+    border-color: #bbf7d0 !important;
+}
+
+.alert-danger-subtle {
+    background-color: #fef2f2 !important;
+    border-color: #fecaca !important;
+}
+
+/* Aging Progress Bar custom rounded styling */
+.progress {
+    background-color: #e2e8f0;
+    border-radius: 9999px;
+    overflow: hidden;
+}
+
+@media (max-width: 767.98px) {
+    .ledger-subtabs-wrap .nav-pills {
+        flex-direction: column;
+    }
+    .ledger-subtab-btn {
+        width: 100%;
+        text-align: left;
+    }
+}

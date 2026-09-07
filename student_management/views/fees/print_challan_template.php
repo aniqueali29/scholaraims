@@ -55,20 +55,39 @@ if (!defined('SCHOLARAIMS_ROOT')) {
             </thead>
             <tbody>
                 <?php $linePadding = max(1, (int)($line_item_padding ?? 1)); ?>
-                <tr>
-                    <td class="desc-cell">
-                        <?php echo htmlspecialchars($data['title']); ?>
-                    </td>
-                    <td class="text-center-cell">
-                        <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($data['total_amount']); ?>/=
-                    </td>
-                </tr>
-                <?php for ($i = 1; $i < $linePadding; $i++): ?>
+                <?php if (!empty($items)): ?>
+                    <?php foreach ($items as $itm): ?>
+                        <tr>
+                            <td class="desc-cell">
+                                <?php echo htmlspecialchars($itm['fee_head_title']); ?>
+                            </td>
+                            <td class="text-center-cell">
+                                <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($itm['amount']); ?>/=
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    <?php for ($i = count($items); $i < $linePadding; $i++): ?>
+                        <tr>
+                            <td class="desc-cell">&nbsp;</td>
+                            <td class="text-center-cell">&nbsp;</td>
+                        </tr>
+                    <?php endfor; ?>
+                <?php else: ?>
                     <tr>
-                        <td class="desc-cell">&nbsp;</td>
-                        <td class="text-center-cell">&nbsp;</td>
+                        <td class="desc-cell">
+                            <?php echo htmlspecialchars($data['title']); ?>
+                        </td>
+                        <td class="text-center-cell">
+                            <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($data['total_amount']); ?>/=
+                        </td>
                     </tr>
-                <?php endfor; ?>
+                    <?php for ($i = 1; $i < $linePadding; $i++): ?>
+                        <tr>
+                            <td class="desc-cell">&nbsp;</td>
+                            <td class="text-center-cell">&nbsp;</td>
+                        </tr>
+                    <?php endfor; ?>
+                <?php endif; ?>
                 <tr class="total-row">
                     <td class="text-center-cell">Total:</td>
                     <td class="text-center-cell"><?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($data['total_amount']); ?>/=</td>

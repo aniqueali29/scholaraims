@@ -118,6 +118,169 @@ class FeeService {
     }
 
     /**
+     * Centralized Category Classification for Fee Heads & Titles
+     * Inspired by FoxPro ERP fee classifications (Tuition, Auxiliary, SBTE/Board)
+     */
+    public static function classifyFeeCategory(string $title): string {
+        $rawTitle = strtolower(trim($title));
+        if (preg_match('/(sbte|board|exam|supplementary|scrutiny|repeat|admit)/i', $rawTitle)) {
+            return 'sbte_board';
+        } elseif (preg_match('/(lib|lab|uniform|prospectus|convocation|project|visit|id[_\s-]?card|penalty|fine|readm|admission|development|sports)/i', $rawTitle)) {
+            return 'other_auxiliary';
+        } else {
+            return 'tuition_academic';
+        }
+    }
+
+    /**
+     * Category Presentation Metadata
+     */
+    public static function getCategoryMeta(string $categoryType): array {
+        switch ($categoryType) {
+            case 'sbte_board':
+                return [
+                    'label' => 'SBTE & Board Exam',
+                    'icon'  => 'user-graduate',
+                    'color' => 'info'
+                ];
+            case 'other_auxiliary':
+                return [
+                    'label' => 'Other / Auxiliary Fee',
+                    'icon'  => 'puzzle-piece',
+                    'color' => 'warning'
+                ];
+            case 'tuition_academic':
+            default:
+                return [
+                    'label' => 'Tuition & Academic',
+                    'icon'  => 'graduation-cap',
+                    'color' => 'primary'
+                ];
+        }
+    }
+
+    /**
+     * Get Fee Heads from master catalog for current institution
+     */
+    public function getFeeHeads(?string $category = null, bool $activeOnly = true): array {
+        $sql = "SELECT * FROM fee_heads WHERE institution_id = ?";
+        $types = "i";
+        $params = [$this->institutionId];
+
+        if ($category !== null && in_array($category, ['tuition_academic', 'other_auxiliary', 'sbte_board'], true)) {
+            $sql .= " AND category_type = ?";
+            $types .= "s";
+            $params[] = $category;
+        }
+        if ($activeOnly) {
+            $sql .= " AND is_active = 1";
+        }
+        $sql .= " ORDER BY sort_order ASC, title ASC";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return [];
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $res ?: [];
+    }
+
+    /**
+     * Save/Configure Fee Head in institution catalog
+     */
+    public function saveFeeHead(string $title, ?string $category = null, float $defaultAmount = 0.0, ?string $code = null, ?string $description = null): array {
+        $title = trim($title);
+        if (empty($title) || strlen($title) > 150) {
+            return ['status' => 'error', 'message' => 'Fee head title is required (max 150 chars)'];
+        }
+        if ($category === null || !in_array($category, ['tuition_academic', 'other_auxiliary', 'sbte_board'], true)) {
+            $category = self::classifyFeeCategory($title);
+        }
+        $defaultAmount = max(0.0, $defaultAmount);
+
+        $code = trim((string)$code);
+        if (empty($code)) {
+            $sanitized = preg_replace('/[^A-Za-z0-9]+/', '_', strtoupper($title));
+            $sanitized = trim((string)$sanitized, '_');
+            $code = substr($sanitized, 0, 50);
+            if (empty($code)) {
+                $code = 'HEAD_' . substr(md5($title), 0, 8);
+            }
+        } else {
+            $code = substr((string)preg_replace('/[^A-Za-z0-9_-]+/', '', strtoupper($code)), 0, 50);
+        }
+
+        // Check if an existing fee head exists for this institution by head_code or title to prevent accidental duplicates
+        $existStmt = $this->conn->prepare("SELECT id FROM fee_heads WHERE institution_id = ? AND (head_code = ? OR title = ?) LIMIT 1");
+        if ($existStmt) {
+            $existStmt->bind_param("iss", $this->institutionId, $code, $title);
+            $existStmt->execute();
+            $existing = $existStmt->get_result()->fetch_assoc();
+            $existStmt->close();
+
+            if ($existing) {
+                $headId = (int)$existing['id'];
+                $updStmt = $this->conn->prepare("UPDATE fee_heads SET head_code = ?, title = ?, category_type = ?, default_amount = ?, description = ? WHERE id = ? AND institution_id = ?");
+                if (!$updStmt) {
+                    return ['status' => 'error', 'message' => 'Database error: ' . $this->conn->error];
+                }
+                $updStmt->bind_param("sssdsii", $code, $title, $category, $defaultAmount, $description, $headId, $this->institutionId);
+                $updStmt->execute();
+                $updStmt->close();
+                return ['status' => 'success', 'head_id' => $headId, 'message' => 'Fee head updated successfully'];
+            }
+        }
+
+        $stmt = $this->conn->prepare("INSERT INTO fee_heads (institution_id, head_code, title, category_type, default_amount, description) VALUES (?, ?, ?, ?, ?, ?)");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Database error: ' . $this->conn->error];
+        }
+        $stmt->bind_param("isssds", $this->institutionId, $code, $title, $category, $defaultAmount, $description);
+        $stmt->execute();
+        $headId = (int)$this->conn->insert_id;
+        $stmt->close();
+
+        return ['status' => 'success', 'head_id' => $headId, 'message' => 'Fee head saved successfully'];
+    }
+
+    /**
+     * Seed sensible product defaults inspired by FoxPro other_name.DBF, counter_fee_name, voucher_other_name
+     */
+    public function ensureDefaultFeeHeads(): void {
+        $checkStmt = $this->conn->prepare("SELECT COUNT(*) FROM fee_heads WHERE institution_id = ?");
+        if (!$checkStmt) return;
+        $checkStmt->bind_param("i", $this->institutionId);
+        $checkStmt->execute();
+        $cnt = (int)$checkStmt->get_result()->fetch_row()[0];
+        $checkStmt->close();
+
+        if ($cnt > 0) return;
+
+        $defaults = [
+            ['TUITION', 'Tuition Fee', 'tuition_academic', 0.0, 'Regular academic tuition charge'],
+            ['ADMISSION', 'Admission & Registration Fee', 'tuition_academic', 0.0, 'One-time admission registration fee'],
+            ['LIB_LAB', 'Library & Laboratory Charges', 'other_auxiliary', 0.0, 'Resource and practical lab fee'],
+            ['ID_CARD', 'Student Identity Card', 'other_auxiliary', 0.0, 'Card issuance and renewal'],
+            ['EXAM_REG', 'SBTE Board Examination Fee', 'sbte_board', 0.0, 'Statutory board examination registration'],
+            ['CERT_BONA', 'Bonafide & Character Certificate', 'other_auxiliary', 0.0, 'Official certificate issuance'],
+            ['PROV_CERT', 'Provisional Certificate', 'other_auxiliary', 0.0, 'Provisional qualification certificate'],
+            ['PROJECT_VISIT', 'Capstone Project & Industrial Visit Fee', 'other_auxiliary', 0.0, 'Field work and final year project'],
+            ['CONVOCATION', 'Convocation & Gown Fee', 'other_auxiliary', 0.0, 'Graduation and convocation fee'],
+            ['LATE_FINE', 'Late Payment Surcharge / Fine', 'other_auxiliary', 0.0, 'Penalties and surcharges'],
+        ];
+
+        $insStmt = $this->conn->prepare("INSERT IGNORE INTO fee_heads (institution_id, head_code, title, category_type, default_amount, is_system, description) VALUES (?, ?, ?, ?, ?, 1, ?)");
+        if ($insStmt) {
+            foreach ($defaults as $d) {
+                $insStmt->bind_param("isssds", $this->institutionId, $d[0], $d[1], $d[2], $d[3], $d[4]);
+                $insStmt->execute();
+            }
+            $insStmt->close();
+        }
+    }
+
+    /**
      * Get Fee Structures
      */
     public function getFeeStructures(): array {
@@ -599,6 +762,60 @@ class FeeService {
             }
             $new_invoice_id = $this->conn->insert_id;
             $stmt->close();
+
+            // Phase 4: Persist itemized line items into fee_invoice_items
+            $planItems = [];
+            if ($feePlanId && $feePlanId > 0) {
+                $piStmt = $this->conn->prepare("SELECT pi.id, pi.label, pi.amount, pi.skip_for_direct_entry, pi.sort_order
+                                                FROM fee_plan_items pi
+                                                JOIN fee_plans fp ON pi.plan_id = fp.id
+                                                WHERE pi.plan_id = ? AND fp.institution_id = ?
+                                                ORDER BY pi.sort_order ASC, pi.id ASC");
+                if ($piStmt) {
+                    $piStmt->bind_param("ii", $feePlanId, $this->institutionId);
+                    $piStmt->execute();
+                    $piRes = $piStmt->get_result();
+                    while ($piRow = $piRes->fetch_assoc()) {
+                        if ($is_direct_entry && !empty($piRow['skip_for_direct_entry'])) {
+                            continue;
+                        }
+                        $planItems[] = $piRow;
+                    }
+                    $piStmt->close();
+                }
+            }
+
+            $itemInsStmt = $this->conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_plan_item_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, ?, ?, ?, ?, 0.00, 0.00, ?)");
+
+            if (!empty($planItems)) {
+                $planSum = (float)array_sum(array_column($planItems, 'amount'));
+                $totalAllocated = 0.0;
+                $itemCount = count($planItems);
+
+                foreach ($planItems as $idx => $pItem) {
+                    $isLast = ($idx === $itemCount - 1);
+                    $rawAmt = (float)$pItem['amount'];
+                    if (abs($planSum - $amount) < 0.005 || $planSum <= 0.001) {
+                        $itemAmt = $isLast ? round($amount - $totalAllocated, 2) : round($rawAmt, 2);
+                    } else {
+                        $itemAmt = $isLast ? round($amount - $totalAllocated, 2) : round(($rawAmt / $planSum) * $amount, 2);
+                    }
+                    $totalAllocated += $itemAmt;
+                    $itemCategory = self::classifyFeeCategory($pItem['label']);
+                    $planItemId = (int)$pItem['id'];
+                    $sortOrder = (int)($pItem['sort_order'] ?? $idx);
+
+                    $itemInsStmt->bind_param("iiissdi", $this->institutionId, $new_invoice_id, $planItemId, $pItem['label'], $itemCategory, $itemAmt, $sortOrder);
+                    $itemInsStmt->execute();
+                }
+            } else {
+                $itemCategory = self::classifyFeeCategory($title);
+                $nullPlanItemId = null;
+                $zeroSort = 0;
+                $itemInsStmt->bind_param("iiissdi", $this->institutionId, $new_invoice_id, $nullPlanItemId, $title, $itemCategory, $amount, $zeroSort);
+                $itemInsStmt->execute();
+            }
+            $itemInsStmt->close();
 
             $get_sname = $this->conn->prepare("SELECT name FROM students WHERE id = ? AND institution_id = ?");
             $get_sname->bind_param("ii", $studentId, $this->institutionId);
@@ -1362,6 +1579,14 @@ class FeeService {
                 'difference_amount'      => 0.0,
                 'rows'                   => [],
             ],
+            'ledger_analytics' => [
+                'trial_balance'      => ['accounts' => [], 'total_debit' => 0.0, 'total_credit' => 0.0, 'is_balanced' => true, 'difference' => 0.0],
+                'cash_book'          => ['entries' => [], 'opening_balance' => 0.0, 'total_receipts' => 0.0, 'total_payments' => 0.0, 'closing_balance' => 0.0, 'transaction_count' => 0],
+                'bank_book'          => ['entries' => [], 'opening_balance' => 0.0, 'total_receipts' => 0.0, 'total_payments' => 0.0, 'closing_balance' => 0.0, 'transaction_count' => 0],
+                'voucher_summary'    => ['types' => [], 'total_vouchers' => 0, 'total_debit' => 0.0, 'total_credit' => 0.0],
+                'fee_reconciliation' => ['rows' => [], 'total_payments_count' => 0, 'total_payments_amount' => 0.0, 'reconciled_count' => 0, 'reconciled_amount' => 0.0, 'missing_count' => 0, 'reconciliation_rate' => 100.0],
+                'receivable_aging'   => ['buckets' => [], 'total_receivables' => 0.0, 'total_invoices' => 0, 'invoices' => []],
+            ],
             'active_preset'     => $filter_preset,
             'filter'            => $filter_preset,
             'start_date'        => $startDate,
@@ -1529,36 +1754,169 @@ class FeeService {
             $stmt->close();
         }
 
-        // 7. Fee-Head / Invoice Title breakdown for period
-        $titleSql = "
+        // 7. Fee-Head / True Itemization & Invoice Title Breakdown for Period (Phase 4)
+        $itemsSql = "
             SELECT
-                COALESCE(NULLIF(TRIM(title), ''), 'General Fee') AS invoice_title,
-                COUNT(*) AS invoice_count,
-                SUM(total_amount) AS total_billed,
-                SUM(paid_amount) AS total_paid,
-                SUM(COALESCE(discount_amount, 0)) AS total_discount,
-                SUM(GREATEST(0, total_amount - paid_amount - COALESCE(discount_amount, 0))) AS total_balance
-            FROM fee_invoices
-            WHERE institution_id = ?
-              AND DATE(created_at) BETWEEN ? AND ?
+                i.id AS invoice_id,
+                i.total_amount AS invoice_total,
+                COALESCE(i.discount_amount, 0) AS invoice_discount,
+                i.paid_amount AS invoice_paid,
+                COALESCE(NULLIF(TRIM(i.title), ''), 'General Fee') AS invoice_title,
+                it.id AS item_id,
+                it.fee_head_title,
+                it.category_type AS item_category_type,
+                it.amount AS item_amount
+            FROM fee_invoices i
+            LEFT JOIN fee_invoice_items it ON i.id = it.invoice_id AND it.institution_id = i.institution_id
+            WHERE i.institution_id = ?
+              AND DATE(i.created_at) BETWEEN ? AND ?
         ";
-        $titleParams = [$institutionId, $startDate, $endDate];
-        $titleTypes = "iss";
+        $itemsParams = [$institutionId, $startDate, $endDate];
+        $itemsTypes = "iss";
         if ($active_session_id !== null) {
-            $titleSql .= " AND session_id = ?";
-            $titleParams[] = $active_session_id;
-            $titleTypes .= "i";
+            $itemsSql .= " AND i.session_id = ?";
+            $itemsParams[] = $active_session_id;
+            $itemsTypes .= "i";
         }
-        $titleSql .= " GROUP BY invoice_title ORDER BY total_billed DESC";
-        $stmt = $conn->prepare($titleSql);
+        $itemsSql .= " ORDER BY i.id ASC, it.sort_order ASC, it.id ASC";
+
+        $stmt = $conn->prepare($itemsSql);
         if ($stmt) {
-            $stmt->bind_param($titleTypes, ...$titleParams);
+            $stmt->bind_param($itemsTypes, ...$itemsParams);
             $stmt->execute();
             $res = $stmt->get_result();
 
+            // Group rows by invoice
+            $invoiceMap = [];
+            while ($r = $res->fetch_assoc()) {
+                $invId = (int)$r['invoice_id'];
+                if (!isset($invoiceMap[$invId])) {
+                    $invoiceMap[$invId] = [
+                        'invoice_id'       => $invId,
+                        'invoice_total'    => (float)$r['invoice_total'],
+                        'invoice_discount' => (float)$r['invoice_discount'],
+                        'invoice_paid'     => (float)$r['invoice_paid'],
+                        'invoice_title'    => $r['invoice_title'],
+                        'items'            => []
+                    ];
+                }
+                if ($r['item_id'] !== null) {
+                    $invoiceMap[$invId]['items'][] = [
+                        'item_id'       => (int)$r['item_id'],
+                        'title'         => $r['fee_head_title'],
+                        'category_type' => $r['item_category_type'],
+                        'amount'        => (float)$r['item_amount']
+                    ];
+                }
+            }
+            $stmt->close();
+
+            $itemizedInvoiceCount = 0;
+            $legacyInvoiceCount = 0;
+            $headRollups = [];
+
+            foreach ($invoiceMap as $invId => $inv) {
+                $invTotal = $inv['invoice_total'];
+                $invDisc = $inv['invoice_discount'];
+                $invPaid = $inv['invoice_paid'];
+
+                if (!empty($inv['items'])) {
+                    $itemizedInvoiceCount++;
+                    $items = $inv['items'];
+                    $itemCount = count($items);
+                    $sumItems = (float)array_sum(array_column($items, 'amount'));
+                    $sumBasis = $sumItems > 0.001 ? $sumItems : ($invTotal > 0.001 ? $invTotal : 1.0);
+
+                    $discAllocated = 0.0;
+                    $paidAllocated = 0.0;
+
+                    foreach ($items as $idx => $itm) {
+                        $isLast = ($idx === $itemCount - 1);
+                        $itemBilled = (float)$itm['amount'];
+                        $ratio = $sumBasis > 0.001 ? ($itemBilled / $sumBasis) : (1.0 / $itemCount);
+
+                        $itemDisc = $isLast ? round(max(0.0, $invDisc - $discAllocated), 2) : round($ratio * $invDisc, 2);
+                        $discAllocated += $itemDisc;
+
+                        $itemPaid = $isLast ? round(max(0.0, $invPaid - $paidAllocated), 2) : round($ratio * $invPaid, 2);
+                        $paidAllocated += $itemPaid;
+
+                        $itemNet = round(max(0.0, $itemBilled - $itemDisc), 2);
+                        $itemBalance = round(max(0.0, $itemNet - $itemPaid), 2);
+
+                        $headTitle = trim($itm['title']);
+                        if (empty($headTitle)) $headTitle = 'General Fee';
+                        $catType = !empty($itm['category_type']) ? $itm['category_type'] : self::classifyFeeCategory($headTitle);
+
+                        if (!isset($headRollups[$headTitle])) {
+                            $headRollups[$headTitle] = [
+                                'title'          => $headTitle,
+                                'category_type'  => $catType,
+                                'total_billed'   => 0.0,
+                                'total_discount' => 0.0,
+                                'net_billed'     => 0.0,
+                                'total_paid'     => 0.0,
+                                'total_balance'  => 0.0,
+                                'invoices'       => [],
+                                'is_itemized'    => true
+                            ];
+                        }
+                        $headRollups[$headTitle]['total_billed'] += $itemBilled;
+                        $headRollups[$headTitle]['total_discount'] += $itemDisc;
+                        $headRollups[$headTitle]['net_billed'] += $itemNet;
+                        $headRollups[$headTitle]['total_paid'] += $itemPaid;
+                        $headRollups[$headTitle]['total_balance'] += $itemBalance;
+                        $headRollups[$headTitle]['invoices'][$invId] = true;
+                    }
+                } else {
+                    $legacyInvoiceCount++;
+                    $headTitle = trim($inv['invoice_title']);
+                    if (empty($headTitle)) $headTitle = 'General Fee';
+                    $catType = self::classifyFeeCategory($headTitle);
+
+                    $itemBilled = $invTotal;
+                    $itemDisc = $invDisc;
+                    $itemNet = round(max(0.0, $itemBilled - $itemDisc), 2);
+                    $itemPaid = $invPaid;
+                    $itemBalance = round(max(0.0, $itemNet - $itemPaid), 2);
+
+                    if (!isset($headRollups[$headTitle])) {
+                        $headRollups[$headTitle] = [
+                            'title'          => $headTitle,
+                            'category_type'  => $catType,
+                            'total_billed'   => 0.0,
+                            'total_discount' => 0.0,
+                            'net_billed'     => 0.0,
+                            'total_paid'     => 0.0,
+                            'total_balance'  => 0.0,
+                            'invoices'       => [],
+                            'is_itemized'    => false
+                        ];
+                    }
+                    $headRollups[$headTitle]['total_billed'] += $itemBilled;
+                    $headRollups[$headTitle]['total_discount'] += $itemDisc;
+                    $headRollups[$headTitle]['net_billed'] += $itemNet;
+                    $headRollups[$headTitle]['total_paid'] += $itemPaid;
+                    $headRollups[$headTitle]['total_balance'] += $itemBalance;
+                    $headRollups[$headTitle]['invoices'][$invId] = true;
+                }
+            }
+
+            // Determine itemization basis flag
+            if ($itemizedInvoiceCount > 0 && $legacyInvoiceCount === 0) {
+                $isLineItemized = true;
+                $itemizationBasis = 'line_itemized';
+            } elseif ($itemizedInvoiceCount > 0 && $legacyInvoiceCount > 0) {
+                $isLineItemized = 'mixed';
+                $itemizationBasis = 'mixed';
+            } else {
+                $isLineItemized = false;
+                $itemizationBasis = 'invoice_title';
+            }
+
             $feeHeadsSummary = [
                 'total_categories'   => 0,
-                'total_invoices'     => 0,
+                'total_invoices'     => count($invoiceMap),
                 'total_billed'       => 0.0,
                 'total_discount'     => 0.0,
                 'net_billed'         => 0.0,
@@ -1568,61 +1926,59 @@ class FeeService {
                 'tuition_billed'     => 0.0,
                 'other_billed'       => 0.0,
                 'sbte_billed'        => 0.0,
-                'is_line_itemized'   => false,
+                'is_line_itemized'   => $isLineItemized,
+                'itemization_basis'  => $itemizationBasis,
             ];
 
-            while ($row = $res->fetch_assoc()) {
-                $billed = (float)($row['total_billed'] ?? 0);
-                $paid = (float)($row['total_paid'] ?? 0);
-                $discount = (float)($row['total_discount'] ?? 0);
-                $balance = (float)($row['total_balance'] ?? 0);
-                $count = (int)($row['invoice_count'] ?? 0);
-                $netBilled = round(max(0, $billed - $discount), 2);
-                $collRate = $netBilled > 0.001 ? round(min(100.0, ($paid / $netBilled) * 100), 1) : 0.0;
+            // Sort heads by total_billed DESC
+            uasort($headRollups, function($a, $b) {
+                if (abs($b['total_billed'] - $a['total_billed']) < 0.001) return 0;
+                return ($b['total_billed'] > $a['total_billed']) ? 1 : -1;
+            });
 
-                // Classify category type (Tuition, Other/Auxiliary, SBTE/Board)
-                $rawTitle = strtolower($row['invoice_title'] ?? '');
-                if (preg_match('/(sbte|board|exam|supplementary|scrutiny|repeat|admit)/i', $rawTitle)) {
-                    $categoryType = 'sbte_board';
-                    $categoryLabel = 'SBTE & Board Exam';
-                    $categoryIcon = 'user-graduate';
-                    $categoryColor = 'info';
+            foreach ($headRollups as $hTitle => $h) {
+                $billed = round($h['total_billed'], 2);
+                $discount = round($h['total_discount'], 2);
+                $netBilledHead = round($h['net_billed'], 2);
+                $paid = round($h['total_paid'], 2);
+                $balance = round($h['total_balance'], 2);
+                $invCount = count($h['invoices']);
+                $collRate = $netBilledHead > 0.001 ? round(min(100.0, ($paid / $netBilledHead) * 100), 1) : 0.0;
+
+                $catType = $h['category_type'];
+                $meta = self::getCategoryMeta($catType);
+
+                if ($catType === 'sbte_board') {
                     $feeHeadsSummary['sbte_billed'] += $billed;
-                } elseif (preg_match('/(lib|lab|uniform|prospectus|convocation|project|visit|id[_\s-]?card|penalty|fine|readm|admission|development|sports)/i', $rawTitle)) {
-                    $categoryType = 'other_auxiliary';
-                    $categoryLabel = 'Other / Auxiliary Fee';
-                    $categoryIcon = 'puzzle-piece';
-                    $categoryColor = 'warning';
+                } elseif ($catType === 'other_auxiliary') {
                     $feeHeadsSummary['other_billed'] += $billed;
                 } else {
-                    $categoryType = 'tuition_academic';
-                    $categoryLabel = 'Tuition & Academic';
-                    $categoryIcon = 'graduation-cap';
-                    $categoryColor = 'primary';
                     $feeHeadsSummary['tuition_billed'] += $billed;
                 }
 
-                $row['title'] = $row['invoice_title'];
-                $row['invoice_title'] = $row['invoice_title'];
-                $row['count'] = $count;
-                $row['invoice_count'] = $count;
-                $row['total_billed'] = $billed;
-                $row['total_paid'] = $paid;
-                $row['total_discount'] = $discount;
-                $row['net_billed'] = $netBilled;
-                $row['balance'] = $balance;
-                $row['total_balance'] = $balance;
-                $row['collection_rate'] = $collRate;
-                $row['category_type'] = $categoryType;
-                $row['category_label'] = $categoryLabel;
-                $row['category_icon'] = $categoryIcon;
-                $row['category_color'] = $categoryColor;
+                $row = [
+                    'title'            => $hTitle,
+                    'invoice_title'    => $hTitle,
+                    'count'            => $invCount,
+                    'invoice_count'    => $invCount,
+                    'total_billed'     => $billed,
+                    'total_paid'       => $paid,
+                    'total_discount'   => $discount,
+                    'net_billed'       => $netBilledHead,
+                    'balance'          => $balance,
+                    'total_balance'    => $balance,
+                    'collection_rate'  => $collRate,
+                    'category_type'    => $catType,
+                    'category_label'   => $meta['label'],
+                    'category_icon'    => $meta['icon'],
+                    'category_color'   => $meta['color'],
+                    'is_itemized'      => $h['is_itemized']
+                ];
 
                 $feeHeadsSummary['total_categories']++;
-                $feeHeadsSummary['total_invoices'] += $count;
                 $feeHeadsSummary['total_billed'] += $billed;
                 $feeHeadsSummary['total_discount'] += $discount;
-                $feeHeadsSummary['net_billed'] += $netBilled;
+                $feeHeadsSummary['net_billed'] += $netBilledHead;
                 $feeHeadsSummary['total_paid'] += $paid;
                 $feeHeadsSummary['total_balance'] += $balance;
 
@@ -1645,7 +2001,6 @@ class FeeService {
             }
 
             $result['fee_heads_summary'] = $feeHeadsSummary;
-            $stmt->close();
         }
 
         // 8. Detailed payment collection list for period
@@ -1872,7 +2227,184 @@ class FeeService {
 
         $result['bank_reconciliation'] = $bankRecon;
 
+        // 11. General Ledger & Daybook Analytics (Phase 5)
+        require_once __DIR__ . '/DaybookService.php';
+        $daybookService = new DaybookService($conn, $institutionId);
+        $daybookService->ensureDefaultVoucherTypes();
+
+        $trialBalance = $daybookService->getTrialBalance($startDate, $endDate);
+        $cashBook = $daybookService->getCashBook($startDate, $endDate);
+        $bankBook = $daybookService->getBankBook($startDate, $endDate);
+        $voucherSummary = $daybookService->getVoucherSummary($startDate, $endDate);
+        $feeRecon = $daybookService->getFeeCollectionReconciliation($startDate, $endDate, $active_session_id);
+        $receivableAging = self::getReceivableAgingReport($conn, $institutionId, $active_session_id);
+
+        $result['ledger_analytics'] = [
+            'trial_balance'      => $trialBalance,
+            'cash_book'          => $cashBook,
+            'bank_book'          => $bankBook,
+            'voucher_summary'    => $voucherSummary,
+            'fee_reconciliation' => $feeRecon,
+            'receivable_aging'   => $receivableAging,
+        ];
+
         return $result;
+    }
+
+    /**
+     * FoxPro Finance Reports Phase 5: Receivable Aging Report
+     *
+     * Computes aged receivables in buckets:
+     * - Current: <= 0 days overdue (not yet overdue)
+     * - 1-30 Days
+     * - 31-60 Days
+     * - 61-90 Days
+     * - 90+ Days
+     */
+    public static function getReceivableAgingReport(mysqli $conn, int $institutionId, ?int $activeSessionId = null): array {
+        $buckets = [
+            'current' => [
+                'key'           => 'current',
+                'label'         => 'Current / Not Due',
+                'badge'         => 'success',
+                'invoice_count' => 0,
+                'total_balance' => 0.0,
+                'percentage'    => 0.0,
+            ],
+            'days_1_30' => [
+                'key'           => 'days_1_30',
+                'label'         => '1–30 Days Overdue',
+                'badge'         => 'info',
+                'invoice_count' => 0,
+                'total_balance' => 0.0,
+                'percentage'    => 0.0,
+            ],
+            'days_31_60' => [
+                'key'           => 'days_31_60',
+                'label'         => '31–60 Days Overdue',
+                'badge'         => 'primary',
+                'invoice_count' => 0,
+                'total_balance' => 0.0,
+                'percentage'    => 0.0,
+            ],
+            'days_61_90' => [
+                'key'           => 'days_61_90',
+                'label'         => '61–90 Days Overdue',
+                'badge'         => 'warning',
+                'invoice_count' => 0,
+                'total_balance' => 0.0,
+                'percentage'    => 0.0,
+            ],
+            'days_90_plus' => [
+                'key'           => 'days_90_plus',
+                'label'         => '90+ Days Overdue',
+                'badge'         => 'danger',
+                'invoice_count' => 0,
+                'total_balance' => 0.0,
+                'percentage'    => 0.0,
+            ],
+        ];
+
+        $sql = "
+            SELECT i.id AS invoice_id,
+                   i.consumer_number,
+                   COALESCE(NULLIF(TRIM(i.title), ''), 'General Fee') AS invoice_title,
+                   i.total_amount,
+                   i.paid_amount,
+                   COALESCE(i.discount_amount, 0) AS discount_amount,
+                   GREATEST(0, i.total_amount - i.paid_amount - COALESCE(i.discount_amount, 0)) AS balance,
+                   i.due_date,
+                   DATEDIFF(CURRENT_DATE(), i.due_date) AS days_overdue,
+                   i.status,
+                   s.id AS student_id,
+                   s.name AS student_name,
+                   s.roll_no AS student_roll_no,
+                   s.class_name AS student_class,
+                   sess.name AS session_name
+            FROM fee_invoices i
+            JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+            LEFT JOIN academic_sessions sess ON sess.id = i.session_id AND sess.institution_id = i.institution_id
+            WHERE i.institution_id = ?
+              AND i.status IN ('unpaid', 'partial', 'overdue')
+              AND (i.total_amount - i.paid_amount - COALESCE(i.discount_amount, 0)) > 0
+        ";
+        $params = [$institutionId];
+        $types = "i";
+
+        if ($activeSessionId !== null && $activeSessionId > 0) {
+            $sql .= " AND i.session_id = ?";
+            $params[] = $activeSessionId;
+            $types .= "i";
+        }
+
+        $sql .= " ORDER BY balance DESC, days_overdue DESC";
+
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            return [
+                'total_receivables' => 0.0,
+                'total_invoices'    => 0,
+                'buckets'           => $buckets,
+                'invoices'          => []
+            ];
+        }
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+
+        $totalReceivables = 0.0;
+        $totalInvoices = 0;
+        $invoices = [];
+
+        while ($r = $res->fetch_assoc()) {
+            $bal = (float)$r['balance'];
+            $days = (int)$r['days_overdue'];
+            $totalReceivables += $bal;
+            $totalInvoices++;
+
+            if ($days <= 0) {
+                $bKey = 'current';
+            } elseif ($days <= 30) {
+                $bKey = 'days_1_30';
+            } elseif ($days <= 60) {
+                $bKey = 'days_31_60';
+            } elseif ($days <= 90) {
+                $bKey = 'days_61_90';
+            } else {
+                $bKey = 'days_90_plus';
+            }
+
+            $buckets[$bKey]['invoice_count']++;
+            $buckets[$bKey]['total_balance'] += $bal;
+
+            $r['balance'] = round($bal, 2);
+            $r['total_amount'] = round((float)$r['total_amount'], 2);
+            $r['paid_amount'] = round((float)$r['paid_amount'], 2);
+            $r['discount_amount'] = round((float)$r['discount_amount'], 2);
+            $r['days_overdue'] = $days;
+            $r['roll_no'] = $r['student_roll_no'] ?? '';
+            $r['class_name'] = $r['student_class'] ?? '';
+            $r['bucket_key'] = $bKey;
+            $r['bucket_label'] = $buckets[$bKey]['label'];
+            $r['bucket_badge'] = $buckets[$bKey]['badge'];
+            $invoices[] = $r;
+        }
+        $stmt->close();
+
+        $totalReceivables = round($totalReceivables, 2);
+        foreach ($buckets as $k => &$b) {
+            $b['total_balance'] = round($b['total_balance'], 2);
+            $b['percentage'] = $totalReceivables > 0.001 ? round(($b['total_balance'] / $totalReceivables) * 100, 1) : 0.0;
+        }
+        unset($b);
+
+        return [
+            'total_receivables' => $totalReceivables,
+            'total_invoices'    => $totalInvoices,
+            'buckets'           => $buckets,
+            'invoices'          => array_slice($invoices, 0, 500)
+        ];
     }
 
     /**
@@ -2004,6 +2536,17 @@ class FeeService {
         $amount_in_words = self::numberToWords((float)$data['total_amount'], $currency_name);
         $copies = self::parseChallanCopies($data['challan_copy_labels'] ?? '');
 
+        // Phase 4: Fetch itemized lines for challan layout
+        $invItems = [];
+        $itmStmt = $this->conn->prepare("SELECT fee_head_title, category_type, amount FROM fee_invoice_items WHERE invoice_id = ? AND institution_id = ? ORDER BY sort_order ASC, id ASC");
+        if ($itmStmt) {
+            $invId = (int)$data['invoice_id'];
+            $itmStmt->bind_param("ii", $invId, $this->institutionId);
+            $itmStmt->execute();
+            $invItems = $itmStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $itmStmt->close();
+        }
+
         return [
             'data' => $data,
             'bank_name' => $bank_name,
@@ -2012,6 +2555,7 @@ class FeeService {
             'logo_src' => $logo_src,
             'amount_in_words' => $amount_in_words,
             'copies' => $copies,
+            'items' => $invItems,
             'line_item_padding' => (int)($data['challan_line_padding'] ?? 1)
         ];
     }
@@ -2492,6 +3036,107 @@ class FeeService {
             $stmt->execute();
             $inserted = $stmt->affected_rows;
             $stmt->close();
+
+            // Phase 4: Persist fee_invoice_items for newly created invoices
+            if ($inserted > 0) {
+                $tokenList = array_column($batch, 'token');
+                $batchByToken = [];
+                foreach ($batch as $bRow) {
+                    $batchByToken[$bRow['token']] = $bRow;
+                }
+
+                $tPlaceholders = implode(',', array_fill(0, count($tokenList), '?'));
+                $tTypes = str_repeat('s', count($tokenList)) . 'i';
+                $tParams = array_merge($tokenList, [$this->institutionId]);
+
+                $fetchStmt = $this->conn->prepare("SELECT id, token, fee_plan_id, total_amount, title FROM fee_invoices WHERE token IN ($tPlaceholders) AND institution_id = ?");
+                if ($fetchStmt) {
+                    $fetchStmt->bind_param($tTypes, ...$tParams);
+                    $fetchStmt->execute();
+                    $fRes = $fetchStmt->get_result();
+                    $createdInvoices = [];
+                    while ($invRow = $fRes->fetch_assoc()) {
+                        $createdInvoices[] = $invRow;
+                    }
+                    $fetchStmt->close();
+
+                    if (!empty($createdInvoices)) {
+                        $planIds = array_values(array_unique(array_filter(array_column($createdInvoices, 'fee_plan_id'), fn($pid) => !empty($pid) && (int)$pid > 0)));
+                        $planItemsByPlan = [];
+                        if (!empty($planIds)) {
+                            $pPlaceholders = implode(',', array_fill(0, count($planIds), '?'));
+                            $pTypes = str_repeat('i', count($planIds)) . 'i';
+                            $pParams = array_merge($planIds, [$this->institutionId]);
+                            $pStmt = $this->conn->prepare("SELECT pi.id, pi.plan_id, pi.label, pi.amount, pi.skip_for_direct_entry, pi.sort_order
+                                                           FROM fee_plan_items pi
+                                                           JOIN fee_plans fp ON pi.plan_id = fp.id
+                                                           WHERE pi.plan_id IN ($pPlaceholders) AND fp.institution_id = ?
+                                                           ORDER BY pi.sort_order ASC, pi.id ASC");
+                            if ($pStmt) {
+                                $pStmt->bind_param($pTypes, ...$pParams);
+                                $pStmt->execute();
+                                $pRes = $pStmt->get_result();
+                                while ($pRow = $pRes->fetch_assoc()) {
+                                    $planItemsByPlan[$pRow['plan_id']][] = $pRow;
+                                }
+                                $pStmt->close();
+                            }
+                        }
+
+                        $itemInsStmt = $this->conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_plan_item_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, ?, ?, ?, ?, 0.00, 0.00, ?)");
+                        if ($itemInsStmt) {
+                            foreach ($createdInvoices as $inv) {
+                                $invId = (int)$inv['id'];
+                                $invTotal = (float)$inv['total_amount'];
+                                $invTitle = $inv['title'];
+                                $planId = (int)($inv['fee_plan_id'] ?? 0);
+                                $bMeta = $batchByToken[$inv['token']] ?? [];
+                                $isDirect = (($bMeta['admission_type'] ?? '') === 'direct_2nd_year');
+
+                                $rawPlanItems = $planItemsByPlan[$planId] ?? [];
+                                $applicableItems = [];
+                                foreach ($rawPlanItems as $pi) {
+                                    if ($isDirect && !empty($pi['skip_for_direct_entry'])) {
+                                        continue;
+                                    }
+                                    $applicableItems[] = $pi;
+                                }
+
+                                if (!empty($applicableItems)) {
+                                    $planSum = (float)array_sum(array_column($applicableItems, 'amount'));
+                                    $totalAllocated = 0.0;
+                                    $itemCount = count($applicableItems);
+
+                                    foreach ($applicableItems as $idx => $pItem) {
+                                        $isLast = ($idx === $itemCount - 1);
+                                        $rawAmt = (float)$pItem['amount'];
+                                        if (abs($planSum - $invTotal) < 0.005 || $planSum <= 0.001) {
+                                            $itemAmt = $isLast ? round($invTotal - $totalAllocated, 2) : round($rawAmt, 2);
+                                        } else {
+                                            $itemAmt = $isLast ? round($invTotal - $totalAllocated, 2) : round(($rawAmt / $planSum) * $invTotal, 2);
+                                        }
+                                        $totalAllocated += $itemAmt;
+                                        $itemCat = self::classifyFeeCategory($pItem['label']);
+                                        $pItemId = (int)$pItem['id'];
+                                        $sOrder = (int)($pItem['sort_order'] ?? $idx);
+
+                                        $itemInsStmt->bind_param("iiissdi", $this->institutionId, $invId, $pItemId, $pItem['label'], $itemCat, $itemAmt, $sOrder);
+                                        $itemInsStmt->execute();
+                                    }
+                                } else {
+                                    $itemCat = self::classifyFeeCategory($invTitle);
+                                    $nullPItemId = null;
+                                    $zeroSort = 0;
+                                    $itemInsStmt->bind_param("iiissdi", $this->institutionId, $invId, $nullPItemId, $invTitle, $itemCat, $invTotal, $zeroSort);
+                                    $itemInsStmt->execute();
+                                }
+                            }
+                            $itemInsStmt->close();
+                        }
+                    }
+                }
+            }
+
             return $inserted;
         };
 
@@ -2528,7 +3173,8 @@ class FeeService {
                     'total_amount'        => $amount,
                     'consumer_number'     => $consumer_number,
                     'challan_sequence_no' => $challan_seq,
-                    'token'               => $token
+                    'token'               => $token,
+                    'admission_type'      => $row['admission_type'] ?? ''
                 ];
 
                 if (count($current_batch) >= $batch_size) {
@@ -2582,6 +3228,14 @@ class FeeService {
                 return ['status' => 'error', 'message' => 'Cannot delete an invoice with payment audit history.'];
             }
 
+            // Clean up itemized ledger rows if any (foreign key cascade safety)
+            $delItems = $this->conn->prepare("DELETE FROM fee_invoice_items WHERE invoice_id = ? AND institution_id = ?");
+            if ($delItems) {
+                $delItems->bind_param("ii", $id, $this->institutionId);
+                $delItems->execute();
+                $delItems->close();
+            }
+
             $del = $this->conn->prepare("DELETE FROM fee_invoices WHERE id=? AND institution_id=?");
             $del->bind_param("ii", $id, $this->institutionId);
             $del->execute();
@@ -2623,6 +3277,14 @@ class FeeService {
             if ($hasPaymentHistory) {
                 $this->conn->rollback();
                 return ['status' => 'error', 'message' => 'Cannot delete invoices with payment history or non-unpaid status.'];
+            }
+
+            // Clean up itemized ledger rows before deleting invoices
+            $delItems = $this->conn->prepare("DELETE FROM fee_invoice_items WHERE invoice_id IN ($placeholders) AND institution_id = ?");
+            if ($delItems) {
+                $delItems->bind_param($types, ...$params);
+                $delItems->execute();
+                $delItems->close();
             }
 
             // Ensure no paid/partially-paid invoices are deleted
@@ -3582,7 +4244,28 @@ class FeeService {
             $upd_stmt = $conn->prepare("UPDATE fee_invoices SET total_amount = total_amount + ?, late_fee_applied = 1, late_fee_amount = ?, title = CONCAT(title, ' + Late Fee') WHERE id = ? AND institution_id = ? AND late_fee_applied = 0");
         }
 
+        // Fetch fee_invoice_items for all loaded invoices
+        $invoiceIds = array_column($invoices, 'invoice_id');
+        $itemsByInvoice = [];
+        if (!empty($invoiceIds)) {
+            $itmPlaceholders = implode(',', array_fill(0, count($invoiceIds), '?'));
+            $itmTypes = str_repeat('i', count($invoiceIds)) . 'i';
+            $itmParams = array_merge($invoiceIds, [$instId]);
+            $itmStmt = $conn->prepare("SELECT invoice_id, fee_head_title, category_type, amount FROM fee_invoice_items WHERE invoice_id IN ($itmPlaceholders) AND institution_id = ? ORDER BY sort_order ASC, id ASC");
+            if ($itmStmt) {
+                $itmStmt->bind_param($itmTypes, ...$itmParams);
+                $itmStmt->execute();
+                $itmRes = $itmStmt->get_result();
+                while ($itmRow = $itmRes->fetch_assoc()) {
+                    $itemsByInvoice[$itmRow['invoice_id']][] = $itmRow;
+                }
+                $itmStmt->close();
+            }
+        }
+
         foreach ($invoices as &$data) {
+            $data['items'] = $itemsByInvoice[$data['invoice_id']] ?? [];
+
             // Just-in-Time Late Fee Application
             if (($data['late_fee_applied'] ?? 0) == 0 && $upd_stmt) {
                 $grace = intval($policy['late_fee_grace_days'] ?? 0);

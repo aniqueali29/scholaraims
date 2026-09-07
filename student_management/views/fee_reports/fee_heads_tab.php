@@ -44,23 +44,65 @@ $titles = $invoice_titles ?? [];
                 <span class="badge bg-light text-dark border px-3 py-2 rounded-pill font-size-12">
                     <i class="fas fa-file-invoice me-1 text-info"></i> <?= (int)$summary['total_invoices'] ?> Invoices
                 </span>
+                <div class="dropdown">
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-bold dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="fas fa-file-export me-1"></i> Export Heads
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-3">
+                        <li>
+                            <button type="button" class="dropdown-item py-2" data-fee-heads-export="pdf">
+                                <i class="fas fa-file-pdf me-2 text-danger"></i>Export PDF
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider my-1"></li>
+                        <li>
+                            <button type="button" class="dropdown-item py-2" data-fee-heads-export="csv">
+                                <i class="fas fa-file-csv me-2 text-success"></i>Export CSV
+                            </button>
+                        </li>
+                    </ul>
+                </div>
             </div>
         </div>
 
         <!-- Informative Basis & Itemization Notice Banner -->
+        <?php
+        $isLineItemizedVal = $summary['is_line_itemized'] ?? false;
+        $isMixedVal = ($isLineItemizedVal === 'mixed');
+        $isItemizedVal = ($isLineItemizedVal === true || $isLineItemizedVal === 1 || $isLineItemizedVal === '1');
+        ?>
         <div class="alert alert-info border-info-subtle bg-info-subtle text-dark rounded-3 d-flex align-items-start gap-3 p-3 mb-4">
             <div class="font-size-20 text-info mt-1">
-                <i class="fas fa-info-circle"></i>
+                <i class="fas <?= $isItemizedVal ? 'fa-check-circle text-success' : ($isMixedVal ? 'fa-balance-scale text-warning' : 'fa-info-circle text-info') ?>"></i>
             </div>
             <div class="font-size-13 flex-grow-1">
-                <div class="fw-bold mb-1">
-                    Reporting Basis & Fee-Head Itemization Scope:
+                <div class="fw-bold mb-1 d-flex flex-wrap align-items-center gap-2">
+                    <span>Reporting Basis &amp; Fee-Head Itemization Scope:</span>
+                    <?php if ($isItemizedVal): ?>
+                        <span class="badge bg-success text-white font-size-11 px-2.5 py-1 rounded-pill">
+                            <i class="fas fa-check-double me-1"></i>Relational Ledger (Itemized)
+                        </span>
+                    <?php elseif ($isMixedVal): ?>
+                        <span class="badge bg-warning text-dark font-size-11 px-2.5 py-1 rounded-pill">
+                            <i class="fas fa-layer-group me-1"></i>Mixed Basis (Items &amp; Titles)
+                        </span>
+                    <?php else: ?>
+                        <span class="badge bg-light text-dark border font-size-11 px-2.5 py-1 rounded-pill">
+                            <i class="fas fa-tag me-1 text-info"></i>Invoice-Title Fallback
+                        </span>
+                    <?php endif; ?>
                 </div>
                 <div class="text-secondary mb-1">
                     <strong>Billing Basis:</strong> Summarizes invoices created between <strong><?= htmlspecialchars(date('M d, Y', strtotime($start_date)), ENT_QUOTES, 'UTF-8') ?></strong> and <strong><?= htmlspecialchars(date('M d, Y', strtotime($end_date)), ENT_QUOTES, 'UTF-8') ?></strong>. Paid amounts reflect lifetime captured payments received to date against these period invoices.
                 </div>
                 <div class="text-muted font-size-12">
-                    <i class="fas fa-shield-alt me-1 text-info"></i> Categorization is currently structured on invoice-level fee heads (<code>fee_invoices.title</code>). Line-item relational ledger itemization per voucher (<code>fee_invoice_items</code>) is planned for Phase 4.
+                    <?php if ($isItemizedVal): ?>
+                        <i class="fas fa-shield-alt me-1 text-success"></i> Categorization is sourced from normalized line-item ledger records (<code>fee_invoice_items</code>), with graceful fallback to <code>fee_invoices.title</code> when items are not present.
+                    <?php elseif ($isMixedVal): ?>
+                        <i class="fas fa-shield-alt me-1 text-warning"></i> Report includes both itemized ledger vouchers (<code>fee_invoice_items</code>) and historical legacy vouchers classified via invoice titles (<code>fee_invoices.title</code>).
+                    <?php else: ?>
+                        <i class="fas fa-shield-alt me-1 text-info"></i> Categorization is currently structured on invoice-level fee heads (<code>fee_invoices.title</code>). Line-item relational ledger itemization per voucher (<code>fee_invoice_items</code>) is active for itemized invoices.
+                    <?php endif; ?>
                 </div>
             </div>
         </div>

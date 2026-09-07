@@ -46,6 +46,9 @@ tests/e2e/node_modules/
 playwright-report/
 tests/playwright-report/
 tests/e2e/playwright-report/
+playwright-screenshots/
+tests/playwright-screenshots/
+tests/e2e/playwright-screenshots/
 test-results/
 tests/test-results/
 tests/e2e/test-results/

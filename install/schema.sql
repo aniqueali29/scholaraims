@@ -776,6 +776,49 @@ CREATE TABLE `fee_structures` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `fee_heads`
+--
+
+CREATE TABLE `fee_heads` (
+  `id` int(11) NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `head_code` varchar(50) DEFAULT NULL,
+  `title` varchar(150) NOT NULL,
+  `category_type` enum('tuition_academic','other_auxiliary','sbte_board') NOT NULL DEFAULT 'tuition_academic',
+  `default_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `is_system` tinyint(1) NOT NULL DEFAULT 0,
+  `sort_order` int(11) NOT NULL DEFAULT 0,
+  `description` varchar(255) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `fee_invoice_items`
+--
+
+CREATE TABLE `fee_invoice_items` (
+  `id` int(11) NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `invoice_id` int(11) NOT NULL,
+  `fee_plan_item_id` int(11) DEFAULT NULL,
+  `fee_head_code` varchar(50) DEFAULT NULL,
+  `fee_head_title` varchar(255) NOT NULL,
+  `category_type` enum('tuition_academic','other_auxiliary','sbte_board') NOT NULL DEFAULT 'tuition_academic',
+  `amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `discount_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `paid_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `sort_order` int(11) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `global_attendance`
 --
 
@@ -2486,6 +2529,27 @@ ALTER TABLE `fee_structures`
   ADD KEY `institution_id` (`institution_id`);
 
 --
+-- Indexes for table `fee_heads`
+--
+ALTER TABLE `fee_heads`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uk_fee_heads_inst_code` (`institution_id`, `head_code`),
+  ADD UNIQUE KEY `uk_fee_heads_inst_title` (`institution_id`, `title`),
+  ADD KEY `idx_inst_category` (`institution_id`, `category_type`),
+  ADD KEY `idx_inst_active` (`institution_id`, `is_active`);
+
+--
+-- Indexes for table `fee_invoice_items`
+--
+ALTER TABLE `fee_invoice_items`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_inst_invoice` (`institution_id`, `invoice_id`),
+  ADD KEY `idx_inst_category` (`institution_id`, `category_type`),
+  ADD KEY `idx_inst_head_title` (`institution_id`, `fee_head_title`),
+  ADD KEY `idx_invoice_id` (`invoice_id`),
+  ADD KEY `idx_fee_plan_item_id` (`fee_plan_item_id`);
+
+--
 -- Indexes for table `global_attendance`
 --
 ALTER TABLE `global_attendance`
@@ -3184,6 +3248,18 @@ ALTER TABLE `fee_structures`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `fee_heads`
+--
+ALTER TABLE `fee_heads`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `fee_invoice_items`
+--
+ALTER TABLE `fee_invoice_items`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `global_attendance`
 --
 ALTER TABLE `global_attendance`
@@ -3606,6 +3682,19 @@ ALTER TABLE `fee_plan_items`
 --
 ALTER TABLE `fee_structures`
   ADD CONSTRAINT `fee_structures_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `fee_heads`
+--
+ALTER TABLE `fee_heads`
+  ADD CONSTRAINT `fee_heads_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `fee_invoice_items`
+--
+ALTER TABLE `fee_invoice_items`
+  ADD CONSTRAINT `fee_invoice_items_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fee_invoice_items_ibfk_2` FOREIGN KEY (`invoice_id`) REFERENCES `fee_invoices` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `grading_categories`

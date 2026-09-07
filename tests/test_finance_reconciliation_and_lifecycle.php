@@ -259,6 +259,17 @@ try {
     $directInvRow = $conn->query("SELECT total_amount, challan_sequence_no FROM fee_invoices WHERE id = {$directInvId}")->fetch_assoc();
     fin_test_assert(abs((float)$directInvRow['total_amount'] - 600.00) < 0.01, "Direct-entry invoice did not skip configured fee line (expected 600.00, got {$directInvRow['total_amount']}).");
     fin_test_assert((int)$directInvRow['challan_sequence_no'] === 3, "Year-scoped challan sequence did not increment across single invoices.");
+
+    // Verify Phase 4: fee_invoice_items persistence on single invoices
+    $inv1Items = $conn->query("SELECT fee_head_title, amount, category_type FROM fee_invoice_items WHERE invoice_id = {$inv1Id} AND institution_id = {$tenantA}")->fetch_all(MYSQLI_ASSOC);
+    fin_test_assert(count($inv1Items) > 0, "Single invoice #{$inv1Id} missing fee_invoice_items");
+    $inv1Sum = (float)array_sum(array_column($inv1Items, 'amount'));
+    fin_test_assert(abs($inv1Sum - 650.00) < 0.01, "fee_invoice_items sum ({$inv1Sum}) does not equal inv1 total (650.00)");
+
+    $inv2Items = $conn->query("SELECT fee_head_title, amount FROM fee_invoice_items WHERE invoice_id = {$inv2Id} AND institution_id = {$tenantA}")->fetch_all(MYSQLI_ASSOC);
+    fin_test_assert(count($inv2Items) === 1, "Custom invoice #{$inv2Id} expected 1 item, got " . count($inv2Items));
+    fin_test_assert(abs((float)$inv2Items[0]['amount'] - 1000.00) < 0.01, "Custom invoice item amount mismatch");
+
     echo "  [PASS] Single invoices created cleanly with inherited plan total, direct-entry skip rules, and custom amount\n";
 
     // -----------------------------------------------------------------
@@ -288,6 +299,12 @@ try {
         fin_test_assert((int)$bRow['challan_sequence_no'] >= 4, "Bulk invoice did not receive dedicated challan sequence.");
         fin_test_assert(strlen($bRow['consumer_number']) >= 10, "Bulk invoice consumer_number invalid.");
         fin_test_assert(strlen($bRow['token']) === 32, "Bulk invoice token length invalid.");
+
+        // Verify Phase 4: Bulk invoice item rows
+        $bItms = $conn->query("SELECT fee_head_title, amount FROM fee_invoice_items WHERE invoice_id = {$bRow['id']} AND institution_id = {$tenantA}")->fetch_all(MYSQLI_ASSOC);
+        fin_test_assert(count($bItms) > 0, "Bulk invoice #{$bRow['id']} missing fee_invoice_items");
+        $bSum = (float)array_sum(array_column($bItms, 'amount'));
+        fin_test_assert(abs($bSum - (float)$bRow['total_amount']) < 0.01, "Bulk invoice #{$bRow['id']} item sum ({$bSum}) does not match total ({$bRow['total_amount']})");
     }
 
     $tenantBInvoice = $feeServiceB->createInvoice($studentB1, '', 0, date('Y-m-d', strtotime('+14 days')), $planB, $adminUserB, $uEmailB, ['institution_name' => $nameB], null);
@@ -779,6 +796,8 @@ try {
             $conn->query("DELETE FROM accounting_accounts WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_bank_scroll_rows WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_bank_scroll_batches WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM fee_invoice_items WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM fee_heads WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_payments WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_challan_sequences WHERE institution_id = {$tId}");

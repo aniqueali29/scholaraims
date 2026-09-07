@@ -42,7 +42,8 @@ Every finance feature must follow the project baseline:
 | Bank scroll import/reconciliation | bank challan/payment workflow | `FeeService.php`, `student_management/fees.php`, Bank Scroll tab/views/assets, `fee_bank_scroll_batches`, `fee_bank_scroll_rows` | Implemented | Tenant-scoped CSV upload, alias header parsing, staged matching engine, exception CSV export, and FeeService::recordPayment() posting with Daybook BRV hooks. |
 | Finance reports hub: collection and defaulters | `VOUCHER102`, `voucher_mas`, fee ledgers | `/fee-reports`, `FeeService::getPaymentReport()`, fee report partials | Implemented / Phase 1 complete | Reports billed, collected, discounts, outstanding, collection rate, payment methods, detailed collections, and active-session outstanding/defaulter rows. |
 | Finance reports hub: bank reconciliation analytics | Bank Alfalah challan/payment workflow | `/fee-reports` Bank Reconciliation tab, `fee_bank_scroll_batches`, `fee_bank_scroll_rows` | Implemented / Phase 2 complete | Reports bank scroll amount, proven captured bank-transfer posted amount, unreconciled difference, batch/row statuses, exceptions, and unmatched rows. |
-| Finance reports hub: other fees and fee-head categories | `other_fee.dbf`, `other_fee_ii.dbf`, `other_name.DBF`, SBTE/board fee reports | `/fee-reports` Other Fees / Fee Heads tab using `fee_invoices.title` | Implemented / Phase 3 complete | Category-level analytics only. Honest schema contract declares `is_line_itemized = false` until a real `fee_invoice_items` ledger exists. |
+| Finance reports hub: other fees and fee-head categories | `other_fee.dbf`, `other_fee_ii.dbf`, `other_name.DBF`, SBTE/board fee reports | `/fee-reports` Other Fees / Fee Heads tab, `fee_invoice_items`, `FeeService::getPaymentReport()` | Implemented / Phase 4 complete | Normalized `fee_invoice_items` ledger. Rollup prefers item rows with graceful fallback to title for legacy invoices. Reports declare `is_line_itemized = true`, `'mixed'`, or `false`. |
+| Finance reports hub: general ledger & daybook analytics | `vouch.dbf`, `cash_rec`, `bank_rec`, balance sheets | `/fee-reports` General Ledger tab, `DaybookService.php`, `FeeService.php` | Implemented / Phase 5 complete | Trial Balance with debit/credit double-entry reconciliation, Cash Book, Bank Book, Voucher Summary (CRV/BRV/CPV/BPV/JV), Fee Collection Reconciliation, and Receivable Aging. |
 | Cheque payroll register/export | `salary72.frx` legacy parity | `PayrollService.php`, `StaffService.php`, `student_management/export_payroll.php`, payroll views/assets | Implemented | Tenant-scoped cheque register query, separate bank/cheque disbursement tabs, formula-sanitized CSV export, formal signature layout, and dedicated Daybook BPV hooks (`payroll_run_cheque`). |
 
 ## Completed Productization Updates
@@ -211,25 +212,18 @@ Suggested starting files:
 
 #### P1 — Finance Reports Phase 5: General Ledger / Daybook Analytics
 
-Current status: **Planned / use existing DaybookService**.
+Current status: **Implemented and verified**.
 
-Remaining behavior to implement or verify:
+Implemented behavior:
 
-- Trial balance.
-- Cash book and bank book reports.
-- Voucher summaries by CRV, BRV, CPV, BPV, and JV.
-- Ledger-backed fee collection reconciliation.
-- Receivable aging tied to invoice balances and accounting vouchers.
-- Export and print flows with CSRF and tenant isolation.
-
-Suggested starting files:
-
-- `includes/DaybookService.php`
-- `student_management/daybook.php`
-- `student_management/views/daybook/*`
-- `student_management/views/fee_reports/*`
-- `tests/test_automated_accounting_hooks.php`
-- `tests/test_daybook_ui_and_routes.php`
+- **Trial Balance**: Grouped by account head, computes starting balance, period debits/credits, closing balances, and guarantees double-entry mathematical reconciliation (`total_debit == total_credit`, `is_balanced = true`).
+- **Cash Book**: Tracked via `is_cash_account = 1` and posted vouchers. Computes opening balance, receipts (Dr), payments (Cr), running balances, and closing balance.
+- **Bank Book**: Tracked via `is_bank_account = 1` and posted vouchers. Computes opening balance, receipts (Dr), payments (Cr), running balances, and closing balance.
+- **Voucher Summary**: Grouped by voucher type (CRV, BRV, CPV, BPV, JV), showing counts, debits, credits, and net movements.
+- **Fee Collection Reconciliation**: Purely read-only reconciliation comparing captured fee payments to posted Daybook vouchers linked via `source_module = 'fee_payment'`. Accurately detects `reconciled`, `missing_voucher`, `duplicate_voucher`, `amount_mismatch`, `date_mismatch`, and `voided_voucher` without database mutation.
+- **Receivable Aging**: Buckets open fee receivables into Current (<= 0 days), 1-30 Days, 31-60 Days, 61-90 Days, and 90+ Days with active-session scoping and aging distribution visualization.
+- **Document Previews & Exports**: Added CSV/PDF export endpoints in `PreviewService.php` with formula injection protection (`'` prefix on formula triggers).
+- **Automated Tests**: Unit & domain service tests in `tests/test_ledger_reports.php` and Playwright E2E browser suite in `tests/e2e/specs/47_ledger_reports_browser_qa.spec.js`.
 
 #### P1 — Finance Reports Phase 6: Expenses, Payroll, and Statutory Dashboards
 
@@ -626,6 +620,32 @@ Completed and verified explicit Visual FoxPro feature parity for the **Cheque Pa
     - `specs/40_finance_browser_regression_pack.spec.js` (9/9 PASS).
     - `specs/41_finance_performance_pagination.spec.js` (4/4 PASS).
   - Validated zero git whitespace errors (`git diff --check`).
+
+### 2026-09-07 — Phase 4 True Fee Itemization Ledger & Fee Heads Relational Reporting
+
+Implemented tenant-scoped normalized line-item relational fee ledger (`fee_invoice_items`) and dynamic fee heads catalog (`other_name.DBF`, `counter_fee_name`, `voucher_other_name` FoxPro parity):
+
+- **Database & Migration (`m058_fee_invoice_items.php` & `schema.sql`)**:
+  - Created `fee_heads` master catalog: `id`, `institution_id`, `head_code`, `title`, `category_type`, `default_amount`, `is_system`, `description`.
+  - Created `fee_invoice_items` relational ledger: `id`, `institution_id`, `invoice_id`, `fee_plan_item_id`, `fee_head_title`, `category_type`, `amount`, `discount_amount`, `paid_amount`, `sort_order`, `created_at`.
+  - Enforced foreign keys with `ON DELETE CASCADE` and indexes for tenant isolation, invoice lookups, category types, and fee heads.
+- **Service Layer (`includes/FeeService.php`)**:
+  - Auto-seeded standard institutional fee heads catalog (`Tuition Fee`, `Admission Fee`, `Computer / IT Lab`, `SBTE Board Exam Fee`, `Sports & Activities`, etc.).
+  - Auto-persists itemized lines into `fee_invoice_items` upon single invoice creation (`createInvoice`) and bulk generation (`bulkGenerateInvoices`), guaranteeing `SUM(items) == invoice.total_amount` with exact remainder allocation on final line item.
+  - Attached itemized lines in `getPrintChallanData()` and `getBulkVoucherData()`.
+  - Added explicit tenant-scoped cleanup in `deleteInvoice()` and `bulkDeleteInvoices()`.
+  - Refactored `FeeService::getPaymentReport()` Section 7 into a hybrid rollup engine:
+    - Itemized vouchers roll up by line item heads with proportional discount/payment allocation.
+    - Legacy un-itemized invoices fall back gracefully to invoice title categorization.
+    - Accurately declares schema basis flag: `is_line_itemized = true` (all itemized), `'mixed'` (hybrid period), or `false` (all legacy).
+- **Presentation & Export (`fee_heads_tab.php`, `print_challan_template.php`, `bulk_challans_print_layout.php`, `PreviewService.php`)**:
+  - Dynamic status badge in notice banner for Relational Ledger (Itemized), Mixed Basis, or Invoice-Title Fallback, retaining full backward-compatibility with browser E2E assertions.
+  - Printable single and bulk challans now loop over itemized lines when present.
+  - Added `fee_heads` export source in `PreviewService.php` supporting both CSV and PDF with formula injection defense (`=`, `+`, `-`, `@` sanitization) and CSRF protection.
+- **Automated Verification**:
+  - `tests/test_fee_heads_report.php`: Extended to 12 test sections (15 assertions) covering multi-tenant isolation, session scoping, mathematical reconciliation, category tagging, schema honesty, default catalog sync, itemized invoice creation, pure itemized rollup (`is_line_itemized = true`), mixed rollup (`is_line_itemized = 'mixed'`), tenant item isolation, bulk generation itemization, and formula-safe export preview.
+  - `tests/test_finance_reconciliation_and_lifecycle.php`: Added Case 3 & 4 `fee_invoice_items` persistence assertions and teardown cleanup.
+  - Playwright browser E2E `specs/46_fee_heads_report.spec.js`: All 5 tests pass (33.0s) with 0 regressions.
 
 ### 2026-09-06 — Phase 5 SESSI Statutory Workflow
 

@@ -861,9 +861,15 @@ class StaffService {
      * Fetch salary slip receipt data
      */
     public static function getSalarySlipData(mysqli $conn, int $id, int $institution_id): ?array {
-        $stmt = $conn->prepare("SELECT p.*, p.base_salary as basic_salary, p.user_id as staff_user_id, u.name as staff_name, u.role as staff_role, u.email as staff_email, i.institution_name, i.logo_path, i.address, i.phone as inst_phone
-                                FROM staff_payroll p
-                                JOIN users u ON p.user_id = u.id
+        $stmt = $conn->prepare("SELECT p.*, p.staff_id as user_id, p.staff_id as staff_user_id,
+                                       COALESCE(NULLIF(TRIM(p.staff_name), ''), u.name) as staff_name,
+                                       u.role as staff_role, u.email as staff_email,
+                                       p.basic_salary,
+                                       (p.total_gross - p.basic_salary) as allowances,
+                                       p.total_deductions as deductions,
+                                       i.institution_name, i.logo_path, i.address, i.phone as inst_phone
+                                FROM staff_payroll_items p
+                                LEFT JOIN users u ON p.staff_id = u.id
                                 JOIN institutions i ON p.institution_id = i.id
                                 WHERE p.id = ? AND p.institution_id = ?");
         if (!$stmt) return null;
@@ -878,11 +884,13 @@ class StaffService {
      * Fetch all institution payroll records for export
      */
     public static function getPayrollExportData(mysqli $conn, int $institution_id): array {
-        $stmt = $conn->prepare("SELECT p.*, u.name as staff_name, u.role as staff_role, u.email as staff_email
-                                FROM staff_payroll p
-                                JOIN users u ON p.user_id = u.id
+        $stmt = $conn->prepare("SELECT p.*, p.staff_id as user_id,
+                                       COALESCE(NULLIF(TRIM(p.staff_name), ''), u.name) as staff_name,
+                                       u.role as staff_role, u.email as staff_email
+                                FROM staff_payroll_items p
+                                LEFT JOIN users u ON p.staff_id = u.id
                                 WHERE p.institution_id = ?
-                                ORDER BY p.payment_date DESC");
+                                ORDER BY p.id DESC");
         if (!$stmt) return [];
         $stmt->bind_param("i", $institution_id);
         $stmt->execute();

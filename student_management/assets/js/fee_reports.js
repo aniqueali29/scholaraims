@@ -53,12 +53,31 @@
             }
 
             const actionButton = event.target.closest('[data-fee-reports-action]');
-            if (!actionButton) return;
-            event.preventDefault();
-            if (actionButton.dataset.feeReportsAction === 'export-pdf') {
-                window.openFeeReportPreview('pdf');
-            } else if (actionButton.dataset.feeReportsAction === 'export-csv') {
-                window.openFeeReportPreview('csv');
+            if (actionButton) {
+                event.preventDefault();
+                if (actionButton.dataset.feeReportsAction === 'export-pdf') {
+                    window.openFeeReportPreview('pdf', 'fee_reports');
+                } else if (actionButton.dataset.feeReportsAction === 'export-csv') {
+                    window.openFeeReportPreview('csv', 'fee_reports');
+                }
+                return;
+            }
+
+            const feeHeadsExportBtn = event.target.closest('[data-fee-heads-export]');
+            if (feeHeadsExportBtn) {
+                event.preventDefault();
+                const docType = feeHeadsExportBtn.dataset.feeHeadsExport;
+                window.openFeeReportPreview(docType, 'fee_heads');
+                return;
+            }
+
+            const ledgerExportBtn = event.target.closest('[data-ledger-export]');
+            if (ledgerExportBtn) {
+                event.preventDefault();
+                const source = ledgerExportBtn.dataset.ledgerExport;
+                const docType = ledgerExportBtn.dataset.docType || 'csv';
+                window.openFeeReportPreview(docType, source);
+                return;
             }
         });
 
@@ -175,10 +194,10 @@
         return filters;
     }
 
-    window.openFeeReportPreview = function(docType) {
+    window.openFeeReportPreview = function(docType, reportSource) {
         const form = document.createElement('form');
         const fields = Object.assign({
-            source: 'fee_reports',
+            source: reportSource || 'fee_reports',
             doc_type: docType === 'csv' ? 'csv' : 'pdf',
             csrf_token: getCsrfToken()
         }, getCurrentFilters());

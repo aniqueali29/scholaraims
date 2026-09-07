@@ -25,7 +25,7 @@ class PreviewService {
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
         // Whitelist preview sources explicitly; unknown modules fail closed.
-        $allowedSources = ['invoices', 'fee_reports', 'performance', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll'];
+        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -40,6 +40,20 @@ class PreviewService {
                 return $this->resolveInvoicesData($docType, $params, $institutionName);
             case 'fee_reports':
                 return $this->resolveFeeReportsData($docType, $params, $institutionName);
+            case 'fee_heads':
+                return $this->resolveFeeHeadsData($docType, $params, $institutionName);
+            case 'trial_balance':
+                return $this->resolveTrialBalanceData($docType, $params, $institutionName);
+            case 'cash_book':
+                return $this->resolveCashBookData($docType, $params, $institutionName);
+            case 'bank_book':
+                return $this->resolveBankBookData($docType, $params, $institutionName);
+            case 'voucher_summary':
+                return $this->resolveVoucherSummaryData($docType, $params, $institutionName);
+            case 'fee_reconciliation':
+                return $this->resolveFeeReconciliationData($docType, $params, $institutionName);
+            case 'receivable_aging':
+                return $this->resolveReceivableAgingData($docType, $params, $institutionName);
             case 'performance':
                 return $this->resolvePerformanceData($docType, $params, $institutionName);
             case 'attendance_records':
@@ -188,6 +202,511 @@ class PreviewService {
             ],
             'pdf_columns' => $columns,
             'filters' => $params
+        ];
+    }
+
+    /**
+     * Resolve Fee Heads & Category Analytics Preview Payload
+     */
+    private function resolveFeeHeadsData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/FeeService.php');
+        $filterPreset = $params['filter'] ?? 'this_month';
+        $startDate = $params['start_date'] ?? '';
+        $endDate = $params['end_date'] ?? '';
+
+        $report = FeeService::getPaymentReport(
+            $this->conn,
+            $this->institutionId,
+            $this->activeSessionId,
+            $filterPreset,
+            $startDate,
+            $endDate,
+            $this->timezone
+        );
+
+        $titles = $report['invoice_titles'] ?? [];
+        $summary = $report['fee_heads_summary'] ?? [];
+
+        $sanitizedRows = [];
+        foreach ($titles as $row) {
+            $headTitle = (string)($row['title'] ?? '');
+            // Formula sanitization defense-in-depth on server-side
+            if (preg_match('/^[=\+\-\@\t\r]/', $headTitle)) {
+                $headTitle = "'" . $headTitle;
+            }
+            $sanitizedRows[] = [
+                'fee_head'        => $headTitle,
+                'category_badge'  => $row['category_badge'] ?? 'General',
+                'invoice_count'   => (int)($row['invoice_count'] ?? 0),
+                'total_billed'    => (float)($row['total_billed'] ?? 0),
+                'total_discount'  => (float)($row['total_discount'] ?? 0),
+                'net_billed'      => (float)($row['net_billed'] ?? 0),
+                'total_paid'      => (float)($row['total_paid'] ?? 0),
+                'total_balance'   => (float)($row['total_balance'] ?? 0),
+                'collection_rate' => number_format((float)($row['collection_rate'] ?? 0), 1) . '%',
+            ];
+        }
+
+        $columns = [
+            ['key' => 'fee_head', 'label' => 'Fee Head / Title'],
+            ['key' => 'category_badge', 'label' => 'Category'],
+            ['key' => 'invoice_count', 'label' => 'Invoices'],
+            ['key' => 'total_billed', 'label' => 'Gross Billed', 'type' => 'currency'],
+            ['key' => 'total_discount', 'label' => 'Discounts', 'type' => 'currency'],
+            ['key' => 'net_billed', 'label' => 'Net Billed', 'type' => 'currency'],
+            ['key' => 'total_paid', 'label' => 'Paid to Date', 'type' => 'currency'],
+            ['key' => 'total_balance', 'label' => 'Outstanding', 'type' => 'currency'],
+            ['key' => 'collection_rate', 'label' => 'Collection Rate'],
+        ];
+
+            $currSym = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR';
+            return [
+                'source' => 'fee_heads',
+                'doc_type' => $docType,
+                'title' => 'Fee Heads & Category Analytics',
+                'subtitle' => ($report['display_range'] ?? 'Summary') . ' (' . ($summary['itemization_basis'] ?? 'Itemized Ledger') . ')',
+                'institution_name' => $institutionName,
+                'filename' => 'fee_heads_analytics_' . date('Y-m-d_His'),
+                'columns' => $columns,
+                'rows' => $sanitizedRows,
+                'total_records' => count($sanitizedRows),
+                'metrics' => [
+                    'total_billed'   => (float)($summary['total_billed'] ?? 0),
+                    'total_discount' => (float)($summary['total_discount'] ?? 0),
+                    'net_billed'     => (float)($summary['net_billed'] ?? 0),
+                    'total_paid'     => (float)($summary['total_paid'] ?? 0),
+                    'total_balance'  => (float)($summary['total_balance'] ?? 0),
+                ],
+                'summary_cards' => [
+                    ['label' => 'Fee Heads', 'value' => (string)($summary['total_categories'] ?? count($titles))],
+                    ['label' => 'Net Billed', 'value' => $currSym . ' ' . number_format((float)($summary['net_billed'] ?? 0), 2)],
+                    ['label' => 'Paid to Date', 'value' => $currSym . ' ' . number_format((float)($summary['total_paid'] ?? 0), 2), 'class' => 'text-positive'],
+                    ['label' => 'Outstanding', 'value' => $currSym . ' ' . number_format((float)($summary['total_balance'] ?? 0), 2), 'class' => 'text-danger'],
+                ],
+                'pdf_columns' => $columns,
+                'filters' => $params
+            ];
+    }
+
+    /**
+     * Resolve Trial Balance Preview Payload (Phase 5)
+     */
+    private function resolveTrialBalanceData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/DaybookService.php');
+        $startDate = !empty($params['start_date']) ? $params['start_date'] : (!empty($params['custom_start']) ? $params['custom_start'] : null);
+        $endDate = !empty($params['end_date']) ? $params['end_date'] : (!empty($params['custom_end']) ? $params['custom_end'] : null);
+
+        $daybook = new DaybookService($this->conn, $this->institutionId);
+        $tb = $daybook->getTrialBalance($startDate, $endDate);
+
+        $sanitizedRows = [];
+        foreach ($tb['accounts'] as $acc) {
+            $code = (string)($acc['account_code'] ?? '');
+            $name = (string)($acc['account_name'] ?? '');
+            if (preg_match('/^[=\+\-\@\t\r]/', $code)) $code = "'" . $code;
+            if (preg_match('/^[=\+\-\@\t\r]/', $name)) $name = "'" . $name;
+
+            $sanitizedRows[] = [
+                'account_code'     => $code,
+                'account_name'     => $name,
+                'account_type'     => strtoupper((string)$acc['account_type']),
+                'normal_balance'   => ucfirst((string)$acc['normal_balance']),
+                'starting_balance' => (float)$acc['starting_balance'],
+                'debit'            => (float)$acc['debit'],
+                'credit'           => (float)$acc['credit'],
+                'closing_balance'  => (float)$acc['closing_balance'],
+            ];
+        }
+
+        $columns = [
+            ['key' => 'account_code', 'label' => 'Account Code'],
+            ['key' => 'account_name', 'label' => 'Account Name'],
+            ['key' => 'account_type', 'label' => 'Type'],
+            ['key' => 'normal_balance', 'label' => 'Normal Balance'],
+            ['key' => 'starting_balance', 'label' => 'Starting Balance', 'type' => 'currency'],
+            ['key' => 'debit', 'label' => 'Period Debit', 'type' => 'currency'],
+            ['key' => 'credit', 'label' => 'Period Credit', 'type' => 'currency'],
+            ['key' => 'closing_balance', 'label' => 'Closing Balance', 'type' => 'currency'],
+        ];
+
+        $currSym = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR';
+        return [
+            'source'           => 'trial_balance',
+            'doc_type'         => $docType,
+            'title'            => 'Trial Balance Report',
+            'subtitle'         => ($startDate && $endDate ? "$startDate to $endDate" : 'All Posted Periods') . ($tb['is_balanced'] ? ' (Reconciled)' : ' (Imbalanced)'),
+            'institution_name' => $institutionName,
+            'filename'         => 'trial_balance_' . date('Y-m-d_His'),
+            'columns'          => $columns,
+            'rows'             => $sanitizedRows,
+            'total_records'    => count($sanitizedRows),
+            'metrics'          => [
+                'total_debit'  => (float)$tb['total_debit'],
+                'total_credit' => (float)$tb['total_credit'],
+                'difference'   => (float)$tb['difference'],
+            ],
+            'summary_cards'    => [
+                ['label' => 'Total Accounts', 'value' => (string)count($sanitizedRows)],
+                ['label' => 'Total Debits', 'value' => $currSym . ' ' . number_format((float)$tb['total_debit'], 2)],
+                ['label' => 'Total Credits', 'value' => $currSym . ' ' . number_format((float)$tb['total_credit'], 2)],
+                ['label' => 'Status', 'value' => $tb['is_balanced'] ? 'Balanced' : 'Imbalance (' . $currSym . ' ' . number_format($tb['difference'], 2) . ')', 'class' => $tb['is_balanced'] ? 'text-positive' : 'text-danger'],
+            ],
+            'pdf_columns'      => $columns,
+            'filters'          => $params
+        ];
+    }
+
+    /**
+     * Resolve Cash Book Preview Payload (Phase 5)
+     */
+    private function resolveCashBookData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/DaybookService.php');
+        $startDate = !empty($params['start_date']) ? $params['start_date'] : (!empty($params['custom_start']) ? $params['custom_start'] : null);
+        $endDate = !empty($params['end_date']) ? $params['end_date'] : (!empty($params['custom_end']) ? $params['custom_end'] : null);
+
+        $daybook = new DaybookService($this->conn, $this->institutionId);
+        $cb = $daybook->getCashBook($startDate, $endDate);
+
+        $sanitizedRows = [];
+        foreach ($cb['entries'] as $entry) {
+            $vNo = (string)($entry['voucher_no'] ?? '');
+            $counter = (string)($entry['counter_account'] ?? '');
+            $desc = (string)($entry['description'] ?? '');
+            if (preg_match('/^[=\+\-\@\t\r]/', $vNo)) $vNo = "'" . $vNo;
+            if (preg_match('/^[=\+\-\@\t\r]/', $counter)) $counter = "'" . $counter;
+            if (preg_match('/^[=\+\-\@\t\r]/', $desc)) $desc = "'" . $desc;
+
+            $sanitizedRows[] = [
+                'entry_date'      => $entry['entry_date'],
+                'voucher_no'      => $vNo,
+                'type'            => $entry['voucher_type_code'],
+                'counter_account' => $counter,
+                'description'     => $desc,
+                'receipt_amount'  => (float)$entry['receipt_amount'],
+                'payment_amount'  => (float)$entry['payment_amount'],
+                'running_balance' => (float)$entry['running_balance'],
+            ];
+        }
+
+        $columns = [
+            ['key' => 'entry_date', 'label' => 'Date'],
+            ['key' => 'voucher_no', 'label' => 'Voucher #'],
+            ['key' => 'type', 'label' => 'Type'],
+            ['key' => 'counter_account', 'label' => 'Particulars'],
+            ['key' => 'description', 'label' => 'Narration'],
+            ['key' => 'receipt_amount', 'label' => 'Receipt (Dr)', 'type' => 'currency'],
+            ['key' => 'payment_amount', 'label' => 'Payment (Cr)', 'type' => 'currency'],
+            ['key' => 'running_balance', 'label' => 'Running Balance', 'type' => 'currency'],
+        ];
+
+        $currSym = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR';
+        return [
+            'source'           => 'cash_book',
+            'doc_type'         => $docType,
+            'title'            => 'Cash Book Report',
+            'subtitle'         => ($startDate && $endDate ? "$startDate to $endDate" : 'All Cash Movement'),
+            'institution_name' => $institutionName,
+            'filename'         => 'cash_book_' . date('Y-m-d_His'),
+            'columns'          => $columns,
+            'rows'             => $sanitizedRows,
+            'total_records'    => count($sanitizedRows),
+            'metrics'          => [
+                'opening_balance' => (float)$cb['opening_balance'],
+                'total_receipts'  => (float)$cb['total_receipts'],
+                'total_payments'  => (float)$cb['total_payments'],
+                'closing_balance' => (float)$cb['closing_balance'],
+            ],
+            'summary_cards'    => [
+                ['label' => 'Opening Balance', 'value' => $currSym . ' ' . number_format((float)$cb['opening_balance'], 2)],
+                ['label' => 'Total Receipts', 'value' => $currSym . ' ' . number_format((float)$cb['total_receipts'], 2), 'class' => 'text-positive'],
+                ['label' => 'Total Payments', 'value' => $currSym . ' ' . number_format((float)$cb['total_payments'], 2), 'class' => 'text-danger'],
+                ['label' => 'Closing Balance', 'value' => $currSym . ' ' . number_format((float)$cb['closing_balance'], 2)],
+            ],
+            'pdf_columns'      => $columns,
+            'filters'          => $params
+        ];
+    }
+
+    /**
+     * Resolve Bank Book Preview Payload (Phase 5)
+     */
+    private function resolveBankBookData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/DaybookService.php');
+        $startDate = !empty($params['start_date']) ? $params['start_date'] : (!empty($params['custom_start']) ? $params['custom_start'] : null);
+        $endDate = !empty($params['end_date']) ? $params['end_date'] : (!empty($params['custom_end']) ? $params['custom_end'] : null);
+
+        $daybook = new DaybookService($this->conn, $this->institutionId);
+        $bb = $daybook->getBankBook($startDate, $endDate);
+
+        $sanitizedRows = [];
+        foreach ($bb['entries'] as $entry) {
+            $vNo = (string)($entry['voucher_no'] ?? '');
+            $counter = (string)($entry['counter_account'] ?? '');
+            $desc = (string)($entry['description'] ?? '');
+            if (preg_match('/^[=\+\-\@\t\r]/', $vNo)) $vNo = "'" . $vNo;
+            if (preg_match('/^[=\+\-\@\t\r]/', $counter)) $counter = "'" . $counter;
+            if (preg_match('/^[=\+\-\@\t\r]/', $desc)) $desc = "'" . $desc;
+
+            $sanitizedRows[] = [
+                'entry_date'      => $entry['entry_date'],
+                'voucher_no'      => $vNo,
+                'type'            => $entry['voucher_type_code'],
+                'counter_account' => $counter,
+                'description'     => $desc,
+                'receipt_amount'  => (float)$entry['receipt_amount'],
+                'payment_amount'  => (float)$entry['payment_amount'],
+                'running_balance' => (float)$entry['running_balance'],
+            ];
+        }
+
+        $columns = [
+            ['key' => 'entry_date', 'label' => 'Date'],
+            ['key' => 'voucher_no', 'label' => 'Voucher #'],
+            ['key' => 'type', 'label' => 'Type'],
+            ['key' => 'counter_account', 'label' => 'Particulars'],
+            ['key' => 'description', 'label' => 'Narration'],
+            ['key' => 'receipt_amount', 'label' => 'Receipt (Dr)', 'type' => 'currency'],
+            ['key' => 'payment_amount', 'label' => 'Payment (Cr)', 'type' => 'currency'],
+            ['key' => 'running_balance', 'label' => 'Running Balance', 'type' => 'currency'],
+        ];
+
+        $currSym = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR';
+        return [
+            'source'           => 'bank_book',
+            'doc_type'         => $docType,
+            'title'            => 'Bank Book Report',
+            'subtitle'         => ($startDate && $endDate ? "$startDate to $endDate" : 'All Bank Movement'),
+            'institution_name' => $institutionName,
+            'filename'         => 'bank_book_' . date('Y-m-d_His'),
+            'columns'          => $columns,
+            'rows'             => $sanitizedRows,
+            'total_records'    => count($sanitizedRows),
+            'metrics'          => [
+                'opening_balance' => (float)$bb['opening_balance'],
+                'total_receipts'  => (float)$bb['total_receipts'],
+                'total_payments'  => (float)$bb['total_payments'],
+                'closing_balance' => (float)$bb['closing_balance'],
+            ],
+            'summary_cards'    => [
+                ['label' => 'Opening Balance', 'value' => $currSym . ' ' . number_format((float)$bb['opening_balance'], 2)],
+                ['label' => 'Total Receipts', 'value' => $currSym . ' ' . number_format((float)$bb['total_receipts'], 2), 'class' => 'text-positive'],
+                ['label' => 'Total Payments', 'value' => $currSym . ' ' . number_format((float)$bb['total_payments'], 2), 'class' => 'text-danger'],
+                ['label' => 'Closing Balance', 'value' => $currSym . ' ' . number_format((float)$bb['closing_balance'], 2)],
+            ],
+            'pdf_columns'      => $columns,
+            'filters'          => $params
+        ];
+    }
+
+    /**
+     * Resolve Voucher Summary Preview Payload (Phase 5)
+     */
+    private function resolveVoucherSummaryData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/DaybookService.php');
+        $startDate = !empty($params['start_date']) ? $params['start_date'] : (!empty($params['custom_start']) ? $params['custom_start'] : null);
+        $endDate = !empty($params['end_date']) ? $params['end_date'] : (!empty($params['custom_end']) ? $params['custom_end'] : null);
+
+        $daybook = new DaybookService($this->conn, $this->institutionId);
+        $vs = $daybook->getVoucherSummary($startDate, $endDate);
+
+        $sanitizedRows = [];
+        foreach ($vs['types'] as $vt) {
+            $code = (string)($vt['type_code'] ?? '');
+            $label = (string)($vt['label'] ?? '');
+            if (preg_match('/^[=\+\-\@\t\r]/', $code)) $code = "'" . $code;
+            if (preg_match('/^[=\+\-\@\t\r]/', $label)) $label = "'" . $label;
+
+            $impact = $vt['affects_cashbook'] ? 'Cashbook' : ($vt['affects_bankbook'] ? 'Bankbook' : 'General');
+            $sanitizedRows[] = [
+                'type_code'     => $code,
+                'label'         => $label,
+                'impact'        => $impact,
+                'voucher_count' => (int)$vt['voucher_count'],
+                'total_debit'   => (float)$vt['total_debit'],
+                'total_credit'  => (float)$vt['total_credit'],
+                'net_movement'  => (float)$vt['net_movement'],
+            ];
+        }
+
+        $columns = [
+            ['key' => 'type_code', 'label' => 'Voucher Type'],
+            ['key' => 'label', 'label' => 'Description'],
+            ['key' => 'impact', 'label' => 'Book Impact'],
+            ['key' => 'voucher_count', 'label' => 'Voucher Count'],
+            ['key' => 'total_debit', 'label' => 'Debits Posted', 'type' => 'currency'],
+            ['key' => 'total_credit', 'label' => 'Credits Posted', 'type' => 'currency'],
+            ['key' => 'net_movement', 'label' => 'Net Movement', 'type' => 'currency'],
+        ];
+
+        $currSym = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR';
+        return [
+            'source'           => 'voucher_summary',
+            'doc_type'         => $docType,
+            'title'            => 'Voucher Summary by Type',
+            'subtitle'         => ($startDate && $endDate ? "$startDate to $endDate" : 'All Vouchers'),
+            'institution_name' => $institutionName,
+            'filename'         => 'voucher_summary_' . date('Y-m-d_His'),
+            'columns'          => $columns,
+            'rows'             => $sanitizedRows,
+            'total_records'    => count($sanitizedRows),
+            'metrics'          => [
+                'total_vouchers' => (int)$vs['total_vouchers'],
+                'total_debit'    => (float)$vs['total_debit'],
+                'total_credit'   => (float)$vs['total_credit'],
+            ],
+            'summary_cards'    => [
+                ['label' => 'Total Vouchers', 'value' => (string)$vs['total_vouchers']],
+                ['label' => 'Total Debits', 'value' => $currSym . ' ' . number_format((float)$vs['total_debit'], 2)],
+                ['label' => 'Total Credits', 'value' => $currSym . ' ' . number_format((float)$vs['total_credit'], 2)],
+            ],
+            'pdf_columns'      => $columns,
+            'filters'          => $params
+        ];
+    }
+
+    /**
+     * Resolve Fee Collection Reconciliation Preview Payload (Phase 5)
+     */
+    private function resolveFeeReconciliationData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/DaybookService.php');
+        $startDate = !empty($params['start_date']) ? $params['start_date'] : (!empty($params['custom_start']) ? $params['custom_start'] : null);
+        $endDate = !empty($params['end_date']) ? $params['end_date'] : (!empty($params['custom_end']) ? $params['custom_end'] : null);
+        $sessionId = !empty($params['session_id']) ? (int)$params['session_id'] : null;
+
+        $daybook = new DaybookService($this->conn, $this->institutionId);
+        $fr = $daybook->getFeeCollectionReconciliation($startDate, $endDate, $sessionId);
+
+        $sanitizedRows = [];
+        foreach ($fr['rows'] as $r) {
+            $stName = (string)($r['student_name'] ?? '');
+            $roll = (string)($r['student_roll_no'] ?? '');
+            $invNo = (string)($r['consumer_number'] ?? '');
+            $vNo = (string)($r['voucher_no'] ?? '');
+            if (preg_match('/^[=\+\-\@\t\r]/', $stName)) $stName = "'" . $stName;
+            if (preg_match('/^[=\+\-\@\t\r]/', $roll)) $roll = "'" . $roll;
+            if (preg_match('/^[=\+\-\@\t\r]/', $invNo)) $invNo = "'" . $invNo;
+            if (preg_match('/^[=\+\-\@\t\r]/', $vNo)) $vNo = "'" . $vNo;
+
+            $sanitizedRows[] = [
+                'payment_date'   => $r['payment_date'],
+                'student_name'   => $stName,
+                'student_roll'   => $roll,
+                'consumer_number'=> $invNo,
+                'payment_method' => ucfirst((string)$r['payment_method']),
+                'payment_amount' => (float)$r['payment_amount'],
+                'voucher_no'     => $vNo ?: 'None',
+                'voucher_date'   => $r['voucher_date'] ?: '—',
+                'voucher_amount' => (float)$r['voucher_amount'],
+                'status_label'   => $r['status_label'],
+                'variance'       => (float)$r['variance'],
+            ];
+        }
+
+        $columns = [
+            ['key' => 'payment_date', 'label' => 'Payment Date'],
+            ['key' => 'student_name', 'label' => 'Student'],
+            ['key' => 'student_roll', 'label' => 'Roll #'],
+            ['key' => 'consumer_number', 'label' => 'Invoice / Challan'],
+            ['key' => 'payment_method', 'label' => 'Method'],
+            ['key' => 'payment_amount', 'label' => 'Payment Amount', 'type' => 'currency'],
+            ['key' => 'voucher_no', 'label' => 'Daybook Voucher'],
+            ['key' => 'voucher_amount', 'label' => 'Voucher Amount', 'type' => 'currency'],
+            ['key' => 'status_label', 'label' => 'Status'],
+            ['key' => 'variance', 'label' => 'Variance', 'type' => 'currency'],
+        ];
+
+        $currSym = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR';
+        return [
+            'source'           => 'fee_reconciliation',
+            'doc_type'         => $docType,
+            'title'            => 'Fee Collection & Daybook Reconciliation',
+            'subtitle'         => ($startDate && $endDate ? "$startDate to $endDate" : 'All Fee Collections'),
+            'institution_name' => $institutionName,
+            'filename'         => 'fee_recon_' . date('Y-m-d_His'),
+            'columns'          => $columns,
+            'rows'             => $sanitizedRows,
+            'total_records'    => count($sanitizedRows),
+            'metrics'          => [
+                'total_payments'  => (float)$fr['total_payments_amount'],
+                'total_vouchers'  => (float)$fr['total_vouchers_amount'],
+                'reconciled_rate' => (float)$fr['reconciliation_rate'],
+                'missing_count'   => (int)$fr['missing_count'],
+            ],
+            'summary_cards'    => [
+                ['label' => 'Collections', 'value' => $currSym . ' ' . number_format((float)$fr['total_payments_amount'], 2)],
+                ['label' => 'Vouchers', 'value' => $currSym . ' ' . number_format((float)$fr['total_vouchers_amount'], 2)],
+                ['label' => 'Recon Rate', 'value' => number_format((float)$fr['reconciliation_rate'], 1) . '%', 'class' => 'text-positive'],
+                ['label' => 'Discrepancies', 'value' => (string)($fr['missing_count'] + $fr['mismatch_count']), 'class' => ($fr['missing_count'] + $fr['mismatch_count'] > 0 ? 'text-danger' : 'text-positive')],
+            ],
+            'pdf_columns'      => $columns,
+            'filters'          => $params
+        ];
+    }
+
+    /**
+     * Resolve Receivable Aging Preview Payload (Phase 5)
+     */
+    private function resolveReceivableAgingData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/FeeService.php');
+        $sessionId = !empty($params['session_id']) ? (int)$params['session_id'] : null;
+
+        $aging = FeeService::getReceivableAgingReport($this->conn, $this->institutionId, $sessionId);
+
+        $sanitizedRows = [];
+        foreach ($aging['invoices'] as $inv) {
+            $stName = (string)($inv['student_name'] ?? '');
+            $roll = (string)($inv['roll_no'] ?? '');
+            $cls = (string)($inv['class_name'] ?? '');
+            $cNo = (string)($inv['consumer_number'] ?? '');
+            if (preg_match('/^[=\+\-\@\t\r]/', $stName)) $stName = "'" . $stName;
+            if (preg_match('/^[=\+\-\@\t\r]/', $roll)) $roll = "'" . $roll;
+            if (preg_match('/^[=\+\-\@\t\r]/', $cls)) $cls = "'" . $cls;
+            if (preg_match('/^[=\+\-\@\t\r]/', $cNo)) $cNo = "'" . $cNo;
+
+            $sanitizedRows[] = [
+                'student_name'    => $stName,
+                'roll_no'         => $roll,
+                'class_name'      => $cls,
+                'consumer_number' => $cNo,
+                'due_date'        => $inv['due_date'],
+                'days_overdue'    => (int)$inv['days_overdue'],
+                'bucket_label'    => $inv['bucket_label'],
+                'balance'         => (float)$inv['balance'],
+            ];
+        }
+
+        $columns = [
+            ['key' => 'student_name', 'label' => 'Student'],
+            ['key' => 'roll_no', 'label' => 'Roll #'],
+            ['key' => 'class_name', 'label' => 'Class / Program'],
+            ['key' => 'consumer_number', 'label' => 'Challan / Invoice'],
+            ['key' => 'due_date', 'label' => 'Due Date'],
+            ['key' => 'days_overdue', 'label' => 'Days Overdue'],
+            ['key' => 'bucket_label', 'label' => 'Aging Bucket'],
+            ['key' => 'balance', 'label' => 'Outstanding Balance', 'type' => 'currency'],
+        ];
+
+        $currSym = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR';
+        return [
+            'source'           => 'receivable_aging',
+            'doc_type'         => $docType,
+            'title'            => 'Receivable Aging Report',
+            'subtitle'         => 'Outstanding Fee Receivables by Aging Bucket',
+            'institution_name' => $institutionName,
+            'filename'         => 'receivable_aging_' . date('Y-m-d_His'),
+            'columns'          => $columns,
+            'rows'             => $sanitizedRows,
+            'total_records'    => count($sanitizedRows),
+            'metrics'          => [
+                'total_receivables' => (float)$aging['total_receivables'],
+                'total_invoices'    => (int)$aging['total_invoices'],
+            ],
+            'summary_cards'    => [
+                ['label' => 'Total Receivables', 'value' => $currSym . ' ' . number_format((float)$aging['total_receivables'], 2), 'class' => 'text-danger'],
+                ['label' => 'Total Invoices', 'value' => (string)$aging['total_invoices']],
+            ],
+            'pdf_columns'      => $columns,
+            'filters'          => $params
         ];
     }
 

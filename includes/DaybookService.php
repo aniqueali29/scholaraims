@@ -1091,6 +1091,806 @@ class DaybookService {
             'message'  => 'Posted ' . count($postedVouchers) . ' payroll disbursement voucher(s).'
         ];
     }
+
+    /**
+     * FoxPro Finance Reports Phase 5: Trial Balance Report
+     *
+     * Computes starting balance, period debits/credits, and closing balances grouped by account head.
+     * Guarantees double-entry reconciliation (period debit total == period credit total).
+     */
+    public function getTrialBalance(?string $startDate = null, ?string $endDate = null): array {
+        $startDate = !empty($startDate) ? trim($startDate) : null;
+        $endDate = !empty($endDate) ? trim($endDate) : null;
+
+        // 1. Fetch all accounts for this institution
+        $accStmt = $this->conn->prepare("
+            SELECT id, account_code, account_name, account_type, normal_balance, opening_balance, is_cash_account, is_bank_account, is_active
+            FROM accounting_accounts
+            WHERE institution_id = ?
+            ORDER BY account_code ASC, account_name ASC
+        ");
+        if (!$accStmt) {
+            return ['status' => 'error', 'message' => $this->conn->error, 'accounts' => [], 'total_debit' => 0.0, 'total_credit' => 0.0, 'is_balanced' => true];
+        }
+        $accStmt->bind_param('i', $this->institutionId);
+        $accStmt->execute();
+        $accounts = $accStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $accStmt->close();
+
+        // 2. Fetch prior activity before $startDate if $startDate is provided
+        $priorMap = [];
+        if ($startDate !== null) {
+            $priorStmt = $this->conn->prepare("
+                SELECT e.account_id,
+                       COALESCE(SUM(e.debit), 0) AS prior_debit,
+                       COALESCE(SUM(e.credit), 0) AS prior_credit
+                FROM accounting_ledger_entries e
+                JOIN accounting_vouchers v ON v.id = e.voucher_id AND v.institution_id = e.institution_id
+                WHERE e.institution_id = ?
+                  AND v.status = 'posted'
+                  AND e.entry_date < ?
+                GROUP BY e.account_id
+            ");
+            if ($priorStmt) {
+                $priorStmt->bind_param('is', $this->institutionId, $startDate);
+                $priorStmt->execute();
+                $pRes = $priorStmt->get_result();
+                while ($pRow = $pRes->fetch_assoc()) {
+                    $priorMap[(int)$pRow['account_id']] = [
+                        'debit'  => (float)$pRow['prior_debit'],
+                        'credit' => (float)$pRow['prior_credit']
+                    ];
+                }
+                $priorStmt->close();
+            }
+        }
+
+        // 3. Fetch period activity between $startDate and $endDate
+        $periodMap = [];
+        $pSql = "
+            SELECT e.account_id,
+                   COALESCE(SUM(e.debit), 0) AS period_debit,
+                   COALESCE(SUM(e.credit), 0) AS period_credit
+            FROM accounting_ledger_entries e
+            JOIN accounting_vouchers v ON v.id = e.voucher_id AND v.institution_id = e.institution_id
+            WHERE e.institution_id = ?
+              AND v.status = 'posted'
+        ";
+        $pParams = [$this->institutionId];
+        $pTypes = "i";
+        if ($startDate !== null) {
+            $pSql .= " AND e.entry_date >= ?";
+            $pParams[] = $startDate;
+            $pTypes .= "s";
+        }
+        if ($endDate !== null) {
+            $pSql .= " AND e.entry_date <= ?";
+            $pParams[] = $endDate;
+            $pTypes .= "s";
+        }
+        $pSql .= " GROUP BY e.account_id";
+
+        $pStmt = $this->conn->prepare($pSql);
+        if ($pStmt) {
+            $pStmt->bind_param($pTypes, ...$pParams);
+            $pStmt->execute();
+            $curRes = $pStmt->get_result();
+            while ($cRow = $curRes->fetch_assoc()) {
+                $periodMap[(int)$cRow['account_id']] = [
+                    'debit'  => (float)$cRow['period_debit'],
+                    'credit' => (float)$cRow['period_credit']
+                ];
+            }
+            $pStmt->close();
+        }
+
+        // 4. Calculate starting, period, and closing balances per account
+        $rows = [];
+        $totalPeriodDebit = 0.0;
+        $totalPeriodCredit = 0.0;
+        $totalClosingDebit = 0.0;
+        $totalClosingCredit = 0.0;
+
+        foreach ($accounts as $acc) {
+            $accId = (int)$acc['id'];
+            $norm = strtolower((string)($acc['normal_balance'] ?? 'debit'));
+            $open = (float)($acc['opening_balance'] ?? 0);
+
+            $priorD = $priorMap[$accId]['debit'] ?? 0.0;
+            $priorC = $priorMap[$accId]['credit'] ?? 0.0;
+            $periodD = $periodMap[$accId]['debit'] ?? 0.0;
+            $periodC = $periodMap[$accId]['credit'] ?? 0.0;
+
+            if ($norm === 'debit') {
+                $priorNet = $priorD - $priorC;
+                $startingBalance = $open + $priorNet;
+                $closingBalance = $startingBalance + $periodD - $periodC;
+            } else {
+                $priorNet = $priorC - $priorD;
+                $startingBalance = $open + $priorNet;
+                $closingBalance = $startingBalance + $periodC - $periodD;
+            }
+
+            // Determine closing balance debit/credit columns
+            if ($norm === 'debit') {
+                $closingDebit = $closingBalance >= 0 ? $closingBalance : 0.0;
+                $closingCredit = $closingBalance < 0 ? abs($closingBalance) : 0.0;
+            } else {
+                $closingCredit = $closingBalance >= 0 ? $closingBalance : 0.0;
+                $closingDebit = $closingBalance < 0 ? abs($closingBalance) : 0.0;
+            }
+
+            $totalPeriodDebit += $periodD;
+            $totalPeriodCredit += $periodC;
+            $totalClosingDebit += $closingDebit;
+            $totalClosingCredit += $closingCredit;
+
+            $rows[] = [
+                'account_id'       => $accId,
+                'account_code'     => $acc['account_code'],
+                'account_name'     => $acc['account_name'],
+                'account_type'     => $acc['account_type'],
+                'normal_balance'   => $norm,
+                'is_cash_account'  => (int)$acc['is_cash_account'],
+                'is_bank_account'  => (int)$acc['is_bank_account'],
+                'is_active'        => (int)$acc['is_active'],
+                'opening_balance'  => round($open, 2),
+                'starting_balance' => round($startingBalance, 2),
+                'debit'            => round($periodD, 2),
+                'credit'           => round($periodC, 2),
+                'closing_balance'  => round($closingBalance, 2),
+                'closing_debit'    => round($closingDebit, 2),
+                'closing_credit'   => round($closingCredit, 2),
+            ];
+        }
+
+        $totalPeriodDebit = round($totalPeriodDebit, 2);
+        $totalPeriodCredit = round($totalPeriodCredit, 2);
+        $difference = round($totalPeriodDebit - $totalPeriodCredit, 2);
+        $isBalanced = abs($difference) < 0.01;
+
+        return [
+            'start_date'           => $startDate,
+            'end_date'             => $endDate,
+            'accounts'             => $rows,
+            'total_debit'          => $totalPeriodDebit,
+            'total_credit'         => $totalPeriodCredit,
+            'difference'           => $difference,
+            'is_balanced'          => $isBalanced,
+            'total_closing_debit'  => round($totalClosingDebit, 2),
+            'total_closing_credit' => round($totalClosingCredit, 2),
+            'total_accounts'       => count($rows),
+        ];
+    }
+
+    /**
+     * FoxPro Finance Reports Phase 5: Cash Book Report
+     *
+     * Computes opening cash balance, cash receipts, cash payments, running balances, and closing balance.
+     */
+    public function getCashBook(?string $startDate = null, ?string $endDate = null): array {
+        $startDate = !empty($startDate) ? trim($startDate) : null;
+        $endDate = !empty($endDate) ? trim($endDate) : null;
+
+        $opening = $this->getOpeningBalances($startDate);
+        $openingCash = (float)($opening['cash'] ?? 0);
+
+        $sql = "
+            SELECT e.id AS entry_id,
+                   e.entry_date,
+                   e.debit,
+                   e.credit,
+                   e.description AS entry_description,
+                   v.id AS voucher_id,
+                   v.voucher_no,
+                   v.voucher_date,
+                   v.description AS voucher_description,
+                   vt.type_code AS voucher_type_code,
+                   vt.label AS voucher_type_label,
+                   a.id AS account_id,
+                   a.account_code,
+                   a.account_name
+            FROM accounting_ledger_entries e
+            JOIN accounting_accounts a ON a.id = e.account_id AND a.institution_id = e.institution_id
+            JOIN accounting_vouchers v ON v.id = e.voucher_id AND v.institution_id = e.institution_id
+            JOIN accounting_voucher_types vt ON vt.id = v.voucher_type_id AND vt.institution_id = v.institution_id
+            WHERE e.institution_id = ?
+              AND a.is_cash_account = 1
+              AND v.status = 'posted'
+        ";
+        $params = [$this->institutionId];
+        $types = "i";
+
+        if ($startDate !== null) {
+            $sql .= " AND e.entry_date >= ?";
+            $params[] = $startDate;
+            $types .= "s";
+        }
+        if ($endDate !== null) {
+            $sql .= " AND e.entry_date <= ?";
+            $params[] = $endDate;
+            $types .= "s";
+        }
+
+        $sql .= " ORDER BY e.entry_date ASC, v.id ASC, e.id ASC";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return [
+                'opening_balance'   => round($openingCash, 2),
+                'total_receipts'    => 0.0,
+                'total_payments'    => 0.0,
+                'closing_balance'   => round($openingCash, 2),
+                'transaction_count' => 0,
+                'entries'           => []
+            ];
+        }
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $rawRows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        // Fetch counter-party offsetting account names for vouchers
+        $voucherIds = array_unique(array_filter(array_column($rawRows, 'voucher_id')));
+        $counterMap = [];
+        if (!empty($voucherIds)) {
+            $vPlaceholders = implode(',', array_fill(0, count($voucherIds), '?'));
+            $vTypes = 'i' . str_repeat('i', count($voucherIds));
+            $vParams = array_merge([$this->institutionId], array_values($voucherIds));
+            $cStmt = $this->conn->prepare("
+                SELECT e.voucher_id, GROUP_CONCAT(DISTINCT a.account_name SEPARATOR ', ') AS counter_accounts
+                FROM accounting_ledger_entries e
+                JOIN accounting_accounts a ON a.id = e.account_id AND a.institution_id = e.institution_id
+                WHERE e.institution_id = ? AND a.is_cash_account = 0 AND e.voucher_id IN ($vPlaceholders)
+                GROUP BY e.voucher_id
+            ");
+            if ($cStmt) {
+                $cStmt->bind_param($vTypes, ...$vParams);
+                $cStmt->execute();
+                $cRes = $cStmt->get_result();
+                while ($cRow = $cRes->fetch_assoc()) {
+                    $counterMap[(int)$cRow['voucher_id']] = $cRow['counter_accounts'];
+                }
+                $cStmt->close();
+            }
+        }
+
+        $running = $openingCash;
+        $totalReceipts = 0.0;
+        $totalPayments = 0.0;
+        $processed = [];
+
+        foreach ($rawRows as $r) {
+            $debit = (float)$r['debit'];
+            $credit = (float)$r['credit'];
+            $totalReceipts += $debit;
+            $totalPayments += $credit;
+            $running += ($debit - $credit);
+
+            $vId = (int)$r['voucher_id'];
+            $narration = !empty($r['entry_description']) ? $r['entry_description'] : $r['voucher_description'];
+            $counter = $counterMap[$vId] ?? 'General Ledger';
+
+            $processed[] = [
+                'entry_id'           => (int)$r['entry_id'],
+                'entry_date'         => $r['entry_date'],
+                'voucher_id'         => $vId,
+                'voucher_no'         => $r['voucher_no'],
+                'voucher_date'       => $r['voucher_date'],
+                'voucher_type_code'  => $r['voucher_type_code'],
+                'voucher_type_label' => $r['voucher_type_label'],
+                'account_name'       => $r['account_name'],
+                'counter_account'    => $counter,
+                'description'        => $narration,
+                'receipt_amount'     => round($debit, 2),
+                'payment_amount'     => round($credit, 2),
+                'running_balance'    => round($running, 2)
+            ];
+        }
+
+        return [
+            'start_date'        => $startDate,
+            'end_date'          => $endDate,
+            'opening_balance'   => round($openingCash, 2),
+            'total_receipts'    => round($totalReceipts, 2),
+            'total_payments'    => round($totalPayments, 2),
+            'closing_balance'   => round($running, 2),
+            'transaction_count' => count($processed),
+            'entries'           => $processed
+        ];
+    }
+
+    /**
+     * FoxPro Finance Reports Phase 5: Bank Book Report
+     *
+     * Computes opening bank balance, bank receipts, bank payments, running balances, and closing balance.
+     */
+    public function getBankBook(?string $startDate = null, ?string $endDate = null): array {
+        $startDate = !empty($startDate) ? trim($startDate) : null;
+        $endDate = !empty($endDate) ? trim($endDate) : null;
+
+        $opening = $this->getOpeningBalances($startDate);
+        $openingBank = (float)($opening['bank'] ?? 0);
+
+        $sql = "
+            SELECT e.id AS entry_id,
+                   e.entry_date,
+                   e.debit,
+                   e.credit,
+                   e.description AS entry_description,
+                   v.id AS voucher_id,
+                   v.voucher_no,
+                   v.voucher_date,
+                   v.description AS voucher_description,
+                   vt.type_code AS voucher_type_code,
+                   vt.label AS voucher_type_label,
+                   a.id AS account_id,
+                   a.account_code,
+                   a.account_name
+            FROM accounting_ledger_entries e
+            JOIN accounting_accounts a ON a.id = e.account_id AND a.institution_id = e.institution_id
+            JOIN accounting_vouchers v ON v.id = e.voucher_id AND v.institution_id = e.institution_id
+            JOIN accounting_voucher_types vt ON vt.id = v.voucher_type_id AND vt.institution_id = v.institution_id
+            WHERE e.institution_id = ?
+              AND a.is_bank_account = 1
+              AND v.status = 'posted'
+        ";
+        $params = [$this->institutionId];
+        $types = "i";
+
+        if ($startDate !== null) {
+            $sql .= " AND e.entry_date >= ?";
+            $params[] = $startDate;
+            $types .= "s";
+        }
+        if ($endDate !== null) {
+            $sql .= " AND e.entry_date <= ?";
+            $params[] = $endDate;
+            $types .= "s";
+        }
+
+        $sql .= " ORDER BY e.entry_date ASC, v.id ASC, e.id ASC";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return [
+                'opening_balance'   => round($openingBank, 2),
+                'total_receipts'    => 0.0,
+                'total_payments'    => 0.0,
+                'closing_balance'   => round($openingBank, 2),
+                'transaction_count' => 0,
+                'entries'           => []
+            ];
+        }
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $rawRows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        // Fetch counter-party offsetting account names for vouchers
+        $voucherIds = array_unique(array_filter(array_column($rawRows, 'voucher_id')));
+        $counterMap = [];
+        if (!empty($voucherIds)) {
+            $vPlaceholders = implode(',', array_fill(0, count($voucherIds), '?'));
+            $vTypes = 'i' . str_repeat('i', count($voucherIds));
+            $vParams = array_merge([$this->institutionId], array_values($voucherIds));
+            $cStmt = $this->conn->prepare("
+                SELECT e.voucher_id, GROUP_CONCAT(DISTINCT a.account_name SEPARATOR ', ') AS counter_accounts
+                FROM accounting_ledger_entries e
+                JOIN accounting_accounts a ON a.id = e.account_id AND a.institution_id = e.institution_id
+                WHERE e.institution_id = ? AND a.is_bank_account = 0 AND e.voucher_id IN ($vPlaceholders)
+                GROUP BY e.voucher_id
+            ");
+            if ($cStmt) {
+                $cStmt->bind_param($vTypes, ...$vParams);
+                $cStmt->execute();
+                $cRes = $cStmt->get_result();
+                while ($cRow = $cRes->fetch_assoc()) {
+                    $counterMap[(int)$cRow['voucher_id']] = $cRow['counter_accounts'];
+                }
+                $cStmt->close();
+            }
+        }
+
+        $running = $openingBank;
+        $totalReceipts = 0.0;
+        $totalPayments = 0.0;
+        $processed = [];
+
+        foreach ($rawRows as $r) {
+            $debit = (float)$r['debit'];
+            $credit = (float)$r['credit'];
+            $totalReceipts += $debit;
+            $totalPayments += $credit;
+            $running += ($debit - $credit);
+
+            $vId = (int)$r['voucher_id'];
+            $narration = !empty($r['entry_description']) ? $r['entry_description'] : $r['voucher_description'];
+            $counter = $counterMap[$vId] ?? 'General Ledger';
+
+            $processed[] = [
+                'entry_id'           => (int)$r['entry_id'],
+                'entry_date'         => $r['entry_date'],
+                'voucher_id'         => $vId,
+                'voucher_no'         => $r['voucher_no'],
+                'voucher_date'       => $r['voucher_date'],
+                'voucher_type_code'  => $r['voucher_type_code'],
+                'voucher_type_label' => $r['voucher_type_label'],
+                'account_name'       => $r['account_name'],
+                'counter_account'    => $counter,
+                'description'        => $narration,
+                'receipt_amount'     => round($debit, 2),
+                'payment_amount'     => round($credit, 2),
+                'running_balance'    => round($running, 2)
+            ];
+        }
+
+        return [
+            'start_date'        => $startDate,
+            'end_date'          => $endDate,
+            'opening_balance'   => round($openingBank, 2),
+            'total_receipts'    => round($totalReceipts, 2),
+            'total_payments'    => round($totalPayments, 2),
+            'closing_balance'   => round($running, 2),
+            'transaction_count' => count($processed),
+            'entries'           => $processed
+        ];
+    }
+
+    /**
+     * FoxPro Finance Reports Phase 5: Voucher Summary Report
+     *
+     * Groups vouchers by type (CRV, BRV, CPV, BPV, JV), showing count, debits, credits, and net movement.
+     */
+    public function getVoucherSummary(?string $startDate = null, ?string $endDate = null): array {
+        $startDate = !empty($startDate) ? trim($startDate) : null;
+        $endDate = !empty($endDate) ? trim($endDate) : null;
+
+        $sql = "
+            SELECT vt.id AS voucher_type_id,
+                   vt.type_code,
+                   vt.label,
+                   vt.prefix,
+                   vt.affects_cashbook,
+                   vt.affects_bankbook,
+                   COUNT(DISTINCT v.id) AS voucher_count,
+                   COALESCE(SUM(e.debit), 0) AS total_debit,
+                   COALESCE(SUM(e.credit), 0) AS total_credit
+            FROM accounting_voucher_types vt
+            LEFT JOIN accounting_vouchers v ON v.voucher_type_id = vt.id
+                AND v.institution_id = vt.institution_id
+                AND v.status = 'posted'
+        ";
+        $params = [];
+        $types = "";
+
+        if ($startDate !== null) {
+            $sql .= " AND v.voucher_date >= ?";
+            $params[] = $startDate;
+            $types .= "s";
+        }
+        if ($endDate !== null) {
+            $sql .= " AND v.voucher_date <= ?";
+            $params[] = $endDate;
+            $types .= "s";
+        }
+
+        $sql .= "
+            LEFT JOIN accounting_ledger_entries e ON e.voucher_id = v.id AND e.institution_id = v.institution_id
+            WHERE vt.institution_id = ? AND vt.is_active = 1
+            GROUP BY vt.id, vt.type_code, vt.label, vt.prefix, vt.affects_cashbook, vt.affects_bankbook
+            ORDER BY vt.id ASC
+        ";
+        $params[] = $this->institutionId;
+        $types .= "i";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return [
+                'start_date'     => $startDate,
+                'end_date'       => $endDate,
+                'total_vouchers' => 0,
+                'total_debit'    => 0.0,
+                'total_credit'   => 0.0,
+                'types'          => []
+            ];
+        }
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+
+        $typesSummary = [];
+        $totalVouchers = 0;
+        $grandDebit = 0.0;
+        $grandCredit = 0.0;
+
+        while ($r = $res->fetch_assoc()) {
+            $count = (int)$r['voucher_count'];
+            $debit = round((float)$r['total_debit'], 2);
+            $credit = round((float)$r['total_credit'], 2);
+            $net = round($debit - $credit, 2);
+
+            $totalVouchers += $count;
+            $grandDebit += $debit;
+            $grandCredit += $credit;
+
+            $typesSummary[] = [
+                'type_id'          => (int)$r['voucher_type_id'],
+                'type_code'        => $r['type_code'],
+                'label'            => $r['label'],
+                'prefix'           => $r['prefix'],
+                'affects_cashbook' => (int)$r['affects_cashbook'],
+                'affects_bankbook' => (int)$r['affects_bankbook'],
+                'voucher_count'    => $count,
+                'total_debit'      => $debit,
+                'total_credit'     => $credit,
+                'net_movement'     => $net
+            ];
+        }
+        $stmt->close();
+
+        return [
+            'start_date'     => $startDate,
+            'end_date'       => $endDate,
+            'total_vouchers' => $totalVouchers,
+            'total_debit'    => round($grandDebit, 2),
+            'total_credit'   => round($grandCredit, 2),
+            'types'          => $typesSummary
+        ];
+    }
+
+    /**
+     * FoxPro Finance Reports Phase 5: Ledger-backed Fee Collection Reconciliation
+     *
+     * Compares captured fee payments to Daybook BRV/CRV vouchers posted from fee payment hooks.
+     * Detects missing vouchers, duplicate vouchers, amount mismatches, and date mismatches.
+     * Purely read-only; never mutates data.
+     */
+    public function getFeeCollectionReconciliation(?string $startDate = null, ?string $endDate = null, ?int $sessionId = null): array {
+        $startDate = !empty($startDate) ? trim($startDate) : null;
+        $endDate = !empty($endDate) ? trim($endDate) : null;
+
+        // 1. Fetch captured payments in scope
+        $pSql = "
+            SELECT p.id AS payment_id,
+                   p.invoice_id,
+                   p.student_id,
+                   p.amount AS payment_amount,
+                   COALESCE(p.payment_date, DATE(p.created_at)) AS payment_date,
+                   p.payment_method,
+                   p.status AS payment_status,
+                   p.transaction_ref,
+                   i.title AS invoice_title,
+                   i.consumer_number,
+                   s.name AS student_name,
+                   s.roll_no AS student_roll_no,
+                   s.class_name AS student_class
+            FROM fee_payments p
+            JOIN fee_invoices i ON i.id = p.invoice_id AND i.institution_id = p.institution_id
+            LEFT JOIN students s ON s.id = p.student_id AND s.institution_id = p.institution_id
+            WHERE p.institution_id = ?
+              AND p.status = 'captured'
+        ";
+        $pParams = [$this->institutionId];
+        $pTypes = "i";
+
+        if ($startDate !== null) {
+            $pSql .= " AND COALESCE(p.payment_date, DATE(p.created_at)) >= ?";
+            $pParams[] = $startDate;
+            $pTypes .= "s";
+        }
+        if ($endDate !== null) {
+            $pSql .= " AND COALESCE(p.payment_date, DATE(p.created_at)) <= ?";
+            $pParams[] = $endDate;
+            $pTypes .= "s";
+        }
+        if ($sessionId !== null && $sessionId > 0) {
+            $pSql .= " AND i.session_id = ?";
+            $pParams[] = $sessionId;
+            $pTypes .= "i";
+        }
+        $pSql .= " ORDER BY p.id DESC";
+
+        $stmt = $this->conn->prepare($pSql);
+        if (!$stmt) {
+            return [
+                'total_payments_count'  => 0,
+                'total_payments_amount' => 0.0,
+                'total_vouchers_amount' => 0.0,
+                'reconciled_count'      => 0,
+                'reconciled_amount'     => 0.0,
+                'missing_count'         => 0,
+                'missing_amount'        => 0.0,
+                'duplicate_count'       => 0,
+                'mismatch_count'        => 0,
+                'reconciliation_rate'   => 100.0,
+                'rows'                  => []
+            ];
+        }
+
+        $stmt->bind_param($pTypes, ...$pParams);
+        $stmt->execute();
+        $payments = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        if (empty($payments)) {
+            return [
+                'total_payments_count'  => 0,
+                'total_payments_amount' => 0.0,
+                'total_vouchers_amount' => 0.0,
+                'reconciled_count'      => 0,
+                'reconciled_amount'     => 0.0,
+                'missing_count'         => 0,
+                'missing_amount'        => 0.0,
+                'duplicate_count'       => 0,
+                'mismatch_count'        => 0,
+                'reconciliation_rate'   => 100.0,
+                'rows'                  => []
+            ];
+        }
+
+        // 2. Fetch all vouchers linked to these payments
+        $paymentIds = array_column($payments, 'payment_id');
+        $placeholders = implode(',', array_fill(0, count($paymentIds), '?'));
+        $vTypes = 'i' . str_repeat('i', count($paymentIds));
+        $vParams = array_merge([$this->institutionId], $paymentIds);
+
+        $vSql = "
+            SELECT v.id AS voucher_id,
+                   v.voucher_no,
+                   v.voucher_date,
+                   v.status AS voucher_status,
+                   v.source_id AS payment_id,
+                   vt.type_code AS voucher_type_code,
+                   vt.label AS voucher_type_label,
+                   COALESCE(SUM(e.debit), 0) AS voucher_amount
+            FROM accounting_vouchers v
+            JOIN accounting_voucher_types vt ON vt.id = v.voucher_type_id AND vt.institution_id = v.institution_id
+            LEFT JOIN accounting_ledger_entries e ON e.voucher_id = v.id AND e.institution_id = v.institution_id
+            WHERE v.institution_id = ?
+              AND v.source_module = 'fee_payment'
+              AND v.source_id IN ($placeholders)
+            GROUP BY v.id, v.voucher_no, v.voucher_date, v.status, v.source_id, vt.type_code, vt.label
+        ";
+        $vStmt = $this->conn->prepare($vSql);
+        $vouchersByPayment = [];
+        if ($vStmt) {
+            $vStmt->bind_param($vTypes, ...$vParams);
+            $vStmt->execute();
+            $vRes = $vStmt->get_result();
+            while ($vRow = $vRes->fetch_assoc()) {
+                $pid = (int)$vRow['payment_id'];
+                $vouchersByPayment[$pid][] = $vRow;
+            }
+            $vStmt->close();
+        }
+
+        // 3. Process reconciliation status per payment
+        $totalPaymentsCount = count($payments);
+        $totalPaymentsAmount = 0.0;
+        $totalVouchersAmount = 0.0;
+        $reconciledCount = 0;
+        $reconciledAmount = 0.0;
+        $missingCount = 0;
+        $missingAmount = 0.0;
+        $duplicateCount = 0;
+        $mismatchCount = 0;
+
+        $rows = [];
+
+        foreach ($payments as $p) {
+            $pid = (int)$p['payment_id'];
+            $payAmt = (float)$p['payment_amount'];
+            $payDate = substr((string)$p['payment_date'], 0, 10);
+            $totalPaymentsAmount += $payAmt;
+
+            $linkedVouchers = $vouchersByPayment[$pid] ?? [];
+            $vCount = count($linkedVouchers);
+
+            if ($vCount === 0) {
+                $status = 'missing_voucher';
+                $statusLabel = 'Missing Voucher';
+                $statusBadge = 'danger';
+                $voucherNo = null;
+                $voucherDate = null;
+                $voucherAmt = 0.0;
+                $voucherStatus = null;
+                $voucherType = null;
+                $variance = round(-$payAmt, 2);
+                $missingCount++;
+                $missingAmount += $payAmt;
+            } elseif ($vCount > 1) {
+                $status = 'duplicate_voucher';
+                $statusLabel = 'Duplicate Vouchers (' . $vCount . ')';
+                $statusBadge = 'warning';
+                $vFirst = $linkedVouchers[0];
+                $voucherNo = implode(', ', array_column($linkedVouchers, 'voucher_no'));
+                $voucherDate = $vFirst['voucher_date'];
+                $voucherAmt = (float)array_sum(array_column($linkedVouchers, 'voucher_amount'));
+                $voucherStatus = $vFirst['voucher_status'];
+                $voucherType = $vFirst['voucher_type_code'];
+                $variance = round($payAmt - $voucherAmt, 2);
+                $duplicateCount++;
+                $totalVouchersAmount += $voucherAmt;
+            } else {
+                $v = $linkedVouchers[0];
+                $voucherNo = $v['voucher_no'];
+                $voucherDate = substr((string)$v['voucher_date'], 0, 10);
+                $voucherAmt = (float)$v['voucher_amount'];
+                $voucherStatus = $v['voucher_status'];
+                $voucherType = $v['voucher_type_code'];
+                $totalVouchersAmount += $voucherAmt;
+                $variance = round($payAmt - $voucherAmt, 2);
+
+                if ($voucherStatus === 'void') {
+                    $status = 'voided_voucher';
+                    $statusLabel = 'Voucher Voided';
+                    $statusBadge = 'secondary';
+                    $mismatchCount++;
+                } elseif (abs($payAmt - $voucherAmt) > 0.01) {
+                    $status = 'amount_mismatch';
+                    $statusLabel = 'Amount Mismatch';
+                    $statusBadge = 'warning';
+                    $mismatchCount++;
+                } elseif ($payDate !== $voucherDate) {
+                    $status = 'date_mismatch';
+                    $statusLabel = 'Date Mismatch';
+                    $statusBadge = 'info';
+                    $mismatchCount++;
+                } else {
+                    $status = 'reconciled';
+                    $statusLabel = 'Reconciled';
+                    $statusBadge = 'success';
+                    $reconciledCount++;
+                    $reconciledAmount += $payAmt;
+                }
+            }
+
+            $rows[] = [
+                'payment_id'         => $pid,
+                'invoice_id'         => (int)$p['invoice_id'],
+                'consumer_number'    => $p['consumer_number'] ?: ('INV-' . $p['invoice_id']),
+                'invoice_title'      => $p['invoice_title'],
+                'student_id'         => (int)($p['student_id'] ?? 0),
+                'student_name'       => $p['student_name'] ?: 'Unknown Student',
+                'student_roll_no'    => $p['student_roll_no'] ?: '',
+                'student_class'      => $p['student_class'] ?: '',
+                'payment_date'       => $payDate,
+                'payment_method'     => $p['payment_method'],
+                'payment_amount'     => round($payAmt, 2),
+                'voucher_no'         => $voucherNo,
+                'voucher_date'       => $voucherDate,
+                'voucher_amount'     => round($voucherAmt, 2),
+                'voucher_status'     => $voucherStatus,
+                'voucher_type'       => $voucherType,
+                'variance'           => $variance,
+                'status'             => $status,
+                'status_label'       => $statusLabel,
+                'status_badge'       => $statusBadge,
+            ];
+        }
+
+        $reconciliationRate = $totalPaymentsCount > 0 ? round(($reconciledCount / $totalPaymentsCount) * 100, 1) : 100.0;
+
+        return [
+            'start_date'            => $startDate,
+            'end_date'              => $endDate,
+            'total_payments_count'  => $totalPaymentsCount,
+            'total_payments_amount' => round($totalPaymentsAmount, 2),
+            'total_vouchers_amount' => round($totalVouchersAmount, 2),
+            'reconciled_count'      => $reconciledCount,
+            'reconciled_amount'     => round($reconciledAmount, 2),
+            'missing_count'         => $missingCount,
+            'missing_amount'        => round($missingAmount, 2),
+            'duplicate_count'       => $duplicateCount,
+            'mismatch_count'        => $mismatchCount,
+            'reconciliation_rate'   => $reconciliationRate,
+            'rows'                  => $rows
+        ];
+    }
 }
 
 

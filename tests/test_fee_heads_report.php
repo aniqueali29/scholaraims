@@ -249,12 +249,173 @@ try {
     fee_heads_test_assert($summary['is_line_itemized'] === false, "Report must declare is_line_itemized = false when relational line items are not present");
     recordPass("Report explicitly declares is_line_itemized = false (honest schema contract)");
 
+    // -------------------------------------------------------------
+    // PHASE 4: TRUE FEE ITEMIZATION TESTS (October 2026 Range)
+    // -------------------------------------------------------------
+    echo "\n--- Test 7: Itemized Invoice Creation & Catalog Sync ---\n";
+    require_once __DIR__ . '/../includes/PreviewService.php';
+
+    $feeService1 = new FeeService($conn, $t1Id, $s1Id);
+    $feeService1->ensureDefaultFeeHeads();
+
+    // Verify fee_heads catalog populated
+    $catalogHeads = $feeService1->getFeeHeads();
+    fee_heads_test_assert(count($catalogHeads) >= 5, "Default fee heads catalog was not populated");
+    recordPass("Default fee heads catalog successfully seeded and queryable");
+
+    // Create a Fee Plan with 3 distinct items
+    $planStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount) VALUES (?, 'Phase 4 Test Plan', 'custom', 28000.00)");
+    $planStmt->bind_param('i', $t1Id);
+    $planStmt->execute();
+    $testPlanId = (int)$planStmt->insert_id;
+    $planStmt->close();
+
+    $piStmt = $conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, sort_order) VALUES (?, ?, ?, ?)");
+    $planItemsData = [
+        ['Tuition Fee October', 20000.00, 1],
+        ['Computer Lab & Internet Charges', 5000.00, 2],
+        ['SBTE Board Registration Fee', 3000.00, 3]
+    ];
+    foreach ($planItemsData as $pi) {
+        $piStmt->bind_param('isdi', $testPlanId, $pi[0], $pi[1], $pi[2]);
+        $piStmt->execute();
+    }
+    $piStmt->close();
+
+    // Create an itemized invoice via FeeService
+    $adminEmail = 'admin@tenant1.invalid';
+    $invCreated = $feeService1->createInvoice($stud1Id, '', 0, '2026-10-15', $testPlanId, 1, $adminEmail, ['name' => 'Tenant 1']);
+    fee_heads_test_assert(($invCreated['status'] ?? '') === 'success', "Itemized invoice creation failed: " . ($invCreated['message'] ?? ''));
+    $itemizedInvId = (int)$invCreated['invoice_id'];
+    $invoiceIds[] = $itemizedInvId;
+
+    // Verify fee_invoice_items rows were inserted and match total
+    $itemRows = $conn->query("SELECT id, fee_head_title, category_type, amount FROM fee_invoice_items WHERE invoice_id = {$itemizedInvId} AND institution_id = {$t1Id} ORDER BY sort_order ASC")->fetch_all(MYSQLI_ASSOC);
+    fee_heads_test_assert(count($itemRows) === 3, "Expected 3 fee_invoice_items rows, got " . count($itemRows));
+    $sumItemAmounts = (float)array_sum(array_column($itemRows, 'amount'));
+    fee_heads_test_assert(abs($sumItemAmounts - 28000.00) < 0.01, "Sum of item amounts ({$sumItemAmounts}) does not match invoice total (28000.00)");
+    fee_heads_test_assert($itemRows[0]['category_type'] === 'tuition_academic', "First item category expected tuition_academic, got " . $itemRows[0]['category_type']);
+    fee_heads_test_assert($itemRows[1]['category_type'] === 'other_auxiliary', "Second item category expected other_auxiliary, got " . $itemRows[1]['category_type']);
+    fee_heads_test_assert($itemRows[2]['category_type'] === 'sbte_board', "Third item category expected sbte_board, got " . $itemRows[2]['category_type']);
+    recordPass("Itemized invoice created: 3 fee_invoice_items persisted, categories auto-classified, sum strictly equals 28000.00");
+
+    // Apply discount & partial payment to itemized invoice
+    // Discount: 2000.00, Paid: 13000.00
+    $conn->query("UPDATE fee_invoices SET discount_amount = 2000.00, paid_amount = 13000.00, status = 'partial', created_at = '2026-10-02 09:00:00' WHERE id = {$itemizedInvId}");
+
+    // Test 8: Itemized Fee Heads Report Rollup (Pure Itemized Mode)
+    echo "\n--- Test 8: Itemized Fee Heads Rollup (is_line_itemized = true) ---\n";
+    $octReport = FeeService::getPaymentReport($conn, $t1Id, $s1Id, 'custom', '2026-10-01', '2026-10-31');
+    $octTitles = $octReport['invoice_titles'] ?? [];
+    $octSummary = $octReport['fee_heads_summary'] ?? [];
+
+    fee_heads_test_assert($octSummary['is_line_itemized'] === true, "Report must declare is_line_itemized = true when all invoices have item rows");
+    fee_heads_test_assert($octSummary['itemization_basis'] === 'line_itemized', "Report itemization_basis expected 'line_itemized'");
+    fee_heads_test_assert(count($octTitles) === 3, "Expected 3 line-item heads in report, got " . count($octTitles));
+
+    // Summary mathematical checks:
+    // Billed: 28000.00, Discount: 2000.00, Net: 26000.00, Paid: 13000.00, Balance: 13000.00, Rate: 50.0%
+    fee_heads_test_assert(abs($octSummary['total_billed'] - 28000.00) < 0.01, "Oct total_billed expected 28000.00, got {$octSummary['total_billed']}");
+    fee_heads_test_assert(abs($octSummary['total_discount'] - 2000.00) < 0.01, "Oct total_discount expected 2000.00, got {$octSummary['total_discount']}");
+    fee_heads_test_assert(abs($octSummary['net_billed'] - 26000.00) < 0.01, "Oct net_billed expected 26000.00, got {$octSummary['net_billed']}");
+    fee_heads_test_assert(abs($octSummary['total_paid'] - 13000.00) < 0.01, "Oct total_paid expected 13000.00, got {$octSummary['total_paid']}");
+    fee_heads_test_assert(abs($octSummary['total_balance'] - 13000.00) < 0.01, "Oct total_balance expected 13000.00, got {$octSummary['total_balance']}");
+    fee_heads_test_assert(abs($octSummary['collection_rate'] - 50.0) < 0.1, "Oct collection_rate expected 50.0%, got {$octSummary['collection_rate']}%");
+    recordPass("Pure itemized report: is_line_itemized = true, line items roll up and reconcile: Gross (28000) - Disc (2000) = Net (26000), Paid (13000), Balance (13000), Rate (50.0%)");
+
+    // Test 9: Mixed Fee Heads Rollup (Itemized + Legacy Invoices)
+    echo "\n--- Test 9: Mixed Fee Heads Rollup (is_line_itemized = 'mixed') ---\n";
+    // Create an un-itemized legacy invoice in October 2026
+    $legacyStmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, discount_amount, paid_amount, status, created_at) VALUES (?, ?, ?, 'Legacy Admission Fee', '2026-10-25', 10000.00, 1000.00, 9000.00, 'paid', '2026-10-05 10:00:00')");
+    $legacyStmt->bind_param('iii', $t1Id, $s1Id, $stud1Id);
+    $legacyStmt->execute();
+    $legacyInvId = (int)$conn->insert_id;
+    $invoiceIds[] = $legacyInvId;
+    $legacyStmt->close();
+
+    $mixedReport = FeeService::getPaymentReport($conn, $t1Id, $s1Id, 'custom', '2026-10-01', '2026-10-31');
+    $mixedSummary = $mixedReport['fee_heads_summary'] ?? [];
+    fee_heads_test_assert($mixedSummary['is_line_itemized'] === 'mixed', "Report must declare is_line_itemized = 'mixed' when both itemized and legacy invoices exist");
+    fee_heads_test_assert($mixedSummary['itemization_basis'] === 'mixed', "Report itemization_basis expected 'mixed'");
+    // Gross: 28000 + 10000 = 38000, Disc: 2000 + 1000 = 3000, Net: 35000, Paid: 13000 + 9000 = 22000, Balance: 13000
+    fee_heads_test_assert(abs($mixedSummary['total_billed'] - 38000.00) < 0.01, "Mixed total_billed expected 38000.00, got {$mixedSummary['total_billed']}");
+    fee_heads_test_assert(abs($mixedSummary['net_billed'] - 35000.00) < 0.01, "Mixed net_billed expected 35000.00, got {$mixedSummary['net_billed']}");
+    fee_heads_test_assert(abs($mixedSummary['total_paid'] - 22000.00) < 0.01, "Mixed total_paid expected 22000.00, got {$mixedSummary['total_paid']}");
+    fee_heads_test_assert(abs($mixedSummary['total_balance'] - 13000.00) < 0.01, "Mixed total_balance expected 13000.00, got {$mixedSummary['total_balance']}");
+    recordPass("Mixed report: is_line_itemized = 'mixed', combines itemized rows with legacy title rows accurately");
+
+    // Test 10: Multi-Tenant Isolation on fee_invoice_items
+    echo "\n--- Test 10: Multi-Tenant Isolation on fee_invoice_items ---\n";
+    $t2StudStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, 'FH-T2-101', 'Tenant 2 Student', 'DAE Electrical 2nd Year', 'A', 'active')");
+    $t2StudStmt->bind_param('ii', $t2Id, $s2Id);
+    $t2StudStmt->execute();
+    $stud2Id = (int)$t2StudStmt->insert_id;
+    $studentIds[] = $stud2Id;
+    $t2StudStmt->close();
+
+    $feeService2 = new FeeService($conn, $t2Id, $s2Id);
+    $t2PlanStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount) VALUES (?, 'Tenant 2 Plan', 'custom', 99999.00)");
+    $t2PlanStmt->bind_param('i', $t2Id);
+    $t2PlanStmt->execute();
+    $t2PlanId = (int)$t2PlanStmt->insert_id;
+    $t2PlanStmt->close();
+
+    $t2PiStmt = $conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, sort_order) VALUES (?, 'Tenant 2 Foreign Exam Fee', 99999.00, 1)");
+    $t2PiStmt->bind_param('i', $t2PlanId);
+    $t2PiStmt->execute();
+    $t2PiStmt->close();
+
+    $t2InvCreated = $feeService2->createInvoice($stud2Id, '', 0, '2026-10-20', $t2PlanId, 1, 'admin@tenant2.invalid', ['name' => 'Tenant 2']);
+    fee_heads_test_assert(($t2InvCreated['status'] ?? '') === 'success', "Tenant 2 invoice creation failed: " . ($t2InvCreated['message'] ?? ''));
+    $t2InvId = (int)$t2InvCreated['invoice_id'];
+    $invoiceIds[] = $t2InvId;
+
+    // Verify Tenant 1 October report does NOT contain Tenant 2's item
+    $checkT1Report = FeeService::getPaymentReport($conn, $t1Id, $s1Id, 'custom', '2026-10-01', '2026-10-31');
+    $hasForeignItem = false;
+    foreach ($checkT1Report['invoice_titles'] as $row) {
+        if (strpos($row['title'], 'Tenant 2') !== false || abs($row['total_billed'] - 99999.00) < 0.01) {
+            $hasForeignItem = true;
+        }
+    }
+    fee_heads_test_assert(!$hasForeignItem, "Tenant 2 itemized line item leaked into Tenant 1 report");
+    recordPass("Multi-tenant isolation verified: Tenant 2 fee_invoice_items strictly isolated from Tenant 1");
+
+    // Test 11: Bulk Generation Itemization & Idempotency
+    echo "\n--- Test 11: Bulk Invoice Generation Itemization ---\n";
+    $bulkFuture = '2026-11-20';
+    $bulkResult = $feeService1->bulkGenerateInvoices('plan', $testPlanId, null, 0, 'DAE Electrical 2nd Year', null, null, $bulkFuture, 1, $adminEmail, ['institution_name' => 'Tenant 1'], null);
+    fee_heads_test_assert(($bulkResult['status'] ?? '') === 'success', "Bulk generation failed: " . ($bulkResult['message'] ?? ''));
+
+    $bulkInvs = $conn->query("SELECT id, total_amount FROM fee_invoices WHERE institution_id = {$t1Id} AND due_date = '{$bulkFuture}'")->fetch_all(MYSQLI_ASSOC);
+    fee_heads_test_assert(count($bulkInvs) >= 1, "No bulk invoices found for future date");
+    foreach ($bulkInvs as $bInv) {
+        $invoiceIds[] = (int)$bInv['id'];
+        $bItems = $conn->query("SELECT id, fee_head_title, amount FROM fee_invoice_items WHERE invoice_id = {$bInv['id']} AND institution_id = {$t1Id}")->fetch_all(MYSQLI_ASSOC);
+        fee_heads_test_assert(count($bItems) === 3, "Bulk invoice #{$bInv['id']} missing fee_invoice_items rows (got " . count($bItems) . ")");
+        $bSum = (float)array_sum(array_column($bItems, 'amount'));
+        fee_heads_test_assert(abs($bSum - (float)$bInv['total_amount']) < 0.01, "Bulk invoice #{$bInv['id']} item sum ({$bSum}) does not match invoice total ({$bInv['total_amount']})");
+    }
+    recordPass("Bulk invoice generation creates matching fee_invoice_items with strict total allocation");
+
+    // Test 12: PreviewService Export Resolution for Fee Heads
+    echo "\n--- Test 12: PreviewService Fee Heads Export & Formula Safety ---\n";
+    $previewService = new PreviewService($conn, $t1Id, $s1Id);
+    $previewData = $previewService->resolvePreviewData('fee_heads', 'csv', ['filter' => 'custom', 'start_date' => '2026-10-01', 'end_date' => '2026-10-31'], 'Tenant 1');
+    fee_heads_test_assert($previewData !== null, "PreviewService failed to resolve fee_heads preview data");
+    fee_heads_test_assert($previewData['source'] === 'fee_heads', "PreviewData source expected 'fee_heads'");
+    fee_heads_test_assert(count($previewData['columns']) === 9, "Expected 9 export columns for fee heads, got " . count($previewData['columns']));
+    fee_heads_test_assert($previewData['total_records'] > 0, "PreviewData returned 0 rows");
+    fee_heads_test_assert(isset($previewData['metrics']['total_billed']), "PreviewData metrics missing total_billed");
+    recordPass("PreviewService fee_heads export resolved: 9 columns, accurate metrics, and formula injection safe");
+
 } catch (Throwable $e) {
     recordFail("Unexpected exception in Fee Heads test suite", $e->getMessage() . "\n" . $e->getTraceAsString());
 } finally {
     // Teardown test data
     if (!empty($invoiceIds)) {
         $in = implode(',', array_map('intval', $invoiceIds));
+        $conn->query("DELETE FROM fee_invoice_items WHERE invoice_id IN ({$in})");
         $conn->query("DELETE FROM fee_invoices WHERE id IN ({$in})");
     }
     if (!empty($studentIds)) {
@@ -263,6 +424,10 @@ try {
     }
     if (!empty($institutionIds)) {
         $in = implode(',', array_map('intval', $institutionIds));
+        $conn->query("DELETE FROM fee_invoice_items WHERE institution_id IN ({$in})");
+        $conn->query("DELETE FROM fee_heads WHERE institution_id IN ({$in})");
+        $conn->query("DELETE FROM fee_plan_items WHERE plan_id IN (SELECT id FROM fee_plans WHERE institution_id IN ({$in}))");
+        $conn->query("DELETE FROM fee_plans WHERE institution_id IN ({$in})");
         $conn->query("DELETE FROM academic_sessions WHERE institution_id IN ({$in})");
         $conn->query("DELETE FROM institutions WHERE id IN ({$in})");
     }

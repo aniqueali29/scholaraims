@@ -56,10 +56,19 @@
             <table class="fee-table">
                 <thead><tr><th class="desc-col">Description</th><th class="amount-col">Amount</th></tr></thead>
                 <tbody>
-                    <tr>
-                        <td class="fee-title-cell"><?= htmlspecialchars((string)$data['title'], ENT_QUOTES, 'UTF-8') ?></td>
-                        <td class="fee-amount-cell"><?= defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR' ?> <?= number_format((float)$data['total_amount']) ?>/=</td>
-                    </tr>
+                    <?php if (!empty($data['items'])): ?>
+                        <?php foreach ($data['items'] as $itm): ?>
+                            <tr>
+                                <td class="fee-title-cell"><?= htmlspecialchars((string)$itm['fee_head_title'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="fee-amount-cell"><?= defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR' ?> <?= number_format((float)$itm['amount']) ?>/=</td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <tr>
+                            <td class="fee-title-cell"><?= htmlspecialchars((string)$data['title'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="fee-amount-cell"><?= defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR' ?> <?= number_format((float)$data['total_amount']) ?>/=</td>
+                        </tr>
+                    <?php endif; ?>
                 </tbody>
             </table>
             <div class="amt-words"><?= $data['amount_in_words'] ?></div>

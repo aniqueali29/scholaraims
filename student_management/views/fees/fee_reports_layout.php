@@ -59,6 +59,11 @@ if (!$isAjax): ?>
                     <i class="fas fa-layer-group me-2 text-warning"></i>Other Fees / Fee Heads <span class="badge bg-warning text-dark rounded-pill ms-1"><?php echo count($invoice_titles ?? []); ?></span>
                 </button>
             </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link fee-report-tab-btn" id="tab-ledger-btn" data-bs-toggle="pill" data-bs-target="#tab-ledger" type="button" role="tab" aria-controls="tab-ledger" aria-selected="false">
+                    <i class="fas fa-book-open me-2 text-success"></i>General Ledger & Daybook <span class="badge bg-success rounded-pill ms-1"><?php echo (int)($ledger_analytics['voucher_summary']['total_vouchers'] ?? 0); ?></span>
+                </button>
+            </li>
         </ul>
     </div>
 
@@ -75,6 +80,9 @@ if (!$isAjax): ?>
         </div>
         <div class="tab-pane fade" id="tab-fee-heads" role="tabpanel" aria-labelledby="tab-fee-heads-btn">
             <?php include __DIR__ . '/../fee_reports/fee_heads_tab.php'; ?>
+        </div>
+        <div class="tab-pane fade" id="tab-ledger" role="tabpanel" aria-labelledby="tab-ledger-btn">
+            <?php include __DIR__ . '/../fee_reports/ledger_tab.php'; ?>
         </div>
     </div>
     <?php echo '</div>'; ?>
