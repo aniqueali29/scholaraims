@@ -81,6 +81,20 @@
         });
     });
 
+    document.querySelectorAll('[data-statutory-view]').forEach(viewBtn => {
+        addIdempotentListener(viewBtn, 'shown.bs.tab', function () {
+            const viewName = this.dataset.statutoryView || '';
+            const hiddenInput = document.getElementById('annualStatutoryViewInput');
+            if (hiddenInput) {
+                hiddenInput.value = viewName;
+            }
+            if (!viewName || !window.history || !window.URL) return;
+            const url = new URL(window.location.href);
+            url.searchParams.set('statutory_view', viewName);
+            window.history.replaceState({}, '', url.toString());
+        });
+    });
+
     function updateBreakdown() {
         if (!grossInput) return;
         const gross = parseFloat(grossInput.value) || 0;
@@ -1399,7 +1413,7 @@
                 } else {
                     window.exportEobiScheduleCsv();
                 }
-            } else if (actionBtn.dataset.payrollAction === 'print-page') {
+            } else if (actionBtn.dataset.payrollAction === 'print-page' || actionBtn.dataset.payrollAction === 'print-annual' || actionBtn.dataset.payrollAction === 'print-certificate') {
                 window.print();
             }
         });

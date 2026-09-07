@@ -80,6 +80,9 @@ $exportUrl = 'payroll.php?' . $exportQuery;
             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm" data-payroll-action="print-page">
                 <i class="fas fa-print me-1"></i>Print
             </button>
+            <a href="payroll.php?tab=annual<?= $selectedYear ? ('&year=' . (int)$selectedYear) : '' ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm">
+                <i class="fas fa-file-invoice-dollar me-1"></i>Annual Returns
+            </a>
         </div>
     </div>
 

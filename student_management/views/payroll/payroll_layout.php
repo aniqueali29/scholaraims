@@ -114,6 +114,11 @@
             </button>
         </li>
         <li class="nav-item">
+            <button class="nav-link <?= $active_tab == 'annual' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-annual" data-payroll-tab="annual">
+                <i class="fas fa-file-invoice-dollar me-2"></i>Annual Returns &amp; Certificates
+            </button>
+        </li>
+        <li class="nav-item">
             <a class="nav-link rounded-pill px-4 text-decoration-none js-load-module" href="finance_settings.php?tab=salary_policy" data-module="finance_settings?tab=salary_policy">
                 <i class="fas fa-gear me-2"></i>Finance Settings
             </a>
@@ -756,6 +761,11 @@
         <!-- TAB 6: Payroll & Statutory Reports -->
         <div class="tab-pane fade <?= $active_tab == 'reports' ? 'show active' : '' ?>" id="tab-reports">
             <?php include __DIR__ . '/tab_reports.php'; ?>
+        </div>
+
+        <!-- TAB 7: Annual Statutory Returns & Tax Certificates -->
+        <div class="tab-pane fade <?= $active_tab == 'annual' ? 'show active' : '' ?>" id="tab-annual">
+            <?php include __DIR__ . '/tab_annual.php'; ?>
         </div>
 
         <!-- TAB 5: Settings -->

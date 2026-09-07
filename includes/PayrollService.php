@@ -2912,4 +2912,785 @@ class PayrollService {
             exit;
         }
     }
+
+    /**
+     * Get Comprehensive Annual Statutory Report Data (EOBI, SESSI, Income Tax)
+     * Parity: annual_eobi.frx, sessi.frx, and statutory compliance returns.
+     * Note: Strictly filters for finalized/disbursed runs to avoid inflating legal remittances.
+     *
+     * @param int $institutionId Tenant institution ID
+     * @param int|null $year Optional year filter (defaults to current or latest available)
+     * @return array
+     */
+    public function getAnnualStatutoryReport(int $institutionId, ?int $year = null): array {
+        // 1. Fetch available years for filter
+        $yearStmt = $this->conn->prepare("
+            SELECT DISTINCT payroll_year
+            FROM staff_payroll_runs
+            WHERE institution_id = ?
+            ORDER BY payroll_year DESC
+        ");
+        $years = [];
+        if ($yearStmt) {
+            $yearStmt->bind_param("i", $institutionId);
+            $yearStmt->execute();
+            $res = $yearStmt->get_result();
+            while ($yRow = $res->fetch_assoc()) {
+                $years[] = (int)$yRow['payroll_year'];
+            }
+            $yearStmt->close();
+        }
+        if (empty($years)) {
+            $years = [(int)date('Y')];
+        }
+
+        if ($year === null || $year <= 0) {
+            $year = $years[0];
+        }
+
+        // 2. Fetch draft runs in the selected year (surfaced as warnings, excluded from totals)
+        $draftStmt = $this->conn->prepare("
+            SELECT id, payroll_month, payroll_year, month_number, run_date, total_staff_count, total_gross_amount, status
+            FROM staff_payroll_runs
+            WHERE institution_id = ? AND payroll_year = ? AND status = 'draft'
+            ORDER BY month_number ASC, id ASC
+        ");
+        $draftWarnings = [];
+        if ($draftStmt) {
+            $draftStmt->bind_param("ii", $institutionId, $year);
+            $draftStmt->execute();
+            $draftWarnings = $draftStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $draftStmt->close();
+        }
+
+        // 3. Fetch finalized/disbursed runs in the selected year
+        $finalizedStmt = $this->conn->prepare("
+            SELECT id, payroll_month, payroll_year, month_number, run_date, total_staff_count,
+                   total_gross_amount, total_deductions_amount, total_net_payable,
+                   total_eobi_employee, total_eobi_employer, total_sessi_employee, total_sessi_employer,
+                   status
+            FROM staff_payroll_runs
+            WHERE institution_id = ? AND payroll_year = ? AND status IN ('finalized', 'disbursed')
+            ORDER BY month_number ASC, id ASC
+        ");
+        $finalizedRuns = [];
+        $runIds = [];
+        if ($finalizedStmt) {
+            $finalizedStmt->bind_param("ii", $institutionId, $year);
+            $finalizedStmt->execute();
+            $finalizedRuns = $finalizedStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $finalizedStmt->close();
+            foreach ($finalizedRuns as $fr) {
+                $runIds[] = (int)$fr['id'];
+            }
+        }
+
+        // 4. Initialize 12-month calendar progression structure
+        $monthNames = [
+            1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April',
+            5 => 'May', 6 => 'June', 7 => 'July', 8 => 'August',
+            9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December'
+        ];
+        $monthlySchedule = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $monthlySchedule[$m] = [
+                'month_number'      => $m,
+                'payroll_month'     => $monthNames[$m],
+                'runs_count'        => 0,
+                'staff_count'       => 0,
+                'gross_amount'      => 0.0,
+                'net_payable'       => 0.0,
+                'eobi_employee'     => 0.0,
+                'eobi_employer'     => 0.0,
+                'total_eobi'        => 0.0,
+                'eobi_staff_count'  => 0,
+                'sessi_employee'    => 0.0,
+                'sessi_employer'    => 0.0,
+                'total_sessi'       => 0.0,
+                'sessi_staff_count' => 0,
+                'income_tax'        => 0.0,
+                'tax_staff_count'   => 0,
+            ];
+        }
+
+        // 5. Fetch all payroll items for finalized runs to build precise staff-level & monthly aggregates
+        $staffMap = [];
+        if (!empty($runIds)) {
+            $inPlaceholders = implode(',', array_fill(0, count($runIds), '?'));
+            $itemsSql = "
+                SELECT i.*, r.payroll_month, r.month_number, r.payroll_year, r.run_date
+                FROM staff_payroll_items i
+                INNER JOIN staff_payroll_runs r ON r.id = i.payroll_run_id AND r.institution_id = i.institution_id
+                WHERE i.institution_id = ? AND r.id IN ({$inPlaceholders})
+                ORDER BY r.month_number ASC, i.staff_name ASC
+            ";
+            $itemsStmt = $this->conn->prepare($itemsSql);
+            if ($itemsStmt) {
+                $bindTypes = 'i' . str_repeat('i', count($runIds));
+                $bindVals = array_merge([$institutionId], $runIds);
+                $itemsStmt->bind_param($bindTypes, ...$bindVals);
+                $itemsStmt->execute();
+                $itemsRes = $itemsStmt->get_result();
+
+                $monthStaffSeen = [];
+                while ($item = $itemsRes->fetch_assoc()) {
+                    $mNum = (int)$item['month_number'];
+                    $staffId = (int)$item['staff_id'];
+                    $gross = (float)$item['total_gross'];
+                    $net = (float)$item['net_salary'];
+                    $basic = (float)$item['basic_salary'];
+                    $eobiEmp = (float)$item['eobi_employee'];
+                    $eobiEmpr = (float)$item['eobi_employer'];
+                    $sessiEmp = (float)($item['sessi_amount'] ?? 0.0);
+                    $sessiEmpr = (float)($item['sessi_employer'] ?? 0.0);
+                    $tax = (float)($item['income_tax'] ?? 0.0);
+
+                    // Update Monthly Schedule
+                    if (isset($monthlySchedule[$mNum])) {
+                        if (!isset($monthStaffSeen[$mNum][$staffId])) {
+                            $monthStaffSeen[$mNum][$staffId] = true;
+                            $monthlySchedule[$mNum]['staff_count']++;
+                        }
+                        $monthlySchedule[$mNum]['gross_amount']   += $gross;
+                        $monthlySchedule[$mNum]['net_payable']    += $net;
+                        $monthlySchedule[$mNum]['eobi_employee']  += $eobiEmp;
+                        $monthlySchedule[$mNum]['eobi_employer']  += $eobiEmpr;
+                        $monthlySchedule[$mNum]['total_eobi']     += ($eobiEmp + $eobiEmpr);
+                        if ($eobiEmp > 0 || $eobiEmpr > 0) {
+                            $monthlySchedule[$mNum]['eobi_staff_count']++;
+                        }
+                        $monthlySchedule[$mNum]['sessi_employee'] += $sessiEmp;
+                        $monthlySchedule[$mNum]['sessi_employer'] += $sessiEmpr;
+                        $monthlySchedule[$mNum]['total_sessi']    += ($sessiEmp + $sessiEmpr);
+                        if ($sessiEmp > 0 || $sessiEmpr > 0) {
+                            $monthlySchedule[$mNum]['sessi_staff_count']++;
+                        }
+                        $monthlySchedule[$mNum]['income_tax']     += $tax;
+                        if ($tax > 0) {
+                            $monthlySchedule[$mNum]['tax_staff_count']++;
+                        }
+                    }
+
+                    // Update Staff-Level Aggregates
+                    if (!isset($staffMap[$staffId])) {
+                        $staffMap[$staffId] = [
+                            'staff_id'         => $staffId,
+                            'employee_code'    => $item['employee_code'] ?? '',
+                            'staff_name'       => $item['staff_name'] ?? '',
+                            'cnic_no'          => $item['cnic_no'] ?? '',
+                            'designation'      => $item['designation'] ?? '',
+                            'department'       => $item['department'] ?? '',
+                            'months_count'     => 0,
+                            'total_gross'      => 0.0,
+                            'basic_salary'     => 0.0,
+                            'total_deductions' => 0.0,
+                            'net_salary'       => 0.0,
+                            'eobi_employee'    => 0.0,
+                            'eobi_employer'    => 0.0,
+                            'total_eobi'       => 0.0,
+                            'eobi_months'      => 0,
+                            'sessi_employee'   => 0.0,
+                            'sessi_employer'   => 0.0,
+                            'total_sessi'      => 0.0,
+                            'sessi_months'     => 0,
+                            'income_tax'       => 0.0,
+                            'tax_months'       => 0,
+                        ];
+                    }
+
+                    $staffMap[$staffId]['months_count']++;
+                    $staffMap[$staffId]['total_gross']      += $gross;
+                    $staffMap[$staffId]['basic_salary']     += $basic;
+                    $staffMap[$staffId]['total_deductions'] += (float)$item['total_deductions'];
+                    $staffMap[$staffId]['net_salary']       += $net;
+                    $staffMap[$staffId]['eobi_employee']    += $eobiEmp;
+                    $staffMap[$staffId]['eobi_employer']    += $eobiEmpr;
+                    $staffMap[$staffId]['total_eobi']       += ($eobiEmp + $eobiEmpr);
+                    if ($eobiEmp > 0 || $eobiEmpr > 0) {
+                        $staffMap[$staffId]['eobi_months']++;
+                    }
+                    $staffMap[$staffId]['sessi_employee']   += $sessiEmp;
+                    $staffMap[$staffId]['sessi_employer']   += $sessiEmpr;
+                    $staffMap[$staffId]['total_sessi']      += ($sessiEmp + $sessiEmpr);
+                    if ($sessiEmp > 0 || $sessiEmpr > 0) {
+                        $staffMap[$staffId]['sessi_months']++;
+                    }
+                    $staffMap[$staffId]['income_tax']       += $tax;
+                    if ($tax > 0) {
+                        $staffMap[$staffId]['tax_months']++;
+                    }
+                }
+                $itemsStmt->close();
+            }
+        }
+
+        // Count finalized runs per month
+        foreach ($finalizedRuns as $fr) {
+            $mNum = (int)$fr['month_number'];
+            if (isset($monthlySchedule[$mNum])) {
+                $monthlySchedule[$mNum]['runs_count']++;
+            }
+        }
+
+        // Round monthly numbers
+        foreach ($monthlySchedule as $mKey => $mData) {
+            $monthlySchedule[$mKey]['gross_amount']   = round($mData['gross_amount'], 2);
+            $monthlySchedule[$mKey]['net_payable']    = round($mData['net_payable'], 2);
+            $monthlySchedule[$mKey]['eobi_employee']  = round($mData['eobi_employee'], 2);
+            $monthlySchedule[$mKey]['eobi_employer']  = round($mData['eobi_employer'], 2);
+            $monthlySchedule[$mKey]['total_eobi']     = round($mData['total_eobi'], 2);
+            $monthlySchedule[$mKey]['sessi_employee'] = round($mData['sessi_employee'], 2);
+            $monthlySchedule[$mKey]['sessi_employer'] = round($mData['sessi_employer'], 2);
+            $monthlySchedule[$mKey]['total_sessi']    = round($mData['total_sessi'], 2);
+            $monthlySchedule[$mKey]['income_tax']     = round($mData['income_tax'], 2);
+        }
+
+        // 6. Calculate Grand Totals across finalized cycles
+        $grandTotals = [
+            'total_gross_payroll'  => 0.0,
+            'total_net_payable'    => 0.0,
+            'total_eobi_employee'  => 0.0,
+            'total_eobi_employer'  => 0.0,
+            'total_eobi'           => 0.0,
+            'total_sessi_employee' => 0.0,
+            'total_sessi_employer' => 0.0,
+            'total_sessi'          => 0.0,
+            'total_income_tax'     => 0.0,
+            'total_runs_count'     => count($finalizedRuns),
+            'unique_staff_count'   => count($staffMap),
+            'eobi_staff_count'     => 0,
+            'sessi_staff_count'    => 0,
+            'tax_staff_count'      => 0,
+        ];
+
+        foreach ($staffMap as $sKey => $sVal) {
+            $staffMap[$sKey]['total_gross']      = round($sVal['total_gross'], 2);
+            $staffMap[$sKey]['basic_salary']     = round($sVal['basic_salary'], 2);
+            $staffMap[$sKey]['total_deductions'] = round($sVal['total_deductions'], 2);
+            $staffMap[$sKey]['net_salary']       = round($sVal['net_salary'], 2);
+            $staffMap[$sKey]['eobi_employee']    = round($sVal['eobi_employee'], 2);
+            $staffMap[$sKey]['eobi_employer']    = round($sVal['eobi_employer'], 2);
+            $staffMap[$sKey]['total_eobi']       = round($sVal['total_eobi'], 2);
+            $staffMap[$sKey]['sessi_employee']   = round($sVal['sessi_employee'], 2);
+            $staffMap[$sKey]['sessi_employer']   = round($sVal['sessi_employer'], 2);
+            $staffMap[$sKey]['total_sessi']      = round($sVal['total_sessi'], 2);
+            $staffMap[$sKey]['income_tax']       = round($sVal['income_tax'], 2);
+
+            $grandTotals['total_gross_payroll']  += $sVal['total_gross'];
+            $grandTotals['total_net_payable']    += $sVal['net_salary'];
+            $grandTotals['total_eobi_employee']  += $sVal['eobi_employee'];
+            $grandTotals['total_eobi_employer']  += $sVal['eobi_employer'];
+            $grandTotals['total_eobi']           += $sVal['total_eobi'];
+            $grandTotals['total_sessi_employee'] += $sVal['sessi_employee'];
+            $grandTotals['total_sessi_employer'] += $sVal['sessi_employer'];
+            $grandTotals['total_sessi']          += $sVal['total_sessi'];
+            $grandTotals['total_income_tax']     += $sVal['income_tax'];
+
+            if ($sVal['total_eobi'] > 0) {
+                $grandTotals['eobi_staff_count']++;
+            }
+            if ($sVal['total_sessi'] > 0) {
+                $grandTotals['sessi_staff_count']++;
+            }
+            if ($sVal['income_tax'] > 0) {
+                $grandTotals['tax_staff_count']++;
+            }
+        }
+
+        $grandTotals['total_gross_payroll']  = round($grandTotals['total_gross_payroll'], 2);
+        $grandTotals['total_net_payable']    = round($grandTotals['total_net_payable'], 2);
+        $grandTotals['total_eobi_employee']  = round($grandTotals['total_eobi_employee'], 2);
+        $grandTotals['total_eobi_employer']  = round($grandTotals['total_eobi_employer'], 2);
+        $grandTotals['total_eobi']           = round($grandTotals['total_eobi'], 2);
+        $grandTotals['total_sessi_employee'] = round($grandTotals['total_sessi_employee'], 2);
+        $grandTotals['total_sessi_employer'] = round($grandTotals['total_sessi_employer'], 2);
+        $grandTotals['total_sessi']          = round($grandTotals['total_sessi'], 2);
+        $grandTotals['total_income_tax']     = round($grandTotals['total_income_tax'], 2);
+
+        // Filter staff schedules for dedicated statutory lists
+        $staffEobiSchedule = [];
+        $staffSessiSchedule = [];
+        $staffTaxSchedule = [];
+        foreach ($staffMap as $s) {
+            if ($s['total_eobi'] > 0) {
+                $staffEobiSchedule[] = $s;
+            }
+            if ($s['total_sessi'] > 0) {
+                $staffSessiSchedule[] = $s;
+            }
+            if ($s['income_tax'] > 0 || $s['total_gross'] > 0) {
+                $staffTaxSchedule[] = $s;
+            }
+        }
+
+        // Sort staff schedules alphabetically
+        $sortFn = function ($a, $b) {
+            return strcasecmp($a['staff_name'], $b['staff_name']);
+        };
+        usort($staffEobiSchedule, $sortFn);
+        usort($staffSessiSchedule, $sortFn);
+        usort($staffTaxSchedule, $sortFn);
+        $allStaffSummaries = array_values($staffMap);
+        usort($allStaffSummaries, $sortFn);
+
+        return [
+            'years'                => $years,
+            'selected_year'        => $year,
+            'draft_warnings'       => $draftWarnings,
+            'finalized_runs_count' => count($finalizedRuns),
+            'kpis'                 => $grandTotals,
+            'monthly_schedule'     => array_values($monthlySchedule),
+            'staff_eobi_schedule'  => $staffEobiSchedule,
+            'staff_sessi_schedule' => $staffSessiSchedule,
+            'staff_tax_schedule'   => $staffTaxSchedule,
+            'all_staff_summaries'  => $allStaffSummaries,
+        ];
+    }
+
+    /**
+     * Get Individual Staff Annual Tax Withholding Certificate Data
+     * Parity: FoxPro annual withholding tax certificate under Section 149 of Income Tax Ordinance, 2001.
+     * Strictly includes finalized/disbursed items only.
+     *
+     * @param int $institutionId Tenant institution ID
+     * @param int $year Tax year (e.g. 2026)
+     * @param int $staffId Target staff user ID
+     * @return array
+     */
+    public function getStaffAnnualTaxCertificate(int $institutionId, int $year, int $staffId): array {
+        // 1. Fetch Institution Metadata
+        $instStmt = $this->conn->prepare("
+            SELECT id, institution_name, institution_code, email, phone, address, city, state, country, postal_code, principal_name
+            FROM institutions
+            WHERE id = ?
+        ");
+        $instData = [];
+        if ($instStmt) {
+            $instStmt->bind_param("i", $institutionId);
+            $instStmt->execute();
+            $instRes = $instStmt->get_result();
+            $instData = $instRes->fetch_assoc() ?: [];
+            $instStmt->close();
+        }
+
+        // 2. Fetch Staff Profile
+        $staffStmt = $this->conn->prepare("
+            SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.cnic, u.joining_date,
+                   d.name as department_name, s.employee_code, s.disbursement_mode, s.bank_account_no
+            FROM users u
+            LEFT JOIN departments d ON d.id = u.department_id AND d.institution_id = u.institution_id
+            LEFT JOIN staff_salary_structures s ON s.staff_id = u.id AND s.institution_id = u.institution_id
+            WHERE u.id = ? AND u.institution_id = ?
+        ");
+        $staffProfile = [];
+        if ($staffStmt) {
+            $staffStmt->bind_param("ii", $staffId, $institutionId);
+            $staffStmt->execute();
+            $staffProfile = $staffStmt->get_result()->fetch_assoc() ?: [];
+            $staffStmt->close();
+        }
+
+        // 3. Fetch Finalized/Disbursed Payroll Items for this staff member in target year
+        $itemsSql = "
+            SELECT i.*, r.payroll_month, r.month_number, r.payroll_year, r.run_date, r.status as run_status
+            FROM staff_payroll_items i
+            INNER JOIN staff_payroll_runs r ON r.id = i.payroll_run_id AND r.institution_id = i.institution_id
+            WHERE i.institution_id = ? AND r.payroll_year = ? AND i.staff_id = ? AND r.status IN ('finalized', 'disbursed')
+            ORDER BY r.month_number ASC, r.id ASC
+        ";
+        $itemsStmt = $this->conn->prepare($itemsSql);
+        $items = [];
+        if ($itemsStmt) {
+            $itemsStmt->bind_param("iii", $institutionId, $year, $staffId);
+            $itemsStmt->execute();
+            $items = $itemsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $itemsStmt->close();
+        }
+
+        // If staff profile wasn't in users, populate from first item if available
+        if (empty($staffProfile['name']) && !empty($items)) {
+            $first = $items[0];
+            $staffProfile = [
+                'id'              => $staffId,
+                'name'            => $first['staff_name'],
+                'employee_code'   => $first['employee_code'],
+                'cnic'            => $first['cnic_no'],
+                'designation'     => $first['designation'],
+                'department_name' => $first['department'],
+                'phone'           => '',
+                'email'           => '',
+                'joining_date'    => '',
+            ];
+        }
+
+        // 4. Calculate Aggregates
+        $totGross = 0.0;
+        $totBasic = 0.0;
+        $totHouse = 0.0;
+        $totMedical = 0.0;
+        $totConveyance = 0.0;
+        $totOtherAllowances = 0.0;
+        $totTax = 0.0;
+        $totEobi = 0.0;
+        $totSessi = 0.0;
+        $totDeductions = 0.0;
+        $totNet = 0.0;
+
+        $monthlyRows = [];
+        foreach ($items as $it) {
+            $gross = (float)$it['total_gross'];
+            $basic = (float)$it['basic_salary'];
+            $house = (float)($it['house_rent'] ?? 0.0);
+            $med = (float)($it['medical_allowance'] ?? 0.0);
+            $conv = (float)($it['conveyance_allowance'] ?? 0.0);
+            $otherAllow = max(0.0, $gross - ($basic + $house + $med + $conv));
+            $tax = (float)($it['income_tax'] ?? 0.0);
+            $eobi = (float)($it['eobi_employee'] ?? 0.0);
+            $sessi = (float)($it['sessi_amount'] ?? 0.0);
+            $ded = (float)$it['total_deductions'];
+            $net = (float)$it['net_salary'];
+
+            $totGross += $gross;
+            $totBasic += $basic;
+            $totHouse += $house;
+            $totMedical += $med;
+            $totConveyance += $conv;
+            $totOtherAllowances += $otherAllow;
+            $totTax += $tax;
+            $totEobi += $eobi;
+            $totSessi += $sessi;
+            $totDeductions += $ded;
+            $totNet += $net;
+
+            $monthlyRows[] = [
+                'month_number'     => (int)$it['month_number'],
+                'payroll_month'    => $it['payroll_month'],
+                'run_date'         => $it['run_date'],
+                'gross_salary'     => round($gross, 2),
+                'basic_salary'     => round($basic, 2),
+                'house_rent'       => round($house, 2),
+                'medical'          => round($med, 2),
+                'conveyance'       => round($conv, 2),
+                'other_allowances' => round($otherAllow, 2),
+                'total_allowances' => round($gross - $basic, 2),
+                'income_tax'       => round($tax, 2),
+                'eobi_deduction'   => round($eobi, 2),
+                'sessi_deduction'  => round($sessi, 2),
+                'total_deductions' => round($ded, 2),
+                'net_salary'       => round($net, 2),
+                'status'           => $it['run_status'],
+            ];
+        }
+
+        $totAllowances = max(0.0, $totGross - $totBasic);
+        $certificateNo = sprintf("CERT-TAX-%d-%d-%d", $year, $institutionId, $staffId);
+
+        return [
+            'institution'        => $instData,
+            'staff'              => $staffProfile,
+            'tax_year'           => $year,
+            'certificate_number' => $certificateNo,
+            'issue_date'         => date('Y-m-d'),
+            'law_reference'      => 'Section 149 of the Income Tax Ordinance, 2001',
+            'months_count'       => count($items),
+            'totals'             => [
+                'total_gross'            => round($totGross, 2),
+                'total_basic'            => round($totBasic, 2),
+                'total_house_rent'       => round($totHouse, 2),
+                'total_medical'          => round($totMedical, 2),
+                'total_conveyance'       => round($totConveyance, 2),
+                'total_other_allowances' => round($totOtherAllowances, 2),
+                'total_allowances'       => round($totAllowances, 2),
+                'total_taxable_income'   => round($totGross, 2),
+                'total_income_tax'       => round($totTax, 2),
+                'total_eobi'             => round($totEobi, 2),
+                'total_sessi'            => round($totSessi, 2),
+                'total_deductions'       => round($totDeductions, 2),
+                'total_net_salary'       => round($totNet, 2),
+            ],
+            'monthly_schedule'   => $monthlyRows,
+            'has_records'        => !empty($items),
+        ];
+    }
+
+    /**
+     * Export Annual Statutory Report to CSV (Formula-Injection Protected)
+     *
+     * @param int $institutionId Tenant institution ID
+     * @param int|null $year Optional year filter
+     * @param string $type Report sub-type: 'all', 'eobi', 'sessi', 'tax'
+     * @param string $institutionName Institution name for header
+     */
+    public function exportAnnualStatutoryCsv(int $institutionId, ?int $year = null, string $type = 'all', string $institutionName = ''): void {
+        $report = $this->getAnnualStatutoryReport($institutionId, $year);
+        $selectedYear = $report['selected_year'];
+        $kpis = $report['kpis'];
+        $monthly = $report['monthly_schedule'];
+        $draftWarnings = $report['draft_warnings'];
+
+        $filename = 'annual_statutory_' . $type . '_' . $selectedYear . '_' . date('Ymd_His') . '.csv';
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+
+        if (!headers_sent()) {
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+        }
+
+        $out = fopen('php://output', 'w');
+        if ($out) {
+            // UTF-8 BOM
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
+            $csvSanitize = function ($value) {
+                $str = (string)($value ?? '');
+                if (preg_match('/^[=\+\-\@\t\r]/', $str)) {
+                    return "'" . $str;
+                }
+                return $str;
+            };
+
+            // Header
+            fputcsv($out, array_map($csvSanitize, [
+                'ScholarAIMS Annual Statutory Returns & Compliance Summary',
+                $institutionName ?: ('Institution #' . $institutionId),
+                'Calendar / Tax Year: ' . $selectedYear,
+                'Generated: ' . date('Y-m-d H:i:s')
+            ]));
+
+            if (!empty($draftWarnings)) {
+                fputcsv($out, array_map($csvSanitize, [
+                    'WARNING: ' . count($draftWarnings) . ' draft payroll cycle(s) exist in ' . $selectedYear . ' and are EXCLUDED from these statutory figures.'
+                ]));
+            }
+            fputcsv($out, []); // Blank line
+
+            // Section 1: KPI Summary
+            fputcsv($out, array_map($csvSanitize, ['--- ANNUAL STATUTORY KPI SUMMARY (' . $selectedYear . ') ---']));
+            fputcsv($out, array_map($csvSanitize, ['Metric', 'Amount (PKR)']));
+            fputcsv($out, array_map($csvSanitize, ['Total Finalized Gross Payroll', number_format($kpis['total_gross_payroll'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total Finalized Net Disbursed', number_format($kpis['total_net_payable'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['EOBI Employee Share', number_format($kpis['total_eobi_employee'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['EOBI Employer Share', number_format($kpis['total_eobi_employer'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total EOBI Remittance', number_format($kpis['total_eobi'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['SESSI Employee Share', number_format($kpis['total_sessi_employee'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['SESSI Employer Share', number_format($kpis['total_sessi_employer'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total SESSI Remittance', number_format($kpis['total_sessi'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total Income Tax Withheld', number_format($kpis['total_income_tax'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Finalized Payroll Cycles', (string)$kpis['total_runs_count']]));
+            fputcsv($out, array_map($csvSanitize, ['Total Staff Covered', (string)$kpis['unique_staff_count']]));
+            fputcsv($out, []); // Blank line
+
+            // Section 2: 12-Month Progression Matrix
+            fputcsv($out, array_map($csvSanitize, ['--- MONTHLY STATUTORY PROGRESSION (' . $selectedYear . ') ---']));
+            fputcsv($out, array_map($csvSanitize, [
+                'Month', 'Cycles', 'Staff', 'Gross Payroll', 'Net Disbursed',
+                'EOBI Emp', 'EOBI Empr', 'EOBI Total',
+                'SESSI Emp', 'SESSI Empr', 'SESSI Total',
+                'Income Tax'
+            ]));
+            foreach ($monthly as $m) {
+                fputcsv($out, array_map($csvSanitize, [
+                    $m['payroll_month'],
+                    (string)$m['runs_count'],
+                    (string)$m['staff_count'],
+                    number_format($m['gross_amount'], 2, '.', ''),
+                    number_format($m['net_payable'], 2, '.', ''),
+                    number_format($m['eobi_employee'], 2, '.', ''),
+                    number_format($m['eobi_employer'], 2, '.', ''),
+                    number_format($m['total_eobi'], 2, '.', ''),
+                    number_format($m['sessi_employee'], 2, '.', ''),
+                    number_format($m['sessi_employer'], 2, '.', ''),
+                    number_format($m['total_sessi'], 2, '.', ''),
+                    number_format($m['income_tax'], 2, '.', ''),
+                ]));
+            }
+            fputcsv($out, []); // Blank line
+
+            // Section 3: Staff-Wise Schedules
+            if ($type === 'all' || $type === 'eobi') {
+                fputcsv($out, array_map($csvSanitize, ['--- STAFF-WISE ANNUAL EOBI CONTRIBUTION RETURN (' . $selectedYear . ') ---']));
+                fputcsv($out, array_map($csvSanitize, [
+                    'Code', 'Staff Name', 'CNIC No', 'Designation', 'Department',
+                    'Months', 'EOBI Employee', 'EOBI Employer', 'Total EOBI'
+                ]));
+                foreach ($report['staff_eobi_schedule'] as $s) {
+                    fputcsv($out, array_map($csvSanitize, [
+                        $s['employee_code'],
+                        $s['staff_name'],
+                        $s['cnic_no'],
+                        $s['designation'],
+                        $s['department'],
+                        (string)$s['eobi_months'],
+                        number_format($s['eobi_employee'], 2, '.', ''),
+                        number_format($s['eobi_employer'], 2, '.', ''),
+                        number_format($s['total_eobi'], 2, '.', ''),
+                    ]));
+                }
+                fputcsv($out, []);
+            }
+
+            if ($type === 'all' || $type === 'sessi') {
+                fputcsv($out, array_map($csvSanitize, ['--- STAFF-WISE ANNUAL SESSI CONTRIBUTION RETURN (' . $selectedYear . ') ---']));
+                fputcsv($out, array_map($csvSanitize, [
+                    'Code', 'Staff Name', 'CNIC No', 'Designation', 'Department',
+                    'Months', 'SESSI Employee', 'SESSI Employer', 'Total SESSI'
+                ]));
+                foreach ($report['staff_sessi_schedule'] as $s) {
+                    fputcsv($out, array_map($csvSanitize, [
+                        $s['employee_code'],
+                        $s['staff_name'],
+                        $s['cnic_no'],
+                        $s['designation'],
+                        $s['department'],
+                        (string)$s['sessi_months'],
+                        number_format($s['sessi_employee'], 2, '.', ''),
+                        number_format($s['sessi_employer'], 2, '.', ''),
+                        number_format($s['total_sessi'], 2, '.', ''),
+                    ]));
+                }
+                fputcsv($out, []);
+            }
+
+            if ($type === 'all' || $type === 'tax') {
+                fputcsv($out, array_map($csvSanitize, ['--- STAFF-WISE ANNUAL INCOME TAX WITHHOLDING SCHEDULE (' . $selectedYear . ') ---']));
+                fputcsv($out, array_map($csvSanitize, [
+                    'Code', 'Staff Name', 'CNIC No', 'Designation', 'Department',
+                    'Months Taxed', 'Total Gross', 'Net Disbursed', 'Tax Withheld'
+                ]));
+                foreach ($report['staff_tax_schedule'] as $s) {
+                    fputcsv($out, array_map($csvSanitize, [
+                        $s['employee_code'],
+                        $s['staff_name'],
+                        $s['cnic_no'],
+                        $s['designation'],
+                        $s['department'],
+                        (string)$s['tax_months'],
+                        number_format($s['total_gross'], 2, '.', ''),
+                        number_format($s['net_salary'], 2, '.', ''),
+                        number_format($s['income_tax'], 2, '.', ''),
+                    ]));
+                }
+                fputcsv($out, []);
+            }
+
+            fclose($out);
+        }
+        if (PHP_SAPI !== 'cli') {
+            exit;
+        }
+    }
+
+    /**
+     * Export Staff Annual Tax Withholding Certificate to CSV (Formula-Injection Protected)
+     *
+     * @param int $institutionId Tenant institution ID
+     * @param int $year Tax year
+     * @param int $staffId Staff user ID
+     * @param string $institutionName Institution name
+     */
+    public function exportStaffTaxCertificateCsv(int $institutionId, int $year, int $staffId, string $institutionName = ''): void {
+        $cert = $this->getStaffAnnualTaxCertificate($institutionId, $year, $staffId);
+        $staff = $cert['staff'];
+        $totals = $cert['totals'];
+        $monthly = $cert['monthly_schedule'];
+
+        $cleanStaffName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $staff['name'] ?? 'staff');
+        $filename = 'tax_certificate_' . $year . '_' . $cleanStaffName . '_' . date('Ymd_His') . '.csv';
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+
+        if (!headers_sent()) {
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+        }
+
+        $out = fopen('php://output', 'w');
+        if ($out) {
+            // UTF-8 BOM
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
+            $csvSanitize = function ($value) {
+                $str = (string)($value ?? '');
+                if (preg_match('/^[=\+\-\@\t\r]/', $str)) {
+                    return "'" . $str;
+                }
+                return $str;
+            };
+
+            // Certificate Header
+            fputcsv($out, array_map($csvSanitize, [
+                'CERTIFICATE OF COLLECTION / DEDUCTION OF INCOME TAX',
+                'Under Section 149 of the Income Tax Ordinance, 2001'
+            ]));
+            fputcsv($out, array_map($csvSanitize, [
+                'Employer / Institution:',
+                $institutionName ?: ($cert['institution']['institution_name'] ?? ('Institution #' . $institutionId))
+            ]));
+            fputcsv($out, array_map($csvSanitize, ['Certificate No:', $cert['certificate_number']]));
+            fputcsv($out, array_map($csvSanitize, ['Tax Year:', (string)$year]));
+            fputcsv($out, array_map($csvSanitize, ['Date of Issue:', $cert['issue_date']]));
+            fputcsv($out, []); // Blank line
+
+            // Employee Particulars
+            fputcsv($out, array_map($csvSanitize, ['--- EMPLOYEE PARTICULARS ---']));
+            fputcsv($out, array_map($csvSanitize, ['Name of Employee:', $staff['name'] ?? '']));
+            fputcsv($out, array_map($csvSanitize, ['Employee Code:', $staff['employee_code'] ?? '']));
+            fputcsv($out, array_map($csvSanitize, ['CNIC No:', $staff['cnic'] ?? '']));
+            fputcsv($out, array_map($csvSanitize, ['Designation:', $staff['designation'] ?? '']));
+            fputcsv($out, array_map($csvSanitize, ['Department:', $staff['department_name'] ?? '']));
+            fputcsv($out, []); // Blank line
+
+            // Annual Totals
+            fputcsv($out, array_map($csvSanitize, ['--- ANNUAL EARNINGS & TAX DEDUCTION SUMMARY ---']));
+            fputcsv($out, array_map($csvSanitize, ['Description', 'Amount (PKR)']));
+            fputcsv($out, array_map($csvSanitize, ['Total Gross Emoluments / Salary', number_format($totals['total_gross'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total Basic Salary', number_format($totals['total_basic'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total Allowances', number_format($totals['total_allowances'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total Taxable Income', number_format($totals['total_taxable_income'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total Income Tax Deducted & Remitted', number_format($totals['total_income_tax'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total Statutory Deductions (EOBI / SESSI)', number_format($totals['total_eobi'] + $totals['total_sessi'], 2, '.', '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total Net Salary Disbursed', number_format($totals['total_net_salary'], 2, '.', '')]));
+            fputcsv($out, []); // Blank line
+
+            // Monthly Breakdown
+            fputcsv($out, array_map($csvSanitize, ['--- MONTH-WISE DEDUCTION SCHEDULE ---']));
+            fputcsv($out, array_map($csvSanitize, [
+                'Month', 'Run Date', 'Gross Salary', 'Basic Salary', 'Allowances',
+                'Total Deductions', 'Income Tax Withheld', 'Net Disbursed'
+            ]));
+            foreach ($monthly as $row) {
+                fputcsv($out, array_map($csvSanitize, [
+                    $row['payroll_month'],
+                    $row['run_date'],
+                    number_format($row['gross_salary'], 2, '.', ''),
+                    number_format($row['basic_salary'], 2, '.', ''),
+                    number_format($row['total_allowances'], 2, '.', ''),
+                    number_format($row['total_deductions'], 2, '.', ''),
+                    number_format($row['income_tax'], 2, '.', ''),
+                    number_format($row['net_salary'], 2, '.', ''),
+                ]));
+            }
+            fputcsv($out, []); // Blank line
+
+            // Sign-off
+            fputcsv($out, array_map($csvSanitize, [
+                'Certified that the income tax indicated above has been deducted at source under Section 149 of the Income Tax Ordinance, 2001 and deposited to the government treasury.'
+            ]));
+            fputcsv($out, array_map($csvSanitize, ['Authorized Signatory / Accounts Officer', 'Principal / Head of Institution']));
+
+            fclose($out);
+        }
+        if (PHP_SAPI !== 'cli') {
+            exit;
+        }
+    }
 }

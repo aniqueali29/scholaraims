@@ -118,8 +118,24 @@
 
 @media print {
     body * { visibility: hidden; }
-    #paySlipPrintArea, #paySlipPrintArea * { visibility: visible; }
-    #paySlipPrintArea { position: absolute; left: 0; top: 0; width: 100%; }
+    #paySlipPrintArea, #paySlipPrintArea *,
+    #taxCertificatePrintArea, #taxCertificatePrintArea *,
+    #annualReportPrintArea, #annualReportPrintArea * { visibility: visible; }
+    #paySlipPrintArea,
+    #taxCertificatePrintArea,
+    #annualReportPrintArea {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        margin: 0;
+        padding: 0;
+    }
+    .annual-tax-certificate {
+        border: 2px solid #334155 !important;
+        box-shadow: none !important;
+        padding: 1.5rem !important;
+    }
     .no-print { display: none !important; }
 }
 
@@ -343,4 +359,38 @@
 
 .payroll-report-mode-meta {
     font-size: 0.78rem;
+}
+
+/* Annual Statutory Returns & Tax Certificate Styling */
+.annual-tax-certificate {
+    max-width: 900px;
+    margin: 0 auto;
+    border: 1px solid #cbd5e1;
+    background-color: #ffffff;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+}
+
+.annual-tax-certificate table th {
+    font-size: 0.76rem;
+    letter-spacing: 0.3px;
+}
+
+.annual-tax-certificate table td {
+    font-size: 0.82rem;
+}
+
+.w-35 {
+    width: 35%;
+}
+
+.w-40 {
+    width: 40%;
+}
+
+.extra-small {
+    font-size: 0.72rem;
+}
+
+.text-purple {
+    color: #7c3aed !important;
 }

@@ -798,7 +798,7 @@ Built a dedicated reporting and statutory liability slice for the Payroll module
 
 ### Remaining Phase 6 Backlog
 1. ~~**Phase 6.3 — Cross-Module Finance Overview / Rollup Dashboard**~~: ✅ Completed — see below.
-2. **Phase 6.4 — Annual Statutory Returns & Tax Certificates**: Generate individual staff annual income tax withholding certificates and annual EOBI compliance returns (`annual_eobi.frx` parity).
+2. ~~**Phase 6.4 — Annual Statutory Returns & Tax Certificates**~~: ✅ Completed — see below.
 3. **Phase 6.5 — Advanced Vendor/Supplier Expense Management**: Multi-item bills, vendor ledger accounts, and expense approval workflow.
 
 ### 2026-09-07 — Phase 6.3: Cross-Module Finance Rollup & Overview Dashboard
@@ -815,3 +815,45 @@ Built a consolidated executive finance overview that combines Fee Collections, E
 - **Layout & Styling**: Added "Finance Rollup & Overview" tab pill, rollup CSS classes, and `data-rollup-export` JS handler.
 - **Routing (`includes/url_helpers.php`)**: Whitelisted rollup export actions in clean route bypass.
 - **Tests (`tests/test_finance_overview_report.php`)**: 6 tests covering totals aggregation, multi-tenant isolation, reconciliation health transitions (ACTION_REQUIRED → WARNING → HEALTHY), date range filtering, CSV sanitization, and FeeService delegate. All pass. Regression suites remain green.
+
+### 2026-09-07 — Phase 6.4: Annual Statutory Returns & Tax Certificates
+
+Built annual statutory reporting and staff tax certificate generation for Payroll with strict finalized/disbursed filtering and formula-safe CSV export:
+
+- **Service Layer (`includes/PayrollService.php`)**:
+  - Implemented `PayrollService::getAnnualStatutoryReport(int $institutionId, ?int $year = null): array`:
+    - Strict finalized/disbursed cycle filtering (`status IN ('finalized', 'disbursed')`) preventing draft cycles from inflating statutory compliance figures.
+    - Captures draft cycles into `draft_warnings` array for warning display without inflating totals.
+    - Aggregates 12-month calendar progression matrix (Jan - Dec) for EOBI (employee, employer, total), SESSI (employee, employer, total), and Income Tax withholding.
+    - Generates detailed staff-wise schedules: `staff_eobi_schedule` (`annual_eobi.frx` parity), `staff_sessi_schedule` (`sessi.frx` parity), and `staff_tax_schedule` with months count and totals.
+    - Aggregates annual grand total KPIs across finalized cycles.
+    - Strict multi-tenant isolation (`institution_id = ?` fail-closed).
+  - Implemented `PayrollService::getStaffAnnualTaxCertificate(int $institutionId, int $year, int $staffId): array`:
+    - Generates employee withholding certificate under Section 149 of the Income Tax Ordinance, 2001.
+    - Computes 12-month schedule: Gross salary, Basic salary, Allowances, Deductions, Income Tax withheld, Net salary disbursed.
+    - Formats certificate reference (`CERT-TAX-{year}-{institutionId}-{staffId}`) and legal sign-off blocks.
+  - Implemented `PayrollService::exportAnnualStatutoryCsv(int $institutionId, ?int $year = null, string $type = 'all', string $institutionName = ''): void` and `exportStaffTaxCertificateCsv(...)`:
+    - Streams Excel-compatible CSV with UTF-8 BOM (`\xEF\xBB\xBF`) and spreadsheet formula-injection sanitization (`'`, preg_match on `^[=\+\-\@\t\r]`).
+- **Controller & Routing (`student_management/payroll.php`, `includes/url_helpers.php`)**:
+  - Registered `'annual'` in `$allowed_tabs`.
+  - Added export dispatchers for `export_annual_statutory_csv` and `export_tax_certificate_csv`.
+  - Whitelisted new export actions in `includes/url_helpers.php`.
+- **UI & Presentation (`student_management/views/payroll/tab_annual.php`, `payroll_layout.php`, `tab_reports.php`)**:
+  - Added "Annual Returns & Certificates" top-level tab pill in payroll navigation.
+  - Added quick-navigation shortcut button in `tab_reports.php`.
+  - Built filter toolbar with Year selector, sub-view navigation pills (Overview & Annual Matrix, Annual EOBI Return, Annual SESSI Return, Income Tax Withholding, Staff Tax Certificate).
+  - Prominent draft warning banner alerting users when draft cycles exist in the selected tax year.
+  - 5 annual KPI cards, 12-month progression table, staff-wise schedules, and printable Section 149 certificate card with sign-off blocks.
+  - Updated `@media print` styles in `payroll.css` and sub-view synchronization in `payroll.js`.
+- **Automated Verification**:
+  - Added dedicated test suite `tests/test_annual_statutory_reports.php` (8 tests):
+    - Finalized/disbursed-only filtering with draft cycle warning verification.
+    - Year filter scoping.
+    - Annual EOBI totals (Employee, Employer, Grand Total, 2 staff).
+    - Annual SESSI totals (Employee, Employer, Grand Total, 2 staff).
+    - Annual Income Tax withholding totals.
+    - Staff-wise Tax Withholding Certificate totals (Gross, Basic, Allowances, Tax, Net).
+    - Multi-tenant isolation guard (Tenant B cannot read Tenant A annual data, cross-tenant certificate fails closed).
+    - CSV export streaming, UTF-8 BOM, and formula-injection sanitization.
+  - Added Playwright browser QA spec `tests/e2e/specs/50_annual_statutory_and_tax_certificates.spec.js` (3 tests: tab rendering, sub-view toggling, URL state persistence).
+  - Verified regression test suites remain green (`tests/test_payroll_reports.php`, `tests/test_payroll_and_eobi_lifecycle.php`, `tests/test_finance_overview_report.php`, `tests/test_endpoint_security_guards.php`, `tools/audit_route_security.php`, Playwright spec 49).

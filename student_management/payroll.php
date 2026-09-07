@@ -64,13 +64,27 @@ if (in_array($action, ['export_payroll_report', 'export_reports_csv'], true)) {
     exit;
 }
 
+if ($action === 'export_annual_statutory_csv') {
+    $filter_year = !empty($_GET['year']) && is_numeric($_GET['year']) ? (int)$_GET['year'] : null;
+    $statutory_type = trim($_GET['statutory_type'] ?? 'all');
+    $payrollService->exportAnnualStatutoryCsv($institution_id, $filter_year, $statutory_type, $institution['institution_name'] ?? '');
+    exit;
+}
+
+if ($action === 'export_tax_certificate_csv') {
+    $filter_year = !empty($_GET['year']) && is_numeric($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');
+    $staff_id = !empty($_GET['staff_id']) && is_numeric($_GET['staff_id']) ? (int)$_GET['staff_id'] : 0;
+    $payrollService->exportStaffTaxCertificateCsv($institution_id, $filter_year, $staff_id, $institution['institution_name'] ?? '');
+    exit;
+}
+
 if (isset($_GET['tab']) && $_GET['tab'] === 'settings') {
     $redirectRoute = function_exists('getCleanModuleRoute') ? getCleanModuleRoute('finance_settings') : 'finance_settings.php';
     header("Location: " . $redirectRoute . "?tab=salary_policy", true, 302);
     exit;
 }
 
-$allowed_tabs = ['runs', 'structures', 'loans', 'bank', 'eobi', 'reports'];
+$allowed_tabs = ['runs', 'structures', 'loans', 'bank', 'eobi', 'reports', 'annual'];
 $active_tab = trim($_GET['tab'] ?? 'runs');
 if (!in_array($active_tab, $allowed_tabs, true)) {
     $active_tab = 'runs';
@@ -81,6 +95,16 @@ $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && s
 $filter_year = !empty($_GET['year']) && is_numeric($_GET['year']) ? (int)$_GET['year'] : null;
 $filter_run_id = !empty($_GET['run_id']) && is_numeric($_GET['run_id']) ? (int)$_GET['run_id'] : null;
 $payroll_report = $payrollService->getPayrollReport($institution_id, $filter_year, $filter_run_id);
+
+// Fetch Annual Statutory Returns and Staff Tax Certificate data
+$annual_statutory_report = $payrollService->getAnnualStatutoryReport($institution_id, $filter_year);
+
+$selected_staff_id = !empty($_GET['staff_id']) && is_numeric($_GET['staff_id']) ? (int)$_GET['staff_id'] : 0;
+if ($selected_staff_id <= 0 && !empty($annual_statutory_report['all_staff_summaries'])) {
+    $selected_staff_id = (int)$annual_statutory_report['all_staff_summaries'][0]['staff_id'];
+}
+$target_cert_year = $annual_statutory_report['selected_year'] ?? (int)date('Y');
+$staff_tax_certificate = $payrollService->getStaffAnnualTaxCertificate($institution_id, $target_cert_year, $selected_staff_id);
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

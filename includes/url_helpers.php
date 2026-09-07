@@ -149,7 +149,7 @@ if (!function_exists('enforceCleanAppRoute')) {
         }
 
         // 5. Bypass explicit download / export actions
-        if (!empty($_GET['action']) && in_array($_GET['action'], ['download_csv_template', 'export', 'download', 'csv', 'excel', 'pdf', 'export_csv', 'export_expenses', 'export_payroll_report', 'export_reports_csv', 'export_rollup_csv', 'export_finance_rollup', 'connect_gdrive', 'gdrive_callback'], true)) {
+        if (!empty($_GET['action']) && in_array($_GET['action'], ['download_csv_template', 'export', 'download', 'csv', 'excel', 'pdf', 'export_csv', 'export_expenses', 'export_payroll_report', 'export_reports_csv', 'export_rollup_csv', 'export_finance_rollup', 'export_annual_statutory_csv', 'export_tax_certificate_csv', 'connect_gdrive', 'gdrive_callback'], true)) {
             return;
         }
 
