@@ -30,7 +30,7 @@ $institution_id = (int)$institution['id'];
 $user_role = $_SESSION['role'] ?? '';
 
 // Permission check
-$can_manage = checkPermission('admissions') || checkPermission('student_management') || in_array($user_role, ['admin', 'institution_admin'], true);
+$can_manage = checkPermission('admit_card_builder') || checkPermission('student_management') || checkPermission('students') || in_array($user_role, ['admin', 'institution_admin', 'super_admin'], true);
 if (!$can_manage) {
     if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
         header('Content-Type: application/json');

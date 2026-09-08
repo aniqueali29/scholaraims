@@ -30,8 +30,13 @@ ob_start();
 $admissionsHeaderActions = ob_get_clean();
 
 renderPageHeader([
-    'icon' => 'fas fa-user-plus',
+    'icon' => 'ti ti-user-plus',
     'title' => 'Student Admissions',
     'subtitle' => 'Reviewing applications from the online registration portal',
+    'breadcrumb' => [
+        ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
+        ['label' => 'Online Admissions', 'html' => '<span class="text-muted">Online Admissions</span>'],
+        ['label' => 'Admission Records']
+    ],
     'actions' => $admissionsHeaderActions,
 ]);

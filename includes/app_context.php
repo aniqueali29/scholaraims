@@ -394,12 +394,6 @@ function isModuleEnabled($module, $institution) {
         $val = in_array($parent, $enabled, true);
     }
 
-    if (($module === 'admit_cards' || $module === 'admit_card_builder') && $val) {
-        if (!in_array('registration', $enabled) && !in_array('online_registration', $enabled)) {
-            return false;
-        }
-    }
-
     return $val;
 }
 

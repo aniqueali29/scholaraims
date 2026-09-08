@@ -67,6 +67,10 @@
   }
   REVERSE_SHORT_NAMES['sms-report'] = 'sms_report.php';
   REVERSE_SHORT_NAMES['role-designation'] = 'settings/role_management.php';
+  REVERSE_SHORT_NAMES['online-admissions'] = 'student_admissions.php';
+  REVERSE_SHORT_NAMES['admission-records'] = 'student_admissions.php';
+  REVERSE_SHORT_NAMES['admission-form'] = 'registration_builder.php';
+  REVERSE_SHORT_NAMES['admit-card-builder'] = 'admit_card_builder.php';
 
   const TRANSIENT_QUERY_KEYS = new Set(['activated', 'sync_license', 'sync']);
 

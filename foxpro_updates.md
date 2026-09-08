@@ -50,6 +50,7 @@ Every finance feature must follow the project baseline:
 | Cross-module finance rollup & executive overview | FoxPro executive balance sheets, income/exp summaries | `FinanceOverviewService.php`, `student_management/fee_reports.php`, `rollup_tab.php` | Implemented / Phase 6.3 complete | Executive 6-KPI overview, collections vs payroll vs expenses cashflow surplus/margin, sub-ledger Daybook posting health matrix, and CSV/PDF export. |
 | Annual statutory returns & tax withholding certificates | `sessi.frx`, `annual_eobi.frx`, tax certs | `PayrollService.php`, `student_management/payroll.php`, `tab_annual.php` | Implemented / Phase 6.4 complete | Section 149 Income Tax withholding certificates, 12-month calendar progression matrix, staff-wise annual EOBI and SESSI returns with finalized cycle filtering and draft warnings. |
 | Advanced vendor/supplier expense workflow | supplier ledgers, voucher posting, multi-item bills | `ExpenseService.php`, `student_management/expense_management.php`, `tab_vendors.php`, Daybook | Implemented / Phase 6.5 complete | Tenant-scoped vendor master, multi-item bill itemization with exact reconciliation, approval lifecycle (draft/submitted/approved/rejected/paid), Daybook CPV/BPV auto-posting, and formula-safe CSV export. |
+| Separation of Online Admissions vs Exams & IDs | FoxPro modular separation | `app_context.php`, `ModuleService.php`, `sidebar.php`, `registration_builder.php`, `roll_number_settings.php` | Implemented | Decoupled admit cards and roll numbering from online registration; separated Online Admissions from Exams & IDs across navigation, permissions, headers, and routes. |
 
 
 ## Completed Productization Updates
@@ -921,3 +922,56 @@ Built annual statutory reporting and staff tax certificate generation for Payrol
     - CSV export streaming, UTF-8 BOM, and formula-injection sanitization.
   - Added Playwright browser QA spec `tests/e2e/specs/50_annual_statutory_and_tax_certificates.spec.js` (3 tests: tab rendering, sub-view toggling, URL state persistence).
   - Verified regression test suites remain green (`tests/test_payroll_reports.php`, `tests/test_payroll_and_eobi_lifecycle.php`, `tests/test_finance_overview_report.php`, `tests/test_endpoint_security_guards.php`, `tools/audit_route_security.php`, Playwright spec 49).
+
+### 2026-09-08 — Product Neutrality: Separation of Online Admissions from Exams & IDs
+
+Cleanly deconstructed and decoupled "Online Admissions" concerns from "Exams & IDs" across the codebase to ensure each domain has distinct architecture, permissions, navigation, and product-neutral terminology:
+
+- **Decoupled Architecture & Entitlements**:
+  - `includes/app_context.php`: Removed legacy artificial coupling where `admit_cards` was forcibly disabled whenever the `registration` module was turned off (`$effective_modules['admit_cards'] = false`). Admit cards and candidate roll slips can now function independently of the online applicant registration portal.
+  - `includes/ModuleService.php`:
+    - Updated catalog description for `admit_cards` from `"provisional admit cards for registrations"` to product-neutral `"Customize and generate examination admit cards, roll slips, and candidate verification."`
+    - Removed cascading validation dependency that automatically unchecked `admit_cards` and `admit_card_builder` whenever `registration` was unselected.
+  - `student_management/assets/js/module_management.js`:
+    - Removed UI event dependency in `updateDependencyUI()` where toggling `#mod_registration` forcibly disabled `#mod_admit_cards`.
+- **Sidebar & Information Architecture (`student_management/views/layout/sidebar.php`)**:
+  - **Category 6: Online Admissions (`ti ti-forms`)**:
+    - Focuses strictly on online registration and applicant processing:
+      - Admission Records (`student_admissions.php` / clean route `/admissions`)
+      - Admission Form (`registration_builder.php` / clean route `/reg-builder`)
+      - Public Portal Entry (`../registration-portal/` with live QR generator preview)
+    - Bound to `isModuleEnabled('registration')` and `registration_records` / `registration_form` permissions.
+  - **Category 7: Exams & IDs (`ti ti-id-badge`)**:
+    - Cleanly separated from registration portal logic to focus purely on enrolled students and examination identity documents:
+      - Roll Number Settings (`roll_number_settings.php` / clean route `/roll-number-settings`)
+      - Admit Card Designer (`admit_card_builder.php` / clean route `/admit-cards`)
+      - Student ID Cards (`id_card_builder.php` / clean route `/id-cards`)
+      - Bulk QR Generator for Enrolled Students (`qr_generator.php` / clean route `/qr-generator`)
+    - Decoupled visibility from the `registration` module; now independently evaluates permissions (`admit_card_builder`, `student_management`, `students`, or administrative roles).
+- **Roll Number & Exam Builder Decoupling (`student_management/roll_number_settings.php`)**:
+  - Replaced non-existent `checkPermission('admissions')` check with standard permission checks: `checkPermission('admit_card_builder') || checkPermission('student_management') || checkPermission('students') || in_array($user_role, ['admin', 'institution_admin', 'super_admin'], true)`.
+  - Updated breadcrumbs in `student_management/views/settings/roll_number_settings_layout.php` from `Admissions > Roll Number Settings` to `Exams & IDs > Roll Number Settings`.
+  - Replaced "Back to Admissions" button link with Admit Card Designer button link (`admit_card_builder.php`), aligning roll numbering directly with examination workflows.
+- **Online Admission Form & Public QR Integration**:
+  - `student_management/registration_builder.php`: Integrated `includes/qr_image_helper.php` and `includes/url_helpers.php` to compute dynamic public portal entry URLs (`getAbsoluteAppBaseUrl('registration-portal/')`) and generate inline admission QR code data URIs (`scholarAimsQrDataUri`).
+  - `student_management/views/registration/portal_controls.php`: Added an "Admission QR & Portal Entry" card allowing admissions staff to inspect the live admission QR code, download/view the high-resolution QR, and open the applicant-facing portal with one click.
+- **Header & Breadcrumb Neutralization**:
+  - `student_management/views/admit_cards/header.php`: Subtitle updated to `"Customize student examination admit cards, branding, field labels, exam rules, and live print preview."` Breadcrumbs updated to `Dashboard > Exams & IDs > Admit Card Designer`. Added quick shortcut to Roll Number Settings.
+  - `student_management/views/id_cards/header.php`: Breadcrumbs updated to `Dashboard > Exams & IDs > Student ID Cards`.
+  - `student_management/views/tools/qr_generator/header.php`: Subtitle updated to emphasize enrolled student identity: `"Generate and print bulk QR codes and sticker sheets for enrolled students."` Breadcrumbs updated to `Dashboard > Exams & IDs > Bulk QR Generator`.
+  - `student_management/views/admissions/header.php`: Breadcrumbs updated to `Dashboard > Online Admissions > Admission Records`.
+  - `student_management/views/registration/header.php`: Title standardized to "Admission Form Builder" (`ti ti-forms`). Breadcrumbs updated to `Dashboard > Online Admissions > Admission Form Builder`.
+- **Role Permissions & Route Aliases**:
+  - `includes/RoleService.php`: Synchronized permission labels for `registration_form` ('Online Admission Form') and `registration_records` ('Admission Records') with `StaffService::FULL_MODULES_LIST`.
+  - `.htaccess` & `student_management/assets/js/app_router.js`: Added backwards-compatible clean alias routes:
+    - `/online-admissions` -> `student_admissions.php`
+    - `/admission-records` -> `student_admissions.php`
+    - `/admission-form` -> `registration_builder.php`
+    - `/admit-card-builder` -> `admit_card_builder.php`
+- **Verification & Proportional Testing**:
+  - PHP syntax check (`php -l`) passed across all modified files with 0 errors.
+  - JavaScript syntax check (`node -c`) passed on all modified scripts.
+  - `git diff --check` passed with 0 trailing whitespace or formatting issues.
+  - Permission matrix verification: `tests/test_permission_access_matrix.php` 100% PASS.
+  - Endpoint security audit: `tests/test_endpoint_security_guards.php` and `tools/audit_route_security.php` 100% PASS.
+  - Playwright browser E2E test suites passed: `specs/02_spa_navigation.spec.js`, `specs/13_admissions_dashboard_mvp.spec.js`, and `specs/30_admissions_lifecycle_and_quotas.spec.js`.

@@ -17,21 +17,21 @@ require_once __DIR__ . '/../layout/page_header.php';
     ob_start();
     ?>
     <div class="d-flex align-items-center gap-2">
-        <a href="student_admissions.php" class="btn btn-outline-secondary rounded-pill px-3 py-2 shadow-sm d-inline-flex align-items-center gap-2 rn-btn-header-link">
-            <i class="ti ti-arrow-left"></i>
-            <span>Back to Admissions</span>
+        <a href="admit_card_builder.php" class="btn btn-outline-secondary rounded-pill px-3 py-2 shadow-sm d-inline-flex align-items-center gap-2 rn-btn-header-link" data-module="admit_card_builder.php">
+            <i class="ti ti-id-badge"></i>
+            <span>Admit Card Designer</span>
         </a>
     </div>
     <?php
     $headerActions = ob_get_clean();
 
     renderPageHeader([
-        'icon' => 'ti ti-id-badge',
-        'title' => 'Roll Number & Lateral Admission Engine',
+        'icon' => 'ti ti-number',
+        'title' => 'Roll Number & Lateral Entry Engine',
         'subtitle' => 'Configure institutional roll numbering patterns, sequence reset scopes, and Direct 2nd-Year lateral entry workflows.',
         'breadcrumb' => [
             ['label' => 'Dashboard', 'html' => '<a href="dashboard_home.php" class="text-decoration-none text-muted">Dashboard</a>'],
-            ['label' => 'Admissions', 'html' => '<a href="student_admissions.php" class="text-decoration-none text-muted">Admissions</a>'],
+            ['label' => 'Exams & IDs', 'html' => '<span class="text-muted">Exams &amp; IDs</span>'],
             ['label' => 'Roll Number Settings']
         ],
         'actions' => $headerActions

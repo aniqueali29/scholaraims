@@ -72,7 +72,7 @@ class ModuleService {
             ],
             'admit_cards' => [
                 'name'        => 'Admit Card Designer',
-                'desc'        => 'Customize and generate provisional admit cards for registrations.',
+                'desc'        => 'Customize and generate examination admit cards, roll slips, and candidate verification.',
                 'icon'        => 'ti ti-id-badge',
                 'color'       => '#14b8a6',
                 'sub_modules' => ['admit_card_builder'],
@@ -195,10 +195,6 @@ class ModuleService {
                     $validated[] = $parent;
                 }
             }
-        }
-
-        if (!in_array('registration', $validated, true)) {
-            $validated = array_values(array_diff($validated, ['admit_cards', 'admit_card_builder']));
         }
 
         if (in_array('sms_pro', $validated, true)) {

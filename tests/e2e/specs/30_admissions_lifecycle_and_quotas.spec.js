@@ -83,6 +83,7 @@ test.describe('Phase 8 — Admissions Lifecycle, Funnel Analytics & Program Seat
     const errorMonitor = new ErrorMonitor(page);
 
     await page.goto('student_management/student_admissions.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.admissions-container')).toBeVisible({ timeout: 10000 });
 
     // Verify enrollment modal markup exists on the page
     const enrollModal = page.locator('#enrollModal');

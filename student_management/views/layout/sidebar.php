@@ -49,9 +49,9 @@ $can_see_registration_records = isModuleEnabled('registration', $institution) &&
 $can_see_registration_form = isModuleEnabled('registration', $institution) && checkPermission('registration_form');
 $show_online_admissions = ($can_see_registration_records || $can_see_registration_form);
 
-// 7. Exams & Identity Tools
-$can_see_roll_numbers = isModuleEnabled('registration', $institution) && ($can_see_registration_records || $can_see_registration_form || checkPermission('admit_card_builder'));
-$can_see_admit_cards = isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder') && isModuleEnabled('registration', $institution);
+// 7. Exams & IDs
+$can_see_roll_numbers = (checkPermission('admit_card_builder') || checkPermission('student_management') || checkPermission('students') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true));
+$can_see_admit_cards = isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder');
 $can_see_id = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
 $can_see_qr = isModuleEnabled('qr_generator', $institution);
 $show_identity = ($can_see_roll_numbers || $can_see_admit_cards || $can_see_id || $can_see_qr);
@@ -396,7 +396,15 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="registration_builder.php" data-module="registration_builder.php">
                         <span><i class="ti ti-forms"></i></span>
-                        <span class="hide-menu">Admission Form</span>
+                        <span class="hide-menu">Admission Form Builder</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_registration_form || $can_see_registration_records): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="../registration-portal/" target="_blank" rel="noopener noreferrer">
+                        <span><i class="ti ti-external-link"></i></span>
+                        <span class="hide-menu">Public Portal Entry</span>
                       </a>
                     </li>
                   <?php endif; ?>
@@ -427,7 +435,7 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="admit_card_builder.php" data-module="admit_card_builder.php">
                         <span><i class="ti ti-id-badge"></i></span>
-                        <span class="hide-menu">Admit Card Builder</span>
+                        <span class="hide-menu">Admit Card Designer</span>
                       </a>
                     </li>
                   <?php endif; ?>

@@ -155,21 +155,7 @@ function activateSmsAddon(button) {
 }
 
 function updateDependencyUI() {
-    const regActive = $('#mod_registration').is(':checked');
-    const admitCardRow = $('#mod_admit_cards').closest('.module-card');
-    const admitCardToggle = $('#mod_admit_cards');
-    
-    if (!regActive) {
-        admitCardToggle.prop('checked', false).prop('disabled', true);
-        admitCardRow.addClass('module-dependency-disabled').attr('title', 'Requires Online Admissions');
-        if (!admitCardRow.find('.dep-warn').length) {
-            admitCardRow.find('.module-content').append('<p class="dep-warn text-danger">(Needs Online Admissions Module)</p>');
-        }
-    } else {
-        admitCardToggle.prop('disabled', false);
-        admitCardRow.removeClass('module-dependency-disabled').removeAttr('title');
-        admitCardRow.find('.dep-warn').remove();
-    }
+    // Admit Cards is an independent Exams & IDs module decoupled from Online Admissions
 }
 
 function removeAddon(addon, btn) {

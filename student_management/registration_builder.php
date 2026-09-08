@@ -11,6 +11,8 @@ require_once('../connection/db_config.php');
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 require_once('../includes/app_context.php');
+require_once('../includes/url_helpers.php');
+require_once('../includes/qr_image_helper.php');
 require_once('../includes/RegistrationService.php');
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
@@ -134,6 +136,8 @@ $isRegActive    = $data['isRegActive'];
 $enablePayment  = $data['enablePayment'];
 $steps          = $data['steps'];
 $sessions       = $data['sessions'];
+$portalUrl      = getAbsoluteAppBaseUrl('registration-portal/');
+$admissionQrUri = scholarAimsQrDataUri($portalUrl, 4, 1);
 
 if (!$isAjax): ?>
 <!DOCTYPE html>
