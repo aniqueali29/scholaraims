@@ -68,6 +68,76 @@ if ($capabilities['dashboard_view'] === 'faculty') {
     $metrics = DashboardService::getFacultyMetrics($conn, $institution_id, $institution, $user_id, $active_sess);
 } elseif ($capabilities['dashboard_view'] === 'finance') {
     $metrics = DashboardService::getFinanceMetrics($conn, $institution_id, $institution);
+
+    // Instantiate Executive Overview Services for Two-Mode Finance Dashboard
+    require_once('../includes/FinanceOverviewService.php');
+    require_once('../includes/DaybookService.php');
+
+    $inst_tz_name = $institution['timezone'] ?? 'Asia/Karachi';
+    try {
+        $inst_tz = new DateTimeZone($inst_tz_name);
+    } catch (Throwable $e) {
+        $inst_tz = new DateTimeZone('Asia/Karachi');
+    }
+
+    $activeSessionId = $active_sess > 0 ? $active_sess : null;
+    $overviewService = new FinanceOverviewService($conn, $institution_id, $activeSessionId, $inst_tz);
+    $daybookService  = new DaybookService($conn, $institution_id);
+
+    // Executive Filters & Preset Support
+    $preset = trim($_GET['preset'] ?? 'this_month');
+    $startDate = trim($_GET['start_date'] ?? '');
+    $endDate = trim($_GET['end_date'] ?? '');
+    $validPresets = ['today', 'this_week', 'this_month', 'last_month', 'this_year', 'all', 'custom'];
+    if (!in_array($preset, $validPresets, true)) {
+        $preset = 'this_month';
+    }
+
+    $filters = [
+        'preset'     => $preset,
+        'start_date' => $startDate,
+        'end_date'   => $endDate,
+        'session_id' => $activeSessionId
+    ];
+
+    // Handle CSV Rollup Export
+    if (isset($_GET['action']) && $_GET['action'] === 'export_finance_rollup') {
+        $instName = (string)($institution['name'] ?? ('Institution #' . $institution_id));
+        $overviewService->exportFinanceOverviewCsv($filters, $instName);
+        exit;
+    }
+
+    // Retrieve Executive Rollup Metrics
+    $execReport = $overviewService->getFinanceOverviewReport($filters);
+    $execTodayCollections = $overviewService->getTodayFeeCollections();
+    $execMonthlyTrends = $overviewService->getMonthlyFinancialTrends(6);
+
+    // Retrieve Real-time Liquidity & Book Balances
+    $cashBook = $daybookService->getCashBook();
+    $bankBook = $daybookService->getBankBook();
+    $cashClosingBalance = (float)($cashBook['closing_balance'] ?? 0.0);
+    $bankClosingBalance = (float)($bankBook['closing_balance'] ?? 0.0);
+
+    // Retrieve Recent General Ledger Vouchers (Limit 10)
+    $recentVouchers = $daybookService->getRecentVouchers(10);
+
+    // Resolve Initial Finance Mode: executive vs desk
+    $financeMode = trim($_GET['mode'] ?? 'executive');
+    if (!in_array($financeMode, ['executive', 'desk'], true)) {
+        $financeMode = 'executive';
+    }
+
+    // Merge into $metrics so extract($metrics) unpacks all variables cleanly
+    $metrics['execReport']            = $execReport;
+    $metrics['execTodayCollections']  = $execTodayCollections;
+    $metrics['execMonthlyTrends']     = $execMonthlyTrends;
+    $metrics['cashBook']              = $cashBook;
+    $metrics['bankBook']              = $bankBook;
+    $metrics['cashClosingBalance']    = $cashClosingBalance;
+    $metrics['bankClosingBalance']    = $bankClosingBalance;
+    $metrics['recentVouchers']        = $recentVouchers;
+    $metrics['financeMode']           = $financeMode;
+    $metrics['currentPreset']         = $preset;
 } elseif ($capabilities['dashboard_view'] === 'admissions') {
     $metrics = DashboardService::getAdmissionsMetrics($conn, $institution_id, $institution);
 } else {

@@ -68,8 +68,8 @@ test.describe('Phase 4.3 — Expense Management Separation QA Suite', () => {
     }
 
     // Verify sidebar labels
-    await expect(page.locator('a[data-module="fees.php"]')).toContainText('Fee Management');
-    const expenseSidebarLink = page.locator('a[data-module="expense_management.php"]');
+    await expect(page.locator('#submenu-finance a[data-module="fees.php"]')).toContainText('Fee Management');
+    const expenseSidebarLink = page.locator('#submenu-finance a[data-module="expense_management.php"]');
     await expect(expenseSidebarLink).toBeVisible();
     await expect(expenseSidebarLink).toContainText('Expense Management');
 
@@ -117,14 +117,15 @@ test.describe('Phase 4.3 — Expense Management Separation QA Suite', () => {
 
     const modal = page.locator('#expenseModal');
     await expect(modal).toBeVisible({ timeout: 5000 });
-    await expect(modal.locator('.modal-title')).toContainText('Record New Expense');
+    await expect(modal.locator('.modal-title')).toContainText('Record Expense');
 
     // Fill form
     const uniqueTitle = 'DEV_TEST_EXP_' + Date.now();
     await modal.locator('input[name="title"]').fill(uniqueTitle);
-    await modal.locator('select[name="category"]').selectOption('Utility');
+    await modal.locator('select[name="category"]').selectOption('Utilities');
     await modal.locator('input[name="amount"]').fill('250.00');
     await modal.locator('textarea[name="description"]').fill('Automated QA Test Expense');
+    await modal.locator('#autoPostVoucherCheck').uncheck();
 
     // Submit form
     await modal.locator('button[type="submit"]').click();

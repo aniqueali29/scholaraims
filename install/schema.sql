@@ -576,6 +576,39 @@ CREATE TABLE `admit_card_clearance_rules` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `examination_results`
+--
+
+CREATE TABLE `examination_results` (
+  `id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `academic_session_id` int(10) unsigned NOT NULL,
+  `student_id` int(10) unsigned NOT NULL,
+  `subject_id` int(10) unsigned NOT NULL,
+  `policy_id` int(10) unsigned DEFAULT NULL,
+  `sessional_marks` decimal(6,2) DEFAULT NULL,
+  `board_marks` decimal(6,2) DEFAULT NULL,
+  `theory_marks` decimal(6,2) DEFAULT NULL,
+  `practical_marks` decimal(6,2) DEFAULT NULL,
+  `component_marks` longtext DEFAULT NULL,
+  `raw_percentage` decimal(5,2) DEFAULT NULL,
+  `weighted_percentage` decimal(5,2) DEFAULT NULL,
+  `grace_marks` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `final_percentage` decimal(5,2) DEFAULT NULL,
+  `grade` varchar(10) DEFAULT NULL,
+  `status` enum('not_entered','pass','fail','grace','absent','withheld') NOT NULL DEFAULT 'not_entered',
+  `is_absent` tinyint(1) NOT NULL DEFAULT 0,
+  `is_withheld` tinyint(1) NOT NULL DEFAULT 0,
+  `withheld_reason` varchar(255) DEFAULT NULL,
+  `remarks` varchar(255) DEFAULT NULL,
+  `entered_by` int(10) unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `expenses`
 --
 
@@ -2496,6 +2529,16 @@ ALTER TABLE `admit_card_clearance_rules`
   ADD KEY `idx_admit_rules_fee_item` (`fee_plan_item_id`);
 
 --
+-- Indexes for table `examination_results`
+--
+ALTER TABLE `examination_results`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_exam_result` (`institution_id`,`academic_session_id`,`student_id`,`subject_id`),
+  ADD KEY `idx_exam_result_session_subject` (`institution_id`,`academic_session_id`,`subject_id`,`status`),
+  ADD KEY `idx_exam_result_student` (`institution_id`,`student_id`),
+  ADD KEY `idx_exam_result_policy` (`policy_id`);
+
+--
 -- Indexes for table `expenses`
 --
 ALTER TABLE `expenses`
@@ -3261,6 +3304,12 @@ ALTER TABLE `exam_policy_components`
 -- AUTO_INCREMENT for table `admit_card_clearance_rules`
 --
 ALTER TABLE `admit_card_clearance_rules`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `examination_results`
+--
+ALTER TABLE `examination_results`
   MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
 
 --

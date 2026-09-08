@@ -164,32 +164,23 @@
 }
 .payroll-tabbar {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.45rem;
     width: 100%;
     max-width: 100%;
-    padding: 0.45rem;
-    overflow-x: auto;
-    overflow-y: hidden;
+    padding: 0.5rem;
     background: rgba(255, 255, 255, 0.72);
     border: 1px solid #e2e8f0;
-    border-radius: 999px;
+    border-radius: 16px;
     box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
-    scrollbar-width: none;
-}
-
-.payroll-tabbar::-webkit-scrollbar {
-    display: none;
 }
 
 .payroll-tabbar .nav-item {
-    flex: 1 1 0;
-    min-width: max-content;
+    flex: 0 0 auto;
 }
 
 .payroll-tabbar .nav-link {
-    width: 100%;
     min-height: 36px;
     display: inline-flex;
     align-items: center;
@@ -197,7 +188,7 @@
     gap: 0.45rem;
     white-space: nowrap;
     border-radius: 999px !important;
-    padding: 0.55rem 0.85rem !important;
+    padding: 0.45rem 0.85rem !important;
     color: #475569;
     font-weight: 700;
     font-size: 0.82rem;
@@ -223,12 +214,6 @@
 
 .payroll-tabbar .nav-link.active i {
     color: #ffffff;
-}
-
-@media (max-width: 1199.98px) {
-    .payroll-tabbar .nav-item {
-        flex: 0 0 auto;
-    }
 }
 .payroll-disbursement-header {
     display: flex;
@@ -327,15 +312,19 @@
 }
 
 .payroll-report-kpi {
-    border-left-width: 4px !important;
+    border: 1px solid #e2e8f0 !important;
+    border-left-width: 1px !important;
+    border-top-width: 1px !important;
+    border-right-width: 1px !important;
+    border-bottom-width: 1px !important;
+    background: #ffffff;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
-.payroll-report-kpi-gross { border-left-color: #0284c7 !important; }
-.payroll-report-kpi-net { border-left-color: #16a34a !important; }
-.payroll-report-kpi-deductions { border-left-color: #dc2626 !important; }
-.payroll-report-kpi-eobi { border-left-color: #d97706 !important; }
-.payroll-report-kpi-sessi { border-left-color: #0d9488 !important; }
-.payroll-report-kpi-tax { border-left-color: #7c3aed !important; }
+.payroll-report-kpi:hover {
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06) !important;
+    transform: translateY(-2px);
+}
 
 .payroll-report-kpi-label {
     font-size: 0.72rem;

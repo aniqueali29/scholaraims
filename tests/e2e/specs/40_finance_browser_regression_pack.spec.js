@@ -247,7 +247,8 @@ test.describe('Phase 8 — Real Browser Finance Regression Pack', () => {
       { tab: 'loans', selector: '[data-payroll-tab="loans"]', pane: '#tab-loans' },
       { tab: 'bank', selector: '[data-payroll-tab="bank"]', pane: '#tab-bank' },
       { tab: 'eobi', selector: '[data-payroll-tab="eobi"]', pane: '#tab-eobi' },
-      { tab: 'settings', selector: '[data-payroll-tab="settings"]', pane: '#tab-settings' },
+      { tab: 'reports', selector: '[data-payroll-tab="reports"]', pane: '#tab-reports' },
+      { tab: 'annual', selector: '[data-payroll-tab="annual"]', pane: '#tab-annual' },
       { tab: 'runs', selector: '[data-payroll-tab="runs"]', pane: '#tab-runs' },
     ];
 
@@ -293,9 +294,8 @@ test.describe('Phase 8 — Real Browser Finance Regression Pack', () => {
     await expect(adjModal).toBeHidden({ timeout: 5000 });
 
     // 3. Settings Modals (EOBI, Tax, SESSI)
-    await page.locator('[data-payroll-tab="settings"]').click();
-    await expect(page.locator('#tab-settings')).toBeVisible();
-    await expect(page.locator('#tab-settings')).toHaveClass(/active/);
+    await page.goto('finance-settings?tab=eobi_policy', { waitUntil: 'domcontentloaded' });
+    await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
 
     // EOBI Policy Modal
     await page.locator('#btnAddNewEobi').click();
@@ -307,6 +307,8 @@ test.describe('Phase 8 — Real Browser Finance Regression Pack', () => {
     await expect(eobiModal).toBeHidden({ timeout: 5000 });
 
     // Income Tax Slab Modal
+    await page.goto('finance-settings?tab=tax_statutory', { waitUntil: 'domcontentloaded' });
+    await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
     await page.locator('#btnAddNewTaxSlab').click();
     const taxModal = page.locator('#taxSlabModal');
     await expect(taxModal).toBeVisible({ timeout: 5000 });

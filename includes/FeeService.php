@@ -1725,6 +1725,7 @@ class FeeService {
         $structures = $this->getFeeStructures();
         $fee_plans = $this->getFeePlans();
         $stats = $this->getDashboardMetrics();
+        $feeOnly = in_array($activeTab, ['structures', 'bank_scroll'], true);
 
         // Academic Sessions
         $sessions = [];
@@ -1774,51 +1775,51 @@ class FeeService {
             $c_stmt->close();
         }
 
-        // Expenses List
-        $expenses = $this->getExpenses();
-
-
-        // Staff List & Payroll History
+        $expenses = [];
         $staff_list = [];
-        $st_stmt = $this->conn->prepare("SELECT id, name, email, role, base_salary FROM users WHERE institution_id = ? AND role IN ('staff', 'teacher', 'admin', 'operator') ORDER BY name ASC");
-        if ($st_stmt) {
-            $st_stmt->bind_param("i", $this->institutionId);
-            $st_stmt->execute();
-            $st_res = $st_stmt->get_result();
-            while ($row = $st_res->fetch_assoc()) $staff_list[] = $row;
-            $st_stmt->close();
-        }
-
         $payroll_history = [];
-        $curr_month = (int)date('n');
-        $curr_year = (int)date('Y');
-        $pay_hist_q = "SELECT i.*, r.payroll_month, r.payroll_year, r.run_date, r.status as run_status
-                       FROM staff_payroll_items i
-                       JOIN staff_payroll_runs r ON i.payroll_run_id = r.id AND r.institution_id = i.institution_id
-                       WHERE i.institution_id = ?
-                       ORDER BY r.payroll_year DESC, r.month_number DESC, i.id DESC LIMIT 100";
-        $ph_stmt = $this->conn->prepare($pay_hist_q);
-        if ($ph_stmt) {
-            $ph_stmt->bind_param("i", $this->institutionId);
-            $ph_stmt->execute();
-            $ph_res = $ph_stmt->get_result();
-            while ($row = $ph_res->fetch_assoc()) $payroll_history[] = $row;
-            $ph_stmt->close();
-        }
-
-        // Payroll Stats (Month vs Year)
         $sal_stats = ['this_month' => 0, 'this_year' => 0];
-        $sal_stmt = $this->conn->prepare("SELECT
-            SUM(CASE WHEN r.month_number = ? AND r.payroll_year = ? AND r.status = 'finalized' THEN i.net_salary ELSE 0 END) as this_month,
-            SUM(CASE WHEN r.payroll_year = ? AND r.status = 'finalized' THEN i.net_salary ELSE 0 END) as this_year
-            FROM staff_payroll_items i
-            JOIN staff_payroll_runs r ON i.payroll_run_id = r.id AND r.institution_id = i.institution_id
-            WHERE i.institution_id = ?");
-        if ($sal_stmt) {
-            $sal_stmt->bind_param("iiii", $curr_month, $curr_year, $curr_year, $this->institutionId);
-            $sal_stmt->execute();
-            $sal_stats = $sal_stmt->get_result()->fetch_assoc() ?? ['this_month' => 0, 'this_year' => 0];
-            $sal_stmt->close();
+
+        if (!$feeOnly) {
+            $expenses = $this->getExpenses();
+
+            $st_stmt = $this->conn->prepare("SELECT id, name, email, role, base_salary FROM users WHERE institution_id = ? AND role IN ('staff', 'teacher', 'admin', 'operator') ORDER BY name ASC");
+            if ($st_stmt) {
+                $st_stmt->bind_param("i", $this->institutionId);
+                $st_stmt->execute();
+                $st_res = $st_stmt->get_result();
+                while ($row = $st_res->fetch_assoc()) $staff_list[] = $row;
+                $st_stmt->close();
+            }
+
+            $curr_month = (int)date('n');
+            $curr_year = (int)date('Y');
+            $pay_hist_q = "SELECT i.*, r.payroll_month, r.payroll_year, r.run_date, r.status as run_status
+                           FROM staff_payroll_items i
+                           JOIN staff_payroll_runs r ON i.payroll_run_id = r.id AND r.institution_id = i.institution_id
+                           WHERE i.institution_id = ?
+                           ORDER BY r.payroll_year DESC, r.month_number DESC, i.id DESC LIMIT 100";
+            $ph_stmt = $this->conn->prepare($pay_hist_q);
+            if ($ph_stmt) {
+                $ph_stmt->bind_param("i", $this->institutionId);
+                $ph_stmt->execute();
+                $ph_res = $ph_stmt->get_result();
+                while ($row = $ph_res->fetch_assoc()) $payroll_history[] = $row;
+                $ph_stmt->close();
+            }
+
+            $sal_stmt = $this->conn->prepare("SELECT
+                SUM(CASE WHEN r.month_number = ? AND r.payroll_year = ? AND r.status = 'finalized' THEN i.net_salary ELSE 0 END) as this_month,
+                SUM(CASE WHEN r.payroll_year = ? AND r.status = 'finalized' THEN i.net_salary ELSE 0 END) as this_year
+                FROM staff_payroll_items i
+                JOIN staff_payroll_runs r ON i.payroll_run_id = r.id AND r.institution_id = i.institution_id
+                WHERE i.institution_id = ?");
+            if ($sal_stmt) {
+                $sal_stmt->bind_param("iiii", $curr_month, $curr_year, $curr_year, $this->institutionId);
+                $sal_stmt->execute();
+                $sal_stats = $sal_stmt->get_result()->fetch_assoc() ?? ['this_month' => 0, 'this_year' => 0];
+                $sal_stmt->close();
+            }
         }
 
         // 6-Month Chart Trends
@@ -1873,21 +1874,22 @@ class FeeService {
             $q2->close();
         }
 
-        // Expenses
-        $q3_sql = "SELECT DATE_FORMAT(expense_date, '%b %Y') as m, SUM(amount) as total
-                   FROM expenses
-                   WHERE institution_id = ? AND expense_date BETWEEN ? AND ?
-                   GROUP BY DATE_FORMAT(expense_date, '%Y-%m')";
-        $q3 = $this->conn->prepare($q3_sql);
-        if ($q3) {
-            $q3->bind_param("iss", $this->institutionId, $start_date, $end_date);
-            $q3->execute();
-            $res3 = $q3->get_result();
-            while ($r = $res3->fetch_assoc()) {
-                $key = array_search($r['m'], $months);
-                if ($key !== false) $expense_chart_data[$key] += (float)$r['total'];
+        if (!$feeOnly) {
+            $q3_sql = "SELECT DATE_FORMAT(expense_date, '%b %Y') as m, SUM(amount) as total
+                       FROM expenses
+                       WHERE institution_id = ? AND expense_date BETWEEN ? AND ?
+                       GROUP BY DATE_FORMAT(expense_date, '%Y-%m')";
+            $q3 = $this->conn->prepare($q3_sql);
+            if ($q3) {
+                $q3->bind_param("iss", $this->institutionId, $start_date, $end_date);
+                $q3->execute();
+                $res3 = $q3->get_result();
+                while ($r = $res3->fetch_assoc()) {
+                    $key = array_search($r['m'], $months);
+                    if ($key !== false) $expense_chart_data[$key] += (float)$r['total'];
+                }
+                $q3->close();
             }
-            $q3->close();
         }
 
         return [

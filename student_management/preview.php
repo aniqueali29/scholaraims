@@ -67,7 +67,15 @@ $doc_type = strtolower(trim($_POST['doc_type'] ?? $_GET['doc_type'] ?? 'pdf'));
 // Whitelist checks for supported preview sources.
 $allowedSources = [
     'invoices' => ['permission' => 'fee_invoices'],
-    'fee_reports' => ['permission' => null],
+    'fee_reports' => ['permission' => 'finance'],
+    'fee_heads' => ['permission' => 'finance'],
+    'trial_balance' => ['permission' => 'finance'],
+    'cash_book' => ['permission' => 'finance'],
+    'bank_book' => ['permission' => 'finance'],
+    'voucher_summary' => ['permission' => 'finance'],
+    'fee_reconciliation' => ['permission' => 'finance'],
+    'receivable_aging' => ['permission' => 'finance'],
+    'finance_rollup' => ['permission' => 'finance'],
     'performance' => ['permission' => 'performance'],
     'attendance_records' => ['permission' => 'attendance'],
     'global_attendance' => ['permission' => 'attendance'],
@@ -89,8 +97,9 @@ if (!isset($allowedSources[$source])) {
 
 $userRole = $_SESSION['role'] ?? '';
 $allowedPayrollRoles = ['admin', 'institution_admin', 'accountant'];
+$financeSources = ['fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'finance_rollup'];
 
-if ($source === 'fee_reports') {
+if (in_array($source, $financeSources, true)) {
     $hasPreviewPermission = checkPermission('finance') || checkPermission('fee_invoices') || in_array($userRole, $allowedPayrollRoles, true);
 } elseif ($source === 'staff_payroll') {
     $hasPreviewPermission = in_array($userRole, $allowedPayrollRoles, true) && (checkPermission('finance') || checkPermission('staff_management'));

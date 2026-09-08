@@ -495,4 +495,6 @@
             });
         }
     }
+
+    window.initFinanceCharts = initFinanceCharts;
 })();

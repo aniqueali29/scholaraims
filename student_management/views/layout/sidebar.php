@@ -34,6 +34,7 @@ $show_learning = ($can_see_grading || $can_see_performance || $can_see_homework 
 
 // 5. Finance & Accounts
 $has_finance_module = isModuleEnabled('finance', $institution);
+$can_see_finance_dashboard = $has_finance_module && (checkPermission('finance') || checkPermission('fee_invoices') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin', 'accountant'], true));
 $can_see_fees = $has_finance_module && checkPermission('finance');
 $can_see_expenses = $has_finance_module && checkPermission('finance');
 $can_see_invoices = $has_finance_module && checkPermission('fee_invoices');
@@ -42,7 +43,7 @@ $can_see_payroll = $has_finance_module && (checkPermission('finance') || checkPe
 $can_see_daybook = $has_finance_module && (checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'accountant']));
 $can_see_finance_settings = $has_finance_module && (checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin']));
 $can_see_finance_help = $has_finance_module && ($can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_fee_reports || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || in_array($_SESSION['role'] ?? '', ['super_admin', 'admin', 'institution_admin', 'accountant', 'staff'], true));
-$show_finance = ($can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_fee_reports || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || $can_see_finance_help);
+$show_finance = ($can_see_finance_dashboard || $can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_fee_reports || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || $can_see_finance_help);
 
 // 6. Online Admissions
 $can_see_registration_records = isModuleEnabled('registration', $institution) && checkPermission('registration_records');
@@ -52,9 +53,10 @@ $show_online_admissions = ($can_see_registration_records || $can_see_registratio
 // 7. Exams & IDs
 $can_see_roll_numbers = (checkPermission('admit_card_builder') || checkPermission('student_management') || checkPermission('students') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true));
 $can_see_admit_cards = isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder');
+$can_see_exam_results = (checkPermission('grading') || checkPermission('performance') || checkPermission('student_management') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin', 'staff', 'teacher'], true));
 $can_see_id = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
 $can_see_qr = isModuleEnabled('qr_generator', $institution);
-$show_identity = ($can_see_roll_numbers || $can_see_admit_cards || $can_see_id || $can_see_qr);
+$show_identity = ($can_see_roll_numbers || $can_see_admit_cards || $can_see_exam_results || $can_see_id || $can_see_qr);
 
 // 8. Library
 $has_library_module = isModuleEnabled('library', $institution);
@@ -305,6 +307,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                   <i class="ti ti-chevron-right submenu-arrow"></i>
                 </a>
                 <ul aria-expanded="false" class="collapse first-level" id="submenu-finance">
+                  <?php if ($can_see_finance_dashboard): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="dashboard.php?view=finance" data-module="dashboard_home.php?view=finance">
+                        <span><i class="ti ti-dashboard"></i></span>
+                        <span class="hide-menu">Finance Dashboard</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
                   <?php if ($can_see_fees): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="fees.php" data-module="fees.php">
@@ -436,6 +446,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="admit_card_builder.php" data-module="admit_card_builder.php">
                         <span><i class="ti ti-id-badge"></i></span>
                         <span class="hide-menu">Admit Card Designer</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_exam_results): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="exam_results.php" data-module="exam_results.php">
+                        <span><i class="ti ti-report-analytics"></i></span>
+                        <span class="hide-menu">Exam &amp; Sessional Marks</span>
                       </a>
                     </li>
                   <?php endif; ?>

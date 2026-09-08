@@ -83,45 +83,40 @@
     <!-- Navigation Pills -->
     <ul class="nav nav-pills mb-4 payroll-tabbar" id="payrollTabs" role="tablist" data-tour="payroll-tabs">
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'runs' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-runs" data-payroll-tab="runs" data-tour="payroll-tab-runs">
+            <button class="nav-link <?= $active_tab == 'runs' ? 'active' : '' ?> rounded-pill" data-bs-toggle="tab" data-bs-target="#tab-runs" data-payroll-tab="runs" data-tour="payroll-tab-runs">
                 <i class="fas fa-calendar-alt me-2"></i>Monthly Compilation Runs
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'structures' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-structures" data-payroll-tab="structures" data-tour="payroll-tab-structures">
+            <button class="nav-link <?= $active_tab == 'structures' ? 'active' : '' ?> rounded-pill" data-bs-toggle="tab" data-bs-target="#tab-structures" data-payroll-tab="structures" data-tour="payroll-tab-structures">
                 <i class="fas fa-sliders-h me-2"></i>Structures
             </button>
         </li>
 
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'loans' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-loans" data-payroll-tab="loans" data-tour="payroll-tab-loans">
+            <button class="nav-link <?= $active_tab == 'loans' ? 'active' : '' ?> rounded-pill" data-bs-toggle="tab" data-bs-target="#tab-loans" data-payroll-tab="loans" data-tour="payroll-tab-loans">
                 <i class="fas fa-hand-holding-dollar me-2"></i>Loans
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'bank' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-bank" data-payroll-tab="bank" data-tour="payroll-tab-bank">
+            <button class="nav-link <?= $active_tab == 'bank' ? 'active' : '' ?> rounded-pill" data-bs-toggle="tab" data-bs-target="#tab-bank" data-payroll-tab="bank" data-tour="payroll-tab-bank">
                 <i class="fas fa-university me-2"></i>Bank Transfer Schedule
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'eobi' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-eobi" data-payroll-tab="eobi" data-tour="payroll-tab-eobi">
+            <button class="nav-link <?= $active_tab == 'eobi' ? 'active' : '' ?> rounded-pill" data-bs-toggle="tab" data-bs-target="#tab-eobi" data-payroll-tab="eobi" data-tour="payroll-tab-eobi">
                 <i class="fas fa-receipt me-2"></i>EOBI Statutory Schedule
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'reports' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-reports" data-payroll-tab="reports" data-tour="payroll-tab-reports">
+            <button class="nav-link <?= $active_tab == 'reports' ? 'active' : '' ?> rounded-pill" data-bs-toggle="tab" data-bs-target="#tab-reports" data-payroll-tab="reports" data-tour="payroll-tab-reports">
                 <i class="fas fa-chart-pie me-2"></i>Payroll &amp; Statutory Reports
             </button>
         </li>
         <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'annual' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#tab-annual" data-payroll-tab="annual" data-tour="payroll-tab-annual">
+            <button class="nav-link <?= $active_tab == 'annual' ? 'active' : '' ?> rounded-pill" data-bs-toggle="tab" data-bs-target="#tab-annual" data-payroll-tab="annual" data-tour="payroll-tab-annual">
                 <i class="fas fa-file-invoice-dollar me-2"></i>Annual Returns &amp; Certificates
             </button>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link rounded-pill px-4 text-decoration-none js-load-module" href="finance_settings.php?tab=salary_policy" data-module="finance_settings?tab=salary_policy">
-                <i class="fas fa-gear me-2"></i>Finance Settings
-            </a>
         </li>
     </ul>
 

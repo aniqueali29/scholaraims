@@ -25,7 +25,7 @@ class ExamPolicyService {
         $isActive = array_key_exists('is_active', $data) ? (!empty($data['is_active']) ? 1 : 0) : 1;
         $components = array_values($data['components'] ?? []);
         $clearanceRules = array_values($data['clearance_rules'] ?? []);
-        $policyId = (int)($data['id'] ?? 0);
+        $policyId = (int)($data['id'] ?? ($data['policy_id'] ?? 0));
 
         if ($name === '' || $boardLabel === '' || $resultLabel === '') {
             return ['success' => false, 'message' => 'Policy name, board label, and result label are required.'];
@@ -111,7 +111,7 @@ class ExamPolicyService {
             }
 
             $this->conn->commit();
-            return ['success' => true, 'id' => $policyId];
+            return ['success' => true, 'id' => $policyId, 'policy_id' => $policyId];
         } catch (Throwable $e) {
             $this->conn->rollback();
             return ['success' => false, 'message' => $e->getMessage()];
@@ -132,6 +132,131 @@ class ExamPolicyService {
         $policy['components'] = $this->getComponents((int)$policy['id']);
         $policy['clearance_rules'] = $this->getClearanceRules((int)$policy['id']);
         return $policy;
+    }
+
+    /**
+     * Get all active policies for the tenant
+     */
+    public function getAllPolicies(): array {
+        $stmt = $this->conn->prepare("SELECT * FROM exam_policies WHERE institution_id = ? AND is_active = 1 ORDER BY is_default DESC, name ASC");
+        $stmt->bind_param('i', $this->institutionId);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        foreach ($rows as &$row) {
+            $row['components'] = $this->getComponents((int)$row['id']);
+            $row['clearance_rules'] = $this->getClearanceRules((int)$row['id']);
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * Get single policy by ID
+     */
+    public function getPolicyById(int $policyId): ?array {
+        return $this->getPolicy($policyId);
+    }
+
+    /**
+     * Standard exam policy presets
+     */
+    public static function getPresets(): array {
+        return [
+            'sessional_board_20_80' => [
+                'name' => 'Sessional (20%) + Board Exam (80%)',
+                'board_label' => 'Board Exam',
+                'result_label' => 'Final Result',
+                'pass_percentage' => 40.00,
+                'grace_marks_limit' => 5.00,
+                'components' => [
+                    [
+                        'component_key' => 'sessional',
+                        'label' => 'Sessional Marks',
+                        'weight_percentage' => 20.00,
+                        'max_marks' => 100.00,
+                        'sort_order' => 1
+                    ],
+                    [
+                        'component_key' => 'board',
+                        'label' => 'Board Exam Marks',
+                        'weight_percentage' => 80.00,
+                        'max_marks' => 100.00,
+                        'sort_order' => 2
+                    ],
+                ]
+            ],
+            'practical_theory_40_60' => [
+                'name' => 'Practical (40%) + Theory (60%)',
+                'board_label' => 'Board Exam',
+                'result_label' => 'Final Result',
+                'pass_percentage' => 40.00,
+                'grace_marks_limit' => 5.00,
+                'components' => [
+                    [
+                        'component_key' => 'practical',
+                        'label' => 'Practical Marks',
+                        'weight_percentage' => 40.00,
+                        'max_marks' => 100.00,
+                        'sort_order' => 1
+                    ],
+                    [
+                        'component_key' => 'theory',
+                        'label' => 'Theory Marks',
+                        'weight_percentage' => 60.00,
+                        'max_marks' => 100.00,
+                        'sort_order' => 2
+                    ],
+                ]
+            ],
+            'equal_split_50_50' => [
+                'name' => 'Internal (50%) + External (50%)',
+                'board_label' => 'Board Exam',
+                'result_label' => 'Final Result',
+                'pass_percentage' => 40.00,
+                'grace_marks_limit' => 0.00,
+                'components' => [
+                    [
+                        'component_key' => 'internal',
+                        'label' => 'Internal Assessment',
+                        'weight_percentage' => 50.00,
+                        'max_marks' => 100.00,
+                        'sort_order' => 1
+                    ],
+                    [
+                        'component_key' => 'external',
+                        'label' => 'External Exam',
+                        'weight_percentage' => 50.00,
+                        'max_marks' => 100.00,
+                        'sort_order' => 2
+                    ],
+                ]
+            ]
+        ];
+    }
+
+    /**
+     * Ensure at least one default policy exists for the tenant
+     */
+    public function ensureDefaultPolicy(): array {
+        $existing = $this->getDefaultPolicy();
+        if ($existing) {
+            return $existing;
+        }
+
+        $presets = self::getPresets();
+        $defaultPreset = $presets['sessional_board_20_80'];
+        $defaultPreset['is_default'] = 1;
+        $defaultPreset['is_active'] = 1;
+
+        $res = $this->savePolicy($defaultPreset);
+        if ($res['success'] && !empty($res['id'])) {
+            return $this->getPolicy((int)$res['id']) ?? [];
+        }
+
+        return [];
     }
 
     /**

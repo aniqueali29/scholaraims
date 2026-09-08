@@ -1,6 +1,6 @@
 <?php
 /**
- * ScholarAIMS - Finance & Fee Management Controller
+ * ScholarAIMS - Fee Management Controller
  * Clean, decoupled controller handling routing, AJAX dispatching, and view orchestration.
  */
 
@@ -16,9 +16,9 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 require_once('../includes/app_context.php');
-require_once('../includes/database_rate_limiter.php'); 
-require_once('../includes/student_security_helpers.php'); 
-require_once('../includes/FeeService.php'); 
+require_once('../includes/database_rate_limiter.php');
+require_once('../includes/student_security_helpers.php');
+require_once('../includes/FeeService.php');
 
 $rateLimiter = new DatabaseRateLimiter($conn);
 $securityHelper = new SecurityHelper($conn);
@@ -318,22 +318,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $feeService->exportInvoicesCsv($_POST);
             exit;
 
-        // --- Expenses ---
-        case 'add_expense':
-            $response = $feeService->addExpense(
-                trim($_POST['title'] ?? ''),
-                substr(strip_tags(trim($_POST['category'] ?? 'General')), 0, 100),
-                floatval($_POST['amount'] ?? 0),
-                $_POST['expense_date'] ?? date('Y-m-d'),
-                trim($_POST['description'] ?? ''),
-                $userId,
-                $userEmail
-            );
-            break;
-
-        case 'delete_expense':
-            $response = $feeService->deleteExpense(intval($_POST['id'] ?? 0), $userEmail);
-            break;
 
         // --- Finance Settings ---
         case 'save_settings':
@@ -407,14 +391,6 @@ $fee_plans          = $dashboardData['fee_plans'];
 $sessions           = $dashboardData['sessions'];
 $departments        = $dashboardData['departments'];
 $class_list         = $dashboardData['class_list'];
-$expenses           = $dashboardData['expenses'];
-$staff_list         = $dashboardData['staff_list'];
-$payroll_history    = $dashboardData['payroll_history'];
-$sal_stats          = $dashboardData['sal_stats'];
-$months             = $dashboardData['months'];
-$billed_data        = $dashboardData['billed_data'];
-$collected_data     = $dashboardData['collected_data'];
-$expense_chart_data = $dashboardData['expense_chart_data'];
 $stats              = $dashboardData['stats'];
 
 if (!$isAjax): ?>
@@ -468,8 +444,8 @@ if (!$isAjax): ?>
 
 </div>
 
-<!-- Modals Partial -->
-<?php include(__DIR__ . '/views/fees/modals.php'); ?>
+<!-- Fee Management Modals -->
+<?php $includeExpenseModals = false; include(__DIR__ . '/views/fees/modals.php'); ?>
 
 <!-- Externalized Client JavaScript -->
 <script nonce="<?= CSP_NONCE ?>">

@@ -749,6 +749,148 @@ class FinanceOverviewService {
     }
 
     /**
+     * Get Today's Fee Collections Total (PKR)
+     */
+    public function getTodayFeeCollections(): float {
+        $today = (new DateTimeImmutable('now', $this->timezone ?: new DateTimeZone(date_default_timezone_get())))->format('Y-m-d');
+        $sql = "
+            SELECT COALESCE(SUM(p.amount), 0) as today_collected
+            FROM fee_payments p
+            WHERE p.institution_id = ?
+              AND (p.status IN ('captured', 'success') OR p.status IS NULL)
+              AND COALESCE(p.payment_date, DATE(p.created_at)) = ?
+        ";
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return 0.0;
+        }
+        $stmt->bind_param("is", $this->institutionId, $today);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return round((float)($res['today_collected'] ?? 0.0), 2);
+    }
+
+    /**
+     * Get 6-Month Inflow vs Outflow Cashflow Trends
+     */
+    public function getMonthlyFinancialTrends(int $monthCount = 6): array {
+        $months = [];
+        $monthKeys = [];
+        $inflows = [];
+        $expenses = [];
+        $payroll = [];
+        $outflows = [];
+        $net = [];
+
+        for ($i = $monthCount - 1; $i >= 0; $i--) {
+            $date = strtotime("-$i months");
+            $mLabel = date('M Y', $date);
+            $mKey = date('Y-m', $date);
+            $months[] = $mLabel;
+            $monthKeys[$mKey] = count($months) - 1;
+            $inflows[] = 0.0;
+            $expenses[] = 0.0;
+            $payroll[] = 0.0;
+            $outflows[] = 0.0;
+            $net[] = 0.0;
+        }
+
+        $startDate = date('Y-m-01', strtotime("-" . ($monthCount - 1) . " months"));
+        $endDate = date('Y-m-t');
+
+        // 1. Fee Inflows by payment date
+        $feeSql = "
+            SELECT DATE_FORMAT(COALESCE(p.payment_date, DATE(p.created_at)), '%Y-%m') as ym,
+                   COALESCE(SUM(p.amount), 0) as total
+            FROM fee_payments p
+            WHERE p.institution_id = ?
+              AND (p.status IN ('captured', 'success') OR p.status IS NULL)
+              AND COALESCE(p.payment_date, DATE(p.created_at)) BETWEEN ? AND ?
+            GROUP BY ym
+        ";
+        $feeStmt = $this->conn->prepare($feeSql);
+        if ($feeStmt) {
+            $feeStmt->bind_param("iss", $this->institutionId, $startDate, $endDate);
+            $feeStmt->execute();
+            $res = $feeStmt->get_result();
+            while ($r = $res->fetch_assoc()) {
+                $ym = $r['ym'];
+                if (isset($monthKeys[$ym])) {
+                    $idx = $monthKeys[$ym];
+                    $inflows[$idx] = round((float)$r['total'], 2);
+                }
+            }
+            $feeStmt->close();
+        }
+
+        // 2. Operational Expenses
+        $expSql = "
+            SELECT DATE_FORMAT(expense_date, '%Y-%m') as ym,
+                   COALESCE(SUM(amount), 0) as total
+            FROM expenses
+            WHERE institution_id = ?
+              AND status IN ('approved', 'paid')
+              AND expense_date BETWEEN ? AND ?
+            GROUP BY ym
+        ";
+        $expStmt = $this->conn->prepare($expSql);
+        if ($expStmt) {
+            $expStmt->bind_param("iss", $this->institutionId, $startDate, $endDate);
+            $expStmt->execute();
+            $res = $expStmt->get_result();
+            while ($r = $res->fetch_assoc()) {
+                $ym = $r['ym'];
+                if (isset($monthKeys[$ym])) {
+                    $idx = $monthKeys[$ym];
+                    $expenses[$idx] = round((float)$r['total'], 2);
+                }
+            }
+            $expStmt->close();
+        }
+
+        // 3. Payroll Outflows
+        $paySql = "
+            SELECT DATE_FORMAT(run_date, '%Y-%m') as ym,
+                   COALESCE(SUM(total_net_payable), 0) as total
+            FROM staff_payroll_runs
+            WHERE institution_id = ?
+              AND status IN ('finalized', 'disbursed')
+              AND run_date BETWEEN ? AND ?
+            GROUP BY ym
+        ";
+        $payStmt = $this->conn->prepare($paySql);
+        if ($payStmt) {
+            $payStmt->bind_param("iss", $this->institutionId, $startDate, $endDate);
+            $payStmt->execute();
+            $res = $payStmt->get_result();
+            while ($r = $res->fetch_assoc()) {
+                $ym = $r['ym'];
+                if (isset($monthKeys[$ym])) {
+                    $idx = $monthKeys[$ym];
+                    $payroll[$idx] = round((float)$r['total'], 2);
+                }
+            }
+            $payStmt->close();
+        }
+
+        // Compute total outflows and net cashflow
+        for ($i = 0; $i < count($months); $i++) {
+            $outflows[$i] = round($expenses[$i] + $payroll[$i], 2);
+            $net[$i] = round($inflows[$i] - $outflows[$i], 2);
+        }
+
+        return [
+            'months'   => $months,
+            'inflows'  => $inflows,
+            'outflows' => $outflows,
+            'net'      => $net,
+            'expenses' => $expenses,
+            'payroll'  => $payroll,
+        ];
+    }
+
+    /**
      * Export Finance Overview Rollup to CSV (Formula-Injection Protected)
      */
     public function exportFinanceOverviewCsv(array $filters = [], string $institutionName = ''): void {

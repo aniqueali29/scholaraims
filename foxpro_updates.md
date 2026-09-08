@@ -34,7 +34,7 @@ Every finance feature must follow the project baseline:
 | Daybook vouchers | `vouch.dbf`, `cash_rec.scx`, `bank_rec.scx` | `DaybookService.php`, `student_management/daybook.php` | Implemented | CRV, BRV, CPV, BPV, JV, voucher types, account heads, cashbook/bankbook summary. |
 | Balanced voucher posting | Daybook ledger | `DaybookService.php` | Implemented | Debit/credit validation, transaction use, tenant-scoped voucher numbering, duplicate source guard. |
 | Admit card fee blocking | `exam_3rd_conv_print.scx` | `includes/ExamPolicyService.php` | Implemented | Configurable clearance rules tied to fee heads/invoice balances. |
-| SBTE/session marks policy | `sessional.scx`, `marks.scx`, `result.scx` | `ExamPolicyService.php` | Implemented / policy-level | Configurable assessment components and grace rules exist. |
+| SBTE/session marks policy & results | `sessional.scx`, `marks.scx`, `result.scx` | `ExamPolicyService.php`, `ExamResultService.php`, `exam_results.php` | Implemented | Continuous sessional assessment, board written & practical marks entry, 20/80 and 40/60 weighted compilation, grace marks engine, withheld/absent flags, result gazette, and multi-tenant isolation. |
 | Staff loans/advances | `ADVANCE.DBF`, `loan.DBF`, `tax_leaves.DBF` | `PayrollService.php`, payroll Loans & Advances tab, `staff_loan_accounts`, `staff_loan_recoveries` | Implemented | Tenant-scoped loan/advance accounts with manual recoveries, pause/resume, and ledger tracking. |
 | Excess leave deduction | `tax_leaves.DBF` | `PayrollService.php`, `payroll_settings`, `staff_payroll_month_adjustments` | Implemented | Configurable salary day divisor (default 30), paid leave allowance, gross or basic basis, tenant-scoped month adjustments, and manual override guard. |
 | Late joining deduction | `tax_leaves.DBF` | `PayrollService.php`, `users.joining_date` | Implemented | Automatic pro-ration from join date (deducts non-worked pre-joining days) using configured divisor and basis. |
@@ -385,6 +385,27 @@ If the next task is release-focused, run **Production Distribution & Packaging V
 
 If the next task is feature-focused, start from the paused backlog above, preferably **SBTE Examination & Sessional Marks Full Module**.
 ## Update Log
+
+### 2026-09-08 — Module E: SBTE Examination & Sessional Marks Hardening & Review Fixes
+
+Completed hardening, isolation checks, and review fixes for the Exam & Sessional Marks module:
+
+- **Schema Canonicalization**:
+  - Reconciled `install/schema.sql` so that `exam_policies`, `exam_policy_components`, `admit_card_clearance_rules`, and `examination_results` have exactly one canonical table definition, index block, and `AUTO_INCREMENT` block.
+  - Removed duplicate `CREATE TABLE` blocks.
+- **Fail-Closed Academic Session Validation**:
+  - Hardened `ExamResultService::saveMarks()` and `ExamResultService::getSubjectRoster()` to verify `academic_session_id` belongs to the requesting institution via `SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1`.
+  - Blocks cross-tenant or invalid session IDs before any mark upsert or roster query.
+- **Precision Subject Roster Selection**:
+  - Refined `ExamResultService::getSubjectRoster()` to filter by `class_name`, `section`, and `technology_id` when populated on the subject.
+  - Ensures students in other sections or technologies are not over-selected, while unrestricted subjects (where section/tech is empty or null) retain valid enrolled students.
+- **Policy Save Response & Edit Flow Parity**:
+  - Updated `ExamPolicyService::savePolicy()` to safely read `$policyId = (int)($data['id'] ?? ($data['policy_id'] ?? 0))` and return `['success' => true, 'id' => $policyId, 'policy_id' => $policyId]`.
+  - Updated `student_management/exam_results_ajax.php` to propagate both `id` and `policy_id`.
+  - Updated `student_management/assets/js/exam_results.js` to populate `currentPolicy` in the modal on edit, transmit `policy_id`, and update the existing policy dropdown option without creating duplicates.
+- **Verification & Test Suite**:
+  - Added test assertions to `tests/test_exam_result_service.php` covering session tenant validation, section/technology roster filtering, `savePolicy` returning `policy_id`, and in-place policy edits. All 30+ assertions passed.
+  - Passed route security audit (`tools/audit_route_security.php`), PHP/JS linter checks, and Playwright E2E spec `specs/31_exam_results_and_sessional_marks.spec.js`.
 
 ### 2026-09-07 — Finance Reports & Analytics Hub Phases 1-3 Consolidation
 
@@ -975,3 +996,101 @@ Cleanly deconstructed and decoupled "Online Admissions" concerns from "Exams & I
   - Permission matrix verification: `tests/test_permission_access_matrix.php` 100% PASS.
   - Endpoint security audit: `tests/test_endpoint_security_guards.php` and `tools/audit_route_security.php` 100% PASS.
   - Playwright browser E2E test suites passed: `specs/02_spa_navigation.spec.js`, `specs/13_admissions_dashboard_mvp.spec.js`, and `specs/30_admissions_lifecycle_and_quotas.spec.js`.
+
+---
+
+### Module E: SBTE Examination & Sessional Marks Module
+
+**Legacy FoxPro Source Logic Reference**: `sessional.scx`, `marks.scx`, `result.scx`, `dit.dbf`.
+
+#### 1. What Was Implemented
+- **Canonical Database Schema & Idempotent Migration**:
+  - Created modular migration `includes/migrations/list/m060_examination_results.php` and updated `install/schema.sql` (along with base `exam_policies`, `exam_policy_components`, and `admit_card_clearance_rules` definitions for fresh installs).
+  - Schema captures:
+    - Primary key and multi-tenant unique index: `(institution_id, academic_session_id, student_id, subject_id)`.
+    - Component marks: `sessional_marks`, `board_marks`, `theory_marks`, `practical_marks`, and arbitrary extensible JSON `component_marks`.
+    - Weighted compilation fields: `raw_percentage`, `weighted_percentage`, `grace_marks`, `final_percentage`, `grade`, and `status`.
+    - Status enum: `'not_entered'`, `'pass'`, `'fail'`, `'grace'`, `'absent'`, `'withheld'`.
+    - Audit & exception flags: `is_absent`, `is_withheld`, `withheld_reason`, `remarks`, `entered_by`, and timestamps.
+- **Dedicated Domain Service Layer (`includes/ExamResultService.php`)**:
+  - `getSubjectRoster(int $sessionId, int $subjectId, ?int $policyId = null)`: Tenant-scoped lookup of active students in subject class, left-joining existing marks and decoding component marks JSON.
+  - `saveMarks(int $sessionId, int $subjectId, array $entries, ?int $policyId = null, ?int $userId = null)`: Bulk upsert utilizing prepared SQL with `ON DUPLICATE KEY UPDATE`. Implements 20/80 (sessional/board) and 40/60 (practical/theory) weighted ratio evaluation, automated conditional grace mark award (up to 5 marks or configured policy limit), letter grade resolution (`A+`, `A`, `B`, `C`, `D`, `F`), and status assignment.
+  - `calculateComponentScore(array $componentMarks, array $policy)`: Reusable mathematical score compilation engine verifying all policy components, accumulating weighted contribution, determining shortfall, and applying allowable grace marks.
+  - `setResultStatus(int $resultId, string $status, ?string $reason = null)`: Dedicated status mutator supporting result withholding with audit reason and absent toggling.
+  - `getSubjectSummary(int $sessionId, int $subjectId)`: Aggregates real-time statistics (total records, pass count, grace count, fail count, absent count, withheld count, pass rate %, average score, highest, lowest).
+  - `deleteResult(int $resultId)`: Tenant-scoped result record deletion.
+- **Exam Policy Extension (`includes/ExamPolicyService.php`)**:
+  - Extended with policy getters (`getAllPolicies`, `getPolicyById`), preset catalog (`getPresets` including `sessional_board_20_80`, `practical_theory_40_60`, and `equal_split_50_50`), and `ensureDefaultPolicy` for zero-configuration tenant onboarding.
+- **Orchestration Controllers & Views**:
+  - `student_management/exam_results.php`: Clean orchestrator controller fetching sessions, subjects, and policies, validating role/permissions, and rendering the presentation layout.
+  - `student_management/exam_results_ajax.php`: AJAX dispatcher handling `get_roster`, `save_marks`, `set_status`, `get_summary`, `save_policy`, and `export_csv` with CSRF protection and role authorization.
+  - Modular View Partials (`student_management/views/exam_results/`):
+    - `header.php`: Title, breadcrumbs (`Dashboard > Exams & IDs > Exam & Sessional Marks`), dynamic board label, and action triggers.
+    - `stats_kpi.php`: 4 KPI metric cards (Total Students, Passed with pass rate, Grace Awarded, Attention Required).
+    - `filter_bar.php`: Academic Session, Subject, Policy dropdowns, student search filter, and interactive status filter pills (`All`, `Passed`, `Grace`, `Failed`, `Absent`, `Withheld`, `Not Entered`).
+    - `marks_table.php`: Roster table with sticky headers, dynamic component input columns, real-time calculation preview, grade badges, status pills, and dropdown actions.
+    - `policy_modal.php`: Modal for configuring assessment component weights, pass thresholds, and grace limits with one-click presets.
+    - `withhold_modal.php`: Dedicated modal for withholding student results with required reason tracking.
+    - `layout.php`: Master container partial linking CSS and JS.
+- **Frontend Assets**:
+  - `student_management/assets/css/exam_results.css`: Modern UI styling with color-coded grade badges, input focus highlights, changed-input indicators, and responsive card geometry.
+  - `student_management/assets/js/exam_results.js`: Real-time calculation preview engine updating weighted score, grace awarded, final score, and grade on every keystroke; batch save mechanism with CSRF tokens; modal handlers; live table search; and client-side status filtering.
+- **Navigation, Modular Catalogue & Clean Routing**:
+  - `student_management/views/layout/sidebar.php`: Registered under Category 7 (Exams & IDs) as "Exam & Sessional Marks" (`ti ti-report-analytics`).
+  - `includes/ModuleService.php`: Added `exam_results` module definition to catalogue.
+  - `includes/url_helpers.php`: Registered `'exam_results' => 'exam-results'`.
+  - `.htaccess` & `student_management/.htaccess`: Configured clean rewrite rules (`/exam-results` -> `student_management/index.php?module=exam_results.php` and AJAX proxy).
+  - `student_management/assets/js/app_router.js`: Registered `exam_results` in `MODULE_SHORT_NAMES`.
+
+#### 2. What Remains
+- Cross-subject cumulative student result cards / consolidated transcript layouts (Phase 2 of Module E).
+- Final cutover ETL data importer verification (Module G).
+
+#### 3. Files Changed / Added
+- **New Files**:
+  - `includes/ExamResultService.php`
+  - `includes/migrations/list/m060_examination_results.php`
+  - `student_management/exam_results.php`
+  - `student_management/exam_results_ajax.php`
+  - `student_management/views/exam_results/header.php`
+  - `student_management/views/exam_results/stats_kpi.php`
+  - `student_management/views/exam_results/filter_bar.php`
+  - `student_management/views/exam_results/marks_table.php`
+  - `student_management/views/exam_results/policy_modal.php`
+  - `student_management/views/exam_results/withhold_modal.php`
+  - `student_management/views/exam_results/layout.php`
+  - `student_management/assets/css/exam_results.css`
+  - `student_management/assets/js/exam_results.js`
+  - `tests/test_exam_result_service.php`
+  - `tests/e2e/specs/31_exam_results_and_sessional_marks.spec.js`
+- **Modified Files**:
+  - `includes/ExamPolicyService.php`
+  - `includes/ModuleService.php`
+  - `includes/url_helpers.php`
+  - `install/schema.sql`
+  - `student_management/views/layout/sidebar.php`
+  - `student_management/assets/js/app_router.js`
+  - `.htaccess`
+  - `student_management/.htaccess`
+  - `foxpro_updates.md`
+
+#### 4. Tests Run & Verification
+- **PHP Syntax (`php -l`)**: 100% PASS across all 18 touched PHP files (0 syntax errors).
+- **JavaScript Syntax (`node -c`)**: 100% PASS on `exam_results.js` and `app_router.js`.
+- **Code Style (`git diff --check`)**: 100% PASS with 0 whitespace errors.
+- **Exam Policy Unit Test (`tests/test_exam_policy_service.php`)**: 100% PASS (28 assertions verified).
+- **Exam Result Service Unit Test (`tests/test_exam_result_service.php`)**: 100% PASS (28 assertions verified):
+  - 20/80 sessional to board weighted compilation verified.
+  - 40/60 practical to theory alternative ratio compilation verified.
+  - Grace marks evaluation (&le; 5 marks awarded, > 5 marks failed) verified.
+  - Absent and Withheld flags with reason verified.
+  - Multi-tenant cross-boundary isolation (read, write, status, delete) verified.
+- **Route Security Audit (`tools/audit_route_security.php`)**: 100% PASS (all endpoints secured).
+- **Modernization Audit (`tools/audit_modernization.php`)**: 100% PASS (16 PHP files, 2 JS files, UI & CSS consistency, backup archive & restore drill).
+- **Playwright Browser E2E Tests**:
+  - `specs/02_spa_navigation.spec.js`: 18/18 PASS (0 failed).
+  - `specs/31_exam_results_and_sessional_marks.spec.js`: 2/2 PASS (page layout, KPI metrics, filter controls, policy modal, and preset builder).
+
+#### 5. Product-Neutrality Notes
+- Visible user-facing UI labels use strictly product-neutral terminology: "Board Exam", "Sessional Marks", "Exam Results", "Theory Marks", "Practical Marks", "Examination & Sessional Policy".
+- The board authority name is dynamically resolved per tenant via `ExamPolicyService::resolveBoardLabel()` (e.g. defaulting to configured Board Exam or custom board) without hardcoding SBTE or institute-specific strings in client-facing layouts.

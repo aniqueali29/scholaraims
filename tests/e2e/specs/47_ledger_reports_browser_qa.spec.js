@@ -102,4 +102,40 @@ test.describe('Phase 5 — General Ledger & Daybook Analytics Browser QA Suite',
     const windowWidth = await page.evaluate(() => window.innerWidth);
     expect(bodyWidth).toBeLessThanOrEqual(windowWidth + 5);
   });
+
+  test('47.03: Export Ledger dropdown actions open document preview without invalid preview source error', async ({ page }) => {
+    const errorMonitor = new ErrorMonitor(page);
+
+    await page.goto('fee-reports', { waitUntil: 'domcontentloaded' });
+    await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+    await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
+
+    const ledgerTabBtn = page.locator('#tab-ledger-btn');
+    await ledgerTabBtn.click();
+    await expect(page.locator('#tab-ledger')).toBeVisible();
+
+    // Open Export Ledger dropdown
+    const exportDropdownBtn = page.locator('#tab-ledger .dropdown-toggle:has-text("Export Ledger")');
+    await exportDropdownBtn.click();
+
+    const tbPdfOption = page.locator('button[data-ledger-export="trial_balance"][data-doc-type="pdf"]');
+    await expect(tbPdfOption).toBeVisible();
+
+    // Trigger PDF preview popup
+    const [previewPage] = await Promise.all([
+      page.context().waitForEvent('page'),
+      tbPdfOption.click()
+    ]);
+
+    await previewPage.waitForLoadState('domcontentloaded');
+    await expect(previewPage.locator('body')).not.toContainText('Invalid preview source requested');
+    await expect(previewPage.locator('.preview-title')).toContainText('Trial Balance Report');
+    await expect(previewPage.locator('.doc-pill-pdf')).toBeVisible();
+
+    const path = require('path');
+    await previewPage.screenshot({ path: path.resolve(__dirname, '../../../playwright-screenshots/trial_balance_preview_fixed.png'), fullPage: false });
+    await previewPage.close();
+
+    errorMonitor.assertNoErrors();
+  });
 });

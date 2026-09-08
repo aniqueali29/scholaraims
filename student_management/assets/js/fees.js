@@ -2054,8 +2054,12 @@
         if (!container || !rowsTbody) return;
 
         rowsTbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Loading batch transactions...</td></tr>';
-        container.classList.remove('d-none');
-        container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+        // Show centered Bootstrap modal without jumping or scrolling the page
+        if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            const modalInstance = bootstrap.Modal.getOrCreateInstance(container);
+            modalInstance.show();
+        }
 
         const fd = new FormData();
         fd.append('action', 'get_bank_scroll_batch_rows');
@@ -2080,8 +2084,18 @@
 
                 if (idBadge) idBadge.textContent = `Batch #${batch.id}`;
                 if (fnEl) fnEl.textContent = batch.original_filename;
-                if (metaEl) metaEl.textContent = `Bank: ${batch.bank_name || 'N/A'} | Statement Date: ${batch.statement_date || 'N/A'} | Uploaded by: ${batch.uploader_name || batch.uploader_email || 'System'}`;
-
+                if (metaEl) {
+                    const bName = escapeHtml(batch.bank_name || 'N/A');
+                    const sDate = escapeHtml(batch.statement_date || 'N/A');
+                    const uName = escapeHtml(batch.uploader_name || batch.uploader_email || 'System');
+                    metaEl.innerHTML = `
+                        <span class="bank-scroll-meta-item"><i class="fas fa-university text-primary opacity-75 me-1"></i><strong>Bank:</strong>&nbsp;${bName}</span>
+                        <span class="bank-scroll-meta-dot">•</span>
+                        <span class="bank-scroll-meta-item"><i class="far fa-calendar-alt text-primary opacity-75 me-1"></i><strong>Date:</strong>&nbsp;${sDate}</span>
+                        <span class="bank-scroll-meta-dot">•</span>
+                        <span class="bank-scroll-meta-item"><i class="far fa-user text-primary opacity-75 me-1"></i><strong>Uploaded by:</strong>&nbsp;${uName}</span>
+                    `;
+                }
                 // Update filter pill counts
                 const counts = { all: currentBatchRows.length, matched: 0, partial: 0, duplicate: 0, unmatched: 0, invalid: 0, posted: 0 };
                 currentBatchRows.forEach(r => {
@@ -2271,7 +2285,7 @@
         const form = document.createElement('form');
         form.method = 'POST';
         form.action = 'fees.php';
-        form.style.display = 'none';
+        form.className = 'd-none';
 
         const aInput = document.createElement('input');
         aInput.type = 'hidden';
@@ -2328,7 +2342,10 @@
 
             if (e.target.closest('#btnCloseBatchReview')) {
                 const container = document.getElementById('batchReviewContainer');
-                if (container) container.classList.add('d-none');
+                if (container && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                    const m = bootstrap.Modal.getInstance(container);
+                    if (m) m.hide();
+                }
                 activeBatchId = null;
                 return;
             }
@@ -2360,6 +2377,14 @@
         bankScrollTabBtn.dataset.listenerBound = 'true';
         bankScrollTabBtn.addEventListener('shown.bs.tab', function() {
             window.loadScrollBatches();
+        });
+    }
+
+    const reviewModalEl = document.getElementById('batchReviewContainer');
+    if (reviewModalEl && !reviewModalEl.dataset.reviewModalBound) {
+        reviewModalEl.dataset.reviewModalBound = 'true';
+        reviewModalEl.addEventListener('hidden.bs.modal', function() {
+            activeBatchId = null;
         });
     }
 

@@ -732,7 +732,7 @@
 </div>
 
 <!-- 13. RECORD EXPENSE MODAL -->
-<?php include __DIR__ . '/modal_expense.php'; ?>
+<?php if ($includeExpenseModals ?? true) include __DIR__ . '/modal_expense.php'; ?>
 
 <!-- 14. BATCH EMAIL PROGRESS MODAL -->
 <div class="modal fade" id="emailProgressModal" data-bs-backdrop="static">

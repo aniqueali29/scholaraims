@@ -1293,3 +1293,301 @@
     border: 1px solid #fde68a;
     border-radius: 16px;
 }
+
+/* ==========================================================================
+   24. Bank Statement Scroll Review Modal Styles
+   ========================================================================== */
+#batchReviewContainer .modal-dialog {
+    width: 95vw;
+    max-width: 1420px;
+    margin: 1.5rem auto;
+}
+
+#batchReviewContainer .modal-content {
+    border: none;
+    border-radius: 1rem;
+    box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+}
+
+.bank-scroll-review-header {
+    background: #ffffff;
+    border-bottom: 1px solid #eef2f6;
+    padding: 1.25rem 1.75rem;
+}
+
+.bank-scroll-icon-box {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: rgba(75, 73, 172, 0.1);
+    color: #4B49AC;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.bank-scroll-review-title-wrap {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.bank-scroll-batch-badge {
+    background-color: rgba(75, 73, 172, 0.1);
+    color: #4B49AC;
+    border: 1px solid rgba(75, 73, 172, 0.25);
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 0.35rem 0.75rem;
+}
+
+.bank-scroll-review-title {
+    color: #0f172a;
+    font-size: 1.15rem;
+    font-weight: 700;
+    max-width: min(850px, 70vw);
+}
+
+.bank-scroll-review-meta {
+    font-size: 0.82rem;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.bank-scroll-meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: #475569;
+}
+
+.bank-scroll-meta-dot {
+    color: #cbd5e1;
+    margin: 0 0.25rem;
+}
+
+.bank-scroll-close-btn {
+    padding: 0.5rem;
+    border-radius: 50%;
+    transition: background-color 0.15s ease;
+}
+
+.bank-scroll-close-btn:hover {
+    background-color: #f1f5f9;
+}
+
+.bank-scroll-review-toolbar {
+    background: #ffffff;
+    border-bottom: 1px solid #eef2f6;
+    padding: 1.1rem 1.75rem;
+}
+
+.bank-scroll-btn-post {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    border: none;
+    box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);
+    font-size: 0.85rem;
+    font-weight: 700;
+    padding: 0.48rem 1.25rem;
+    transition: all 0.15s ease-in-out;
+}
+
+.bank-scroll-btn-post:hover {
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
+    transform: translateY(-1px);
+}
+
+.bank-scroll-btn-exceptions {
+    border: 1px solid #fecaca;
+    color: #dc2626;
+    background-color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 0.48rem 1.15rem;
+    transition: all 0.15s ease-in-out;
+}
+
+.bank-scroll-btn-exceptions:hover {
+    background-color: #fef2f2;
+    border-color: #ef4444;
+    color: #b91c1c;
+    transform: translateY(-1px);
+}
+
+
+.bank-scroll-toolbar-hint {
+    font-size: 0.82rem;
+    color: #64748b;
+}
+
+.bank-scroll-filter-label {
+    font-size: 0.74rem;
+    letter-spacing: 0.6px;
+    color: #64748b;
+    display: inline-flex;
+    align-items: center;
+}
+
+.bank-scroll-filter-pills {
+    display: flex;
+    gap: 0.45rem;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+}
+
+.bank-scroll-filter-pills .scroll-filter-btn {
+    border-radius: 50px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.35rem 0.85rem;
+    white-space: nowrap;
+    border: 1px solid #e2e8f0;
+    background-color: #f8fafc;
+    color: #475569;
+    display: inline-flex;
+    align-items: center;
+    transition: all 0.15s ease-in-out;
+}
+
+.bank-scroll-filter-pills .scroll-filter-btn:hover {
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+.bank-scroll-filter-pills .scroll-filter-btn .badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.2rem 0.45rem;
+    background-color: #e2e8f0;
+    color: #475569;
+    transition: all 0.15s ease;
+}
+
+.bank-scroll-filter-pills .scroll-filter-btn.active {
+    background-color: #4B49AC !important;
+    border-color: #4B49AC !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 6px rgba(75, 73, 172, 0.3);
+}
+
+.bank-scroll-filter-pills .scroll-filter-btn.active i {
+    color: #ffffff !important;
+    opacity: 1 !important;
+}
+
+.bank-scroll-filter-pills .scroll-filter-btn.active .badge {
+    background-color: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
+
+.bank-scroll-modal-body {
+    background: #ffffff;
+    min-height: 280px;
+    max-height: calc(82vh - 250px);
+    overflow-y: auto;
+}
+
+.bank-scroll-table-wrapper {
+    overflow-x: auto;
+    min-height: 280px;
+    -webkit-overflow-scrolling: touch;
+}
+
+#scrollRowsTable {
+    margin-bottom: 0;
+    width: 100%;
+}
+
+#scrollRowsTable thead.sticky-top {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f8fafc;
+}
+
+#scrollRowsTable th {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #475569;
+    padding: 0.75rem 1rem;
+    border-bottom: 2px solid #e2e8f0;
+    white-space: nowrap;
+    background: #f8fafc;
+}
+
+#scrollRowsTable td {
+    padding: 0.85rem 1rem;
+    font-size: 0.86rem;
+    vertical-align: middle;
+    border-bottom: 1px solid #f1f5f9;
+    white-space: nowrap;
+}
+
+#scrollRowsTable th:first-child,
+#scrollRowsTable td:first-child {
+    width: 55px;
+    text-align: center;
+}
+
+#scrollRowsTable td:nth-child(2) {
+    font-family: var(--bs-font-monospace, monospace);
+    font-weight: 600;
+    color: #1e293b;
+}
+
+#scrollRowsTable td:nth-child(8) {
+    white-space: normal;
+    min-width: 240px;
+    max-width: 420px;
+}
+
+#scrollRowsTable tbody tr:hover {
+    background-color: #f8faff;
+}
+
+.bank-scroll-review-footer {
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    padding: 0.85rem 1.75rem;
+}
+
+@media (max-width: 991.98px) {
+    #batchReviewContainer .modal-dialog {
+        width: 98vw;
+        max-width: 98vw;
+        margin: 0.5rem auto;
+    }
+
+    .bank-scroll-modal-body {
+        max-height: calc(100vh - 250px);
+    }
+}
+
+@media (max-width: 767.98px) {
+    .bank-scroll-review-toolbar {
+        padding: 0.75rem 1rem;
+    }
+
+    .bank-scroll-review-toolbar .btn,
+    .bank-scroll-review-toolbar small {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .bank-scroll-review-header {
+        padding: 1rem;
+    }
+
+    .bank-scroll-review-title {
+        max-width: 75vw;
+    }
+}

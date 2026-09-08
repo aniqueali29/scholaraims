@@ -78,6 +78,13 @@ class ModuleService {
                 'sub_modules' => ['admit_card_builder'],
                 'items'       => ['Admit Card Builder', 'Printable Admit Cards', 'Roll Slip Verification']
             ],
+            'exam_results' => [
+                'name'        => 'Exam & Sessional Marks',
+                'desc'        => 'Continuous sessional assessment, board exam marks compilation, grace rules, and gazette management.',
+                'icon'        => 'ti ti-report-analytics',
+                'color'       => '#0ea5e9',
+                'items'       => ['Sessional Marks Entry', 'Board Exam Marks', '20/80 Weighted Compilation', 'Grace Marks Engine', 'Result Gazette']
+            ],
             'id_cards' => [
                 'name'        => 'Student ID Cards',
                 'desc'        => 'Professional ID card builder with custom layout and theme options.',

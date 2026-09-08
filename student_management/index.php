@@ -44,6 +44,23 @@ if (PHP_SAPI !== 'cli' && empty($_GET['ajax']) && (!isset($_SERVER['HTTP_X_REQUE
       exit;
     }
   }
+  // Legacy finance-dashboard redirection
+  $reqMod = basename($_GET['module'] ?? '');
+  if (in_array($reqMod, ['finance_dashboard.php', 'finance_dashboard'], true)) {
+    if (isset($_GET['action']) && $_GET['action'] === 'export_finance_rollup') {
+      // Let it pass through so finance_dashboard.php handles CSV export
+    } else {
+      $cleanQuery = $_GET;
+      unset($cleanQuery['module']);
+      $cleanQuery['view'] = 'finance';
+      if (empty($cleanQuery['mode'])) {
+        $cleanQuery['mode'] = 'executive';
+      }
+      $qs = '?' . http_build_query($cleanQuery);
+      header('Location: ' . getAppBaseUrl() . 'dashboard' . $qs, true, 302);
+      exit;
+    }
+  }
   if (str_contains($rawUriPath, '/student_management/') || str_ends_with($rawUriPath, '/student_management')) {
     $mod = trim($_GET['module'] ?? 'dashboard_home.php');
     $route = getCleanModuleRoute($mod);
