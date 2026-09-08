@@ -9,16 +9,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 
 require_once __DIR__ . '/../layout/page_header.php';
 
-// Header Action: Print Button & Jump to Checklist
-ob_start();
-?>
-<div class="d-flex align-items-center gap-2">
-    <button type="button" class="btn btn-primary rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap js-print-guide" data-tour="help-btn-print">
-        <i class="fas fa-print me-1.5"></i> Print Guide
-    </button>
-</div>
-<?php
-$helpHeaderActions = ob_get_clean();
+// Header Action: Clean header without external/redundant print buttons
+$helpHeaderActions = '';
 
 if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -56,95 +48,29 @@ if (!$isAjax): ?>
 
     <!-- Welcome Banner Card -->
     <div class="fh-banner-card" data-tour="help-banner">
-        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
-            <div>
-                <h1 class="fh-banner-title">Welcome to the Campus Finance Guide</h1>
+        <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
+            <div class="fh-banner-text-wrap">
+                <div class="fh-banner-badge">
+                    <i class="fas fa-shield-alt me-1.5"></i> Standard Operating Procedures
+                </div>
+                <h1 class="fh-banner-title text-white">Welcome to the Campus Finance Guide</h1>
                 <p class="fh-banner-desc">
-                    This interactive manual explains how to collect student fees, print deposit challans, record supplier bills, run monthly staff payroll, and review accounting reports. Click any section below to view step-by-step instructions.
+                    Plain-English procedures, step-by-step cashier workflows, vendor bill logging, monthly payroll compiles, and general daybook reconciliations. Click any topic below to open instant desk instructions.
                 </p>
             </div>
-            <div class="flex-shrink-0 d-none d-md-block">
-                <button type="button" class="btn btn-light text-primary fw-bold rounded-pill px-3 py-2 shadow-sm js-print-guide">
-                    <i class="fas fa-print me-1"></i> Print / Save PDF
+            <div class="fh-banner-meta d-none d-md-flex align-items-center gap-2">
+                <div class="fh-stat-pill">
+                    <span class="fh-stat-num">13</span>
+                    <span class="fh-stat-label">SOP Topics</span>
+                </div>
+                <div class="fh-stat-pill">
+                    <span class="fh-stat-num">5</span>
+                    <span class="fh-stat-label">Staff Desks</span>
+                </div>
+                <button type="button" class="fh-stat-pill fh-stat-tour-btn" id="fhStartTourBtn" title="Launch Interactive Guided Tour (Alt + G)">
+                    <i class="fas fa-compass text-warning"></i>
+                    <span>Tour <kbd class="fh-kbd">Alt+G</kbd></span>
                 </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Quick Jump Navigation Bar -->
-    <div class="fh-quick-nav" data-tour="help-quick-nav">
-        <a class="fh-nav-chip" data-target="sec-roles"><i class="fas fa-users"></i> Staff Roles</a>
-        <a class="fh-nav-chip" data-target="sec-dashboard"><i class="fas fa-chart-pie"></i> Dashboard</a>
-        <a class="fh-nav-chip" data-target="sec-fees"><i class="fas fa-receipt"></i> Fee Collection</a>
-        <a class="fh-nav-chip" data-target="sec-challan"><i class="fas fa-print"></i> Challan Printing</a>
-        <a class="fh-nav-chip" data-target="sec-bank-scroll"><i class="fas fa-university"></i> Bank Scrolls</a>
-        <a class="fh-nav-chip" data-target="sec-expenses"><i class="fas fa-shopping-cart"></i> Expenses &amp; Bills</a>
-        <a class="fh-nav-chip" data-target="sec-approvals"><i class="fas fa-check-double"></i> Approvals</a>
-        <a class="fh-nav-chip" data-target="sec-payroll"><i class="fas fa-money-check-alt"></i> Payroll &amp; Welfare</a>
-        <a class="fh-nav-chip" data-target="sec-salary-sched"><i class="fas fa-file-invoice-dollar"></i> Salary Registers</a>
-        <a class="fh-nav-chip" data-target="sec-daybook"><i class="fas fa-book"></i> Daybook Basics</a>
-        <a class="fh-nav-chip" data-target="sec-reports"><i class="fas fa-chart-line"></i> Financial Reports</a>
-        <a class="fh-nav-chip" data-target="sec-statuses"><i class="fas fa-tags"></i> Status Meanings</a>
-        <a class="fh-nav-chip" data-target="sec-checklists"><i class="fas fa-calendar-check"></i> Checklists</a>
-        <a class="fh-nav-chip" data-target="sec-troubleshoot"><i class="fas fa-life-ring"></i> Troubleshooting</a>
-    </div>
-
-    <!-- Staff Roles & Responsibility Grid -->
-    <div class="mb-4" id="sec-roles">
-        <div class="d-flex align-items-center justify-content-between mb-2.5">
-            <h2 class="h5 fw-bold text-dark mb-0">Who Does What? (Staff Roles)</h2>
-            <small class="text-muted">Find your desk responsibility</small>
-        </div>
-        <div class="fh-role-grid" data-tour="help-roles-grid">
-            <div class="fh-role-card">
-                <div class="fh-role-header">
-                    <div class="fh-role-icon cashier"><i class="fas fa-cash-register"></i></div>
-                    <div>
-                        <h3 class="fh-role-name">Cashier</h3>
-                        <span class="fh-role-screen">Fee Management</span>
-                    </div>
-                </div>
-                <p class="fh-role-desc">Receives counter cash, prints student payment receipts, and reconciles cash on hand before closing.</p>
-            </div>
-            <div class="fh-role-card">
-                <div class="fh-role-header">
-                    <div class="fh-role-icon clerk"><i class="fas fa-user-edit"></i></div>
-                    <div>
-                        <h3 class="fh-role-name">Admin Clerk</h3>
-                        <span class="fh-role-screen">Invoices &amp; Bills</span>
-                    </div>
-                </div>
-                <p class="fh-role-desc">Generates student billing invoices, registers new vendors, and enters itemized purchase bills.</p>
-            </div>
-            <div class="fh-role-card">
-                <div class="fh-role-header">
-                    <div class="fh-role-icon accountant"><i class="fas fa-calculator"></i></div>
-                    <div>
-                        <h3 class="fh-role-name">Accountant</h3>
-                        <span class="fh-role-screen">Daybook &amp; Scrolls</span>
-                    </div>
-                </div>
-                <p class="fh-role-desc">Imports bank scrolls, posts accounts ledger vouchers, balances cashbook/bankbook, and generates audits.</p>
-            </div>
-            <div class="fh-role-card">
-                <div class="fh-role-header">
-                    <div class="fh-role-icon payroll"><i class="fas fa-id-card-clip"></i></div>
-                    <div>
-                        <h3 class="fh-role-name">Payroll Officer</h3>
-                        <span class="fh-role-screen">Staff Payroll</span>
-                    </div>
-                </div>
-                <p class="fh-role-desc">Maintains salary structures, compiles monthly payroll runs, tracks welfare deductions, and exports bank salary lists.</p>
-            </div>
-            <div class="fh-role-card">
-                <div class="fh-role-header">
-                    <div class="fh-role-icon principal"><i class="fas fa-shield-halved"></i></div>
-                    <div>
-                        <h3 class="fh-role-name">Principal / Reviewer</h3>
-                        <span class="fh-role-screen">Approvals &amp; Rollup</span>
-                    </div>
-                </div>
-                <p class="fh-role-desc">Reviews pending purchase bills, sanctions disbursements, and monitors operating cashflow margins.</p>
             </div>
         </div>
     </div>
@@ -153,15 +79,111 @@ if (!$isAjax): ?>
     <div class="fh-controls-bar">
         <div class="fh-search-wrap">
             <i class="fas fa-search fh-search-icon"></i>
-            <input type="text" id="fhSearchInput" class="fh-search-input" placeholder="Search guide topics, questions, or workflows..." aria-label="Search Finance Help" data-tour="help-search">
+            <input type="text" id="fhSearchInput" class="fh-search-input" placeholder="Search guide topics, workflows, or terms (e.g. challan, fee collection, EOBI, daybook)..." aria-label="Search Finance Help" data-tour="help-search">
+            <button type="button" class="fh-search-clear d-none" id="fhSearchClear" aria-label="Clear Search">
+                <i class="fas fa-times"></i>
+            </button>
         </div>
         <div class="fh-action-buttons">
-            <button type="button" class="fh-btn-toggle" id="fhExpandAll">
+            <button type="button" class="fh-btn-toggle" id="fhExpandAll" title="Expand all training accordions">
                 <i class="fas fa-angles-down me-1"></i> Expand All
             </button>
-            <button type="button" class="fh-btn-toggle" id="fhCollapseAll">
+            <button type="button" class="fh-btn-toggle" id="fhCollapseAll" title="Collapse all training accordions">
                 <i class="fas fa-angles-up me-1"></i> Collapse All
             </button>
+        </div>
+    </div>
+
+    <!-- Quick Jump Navigation Bar -->
+    <div class="fh-quick-nav-container">
+        <div class="fh-quick-nav-header">
+            <span class="fh-quick-nav-title"><i class="fas fa-bolt text-warning me-1.5"></i> Quick Jump to Topic:</span>
+        </div>
+        <div class="fh-quick-nav" data-tour="help-quick-nav">
+            <a class="fh-nav-chip chip-roles" data-target="sec-roles"><i class="fas fa-users"></i> Staff Roles</a>
+            <a class="fh-nav-chip chip-dashboard" data-target="sec-dashboard"><i class="fas fa-chart-pie"></i> Dashboard</a>
+            <a class="fh-nav-chip chip-fees" data-target="sec-fees"><i class="fas fa-receipt"></i> Fee Collection</a>
+            <a class="fh-nav-chip chip-challan" data-target="sec-challan"><i class="fas fa-file-invoice"></i> Challan Printing</a>
+            <a class="fh-nav-chip chip-bank-scroll" data-target="sec-bank-scroll"><i class="fas fa-university"></i> Bank Scrolls</a>
+            <a class="fh-nav-chip chip-expenses" data-target="sec-expenses"><i class="fas fa-shopping-cart"></i> Expenses &amp; Bills</a>
+            <a class="fh-nav-chip chip-approvals" data-target="sec-approvals"><i class="fas fa-check-double"></i> Approvals</a>
+            <a class="fh-nav-chip chip-payroll" data-target="sec-payroll"><i class="fas fa-money-check-alt"></i> Payroll &amp; Welfare</a>
+            <a class="fh-nav-chip chip-salary" data-target="sec-salary-sched"><i class="fas fa-file-invoice-dollar"></i> Salary Registers</a>
+            <a class="fh-nav-chip chip-daybook" data-target="sec-daybook"><i class="fas fa-book"></i> Daybook Basics</a>
+            <a class="fh-nav-chip chip-reports" data-target="sec-reports"><i class="fas fa-chart-line"></i> Financial Reports</a>
+            <a class="fh-nav-chip chip-statuses" data-target="sec-statuses"><i class="fas fa-tags"></i> Status Meanings</a>
+            <a class="fh-nav-chip chip-checklists" data-target="sec-checklists"><i class="fas fa-calendar-check"></i> Checklists</a>
+            <a class="fh-nav-chip chip-troubleshoot" data-target="sec-troubleshoot"><i class="fas fa-life-ring"></i> Troubleshooting</a>
+        </div>
+    </div>
+
+    <!-- Staff Roles & Responsibility Grid -->
+    <div class="mb-4" id="sec-roles">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <div>
+                <h2 class="h5 fw-bold text-dark mb-0">Who Does What? (Staff Roles)</h2>
+                <small class="text-muted">Click any role card to view the standard operating procedure for that desk</small>
+            </div>
+            <span class="badge bg-light text-secondary border px-2.5 py-1.5 d-none d-sm-inline-flex align-items-center gap-1">
+                <i class="fas fa-hand-pointer text-primary"></i> Click role to view SOP
+            </span>
+        </div>
+        <div class="fh-role-grid" data-tour="help-roles-grid">
+            <div class="fh-role-card cashier" data-target="sec-fees" role="button" tabindex="0">
+                <div class="fh-role-header">
+                    <div class="fh-role-icon cashier"><i class="fas fa-cash-register"></i></div>
+                    <div>
+                        <h3 class="fh-role-name">Cashier</h3>
+                        <span class="fh-role-screen">Fee Management</span>
+                    </div>
+                </div>
+                <p class="fh-role-desc">Receives counter cash, prints student payment receipts, and reconciles cash on hand before closing.</p>
+                <div class="fh-role-action">View Cashier SOP <i class="fas fa-arrow-right ms-1"></i></div>
+            </div>
+            <div class="fh-role-card clerk" data-target="sec-expenses" role="button" tabindex="0">
+                <div class="fh-role-header">
+                    <div class="fh-role-icon clerk"><i class="fas fa-user-edit"></i></div>
+                    <div>
+                        <h3 class="fh-role-name">Admin Clerk</h3>
+                        <span class="fh-role-screen">Invoices &amp; Bills</span>
+                    </div>
+                </div>
+                <p class="fh-role-desc">Generates student billing invoices, registers new vendors, and enters itemized purchase bills.</p>
+                <div class="fh-role-action">View Clerk SOP <i class="fas fa-arrow-right ms-1"></i></div>
+            </div>
+            <div class="fh-role-card accountant" data-target="sec-daybook" role="button" tabindex="0">
+                <div class="fh-role-header">
+                    <div class="fh-role-icon accountant"><i class="fas fa-calculator"></i></div>
+                    <div>
+                        <h3 class="fh-role-name">Accountant</h3>
+                        <span class="fh-role-screen">Daybook &amp; Scrolls</span>
+                    </div>
+                </div>
+                <p class="fh-role-desc">Imports bank scrolls, posts accounts ledger vouchers, balances cashbook/bankbook, and generates audits.</p>
+                <div class="fh-role-action">View Accountant SOP <i class="fas fa-arrow-right ms-1"></i></div>
+            </div>
+            <div class="fh-role-card payroll" data-target="sec-payroll" role="button" tabindex="0">
+                <div class="fh-role-header">
+                    <div class="fh-role-icon payroll"><i class="fas fa-id-card-clip"></i></div>
+                    <div>
+                        <h3 class="fh-role-name">Payroll Officer</h3>
+                        <span class="fh-role-screen">Staff Payroll</span>
+                    </div>
+                </div>
+                <p class="fh-role-desc">Maintains salary structures, compiles monthly payroll runs, tracks welfare deductions, and exports bank salary lists.</p>
+                <div class="fh-role-action">View Payroll SOP <i class="fas fa-arrow-right ms-1"></i></div>
+            </div>
+            <div class="fh-role-card principal" data-target="sec-approvals" role="button" tabindex="0">
+                <div class="fh-role-header">
+                    <div class="fh-role-icon principal"><i class="fas fa-shield-halved"></i></div>
+                    <div>
+                        <h3 class="fh-role-name">Principal / Reviewer</h3>
+                        <span class="fh-role-screen">Approvals &amp; Rollup</span>
+                    </div>
+                </div>
+                <p class="fh-role-desc">Reviews pending purchase bills, sanctions disbursements, and monitors operating cashflow margins.</p>
+                <div class="fh-role-action">View Approval SOP <i class="fas fa-arrow-right ms-1"></i></div>
+            </div>
         </div>
     </div>
 
@@ -206,7 +228,7 @@ if (!$isAjax): ?>
                         </div>
                         <div class="col-md-6 col-lg-3">
                             <div class="p-3 bg-light rounded-3 border">
-                                <span class="badge bg-info text-dark mb-1">Total Expenses</span>
+                                <span class="badge bg-info text-white mb-1">Total Expenses</span>
                                 <div class="fw-bold text-dark mt-1">Operational Spending</div>
                                 <small class="text-muted">Approved and paid utility, maintenance, and purchase bills. Excludes draft or rejected bills.</small>
                             </div>

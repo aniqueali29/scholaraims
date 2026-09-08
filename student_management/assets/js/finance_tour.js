@@ -287,7 +287,7 @@
         // ==========================================
         'fees': [
             {
-                element: '[data-tour="fees-container"], [data-tour="fees-page-header"], .sa-page-header, .page-header',
+                element: '.sa-page-header-main, .sa-page-header h1, .sa-page-header h4, .page-header h1, .page-header h4',
                 title: 'Finance Dashboard & Operations',
                 purpose: 'Central operational cockpit for tuition structures, billing packages, and bank collections.',
                 usage: 'View high-level fee KPIs, monitor monthly trends, and configure academic fee plans.',
@@ -414,7 +414,7 @@
         // ==========================================
         'fee_invoices': [
             {
-                element: '[data-tour="invoices-container"], [data-tour="invoices-header"], [data-tour="inv-header"], .sa-page-header, .page-header',
+                element: '[data-tour="invoices-header"], [data-tour="inv-header"], .sa-page-header-main, .sa-page-header h4, .page-header h4',
                 title: 'Student Invoices Ledger',
                 purpose: 'Complete directory of all issued student billing challans across the entire campus.',
                 usage: 'Search, filter, collect counter payments, print 3-part bank challans, and track balances.',
@@ -582,7 +582,7 @@
         // ==========================================
         'fee_reports': [
             {
-                element: '[data-tour="reports-container"], .fee-reports-page-wrap, .sa-page-header, .page-header',
+                element: '.sa-page-header-main, .sa-page-header h1, .sa-page-header h4, .page-header h1, .page-header h4',
                 title: 'Finance Reports & Analytics Hub',
                 purpose: 'Consolidated reporting and audit center for leadership, accountants, and external reviewers.',
                 usage: 'Audit daily counter cash, inspect defaulter lists, and verify bank reconciliation.',
@@ -593,7 +593,9 @@
                 title: 'Certified Export Options',
                 purpose: 'Generates official financial reports in formula-protected CSV format or printable summaries.',
                 usage: 'Click Export to save formal reconciliation statements for institutional archives.',
-                avoid: 'Never present draft un-reconciled numbers as official certified financial audits.'
+                avoid: 'Never present draft un-reconciled numbers as official certified financial audits.',
+                side: 'left',
+                align: 'center'
             },
             {
                 element: '[data-tour="reports-quick-filters"], .fee-report-quick-filters',
@@ -603,10 +605,10 @@
                 avoid: 'Ensure you click Generate after adjusting custom start and end date pickers.'
             },
             {
-                element: '[data-tour="reports-custom-dates"], #customDateRange, .fee-report-custom-dates',
-                title: 'Custom Start & End Date Selectors',
-                purpose: 'Enables custom date range queries for quarterly or multi-month financial reviews.',
-                usage: 'Select custom From and To dates and click the blue Generate button to recalculate.',
+                element: '[data-fee-reports-filter="custom"]',
+                title: 'Custom Date Range Option',
+                purpose: 'Reveals the From and To date selectors for quarterly or multi-month financial reviews.',
+                usage: 'Click Custom Range, select your dates, then click the blue Generate button to recalculate.',
                 avoid: 'Ensure the start date precedes the end date to avoid query filter errors.'
             },
             {
@@ -734,7 +736,7 @@
         // ==========================================
         'expense_management': [
             {
-                element: '[data-tour="expense-container"], .sa-page-header, .page-header',
+                element: '.sa-page-header-main, .sa-page-header h1, .sa-page-header h4, .page-header h1, .page-header h4',
                 title: 'Expense & Procurement Manager',
                 purpose: 'Tracks institutional expenditures, multi-item supplier bills, and vendor records.',
                 usage: 'Enter utility bills, lab supply purchases, and process vendor approval workflows.',
@@ -903,7 +905,7 @@
         // ==========================================
         'payroll': [
             {
-                element: '[data-tour="payroll-container"], .sa-page-header, .page-header',
+                element: '.sa-page-header-main, .sa-page-header h1, .sa-page-header h4, .page-header h1, .page-header h4',
                 title: 'Staff Payroll & Compliance Hub',
                 purpose: 'Comprehensive compensation engine managing salary allocations, statutory EOBI, and taxes.',
                 usage: 'Compile monthly salary sheets, manage staff structures, and export bank advice registers.',
@@ -1064,7 +1066,7 @@
         // ==========================================
         'daybook': [
             {
-                element: '[data-tour="daybook-container"], .sa-page-header, .page-header',
+                element: '.sa-page-header-main, .sa-page-header h1, .sa-page-header h4, .page-header h1, .page-header h4',
                 title: 'Accounting Daybook & Accounts Ledger',
                 purpose: 'The central double-entry financial diary recording all institutional money movements.',
                 usage: 'View daily transaction journals, cashbooks, bankbooks, and chart of accounts.',
@@ -1354,18 +1356,18 @@
         // ==========================================
         'finance_help': [
             {
-                element: '[data-tour="help-container"], .sa-page-header, .page-header, .fh-header',
+                element: '.sa-page-header-main, .sa-page-header, .page-header',
                 title: 'Finance Help & Operations Guide',
                 purpose: 'Step-by-step training manual, operational routines, and troubleshooting reference for staff.',
                 usage: 'Review daily cashier workflows, verify role boundaries, and print reference manuals.',
                 avoid: 'Share this guide with new cashiers and clerks during their onboarding week.'
             },
             {
-                element: '[data-tour="help-btn-print"], .js-print-guide, [data-tour="fh-btn-print"]',
-                title: 'Print Guide Button',
-                purpose: 'Formats and prints the entire operations manual or saves it as a clean desk PDF.',
-                usage: 'Click to print physical desk copies of daily cashier checklists and routines.',
-                avoid: 'Enable Background Graphics in your browser print settings for clean colored badges.'
+                element: '[data-tour="help-banner"], .fh-banner-card',
+                title: 'Operations Manual & SOP Overview',
+                purpose: 'Executive orientation explaining campus finance workflows, desk boundaries, and compliance rules.',
+                usage: 'Review daily cashier routines, verify approval thresholds, and train incoming finance staff.',
+                avoid: 'Never disburse institutional funds without authorized approval signatures.'
             },
             {
                 element: '[data-tour="help-search"], #fhSearchInput, [data-tour="fh-search"]',
@@ -1653,8 +1655,6 @@
         currentDriverInstance = DriverConstructor(driverConfig);
         currentDriverInstance.drive();
 
-        // Brief non-intrusive notification showing the tour launched
-        showToastMessage(`Guided Tour Started (${validSteps.length} steps). Press ESC to exit anytime.`, 'success');
     }
 
     /**
