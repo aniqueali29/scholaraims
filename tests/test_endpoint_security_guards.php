@@ -170,6 +170,10 @@ try {
     endpoint_guard_assert($institutionProfileContent !== false && str_contains($institutionProfileContent, 'window.showToast(<?php echo json_encode($message); ?>, <?php echo json_encode($messageType); ?>)'), 'Institution profile toast values are not JSON-encoded for JavaScript context.');
     endpoint_guard_assert(!str_contains($institutionProfileContent, 'addslashes($message)'), 'Institution profile still uses addslashes in JavaScript context.');
 
+    $studentPortalLayoutContent = file_get_contents(__DIR__ . '/../student_management/views/student_portal/student_portal_layout.php');
+    endpoint_guard_assert($studentPortalLayoutContent !== false && !str_contains($studentPortalLayoutContent, 'jquery.cookie.js'), 'Student portal still loads deprecated jquery.cookie.');
+    endpoint_guard_assert(!file_exists(__DIR__ . '/../student_management/assets/js/jquery.cookie.js'), 'Deprecated jquery.cookie vendor file still exists.');
+
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");

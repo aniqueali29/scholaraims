@@ -577,18 +577,23 @@ Resolution:
 
 ---
 
-### [OPEN] P3 - Aging Vendored Libraries (low risk)
+### [RESOLVED] P3 - Aging Vendored Libraries (low risk)
 
 Severity: Low
-Status: Open
+Status: Resolved
 
 Location:
 - `includes/phpqrcode.php` — phpqrcode 1.1.4 (2010 build); generates QR from application data only, so low risk.
-- `student_management/assets/js/jquery.cookie.js` — jquery.cookie 1.4.1 (deprecated/unmaintained, superseded by js-cookie); no known CVE.
+- `student_management/assets/js/jquery.cookie.js` — removed; it was loaded by the student portal but unused.
 
 Note: all other front-end libraries are current and free of known open CVEs (jQuery 3.7.1, Bootstrap 5.3.3, Chart.js 4.4.1, Select2 4.0.13, DataTables 1.13.5).
 
 Remediation: Migrate `jquery.cookie` to `js-cookie`; monitor phpqrcode or move to a maintained QR library at next convenient refactor.
+
+Resolution:
+- Removed the unused `jquery.cookie` script include and deleted the vendored `jquery.cookie.js` file instead of adding a replacement dependency.
+- Kept `includes/phpqrcode.php` because `includes/qr_image_helper.php` actively uses it for local QR generation with application-controlled data and SVG fallback; no external fetch or user-controlled code execution path is involved.
+- Added static endpoint guard checks so deprecated `jquery.cookie` is not reintroduced.
 
 ---
 
