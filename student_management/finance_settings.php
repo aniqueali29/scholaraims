@@ -21,22 +21,14 @@ ob_start();
 require_once(__DIR__ . '/../includes/session_config.php');
 require_once(__DIR__ . '/../includes/security_headers.php');
 include(__DIR__ . '/../connection/db_config.php');
+require_once(__DIR__ . '/../includes/security.php');
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
 // 1. Fail-closed Authentication
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
-        header('Content-Type: application/json');
-        echo json_encode(['status' => 'error', 'message' => 'Session expired. Please log in again.']);
-        exit;
-    }
-    header("Location: ../auth/login.php");
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['status' => 'error', 'message' => 'Session expired. Please log in again.']);
 
 require_once(__DIR__ . '/../includes/app_context.php');
-require_once(__DIR__ . '/../includes/security.php');
 require_once(__DIR__ . '/../includes/FeeService.php');
 require_once(__DIR__ . '/../includes/PayrollService.php');
 

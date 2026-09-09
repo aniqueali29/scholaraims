@@ -16,14 +16,7 @@ require_once('../includes/QrService.php');
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
-        http_response_code(401);
-        exit(json_encode(['success' => false, 'message' => 'Unauthorized']));
-    }
-    header("Location: " . getLoginUrl());
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['success' => false, 'message' => 'Unauthorized']);
 
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
 if (!isModuleEnabled('qr_generator', $institution)) {

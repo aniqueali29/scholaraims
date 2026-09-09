@@ -122,6 +122,12 @@ try {
         'student_management/library_audit.php',
         'student_management/library_books.php',
         'student_management/library_analytics.php',
+        'student_management/audit_logs.php',
+        'student_management/email_center.php',
+        'student_management/grading_setup.php',
+        'student_management/finance_settings.php',
+        'student_management/roll_number_settings.php',
+        'student_management/qr_generator.php',
     ] as $guardedFile) {
         $guardedContent = file_get_contents(__DIR__ . '/../' . $guardedFile);
         endpoint_guard_assert($guardedContent !== false && str_contains($guardedContent, 'requireLogin('), $guardedFile . ' does not use the shared requireLogin guard.');

@@ -13,14 +13,7 @@ require_once('../includes/EmailCenterService.php');
 $isModuleRequest = isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
 $isApiRequest = isset($_GET['action']) || isset($_POST['action']);
 
-if (!isset($_SESSION['user_id'])) {
-    if ($isApiRequest || $isModuleRequest) {
-        http_response_code(401);
-        exit(json_encode(['success' => false, 'message' => 'Unauthorized']));
-    }
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isApiRequest || $isModuleRequest, ['success' => false, 'message' => 'Unauthorized']);
 
 if (!checkPermission('institution_profile')) {
     if ($isApiRequest || $isModuleRequest) {
