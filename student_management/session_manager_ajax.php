@@ -9,6 +9,7 @@ ini_set('display_errors', 0);
 
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/SessionService.php');
 
@@ -26,7 +27,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-if (empty($_SESSION['user_id']) || empty($_SESSION['email'])) {
+requireLogin(
+    $_SERVER['REQUEST_URI'] ?? null,
+    true,
+    ['success' => false, 'message' => 'Session expired. Please log in again.']
+);
+
+if (empty($_SESSION['email'])) {
     sendJsonResponse(['success' => false, 'message' => 'Session expired. Please log in again.'], 401);
 }
 
