@@ -447,7 +447,8 @@ class AttendanceService {
         } catch (Throwable $e) {
             $this->conn->rollback();
             $stmt->close();
-            return ['success' => false, 'marked' => 0, 'errors' => count($attendance_data), 'message' => 'Attendance was not saved: ' . $e->getMessage()];
+            error_log('Attendance save failed: ' . $e->getMessage());
+            return ['success' => false, 'marked' => 0, 'errors' => count($attendance_data), 'message' => 'Attendance was not saved. Please try again.'];
         }
         $stmt->close();
 
@@ -3159,5 +3160,4 @@ if (!function_exists('attendance_export_cell')) {
         return AttendanceService::sanitizeExportCell($value);
     }
 }
-
 

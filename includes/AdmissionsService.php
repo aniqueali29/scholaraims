@@ -322,7 +322,8 @@ class AdmissionsService {
             return ['success' => true];
         } catch (Throwable $e) {
             $this->conn->rollback();
-            return ['success' => false, 'message' => $e->getMessage()];
+            error_log('Admission status update failed: ' . $e->getMessage());
+            return ['success' => false, 'message' => 'Unable to update admission status. Please try again.'];
         }
     }
 

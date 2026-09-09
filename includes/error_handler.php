@@ -4,11 +4,8 @@
  * Logs errors but doesn't display sensitive information
  */
 
-// Determine if we're in development or production
-$is_development = (getenv('APP_ENV') === 'development' || 
-                   (isset($_SERVER['SERVER_NAME']) && 
-                    ($_SERVER['SERVER_NAME'] === 'localhost' || 
-                     strpos($_SERVER['SERVER_NAME'], '127.0.0.1') !== false)));
+// Determine if we're in development or production from explicit configuration only.
+$is_development = (getenv('APP_ENV') === 'development');
 
 $display = $is_development ? '1' : '0';
 error_reporting(E_ALL);
@@ -68,7 +65,7 @@ function customExceptionHandler($exception) {
     
     $error_message = date('[Y-m-d H:i:s] ') . "Uncaught Exception: " . $exception->getMessage() . 
                      " in " . $exception->getFile() . " on line " . $exception->getLine() . "\n";
-    // error_log($error_message, 3, __DIR__ . '/../logs/php_errors.log');
+    error_log($error_message);
     
     global $is_development;
     if ($is_development) {

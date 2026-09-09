@@ -81,6 +81,17 @@ try {
     endpoint_guard_assert(str_contains($verify2faContent, '$helper->logLogin($ip, $throttleEmail, \'failure\')'), '2FA verification does not record failed TOTP attempts.');
     endpoint_guard_assert(str_contains($verify2faContent, "unset(\$_SESSION['2fa_pending'], \$_SESSION['2fa_user_id'])"), '2FA verification does not clear pending session state on lockout.');
 
+    $errorHandlerContent = file_get_contents(__DIR__ . '/../includes/error_handler.php');
+    endpoint_guard_assert($errorHandlerContent !== false && str_contains($errorHandlerContent, "\$is_development = (getenv('APP_ENV') === 'development');"), 'Error handler still infers development mode from host/server name.');
+    endpoint_guard_assert(!str_contains($errorHandlerContent, 'SERVER_NAME'), 'Error handler still references SERVER_NAME for environment selection.');
+
+    $admissionsContent = file_get_contents(__DIR__ . '/../includes/AdmissionsService.php');
+    endpoint_guard_assert($admissionsContent !== false && !str_contains($admissionsContent, "return ['success' => false, 'message' => \$e->getMessage()];"), 'AdmissionsService returns raw exception messages to clients.');
+    $attendanceServiceContent = file_get_contents(__DIR__ . '/../includes/AttendanceService.php');
+    endpoint_guard_assert($attendanceServiceContent !== false && !str_contains($attendanceServiceContent, "'Attendance was not saved: ' . \$e->getMessage()"), 'AttendanceService returns raw attendance save exceptions to clients.');
+    $studentAttendanceAjaxContent = file_get_contents(__DIR__ . '/../student_management/student_attendance_ajax.php');
+    endpoint_guard_assert($studentAttendanceAjaxContent !== false && !str_contains($studentAttendanceAjaxContent, "'message' => \$e->getMessage()"), 'Student attendance AJAX returns raw exception messages to clients.');
+
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");

@@ -55,5 +55,6 @@ try {
     throw new Exception('Invalid Action');
 } catch (Exception $e) {
     ob_clean();
-    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    error_log('Student attendance AJAX failed: ' . $e->getMessage());
+    echo json_encode(['success' => false, 'message' => 'Unable to process attendance request. Please try again.']);
 }

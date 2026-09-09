@@ -443,10 +443,10 @@ Resolution:
 
 ---
 
-### [OPEN] P2 - Internal Error Detail Returned to Clients; Dev Mode Selectable via Host Header
+### [RESOLVED] P2 - Internal Error Detail Returned to Clients; Dev Mode Selectable via Host Header
 
 Severity: Medium (information disclosure)
-Status: Open
+Status: Resolved for documented locations in current working tree
 
 Location:
 - `includes/error_handler.php:8-16` — dev mode (and thus `display_errors`) is enabled when `SERVER_NAME` is `localhost`/`127.0.0.1`
@@ -460,6 +460,12 @@ Impact: Leakage of stack traces, SQL, and filesystem paths that aid further atta
 Remediation:
 - Drive dev mode from `APP_ENV` only; do not infer it from `SERVER_NAME`/`Host`. (Also set `UseCanonicalName On` in production.)
 - Adopt one error contract: log full detail server-side, return a generic message + correlation id to clients. Replace the `$e->getMessage()` returns.
+
+Resolution:
+- `includes/error_handler.php` now enables development display only when `APP_ENV=development`; it no longer infers dev mode from `SERVER_NAME` or Host-controlled values.
+- Uncaught exceptions are logged server-side again.
+- The documented client-facing exception returns in `AdmissionsService`, `AttendanceService`, and `student_attendance_ajax.php` now log full detail and return generic messages.
+- Added static endpoint guard checks for the error-handler environment rule and the documented raw-message returns.
 
 ---
 
