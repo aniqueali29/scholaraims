@@ -7,14 +7,12 @@
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/AttendanceService.php');
 
 // REQUIRE LOGIN
-if (empty($_SESSION['user_id']) || empty($_SESSION['email'])) {
-    http_response_code(401);
-    exit("Access Denied: Please login.");
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied: Please login.');
 
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institution_id = (int)$institution['id'];
