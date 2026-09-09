@@ -9,14 +9,12 @@ ob_start();
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/TimetableService.php');
 
 // REQUIRE LOGIN
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 // Prevent student accounts from accessing this admin page
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student' && !empty($_SESSION['student_id'])) {

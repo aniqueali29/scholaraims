@@ -111,6 +111,12 @@ try {
         'student_management/id_card_print.php',
         'student_management/payroll.php',
         'student_management/performance.php',
+        'student_management/timetables.php',
+        'student_management/subjects.php',
+        'student_management/print_timetable.php',
+        'student_management/manage_classes.php',
+        'student_management/sms_report.php',
+        'student_management/preview.php',
     ] as $guardedFile) {
         $guardedContent = file_get_contents(__DIR__ . '/../' . $guardedFile);
         endpoint_guard_assert($guardedContent !== false && str_contains($guardedContent, 'requireLogin('), $guardedFile . ' does not use the shared requireLogin guard.');

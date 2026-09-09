@@ -7,21 +7,14 @@
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 require_once('../connection/db_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/PreviewService.php');
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
 // 1. Require Authenticated Login
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
-        http_response_code(401);
-        echo json_encode(['status' => 'error', 'message' => 'Unauthorized: Please log in.']);
-        exit;
-    }
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax);
 
 // 2. Require Active & Approved Institution
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
