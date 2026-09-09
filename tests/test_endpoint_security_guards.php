@@ -153,6 +153,9 @@ try {
         'api/view_avatar.php',
         'api/view_homework_file.php',
         'api/view_announcement_attachment.php',
+        'student_management/exam_results.php',
+        'student_management/homework_review.php',
+        'student_management/admin_view_student_modal.php',
     ] as $guardedFile) {
         $guardedContent = file_get_contents(__DIR__ . '/../' . $guardedFile);
         endpoint_guard_assert($guardedContent !== false && str_contains($guardedContent, 'requireLogin('), $guardedFile . ' does not use the shared requireLogin guard.');

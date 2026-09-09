@@ -11,10 +11,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/HomeworkService.php');
 require_once('../includes/security.php');
 
-if (empty($_SESSION['user_id'])) {
-    header("location: ../auth/login.php?redirect=" . urlencode($_SERVER['REQUEST_URI'] ?? ''));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 if (($_SESSION['role'] ?? '') === 'student') {
     header("Location: student_portal.php");
     exit;

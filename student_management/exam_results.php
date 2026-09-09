@@ -9,19 +9,13 @@ ob_start();
 require_once(__DIR__ . '/../includes/session_config.php');
 require_once(__DIR__ . '/../includes/security_headers.php');
 include(__DIR__ . '/../connection/db_config.php');
+require_once(__DIR__ . '/../includes/security.php');
 
-if (!isset($_SESSION['user_id'])) {
-    if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
-        header('Content-Type: application/json');
-        echo json_encode(['success' => false, 'message' => 'Session expired. Please log in again.']);
-        exit;
-    }
-    header("Location: ../auth/login.php");
-    exit;
-}
+$isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['success' => false, 'message' => 'Session expired. Please log in again.']);
 
 require_once(__DIR__ . '/../includes/app_context.php');
-require_once(__DIR__ . '/../includes/security.php');
 require_once(__DIR__ . '/../includes/ExamPolicyService.php');
 require_once(__DIR__ . '/../includes/ExamResultService.php');
 require_once(__DIR__ . '/../includes/SessionService.php');
@@ -33,7 +27,7 @@ $user_role = $_SESSION['role'] ?? '';
 // Permission check
 $can_manage = checkPermission('grading') || checkPermission('performance') || checkPermission('student_management') || in_array($user_role, ['admin', 'institution_admin', 'super_admin', 'staff', 'teacher'], true);
 if (!$can_manage) {
-    if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+    if ($isAjax) {
         header('Content-Type: application/json');
         echo json_encode(['success' => false, 'message' => 'Access Denied: Insufficient permissions for Examination Results.']);
         exit;
