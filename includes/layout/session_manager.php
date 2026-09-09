@@ -356,7 +356,6 @@
             btn.textContent = orig;
             btn.disabled = false;
             if (res.success) {
-                if (res.debug_otp) console.log('DEV OTP:', res.debug_otp);
                 if (typeof showToast === 'function') showToast('Verification code sent to your email.', 'success');
                 document.getElementById('sessOtpRequestDiv').classList.add('d-none-custom');
                 document.getElementById('sessOtpVerifyDiv').classList.remove('d-none-custom');

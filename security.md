@@ -512,16 +512,19 @@ Resolution:
 
 ---
 
-### [OPEN] P3 - Development OTP Logged to Browser Console
+### [RESOLVED] P3 - Development OTP Logged to Browser Console
 
 Severity: Low
-Status: Open
+Status: Resolved
 
 Location: `includes/layout/session_manager.php:723` — `if (res.debug_otp) console.log('DEV OTP:', res.debug_otp);`
 
-Issue: A debug branch logs an OTP to the browser console when the server returns `debug_otp`. If `debug_otp` is ever emitted outside development, the one-time code is exposed in the console.
+Issue: A debug branch logged an OTP to the browser console when the server returned `debug_otp`. Backup restore UI also displayed debug OTPs in prompt copy. `EnvLoader::allowsDebugOtp()` required a development-like `APP_ENV`, but still allowed host/IP fallback for the final decision.
 
-Remediation: Remove the debug branch, and ensure the server never returns `debug_otp` outside an explicit dev build.
+Resolution:
+- Removed browser console logging and prompt display of debug OTP values.
+- Tightened `EnvLoader::allowsDebugOtp()` so debug OTPs require explicit development/test `APP_ENV` and `ALLOW_DEBUG_OTP=true`.
+- Added static endpoint guard checks so debug OTP browser exposure and host/IP fallback do not return.
 
 ---
 

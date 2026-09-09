@@ -85,6 +85,11 @@ try {
     endpoint_guard_assert($errorHandlerContent !== false && str_contains($errorHandlerContent, "\$is_development = (getenv('APP_ENV') === 'development');"), 'Error handler still infers development mode from host/server name.');
     endpoint_guard_assert(!str_contains($errorHandlerContent, 'SERVER_NAME'), 'Error handler still references SERVER_NAME for environment selection.');
 
+    $envLoaderContent = file_get_contents(__DIR__ . '/../includes/EnvLoader.php');
+    endpoint_guard_assert($envLoaderContent !== false && str_contains($envLoaderContent, 'ALLOW_DEBUG_OTP'), 'EnvLoader lacks an explicit debug OTP flag.');
+    endpoint_guard_assert(!preg_match('/function\s+allowsDebugOtp[\s\S]*HTTP_HOST/', $envLoaderContent), 'Debug OTP still falls back to host-based local detection.');
+    endpoint_guard_assert(!preg_match('/function\s+allowsDebugOtp[\s\S]*REMOTE_ADDR/', $envLoaderContent), 'Debug OTP still falls back to client IP detection.');
+
     $admissionsContent = file_get_contents(__DIR__ . '/../includes/AdmissionsService.php');
     endpoint_guard_assert($admissionsContent !== false && !str_contains($admissionsContent, "return ['success' => false, 'message' => \$e->getMessage()];"), 'AdmissionsService returns raw exception messages to clients.');
     $attendanceServiceContent = file_get_contents(__DIR__ . '/../includes/AttendanceService.php');
@@ -110,6 +115,12 @@ try {
     endpoint_guard_assert(str_contains($securityHeadersContent, "object-src 'none'"), 'CSP lacks object-src hardening.');
     endpoint_guard_assert(str_contains($securityHeadersContent, "frame-ancestors 'self'"), 'CSP lacks frame-ancestors hardening.');
     endpoint_guard_assert(str_contains($securityHeadersContent, 'Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=(), fullscreen=(self)'), 'Security headers do not send the expected Permissions-Policy.');
+
+    $sessionManagerContent = file_get_contents(__DIR__ . '/../includes/layout/session_manager.php');
+    endpoint_guard_assert($sessionManagerContent !== false && !str_contains($sessionManagerContent, 'DEV OTP'), 'Session manager still logs development OTPs to the browser console.');
+    endpoint_guard_assert(!str_contains($sessionManagerContent, 'console.log'), 'Session manager still contains browser console logging.');
+    $systemBackupsJsContent = file_get_contents(__DIR__ . '/../student_management/assets/js/system_backups.js');
+    endpoint_guard_assert($systemBackupsJsContent !== false && !str_contains($systemBackupsJsContent, 'Development OTP:'), 'Backup restore UI still displays debug OTPs.');
 
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {

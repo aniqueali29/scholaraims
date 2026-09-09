@@ -95,18 +95,7 @@ class EnvLoader {
         }
 
         $flag = strtolower(trim((string)(getenv('ALLOW_DEBUG_OTP') ?: ($_ENV['ALLOW_DEBUG_OTP'] ?? ''))));
-        if (in_array($flag, ['1', 'true', 'yes', 'on'], true)) {
-            return true;
-        }
-
-        $host = strtolower(trim((string)($_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? ''))));
-        $host = explode(':', $host)[0];
-        if (in_array($host, ['localhost', '127.0.0.1', '::1'], true) || str_ends_with($host, '.test') || str_ends_with($host, '.local')) {
-            return true;
-        }
-
-        $remoteIp = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
-        return $remoteIp === '127.0.0.1' || $remoteIp === '::1';
+        return in_array($flag, ['1', 'true', 'yes', 'on'], true);
     }
 }
 ?>

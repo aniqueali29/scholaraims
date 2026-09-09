@@ -356,10 +356,9 @@
                     return;
                 }
 
-                const helper = data.debug_otp ? ` Development OTP: ${data.debug_otp}` : '';
                 window.smartPrompt(
                     'Restore OTP Required',
-                    (data.message || 'Restore OTP sent to your account email.') + helper + ' Enter the 6-digit restore OTP to continue.',
+                    (data.message || 'Restore OTP sent to your account email.') + ' Enter the 6-digit restore OTP to continue.',
                     '',
                     function(otp) {
                         const cleanOtp = String(otp || '').trim();
