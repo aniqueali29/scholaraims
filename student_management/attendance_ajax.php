@@ -20,10 +20,9 @@ try {
     include('../connection/db_config.php');
     if (!file_exists('../includes/app_context.php')) throw new Exception('Institution check file not found.');
     require_once('../includes/app_context.php');
+    require_once('../includes/security.php');
 
-    if (!isset($_SESSION['user_id'])) {
-        ob_clean(); echo json_encode(['success' => false, 'message' => 'Unauthorized']); exit;
-    }
+    requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Unauthorized']);
     
     // CSRF check
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {

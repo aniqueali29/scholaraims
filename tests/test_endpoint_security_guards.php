@@ -135,6 +135,12 @@ try {
         'student_management/print_student_dossier.php',
         'student_management/export_payroll.php',
         'student_management/print_salary.php',
+        'student_management/grading_setup_ajax.php',
+        'student_management/payroll_ajax.php',
+        'student_management/performance_ajax.php',
+        'student_management/exam_results_ajax.php',
+        'student_management/attendance_ajax.php',
+        'student_management/setup_wizard_ajax.php',
     ] as $guardedFile) {
         $guardedContent = file_get_contents(__DIR__ . '/../' . $guardedFile);
         endpoint_guard_assert($guardedContent !== false && str_contains($guardedContent, 'requireLogin('), $guardedFile . ' does not use the shared requireLogin guard.');

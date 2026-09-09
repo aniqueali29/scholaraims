@@ -6,12 +6,10 @@
 
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
+require_once('../includes/security.php');
 require_once('../includes/InstitutionService.php');
 
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    die(json_encode(['success' => false, 'message' => 'Your session has expired. Please refresh the page and login again.']));
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Your session has expired. Please refresh the page and login again.']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'] ?? '', $_POST['csrf_token'])) {

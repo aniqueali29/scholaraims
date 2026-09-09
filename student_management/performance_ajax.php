@@ -18,11 +18,7 @@ require_once __DIR__ . '/../includes/PerformanceService.php';
 require_once __DIR__ . '/../includes/AcademicRiskService.php';
 require_once __DIR__ . '/../includes/DepartmentService.php';
 
-if (empty($_SESSION['user_id'])) {
-    http_response_code(401);
-    echo json_encode(['success' => false, 'message' => 'Session expired. Please log in again.']);
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Session expired. Please log in again.']);
 
 if (($_SESSION['role'] ?? '') === 'student') {
     http_response_code(403);

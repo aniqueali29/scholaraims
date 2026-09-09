@@ -12,10 +12,7 @@ require_once('../includes/GradingSetupService.php');
 
 header('Content-Type: application/json');
 
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    exit(json_encode(['status' => 'error', 'message' => 'Unauthorized']));
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, true);
 
 $institution    = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];

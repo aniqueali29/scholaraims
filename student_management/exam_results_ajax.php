@@ -15,12 +15,7 @@ require_once __DIR__ . '/../includes/ExamPolicyService.php';
 require_once __DIR__ . '/../includes/ExamResultService.php';
 
 // Require login
-if (empty($_SESSION['user_id'])) {
-    http_response_code(401);
-    header('Content-Type: application/json');
-    echo json_encode(['success' => false, 'message' => 'Session expired. Please log in again.']);
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Session expired. Please log in again.']);
 
 // Block student role
 if (($_SESSION['role'] ?? '') === 'student') {
