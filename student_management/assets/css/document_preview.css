@@ -535,9 +535,20 @@ body.doc-preview-body {
     color: #15803d;
 }
 
+.status-finalized,
+.status-disbursed {
+    background: #dcfce7;
+    color: #15803d;
+}
+
 .status-unpaid {
     background: #fee2e2;
     color: #b91c1c;
+}
+
+.status-draft {
+    background: #fef3c7;
+    color: #b45309;
 }
 
 .status-partial {

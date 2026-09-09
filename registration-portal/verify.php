@@ -270,7 +270,7 @@ $statusColors = [
                         <i class="fa-solid fa-circle-exclamation me-1"></i> This application was not approved for the current session.
                     </div>
                 <?php else: ?>
-                    <p class="text-secondary small mb-3">Your application is currently undergoing departmental review.</p>
+                    <p class="text-secondary small mb-3">Your application is currently undergoing program review.</p>
                 <?php endif; ?>
 
                 <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">

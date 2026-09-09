@@ -54,6 +54,40 @@
         }
     }
 
+    function openPayrollReportPreview(trigger, view = '') {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
+        form.target = 'scholaraims_staff_payroll_preview';
+
+        const addInput = (name, value) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            form.appendChild(input);
+        };
+
+        const params = new URLSearchParams(window.location.search);
+        const year = trigger?.dataset.year || params.get('year') || document.querySelector('.payroll-report-year-select')?.value || '';
+        const runId = trigger?.dataset.runId || params.get('run_id') || document.querySelector('.payroll-report-run-select')?.value || window.activePayrollRunId || '';
+
+        addInput('source', 'staff_payroll');
+        addInput('doc_type', 'csv');
+        addInput('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || window.csrfToken || '');
+        addInput('year', year);
+        addInput('run_id', runId);
+        if (view) addInput('view', view);
+
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+
+        if (typeof showToast === 'function') {
+            showToast('Opening payroll CSV preview in new tab...', 'success');
+        }
+    }
+
     function addIdempotentListener(el, event, handler, options) {
         if (!el) return;
         const key = 'listener_' + event;
@@ -1401,9 +1435,9 @@
 
             e.preventDefault();
             if (actionBtn.dataset.payrollAction === 'export-bank-csv') {
-                window.exportBankScheduleCsv();
+                openPayrollReportPreview(actionBtn, 'bank');
             } else if (actionBtn.dataset.payrollAction === 'export-cheque-csv') {
-                window.exportChequeScheduleCsv();
+                openPayrollReportPreview(actionBtn, 'cheque');
             } else if (actionBtn.dataset.payrollAction === 'print-cheque-register') {
                 window.printChequeRegister();
             } else if (actionBtn.dataset.payrollAction === 'export-statutory-csv') {
@@ -1413,6 +1447,8 @@
                 } else {
                     window.exportEobiScheduleCsv();
                 }
+            } else if (actionBtn.dataset.payrollAction === 'preview-payroll-report') {
+                openPayrollReportPreview(actionBtn);
             } else if (actionBtn.dataset.payrollAction === 'print-page' || actionBtn.dataset.payrollAction === 'print-annual' || actionBtn.dataset.payrollAction === 'print-certificate') {
                 window.print();
             }

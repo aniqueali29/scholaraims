@@ -398,7 +398,7 @@ class AuthService {
         unset($_SESSION['otp_verified'], $_SESSION['reset_verified_time']);
 
         if ($exists) {
-            return EmailService::sendPasswordResetOTP($email, $otp);
+            return EmailService::queuePasswordResetOTP($email, $otp);
         }
         return true;
     }

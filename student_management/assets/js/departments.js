@@ -1,5 +1,5 @@
 /**
- * ScholarAIMS - Academic Departments & Technology Programs Script
+ * ScholarAIMS - Academic Programs & Technology Programs Script
  * Handles CRUD operations, modal triggers, dynamic validations, and deletion guards.
  */
 
@@ -122,8 +122,8 @@
     function confirmDeleteDept(id, name) {
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm(
-                'Delete Department?',
-                `Are you sure you want to remove "${name}" and all its data? All programs must be removed first.`,
+                'Delete Program Group?',
+                `Are you sure you want to remove "${name}" and all its data? All child programs must be removed first.`,
                 () => processDeleteDept(id)
             );
         } else {
@@ -199,12 +199,12 @@
     function openDeptRoster(deptId, deptName) {
         const titleEl = document.getElementById('deptRosterTitle');
         const contentEl = document.getElementById('deptRosterContent');
-        if (titleEl) titleEl.textContent = (deptName || 'Department') + ' — Faculty Roster';
+        if (titleEl) titleEl.textContent = (deptName || 'Program Group') + ' — Faculty Roster';
         if (contentEl) {
             contentEl.innerHTML = `
                 <div class="text-center py-5">
                     <div class="spinner-border text-primary" role="status"></div>
-                    <p class="text-muted small mt-2 mb-0">Loading department roster...</p>
+                    <p class="text-muted small mt-2 mb-0">Loading program roster...</p>
                 </div>
             `;
         }
@@ -224,7 +224,7 @@
                         <div class="text-center py-5 text-muted">
                             <i class="fas fa-users-slash fs-2 text-slate-300 mb-2 d-block"></i>
                             <h6 class="fw-bold text-slate-700">No Faculty Assigned</h6>
-                            <p class="small text-muted mb-0">No staff members are currently associated with this department.</p>
+                            <p class="small text-muted mb-0">No staff members are currently associated with this program group.</p>
                         </div>
                     `;
                     return;
@@ -291,7 +291,7 @@
             .catch(() => {
                 if (contentEl) {
                     contentEl.innerHTML = `
-                        <div class="alert alert-danger m-4">Failed to load department roster.</div>
+                        <div class="alert alert-danger m-4">Failed to load program roster.</div>
                     `;
                 }
             });

@@ -1,6 +1,6 @@
 <?php
 /**
- * View Partial: Academic Department Cards & Technology Program Grid
+ * View Partial: Academic Program Cards & Technology Program Grid
  *
  * Variables expected:
  * - $departments: array
@@ -9,10 +9,10 @@
 <?php if (empty($departments)): ?>
 <div class="empty-state-luxury">
     <div class="icon-box"><i class="fas fa-sitemap"></i></div>
-    <h4>No Departments Yet</h4>
-    <p>Start organizing your institution by programs and technologies. Each department can have its own HoD and specific program coordinators.</p>
+    <h4>No Programs Yet</h4>
+    <p>Start organizing your institution by program groups and technologies. Each program group can have its own head and specific program coordinators.</p>
     <button class="btn btn-add-main shadow-lg" data-bs-toggle="modal" data-bs-target="#addDeptModal">
-        <i class="fas fa-plus-circle me-2"></i> Create First Department
+        <i class="fas fa-plus-circle me-2"></i> Create First Program Group
     </button>
 </div>
 <?php else: ?>
@@ -32,7 +32,7 @@
                             <i class="fas fa-layer-group"></i>
                             <span><?php echo count($dept['technologies']); ?> Programs Total</span>
                         </span>
-                        <button type="button" class="dept-meta-pill border-0 js-view-dept-roster cursor-pointer" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" title="View Department Faculty Roster">
+                        <button type="button" class="dept-meta-pill border-0 js-view-dept-roster cursor-pointer" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" title="View Program Faculty Roster">
                             <i class="fas fa-chalkboard-teacher text-primary"></i>
                             <span><?php echo (int)($dept['faculty_count'] ?? 0); ?> Faculty</span>
                         </button>
@@ -54,7 +54,7 @@
 
             <div class="d-flex align-items-center gap-2">
                 <div class="dropdown dept-action-menu">
-                    <button type="button" class="card-menu-btn" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Department actions">
+                    <button type="button" class="card-menu-btn" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Program actions">
                         <i class="fas fa-ellipsis-v"></i>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-premium dropdown-menu-end shadow-lg">
@@ -65,11 +65,11 @@
                             <i class="fas fa-plus-circle text-success"></i> Add Program
                         </button></li>
                         <li><button type="button" class="dropdown-item dropdown-item-premium js-open-edit-dept" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>" data-hod-id="<?php echo htmlspecialchars((string)($dept['hod_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($dept['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
-                            <i class="fas fa-edit text-primary"></i> Edit Department
+                            <i class="fas fa-edit text-primary"></i> Edit Program Group
                         </button></li>
                         <li><hr class="dropdown-divider mx-2"></li>
                         <li><button type="button" class="dropdown-item dropdown-item-premium text-danger fw-bold js-delete-dept" data-dept-id="<?php echo $dept['id']; ?>" data-dept-name="<?php echo htmlspecialchars($dept['name'], ENT_QUOTES, 'UTF-8'); ?>">
-                            <i class="fas fa-trash"></i> Remove Dept
+                            <i class="fas fa-trash"></i> Remove Group
                         </button></li>
                     </ul>
                 </div>

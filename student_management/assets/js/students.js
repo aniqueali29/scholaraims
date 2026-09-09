@@ -877,9 +877,9 @@
 
     // Advanced CSV Import Logic
     window.downloadStudentTemplate = function() {
-        const header = "Roll No,Name,Father Name,Gender,DOB,Address,CNIC,Phone,Parent Phone,Class,Section,Email,Technology,Department,Enrollment Date";
-        const row1 = "101,John Doe,Mark Doe,Male,2005-01-01,\"Main St, City\",42101-0000000-0,+923001234567,+923009876543,10th,A,john@example.com,Software Engineering,CS Department,2024-03-15";
-        const row2 = "102,Jane Smith,David Smith,Female,2006-05-15,\"Park Ave, City\",42101-1111111-1,+923211234567,+923219876543,10th,B,,Electrical Engineering,EE Department,2024-03-16";
+        const header = "Roll No,Name,Father Name,Gender,DOB,Address,CNIC,Phone,Parent Phone,Class,Section,Email,Technology,Program Group,Enrollment Date";
+        const row1 = "101,John Doe,Mark Doe,Male,2005-01-01,\"Main St, City\",42101-0000000-0,+923001234567,+923009876543,10th,A,john@example.com,Software Engineering,CS Program Group,2024-03-15";
+        const row2 = "102,Jane Smith,David Smith,Female,2006-05-15,\"Park Ave, City\",42101-1111111-1,+923211234567,+923219876543,10th,B,,Electrical Engineering,EE Program Group,2024-03-16";
         const csvContent = header + "\n" + row1 + "\n" + row2;
 
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });

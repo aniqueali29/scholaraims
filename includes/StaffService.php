@@ -12,6 +12,7 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
 require_once(__DIR__ . '/security.php');
 require_once(__DIR__ . '/email_service.php');
 require_once(__DIR__ . '/StaffPasswordTokenService.php');
+require_once(__DIR__ . '/FeeService.php');
 
 class StaffService {
     private mysqli $conn;
@@ -588,7 +589,7 @@ class StaffService {
         try {
             $token = StaffPasswordTokenService::issue($this->conn, $institutionId, $staffId, StaffPasswordTokenService::PURPOSE_RESET);
             if ($token && class_exists('EmailService')) {
-                $emailSent = EmailService::sendStaffPasswordReset($staff['email'], $staff['name'], $userEmail, $token['url'], $token['expires_in']);
+                $emailSent = EmailService::queueStaffPasswordReset($staff['email'], $staff['name'], $userEmail, $token['url'], $token['expires_in']);
             }
         } catch (Exception $e) {
             error_log("Staff password reset email failed: " . $e->getMessage());
@@ -864,26 +865,54 @@ class StaffService {
         $stmt = $conn->prepare("SELECT p.*, p.staff_id as user_id, p.staff_id as staff_user_id,
                                        COALESCE(NULLIF(TRIM(p.staff_name), ''), u.name) as staff_name,
                                        u.role as staff_role, u.email as staff_email,
+                                       COALESCE(NULLIF(TRIM(p.cnic_no), ''), u.cnic) as cnic_no,
+                                       COALESCE(NULLIF(TRIM(p.bank_account_no), ''), u.bank_account) as bank_account_no,
+                                       COALESCE(NULLIF(TRIM(p.designation), ''), u.designation) as designation,
+                                       COALESCE(NULLIF(TRIM(p.department), ''), d.name) as department,
                                        p.basic_salary,
                                        (p.total_gross - p.basic_salary) as allowances,
                                        p.total_deductions as deductions,
-                                       i.institution_name, i.logo_path, i.address, i.phone as inst_phone
+                                       r.payroll_month, r.payroll_year, r.run_date, r.status as run_status,
+                                       COALESCE(l.loan_allowed, 0) as loan_allowed,
+                                       COALESCE(l.loan_received, 0) as loan_received,
+                                       COALESCE(l.loan_outstanding, 0) as loan_outstanding,
+                                       COALESCE(a.excess_leave_days, 0) as excess_leave_days,
+                                       i.institution_name, i.logo_path, i.logo_small_path, i.voucher_logo_url, i.address, i.phone as inst_phone
                                 FROM staff_payroll_items p
-                                LEFT JOIN users u ON p.staff_id = u.id
+                                LEFT JOIN users u ON p.staff_id = u.id AND u.institution_id = p.institution_id
+                                LEFT JOIN departments d ON d.id = u.department_id AND d.institution_id = p.institution_id
+                                LEFT JOIN staff_payroll_runs r ON r.id = p.payroll_run_id AND r.institution_id = p.institution_id
+                                LEFT JOIN staff_payroll_month_adjustments a
+                                       ON a.staff_id = p.staff_id
+                                      AND a.institution_id = p.institution_id
+                                      AND a.payroll_month = r.payroll_month
+                                      AND a.payroll_year = r.payroll_year
+                                LEFT JOIN (
+                                    SELECT institution_id, staff_id,
+                                           SUM(principal_amount) as loan_allowed,
+                                           SUM(recovered_amount) as loan_received,
+                                           SUM(balance_amount) as loan_outstanding
+                                    FROM staff_loan_accounts
+                                    WHERE institution_id = ?
+                                    GROUP BY institution_id, staff_id
+                                ) l ON l.institution_id = p.institution_id AND l.staff_id = p.staff_id
                                 JOIN institutions i ON p.institution_id = i.id
                                 WHERE p.id = ? AND p.institution_id = ?");
         if (!$stmt) return null;
-        $stmt->bind_param("ii", $id, $institution_id);
+        $stmt->bind_param("iii", $institution_id, $id, $institution_id);
         $stmt->execute();
         $pay = $stmt->get_result()->fetch_assoc();
         $stmt->close();
+        if ($pay) {
+            $pay['net_salary_in_words'] = FeeService::numberToWords((float)($pay['net_salary'] ?? 0), 'Rupees');
+        }
         return $pay ?: null;
     }
 
     /**
      * Fetch all institution payroll records for export
      */
-    public static function getPayrollExportData(mysqli $conn, int $institution_id, ?int $run_id = null): array {
+    public static function getPayrollExportData(mysqli $conn, int $institution_id, ?int $run_id = null, ?int $year = null): array {
         $where = "p.institution_id = ?";
         $types = "i";
         $params = [$institution_id];
@@ -894,11 +923,19 @@ class StaffService {
             $params[] = $run_id;
         }
 
+        if ($year !== null && $year > 0) {
+            $where .= " AND r.payroll_year = ?";
+            $types .= "i";
+            $params[] = $year;
+        }
+
         $stmt = $conn->prepare("SELECT p.*, p.staff_id as user_id,
                                        COALESCE(NULLIF(TRIM(p.staff_name), ''), u.name) as staff_name,
-                                       u.role as staff_role, u.email as staff_email
+                                       u.role as staff_role, u.email as staff_email,
+                                       r.payroll_month, r.payroll_year, r.run_date, r.status
                                 FROM staff_payroll_items p
-                                LEFT JOIN users u ON p.staff_id = u.id
+                                LEFT JOIN users u ON p.staff_id = u.id AND u.institution_id = p.institution_id
+                                LEFT JOIN staff_payroll_runs r ON r.id = p.payroll_run_id AND r.institution_id = p.institution_id
                                 WHERE {$where}
                                 ORDER BY p.id DESC");
         if (!$stmt) return [];

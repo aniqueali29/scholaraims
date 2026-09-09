@@ -17,7 +17,7 @@
                 <i class="fas fa-building-columns"></i>
             </div>
             <div class="sp-detail-body">
-                <div class="sp-detail-label">Department</div>
+                <div class="sp-detail-label">Program Group</div>
                 <div class="sp-detail-value"><?= htmlspecialchars($user['dept_name'] ?? 'Not Assigned') ?></div>
             </div>
         </div>

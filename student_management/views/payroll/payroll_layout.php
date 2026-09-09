@@ -132,13 +132,9 @@
                         <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnOpenMonthAdjustmentsModal" data-bs-toggle="modal" data-bs-target="#monthAdjustmentsModal" data-tour="payroll-btn-adjustments">
                             <i class="fas fa-calendar-check me-1"></i>Leave &amp; Adjustments
                         </button>
-                        <form method="POST" action="export_payroll.php" class="d-inline" id="exportPayrollForm">
-                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
-                            <input type="hidden" name="format" value="excel">
-                            <button type="submit" class="btn btn-sm btn-outline-success rounded-pill px-3" id="btnExportPayroll" data-tour="payroll-btn-export">
-                                <i class="fas fa-file-excel me-1"></i>Export Payroll
-                            </button>
-                        </form>
+                        <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" id="btnExportPayroll" data-payroll-action="preview-payroll-report" data-tour="payroll-btn-export">
+                            <i class="fas fa-file-excel me-1"></i>Export Payroll
+                        </button>
                         <span class="badge bg-light text-dark px-3 py-2 rounded-pill border">Showing Last 12 Cycles</span>
                     </div>
                 </div>

@@ -43,7 +43,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                     </div>
 
                     <div class="mb-3 <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'd-none' : ''; ?>">
-                        <label class="form-label small fw-bold text-muted">Department / Program</label>
+                        <label class="form-label small fw-bold text-muted">Program Group / Program</label>
                         <select name="dept_tech" id="deptTechSelect" class="form-select rounded-pill" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? '' : 'required'; ?>>
                             <option value="">Select Dept/Prog</option>
                             <?php 

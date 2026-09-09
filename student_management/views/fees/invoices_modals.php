@@ -167,9 +167,9 @@ if (!defined('CSP_NONCE')) exit;
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Target Department / Program</label>
+                        <label class="form-label">Target Program Group / Program</label>
                         <select name="target_dept_tech" class="form-select">
-                            <option value="">All Departments &amp; Programs</option>
+                            <option value="">All Program Groups &amp; Programs</option>
                             <?php foreach ($departments as $dept): ?>
                                 <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
                                     <option value="<?php echo $dept['id']; ?>_">Whole <?php echo htmlspecialchars($dept['name']); ?></option>

@@ -999,7 +999,10 @@ class AdmissionsService {
         $sub_id         = intval($data['submission_id'] ?? 0);
         $roll_no        = sanitizeRollNumber($data['roll_no'] ?? '');
         $old_roll_no    = sanitizeRollNumber($data['old_roll_no'] ?? '');
-        $admission_type = in_array($data['admission_type'] ?? '', ['regular', 'direct_2nd_year', 'transfer', 'readmission']) ? $data['admission_type'] : 'regular';
+        $admission_type = strtolower(trim((string)($data['admission_type'] ?? 'regular')));
+        if (!preg_match('/^[a-z0-9_-]{1,50}$/', $admission_type)) {
+            $admission_type = 'regular';
+        }
         $shift          = in_array($data['shift'] ?? '', ['Morning', 'Evening', 'Weekend']) ? $data['shift'] : 'Morning';
         $name           = sanitizeStudentName($data['full_name'] ?? '');
         $email          = trim($data['email'] ?? '');

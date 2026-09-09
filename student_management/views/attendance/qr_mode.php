@@ -16,7 +16,7 @@
         <!-- Setup Area -->
         <div id="qrSetup" class="d-inline-block text-start bg-white p-4 rounded-4 shadow-sm border" style="max-width: 420px; width: 100%;">
             <div class="mb-3">
-                <label class="form-label fw-bold small text-uppercase text-muted">Technology / Department</label>
+                <label class="form-label fw-bold small text-uppercase text-muted">Program / Group</label>
                 <select class="form-select rounded-pill" id="qrTech" data-attendance-change="qr-filter">
                     <option value="0">All Technologies</option>
                     <?php foreach ($all_technologies as $tech): ?>

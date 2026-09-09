@@ -1,5 +1,5 @@
 /**
- * ScholarAIMS - Grade & Class Management Stylesheet
+ * ScholarAIMS - Classes & Sections Stylesheet
  * Canonical UI & Responsive Architecture
  */
 
@@ -220,7 +220,7 @@
 /* ── Entity Responsive Cards Grid ────────────────────────────── */
 .class-grid-responsive {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 12px;
 }
 
@@ -233,8 +233,19 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    min-width: 0;
     transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+}
+
+.class-item-card > .d-flex {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.class-item-card > .d-flex > .min-w-0 {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
 .class-item-card:hover {
@@ -243,13 +254,141 @@
     transform: translateY(-1.5px);
 }
 
+.class-map-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 14px;
+}
+
+.class-map-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 14px;
+    min-width: 0;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+}
+
+.class-map-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0;
+    padding-bottom: 14px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.class-map-head > .d-flex {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.class-map-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+}
+
+.class-add-section-btn {
+    color: #0284c7;
+}
+
+.class-add-section-btn:hover {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+}
+
+.btn-action-dim.danger-btn {
+    color: #ef4444;
+}
+
+.btn-action-dim.danger-btn:hover {
+    background: #ef4444;
+    border-color: #ef4444;
+    color: #ffffff;
+}
+
+.class-map-title-row {
+    gap: 12px;
+}
+
+.class-section-chip-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 8px;
+}
+
+.class-section-chip {
+    background: #fbfdff;
+    border: 1px solid #eef2f7;
+    border-radius: 10px;
+    padding: 8px 9px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+}
+
+.class-section-chip:hover {
+    background: #ffffff;
+    border-color: #dbe7f4;
+}
+
+.class-section-title {
+    color: #1e293b;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.class-section-chip .class-item-subtitle {
+    color: #7890aa;
+    font-size: 0.68rem;
+    margin-top: 1px;
+}
+
+.class-section-chip .btn-action-dim {
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    border-color: #dbe7f4;
+    color: #8aa0b8;
+}
+
+.class-map-empty {
+    min-height: 44px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    color: #94a3b8;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+@media (max-width: 575.98px) {
+    .class-map-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 .class-item-avatar {
     width: 36px;
     height: 36px;
     min-width: 36px;
     border-radius: 10px;
-    background: rgba(79, 70, 229, 0.08);
-    color: #4f46e5;
+    background: rgba(14, 165, 233, 0.08);
+    color: #0284c7;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -267,6 +406,10 @@
     font-weight: 800;
     color: #1e293b;
     line-height: 1.25;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .class-item-subtitle {
@@ -452,4 +595,23 @@
     font-size: var(--sa-text-sm);
     transition: all 0.2s;
     cursor: pointer;
+}
+
+.class-modal-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    background: #f8fbff;
+    border: 1px solid #e6eef8;
+    border-radius: 12px;
+    color: #475569;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    padding: 12px 14px;
+}
+
+.class-modal-note i {
+    color: var(--sa-primary, #0d6efd);
+    font-size: 0.9rem;
+    line-height: 1.45;
 }

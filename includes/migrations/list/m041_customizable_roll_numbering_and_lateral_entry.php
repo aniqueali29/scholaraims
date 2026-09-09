@@ -18,8 +18,8 @@ return function(mysqli $conn): bool {
         `shift_code_map` TEXT NULL,
         `admission_type_code_map` TEXT NULL,
         `class_code_map` TEXT NULL,
-        `old_roll_template` VARCHAR(255) NOT NULL DEFAULT '{YEAR_2}-{TECH_CODE2}T-{SEQ}',
-        `old_roll_template_direct` VARCHAR(255) NOT NULL DEFAULT '{YEAR_2}-{TECH_CODE2}T-II-{SEQ}',
+        `old_roll_template` VARCHAR(255) NOT NULL DEFAULT '{YEAR_2}-{TECH_CODE2}-{SEQ}',
+        `old_roll_template_direct` VARCHAR(255) NOT NULL DEFAULT '{YEAR_2}-{TECH_CODE2}-D-{SEQ}',
         `reset_scope` ENUM('institution', 'session', 'program_session', 'tech_shift_session') DEFAULT 'tech_shift_session',
         `seq_padding` INT UNSIGNED DEFAULT 1,
         `starting_seq` INT UNSIGNED DEFAULT 1,
@@ -121,7 +121,7 @@ return function(mysqli $conn): bool {
             if ($chkConfig && $chkConfig->num_rows === 0) {
                 $seedStmt = $conn->prepare("INSERT INTO `roll_number_configurations` 
                     (`institution_id`, `name`, `is_default`, `format_template`, `default_program_code`, `shift_code_map`, `admission_type_code_map`, `class_code_map`, `old_roll_template`, `old_roll_template_direct`, `reset_scope`, `seq_padding`, `starting_seq`, `allow_manual_override`)
-                    VALUES (?, 'Technical Institute Pattern', 1, '{YEAR_2}-{PROGRAM_CODE}-{TECH_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ}', 'GEN', '{\"morning\":\"M\",\"evening\":\"E\",\"weekend\":\"W\"}', '{\"regular\":\"R\",\"direct_2nd_year\":\"D\",\"transfer\":\"T\",\"readmission\":\"A\"}', '{\"1st Year\":\"1\",\"2nd Year\":\"2\",\"3rd Year\":\"3\"}', '{YEAR_2}-{TECH_CODE2}T-{SEQ}', '{YEAR_2}-{TECH_CODE2}T-II-{SEQ}', 'tech_shift_session', 1, 1, 1)");
+                    VALUES (?, 'Program Code Pattern', 1, '{YEAR_2}-{PROGRAM_CODE}-{TECH_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ}', 'GEN', '{\"morning\":\"M\",\"evening\":\"E\",\"weekend\":\"W\"}', '{\"regular\":\"R\",\"direct_2nd_year\":\"D\",\"transfer\":\"T\",\"readmission\":\"A\"}', '{\"1st Year\":\"1\",\"2nd Year\":\"2\",\"3rd Year\":\"3\"}', '{YEAR_2}-{TECH_CODE2}-{SEQ}', '{YEAR_2}-{TECH_CODE2}-D-{SEQ}', 'tech_shift_session', 1, 1, 1)");
                 if ($seedStmt) {
                     $seedStmt->bind_param("i", $iId);
                     $seedStmt->execute();

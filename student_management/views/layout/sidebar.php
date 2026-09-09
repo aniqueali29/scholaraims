@@ -14,6 +14,7 @@ $show_dashboard = true;
 
 // 2. Academic
 $can_see_students = isModuleEnabled('students', $institution) && checkPermission('students');
+$can_add_students  = $can_see_students && !in_array(strtolower((string)($_SESSION['role'] ?? '')), ['teacher', 'staff', 'hod', 'coordinator'], true);
 $can_see_departments = isModuleEnabled('departments', $institution) && checkPermission('departments');
 $can_see_manage_classes = isModuleEnabled('manage_classes', $institution) && checkPermission('manage_classes');
 $can_see_subjects = isModuleEnabled('subjects', $institution) && checkPermission('subjects');
@@ -157,11 +158,19 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       </a>
                     </li>
                   <?php endif; ?>
+                  <?php if ($can_add_students): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="students/create" data-module="student_create.php">
+                        <span><i class="ti ti-user-plus"></i></span>
+                        <span class="hide-menu">Add Student</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
                   <?php if ($can_see_departments): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="departments.php" data-module="departments.php">
                         <span><i class="ti ti-sitemap"></i></span>
-                        <span class="hide-menu">Departments</span>
+                        <span class="hide-menu">Programs</span>
                       </a>
                     </li>
                   <?php endif; ?>
@@ -169,7 +178,7 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="manage_classes.php" data-module="manage_classes.php">
                         <span><i class="ti ti-folders"></i></span>
-                        <span class="hide-menu">Manage Classes</span>
+                        <span class="hide-menu">Classes &amp; Sections</span>
                       </a>
                     </li>
                   <?php endif; ?>

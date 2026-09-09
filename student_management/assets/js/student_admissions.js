@@ -682,7 +682,7 @@
                     efAdmissionType.dispatchEvent(new Event('change'));
                 }
 
-                let deptHtml = '<option value="">Select Department</option>';
+                let deptHtml = '<option value="">Select Program Group</option>';
                 (result.depts || []).forEach(d => {
                     deptHtml += `<option value="${escapeHtml(d.id)}" ${d.id == result.dept_id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`;
                 });

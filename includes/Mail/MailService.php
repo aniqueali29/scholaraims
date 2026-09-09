@@ -156,6 +156,94 @@ class MailService
         }
     }
 
+    public static function queueTemplate(?int $institutionId, string $to, string $templateKey, array $data = [], ?string $channel = null, string $priority = 'high'): bool
+    {
+        $institutionId = self::institutionId($institutionId);
+        $data['institution_name'] = $data['institution_name'] ?? self::institutionName();
+
+        try {
+            if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+                throw new InvalidArgumentException('Invalid recipient email.');
+            }
+
+            if (!MailConfig::isEnabled($channel)) {
+                MailLogger::log(self::db(), [
+                    'institution_id' => $institutionId,
+                    'recipient' => $to,
+                    'subject' => $templateKey,
+                    'template_key' => $templateKey,
+                    'status' => 'skipped',
+                    'error_message' => 'SMTP disabled for ' . ($channel ?: 'global'),
+                ]);
+                return true;
+            }
+
+            $conn = self::db();
+            $override = ($conn && $institutionId) ? (MailTemplate::overrides($conn, $institutionId)[$templateKey] ?? null) : null;
+            $rendered = MailTemplate::render($templateKey, $data, $override);
+            $queued = MailQueue::enqueue($conn, [
+                'institution_id' => $institutionId,
+                'recipient' => $to,
+                'subject' => $rendered['subject'],
+                'template_key' => $templateKey,
+                'body_html' => $rendered['html'],
+                'priority' => $priority,
+            ]);
+
+            MailLogger::log($conn, [
+                'institution_id' => $institutionId,
+                'recipient' => $to,
+                'subject' => $rendered['subject'],
+                'template_key' => $templateKey,
+                'status' => $queued ? 'queued' : 'failed',
+                'error_message' => $queued ? null : 'email_queue table unavailable',
+            ]);
+
+            if ($queued) {
+                self::triggerQueueWorker();
+            }
+
+            return $queued;
+        } catch (Throwable $e) {
+            MailLogger::log(self::db(), [
+                'institution_id' => $institutionId,
+                'recipient' => $to,
+                'subject' => $data['subject'] ?? $templateKey,
+                'template_key' => $templateKey,
+                'status' => 'failed',
+                'error_message' => $e->getMessage(),
+            ]);
+            error_log('MailService Queue Error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    private static function triggerQueueWorker(): void
+    {
+        $lock = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'scholaraims_email_queue_dispatch.lock';
+        if (is_file($lock) && (time() - (int)@filemtime($lock)) < 30) {
+            return;
+        }
+        @touch($lock);
+
+        $worker = realpath(__DIR__ . '/../../tools/run_email_queue_worker.php');
+        if (!$worker) {
+            return;
+        }
+
+        $php = PHP_BINARY;
+        if (stripos(PHP_OS_FAMILY, 'Windows') !== false) {
+            $phpExe = PHP_BINDIR . DIRECTORY_SEPARATOR . 'php.exe';
+            if (is_file($phpExe)) {
+                $php = $phpExe;
+            }
+            @pclose(@popen('start /B "" ' . escapeshellarg($php) . ' ' . escapeshellarg($worker) . ' 50 >NUL 2>&1', 'r'));
+            return;
+        }
+
+        @exec(escapeshellarg($php) . ' ' . escapeshellarg($worker) . ' 50 > /dev/null 2>&1 &');
+    }
+
     public static function sendVerificationLink($email, $token): bool
     {
         return self::sendTemplate(null, $email, 'auth_verify', [
@@ -174,6 +262,14 @@ class MailService
     public static function sendPasswordResetOTP($email, $otp): bool
     {
         return self::sendTemplate(null, $email, 'password_reset_otp', [
+            'otp' => $otp,
+            'expires_in' => '10 minutes',
+        ], 'AUTH_SEC', 'high');
+    }
+
+    public static function queuePasswordResetOTP($email, $otp): bool
+    {
+        return self::queueTemplate(null, $email, 'password_reset_otp', [
             'otp' => $otp,
             'expires_in' => '10 minutes',
         ], 'AUTH_SEC', 'high');
@@ -209,6 +305,17 @@ class MailService
     public static function sendStaffPasswordReset($email, $staffName, $adminName = 'Administrator', string $resetUrl = '', string $expiresIn = '30 minutes'): bool
     {
         return self::sendTemplate(null, $email, 'staff_password_reset', [
+            'name' => $staffName,
+            'admin_name' => $adminName,
+            'email' => $email,
+            'reset_url' => $resetUrl,
+            'expires_in' => $expiresIn,
+        ], 'STAFF_MGMT', 'high');
+    }
+
+    public static function queueStaffPasswordReset($email, $staffName, $adminName = 'Administrator', string $resetUrl = '', string $expiresIn = '30 minutes'): bool
+    {
+        return self::queueTemplate(null, $email, 'staff_password_reset', [
             'name' => $staffName,
             'admin_name' => $adminName,
             'email' => $email,

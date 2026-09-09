@@ -118,9 +118,9 @@
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label">Assign to Department / Program</label>
+                        <label class="form-label">Assign to Program Group / Program</label>
                         <select name="department_technology" class="form-select">
-                            <option value="">All Departments &amp; Programs</option>
+                            <option value="">All Program Groups &amp; Programs</option>
                             <?php foreach ($departments as $dept): ?>
                                 <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
                                     <option value="<?php echo $dept['id']; ?>_">Whole <?php echo htmlspecialchars($dept['name']); ?></option>
@@ -236,7 +236,7 @@
                         <div class="col-md-6">
                             <label class="form-label fw-bold small text-secondary">ASSIGN TO DEPT / PROGRAM</label>
                             <select name="department_technology" id="planDeptTech" class="form-select rounded-3 border-0 bg-light">
-                                <option value="">All Departments &amp; Programs</option>
+                                <option value="">All Program Groups &amp; Programs</option>
                                 <?php foreach ($departments as $dept): ?>
                                     <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
                                         <option value="<?php echo $dept['id']; ?>_">Whole <?php echo htmlspecialchars($dept['name']); ?></option>
@@ -326,9 +326,9 @@
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Target Department / Program</label>
+                        <label class="form-label">Target Program Group / Program</label>
                         <select name="target_dept_tech" class="form-select">
-                            <option value="">All Departments &amp; Programs</option>
+                            <option value="">All Program Groups &amp; Programs</option>
                             <?php foreach ($departments as $dept): ?>
                                 <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
                                     <option value="<?php echo $dept['id']; ?>_">Whole <?php echo htmlspecialchars($dept['name']); ?></option>

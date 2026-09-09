@@ -15,8 +15,8 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                 <i class="fas fa-shapes"></i>
             </div>
             <div>
-                <h6 class="fw-800 text-dark mb-0" style="font-size: 1.05rem; letter-spacing: -0.01em;">Registered Sections</h6>
-                <div class="text-muted small" style="font-size: 0.74rem; line-height: 1.25; color: #64748b;">Classroom group subdivisions</div>
+                <h6 class="fw-800 text-dark mb-0" style="font-size: 1.05rem;">Sections</h6>
+                <div class="text-muted small" style="font-size: 0.74rem; line-height: 1.25; color: #64748b;">Student groups inside classes</div>
             </div>
         </div>
         <span class="dept-meta-pill">

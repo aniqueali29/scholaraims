@@ -37,8 +37,8 @@ foreach ($academic_sessions as $as) {
                         <span class="iph-info-val"><?php echo count($academic_sessions); ?> Sessions</span>
                     </div>
                     <div class="iph-info-row">
-                        <span class="iph-info-key">Active Departments</span>
-                        <span class="iph-info-val"><?php echo (int)$dept_count; ?> Departments</span>
+                        <span class="iph-info-key">Active Program Groups</span>
+                        <span class="iph-info-val"><?php echo (int)$dept_count; ?> Program Groups</span>
                     </div>
                     <div class="iph-info-row">
                         <span class="iph-info-key">Registered Classes</span>

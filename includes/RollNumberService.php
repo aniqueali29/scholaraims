@@ -25,9 +25,9 @@ class RollNumberService {
 
         $clean = [];
         foreach ($map as $key => $code) {
-            $key = trim((string)$key);
+            $key = strtolower(trim((string)$key));
             $code = strtoupper(trim((string)$code));
-            if ($key !== '' && $code !== '') {
+            if ($key !== '' && $code !== '' && preg_match('/^[a-z0-9_-]{1,50}$/', $key) && preg_match('/^[A-Z0-9_-]{1,20}$/', $code)) {
                 $clean[$key] = $code;
             }
         }
@@ -108,8 +108,8 @@ class RollNumberService {
         $shiftCodeMap = $this->normalizeJsonMap($data['shift_code_map'] ?? '', ['morning' => 'M', 'evening' => 'E', 'weekend' => 'W']);
         $admissionTypeCodeMap = $this->normalizeJsonMap($data['admission_type_code_map'] ?? '', ['regular' => 'R', 'direct_2nd_year' => 'D', 'transfer' => 'T', 'readmission' => 'A']);
         $classCodeMap = $this->normalizeJsonMap($data['class_code_map'] ?? '', ['1st Year' => '1', '2nd Year' => '2', '3rd Year' => '3']);
-        $oldRollTemplate = trim((string)($data['old_roll_template'] ?? '{YEAR_2}-{TECH_CODE2}T-{SEQ}')) ?: '{YEAR_2}-{TECH_CODE2}T-{SEQ}';
-        $oldRollTemplateDirect = trim((string)($data['old_roll_template_direct'] ?? '{YEAR_2}-{TECH_CODE2}T-II-{SEQ}')) ?: '{YEAR_2}-{TECH_CODE2}T-II-{SEQ}';
+        $oldRollTemplate = trim((string)($data['old_roll_template'] ?? '{YEAR_2}-{TECH_CODE2}-{SEQ}')) ?: '{YEAR_2}-{TECH_CODE2}-{SEQ}';
+        $oldRollTemplateDirect = trim((string)($data['old_roll_template_direct'] ?? '{YEAR_2}-{TECH_CODE2}-D-{SEQ}')) ?: '{YEAR_2}-{TECH_CODE2}-D-{SEQ}';
 
         $validScopes = ['institution', 'session', 'program_session', 'tech_shift_session'];
         if (!in_array($resetScope, $validScopes, true)) {
@@ -344,8 +344,8 @@ class RollNumberService {
 
         $directCode = $this->decodeMap($config['admission_type_code_map'] ?? null, ['direct_2nd_year' => 'D'])['direct_2nd_year'] ?? 'D';
         $template = $tokens['TYPE_CODE'] === $directCode
-            ? ($config['old_roll_template_direct'] ?? '{YEAR_2}-{TECH_CODE2}T-II-{SEQ}')
-            : ($config['old_roll_template'] ?? '{YEAR_2}-{TECH_CODE2}T-{SEQ}');
+            ? ($config['old_roll_template_direct'] ?? '{YEAR_2}-{TECH_CODE2}-D-{SEQ}')
+            : ($config['old_roll_template'] ?? '{YEAR_2}-{TECH_CODE2}-{SEQ}');
 
         return $this->renderTemplate($template, $tokens);
     }
@@ -464,8 +464,8 @@ class RollNumberService {
         }
 
         $oldTemplate = $tokens['TYPE_CODE'] === ($this->decodeMap($config['admission_type_code_map'] ?? null, ['direct_2nd_year' => 'D'])['direct_2nd_year'] ?? 'D')
-            ? ($config['old_roll_template_direct'] ?? '{YEAR_2}-{TECH_CODE2}T-II-{SEQ}')
-            : ($config['old_roll_template'] ?? '{YEAR_2}-{TECH_CODE2}T-{SEQ}');
+            ? ($config['old_roll_template_direct'] ?? '{YEAR_2}-{TECH_CODE2}-D-{SEQ}')
+            : ($config['old_roll_template'] ?? '{YEAR_2}-{TECH_CODE2}-{SEQ}');
         $oldRollNo = $this->renderTemplate($oldTemplate, $tokens);
 
         return [
@@ -523,6 +523,111 @@ class RollNumberService {
         $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         return $res ?: [];
+    }
+
+    /**
+     * Update institution-owned program short codes used by roll number tokens.
+     */
+    public function updateTechnologyCodes(array $codes): array {
+        if (empty($codes)) {
+            return ['success' => false, 'message' => 'No program codes were submitted.'];
+        }
+
+        $lookupStmt = $this->conn->prepare("
+            SELECT t.`code`
+            FROM `technologies` t
+            JOIN `departments` d ON d.`id` = t.`dept_id`
+            WHERE t.`id` = ? AND d.`institution_id` = ?
+            LIMIT 1
+        ");
+        if (!$lookupStmt) {
+            return ['success' => false, 'message' => 'Unable to prepare program code lookup.'];
+        }
+
+        $stmt = $this->conn->prepare("
+            UPDATE `technologies` t
+            JOIN `departments` d ON d.`id` = t.`dept_id`
+            SET t.`code` = ?
+            WHERE t.`id` = ? AND d.`institution_id` = ?
+        ");
+        if (!$stmt) {
+            $lookupStmt->close();
+            return ['success' => false, 'message' => 'Unable to prepare program code update.'];
+        }
+
+        $sequenceStmt = $this->conn->prepare("
+            UPDATE `roll_number_sequences`
+            SET `scope_key` = REPLACE(`scope_key`, ?, ?)
+            WHERE `institution_id` = ? AND `scope_key` LIKE ?
+        ");
+        if (!$sequenceStmt) {
+            $lookupStmt->close();
+            $stmt->close();
+            return ['success' => false, 'message' => 'Unable to prepare sequence counter sync.'];
+        }
+
+        $this->conn->begin_transaction();
+        $updated = 0;
+        foreach ($codes as $technologyId => $code) {
+            $technologyId = (int)$technologyId;
+            if ($technologyId <= 0) {
+                continue;
+            }
+
+            $code = strtoupper(trim((string)$code));
+            if ($code !== '' && !preg_match('/^[A-Z0-9_-]{1,20}$/', $code)) {
+                $this->conn->rollback();
+                $lookupStmt->close();
+                $stmt->close();
+                $sequenceStmt->close();
+                return ['success' => false, 'message' => 'Program codes may use letters, numbers, hyphen, or underscore only.'];
+            }
+
+            $lookupStmt->bind_param("ii", $technologyId, $this->institutionId);
+            $lookupStmt->execute();
+            $oldRow = $lookupStmt->get_result()->fetch_assoc();
+            if (!$oldRow) {
+                continue;
+            }
+
+            $dbCode = $code === '' ? null : $code;
+            $stmt->bind_param("sii", $dbCode, $technologyId, $this->institutionId);
+            if (!$stmt->execute()) {
+                $this->conn->rollback();
+                $lookupStmt->close();
+                $stmt->close();
+                $sequenceStmt->close();
+                return ['success' => false, 'message' => 'Failed to save one or more program codes.'];
+            }
+
+            $oldRawCode = trim((string)($oldRow['code'] ?? ''));
+            $oldCodeVariants = array_unique(array_filter([$oldRawCode, strtoupper($oldRawCode)]));
+            foreach ($oldCodeVariants as $oldCode) {
+                if ($oldCode === '' || $code === '' || $oldCode === $code) {
+                    continue;
+                }
+
+                $needle = ':' . $oldCode . ':';
+                $replacement = ':' . $code . ':';
+                $like = '%:' . $oldCode . ':%';
+                $sequenceStmt->bind_param("ssis", $needle, $replacement, $this->institutionId, $like);
+                if (!$sequenceStmt->execute()) {
+                    $this->conn->rollback();
+                    $lookupStmt->close();
+                    $stmt->close();
+                    $sequenceStmt->close();
+                    return ['success' => false, 'message' => 'Program code saved, but sequence counters could not be synced.'];
+                }
+            }
+            $updated += $stmt->affected_rows >= 0 ? 1 : 0;
+        }
+        $this->conn->commit();
+
+        $lookupStmt->close();
+        $stmt->close();
+        $sequenceStmt->close();
+
+        return ['success' => true, 'message' => "Program short codes saved successfully.", 'updated' => $updated];
     }
 
     /**

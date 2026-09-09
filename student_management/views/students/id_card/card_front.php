@@ -68,7 +68,7 @@ $photo_data = b64img($photo_path);
 
             <?php if ($config['show_department']): ?>
             <div class="info-row">
-                <span class="info-lbl">Department</span>
+                <span class="info-lbl">Program Group</span>
                 <span class="info-val"><?= htmlspecialchars($s['dept_name'] ?? 'N/A') ?></span>
             </div>
             <?php endif; ?>

@@ -2055,12 +2055,16 @@ class TimetableService {
         // Fetch all distinct classes dynamically from active session data (Students & Timetables)
         $classes = [];
         $query = "
+            SELECT class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+            UNION
+            SELECT class_name FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+            UNION
             SELECT class_name FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND class_name != '' AND class_name IS NOT NULL
             UNION
             SELECT class_name FROM timetables WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND class_name != '' AND class_name IS NOT NULL
         ";
         $stmt = $this->conn->prepare($query);
-        $stmt->bind_param("iiiiii", $this->institution_id, $this->active_session_id, $this->active_session_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
+        $stmt->bind_param("iiiiiiii", $this->institution_id, $this->institution_id, $this->institution_id, $this->active_session_id, $this->active_session_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($row = $res->fetch_assoc()) {
@@ -2076,12 +2080,14 @@ class TimetableService {
         // Fetch all distinct sections dynamically
         $sections = [];
         $sec_query = "
+            SELECT DISTINCT section FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND section != '' AND section IS NOT NULL
+            UNION
             SELECT DISTINCT section FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section != '' AND section IS NOT NULL
             UNION
             SELECT DISTINCT section FROM timetables WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section != '' AND section IS NOT NULL
         ";
         $stmt_sec = $this->conn->prepare($sec_query);
-        $stmt_sec->bind_param("iiiiii", $this->institution_id, $this->active_session_id, $this->active_session_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
+        $stmt_sec->bind_param("iiiiiii", $this->institution_id, $this->institution_id, $this->active_session_id, $this->active_session_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
         $stmt_sec->execute();
         $res_sec = $stmt_sec->get_result();
         while ($row = $res_sec->fetch_assoc()) {
@@ -2139,14 +2145,225 @@ class TimetableService {
             $stmt_ssc->close();
         }
 
+        // Map sections to their classes so the UI can show the real class/section relationship.
+        $class_sections = [];
+        $stmt_cs = $this->conn->prepare("
+            SELECT class_name, section, SUM(cnt) AS cnt
+            FROM (
+                SELECT class_name, section, COUNT(*) AS cnt
+                FROM students
+                WHERE institution_id = ?
+                  AND (session_id = ? OR ? = -1)
+                  AND status = 'active'
+                  AND class_name != '' AND class_name IS NOT NULL
+                  AND section != '' AND section IS NOT NULL
+                GROUP BY class_name, section
+                UNION ALL
+                SELECT class_name, section, 0 AS cnt
+                FROM academic_class_sections
+                WHERE institution_id = ?
+                  AND is_active = 1
+                  AND class_name != '' AND class_name IS NOT NULL
+                  AND section != '' AND section IS NOT NULL
+                GROUP BY class_name, section
+                UNION ALL
+                SELECT class_name, section, 0 AS cnt
+                FROM timetables
+                WHERE institution_id = ?
+                  AND (session_id = ? OR ? = -1)
+                  AND class_name != '' AND class_name IS NOT NULL
+                  AND section != '' AND section IS NOT NULL
+                GROUP BY class_name, section
+            ) class_section_pairs
+            GROUP BY class_name, section
+            ORDER BY class_name, section
+        ");
+        if ($stmt_cs) {
+            $stmt_cs->bind_param("iiiiiii", $this->institution_id, $this->active_session_id, $this->active_session_id, $this->institution_id, $this->institution_id, $this->active_session_id, $this->active_session_id);
+            $stmt_cs->execute();
+            $res_cs = $stmt_cs->get_result();
+            while ($row = $res_cs->fetch_assoc()) {
+                $class_name = trim($row['class_name']);
+                $section_name = trim($row['section']);
+                if ($class_name === '' || $section_name === '') {
+                    continue;
+                }
+                $class_sections[$class_name][] = [
+                    'name' => $section_name,
+                    'student_count' => (int)$row['cnt'],
+                ];
+            }
+            $stmt_cs->close();
+        }
+
         return [
             'classes'                => $classes,
             'sections'               => $sections,
             'class_student_counts'   => $class_student_counts,
             'section_student_counts' => $section_student_counts,
+            'class_sections'         => $class_sections,
             'total_students'         => $total_students,
             'total_subjects'         => $total_subjects
         ];
+    }
+
+    /**
+     * Create or reactivate a configured class/section pair.
+     */
+    public function createClassSection(string $class_name, string $section): array {
+        $class_name = substr(trim($class_name), 0, 50);
+        $section = substr(trim($section), 0, 10);
+
+        if ($class_name === '' || $section === '') {
+            return ['status' => 'error', 'message' => 'Class and section are required.'];
+        }
+
+        $stmt = $this->conn->prepare("
+            INSERT INTO academic_classes (institution_id, class_name, is_active)
+            VALUES (?, ?, 1)
+            ON DUPLICATE KEY UPDATE is_active = 1, updated_at = CURRENT_TIMESTAMP
+        ");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Class setup could not be prepared.'];
+        }
+        $stmt->bind_param("is", $this->institution_id, $class_name);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            return ['status' => 'error', 'message' => 'Class setup could not be saved.'];
+        }
+        $stmt->close();
+
+        $stmt = $this->conn->prepare("
+            INSERT INTO academic_class_sections (institution_id, class_name, section, is_active)
+            VALUES (?, ?, ?, 1)
+            ON DUPLICATE KEY UPDATE is_active = 1, updated_at = CURRENT_TIMESTAMP
+        ");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Class setup could not be prepared.'];
+        }
+
+        $stmt->bind_param("iss", $this->institution_id, $class_name, $section);
+        $ok = $stmt->execute();
+        $stmt->close();
+
+        if (!$ok) {
+            return ['status' => 'error', 'message' => 'Class setup could not be saved.'];
+        }
+
+        return ['status' => 'success', 'message' => "Class '$class_name' with section '$section' is ready for student enrollment."];
+    }
+
+    /**
+     * Remove a configured class if it is not used by active students.
+     */
+    public function removeClassSetup(string $class_name): array {
+        $class_name = trim($class_name);
+        if ($class_name === '') {
+            return ['status' => 'error', 'message' => 'Class name is required.'];
+        }
+
+        $usage = $this->countActiveStudentsForClass($class_name);
+        if ($usage > 0) {
+            return ['status' => 'error', 'message' => "Cannot remove '$class_name' because $usage active student(s) are assigned to it."];
+        }
+
+        $this->conn->begin_transaction();
+
+        $stmt = $this->conn->prepare("UPDATE academic_classes SET is_active = 0 WHERE institution_id = ? AND class_name = ?");
+        if (!$stmt) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Class removal could not be prepared.'];
+        }
+
+        $stmt->bind_param("is", $this->institution_id, $class_name);
+        $ok = $stmt->execute();
+        $affected = $stmt->affected_rows;
+        $stmt->close();
+
+        if (!$ok) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Class setup could not be removed.'];
+        }
+        if ($affected < 1) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'No removable class setup was found.'];
+        }
+
+        $stmt = $this->conn->prepare("UPDATE academic_class_sections SET is_active = 0 WHERE institution_id = ? AND class_name = ?");
+        if (!$stmt) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Class sections could not be removed.'];
+        }
+        $stmt->bind_param("is", $this->institution_id, $class_name);
+        $ok = $stmt->execute();
+        $stmt->close();
+        if (!$ok) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Class sections could not be removed.'];
+        }
+
+        $this->conn->commit();
+
+        return ['status' => 'success', 'message' => "Class '$class_name' was removed from setup dropdowns."];
+    }
+
+    /**
+     * Remove a configured section from a class if it is not used by active students.
+     */
+    public function removeClassSectionSetup(string $class_name, string $section): array {
+        $class_name = trim($class_name);
+        $section = trim($section);
+        if ($class_name === '' || $section === '') {
+            return ['status' => 'error', 'message' => 'Class and section are required.'];
+        }
+
+        $usage = $this->countActiveStudentsForClassSection($class_name, $section);
+        if ($usage > 0) {
+            return ['status' => 'error', 'message' => "Cannot remove section '$section' because $usage active student(s) are assigned to it."];
+        }
+
+        $stmt = $this->conn->prepare("UPDATE academic_class_sections SET is_active = 0 WHERE institution_id = ? AND class_name = ? AND section = ?");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Section removal could not be prepared.'];
+        }
+
+        $stmt->bind_param("iss", $this->institution_id, $class_name, $section);
+        $ok = $stmt->execute();
+        $affected = $stmt->affected_rows;
+        $stmt->close();
+
+        if (!$ok) {
+            return ['status' => 'error', 'message' => 'Section setup could not be removed.'];
+        }
+        if ($affected < 1) {
+            return ['status' => 'error', 'message' => 'No removable section setup was found.'];
+        }
+
+        return ['status' => 'success', 'message' => "Section '$section' was removed from '$class_name' setup dropdowns."];
+    }
+
+    private function countActiveStudentsForClass(string $class_name): int {
+        $stmt = $this->conn->prepare("SELECT COUNT(*) AS cnt FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND status = 'active' AND class_name = ?");
+        if (!$stmt) {
+            return 0;
+        }
+        $stmt->bind_param("iiis", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name);
+        $stmt->execute();
+        $count = (int)($stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+        $stmt->close();
+        return $count;
+    }
+
+    private function countActiveStudentsForClassSection(string $class_name, string $section): int {
+        $stmt = $this->conn->prepare("SELECT COUNT(*) AS cnt FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND status = 'active' AND class_name = ? AND section = ?");
+        if (!$stmt) {
+            return 0;
+        }
+        $stmt->bind_param("iiiss", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name, $section);
+        $stmt->execute();
+        $count = (int)($stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+        $stmt->close();
+        return $count;
     }
 
     /**
@@ -2165,7 +2382,7 @@ class TimetableService {
 
         $this->conn->begin_transaction();
         try {
-            $tables = ['students', 'subjects', 'timetables', 'attendance', 'attendance_sessions', 'fee_structures', 'homework', 'quizzes'];
+            $tables = ['academic_classes', 'academic_class_sections', 'students', 'subjects', 'timetables', 'attendance', 'attendance_sessions', 'fee_structures', 'homework', 'quizzes'];
             foreach ($tables as $table) {
                 $stmt = $this->conn->prepare("UPDATE `$table` SET class_name = ? WHERE class_name = ? AND institution_id = ?");
                 if ($stmt) {
@@ -2227,7 +2444,7 @@ class TimetableService {
 
         $this->conn->begin_transaction();
         try {
-            $tables = ['students', 'subjects', 'timetables', 'attendance', 'attendance_sessions', 'homework', 'quizzes'];
+            $tables = ['academic_class_sections', 'students', 'subjects', 'timetables', 'attendance', 'attendance_sessions', 'homework', 'quizzes'];
             foreach ($tables as $table) {
                 $stmt = $this->conn->prepare("UPDATE `$table` SET section = ? WHERE section = ? AND institution_id = ?");
                 if ($stmt) {

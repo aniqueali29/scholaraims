@@ -13,9 +13,11 @@
         </div>
         <h4 class="text-muted">No students found</h4>
         <p class="text-secondary">Get started by adding a new student.</p>
-        <button class="btn btn-primary rounded-pill mt-2" type="button" data-bs-toggle="collapse" data-bs-target="#addStudentCollapse">
+        <?php if (!empty($can_add_students)): ?>
+        <a href="student_create.php" class="btn btn-primary rounded-pill mt-2 js-btn-load-module" data-module="student_create.php">
             <i class="fas fa-plus me-2"></i>Add Student
-        </button>
+        </a>
+        <?php endif; ?>
     </div>
 <?php else: ?>
     <div class="row g-3" id="studentsGrid">

@@ -47,7 +47,7 @@ foreach ($quotas as $q) {
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <div class="quota-search-input-wrap">
                     <i class="fas fa-magnifying-glass quota-search-icon"></i>
-                    <input type="text" id="quotaProgramSearch" class="quota-search-input" placeholder="Search program or department..." autocomplete="off">
+                    <input type="text" id="quotaProgramSearch" class="quota-search-input" placeholder="Search program or group..." autocomplete="off">
                     <button type="button" id="quotaSearchClear" class="quota-search-clear is-hidden" title="Clear search">&times;</button>
                 </div>
 

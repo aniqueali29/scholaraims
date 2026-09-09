@@ -55,7 +55,7 @@ if (!defined('CSP_NONCE')) exit;
                         </select>
                     </div>
                     <div class="enroll-input-group">
-                        <label class="enroll-label">Department</label>
+                        <label class="enroll-label">Program Group</label>
                         <select name="department_id" id="ef_dept" class="enroll-input" required></select>
                     </div>
                     <div class="enroll-input-group">

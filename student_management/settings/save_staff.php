@@ -76,6 +76,11 @@ try {
             sendJson($res);
             break;
 
+        case 'process_email_queue':
+            $res = EmailService::processQueue($conn, 25, $institution_id);
+            sendJson(['success' => empty($res['error'])] + $res);
+            break;
+
         case 'delete_staff':
             $staffId = (int)($_POST['id'] ?? 0);
             $res = $staffService->deleteStaff($institution_id, $staffId, $userEmail);

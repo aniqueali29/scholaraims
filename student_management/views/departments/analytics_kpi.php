@@ -1,6 +1,6 @@
 <?php
 /**
- * View Partial: Academic Departments Analytics KPI Dashboard
+ * View Partial: Academic Programs Analytics KPI Dashboard
  * 
  * Variables expected:
  * - $departments: array
@@ -11,14 +11,14 @@ if (!defined('CSP_NONCE')) exit;
 ?>
 <div class="perf-kpi-row dept-kpi-row mb-3 mb-md-4" id="departments-stats-container">
 
-    <!-- KPI 1: Active Departments -->
+    <!-- KPI 1: Active Program Groups -->
     <div class="perf-kpi-card">
         <div class="perf-kpi-main">
             <div class="perf-kpi-icon" style="background: var(--perf-primary-light, #eff6ff); color: var(--perf-primary, #4f46e5);">
                 <i class="fas fa-university"></i>
             </div>
             <div class="perf-kpi-details">
-                <h6 class="perf-kpi-title">Active Departments</h6>
+                <h6 class="perf-kpi-title">Active Program Groups</h6>
                 <div class="perf-kpi-context">
                     <i class="fas fa-building text-muted"></i> Established faculties
                 </div>
@@ -52,14 +52,14 @@ if (!defined('CSP_NONCE')) exit;
             <div class="perf-kpi-details">
                 <h6 class="perf-kpi-title">Assigned Leadership</h6>
                 <div class="perf-kpi-context text-warning">
-                    <i class="fas fa-user-check"></i> Department heads
+                    <i class="fas fa-user-check"></i> Program heads
                 </div>
             </div>
         </div>
         <div class="perf-kpi-value text-warning"><?php echo count($staff_users); ?></div>
     </div>
 
-    <!-- KPI 4: Department Attendance Average -->
+    <!-- KPI 4: Program Attendance Average -->
     <div class="perf-kpi-card">
         <div class="perf-kpi-main">
             <div class="perf-kpi-icon" style="background: var(--perf-info-light, #f0fdfa); color: var(--perf-info, #0d9488);">

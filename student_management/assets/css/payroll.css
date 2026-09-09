@@ -80,6 +80,7 @@
     min-width: 180px;
     border-radius: 14px;
     padding: 0.45rem;
+    z-index: 1085;
 }
 
 .payroll-action-menu .dropdown-item {
@@ -299,16 +300,63 @@
     }
 }
 
+.payroll-report-hero {
+    display: grid;
+    grid-template-columns: minmax(260px, 1fr) auto;
+    gap: 1rem;
+    align-items: end;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.payroll-report-actions,
+.payroll-report-filter-form,
+.payroll-report-export-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.payroll-report-actions {
+    justify-content: flex-end;
+}
+
+.payroll-report-filter-form {
+    padding: 0.35rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+}
+
 .payroll-report-filter-group {
     width: auto;
 }
 
+.payroll-report-filter-group .input-group-text,
+.payroll-report-filter-group .form-select {
+    min-height: 34px;
+    border-color: #dbeafe;
+}
+
 .payroll-report-year-select {
-    min-width: 110px;
+    min-width: 118px;
 }
 
 .payroll-report-run-select {
-    min-width: 170px;
+    min-width: 220px;
+}
+
+.payroll-report-export-actions .btn {
+    min-height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.payroll-report-scope {
+    display: flex;
+    align-items: center;
 }
 
 .payroll-report-kpi {
@@ -348,6 +396,29 @@
 
 .payroll-report-mode-meta {
     font-size: 0.78rem;
+}
+
+@media (max-width: 1199.98px) {
+    .payroll-report-hero {
+        grid-template-columns: 1fr;
+        align-items: start;
+    }
+
+    .payroll-report-actions {
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .payroll-report-actions,
+    .payroll-report-filter-form,
+    .payroll-report-export-actions,
+    .payroll-report-filter-group,
+    .payroll-report-filter-group .form-select,
+    .payroll-report-export-actions .btn,
+    .payroll-report-filter-form .btn {
+        width: 100%;
+    }
 }
 
 /* Annual Statutory Returns & Tax Certificate Styling */

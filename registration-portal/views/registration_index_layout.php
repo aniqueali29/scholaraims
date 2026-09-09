@@ -200,7 +200,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     `;
                 } else {
                     html += `
-                        <div class="track-alert-warning">Your application is currently undergoing departmental review.</div>
+                        <div class="track-alert-warning">Your application is currently undergoing program review.</div>
                     `;
                 }
 

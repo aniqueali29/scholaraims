@@ -106,6 +106,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'timetables'                => 'timetables',
             'subjects'                  => 'subjects',
             'students'                  => 'students',
+            'student_create'            => 'students/create',
             // Printables / Standalone URLs
             'student_portal'            => 'portal',
             'print_challan'             => 'print-challan',

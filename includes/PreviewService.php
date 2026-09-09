@@ -1413,27 +1413,83 @@ class PreviewService {
 
     private function resolveStaffPayrollData(string $docType, array $params, string $institutionName): array {
         require_once(__DIR__ . '/StaffService.php');
-        $rows = StaffService::getPayrollExportData($this->conn, $this->institutionId);
+        $runId = isset($params['run_id']) ? (int)$params['run_id'] : null;
+        $year = isset($params['year']) ? (int)$params['year'] : null;
+        $view = strtolower(trim((string)($params['view'] ?? 'payroll')));
+        $rows = StaffService::getPayrollExportData($this->conn, $this->institutionId, $runId, $year);
+
+        if ($view === 'bank' || $view === 'cheque') {
+            $mode = $view === 'bank' ? 'Bank' : 'Cheque';
+            $rows = array_values(array_filter($rows, static function ($row) use ($mode) {
+                return strcasecmp((string)($row['disbursement_mode'] ?? ''), $mode) === 0;
+            }));
+            $columns = $view === 'bank'
+                ? [
+                    ['key' => 'employee_code', 'label' => 'Employee Code'],
+                    ['key' => 'staff_name', 'label' => 'Staff Name'],
+                    ['key' => 'cnic_no', 'label' => 'CNIC / ID'],
+                    ['key' => 'bank_account_no', 'label' => 'Bank Account No'],
+                    ['key' => 'net_salary', 'label' => 'Net Salary'],
+                ]
+                : [
+                    ['key' => 'employee_code', 'label' => 'Employee Code'],
+                    ['key' => 'staff_name', 'label' => 'Staff Name'],
+                    ['key' => 'cnic_no', 'label' => 'CNIC / ID'],
+                    ['key' => 'designation', 'label' => 'Designation'],
+                    ['key' => 'department', 'label' => 'Department'],
+                    ['key' => 'bank_account_no', 'label' => 'Cheque / PO No.'],
+                    ['key' => 'net_salary', 'label' => 'Net Salary'],
+                ];
+
+            foreach ($rows as &$row) {
+                $row['net_salary'] = number_format((float)($row['net_salary'] ?? 0), 2);
+            }
+
+            $scope = $runId ? ('Run #' . $runId) : ($year ? ('Year ' . $year) : 'All payroll cycles');
+            $title = $view === 'bank' ? 'Bank Transfer Advice' : 'Cheque Payment Register';
+            return [
+                'source' => 'staff_payroll',
+                'doc_type' => $docType,
+                'title' => $title,
+                'subtitle' => $scope,
+                'institution_name' => $institutionName,
+                'filename' => ($view === 'bank' ? 'bank_transfer_advice_' : 'cheque_payment_register_') . date('Y-m-d_His'),
+                'columns' => $columns,
+                'rows' => $rows,
+                'total_records' => count($rows),
+                'summary_cards' => [
+                    ['label' => 'Total Records', 'value' => (string)count($rows)],
+                ],
+                'pdf_columns' => $columns,
+                'filters' => $params
+            ];
+        }
 
         $columns = [
             ['key' => 'id', 'label' => 'ID'],
             ['key' => 'staff_name', 'label' => 'Staff Name'],
-            ['key' => 'staff_role', 'label' => 'Role'],
+            ['key' => 'payroll_period', 'label' => 'Period'],
+            ['key' => 'total_gross', 'label' => 'Gross Salary'],
+            ['key' => 'total_deductions', 'label' => 'Deductions'],
             ['key' => 'payment_date', 'label' => 'Date'],
             ['key' => 'net_salary', 'label' => 'Net Salary'],
             ['key' => 'status', 'label' => 'Status', 'type' => 'status']
         ];
 
         foreach ($rows as &$row) {
-            $row['payment_date'] = date('Y-m-d', strtotime($row['payment_date'] ?? $row['created_at']));
+            $row['payroll_period'] = trim((string)($row['payroll_month'] ?? '') . ' ' . (string)($row['payroll_year'] ?? ''));
+            $row['payment_date'] = date('Y-m-d', strtotime($row['payment_date'] ?? $row['run_date'] ?? $row['created_at']));
+            $row['total_gross'] = number_format((float)($row['total_gross'] ?? 0), 2);
+            $row['total_deductions'] = number_format((float)($row['total_deductions'] ?? 0), 2);
             $row['net_salary'] = number_format((float)$row['net_salary'], 2);
         }
 
+        $scope = $runId ? ('Run #' . $runId) : ($year ? ('Year ' . $year) : 'All payroll cycles');
         return [
             'source' => 'staff_payroll',
             'doc_type' => $docType,
             'title' => 'Staff Payroll Report',
-            'subtitle' => 'Export Data',
+            'subtitle' => $scope,
             'institution_name' => $institutionName,
             'filename' => 'staff_payroll_' . date('Y-m-d_His'),
             'columns' => $columns,

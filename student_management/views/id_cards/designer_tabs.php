@@ -266,8 +266,8 @@
                     <div class="col-md-6">
                         <label class="id-toggle-card">
                             <div class="id-toggle-meta">
-                                <span class="id-toggle-title">Student Department</span>
-                                <span class="id-toggle-desc">Show faculty / department name</span>
+                                <span class="id-toggle-title">Student Program Group</span>
+                                <span class="id-toggle-desc">Show faculty / program group name</span>
                             </div>
                             <input type="checkbox" name="show_department" <?= $config['show_department'] ? 'checked' : '' ?>>
                         </label>

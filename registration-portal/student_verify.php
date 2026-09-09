@@ -137,7 +137,7 @@ if (empty($token)) {
                     <div><?= date('Y', strtotime($student['enrollment_date'])) ?></div>
                 </div>
                 <div class="info-item">
-                    <label>Department</label>
+                    <label>Program Group</label>
                     <div><?= htmlspecialchars($student['dept_name'] ?? 'N/A') ?></div>
                 </div>
                 <div class="info-item">

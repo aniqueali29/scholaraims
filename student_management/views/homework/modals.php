@@ -32,7 +32,7 @@
                         </div>
 
                         <div class="col-md-4" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'style="display:none;"' : ''; ?>>
-                            <label class="form-label small fw-bold text-dark mb-1">Department / Program *</label>
+                            <label class="form-label small fw-bold text-dark mb-1">Program Group / Program *</label>
                             <select name="dept_tech" id="deptTechInput" class="form-select rounded-3 shadow-none border" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? '' : 'required'; ?>>
                                 <option value="">Select Dept/Prog</option>
                                 <?php foreach ($departments as $dept): 

@@ -18,7 +18,7 @@ $classesHeaderActions = ob_get_clean();
 
 renderPageHeader([
     'icon' => 'fas fa-layer-group',
-    'title' => 'Grade & Class Management',
+    'title' => 'Classes & Sections',
     'subtitle' => 'Global: Applies to all academic sessions',
     'actions' => $classesHeaderActions,
 ]);
@@ -36,7 +36,7 @@ renderPageHeader([
             <div class="perf-kpi-details">
                 <h6 class="perf-kpi-title">Active Classes</h6>
                 <div class="perf-kpi-context">
-                    <i class="fas fa-layer-group text-muted"></i> Academic tiers
+                    <i class="fas fa-layer-group text-muted"></i> Class levels
                 </div>
             </div>
         </div>
@@ -52,7 +52,7 @@ renderPageHeader([
             <div class="perf-kpi-details">
                 <h6 class="perf-kpi-title">Active Sections</h6>
                 <div class="perf-kpi-context text-info">
-                    <i class="fas fa-cubes"></i> Class subdivisions
+                    <i class="fas fa-cubes"></i> Student groups
                 </div>
             </div>
         </div>
@@ -84,7 +84,7 @@ renderPageHeader([
             <div class="perf-kpi-details">
                 <h6 class="perf-kpi-title">Mapped Subjects</h6>
                 <div class="perf-kpi-context text-warning">
-                    <i class="fas fa-book-open"></i> Course curriculum
+                    <i class="fas fa-book-open"></i> Subject mappings
                 </div>
             </div>
         </div>

@@ -417,6 +417,17 @@
             btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Resetting…';
         }
 
+        const kickEmailQueue = () => {
+            const queueData = new FormData();
+            queueData.append('action', 'process_email_queue');
+            queueData.append('csrf_token', getCsrf(form));
+            fetch('settings/save_staff.php', {
+                method: 'POST',
+                body: queueData,
+                headers: {'X-Requested-With': 'XMLHttpRequest'}
+            }).catch(err => console.error('Email queue dispatch failed:', err));
+        };
+
         fetch('settings/save_staff.php', { method: 'POST', body: formData, headers: {'X-Requested-With': 'XMLHttpRequest'} })
         .then(r => r.json())
         .then(data => {
@@ -427,6 +438,9 @@
                     btn.innerHTML = orig;
                 }
                 form.reset();
+                if (data.email_sent) {
+                    kickEmailQueue();
+                }
                 
                 if (typeof showToast === 'function') showToast("Password reset successfully.", "success");
                 var titleEl = document.getElementById('pwdModalTitle');

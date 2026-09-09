@@ -61,10 +61,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $old_name = trim($_POST['old_class_name'] ?? '');
             $new_name = trim($_POST['new_class_name'] ?? '');
             $resp = $timetableService->renameClass($old_name, $new_name, $user_email);
+            unset($_SESSION['filter_cache']);
+        } elseif ($action === 'create_class_section') {
+            $class_name = trim($_POST['class_name'] ?? '');
+            $section = trim($_POST['section'] ?? '');
+            $resp = $timetableService->createClassSection($class_name, $section);
+            unset($_SESSION['filter_cache']);
+        } elseif ($action === 'remove_class_setup') {
+            $class_name = trim($_POST['class_name'] ?? '');
+            $resp = $timetableService->removeClassSetup($class_name);
+            unset($_SESSION['filter_cache']);
+        } elseif ($action === 'remove_class_section_setup') {
+            $class_name = trim($_POST['class_name'] ?? '');
+            $section = trim($_POST['section'] ?? '');
+            $resp = $timetableService->removeClassSectionSetup($class_name, $section);
+            unset($_SESSION['filter_cache']);
         } elseif ($action === 'rename_section') {
             $old_name = trim($_POST['old_section_name'] ?? '');
             $new_name = trim($_POST['new_section_name'] ?? '');
             $resp = $timetableService->renameSection($old_name, $new_name, $user_email);
+            unset($_SESSION['filter_cache']);
         } else {
             $resp = ['status' => 'error', 'message' => 'Unknown action.'];
         }
@@ -87,6 +103,7 @@ $classes                = $overviewData['classes'];
 $sections               = $overviewData['sections'];
 $class_student_counts   = $overviewData['class_student_counts'] ?? [];
 $section_student_counts = $overviewData['section_student_counts'] ?? [];
+$class_sections         = $overviewData['class_sections'] ?? [];
 $total_students         = $overviewData['total_students'];
 $total_subjects         = $overviewData['total_subjects'];
 

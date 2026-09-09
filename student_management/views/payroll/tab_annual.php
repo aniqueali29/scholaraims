@@ -620,7 +620,7 @@ $exportCertUrl = 'payroll.php?' . http_build_query([
                                                 <td class="fw-semibold text-dark py-1"><?= htmlspecialchars($certStaff['designation'] ?? '—') ?></td>
                                             </tr>
                                             <tr>
-                                                <td class="text-muted py-1">Department:</td>
+                                                <td class="text-muted py-1">Program Group:</td>
                                                 <td class="fw-semibold text-dark py-1"><?= htmlspecialchars($certStaff['department_name'] ?? '—') ?></td>
                                             </tr>
                                         </table>

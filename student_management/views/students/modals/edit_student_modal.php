@@ -90,7 +90,7 @@
                             <input type="tel" class="form-control-pro phone-input" name="parent_phone" id="edit_parent_phone">
                         </div>
                         <div class="col-md-4<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
-                            <label class="form-label-pro">Department</label>
+                            <label class="form-label-pro">Program Group</label>
                             <select class="form-select rounded-3" name="department_id" id="edit_department_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
                                 <option value="">-- Select Dept --</option>
                                 <?php foreach ($all_departments as $dept): ?>

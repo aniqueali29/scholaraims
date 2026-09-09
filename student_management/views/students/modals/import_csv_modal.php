@@ -23,7 +23,7 @@
                 </div>
                 
                 <div class="alert alert-light border small text-muted mb-3">
-                    <strong>Expected Columns:</strong> Roll No, Name, Father Name, Gender, DOB, Address, CNIC, Phone, Parent Phone, Class, Section, Email, Technology, Department, Enrollment Date
+                    <strong>Expected Columns:</strong> Roll No, Name, Father Name, Gender, DOB, Address, CNIC, Phone, Parent Phone, Class, Section, Email, Technology, Program Group, Enrollment Date
                 </div>
 
                 <form method="POST" enctype="multipart/form-data" id="importStudentForm">

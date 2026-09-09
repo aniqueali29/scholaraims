@@ -20,9 +20,9 @@ $defaultClassStart = (new DateTimeImmutable('now'))->modify('+15 minutes');
             <div class="modal-body p-4">
                 <div class="row g-3">
                     <div class="col-md-4 <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'd-none' : ''; ?>">
-                        <label class="form-label small fw-bold text-dark mb-1">Department / Program</label>
+                        <label class="form-label small fw-bold text-dark mb-1">Program Group / Program</label>
                         <select name="dept_tech" id="deptTechSelectOnline" class="form-select rounded-3 shadow-none border">
-                            <option value="">All Departments</option>
+                            <option value="">All Program Groups</option>
                             <?php foreach ($departments as $dept): 
                                 if ($is_restricted_role) {
                                     $has_prog = false;

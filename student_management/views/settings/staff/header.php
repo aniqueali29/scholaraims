@@ -15,7 +15,7 @@ ob_start();
         <?php endforeach; ?>
     </select>
     <select id="deptFilter" class="pro-filter-select shadow-none staff-dept-filter">
-        <option value="">All Departments</option>
+        <option value="">All Program Groups</option>
         <?php foreach($departments_tree as $d): ?>
             <optgroup label="<?= htmlspecialchars($d['name']) ?>">
                 <option value="<?= $d['id'] ?>_0" <?= (($filters['dept'] ?? '') === ($d['id'] . '_0') || ($filters['dept'] ?? '') === (string)$d['id']) ? 'selected' : '' ?>>

@@ -55,7 +55,10 @@
     'sms_debug': 'sms-debug',
     'audit_logs': 'audit-logs',
     'license_status': 'license-status',
-    'system_backups': 'system-backups',
+    'students': 'students',
+    'create': 'students/create',
+    'student_create': 'students/create',
+    'student_create.php': 'students/create',
     'settings/module_management': 'module-management',
     'settings/staff_management': 'staff-management',
     'settings/role_management': 'role-management'
@@ -69,6 +72,11 @@
     const cleanKey = key.replace(/\.php$/, '');
     REVERSE_SHORT_NAMES[MODULE_SHORT_NAMES[key]] = cleanKey + '.php';
   }
+  REVERSE_SHORT_NAMES['students/create'] = 'student_create.php';
+  REVERSE_SHORT_NAMES['students/add'] = 'student_create.php';
+  REVERSE_SHORT_NAMES['create'] = 'student_create.php';
+  REVERSE_SHORT_NAMES['students-create'] = 'student_create.php';
+  REVERSE_SHORT_NAMES['student-create'] = 'student_create.php';
   REVERSE_SHORT_NAMES['sms-report'] = 'sms_report.php';
   REVERSE_SHORT_NAMES['role-designation'] = 'settings/role_management.php';
   REVERSE_SHORT_NAMES['online-admissions'] = 'student_admissions.php';
@@ -133,6 +141,10 @@
       normalized = '/';
     }
     let pParts = normalized.split('/').filter(Boolean);
+    let fullCleanPath = pParts.join('/');
+    if (REVERSE_SHORT_NAMES[fullCleanPath]) {
+      return fullCleanPath;
+    }
     let lastPart = pParts.pop() || '';
     if (lastPart && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
       return lastPart;

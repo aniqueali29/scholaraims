@@ -459,8 +459,8 @@
                 element: '[data-tour="invoices-filter-class"], [data-tour="inv-filter-dept"], #filterDeptTech',
                 title: 'Department & Program Filter',
                 purpose: 'Narrows the invoice table to a specific department, faculty, or degree program.',
-                usage: 'Filter by department when generating departmental fee clearance reports.',
-                avoid: 'Reset this filter to All Departments when searching for a student of unknown program.'
+                usage: 'Filter by program group when generating program fee clearance reports.',
+                avoid: 'Reset this filter to All Program Groups when searching for a student of unknown program.'
             },
             {
                 element: '[data-tour="invoices-filter-status"], [data-tour="inv-filter-status"], #filterStatus',
@@ -480,7 +480,7 @@
                 element: '[data-tour="invoices-btn-export"], [data-tour="inv-btn-export"], .sa-btn-export',
                 title: 'Export Records Dropdown',
                 purpose: 'Downloads filtered invoice records in formula-sanitized Excel CSV or printable PDF format.',
-                usage: 'Export lists for administrative meetings, banking submission, or departmental audits.',
+                usage: 'Export lists for administrative meetings, banking submission, or program audits.',
                 avoid: 'Do not modify exported CSV figures outside the system for official auditing.'
             },
             {

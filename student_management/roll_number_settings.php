@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     // Verify CSRF for mutating actions
-    if (in_array($action, ['save_config', 'reset_sequence'], true)) {
+    if (in_array($action, ['save_config', 'save_technology_codes', 'reset_sequence'], true)) {
         $csrf_token = $_POST['csrf_token'] ?? '';
         if (empty($csrf_token) || !hash_equals($_SESSION['csrf_token'] ?? '', $csrf_token)) {
             echo json_encode(['success' => false, 'message' => 'Invalid or expired CSRF security token.']);
@@ -68,12 +68,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'shift_code_map' => $_POST['shift_code_map'] ?? '',
             'admission_type_code_map' => $_POST['admission_type_code_map'] ?? '',
             'class_code_map' => $_POST['class_code_map'] ?? '',
-            'old_roll_template' => trim($_POST['old_roll_template'] ?? '{YEAR_2}-{TECH_CODE2}T-{SEQ}'),
-            'old_roll_template_direct' => trim($_POST['old_roll_template_direct'] ?? '{YEAR_2}-{TECH_CODE2}T-II-{SEQ}')
+            'old_roll_template' => trim($_POST['old_roll_template'] ?? '{YEAR_2}-{TECH_CODE2}-{SEQ}'),
+            'old_roll_template_direct' => trim($_POST['old_roll_template_direct'] ?? '{YEAR_2}-{TECH_CODE2}-D-{SEQ}')
         ];
         $context = [
             'technology_id'  => intval($_POST['technology_id'] ?? 0),
-            'tech_code'      => trim($_POST['tech_code'] ?? 'MEC'),
+            'tech_code'      => trim($_POST['tech_code'] ?? 'GEN'),
             'program_code'   => trim($_POST['program_code'] ?? 'GEN'),
             'shift'          => trim($_POST['shift'] ?? 'Morning'),
             'admission_type' => trim($_POST['admission_type'] ?? 'regular'),
@@ -93,6 +93,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'save_technology_codes') {
+        $res = $rollService->updateTechnologyCodes($_POST['technology_codes'] ?? []);
+        echo json_encode($res);
+        exit;
+    }
+
     if ($action === 'reset_sequence') {
         $configId = intval($_POST['config_id'] ?? 0);
         $scopeKey = !empty($_POST['scope_key']) ? trim($_POST['scope_key']) : null;
@@ -105,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $configId = !empty($_POST['config_id']) ? intval($_POST['config_id']) : null;
         $context = [
             'technology_id'  => intval($_POST['technology_id'] ?? 0),
-            'tech_code'      => trim($_POST['tech_code'] ?? 'MEC'),
+            'tech_code'      => trim($_POST['tech_code'] ?? 'GEN'),
             'program_code'   => trim($_POST['program_code'] ?? 'GEN'),
             'shift'          => trim($_POST['shift'] ?? 'Morning'),
             'admission_type' => trim($_POST['admission_type'] ?? 'regular'),

@@ -72,7 +72,7 @@ $expiry_months = (int) ($config['expiry_months'] ?? 24);
                                             <span class="info-val">2026-CS-101</span>
                                         </div>
                                         <div class="info-row" id="pvDeptRow">
-                                            <span class="info-lbl">Department</span>
+                                            <span class="info-lbl">Program Group</span>
                                             <span class="info-val">Comp. Science</span>
                                         </div>
                                         <div class="info-row" id="pvProgRow">

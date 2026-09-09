@@ -23,14 +23,14 @@ $sections = $sections ?? [];
     <div class="sp-panel-body">
         <form id="listingForm" action="id_card_builder.php" method="POST" data-ajax-self>
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-            <p class="text-muted small mb-3">Filter by department, program, session, class, or section to calculate and print official ID cards in bulk.</p>
+            <p class="text-muted small mb-3">Filter by program group, program, session, class, or section to calculate and print official ID cards in bulk.</p>
 
             <!-- Filters Grid: 2 Balanced Rows with 3 equal columns each -->
             <div class="row g-3 mb-2">
                 <div class="col-lg-4 col-md-4 col-sm-6">
-                    <label class="small fw-bold text-muted mb-1">Filter by Department</label>
+                    <label class="small fw-bold text-muted mb-1">Filter by Program Group</label>
                     <select id="printDept" class="id-input">
-                        <option value="">-- All Departments --</option>
+                        <option value="">-- All Program Groups --</option>
                         <?php foreach($departments as $d): ?>
                             <option value="<?= $d['id'] ?>"><?= htmlspecialchars($d['name']) ?></option>
                         <?php endforeach; ?>

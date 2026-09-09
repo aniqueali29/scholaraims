@@ -529,7 +529,7 @@
             `Found <strong class="text-primary fw-bold">${lastIdCohortCount} active student${lastIdCohortCount > 1 ? 's' : ''}</strong> matching filters:` +
             `</div>` +
             `<div class="text-start rounded-3 border mb-3" style="background: #f8fafc; font-size: 0.84rem; padding: 6px 16px;">` +
-            `<div class="d-flex justify-content-between align-items-center border-bottom gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Department:</span> <strong class="text-dark text-end">${escapeHtml(deptName)}</strong></div>` +
+            `<div class="d-flex justify-content-between align-items-center border-bottom gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Program Group:</span> <strong class="text-dark text-end">${escapeHtml(deptName)}</strong></div>` +
             `<div class="d-flex justify-content-between align-items-center border-bottom gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Program:</span> <strong class="text-dark text-end">${escapeHtml(techName)}</strong></div>` +
             `<div class="d-flex justify-content-between align-items-center gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Class & Section:</span> <strong class="text-dark text-end">${escapeHtml(className)} (${escapeHtml(sectionName)})</strong></div>` +
             `</div>` +

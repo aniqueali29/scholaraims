@@ -21,23 +21,30 @@ class MigrationRunner {
             return false;
         }
 
-        // 2. Count applied migrations in DB vs migration files on disk
-        $appliedCount = 0;
-        $countRes = $conn->query("SELECT COUNT(*) FROM schema_version");
-        if ($countRes && $row = $countRes->fetch_row()) {
-            $appliedCount = intval($row[0]);
-        }
-
-        $dir = __DIR__ . '/list';
-        $fileCount = 0;
-        if (is_dir($dir)) {
-            $files = scandir($dir);
-            foreach ($files as $f) {
-                if (pathinfo($f, PATHINFO_EXTENSION) === 'php') $fileCount++;
+        // 2. Compare applied migration names against migration files on disk
+        $applied = [];
+        $res = $conn->query("SELECT version FROM schema_version");
+        if ($res) {
+            while ($row = $res->fetch_assoc()) {
+                $applied[$row['version']] = true;
             }
         }
 
-        self::$cachedStatus = ($fileCount > 0 && $appliedCount >= $fileCount);
+        $dir = __DIR__ . '/list';
+        if (is_dir($dir)) {
+            $files = scandir($dir);
+            foreach ($files as $f) {
+                if (pathinfo($f, PATHINFO_EXTENSION) !== 'php') {
+                    continue;
+                }
+                if (!isset($applied[pathinfo($f, PATHINFO_FILENAME)])) {
+                    self::$cachedStatus = false;
+                    return false;
+                }
+            }
+        }
+
+        self::$cachedStatus = true;
         return self::$cachedStatus;
     }
 

@@ -7,6 +7,7 @@
 require_once(__DIR__ . '/student_security_helpers.php');
 require_once(__DIR__ . '/audit_helpers.php');
 require_once(__DIR__ . '/GradingEngine.php');
+require_once(__DIR__ . '/RollNumberService.php');
 
 class StudentService {
     private mysqli $conn;
@@ -151,6 +152,9 @@ class StudentService {
      */
     public function addStudent(array $postData, array $fileData, ?int $userTechId, bool $isRestrictedRole, string $userEmail): array {
         $roll_no = trim($postData['roll_no'] ?? '');
+        $old_roll_no = trim($postData['old_roll_no'] ?? '');
+        $shift = trim($postData['shift'] ?? 'Morning');
+        $admission_type = trim($postData['admission_type'] ?? 'regular');
         $student_name = trim($postData['name'] ?? '');
         $father_name = substr(trim($postData['father_name'] ?? ''), 0, 255);
         $student_email = trim($postData['email'] ?? '');
@@ -182,10 +186,13 @@ class StudentService {
         $enrollment_date = !empty($postData['enrollment_date']) ? $postData['enrollment_date'] : date('Y-m-d');
         $student_image = 'student_default.png';
 
-        // Validate Roll Number
-        if (empty($roll_no) || strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
-            return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only).'];
+        if (!in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
+            $shift = 'Morning';
         }
+        if (!preg_match('/^[a-z0-9_-]{1,50}$/', $admission_type)) {
+            $admission_type = 'regular';
+        }
+
         if (empty($student_name) || mb_strlen($student_name) > 100 || !preg_match('/^[a-zA-Z\s\.\'\-]+$/', $student_name)) {
             return ['status' => 'error', 'message' => 'Valid Student Name required (letters, spaces, dots, hyphens only).'];
         }
@@ -207,32 +214,54 @@ class StudentService {
             $student_image = $imgValidation['filename'];
         }
 
-        // Check Duplicate Roll Number
-        $stmt_check = $this->conn->prepare("SELECT id FROM students WHERE roll_no = ? AND institution_id = ?");
-        $stmt_check->bind_param("si", $roll_no, $this->institutionId);
-        $stmt_check->execute();
-        if ($stmt_check->get_result()->num_rows > 0) {
-            $stmt_check->close();
-            return ['status' => 'error', 'message' => "A student with Roll No '$roll_no' already exists."];
-        }
-        $stmt_check->close();
-
         // Create Credentials
         $random_password = substr(bin2hex(random_bytes(8)), 0, 12);
         $hashed_password = password_hash($random_password, PASSWORD_DEFAULT);
         
         $this->conn->begin_transaction();
         try {
+            if (empty($roll_no) || !empty($postData['roll_auto'])) {
+                $rollService = new RollNumberService($this->conn, $this->institutionId);
+                $rollGen = $rollService->generateRollNumber([
+                    'technology_id'  => $technology_id ?? 0,
+                    'class_name'     => $class_name,
+                    'section'        => $section,
+                    'session_id'     => $this->activeSessionId,
+                    'shift'          => $shift,
+                    'admission_type' => $admission_type,
+                ], null, true);
+
+                if (empty($rollGen['success'])) {
+                    throw new Exception($rollGen['message'] ?? 'Unable to generate roll number.');
+                }
+
+                $roll_no = $rollGen['roll_no'];
+                $old_roll_no = $rollGen['old_roll_no'] ?? $old_roll_no;
+            }
+
+            if (empty($roll_no) || strlen($roll_no) > 64 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
+                throw new Exception('Valid Roll Number required (alphanumeric, spaces, hyphens only).');
+            }
+
+            $stmt_check = $this->conn->prepare("SELECT id FROM students WHERE roll_no = ? AND institution_id = ?");
+            $stmt_check->bind_param("si", $roll_no, $this->institutionId);
+            $stmt_check->execute();
+            if ($stmt_check->get_result()->num_rows > 0) {
+                $stmt_check->close();
+                throw new Exception("A student with Roll No '$roll_no' already exists.");
+            }
+            $stmt_check->close();
+
             $user_created = $this->createStudentUserAccount($student_name, $student_email, $hashed_password, $roll_no, true);
             if (isset($user_created['error'])) {
                 throw new Exception('Account creation failed: ' . ($user_created['message'] ?? 'Error'));
             }
             $gen_username = $user_created['username'];
 
-            $sql = "INSERT INTO students (institution_id, session_id, name, father_name, email, phone, parent_phone, class_name, section, roll_no, gender, dob, address, cnic, technology_id, fee_plan_id, enrollment_date, student_image, status, username) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)";
+            $sql = "INSERT INTO students (institution_id, session_id, name, father_name, email, phone, parent_phone, class_name, section, roll_no, old_roll_no, gender, dob, address, cnic, technology_id, fee_plan_id, enrollment_date, admission_type, shift, student_image, status, username)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)";
             $stmt = $this->conn->prepare($sql);
-            $stmt->bind_param("iissssssssssssiisss", 
+            $stmt->bind_param("iisssssssssssssiisssss",
                 $this->institutionId, 
                 $this->activeSessionId, 
                 $student_name, 
@@ -243,6 +272,7 @@ class StudentService {
                 $class_name, 
                 $section, 
                 $roll_no, 
+                $old_roll_no,
                 $gender, 
                 $dob, 
                 $address, 
@@ -250,6 +280,8 @@ class StudentService {
                 $technology_id, 
                 $fee_plan_id, 
                 $enrollment_date, 
+                $admission_type,
+                $shift,
                 $student_image, 
                 $gen_username
             );
@@ -1203,9 +1235,15 @@ class StudentService {
 
         // Classes
         $classes = [];
-        $c_sql = "SELECT DISTINCT class_name FROM students WHERE status = 'active' AND institution_id = ? AND class_name != '' AND class_name IS NOT NULL";
-        $c_params = [$this->institutionId];
-        $c_types = "i";
+        $c_sql = "
+            SELECT class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+            UNION
+            SELECT class_name FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+            UNION
+            SELECT DISTINCT class_name FROM students WHERE status = 'active' AND institution_id = ? AND class_name != '' AND class_name IS NOT NULL
+        ";
+        $c_params = [$this->institutionId, $this->institutionId, $this->institutionId];
+        $c_types = "iii";
         if ($isRestrictedRole && !empty($userTechIds)) {
             $tech_ph = implode(',', array_fill(0, count($userTechIds), '?'));
             $c_sql .= " AND technology_id IN ($tech_ph)";
@@ -1229,9 +1267,13 @@ class StudentService {
 
         // Sections
         $sections = [];
-        $s_sql = "SELECT DISTINCT section FROM students WHERE status = 'active' AND institution_id = ? AND section != '' AND section IS NOT NULL";
-        $s_params = [$this->institutionId];
-        $s_types = "i";
+        $s_sql = "
+            SELECT section FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND section != '' AND section IS NOT NULL
+            UNION
+            SELECT DISTINCT section FROM students WHERE status = 'active' AND institution_id = ? AND section != '' AND section IS NOT NULL
+        ";
+        $s_params = [$this->institutionId, $this->institutionId];
+        $s_types = "ii";
         if ($isRestrictedRole && !empty($userTechIds)) {
             $tech_ph = implode(',', array_fill(0, count($userTechIds), '?'));
             $s_sql .= " AND technology_id IN ($tech_ph)";
@@ -1251,6 +1293,46 @@ class StudentService {
             $s_res = $s_stmt->get_result();
             while ($r = $s_res->fetch_assoc()) $sections[] = $r['section'];
             $s_stmt->close();
+        }
+
+        $class_sections = [];
+        $cs_sql = "
+            SELECT class_name, section
+            FROM academic_class_sections
+            WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL AND section != '' AND section IS NOT NULL
+            UNION
+            SELECT DISTINCT class_name, section
+            FROM students
+            WHERE status = 'active' AND institution_id = ? AND class_name != '' AND class_name IS NOT NULL AND section != '' AND section IS NOT NULL
+        ";
+        $cs_params = [$this->institutionId, $this->institutionId];
+        $cs_types = "ii";
+        if ($isRestrictedRole && !empty($userTechIds)) {
+            $tech_ph = implode(',', array_fill(0, count($userTechIds), '?'));
+            $cs_sql .= " AND technology_id IN ($tech_ph)";
+            $cs_params = array_merge($cs_params, $userTechIds);
+            $cs_types .= str_repeat('i', count($userTechIds));
+        }
+        if ($this->activeSessionId !== null && $this->activeSessionId != -1) {
+            $cs_sql .= " AND session_id = ?";
+            $cs_params[] = $this->activeSessionId;
+            $cs_types .= "i";
+        }
+        $cs_sql .= " ORDER BY class_name, section";
+        $cs_stmt = $this->conn->prepare($cs_sql);
+        if ($cs_stmt) {
+            $cs_stmt->bind_param($cs_types, ...$cs_params);
+            $cs_stmt->execute();
+            $cs_res = $cs_stmt->get_result();
+            while ($r = $cs_res->fetch_assoc()) {
+                $className = trim((string)$r['class_name']);
+                $sectionName = trim((string)$r['section']);
+                if ($className === '' || $sectionName === '') {
+                    continue;
+                }
+                $class_sections[$className][] = $sectionName;
+            }
+            $cs_stmt->close();
         }
 
         // Technologies & Departments
@@ -1314,6 +1396,7 @@ class StudentService {
         $resultData = [
             'classes' => $classes,
             'sections' => $sections,
+            'class_sections' => $class_sections,
             'technologies' => $all_technologies,
             'departments' => $all_departments,
             'fee_plans' => $all_fee_plans,

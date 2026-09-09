@@ -81,6 +81,18 @@
   font-size: inherit;
 }
 
+.sa-page-breadcrumb a {
+  color: #2563eb;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sa-page-breadcrumb a:hover,
+.sa-page-breadcrumb a:focus {
+  color: #1d4ed8;
+  text-decoration: none;
+}
+
 .sa-page-breadcrumb-sep {
   color: #94a3b8;
 }

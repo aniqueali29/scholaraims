@@ -56,7 +56,7 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                     <tr>
                         <th class="ps-3 staff-sortable" <?= getStaffSortAttrs('u.name', $page, $filters) ?>>Staff Member <?= getStaffSortIcon('u.name', $sortBy, $sortOrder) ?></th>
                         <th class="staff-sortable" <?= getStaffSortAttrs('u.role', $page, $filters) ?>>Role &amp; Access <?= getStaffSortIcon('u.role', $sortBy, $sortOrder) ?></th>
-                        <th class="staff-sortable" <?= getStaffSortAttrs('d.name', $page, $filters) ?>>Department <?= getStaffSortIcon('d.name', $sortBy, $sortOrder) ?></th>
+                        <th class="staff-sortable" <?= getStaffSortAttrs('d.name', $page, $filters) ?>>Program Group <?= getStaffSortIcon('d.name', $sortBy, $sortOrder) ?></th>
                         <th>Technologies</th>
                         <th class="staff-sortable" <?= getStaffSortAttrs('u.designation', $page, $filters) ?>>Designation <?= getStaffSortIcon('u.designation', $sortBy, $sortOrder) ?></th>
                         <th>Contact</th>

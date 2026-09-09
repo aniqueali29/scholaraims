@@ -1,6 +1,6 @@
 <?php
 /**
- * ScholarAIMS - Grade & Class Management Presentation Layout Shell
+ * ScholarAIMS - Classes & Sections Presentation Layout Shell
  * Extracted View Partial (Step 91)
  */
 if (!defined('SCHOLARAIMS_EXEC')) {
@@ -12,7 +12,7 @@ if (!$isAjax): ?>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Manage Classes — Student Management</title>
+    <title>Classes & Sections - ScholarAIMS</title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
@@ -40,9 +40,8 @@ if (!$isAjax): ?>
     <?php endif; ?>
 
     <div class="glass-panel p-3 p-md-4 mb-4">
-        <div class="row g-4 align-items-stretch">
+        <div class="row g-4">
             <?php include(__DIR__ . '/class_list.php'); ?>
-            <?php include(__DIR__ . '/section_list.php'); ?>
         </div>
     </div>
 </div>

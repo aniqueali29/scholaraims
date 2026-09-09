@@ -1,6 +1,6 @@
 <?php
 /**
- * ScholarAIMS - Academic Departments & Technology Programs Presentation Layout Shell
+ * ScholarAIMS - Academic Programs Presentation Layout Shell
  * Extracted View Partial (Step 77)
  */
 if (!defined('SCHOLARAIMS_EXEC')) {

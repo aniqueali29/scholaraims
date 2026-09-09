@@ -27,16 +27,16 @@ $exportUrl = 'payroll.php?' . $exportQuery;
 
 <div class="card payroll-card p-4 mb-4">
     <!-- Filter Toolbar -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 pb-3 border-bottom">
-        <div>
+    <div class="payroll-report-hero mb-3">
+        <div class="payroll-report-title">
             <h5 class="fw-bold mb-1 text-dark d-flex align-items-center">
                 <i class="fas fa-chart-pie me-2 text-primary"></i>Payroll &amp; Statutory Compliance Reports
             </h5>
             <p class="text-muted small mb-0">Consolidated gross payroll, net disbursements, and statutory obligations (EOBI, SESSI, Income Tax)</p>
         </div>
 
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            <form method="GET" action="payroll.php" class="d-flex flex-wrap align-items-center gap-2">
+        <div class="payroll-report-actions">
+            <form method="GET" action="payroll.php" class="payroll-report-filter-form">
                 <input type="hidden" name="tab" value="reports">
 
                 <div class="input-group input-group-sm payroll-report-filter-group">
@@ -74,21 +74,17 @@ $exportUrl = 'payroll.php?' . $exportQuery;
                 <?php endif; ?>
             </form>
 
-            <a href="<?= htmlspecialchars($exportUrl) ?>" class="btn btn-sm btn-outline-success rounded-pill px-3 shadow-sm">
-                <i class="fas fa-file-csv me-1"></i>Export CSV
-            </a>
-            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm" data-payroll-action="print-page">
-                <i class="fas fa-print me-1"></i>Print
-            </button>
-            <a href="payroll.php?tab=annual<?= $selectedYear ? ('&year=' . (int)$selectedYear) : '' ?>" class="btn btn-sm btn-outline-primary rounded-pill px-3 shadow-sm">
-                <i class="fas fa-file-invoice-dollar me-1"></i>Annual Returns
-            </a>
+            <div class="payroll-report-export-actions">
+                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" data-payroll-action="preview-payroll-report" data-year="<?= htmlspecialchars((string)($selectedYear ?? ''), ENT_QUOTES, 'UTF-8') ?>" data-run-id="<?= htmlspecialchars((string)($selectedRunId ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                    <i class="fas fa-file-csv me-1"></i>Export CSV
+                </button>
+            </div>
         </div>
     </div>
 
     <!-- Period Scope Badge -->
-    <div class="d-flex align-items-center justify-content-between mb-3">
-        <span class="badge bg-light text-dark border px-3 py-2 rounded-pill small">
+    <div class="payroll-report-scope mb-4">
+        <span class="badge bg-white text-dark border px-3 py-2 rounded-pill small">
             <i class="fas fa-info-circle me-1 text-primary"></i>
             Period Scope: <strong><?= $selectedRunId ? ('Run #' . (int)$selectedRunId) : ($selectedYear ? ('Calendar Year ' . (int)$selectedYear) : 'All Recorded Cycles') ?></strong>
             (<?= (int)($kpis['total_runs_count'] ?? 0) ?> cycles, <?= (int)($kpis['total_staff_disbursed'] ?? 0) ?> total staff disbursements)
@@ -352,21 +348,21 @@ $exportUrl = 'payroll.php?' . $exportQuery;
                                     </span>
                                 <?php endif; ?>
                             </td>
-                            <td class="px-3 text-end">
-                                <div class="dropdown">
-                                    <button class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-1 dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <td class="px-3 text-end payroll-run-actions-cell">
+                                <div class="dropdown payroll-run-actions">
+                                    <button class="btn btn-sm payroll-action-menu-btn" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="Payroll run actions">
                                         <i class="fas fa-ellipsis-v"></i>
                                     </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-3">
+                                    <ul class="dropdown-menu dropdown-menu-end payroll-action-menu shadow border-0">
                                         <li>
                                             <a class="dropdown-item py-2" href="payroll.php?tab=runs">
                                                 <i class="fas fa-eye me-2 text-primary"></i>View Register
                                             </a>
                                         </li>
                                         <li>
-                                            <a class="dropdown-item py-2" href="payroll.php?action=export_payroll_report&run_id=<?= (int)$r['id'] ?>">
+                                            <button type="button" class="dropdown-item py-2" data-payroll-action="preview-payroll-report" data-year="<?= (int)($r['payroll_year'] ?? 0) ?>" data-run-id="<?= (int)$r['id'] ?>">
                                                 <i class="fas fa-file-csv me-2 text-success"></i>Export Run CSV
-                                            </a>
+                                            </button>
                                         </li>
                                     </ul>
                                 </div>
