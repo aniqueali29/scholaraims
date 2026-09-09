@@ -9,14 +9,11 @@ ob_start();
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
+require_once('../includes/security.php');
 
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl());
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 require_once('../includes/app_context.php');
-require_once('../includes/security.php');
 require_once('../includes/url_helpers.php');
 
 // Canonical Clean URL Enforcement (/finance-help)

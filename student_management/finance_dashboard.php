@@ -9,19 +9,11 @@ ob_start();
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
+require_once('../includes/security.php');
 
-if (!isset($_SESSION['user_id'])) {
-    if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
-        header('Content-Type: application/json');
-        echo json_encode(['success' => false, 'message' => 'Session expired. Please log in again.']);
-        exit;
-    }
-    header("Location: " . getLoginUrl());
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
 require_once('../includes/app_context.php');
-require_once('../includes/security.php');
 require_once('../includes/url_helpers.php');
 require_once('../includes/FinanceOverviewService.php');
 require_once('../includes/DaybookService.php');
