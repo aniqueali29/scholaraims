@@ -30,7 +30,14 @@ function admitCardBuilderDeny(string $message = 'Access denied.', int $statusCod
     exit;
 }
 
-if (empty($_SESSION['user_id']) || (($_SESSION['role'] ?? '') === 'student')) {
+requireLogin(
+    $_SERVER['REQUEST_URI'] ?? null,
+    $isAjax || $_SERVER['REQUEST_METHOD'] === 'POST',
+    ['success' => false, 'message' => 'Please sign in with a staff account.'],
+    "<div class='alert alert-danger m-4'>Please sign in with a staff account.</div>"
+);
+
+if (($_SESSION['role'] ?? '') === 'student') {
     admitCardBuilderDeny('Please sign in with a staff account.', 401);
 }
 

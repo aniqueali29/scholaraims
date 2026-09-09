@@ -10,6 +10,7 @@ ob_start();
 require_once('../connection/db_config.php');
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/url_helpers.php');
 require_once('../includes/qr_image_helper.php');
@@ -30,7 +31,14 @@ function registrationBuilderDeny(string $message = 'Access denied.', int $status
     exit;
 }
 
-if (empty($_SESSION['user_id']) || (($_SESSION['role'] ?? '') === 'student')) {
+requireLogin(
+    $_SERVER['REQUEST_URI'] ?? null,
+    $isAjax || $_SERVER['REQUEST_METHOD'] === 'POST',
+    ['success' => false, 'message' => 'Please sign in with a staff account.'],
+    "<div class='alert alert-danger m-4'>Please sign in with a staff account.</div>"
+);
+
+if (($_SESSION['role'] ?? '') === 'student') {
     registrationBuilderDeny('Please sign in with a staff account.', 401);
 }
 
