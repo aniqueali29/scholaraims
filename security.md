@@ -469,10 +469,10 @@ Resolution:
 
 ---
 
-### [OPEN] P2 - Weak / Default Deployment Configuration Defaults
+### [RESOLVED] P2 - Weak / Default Deployment Configuration Defaults
 
 Severity: Medium (insecure-by-default deployment)
-Status: Open
+Status: Resolved for shipped example defaults; local secret rotation remains operational
 
 Location:
 - `.env.example:4-5` — ships `DB_USER=root`, empty `DB_PASS`
@@ -487,6 +487,11 @@ Impact: Root/no-password DB access if the example is copied verbatim; session co
 Remediation:
 - Ship `.env.example` with a non-root DB user placeholder and `SESSION_SECURE_COOKIE=true`; have the installer refuse an empty DB password and non-HTTPS secure-cookie in production.
 - Regenerate `APP_KEY` to the full documented length via `tools/rotate_application_key.php` (see the operational-rotation advisory above).
+
+Resolution:
+- `.env.example` now uses a non-root database user placeholder, a non-empty password placeholder, `SESSION_SECURE_COOKIE=true`, an HTTPS `APP_URL`, and a 64-hex-character `APP_KEY` example format.
+- Added static endpoint guard checks so weak example defaults do not return.
+- Local `.env` secret rotation is intentionally left as an operator action because it can invalidate encrypted runtime data unless run through the rotation tool.
 
 ---
 

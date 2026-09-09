@@ -92,6 +92,12 @@ try {
     $studentAttendanceAjaxContent = file_get_contents(__DIR__ . '/../student_management/student_attendance_ajax.php');
     endpoint_guard_assert($studentAttendanceAjaxContent !== false && !str_contains($studentAttendanceAjaxContent, "'message' => \$e->getMessage()"), 'Student attendance AJAX returns raw exception messages to clients.');
 
+    $envExampleContent = file_get_contents(__DIR__ . '/../.env.example');
+    endpoint_guard_assert($envExampleContent !== false && !str_contains($envExampleContent, 'DB_USER=root'), '.env.example still suggests the root database user.');
+    endpoint_guard_assert(!preg_match('/^DB_PASS=\s*$/m', $envExampleContent), '.env.example still allows an empty database password placeholder.');
+    endpoint_guard_assert(preg_match('/^SESSION_SECURE_COOKIE=true\s*$/m', $envExampleContent) === 1, '.env.example does not default to secure session cookies.');
+    endpoint_guard_assert(preg_match('/APP_KEY=[a-f0-9]{64}/i', $envExampleContent) === 1, '.env.example does not show a 64-hex-character APP_KEY format.');
+
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
