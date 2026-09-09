@@ -49,8 +49,11 @@ $isOwner = $adminRole === 'owner';
             <span class="status-dot"></span>
             <span class="status-text">SERVER SECURE</span>
         </div>
-        <a href="logout.php" class="nav-link" style="color:#f87171;">
-            <i class="fas fa-power-off"></i> Log Out
-        </a>
+        <form method="POST" action="logout.php" class="m-0">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+            <button type="submit" class="nav-link border-0 bg-transparent w-100 text-start" style="color:#f87171;">
+                <i class="fas fa-power-off"></i> Log Out
+            </button>
+        </form>
     </div>
 </aside>

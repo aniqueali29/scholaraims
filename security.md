@@ -558,16 +558,22 @@ Remaining:
 
 ---
 
-### [OPEN] P3 - Minor Cryptographic and CSRF Hygiene
+### [RESOLVED] P3 - Minor Cryptographic and CSRF Hygiene
 
 Severity: Low
-Status: Open
+Status: Resolved
 
 - `license_server/logout.php` — logout is a GET with no CSRF token; a forged GET can log an admin out (no data change, so low impact).
 - `registration-portal/student_verify.php:43-45` — ID-card verification uses a homemade `sha1($id . $roll . $secret)` MAC (secret suffixed, compared with `hash_equals`). No length-extension exposure given the layout, but it should be `hash_hmac('sha256', ...)`.
 - `student_management/institution_profile.php:181` — uses `addslashes($message)` to embed a value inside a `<script>` block; current values are static, but the correct escaper for a JS context is `json_encode()` (as `announcements_layout.php:37` already does).
 
 Remediation: Make logout POST + CSRF; replace the homemade MAC with `hash_hmac`; use `json_encode()` for any server value embedded in inline script.
+
+Resolution:
+- `license_server/logout.php` is POST-only and calls the existing `verify_csrf_or_die()` guard; the license-server sidebar now submits logout as a CSRF-protected POST form.
+- `registration-portal/student_verify.php` now verifies ID-card tokens with `hash_hmac('sha256', ...)`.
+- `student_management/institution_profile.php` now embeds toast values with `json_encode()` instead of `addslashes()`.
+- Added static endpoint guard checks for all three hygiene fixes.
 
 ---
 

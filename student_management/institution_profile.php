@@ -178,7 +178,7 @@ $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
             (function() {
                 const triggerToast = () => {
                     if (typeof window.showToast === 'function') {
-                        window.showToast("<?php echo addslashes($message); ?>", "<?php echo $messageType; ?>");
+                        window.showToast(<?php echo json_encode($message); ?>, <?php echo json_encode($messageType); ?>);
                     }
                 };
                 if (document.readyState === 'loading') {

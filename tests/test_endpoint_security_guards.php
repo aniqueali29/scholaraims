@@ -156,6 +156,20 @@ try {
     $systemBackupsJsContent = file_get_contents(__DIR__ . '/../student_management/assets/js/system_backups.js');
     endpoint_guard_assert($systemBackupsJsContent !== false && !str_contains($systemBackupsJsContent, 'Development OTP:'), 'Backup restore UI still displays debug OTPs.');
 
+    $licenseLogoutContent = file_get_contents(__DIR__ . '/../license_server/logout.php');
+    endpoint_guard_assert($licenseLogoutContent !== false && str_contains($licenseLogoutContent, "!== 'POST'"), 'License server logout is not POST-only.');
+    endpoint_guard_assert(str_contains($licenseLogoutContent, 'verify_csrf_or_die()'), 'License server logout does not enforce CSRF.');
+    $licenseSidebarContent = file_get_contents(__DIR__ . '/../license_server/inc_sidebar.php');
+    endpoint_guard_assert($licenseSidebarContent !== false && str_contains($licenseSidebarContent, 'method="POST" action="logout.php"'), 'License server sidebar logout does not submit a POST form.');
+
+    $studentVerifyContent = file_get_contents(__DIR__ . '/../registration-portal/student_verify.php');
+    endpoint_guard_assert($studentVerifyContent !== false && str_contains($studentVerifyContent, "hash_hmac('sha256', \$student['id'] . '|' . \$student['roll_no'], \$secret)"), 'Student verification token does not use HMAC-SHA256.');
+    endpoint_guard_assert(!str_contains($studentVerifyContent, 'sha1($student'), 'Student verification token still uses SHA-1.');
+
+    $institutionProfileContent = file_get_contents(__DIR__ . '/../student_management/institution_profile.php');
+    endpoint_guard_assert($institutionProfileContent !== false && str_contains($institutionProfileContent, 'window.showToast(<?php echo json_encode($message); ?>, <?php echo json_encode($messageType); ?>)'), 'Institution profile toast values are not JSON-encoded for JavaScript context.');
+    endpoint_guard_assert(!str_contains($institutionProfileContent, 'addslashes($message)'), 'Institution profile still uses addslashes in JavaScript context.');
+
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");

@@ -2,6 +2,14 @@
 require_once __DIR__ . '/config.php';
 secure_session_start();
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    http_response_code(405);
+    header('Allow: POST');
+    exit('Logout requires POST.');
+}
+
+verify_csrf_or_die();
+
 if (!empty($_SESSION['l_admin_logged_in'])) {
     log_admin_activity($l_conn, 'logout', 'Logged out');
 }
