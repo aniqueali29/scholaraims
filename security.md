@@ -401,7 +401,7 @@ Resolution:
 ### [RESOLVED] P2 - Tenant Isolation Relies on an Unenforced "One Institution Per Database" Invariant
 
 Severity: Medium (latent cross-tenant exposure)
-Status: Resolved — single-tenant invariant is now asserted fail-closed
+Status: Resolved — authenticated context is scoped; anonymous first-institution fallback is guarded
 
 Location:
 - `includes/app_context.php:197` — web tenant pinned via `SELECT * FROM institutions ORDER BY id ASC LIMIT 1`
@@ -418,9 +418,10 @@ Remediation:
 - Scope login and `app_context` by the resolving institution (subdomain/host → `institution_id`) so multi-tenant-per-DB is safe by construction.
 
 Resolution:
-- `checkInstitutionApproval()` now checks `COUNT(*) FROM institutions` before trusting the cached institution or selecting the first institution, clears the cache, logs the misconfiguration, and fails closed when more than one institution exists.
-- `AuthService::attemptLogin()` now checks the same single-institution invariant before querying users, so login cannot select an arbitrary matching account in a shared database.
-- Added static endpoint guard checks to keep the bootstrap and login assertions ahead of the risky first-institution/user lookups.
+- `checkInstitutionApproval()` now resolves authenticated requests by `$_SESSION['institution_id']` and only uses the legacy first-institution fallback for anonymous/single-institution bootstrap.
+- Anonymous first-institution bootstrap now checks `COUNT(*) FROM institutions` before selecting the first row and fails closed when the database is ambiguous.
+- `AuthService::attemptLogin()` now rejects ambiguous login identifiers when the same email/username matches more than one user, preventing arbitrary cross-institution account selection while preserving legitimate multi-institution dev/test data.
+- Added static endpoint guard checks for authenticated institution resolution, anonymous fallback guarding, and ambiguous-login rejection.
 
 ---
 

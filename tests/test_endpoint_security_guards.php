@@ -92,12 +92,17 @@ try {
 
     $appContextContent = file_get_contents(__DIR__ . '/../includes/app_context.php');
     endpoint_guard_assert($appContextContent !== false && str_contains($appContextContent, 'SELECT COUNT(*) AS institution_count FROM institutions'), 'App context does not assert the single-institution database invariant.');
-    endpoint_guard_assert(strpos($appContextContent, 'SELECT COUNT(*) AS institution_count FROM institutions') < strpos($appContextContent, 'SELECT * FROM institutions ORDER BY id ASC LIMIT 1'), 'App context selects the first institution before checking the single-institution invariant.');
-    endpoint_guard_assert(str_contains($appContextContent, 'Tenant isolation guard blocked shared database'), 'App context does not log shared-database tenant isolation blocks.');
+    endpoint_guard_assert(str_contains($appContextContent, 'SELECT * FROM institutions WHERE id = ? LIMIT 1'), 'App context does not resolve authenticated sessions by institution_id.');
+    endpoint_guard_assert(strpos($appContextContent, 'SELECT COUNT(*) AS institution_count FROM institutions') < strpos($appContextContent, 'SELECT * FROM institutions ORDER BY id ASC LIMIT 1'), 'Anonymous app context selects the first institution before checking the single-institution invariant.');
+    endpoint_guard_assert(str_contains($appContextContent, 'Tenant isolation guard blocked anonymous first-institution bootstrap'), 'App context does not log anonymous shared-database tenant isolation blocks.');
+    endpoint_guard_assert(str_contains($appContextContent, "getAppBaseUrl() . 'install/index.php'"), 'Institution approval legacy redirect does not target the installer route.');
+
+    $legacyInstitutionRegister = file_get_contents(__DIR__ . '/../institution_register.php');
+    endpoint_guard_assert($legacyInstitutionRegister !== false && str_contains($legacyInstitutionRegister, "getAppBaseUrl() . 'install/index.php'"), 'Legacy institution_register.php compatibility route is missing or not pointing to the installer.');
 
     $authServiceContent = file_get_contents(__DIR__ . '/../includes/AuthService.php');
-    endpoint_guard_assert($authServiceContent !== false && str_contains($authServiceContent, 'private function isSingleInstitutionDatabase()'), 'AuthService lacks a single-institution database guard.');
-    endpoint_guard_assert(strpos($authServiceContent, '$this->isSingleInstitutionDatabase()') < strpos($authServiceContent, 'FROM users WHERE email=? OR username=?'), 'AuthService queries users before checking the single-institution invariant.');
+    endpoint_guard_assert($authServiceContent !== false && str_contains($authServiceContent, '$stmt->num_rows > 1'), 'AuthService does not reject ambiguous cross-institution login identifiers.');
+    endpoint_guard_assert(str_contains($authServiceContent, 'Tenant isolation guard blocked ambiguous login identifier'), 'AuthService does not log ambiguous cross-institution login attempts.');
 
     $admissionsContent = file_get_contents(__DIR__ . '/../includes/AdmissionsService.php');
     endpoint_guard_assert($admissionsContent !== false && !str_contains($admissionsContent, "return ['success' => false, 'message' => \$e->getMessage()];"), 'AdmissionsService returns raw exception messages to clients.');

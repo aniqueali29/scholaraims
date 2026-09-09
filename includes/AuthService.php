@@ -19,20 +19,6 @@ class AuthService {
         $this->conn = $conn;
     }
 
-    private function isSingleInstitutionDatabase(): bool {
-        $result = $this->conn->query("SELECT COUNT(*) AS institution_count FROM institutions");
-        if (!$result) {
-            return false;
-        }
-        $row = $result->fetch_assoc();
-        $count = (int)($row['institution_count'] ?? 0);
-        if ($count > 1) {
-            error_log("Tenant isolation guard blocked login against shared database with {$count} institutions.");
-            return false;
-        }
-        return $count === 1;
-    }
-
     /**
      * Resolve institution logo path for auth pages
      */
@@ -171,10 +157,6 @@ class AuthService {
             return ['success' => false, 'error' => $error_message];
         }
 
-        if (!$this->isSingleInstitutionDatabase()) {
-            return ['success' => false, 'error' => "Institution isolation misconfiguration detected. Please contact support."];
-        }
-
         $sql = "SELECT id, name, email, username, password, blocked, is_verified, institution_id, role, suspension_reason, two_factor_enabled, permissions, technology_id, department_id FROM users WHERE email=? OR username=?";
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
@@ -188,6 +170,12 @@ class AuthService {
         if ($stmt->num_rows < 1) {
             $stmt->close();
             return ['success' => false, 'error' => "Invalid credentials."];
+        }
+
+        if ($stmt->num_rows > 1) {
+            $stmt->close();
+            error_log("Tenant isolation guard blocked ambiguous login identifier.");
+            return ['success' => false, 'error' => "Multiple accounts match this login. Please contact support."];
         }
 
         $id = $name = $db_email = $db_username = $hashed_password = $blocked = $is_verified = $institution_id = $db_role = $suspension_reason = $two_factor_enabled = $permissions = $db_tech_id = $db_dept_id = null;

@@ -216,30 +216,63 @@ function checkInstitutionApproval($conn) {
     }
 
     try {
-        $countResult = $conn->query("SELECT COUNT(*) AS institution_count FROM institutions");
-        $institutionCount = $countResult ? (int)($countResult->fetch_assoc()['institution_count'] ?? 0) : 0;
-        if ($institutionCount > 1) {
-            error_log("Tenant isolation guard blocked shared database with {$institutionCount} institutions.");
-            if (session_status() !== PHP_SESSION_NONE) {
-                unset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']);
-            }
-            return [
-                'approved'    => false,
-                'institution' => null,
-                'message'     => "Institution isolation misconfiguration detected. Please contact support.",
-            ];
-        }
-
         // PERFORMANCE: Cache raw institution row in session with 5-minute TTL.
         // NOTE: The effective session ID is resolved LIVE on every request (after this block)
         // so the cache never stores a stale session context.
         $cache_ttl = 300;
-        if (session_status() !== PHP_SESSION_NONE &&
+        $sessionInstitutionId = (session_status() !== PHP_SESSION_NONE) ? (int)($_SESSION['institution_id'] ?? 0) : 0;
+        if ($sessionInstitutionId > 0) {
+            if (session_status() !== PHP_SESSION_NONE &&
+                isset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']) &&
+                (time() - $_SESSION['institution_cache_time'] < $cache_ttl) &&
+                (int)($_SESSION['institution_cache']['id'] ?? 0) === $sessionInstitutionId &&
+                isset($_SESSION['institution_cache']['institution_name'])) {
+                $institution = $_SESSION['institution_cache'];
+            } else {
+                $stmt = $conn->prepare("SELECT * FROM institutions WHERE id = ? LIMIT 1");
+                if (!$stmt) {
+                    return [
+                        'approved'    => false,
+                        'institution' => null,
+                        'message'     => "Institutional context is unavailable.",
+                    ];
+                }
+                $stmt->bind_param("i", $sessionInstitutionId);
+                $stmt->execute();
+                $institution = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if (!$institution) {
+                    return [
+                        'approved'    => false,
+                        'institution' => null,
+                        'message'     => "Institutional registration is incomplete.",
+                    ];
+                }
+                if (session_status() !== PHP_SESSION_NONE) {
+                    $_SESSION['institution_cache']      = $institution;
+                    $_SESSION['institution_cache_time'] = time();
+                }
+            }
+        } elseif (session_status() !== PHP_SESSION_NONE &&
             isset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']) &&
             (time() - $_SESSION['institution_cache_time'] < $cache_ttl) &&
             isset($_SESSION['institution_cache']['institution_name'])) {
             $institution = $_SESSION['institution_cache'];
         } else {
+            $countResult = $conn->query("SELECT COUNT(*) AS institution_count FROM institutions");
+            $institutionCount = $countResult ? (int)($countResult->fetch_assoc()['institution_count'] ?? 0) : 0;
+            if ($institutionCount > 1) {
+                error_log("Tenant isolation guard blocked anonymous first-institution bootstrap with {$institutionCount} institutions.");
+                if (session_status() !== PHP_SESSION_NONE) {
+                    unset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']);
+                }
+                return [
+                    'approved'    => false,
+                    'institution' => null,
+                    'message'     => "Institution isolation misconfiguration detected. Please contact support.",
+                ];
+            }
+
             $result = $conn->query("SELECT * FROM institutions ORDER BY id ASC LIMIT 1");
             if (!$result || $result->num_rows === 0) {
                 return [
@@ -364,6 +397,9 @@ function requireInstitutionApproval($conn, $redirectIfFail = 'institution_regist
             exit;
         }
         
+        if (basename(str_replace('\\', '/', $redirectIfFail)) === 'institution_register.php') {
+            $redirectIfFail = getAppBaseUrl() . 'install/index.php';
+        }
         header("Location: $redirectIfFail");
         exit;
     }
