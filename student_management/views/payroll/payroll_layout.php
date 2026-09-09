@@ -638,25 +638,6 @@
                                 </li>
                             </ul>
                         </div>
-                        <div class="dropdown">
-                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 dropdown-toggle" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
-                                <i class="fas fa-print me-1"></i>Print
-                            </button>
-                            <ul class="dropdown-menu dropdown-menu-end payroll-action-menu shadow border-0">
-                                <li>
-                                    <button type="button" class="dropdown-item" data-payroll-action="print-cheque-register">
-                                        <i class="fas fa-money-check-alt text-primary"></i>
-                                        <span>Cheque Register</span>
-                                    </button>
-                                </li>
-                                <li>
-                                    <button type="button" class="dropdown-item" data-payroll-action="print-page">
-                                        <i class="fas fa-university text-primary"></i>
-                                        <span>Bank Advice</span>
-                                    </button>
-                                </li>
-                            </ul>
-                        </div>
                     </div>
                 </div>
 
