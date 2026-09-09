@@ -188,9 +188,16 @@ function isLoggedIn() {
 /**
  * Require an authenticated application session.
  */
-function requireLogin($redirectUri = null): void {
+function requireLogin($redirectUri = null, bool $json = false): void {
     if (isLoggedIn()) {
         return;
+    }
+
+    if ($json) {
+        http_response_code(401);
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'error', 'message' => 'Unauthorized']);
+        exit;
     }
 
     header("Location: " . getLoginUrl($redirectUri ?? ($_SERVER['REQUEST_URI'] ?? null)));

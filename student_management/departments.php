@@ -15,14 +15,7 @@ require_once('../includes/DepartmentService.php');
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
-        http_response_code(401);
-        exit(json_encode(['status' => 'error', 'message' => 'Unauthorized']));
-    }
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax);
 
 $institution    = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
