@@ -15,10 +15,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verifyCSRFToken()) {
         $error = "Invalid security token. Please refresh and try again.";
     } else {
-        $code = trim($_POST['code']);
+        $code = trim($_POST['code'] ?? '');
     
     // Fetch Secret
     $userId = $_SESSION['2fa_user_id'];
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
     $stmt = $conn->prepare("SELECT two_factor_secret, email, username, name, institution_id, role, is_verified, technology_id, department_id FROM users WHERE id = ? AND blocked = 0 AND is_verified = 1");
     $stmt->bind_param("i", $userId);
     $stmt->execute();
@@ -27,7 +28,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     if ($res) {
         $helper = new SecurityHelper($conn);
-        if ($helper->verifyTOTP($res['two_factor_secret'], $code)) {
+        $throttleEmail = '2fa:' . strtolower((string)$res['email']);
+        if (!$helper->checkLoginThrottle($ip, $throttleEmail)) {
+            unset($_SESSION['2fa_pending'], $_SESSION['2fa_user_id']);
+            $helper->logActivity($userId, $res['email'], 'Login 2FA Locked', 'Too many invalid TOTP attempts');
+            $error = "Too many invalid codes. Please sign in again.";
+        } elseif ($helper->verifyTOTP($res['two_factor_secret'], $code)) {
             // Success - Set Session
             unset($_SESSION['2fa_pending']);
             unset($_SESSION['2fa_user_id']);
@@ -93,6 +99,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         } else {
             $error = "Invalid Code. Please try again.";
+            $helper->logLogin($ip, $throttleEmail, 'failure');
+            if (!$helper->checkLoginThrottle($ip, $throttleEmail)) {
+                unset($_SESSION['2fa_pending'], $_SESSION['2fa_user_id']);
+                $error = "Too many invalid codes. Please sign in again.";
+            }
             $helper->logActivity($userId, $res['email'], 'Login 2FA Fail', 'Invalid TOTP Code entered');
         }
         } else {

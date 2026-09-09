@@ -419,10 +419,10 @@ Remediation:
 
 ---
 
-### [OPEN] P2 - No Rate Limiting on 2FA / TOTP Verification
+### [RESOLVED] P2 - No Rate Limiting on 2FA / TOTP Verification
 
 Severity: Medium (authentication bypass via brute force)
-Status: Open
+Status: Resolved in current working tree
 
 Location:
 - `auth/verify_2fa.php:30` — `verifyTOTP(...)` with no attempt cap
@@ -434,6 +434,12 @@ The password stage of login is throttled, but the subsequent TOTP verification s
 Impact: A 6-digit TOTP has 1,000,000 possibilities; with the standard ±1 step window and no lockout, unthrottled guessing is feasible, defeating the second factor for an attacker who has the password.
 
 Remediation: Apply the same throttle/lockout (per user + per IP) to the 2FA stage; invalidate the login attempt and require password re-entry after N failed codes; consider exponential backoff.
+
+Resolution:
+- `auth/verify_2fa.php` now checks the existing `SecurityHelper::checkLoginThrottle()` gate before TOTP verification using a distinct `2fa:<email>` account identifier.
+- Failed TOTP submissions are recorded through `SecurityHelper::logLogin()`, reusing the existing `login_attempts` throttle table.
+- When the failure threshold is reached, pending 2FA session state is cleared and the user must restart from password login.
+- Added static endpoint guard checks for throttle lookup, failure logging, and pending-session invalidation.
 
 ---
 

@@ -75,6 +75,12 @@ try {
     endpoint_guard_assert($timetablePrintContent !== false && str_contains($timetablePrintContent, 'htmlspecialchars($target_value)'), 'Timetable print target header is not escaped in the view.');
     endpoint_guard_assert(str_contains($timetablePrintContent, 'htmlspecialchars($sub_details)'), 'Timetable print subheader is not escaped in the view.');
 
+    $verify2faContent = file_get_contents(__DIR__ . '/../auth/verify_2fa.php');
+    endpoint_guard_assert($verify2faContent !== false && str_contains($verify2faContent, "'2fa:' . strtolower"), '2FA verification does not use a distinct throttle identifier.');
+    endpoint_guard_assert(str_contains($verify2faContent, '$helper->checkLoginThrottle($ip, $throttleEmail)'), '2FA verification does not check the login throttle before verifying TOTP.');
+    endpoint_guard_assert(str_contains($verify2faContent, '$helper->logLogin($ip, $throttleEmail, \'failure\')'), '2FA verification does not record failed TOTP attempts.');
+    endpoint_guard_assert(str_contains($verify2faContent, "unset(\$_SESSION['2fa_pending'], \$_SESSION['2fa_user_id'])"), '2FA verification does not clear pending session state on lockout.');
+
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
