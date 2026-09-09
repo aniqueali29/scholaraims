@@ -7,6 +7,7 @@
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
 require_once('../includes/security_headers.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/IdCardService.php');
 require_once('../includes/AttachmentService.php');
@@ -14,10 +15,7 @@ require_once('../includes/AttachmentService.php');
 $institution = requireInstitutionApproval($conn);
 $inst_id = (int)$institution['id'];
 
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 if (!checkPermission('id_card_builder')) {
     http_response_code(403);

@@ -16,10 +16,7 @@ require_once('../includes/InstitutionService.php');
 require_once('../includes/AcademicRiskService.php');
 require_once('../includes/SmsService.php');
 
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 $institution = requireInstitutionApproval($conn, 'index.php');
 $institution_id = (int)$institution['id'];

@@ -16,10 +16,7 @@ require_once('../includes/SecurityHelper.php');
 require_once('../includes/security.php');
 
 // 1. Require Authentication
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 // 2. Require Approved Institution
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
