@@ -66,6 +66,15 @@ try {
     endpoint_guard_assert(str_contains($qrGeneratorContent, 'if(s.showRoll) parts.push(`<span>ID: ${escapeHtml(st.roll)}</span>`)'), 'Bulk QR print path does not escape roll numbers.');
     endpoint_guard_assert(str_contains($qrGeneratorContent, 'if(s.showDept && st.dept_name) parts.push(`<span>${escapeHtml(st.dept_name)}</span>`)'), 'Bulk QR print path does not escape department names.');
 
+    $onlineClassesContent = file_get_contents(__DIR__ . '/../student_management/assets/js/online_classes.js');
+    endpoint_guard_assert($onlineClassesContent !== false && str_contains($onlineClassesContent, 'function escapeHtml(value)'), 'Online classes JS lacks an HTML escaping helper.');
+    endpoint_guard_assert(str_contains($onlineClassesContent, 'value="${escapeHtml(section)}"'), 'Online classes section options do not escape section values.');
+    endpoint_guard_assert(str_contains($onlineClassesContent, '${escapeHtml(s.subject_name)}'), 'Online classes subject options do not escape subject names.');
+
+    $timetablePrintContent = file_get_contents(__DIR__ . '/../student_management/views/timetables/print_sheet.php');
+    endpoint_guard_assert($timetablePrintContent !== false && str_contains($timetablePrintContent, 'htmlspecialchars($target_value)'), 'Timetable print target header is not escaped in the view.');
+    endpoint_guard_assert(str_contains($timetablePrintContent, 'htmlspecialchars($sub_details)'), 'Timetable print subheader is not escaped in the view.');
+
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");

@@ -8,6 +8,16 @@
 
     let config = {};
 
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        }[char]));
+    }
+
     window.initOnlineClasses = function (options) {
         config = options || {};
         window.__onlineClassesAbortController?.abort();
@@ -49,7 +59,7 @@
 
         let html = '<option value="">All Sections</option>';
         filtered.forEach(section => {
-            html += `<option value="${section}" ${selectedSection == section ? 'selected' : ''}>Section ${section}</option>`;
+            html += `<option value="${escapeHtml(section)}" ${selectedSection == section ? 'selected' : ''}>Section ${escapeHtml(section)}</option>`;
         });
         sectionSelect.innerHTML = html;
     }
@@ -91,7 +101,7 @@
 
         let html = '<option value="">Select Subject</option>';
         filtered.forEach(s => {
-            html += `<option value="${s.id}" ${selectedId == s.id ? 'selected' : ''}>${s.subject_name}</option>`;
+            html += `<option value="${Number(s.id) || 0}" ${selectedId == s.id ? 'selected' : ''}>${escapeHtml(s.subject_name)}</option>`;
         });
         subjectSelect.innerHTML = html;
     }

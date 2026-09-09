@@ -32,8 +32,8 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 
             <div class="doc-badge-box">
                 <span class="doc-title-badge"><?php echo htmlspecialchars($doc_title); ?></span>
-                <div class="doc-target-name"><?php echo $target_value; ?></div>
-                <div class="doc-sub-meta"><?php echo $sub_details; ?></div>
+                <div class="doc-target-name"><?php echo htmlspecialchars($target_value); ?></div>
+                <div class="doc-sub-meta"><?php echo htmlspecialchars($sub_details); ?></div>
             </div>
         </div>
 

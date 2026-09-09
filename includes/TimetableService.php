@@ -2690,8 +2690,8 @@ class TimetableService {
             $doc_title = "CLASS TIMETABLE";
             $target_label = "Class & Section";
             $sec_str = ($selected_section !== '') ? "Section " . $selected_section : "All Sections / Common";
-            $target_value = htmlspecialchars($selected_class) . " (" . $sec_str . ")";
-            $sub_details = (!empty($tech_name) ? "Technology: " . htmlspecialchars($tech_name) . " | " : "") . "Academic Session: " . htmlspecialchars($session_name);
+            $target_value = $selected_class . " (" . $sec_str . ")";
+            $sub_details = (!empty($tech_name) ? "Technology: " . $tech_name . " | " : "") . "Academic Session: " . $session_name;
         }
 
         $chosen_logo_rel = '';

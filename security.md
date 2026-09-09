@@ -375,10 +375,10 @@ Remediation:
 
 ---
 
-### [OPEN] P2 - Stored XSS on Secondary Render / Print Paths
+### [RESOLVED] P2 - Stored XSS on Secondary Render / Print Paths
 
 Severity: Medium (stored XSS, staff-privileged input)
-Status: Open
+Status: Resolved in current working tree
 
 Location:
 - Faculty timetable print — value set raw at `includes/TimetableService.php:2442` (teacher-mode branch), echoed unescaped at `student_management/views/timetables/print_sheet.php:35`. The class-mode branch (`:2448`) is escaped, so only the teacher path is affected.
@@ -390,6 +390,11 @@ Same pattern as the QR finding: the on-screen view escapes the field but a secon
 Impact: Stored XSS in an authenticated staff session. Lower severity than the QR finding because the injection requires staff-level access to faculty/subject catalog records rather than public input.
 
 Remediation: Apply `htmlspecialchars()` (PHP) / `escapeHtml()` (JS) on these paths; audit all print/export builders for the same "escaped on screen, raw on export" gap.
+
+Resolution:
+- Online-classes section and subject option builders now escape dynamic values before assigning `innerHTML`.
+- Timetable print headers now escape `target_value` and `sub_details` in the view, while `TimetableService` returns raw display strings.
+- Added static endpoint guard checks for both paths.
 
 ---
 
