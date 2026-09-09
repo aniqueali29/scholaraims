@@ -14,10 +14,7 @@ require_once('../includes/DepartmentService.php');
 require_once('../includes/SecurityHelper.php');
 
 // 1. Require Authentication
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
     header("Location: student_portal.php");
