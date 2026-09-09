@@ -6,11 +6,6 @@
 require_once __DIR__ . '/../layout/page_header.php';
 ?>
 
-<!-- Floating Add Button -->
-<a href="students/create" class="floating-add-btn js-btn-load-module" data-module="student_create.php" title="Add New Student" aria-label="Add New Student">
-    <i class="fas fa-plus"></i>
-</a>
-
 <div class="sa-module-page students-page-wrap">
     
     <?php ob_start(); ?>

@@ -495,17 +495,20 @@ Resolution:
 
 ---
 
-### [OPEN] P3 - Content-Security-Policy Missing Defense-in-Depth Directives
+### [RESOLVED] P3 - Content-Security-Policy Missing Defense-in-Depth Directives
 
 Severity: Low (hardening)
-Status: Open
+Status: Resolved
 
 Location: `includes/security_headers.php:36-50`
 
 Issue:
-The CSP is otherwise strong (nonce-based `script-src`/`style-src`, `script-src-attr 'none'`, HSTS with preload, `X-Frame-Options`, `nosniff`, `Referrer-Policy`), but it does not set `base-uri`, `object-src`, or `frame-ancestors`, and no `Permissions-Policy` header is sent. `base-uri` in particular does not fall back to `default-src`, so a `<base>` injection would not be blocked by the current policy.
+The CSP is otherwise strong (nonce-based `script-src`/`style-src`, `script-src-attr 'none'`, HSTS with preload, `X-Frame-Options`, `nosniff`, `Referrer-Policy`), but no `Permissions-Policy` header was sent. Earlier review also called out `base-uri`, `object-src`, and `frame-ancestors`; those directives are now present in the CSP.
 
-Remediation: Add `base-uri 'self'; object-src 'none'; frame-ancestors 'self';` to the CSP and send a restrictive `Permissions-Policy` (e.g. disable camera/microphone/geolocation unless required).
+Resolution:
+- CSP includes `base-uri 'self'; object-src 'none'; frame-ancestors 'self';`.
+- Added a restrictive `Permissions-Policy` that allows same-origin camera/fullscreen for QR and kiosk flows while disabling microphone, geolocation, payment, and USB.
+- Added static endpoint guard checks so these header directives do not regress.
 
 ---
 

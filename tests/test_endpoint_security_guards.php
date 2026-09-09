@@ -103,6 +103,13 @@ try {
     endpoint_guard_assert(str_contains($studentCreateContent, "modals/import_csv_modal.php"), 'Add Student page does not include the import modal.');
     $studentFiltersContent = file_get_contents(__DIR__ . '/../student_management/views/students/filters.php');
     endpoint_guard_assert($studentFiltersContent !== false && !str_contains($studentFiltersContent, 'data-bs-target="#importModal"'), 'Students list still exposes the old import action.');
+    endpoint_guard_assert(!str_contains($studentFiltersContent, 'floating-add-btn'), 'Students list still exposes the floating add widget.');
+
+    $securityHeadersContent = file_get_contents(__DIR__ . '/../includes/security_headers.php');
+    endpoint_guard_assert($securityHeadersContent !== false && str_contains($securityHeadersContent, "base-uri 'self'"), 'CSP lacks base-uri hardening.');
+    endpoint_guard_assert(str_contains($securityHeadersContent, "object-src 'none'"), 'CSP lacks object-src hardening.');
+    endpoint_guard_assert(str_contains($securityHeadersContent, "frame-ancestors 'self'"), 'CSP lacks frame-ancestors hardening.');
+    endpoint_guard_assert(str_contains($securityHeadersContent, 'Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=(), fullscreen=(self)'), 'Security headers do not send the expected Permissions-Policy.');
 
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {
