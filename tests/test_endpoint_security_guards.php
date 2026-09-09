@@ -135,6 +135,8 @@ try {
         'student_management/print_student_dossier.php',
         'student_management/export_payroll.php',
         'student_management/print_salary.php',
+        'student_management/print_challan.php',
+        'student_management/print_bulk_challans.php',
         'student_management/grading_setup_ajax.php',
         'student_management/payroll_ajax.php',
         'student_management/performance_ajax.php',

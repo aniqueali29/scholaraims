@@ -8,6 +8,7 @@
 ob_start();
 require_once('../includes/session_config.php');
 require_once('../includes/security_headers.php');
+require_once('../includes/security.php');
 require_once('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
@@ -17,10 +18,7 @@ $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
 // 1. Validate Login & Role Permissions
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    die("Access Denied");
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 
 $user_role = $_SESSION['role'] ?? '';
 $isStudentRole = ($user_role === 'student');
