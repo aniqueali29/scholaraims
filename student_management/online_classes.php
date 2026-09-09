@@ -12,10 +12,7 @@ require_once('../includes/OnlineClassService.php');
 require_once('../includes/security.php');
 
 // REQUIRE LOGIN
-if (empty($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 // Prevent student accounts from accessing this admin page
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {

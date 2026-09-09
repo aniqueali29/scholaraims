@@ -13,10 +13,7 @@ require_once('../includes/QuizService.php');
 require_once('../includes/SecurityHelper.php');
 
 // 1. Require Authentication
-if (empty($_SESSION['user_id']) || empty($_SESSION['email'])) {
-    header("Location: ../auth/login.php?redirect=" . urlencode($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
     header("Location: student_portal.php");

@@ -549,7 +549,7 @@ Remediation: Introduce a single `requireLogin()` guard built on `isLoggedIn()`, 
 
 Resolution progress:
 - Added shared `requireLogin()` in `includes/security.php`, built directly on `isLoggedIn()`.
-- Converted the main app shell, Dashboard, Students, Add Student, Attendance, Announcements, and Departments controllers to the shared guard, including the previous email-based guards in the student controllers.
+- Converted the main app shell, Dashboard, Students, Add Student, Attendance, Announcements, Departments, Quiz Creator, Homework, and Online Classes controllers to the shared guard, including previous email-based guards in student and quiz controllers.
 - Added JSON `401` support to `requireLogin()` so AJAX endpoints keep their API-style unauthenticated response.
 - Added static endpoint guard checks so these core entrypoints stay on `requireLogin()`.
 
