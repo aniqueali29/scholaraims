@@ -6,15 +6,14 @@
 
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/TimetableService.php');
 
 // 1. Authorization
-if (!isset($_SESSION['user_id'])) {
-    die("Access Denied");
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 
 $institution = checkInstitutionApproval($conn)['institution'];
 $institution_id = (int)$institution['id'];

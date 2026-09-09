@@ -6,6 +6,7 @@
 
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/PerformanceService.php');
@@ -14,14 +15,12 @@ require_once('../includes/AttachmentService.php');
 $isAjax = isset($_GET['ajax']);
 
 // 1. Require Login
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
-        echo '<div class="d-flex flex-column align-items-center justify-content-center h-100 text-muted py-5"><i class="fas fa-lock fa-4x mb-3 opacity-25"></i><h5>Session Expired</h5><p class="small">Please <a href="../auth/login.php">log in</a> again.</p></div>';
-        exit();
-    }
-    header("Location: ../auth/login.php");
-    exit();
-}
+requireLogin(
+    $_SERVER['REQUEST_URI'] ?? null,
+    false,
+    null,
+    $isAjax ? '<div class="d-flex flex-column align-items-center justify-content-center h-100 text-muted py-5"><i class="fas fa-lock fa-4x mb-3 opacity-25"></i><h5>Session Expired</h5><p class="small">Please <a href="../auth/login.php">log in</a> again.</p></div>' : null
+);
 
 // 2. Require Institution Approval & Performance Permission
 $institution = requireInstitutionApproval($conn, 'institution_register.php');

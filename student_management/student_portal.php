@@ -5,6 +5,7 @@
  */
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/license_helper.php');
@@ -15,10 +16,7 @@ require_once('../includes/StudentNotificationService.php');
 // 1. Enforce License & Login
 LicenseHelper::enforce();
 
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 // 2. Access Control: Students Only (or demo session preview)
 if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'student' && (!isset($_SESSION['is_demo']) || $_SESSION['is_demo'] !== true))) {

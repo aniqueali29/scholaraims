@@ -6,16 +6,14 @@
 
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/FeeService.php');
 
 // 1. Authorization
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    die("Access Denied");
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 
 $user_role = $_SESSION['role'] ?? '';
 $can_view_fees = ($user_role === 'student') || checkPermission('finance') || checkPermission('fee_invoices') || in_array($user_role, ['admin', 'institution_admin', 'accountant'], true);
