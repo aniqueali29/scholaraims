@@ -81,6 +81,19 @@ try {
     endpoint_guard_assert(str_contains($verify2faContent, '$helper->logLogin($ip, $throttleEmail, \'failure\')'), '2FA verification does not record failed TOTP attempts.');
     endpoint_guard_assert(str_contains($verify2faContent, "unset(\$_SESSION['2fa_pending'], \$_SESSION['2fa_user_id'])"), '2FA verification does not clear pending session state on lockout.');
 
+    $securityContent = file_get_contents(__DIR__ . '/../includes/security.php');
+    endpoint_guard_assert($securityContent !== false && str_contains($securityContent, 'function requireLogin('), 'Shared requireLogin guard is missing.');
+    endpoint_guard_assert(strpos($securityContent, 'function requireLogin(') > strpos($securityContent, 'function isLoggedIn()'), 'requireLogin is not built alongside the canonical isLoggedIn guard.');
+    foreach ([
+        'student_management/index.php',
+        'student_management/students.php',
+        'student_management/student_create.php',
+        'student_management/attendance.php',
+    ] as $guardedFile) {
+        $guardedContent = file_get_contents(__DIR__ . '/../' . $guardedFile);
+        endpoint_guard_assert($guardedContent !== false && str_contains($guardedContent, 'requireLogin('), $guardedFile . ' does not use the shared requireLogin guard.');
+    }
+
     $errorHandlerContent = file_get_contents(__DIR__ . '/../includes/error_handler.php');
     endpoint_guard_assert($errorHandlerContent !== false && str_contains($errorHandlerContent, "\$is_development = (getenv('APP_ENV') === 'development');"), 'Error handler still infers development mode from host/server name.');
     endpoint_guard_assert(!str_contains($errorHandlerContent, 'SERVER_NAME'), 'Error handler still references SERVER_NAME for environment selection.');

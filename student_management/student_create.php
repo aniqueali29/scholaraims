@@ -19,10 +19,7 @@ require_once('../includes/DepartmentService.php');
 require_once('../includes/RollNumberService.php');
 
 // Require Login
-if (!isset($_SESSION['email']) || empty($_SESSION['email'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 // Redirect Students to Student Portal
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {

@@ -186,6 +186,18 @@ function isLoggedIn() {
 }
 
 /**
+ * Require an authenticated application session.
+ */
+function requireLogin($redirectUri = null): void {
+    if (isLoggedIn()) {
+        return;
+    }
+
+    header("Location: " . getLoginUrl($redirectUri ?? ($_SERVER['REQUEST_URI'] ?? null)));
+    exit;
+}
+
+/**
  * Strict File Signature & MIME Validator (CWE-434 Defense)
  * 
  * Verifies uploaded files against:

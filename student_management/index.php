@@ -16,10 +16,7 @@ require_once('../includes/BackupService.php');
 
 
 // REQUIRE LOGIN
-if (!isset($_SESSION['user_id'])) {
-  header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
-  exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 // Enforce Canonical Clean Routes for direct browser visits to student_management folder/index.php
 $rawUriPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '';

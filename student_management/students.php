@@ -17,10 +17,7 @@ require_once('../includes/StudentService.php');
 require_once('../includes/DepartmentService.php');
 
 // Require Login
-if (!isset($_SESSION['email']) || empty($_SESSION['email'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
     header("Location: student_portal.php");

@@ -534,10 +534,10 @@ Resolution:
 
 ---
 
-### [OPEN] P3 - Divergent and Inline Authentication Guards
+### [PARTIALLY RESOLVED] P3 - Divergent and Inline Authentication Guards
 
 Severity: Low (auth-consistency risk + maintainability)
-Status: Open
+Status: Partially resolved
 
 Location:
 - Canonical guard: `includes/security.php:181` (`isLoggedIn()`)
@@ -546,6 +546,14 @@ Location:
 Issue: The same "is this request authenticated?" question is answered three different ways across the codebase instead of routing through the existing `isLoggedIn()`. Divergent guards make it easy for one endpoint to use a weaker or subtly different check than its neighbours.
 
 Remediation: Introduce a single `requireLogin()` guard built on `isLoggedIn()`, standardize on `user_id`, and replace the inline checks. (Also folds into the bootstrap-duplication cleanup tracked in `issue.md`.)
+
+Resolution progress:
+- Added shared `requireLogin()` in `includes/security.php`, built directly on `isLoggedIn()`.
+- Converted the main app shell, Students, Add Student, and Attendance controllers to the shared guard, including the previous email-based guards in the student controllers.
+- Added static endpoint guard checks so these core entrypoints stay on `requireLogin()`.
+
+Remaining:
+- Continue replacing lower-risk module-level inline auth checks with `requireLogin()` in small batches.
 
 ---
 
