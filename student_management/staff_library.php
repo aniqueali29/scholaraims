@@ -7,14 +7,13 @@
 require_once('../connection/db_config.php');
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/license_helper.php');
 require_once('../includes/LibraryService.php');
 
 // Ensure staff session context
-if (!isset($_SESSION['user_id'])) {
-    die("Access Denied. User authorization required.");
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied. User authorization required.');
 if (($_SESSION['role'] ?? '') === 'student') {
     http_response_code(403);
     die("Access Denied. Staff authorization required.");

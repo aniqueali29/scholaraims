@@ -5,10 +5,13 @@
  */
 require_once('../../connection/db_config.php');
 require_once('../../includes/session_config.php');
+require_once('../../includes/security.php');
 require_once('../../includes/app_context.php');
 require_once('../../includes/RoleService.php');
 
-if (!isset($_SESSION['user_id']) || !isset($_SESSION['role'])) {
+requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Session expired. Please login again.']);
+
+if (!isset($_SESSION['role'])) {
     http_response_code(401);
     die(json_encode(['success' => false, 'message' => 'Session expired. Please login again.']));
 }
