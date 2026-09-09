@@ -97,6 +97,7 @@ $rollNumberService = new RollNumberService($conn, $institution_id);
 
 $message = '';
 $messageType = '';
+$auto_download_csv = null;
 $formData = [];
 
 // -------------------------------------------------------------
@@ -133,6 +134,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = "Security token mismatch. Please reload the page.";
         $messageType = 'error';
         $formData = $_POST;
+    } elseif (($_POST['action'] ?? '') === 'import_csv') {
+        $token = $_POST['csrf_token'] ?? '';
+        if (empty($token) || !hash_equals($_SESSION['csrf_token'], $token)) {
+            $message = "Security token mismatch. Please reload the page.";
+            $messageType = 'error';
+        } else {
+            $filterOpts = $studentService->getFilterOptions($user_tech_ids, $is_restricted_role);
+            $res = $studentService->importCsv($_FILES['csv_file'] ?? [], $user_tech_id, $is_restricted_role, $email, $filterOpts['technologies'], $filterOpts['departments']);
+            $message = $res['message'];
+            $messageType = $res['status'];
+            if (!empty($res['csv'])) {
+                $auto_download_csv = $res['csv'];
+            }
+        }
     } else {
         $res = $studentService->addStudent($_POST, $_FILES, $user_tech_id, $is_restricted_role, $email);
 

@@ -1312,6 +1312,13 @@
         if (e.target && e.target.id === 'downloadTemplateBtn') {
             window.downloadStudentTemplate();
         }
+        const dropZone = e.target.closest('#dropZone');
+        if (dropZone && e.target.id !== 'resetImportBtn') {
+            document.getElementById('csvFileInput')?.click();
+        }
+        if (e.target && e.target.id === 'resetImportBtn') {
+            window.resetImport(e);
+        }
         if (e.target && e.target.id === 'btnPromotionHistory') {
             window.showPromotionHistory();
         }
@@ -1378,9 +1385,28 @@
         if (e.target && e.target.id === 'edit_image_input') {
             window.previewImage(e.target, 'edit_img_preview');
         }
+        if (e.target && e.target.id === 'csvFileInput') {
+            window.handleStudentCSV(e.target);
+        }
         if (e.target && e.target.name === 'promote_type') {
             window.togglePromoteFields();
         }
+        });
+
+        document.addEventListener('dragover', function(e) {
+            if (e.target.closest('#dropZone')) {
+                e.preventDefault();
+            }
+        });
+
+        document.addEventListener('drop', function(e) {
+            const dropZone = e.target.closest('#dropZone');
+            if (!dropZone) return;
+            e.preventDefault();
+            const input = document.getElementById('csvFileInput');
+            if (!input || !e.dataTransfer?.files?.length) return;
+            input.files = e.dataTransfer.files;
+            window.handleStudentCSV(input);
         });
     }
 

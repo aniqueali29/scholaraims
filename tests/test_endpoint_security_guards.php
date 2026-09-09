@@ -98,6 +98,12 @@ try {
     endpoint_guard_assert(preg_match('/^SESSION_SECURE_COOKIE=true\s*$/m', $envExampleContent) === 1, '.env.example does not default to secure session cookies.');
     endpoint_guard_assert(preg_match('/APP_KEY=[a-f0-9]{64}/i', $envExampleContent) === 1, '.env.example does not show a 64-hex-character APP_KEY format.');
 
+    $studentCreateContent = file_get_contents(__DIR__ . '/../student_management/views/students/create_layout.php');
+    endpoint_guard_assert($studentCreateContent !== false && str_contains($studentCreateContent, 'data-bs-target="#importModal"'), 'Add Student page does not expose the student import action.');
+    endpoint_guard_assert(str_contains($studentCreateContent, "modals/import_csv_modal.php"), 'Add Student page does not include the import modal.');
+    $studentFiltersContent = file_get_contents(__DIR__ . '/../student_management/views/students/filters.php');
+    endpoint_guard_assert($studentFiltersContent !== false && !str_contains($studentFiltersContent, 'data-bs-target="#importModal"'), 'Students list still exposes the old import action.');
+
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");

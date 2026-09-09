@@ -41,6 +41,9 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
     <?php
     ob_start();
     ?>
+    <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 shadow-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#importModal">
+        <i class="fas fa-file-import me-2"></i>Import
+    </button>
     <a href="students" class="btn btn-outline-secondary rounded-pill px-3 px-md-4 shadow-sm js-btn-load-module text-nowrap" data-module="students.php">
         <i class="fas fa-arrow-left me-2"></i>Back to Students
     </a>
@@ -314,6 +317,8 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
     </form>
 </div>
 
+<?php require __DIR__ . '/modals/import_csv_modal.php'; ?>
+
 <!-- Dependencies & Module JavaScript -->
 <script src="assets/vendors/intl-tel-input/js/intlTelInput.min.js"></script>
 <?php if (!$isAjax): ?>
@@ -324,7 +329,22 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
     window.currentCsrfToken = "<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>";
     window.USER_TECH_ID = "<?= $is_restricted_role ? (int)$user_tech_id : '' ?>";
     window.scholarStudentCreateClassSections = <?= json_encode($class_sections ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+
+    <?php if (!empty($auto_download_csv)): ?>
+    (function() {
+        const csvContent = <?= json_encode($auto_download_csv) ?>;
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", "Imported_Credentials_<?= date('Y-m-d') ?>.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    })();
+    <?php endif; ?>
 </script>
+<script src="assets/js/students.js?v=<?= getAssetVersion() ?>" nonce="<?= CSP_NONCE ?>"></script>
 <script src="assets/js/student_create.js?v=<?= getAssetVersion() ?>" nonce="<?= CSP_NONCE ?>"></script>
 
 <?php if (!$isAjax): ?>

@@ -31,9 +31,6 @@ require_once __DIR__ . '/../layout/page_header.php';
                 </button></li>
             </ul>
         </div>
-        <button type="button" class="btn btn-outline-secondary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-bs-toggle="modal" data-bs-target="#importModal" style="min-width: 120px;">
-            <i class="fas fa-file-import me-2"></i>Import
-        </button>
     <?php
     $studentsHeaderActions = ob_get_clean();
     renderPageHeader([
