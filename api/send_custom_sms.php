@@ -6,13 +6,16 @@
 
 include(__DIR__ . '/../connection/db_config.php');
 require_once(__DIR__ . '/../includes/session_config.php');
+require_once(__DIR__ . '/../includes/security.php');
 require_once(__DIR__ . '/../includes/sms_helper.php');
 require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/SmsService.php');
 
 header('Content-Type: application/json');
 
-if (!isset($_SESSION['user_id']) || (($_SESSION['role'] ?? '') === 'student')) {
+requireLogin(null, true, ['status' => 'error', 'message' => 'Unauthorized access']);
+
+if (($_SESSION['role'] ?? '') === 'student') {
     exit(json_encode(['status' => 'error', 'message' => 'Unauthorized access']));
 }
 

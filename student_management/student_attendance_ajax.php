@@ -6,6 +6,7 @@
 
 ob_start();
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 require_once('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
@@ -15,7 +16,9 @@ header('Content-Type: application/json');
 
 try {
     // 1. Auth Check
-    if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'student') {
+    requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Unable to process attendance request. Please try again.']);
+
+    if ($_SESSION['role'] !== 'student') {
         http_response_code(401);
         throw new Exception('Unauthorized access.');
     }

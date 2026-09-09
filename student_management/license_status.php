@@ -5,6 +5,7 @@
  */
 
 require_once(__DIR__ . '/../includes/session_config.php');
+require_once(__DIR__ . '/../includes/security.php');
 require_once(__DIR__ . '/../includes/license_helper.php');
 require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/version.php');
@@ -14,7 +15,13 @@ require_once(__DIR__ . '/../includes/AuthService.php');
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
 // Access Control
-if (empty($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['institution_admin', 'super_admin'], true)) {
+requireLogin(
+    $_SERVER['REQUEST_URI'] ?? null,
+    $isAjax,
+    ['success' => false, 'message' => 'Access Denied']
+);
+
+if (!in_array($_SESSION['role'] ?? '', ['institution_admin', 'super_admin'], true)) {
     if ($isAjax) {
         http_response_code(403);
         exit(json_encode(['success' => false, 'message' => 'Access Denied']));

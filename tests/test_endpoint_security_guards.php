@@ -146,6 +146,7 @@ try {
         'student_management/attendance_ajax.php',
         'student_management/setup_wizard_ajax.php',
         'student_management/session_manager_ajax.php',
+        'student_management/license_status.php',
         'student_management/staff_profile.php',
         'student_management/staff_library.php',
         'student_management/settings/staff_management.php',
@@ -158,6 +159,7 @@ try {
         'api/view_avatar.php',
         'api/view_homework_file.php',
         'api/view_announcement_attachment.php',
+        'api/send_custom_sms.php',
         'student_management/exam_results.php',
         'student_management/homework_review.php',
         'student_management/admin_view_student_modal.php',
@@ -169,6 +171,7 @@ try {
         'student_management/student_performance_view.php',
         'student_management/student_timetables.php',
         'student_management/student_portal.php',
+        'student_management/student_attendance_ajax.php',
     ] as $guardedFile) {
         $guardedContent = file_get_contents(__DIR__ . '/../' . $guardedFile);
         endpoint_guard_assert($guardedContent !== false && str_contains($guardedContent, 'requireLogin('), $guardedFile . ' does not use the shared requireLogin guard.');
