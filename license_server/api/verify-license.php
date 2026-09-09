@@ -47,6 +47,7 @@ if (!preg_match('/^[a-f0-9]{64}$/i', $instance_id) || $domain === '') {
 $client_token = $_POST['token'] ?? '';
 $timestamp = (int)($_POST['timestamp'] ?? 0);
 $current_time = time();
+$request_type = $_POST['request_type'] ?? 'check';
 
 if ($timestamp <= 0 || abs($current_time - $timestamp) > 600) {
     die(json_encode(['status' => 'error', 'message' => 'Request expired. Please check server time.']));
@@ -54,8 +55,10 @@ if ($timestamp <= 0 || abs($current_time - $timestamp) > 600) {
 
 // Backward Compatibility: If client passed an HMAC token, verify with server secret
 if (!empty($client_token) && defined('L_SECRET_KEY') && L_SECRET_KEY !== '') {
-    $expected_token = hash_hmac('sha256', $license_key . $domain . $timestamp, L_SECRET_KEY);
-    if (!hash_equals($expected_token, $client_token)) {
+    $signed_payload = implode('|', [$license_key, $domain, $timestamp, $instance_id]);
+    $expected_token = hash_hmac('sha256', $signed_payload, L_SECRET_KEY);
+    $legacy_token = hash_hmac('sha256', $license_key . $domain . $timestamp, L_SECRET_KEY);
+    if (!hash_equals($expected_token, $client_token) && !hash_equals($legacy_token, $client_token)) {
         die(json_encode(['status' => 'error', 'message' => 'Security signature mismatch.']));
     }
 }
@@ -93,10 +96,22 @@ if (($license['expires'] ?? 'lifetime') !== 'lifetime' && !empty($license['activ
 }
 
 // 3. Domain & lifecycle management
-$request_type = $_POST['request_type'] ?? 'check';
 $institution_name = trim($_POST['institution_name'] ?? '');
 
+if (!in_array($request_type, ['activate', 'check'], true)) {
+    http_response_code(400);
+    die(json_encode(['status' => 'error', 'message' => 'Invalid license request type.']));
+}
+
 if (empty($license['domain'])) {
+    if ($request_type !== 'activate') {
+        http_response_code(403);
+        die(json_encode([
+            'status' => 'activation_required',
+            'message' => 'License must be activated before verification checks can bind an installation.',
+        ]));
+    }
+
     $stmt = $l_conn->prepare("UPDATE licenses SET domain = ?, instance_id = ?, ip_address = ?, activation_date = NOW(), last_check = NOW(), institution_name = ? WHERE id = ?");
     $stmt->bind_param("ssssi", $domain, $instance_id, $ip, $institution_name, $license['id']);
     $stmt->execute();

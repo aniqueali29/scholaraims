@@ -589,11 +589,11 @@
                 const key = `${st.roll}`;
                 const src = qrCache[key] || '';
                 const parts = [];
-                if(s.showSerial) parts.push(`<span style="color:#666;font-weight:bold;">#${st.serial}</span>`);
-                if(s.showName) parts.push(`<strong>${st.name}</strong>`);
-                if(s.showRoll) parts.push(`<span>ID: ${st.roll}</span>`);
-                if(s.showDept && st.dept_name) parts.push(`<span>${st.dept_name}</span>`);
-                html += `<div class="cell"><img src="${src}"><div class="lbl">${parts.join('<br>')}</div></div>`;
+                if(s.showSerial) parts.push(`<span style="color:#666;font-weight:bold;">#${escapeHtml(st.serial)}</span>`);
+                if(s.showName) parts.push(`<strong>${escapeHtml(st.name)}</strong>`);
+                if(s.showRoll) parts.push(`<span>ID: ${escapeHtml(st.roll)}</span>`);
+                if(s.showDept && st.dept_name) parts.push(`<span>${escapeHtml(st.dept_name)}</span>`);
+                html += `<div class="cell"><img src="${escapeHtml(src)}" alt=""><div class="lbl">${parts.join('<br>')}</div></div>`;
             });
             html += '</div>';
         }

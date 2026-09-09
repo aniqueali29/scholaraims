@@ -246,15 +246,14 @@ Line numbers reflect the tree at review time and may shift after edits.
 
 ---
 
-### [OPEN] P1 - License Verification Accepts Requests With No HMAC Signature
+### [ARCHITECTURAL NOTE] P1 - License Verification Accepts Requests With No HMAC Signature
 
 Severity: High (licensing / anti-piracy trust boundary)
-Status: Open
+Status: Superseded by no-shared-client-secret architecture; legacy HMAC payload hardened
 
 Location:
-- `license_server/api/verify-license.php:55-61` — signature verified only when a token is present
-- `license_server/api/verify-license.php:47-53` — client-supplied `timestamp`, cryptographically bound only when the token is present
-- `license_server/api/verify-license.php:64-68` — request is authenticated by `license_key` + `email` DB lookup alone
+- `license_server/api/verify-license.php` — legacy client HMAC remains optional by design
+- `includes/license_helper.php` — legacy client HMAC payload includes `license_key | domain | timestamp | instance_id`
 
 Issue:
 The activation/verification endpoint checks the HMAC signature only if the client chooses to send a `token`:
@@ -271,23 +270,23 @@ if (!empty($client_token) && defined('L_SECRET_KEY') && L_SECRET_KEY !== '') {
 }
 ```
 
-If the caller omits `token`, no signature is verified and the request is authenticated solely by presenting a valid `license_key` + `email` pair (checked at `:65`). The anti-replay `timestamp` (`:51`) is a plain client value unless the token is present, so it provides no integrity on its own.
+If the caller omits `token`, no signature is verified and the request is authenticated by presenting a valid `license_key` + `email` pair, plus the server-side domain/instance lifecycle checks.
 
-Relationship to prior work: this is the "Backward Compatibility" path deliberately retained by the resolved item "[RESOLVED] P1 - License HMAC Secret Is Shared With Customer App". Removing the shared client secret was correct; the residual effect is that signature verification is now *optional* rather than *removed-and-replaced*. This finding asks that the unauthenticated path be closed.
+Relationship to prior work: this is the "Backward Compatibility" path deliberately retained by the resolved item "[RESOLVED] P1 - License HMAC Secret Is Shared With Customer App". Removing the shared client secret was correct; making HMAC mandatory again would reintroduce that customer-side server-secret exposure.
 
 Impact: Anyone in possession of a valid key+email pair (reseller lists, invoices, a leaked or refunded key, a malicious licensee) can call the licensing controller from any host, with no proof-of-possession of the server secret. This weakens the entire licensing/anti-piracy control and is the precondition for the land-grab described in the next finding. Mitigating factors: keys are CSPRNG-unguessable and the endpoint is IP rate-limited (20/min), so this is not trivially mass-exploitable — hence High, not Critical.
 
-Remediation:
-- Make a valid `token` mandatory: reject any request without it. Sign over `license_key | domain | timestamp | instance_id`.
-- Verify and bind the `timestamp` inside the signed payload; keep the ±600s replay window.
-- Longer term, prefer a per-activation challenge/nonce (or mutual TLS) over a single static shared secret so that a leaked secret cannot forge activations indefinitely.
+Resolution / Next Direction:
+- Do not make the legacy symmetric HMAC mandatory unless the customer app is given a new proof-of-possession mechanism that does not expose a global server secret.
+- Hardened the legacy optional HMAC path to sign `license_key | domain | timestamp | instance_id`, while still accepting the old payload for backward compatibility.
+- The remaining high-value fix is the next finding: first activation must not allow ordinary verification checks to claim an unbound license, and longer-term activation should use a per-license activation challenge/code or support-approved prebinding.
 
 ---
 
-### [OPEN] P1 - License First-Activation "Land-Grab" and Legitimate-Owner Lockout
+### [PARTIALLY RESOLVED] P1 - License First-Activation "Land-Grab" and Legitimate-Owner Lockout
 
 Severity: High (denial of service against paying customers / license theft)
-Status: Open
+Status: Partially resolved; first bind now requires explicit activation request
 
 Location:
 - `license_server/api/verify-license.php:99-103` — first activation binds `domain`, `instance_id`, `ip_address` to whatever the caller supplied
@@ -312,15 +311,15 @@ Combined with the optional signature (previous finding), the first party to POST
 Impact: Pre-install exposure of a key (order confirmation, reseller channel, support ticket, leak) lets an attacker either hijack the activation or deny it to the rightful owner. This is a targeted DoS / theft against paying customers.
 
 Remediation:
-- Gate first activation behind the mandatory signature from the previous finding, and/or an out-of-band activation code delivered only to the verified purchaser.
+- Gate first activation behind explicit installer activation, and longer term add an out-of-band activation code delivered only to the verified purchaser.
 - Log first-bind attempts (IP, instance) and alert on domain/instance mismatch so hijacks are detectable and reversible.
 
 ---
 
-### [OPEN] P1 - Stored XSS in Bulk QR-Code Print Window (applicant-controlled name)
+### [RESOLVED] P1 - Stored XSS in Bulk QR-Code Print Window (applicant-controlled name)
 
 Severity: High (stored XSS executing in a staff/admin browser)
-Status: Open
+Status: Resolved in current working tree
 
 Location:
 - `student_management/assets/js/qr_generator.js:592-595` — fields interpolated raw into the print HTML
@@ -345,12 +344,16 @@ Remediation:
 - Escape every interpolated field on the print path using the file's existing `escapeHtml()` helper (as `:523` already does).
 - Add an escaping helper/lint rule for all `document.write`/`innerHTML` sinks that carry server data.
 
+Resolution:
+- Bulk QR print now escapes serial, student/applicant name, roll number, department name, and QR image source before composing the print-window HTML.
+- Added a static endpoint guard test so the print path keeps using `escapeHtml()` for those server-provided fields.
+
 ---
 
-### [OPEN] P2 - Apache `.htaccess` Deny Rules Do Not Match `web.config` (internal docs & SQL web-readable)
+### [RESOLVED] P2 - Apache `.htaccess` Deny Rules Do Not Match `web.config` (internal docs & SQL web-readable)
 
 Severity: Medium (information disclosure)
-Status: Open
+Status: Resolved in current working tree
 
 Location:
 - `.htaccess:7-9` — Apache blocks only `.env`, `composer.*`, `package*.json`

@@ -219,8 +219,9 @@ class LicenseHelper {
         $timestamp = time();
         $domain = self::getHost();
         $secretKey = self::getSecretKey();
-        $token = $secretKey !== '' ? hash_hmac('sha256', $license_key . $domain . $timestamp, $secretKey) : '';
         $appInstanceId = hash('sha256', self::getLocalKey() . '_' . $domain);
+        $signedPayload = implode('|', [$license_key, $domain, $timestamp, $appInstanceId]);
+        $token = $secretKey !== '' ? hash_hmac('sha256', $signedPayload, $secretKey) : '';
 
         // Licensing metadata must never inspect another institution's record.
         $institution_name = trim((string)($_SESSION['institution_cache']['institution_name'] ?? ''));

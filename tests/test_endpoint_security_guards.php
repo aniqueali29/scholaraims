@@ -61,6 +61,11 @@ try {
     endpoint_guard_assert(str_contains($feeServiceContent, 'public static function parseChallanCopies(?string $raw): array'), 'FeeService lacks the shared challan copy parser required by bulk challan printing.');
     endpoint_guard_assert(str_contains($feeServiceContent, 'SELECT class_name FROM students WHERE id = ? AND institution_id = ?'), 'Student portal fee breadcrumb query is not tenant-scoped.');
 
+    $qrGeneratorContent = file_get_contents(__DIR__ . '/../student_management/assets/js/qr_generator.js');
+    endpoint_guard_assert($qrGeneratorContent !== false && str_contains($qrGeneratorContent, 'if(s.showName) parts.push(`<strong>${escapeHtml(st.name)}</strong>`)'), 'Bulk QR print path does not escape student/applicant names.');
+    endpoint_guard_assert(str_contains($qrGeneratorContent, 'if(s.showRoll) parts.push(`<span>ID: ${escapeHtml(st.roll)}</span>`)'), 'Bulk QR print path does not escape roll numbers.');
+    endpoint_guard_assert(str_contains($qrGeneratorContent, 'if(s.showDept && st.dept_name) parts.push(`<span>${escapeHtml(st.dept_name)}</span>`)'), 'Bulk QR print path does not escape department names.');
+
     echo "Endpoint security guard checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
