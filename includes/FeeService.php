@@ -4382,6 +4382,16 @@ class FeeService {
         return $res;
     }
 
+    public function getInstitutionFinanceSettings(): array {
+        $stmt = $this->conn->prepare("SELECT * FROM institutions WHERE id = ?");
+        if (!$stmt) return [];
+        $stmt->bind_param("i", $this->institutionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+        return $row;
+    }
+
     /**
      * Save/Update global finance settings for the institution and challan/banking details
      * Hydrates missing fields from existing records to prevent accidental wiping.

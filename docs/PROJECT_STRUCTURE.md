@@ -49,7 +49,7 @@ scholaraims/
 - **`includes/`**:
   - 14 Domain Services (`AuthService`, `StudentService`, `DepartmentService`, `FeeService`, `AttendanceService`, `TimetableService`, `QuizService`, `HomeworkService`, `LibraryService`, `StaffService`, `BackupService`, `DashboardService`, etc.).
   - Security and utility helpers (`SecurityHelper.php`, `AttachmentService.php`, `license_helper.php`, `session_config.php`, `security_headers.php`, `version.php`).
-  - **Runtime Migration Subsystem** (`includes/migrations/` and `MigrationRunner.php`): Programmatic, idempotent PHP migration files (`list/m001_...php` through `list/m009_...php`) executed automatically at runtime on-demand and tracked in table `schema_version`.
+  - **Runtime Migration Subsystem** (`includes/migrations/` and `MigrationRunner.php`): Programmatic, idempotent PHP migration files (`list/m001_...php` through `list/m065_...php`) executed automatically at runtime on-demand and tracked in table `schema_version`.
 - **`migrations/`**:
   - **CLI SQL Migration Repository**: Raw `.sql` migration files applied via the CLI tool `tools/run_database_migrations.php` and tracked in table `schema_migrations`.
 - **`plugin/`**:

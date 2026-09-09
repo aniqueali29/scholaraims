@@ -48,14 +48,7 @@ if ($exportType === 'cheque_register') {
         http_response_code(400);
         exit('Invalid payroll run ID for cheque register export');
     }
-    $runInfo = [];
-    $runStmt = $conn->prepare("SELECT id, payroll_month, payroll_year, run_date, status FROM staff_payroll_runs WHERE id = ? AND institution_id = ? LIMIT 1");
-    if ($runStmt) {
-        $runStmt->bind_param("ii", $run_id, $institution_id);
-        $runStmt->execute();
-        $runInfo = $runStmt->get_result()->fetch_assoc() ?: [];
-        $runStmt->close();
-    }
+    $runInfo = StaffService::getPayrollRunInfo($conn, $institution_id, $run_id);
     $data = StaffService::getChequeRegisterExportData($conn, $institution_id, $run_id);
     StaffService::exportChequeRegister($data, $format, $runInfo, $institution_name);
     exit;

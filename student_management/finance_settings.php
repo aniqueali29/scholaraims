@@ -255,12 +255,7 @@ if (!in_array($active_tab, $allowed_tabs, true)) {
     $active_tab = 'voucher_bank';
 }
 
-// Re-fetch institution record to guarantee latest persisted settings
-$instStmt = $conn->prepare("SELECT * FROM institutions WHERE id = ?");
-$instStmt->bind_param("i", $institution_id);
-$instStmt->execute();
-$freshInst = $instStmt->get_result()->fetch_assoc();
-$instStmt->close();
+$freshInst = $feeService->getInstitutionFinanceSettings();
 if ($freshInst) {
     $institution = array_merge($institution, $freshInst);
 }

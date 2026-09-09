@@ -1,14 +1,14 @@
 # ScholarAIMS Whole-System Remaining Work Plan
 
-Snapshot date: **2026-09-04**
-Current HEAD: **`9c48cc8`** (`docs(foxpro): add final cutover and delta go-live migration protocol to blueprint`)
+Snapshot date: **2026-09-09**
+Current HEAD: **`6eaf126`**
 Working version: **`4.3.0-dev`**
 Purpose: canonical actionable backlog for completing, validating, and releasing the current ScholarAIMS development line.
 
 ## Current evidence
 
 - The repository is actively developed on branch `4.3.0-dev`.
-- All 37 modular schema migrations (`m001`–`m037`) are applied and verified in the database (`schema_version`).
+- The modular PHP migration set currently contains 65 migrations (`m001`–`m065`) tracked in `schema_version`.
 - Core lifecycle tracks completed and sealed: Track 4.2 (Admissions/Quotas `m036`), Track 4.3 (Finance/Reconciliation), Track 4.4 (Timetables/Attendance/Academics), Track 4.5 (Library Operations/Fines `m035`), and Phase 8.1 Department Roster & Attendance Aggregates (`tests/test_department_staff_and_attendance_aggregates.php`).
 - Role & Designation Architecture: Decoupled account role assignment from official designations (`ddeb687`), verified permission access matrix across 24 modules and 8 system roles (`tests/test_permission_access_matrix.php`), and modernized KPI metrics to fully responsive fluid layout (`1719055`).
 - Module Management UI: Positioned compact right-aligned Save Changes button between module toggles and addons with zero visual clutter (`c8b16f4`).

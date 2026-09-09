@@ -32,6 +32,39 @@ class ExamResultService {
         return 'F';
     }
 
+    public function getExamResultFilters(): array {
+        $sessions = [];
+        $activeSessionId = 0;
+        $stmt = $this->conn->prepare("SELECT id, name, session_name, is_active, start_date, end_date FROM academic_sessions WHERE institution_id = ? ORDER BY is_active DESC, start_date DESC");
+        if ($stmt) {
+            $stmt->bind_param('i', $this->institutionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                if (!empty($row['is_active']) && $activeSessionId === 0) {
+                    $activeSessionId = (int)$row['id'];
+                }
+                $sessions[] = $row;
+            }
+            $stmt->close();
+        }
+
+        if ($activeSessionId === 0 && !empty($sessions)) {
+            $activeSessionId = (int)$sessions[0]['id'];
+        }
+
+        $subjects = [];
+        $stmt = $this->conn->prepare("SELECT id, subject_name, code, class_name, section, technology_id, subject_type FROM subjects WHERE institution_id = ? AND is_archived = 0 ORDER BY class_name ASC, subject_name ASC");
+        if ($stmt) {
+            $stmt->bind_param('i', $this->institutionId);
+            $stmt->execute();
+            $subjects = $stmt->get_result()->fetch_all(MYSQLI_ASSOC) ?: [];
+            $stmt->close();
+        }
+
+        return ['sessions' => $sessions, 'active_session_id' => $activeSessionId, 'subjects' => $subjects];
+    }
+
     /**
      * Fetch active students and existing marks for a subject and session
      */

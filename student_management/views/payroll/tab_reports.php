@@ -75,9 +75,9 @@ $exportUrl = 'payroll.php?' . $exportQuery;
             </form>
 
             <div class="payroll-report-export-actions">
-                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" data-payroll-action="preview-payroll-report" data-year="<?= htmlspecialchars((string)($selectedYear ?? ''), ENT_QUOTES, 'UTF-8') ?>" data-run-id="<?= htmlspecialchars((string)($selectedRunId ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                <a href="<?= htmlspecialchars($exportUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-success rounded-pill px-3">
                     <i class="fas fa-file-csv me-1"></i>Export CSV
-                </button>
+                </a>
             </div>
         </div>
     </div>

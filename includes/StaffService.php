@@ -1009,6 +1009,16 @@ class StaffService {
         return $res ?: [];
     }
 
+    public static function getPayrollRunInfo(mysqli $conn, int $institution_id, int $run_id): array {
+        $stmt = $conn->prepare("SELECT id, payroll_month, payroll_year, run_date, status FROM staff_payroll_runs WHERE id = ? AND institution_id = ? LIMIT 1");
+        if (!$stmt) return [];
+        $stmt->bind_param("ii", $run_id, $institution_id);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+        return $row;
+    }
+
     /**
      * Export Cheque Register to Excel or HTML Print Document (salary72.frx parity)
      */

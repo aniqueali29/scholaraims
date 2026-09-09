@@ -2,6 +2,8 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    RewriteCond %{THE_REQUEST} \s/+[^\s]*/license_server/ [NC]
+    RewriteRule ^ - [F,L]
     RewriteRule ^(?:cron|migrations)/ - [F,L]
 </IfModule>
 

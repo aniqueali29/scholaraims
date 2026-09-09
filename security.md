@@ -364,8 +364,10 @@ Impact: Disclosure of the internal security review (attack surface map, resolved
 
 Mitigating factor: `tools/build_release_package.php` excludes internal `.md` files and `license_server/` from customer packages, so a correctly-packaged customer install is less exposed. The risk is highest when the raw repository is served directly (as in this development instance).
 
+Status: **Resolved in current working tree.**
+
 Remediation:
-- Mirror the `web.config` extension/segment denials in the Apache root `.htaccess` (a `FilesMatch` for `\.(sql|key|log|md|lock|ini|ya?ml|slbackup)$` plus `RewriteRule` denials for `migrations/`, `docs/`, `install/`, `license_server/`, `.git/`).
+- Mirrored the `web.config` extension/segment denials in the Apache root `.htaccess` with a `FilesMatch` for internal file types and `RewriteRule` denials for `docs/`, `migrations/`, `.git/`, and direct `license_server/` access. `license_server/.htaccess` also blocks direct nested controller requests while preserving the public `/api/verify-license` rewrite.
 - Never deploy the raw repository as the webroot; deploy only the built release package.
 
 ---
@@ -548,7 +550,7 @@ Captured here for completeness; the canonical work queue for these is `issue.md`
 - 69 files repeat the same 6-file bootstrap `require_once` chain (with varying order) — extract a single bootstrap/front-controller include.
 - Hardcoded `+05:00` / `Asia/Karachi` timezone in ~27 places; other magic numbers (upload size, throttle defaults) inline at call sites — centralize in config.
 - Raw superglobal access across ~97 files with no shared request/validation layer.
-- Two migration systems coexist (`includes/migrations/list/m001–m037` PHP runner + `migrations/*.sql`); `license_server/migrations/` uses inconsistent numbering (`001_` then `01_`…`10_`, with `05` missing).
+- Two migration systems coexist (`includes/migrations/list/m001–m065` PHP runner + `migrations/*.sql`); `license_server/migrations/` uses historical numbering (`001_` then `01_`…`10_`, with `05` intentionally absent/reserved). Do not rename applied migration files without a controller migration replay plan.
 
 ---
 

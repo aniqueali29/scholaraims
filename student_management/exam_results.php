@@ -50,33 +50,10 @@ $defaultPolicy = $policyService->ensureDefaultPolicy();
 $policies = $policyService->getAllPolicies();
 $board_label = $policyService->getBoardLabel();
 
-// Fetch sessions
-$sessions = [];
-$active_session_id = 0;
-$sessStmt = $conn->prepare("SELECT id, name, session_name, is_active, start_date, end_date FROM academic_sessions WHERE institution_id = ? ORDER BY is_active DESC, start_date DESC");
-if ($sessStmt) {
-    $sessStmt->bind_param('i', $institution_id);
-    $sessStmt->execute();
-    $sRes = $sessStmt->get_result();
-    while ($row = $sRes->fetch_assoc()) {
-        if (!empty($row['is_active']) && $active_session_id === 0) {
-            $active_session_id = (int)$row['id'];
-        }
-        $sessions[] = $row;
-    }
-    $sessStmt->close();
-}
-
-if ($active_session_id === 0 && !empty($sessions)) {
-    $active_session_id = (int)$sessions[0]['id'];
-}
-
-// Fetch subjects for dropdown
-$subjStmt = $conn->prepare("SELECT id, subject_name, code, class_name, section, technology_id, subject_type FROM subjects WHERE institution_id = ? AND is_archived = 0 ORDER BY class_name ASC, subject_name ASC");
-$subjStmt->bind_param('i', $institution_id);
-$subjStmt->execute();
-$subjects = $subjStmt->get_result()->fetch_all(MYSQLI_ASSOC);
-$subjStmt->close();
+$filters = $resultService->getExamResultFilters();
+$sessions = $filters['sessions'];
+$active_session_id = $filters['active_session_id'];
+$subjects = $filters['subjects'];
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

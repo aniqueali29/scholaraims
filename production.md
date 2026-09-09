@@ -8,7 +8,7 @@ This file converts the honest project review into a practical Antigravity IDE wo
 
 ## Fresh Verification Snapshot (v4.3.0 Release Baseline)
 
-These checks passed during the v4.3.0 automated release gate and confirm stable baseline readiness:
+These historical checks passed during the v4.3.0 automated release gate and confirm that release baseline. They are not a live count of the current `4.3.0-dev` tree.
 
 - `C:\xampp\php\php.exe tools\audit_production_readiness.php`
   - Result: `11 PASSED | 0 WARNINGS | 0 FAILED`
@@ -19,7 +19,7 @@ These checks passed during the v4.3.0 automated release gate and confirm stable 
   - Result: `ALL SYSTEMS VERIFIED: 100% MODERNIZATION PASS RATE`
   - Zero CDN dependencies, normalized tokens, backup archive HMAC validation, and temporary DB restore drill verified.
 - `C:\xampp\php\php.exe tools\run_database_migrations.php`
-  - Result: 0 pending SQL migrations, modular PHP migrations `m001` through `m037` verified up to date.
+  - Result at release gate: 0 pending SQL migrations, modular PHP migrations `m001` through `m037` verified up to date.
 - `Real-Browser Playwright E2E Suite` (`tests/e2e/`):
   - Result: `193 PASSED | 0 FAILED | 0 SKIPPED | 0 FLAKY` across 40 specification files.
 - `Production Packaging Drill` (`tools/build_release_package.php`):

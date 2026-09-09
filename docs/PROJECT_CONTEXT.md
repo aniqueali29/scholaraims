@@ -4,7 +4,7 @@
 
 ScholarAIMS is an **actively developed PHP/MySQL web application** with a verified stable release baseline (**`v4.3.0`** at commit `8ad452d`, building on historical baseline `v4.2.0` at `aad3505`).
 
-- **Current State**: The core domain modules (Students, Admissions, Fees, Invoices, Attendance, Timetables, Subjects, Departments, Homework, Quizzes, Performance, Library, Staff, Institution Profile, Backups, Registration Portal, and Licensing) have undergone modernization, security hardening, full browser E2E validation (193 test cases across 40 specs), and fresh-customer installation verification.
+- **Current State**: The core domain modules (Students, Admissions, Fees, Invoices, Attendance, Timetables, Subjects, Departments, Homework, Quizzes, Performance, Library, Staff, Institution Profile, Backups, Registration Portal, and Licensing) have undergone modernization, security hardening, browser E2E validation, and fresh-customer installation verification. The current development tree contains 61 Playwright spec files; historical release notes preserve the exact v4.3.0 release-gate counts.
 - **Ongoing Development**: This verified baseline serves as the reliable foundation for ongoing feature development, integrations, and UI/UX improvements.
 - **Release Versioning Hygiene**:
   - **Released Baseline**: `v4.3.0` at commit `8ad452d` (preceded by historical baseline `v4.2.0` at commit `aad3505`).
@@ -114,9 +114,9 @@ The repository includes a multi-tiered validation suite:
 4. **License Resolution Test Suite** (`tools/test_license_endpoint_resolution.php`):
    - Unit verification of URL validation, normalization, and endpoint resolution rules across all environment scenarios.
 5. **Real-Browser Playwright E2E Suite** (`tests/e2e/`):
-   - 40 numbered specification files (`specs/01_auth.spec.js` through `specs/38_portals_and_printables.spec.js`) covering 193 test cases.
+   - 61 Playwright spec files under `tests/e2e/specs/`, including historical release-gate specs and newer development regression packs.
    - Comprehensive coverage across authentication, CSRF protection, mathematical CAPTCHA, SPA reinitialization, master data CRUD, attendance lifecycle & QR scanning, fee reconciliation, academic operations, library stock auditing, staff payroll/communication, student portals, and printables.
-   - 100% pass rate with 0 skips and 0 flaky tests.
+   - Recorded release gates should state their own executed pass/fail counts; do not treat the file count as proof of a current green suite.
 6. **Fresh Customer Installation Suite** (`tests/e2e/specs/release_fresh_install.spec.js`):
    - Validates end-to-end extraction and execution of the production release ZIP on an isolated database from zero-state.
 
