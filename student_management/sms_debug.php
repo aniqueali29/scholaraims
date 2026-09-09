@@ -21,14 +21,12 @@ require_once('../includes/SmsService.php');
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
-        http_response_code(403);
-        exit(json_encode(['success' => false, 'message' => 'Access Denied: Please sign in again.']));
-    }
-    http_response_code(403);
-    die("Access Denied: Please sign in again.");
-}
+requireLogin(
+    $_SERVER['REQUEST_URI'] ?? null,
+    $isAjax,
+    ['success' => false, 'message' => 'Access Denied: Please sign in again.'],
+    'Access Denied: Please sign in again.'
+);
 
 $institution    = requireInstitutionApproval($conn, 'index.php');
 $institution_id = (int)$institution['id'];

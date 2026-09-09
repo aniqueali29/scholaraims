@@ -118,6 +118,8 @@ try {
         'student_management/print_timetable.php',
         'student_management/manage_classes.php',
         'student_management/sms_report.php',
+        'student_management/sms_debug.php',
+        'student_management/sms_worker.php',
         'student_management/preview.php',
         'student_management/library_transactions.php',
         'student_management/library_audit.php',

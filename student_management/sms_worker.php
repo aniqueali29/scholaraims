@@ -15,19 +15,21 @@ if ($is_ajax) {
 
 // 2. Dependency Loading
 require_once __DIR__ . '/../includes/session_config.php';
+require_once __DIR__ . '/../includes/security.php';
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/app_context.php';
 require_once __DIR__ . '/../includes/SmsService.php';
 
 // Authentication & Authorization Check
-if (!$is_cli && !isset($_SESSION['user_id'])) {
-    if ($is_ajax) {
-        if (ob_get_level()) ob_clean();
-        http_response_code(401);
-        die(json_encode(['success' => false, 'message' => 'Unauthorized Access']));
+if (!$is_cli) {
+    if ($is_ajax && ob_get_level()) {
+        ob_clean();
     }
-    header('Location: ../auth/login.php');
-    exit;
+    requireLogin(
+        $_SERVER['REQUEST_URI'] ?? null,
+        $is_ajax,
+        ['success' => false, 'message' => 'Unauthorized Access']
+    );
 }
 
 $action = $_POST['action'] ?? '';
