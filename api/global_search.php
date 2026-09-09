@@ -8,14 +8,11 @@ ob_start();
 
 include(__DIR__ . '/../connection/db_config.php');
 require_once(__DIR__ . '/../includes/session_config.php');
+require_once(__DIR__ . '/../includes/security.php');
 require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/GlobalSearchService.php');
 
-if (!isset($_SESSION['user_id'])) {
-    ob_end_clean();
-    header('Content-Type: application/json');
-    exit(json_encode(['error' => 'Unauthorized']));
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['error' => 'Unauthorized']);
 
 if (($_SESSION['role'] ?? '') === 'student') {
     ob_end_clean();

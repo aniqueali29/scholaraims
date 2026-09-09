@@ -6,15 +6,14 @@
 
 require_once(__DIR__ . '/../includes/session_config.php');
 include(__DIR__ . '/../connection/db_config.php');
+require_once(__DIR__ . '/../includes/security.php');
 require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/DashboardService.php');
 
 header('Content-Type: application/json');
 
 // 1. Consistent Auth Check
-if (!isset($_SESSION['user_id'])) {
-    die(json_encode(['success' => false, 'message' => 'Unauthorized']));
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Unauthorized']);
 
 // 2. Institution Approval & ID Sourcing
 $check_inst = checkInstitutionApproval($conn);

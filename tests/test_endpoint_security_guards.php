@@ -147,6 +147,12 @@ try {
         'student_management/settings/module_management.php',
         'student_management/settings/save_modules.php',
         'student_management/settings/save_role_ajax.php',
+        'api/global_search.php',
+        'api/dashboard_live_updates.php',
+        'api/view_attachment.php',
+        'api/view_avatar.php',
+        'api/view_homework_file.php',
+        'api/view_announcement_attachment.php',
     ] as $guardedFile) {
         $guardedContent = file_get_contents(__DIR__ . '/../' . $guardedFile);
         endpoint_guard_assert($guardedContent !== false && str_contains($guardedContent, 'requireLogin('), $guardedFile . ' does not use the shared requireLogin guard.');
