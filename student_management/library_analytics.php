@@ -7,6 +7,7 @@
 require_once('../connection/db_config.php');
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/license_helper.php');
 require_once('../includes/version.php');
@@ -16,15 +17,7 @@ $institution = requireInstitutionApproval($conn);
 $inst_id = $institution['id'];
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
-        http_response_code(401);
-        echo json_encode(['success' => false, 'message' => 'Authentication required.']);
-        exit;
-    }
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['success' => false, 'message' => 'Authentication required.']);
 
 if (!checkPermission('library')) {
     http_response_code(403);

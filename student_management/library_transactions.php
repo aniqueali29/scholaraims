@@ -7,6 +7,7 @@
 require_once('../connection/db_config.php');
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/license_helper.php');
 require_once('../includes/email_service.php');
@@ -25,13 +26,11 @@ function libraryTransactionsJson($payload, $code = 200) {
     exit;
 }
 
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {
-        libraryTransactionsJson(['success' => false, 'message' => 'Authentication required.'], 401);
-    }
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
-    exit;
-}
+requireLogin(
+    $_SERVER['REQUEST_URI'] ?? null,
+    $isAjax || $_SERVER['REQUEST_METHOD'] === 'POST',
+    ['success' => false, 'message' => 'Authentication required.']
+);
 
 if (!checkPermission('library')) {
     if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {

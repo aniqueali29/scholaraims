@@ -188,7 +188,7 @@ function isLoggedIn() {
 /**
  * Require an authenticated application session.
  */
-function requireLogin($redirectUri = null, bool $json = false): void {
+function requireLogin($redirectUri = null, bool $json = false, ?array $jsonPayload = null): void {
     if (isLoggedIn()) {
         return;
     }
@@ -196,7 +196,7 @@ function requireLogin($redirectUri = null, bool $json = false): void {
     if ($json) {
         http_response_code(401);
         header('Content-Type: application/json');
-        echo json_encode(['status' => 'error', 'message' => 'Unauthorized']);
+        echo json_encode($jsonPayload ?? ['status' => 'error', 'message' => 'Unauthorized']);
         exit;
     }
 

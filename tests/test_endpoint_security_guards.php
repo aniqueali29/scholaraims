@@ -85,6 +85,7 @@ try {
     endpoint_guard_assert($securityContent !== false && str_contains($securityContent, 'function requireLogin('), 'Shared requireLogin guard is missing.');
     endpoint_guard_assert(strpos($securityContent, 'function requireLogin(') > strpos($securityContent, 'function isLoggedIn()'), 'requireLogin is not built alongside the canonical isLoggedIn guard.');
     endpoint_guard_assert(str_contains($securityContent, 'bool $json = false'), 'Shared requireLogin guard lacks JSON 401 support for AJAX endpoints.');
+    endpoint_guard_assert(str_contains($securityContent, '$jsonPayload ??'), 'Shared requireLogin guard lacks endpoint-specific JSON payload support.');
     foreach ([
         'student_management/index.php',
         'student_management/dashboard_home.php',
@@ -117,6 +118,10 @@ try {
         'student_management/manage_classes.php',
         'student_management/sms_report.php',
         'student_management/preview.php',
+        'student_management/library_transactions.php',
+        'student_management/library_audit.php',
+        'student_management/library_books.php',
+        'student_management/library_analytics.php',
     ] as $guardedFile) {
         $guardedContent = file_get_contents(__DIR__ . '/../' . $guardedFile);
         endpoint_guard_assert($guardedContent !== false && str_contains($guardedContent, 'requireLogin('), $guardedFile . ' does not use the shared requireLogin guard.');
