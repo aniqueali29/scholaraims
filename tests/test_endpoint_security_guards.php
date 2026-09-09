@@ -90,6 +90,15 @@ try {
     endpoint_guard_assert(!preg_match('/function\s+allowsDebugOtp[\s\S]*HTTP_HOST/', $envLoaderContent), 'Debug OTP still falls back to host-based local detection.');
     endpoint_guard_assert(!preg_match('/function\s+allowsDebugOtp[\s\S]*REMOTE_ADDR/', $envLoaderContent), 'Debug OTP still falls back to client IP detection.');
 
+    $appContextContent = file_get_contents(__DIR__ . '/../includes/app_context.php');
+    endpoint_guard_assert($appContextContent !== false && str_contains($appContextContent, 'SELECT COUNT(*) AS institution_count FROM institutions'), 'App context does not assert the single-institution database invariant.');
+    endpoint_guard_assert(strpos($appContextContent, 'SELECT COUNT(*) AS institution_count FROM institutions') < strpos($appContextContent, 'SELECT * FROM institutions ORDER BY id ASC LIMIT 1'), 'App context selects the first institution before checking the single-institution invariant.');
+    endpoint_guard_assert(str_contains($appContextContent, 'Tenant isolation guard blocked shared database'), 'App context does not log shared-database tenant isolation blocks.');
+
+    $authServiceContent = file_get_contents(__DIR__ . '/../includes/AuthService.php');
+    endpoint_guard_assert($authServiceContent !== false && str_contains($authServiceContent, 'private function isSingleInstitutionDatabase()'), 'AuthService lacks a single-institution database guard.');
+    endpoint_guard_assert(strpos($authServiceContent, '$this->isSingleInstitutionDatabase()') < strpos($authServiceContent, 'FROM users WHERE email=? OR username=?'), 'AuthService queries users before checking the single-institution invariant.');
+
     $admissionsContent = file_get_contents(__DIR__ . '/../includes/AdmissionsService.php');
     endpoint_guard_assert($admissionsContent !== false && !str_contains($admissionsContent, "return ['success' => false, 'message' => \$e->getMessage()];"), 'AdmissionsService returns raw exception messages to clients.');
     $attendanceServiceContent = file_get_contents(__DIR__ . '/../includes/AttendanceService.php');

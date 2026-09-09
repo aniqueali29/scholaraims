@@ -398,10 +398,10 @@ Resolution:
 
 ---
 
-### [OPEN] P2 - Tenant Isolation Relies on an Unenforced "One Institution Per Database" Invariant
+### [RESOLVED] P2 - Tenant Isolation Relies on an Unenforced "One Institution Per Database" Invariant
 
 Severity: Medium (latent cross-tenant exposure)
-Status: Open — architectural
+Status: Resolved — single-tenant invariant is now asserted fail-closed
 
 Location:
 - `includes/app_context.php:197` — web tenant pinned via `SELECT * FROM institutions ORDER BY id ASC LIMIT 1`
@@ -416,6 +416,11 @@ Impact: No exploit under the current single-tenant-per-DB deployment. If the dep
 Remediation:
 - Make the "one institution per database" invariant explicit (documented + asserted at bootstrap: fail closed if `COUNT(*) FROM institutions > 1` when single-tenant is assumed), or
 - Scope login and `app_context` by the resolving institution (subdomain/host → `institution_id`) so multi-tenant-per-DB is safe by construction.
+
+Resolution:
+- `checkInstitutionApproval()` now checks `COUNT(*) FROM institutions` before trusting the cached institution or selecting the first institution, clears the cache, logs the misconfiguration, and fails closed when more than one institution exists.
+- `AuthService::attemptLogin()` now checks the same single-institution invariant before querying users, so login cannot select an arbitrary matching account in a shared database.
+- Added static endpoint guard checks to keep the bootstrap and login assertions ahead of the risky first-institution/user lookups.
 
 ---
 

@@ -216,6 +216,20 @@ function checkInstitutionApproval($conn) {
     }
 
     try {
+        $countResult = $conn->query("SELECT COUNT(*) AS institution_count FROM institutions");
+        $institutionCount = $countResult ? (int)($countResult->fetch_assoc()['institution_count'] ?? 0) : 0;
+        if ($institutionCount > 1) {
+            error_log("Tenant isolation guard blocked shared database with {$institutionCount} institutions.");
+            if (session_status() !== PHP_SESSION_NONE) {
+                unset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']);
+            }
+            return [
+                'approved'    => false,
+                'institution' => null,
+                'message'     => "Institution isolation misconfiguration detected. Please contact support.",
+            ];
+        }
+
         // PERFORMANCE: Cache raw institution row in session with 5-minute TTL.
         // NOTE: The effective session ID is resolved LIVE on every request (after this block)
         // so the cache never stores a stale session context.
