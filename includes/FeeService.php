@@ -1827,6 +1827,7 @@ class FeeService {
 
     /**
      * Record Staff Salary
+     */
     public function recordSalary(int $staffUserId, int $month, int $year, float $netSalary, string $remarks, int $adminUserId, string $userEmail): array {
         if ($month < 1 || $month > 12) return ['status' => 'error', 'message' => 'Invalid month. Must be between 1 and 12.'];
         if ($year < 2000 || $year > 2100) return ['status' => 'error', 'message' => 'Invalid year.'];
