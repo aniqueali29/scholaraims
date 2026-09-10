@@ -86,9 +86,21 @@
                                 <div class="d-flex flex-column gap-1 fees-plan-items">
                                     <?php foreach ($plan['items'] as $item): ?>
                                     <div class="d-flex justify-content-between align-items-center py-1.5 border-bottom fees-plan-item">
-                                        <div class="d-flex align-items-center gap-1 overflow-hidden me-2">
+                                        <div class="d-flex align-items-center gap-1 overflow-hidden me-2 flex-wrap">
                                             <?php if (!$item['is_mandatory']): ?>
-                                            <span class="badge bg-light text-muted fees-opt-badge">OPT</span>
+                                            <span class="badge bg-light text-muted fees-opt-badge" title="Optional line item">OPT</span>
+                                            <?php endif; ?>
+                                            <?php if (!empty($item['academic_year_no'])): ?>
+                                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-10 fees-opt-badge" title="Academic Period / Year">Period <?php echo (int)$item['academic_year_no']; ?></span>
+                                            <?php endif; ?>
+                                            <?php if (!empty($item['installment_no'])): ?>
+                                            <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-10 fees-opt-badge" title="Installment Schedule">Inst <?php echo (int)$item['installment_no']; ?></span>
+                                            <?php endif; ?>
+                                            <?php if (!empty($item['skip_for_direct_entry'])): ?>
+                                            <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-10 fees-opt-badge" title="Excluded for Direct / Transfer Entry">Direct Skip</span>
+                                            <?php endif; ?>
+                                            <?php if (!empty($item['fee_head_id']) && !empty($item['head_title'])): ?>
+                                            <span class="badge bg-teal bg-opacity-10 text-teal border border-opacity-10 fees-opt-badge" style="color:#0d9488;border-color:#99f6e4;" title="Linked to catalog fee head: <?php echo htmlspecialchars($item['head_title']); ?>"><i class="fas fa-link me-1" style="font-size:0.6rem;"></i><?php echo htmlspecialchars($item['head_title']); ?></span>
                                             <?php endif; ?>
                                             <span class="text-secondary small text-truncate fees-plan-item-label"><?php echo htmlspecialchars($item['label']); ?></span>
                                         </div>

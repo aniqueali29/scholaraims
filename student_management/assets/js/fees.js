@@ -911,30 +911,118 @@
     };
 
     let _planItemIdx = 0;
-    function buildPlanItemRow(label, amount, notes, mandatory) {
+    function buildPlanItemRow(label, amount, notes, mandatory, installmentNo, academicYearNo, skipDirectEntry, feeHeadId) {
         const idx = _planItemIdx++;
+        const instVal = (installmentNo !== null && installmentNo !== undefined && installmentNo !== '') ? parseInt(installmentNo, 10) : '';
+        const acadVal = (academicYearNo !== null && academicYearNo !== undefined && academicYearNo !== '') ? parseInt(academicYearNo, 10) : '';
+        const skipChecked = (skipDirectEntry && skipDirectEntry != 0 && skipDirectEntry !== '0' && skipDirectEntry !== 'false') ? 'checked' : '';
+        const linkedHeadId = feeHeadId ? parseInt(feeHeadId, 10) : 0;
+
+        // Fee Head selector - built with DOM nodes to avoid innerHTML injection from admin-controlled titles
+        function buildHeadSelect(nameAttr, selectedId) {
+            const sel = document.createElement('select');
+            sel.name = nameAttr;
+            sel.className = 'form-select form-select-sm rounded-3 border-0 bg-light plan-item-head-select';
+            sel.title = 'Link to fee head catalog (optional)';
+            const blank = document.createElement('option');
+            blank.value = '';
+            blank.textContent = '-- Custom / Free Text --';
+            sel.appendChild(blank);
+            const heads = Array.isArray(window.AVAILABLE_FEE_HEADS) ? window.AVAILABLE_FEE_HEADS : [];
+            heads.forEach(h => {
+                const opt = document.createElement('option');
+                opt.value = h.id;
+                opt.dataset.label  = h.title || '';
+                opt.dataset.amount = parseFloat(h.default_amount || 0).toFixed(2);
+                opt.textContent = (h.title || h.head_code || 'Head #' + h.id).substring(0, 30);
+                if (selectedId && parseInt(h.id, 10) === selectedId) opt.selected = true;
+                sel.appendChild(opt);
+            });
+            return sel;
+        }
+
+        // Options for Academic Period / Year (generic: blank / Any, Period 1, Period 2, Period 3)
+        let periodOpts = '<option value="">Any / General</option>';
+        for (let y = 1; y <= 3; y++) {
+            periodOpts += `<option value="${y}" ${acadVal === y ? 'selected' : ''}>Period ${y}</option>`;
+        }
+
+        // Options for Installment No (generic: blank / General, Inst 1 through Inst 14)
+        let instOpts = '<option value="">General</option>';
+        for (let i = 1; i <= 14; i++) {
+            instOpts += `<option value="${i}" ${instVal === i ? 'selected' : ''}>Inst ${i}</option>`;
+        }
+
         const row = document.createElement('div');
         row.className = 'd-flex align-items-center px-3 py-2 border-top plan-item-row';
         row.innerHTML = `
             <div class="plan-item-label-cell">
                 <input type="text" name="item_label[]" class="form-control form-control-sm rounded-3 border-0 bg-light" placeholder="e.g. Admission Fee" value="${(label||'').replace(/"/g,'&quot;')}" required>
             </div>
+            <div class="plan-item-head-cell plan-item-head-container"></div>
             <div class="plan-item-amount-cell">
                 <input type="number" step="0.01" name="item_amount[]" class="form-control form-control-sm rounded-3 border-0 bg-light plan-item-amt" placeholder="0.00" value="${parseFloat(amount||0).toFixed(2)}">
+            </div>
+            <div class="plan-item-period-cell">
+                <select name="item_academic_year_no[]" class="form-select form-select-sm rounded-3 border-0 bg-light text-secondary" title="Academic Period / Year">
+                    ${periodOpts}
+                </select>
+            </div>
+            <div class="plan-item-installment-cell">
+                <select name="item_installment_no[]" class="form-select form-select-sm rounded-3 border-0 bg-light text-secondary" title="Installment Schedule">
+                    ${instOpts}
+                </select>
+            </div>
+            <div class="plan-item-direct-cell">
+                <div class="form-check d-flex justify-content-center mb-0" title="Exclude for Direct / Transfer Entry">
+                    <input class="form-check-input" type="checkbox" name="item_skip_for_direct_entry[${idx}]" ${skipChecked} value="1">
+                </div>
             </div>
             <div class="plan-item-notes-cell">
                 <input type="text" name="item_notes[]" class="form-control form-control-sm rounded-3 border-0 bg-light" placeholder="Optional note" value="${(notes||'').replace(/"/g,'&quot;')}">
             </div>
             <div class="plan-item-required-cell">
-                <div class="form-check d-flex justify-content-center mb-0">
+                <div class="form-check d-flex justify-content-center mb-0" title="Mandatory item">
                     <input class="form-check-input" type="checkbox" name="item_mandatory[${idx}]" ${mandatory !== false && mandatory != 0 ? 'checked' : ''} value="1">
                 </div>
             </div>
             <div class="plan-item-remove-cell">
-                <button type="button" class="btn btn-sm btn-light text-danger rounded-circle p-0 d-flex align-items-center justify-content-center plan-item-remove-btn" data-fees-action="remove-plan-item">
+                <button type="button" class="btn btn-sm btn-light text-danger rounded-circle p-0 d-flex align-items-center justify-content-center plan-item-remove-btn" data-fees-action="remove-plan-item" title="Remove Item">
                     <i class="fas fa-times plan-item-remove-icon"></i>
                 </button>
             </div>`;
+        // Inject the DOM-built head select safely (avoids innerHTML injection from admin-controlled titles)
+        const headCell = row.querySelector('.plan-item-head-container');
+        if (headCell) {
+            const headSelectEl = buildHeadSelect(`item_fee_head_id[${idx}]`, linkedHeadId);
+            headCell.appendChild(headSelectEl);
+        }
+        // Auto-fill label and amount when a fee head is selected
+        const headSel = row.querySelector('.plan-item-head-select');
+        const labelInp = row.querySelector('input[name="item_label[]"]');
+        const amtInp = row.querySelector('input[name="item_amount[]"]');
+        if (headSel) {
+            headSel.addEventListener('change', () => {
+                const opt = headSel.options[headSel.selectedIndex];
+                if (opt && opt.value) {
+                    const hLabel = opt.dataset.label || '';
+                    const hAmt   = parseFloat(opt.dataset.amount || 0);
+                    if (labelInp && (!labelInp.value.trim() || labelInp.value.trim() === (labelInp.dataset.prevHead||''))) {
+                        labelInp.value = hLabel;
+                    }
+                    labelInp.dataset.prevHead = hLabel;
+                    if (amtInp && (parseFloat(amtInp.value||0) === 0 || amtInp.dataset.prevHeadAmt === amtInp.value)) {
+                        amtInp.value = hAmt.toFixed(2);
+                        window.recalcPlanTotal && window.recalcPlanTotal();
+                    }
+                    amtInp.dataset.prevHeadAmt = amtInp.value;
+                } else {
+                    // Cleared — remove tracking markers
+                    delete labelInp.dataset.prevHead;
+                    delete amtInp.dataset.prevHeadAmt;
+                }
+            });
+        }
         return row;
     }
 
@@ -947,10 +1035,10 @@
         if (el) el.textContent = (window.INST_CURRENCY_SYMBOL || 'PKR') + ' ' + total.toLocaleString('en-PK', {minimumFractionDigits:2, maximumFractionDigits:2});
     };
 
-    window.addPlanItem = function(label, amount, notes, mandatory) {
+    window.addPlanItem = function(label, amount, notes, mandatory, installmentNo, academicYearNo, skipDirectEntry, feeHeadId) {
         const container = document.getElementById('planItemsContainer');
         if (!container) return;
-        container.appendChild(buildPlanItemRow(label, amount, notes, mandatory));
+        container.appendChild(buildPlanItemRow(label, amount, notes, mandatory, installmentNo, academicYearNo, skipDirectEntry, feeHeadId));
         window.recalcPlanTotal();
     };
 
@@ -1001,7 +1089,16 @@
                 }
 
                 (d.items || []).forEach(item => {
-                    window.addPlanItem(item.label, item.amount, item.notes, item.is_mandatory);
+                    window.addPlanItem(
+                        item.label,
+                        item.amount,
+                        item.notes,
+                        item.is_mandatory,
+                        item.installment_no,
+                        item.academic_year_no,
+                        item.skip_for_direct_entry,
+                        item.fee_head_id
+                    );
                 });
                 modal.show();
             })
@@ -1009,9 +1106,21 @@
             return;
         }
 
-        window.addPlanItem('', 0, '', true);
-        window.addPlanItem('', 0, '', true);
+        window.addPlanItem('', 0, '', true, '', '', 0);
+        window.addPlanItem('', 0, '', true, '', '', 0);
         modal.show();
+    };
+
+    window.reindexPlanItems = function() {
+        const rows = document.querySelectorAll('#planItemsContainer .plan-item-row');
+        rows.forEach((row, i) => {
+            const mand = row.querySelector('input[type="checkbox"][name^="item_mandatory"]');
+            if (mand) mand.name = `item_mandatory[${i}]`;
+            const skip = row.querySelector('input[type="checkbox"][name^="item_skip_for_direct_entry"]');
+            if (skip) skip.name = `item_skip_for_direct_entry[${i}]`;
+            const head = row.querySelector('select[name^="item_fee_head_id"]');
+            if (head) head.name = `item_fee_head_id[${i}]`;
+        });
     };
 
     window.submitPlanForm = function() {
@@ -1023,6 +1132,8 @@
             if (typeof showToast === 'function') showToast('Please add at least one fee item.', 'warning');
             return;
         }
+
+        window.reindexPlanItems();
 
         const saveBtn = form.parentElement.querySelector('[data-fees-action="submit-plan-form"]');
         const orig = saveBtn ? saveBtn.innerHTML : '';
@@ -1887,6 +1998,7 @@
             if (action === 'remove-plan-item') {
                 el.closest('.plan-item-row')?.remove();
                 if (typeof window.recalcPlanTotal === 'function') window.recalcPlanTotal();
+                if (typeof window.reindexPlanItems === 'function') window.reindexPlanItems();
             }
         });
 

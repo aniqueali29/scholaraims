@@ -778,7 +778,131 @@ try {
     @unlink($csvPath2);
     @unlink($csvPathB);
 
-    echo "\n🎉 ALL 11 FINANCE & RECONCILIATION TEST CASES PASSED SUCCESSFULLY!\n";
+    // -----------------------------------------------------------------
+    // CASE 12: Item-Level Payment Allocation
+    // -----------------------------------------------------------------
+    echo "--- Case 12: Item-Level Payment Allocation ---\n";
+
+    // Reuse planA from Case 1: two items 400.00 + 250.00 = 650.00 (after discount inv1 is 600.00)
+    // Create a fresh student invoice linked to planA so fee_invoice_items rows are inserted.
+    $itemInvRes = $feeServiceA->createInvoice(
+        $studentA1,
+        'DEV_TEST_ItemAlloc Invoice',
+        0,
+        date('Y-m-d', strtotime('+20 days')),
+        $planA,
+        $adminUserA,
+        $uEmailA,
+        ['institution_name' => $nameA],
+        null
+    );
+    fin_test_assert(($itemInvRes['status'] ?? '') === 'success', "Item-alloc invoice creation failed: " . ($itemInvRes['message'] ?? ''));
+    $itemInvId = (int)$itemInvRes['invoice_id'];
+
+    // Verify item rows were created
+    $chkItems = $conn->query("SELECT id, amount, paid_amount FROM fee_invoice_items WHERE invoice_id = {$itemInvId} ORDER BY sort_order ASC, id ASC");
+    $itemRows = $chkItems->fetch_all(MYSQLI_ASSOC);
+    fin_test_assert(count($itemRows) >= 1, "No fee_invoice_items rows found for item-alloc invoice.");
+
+    $totalItemBilled = array_sum(array_column($itemRows, 'amount'));
+    fin_test_assert(abs($totalItemBilled - (float)($conn->query("SELECT total_amount FROM fee_invoices WHERE id = {$itemInvId}")->fetch_assoc()['total_amount'] ?? 0)) < 0.01, "Item rows total does not match invoice total.");
+
+    // --- Partial payment: pay first item amount only ---
+    $firstItemAmt = (float)$itemRows[0]['amount'];
+    $partialRes = $feeServiceA->recordPayment($itemInvId, $firstItemAmt, 'cash', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    fin_test_assert(($partialRes['status'] ?? '') === 'success', "Partial item payment failed: " . ($partialRes['message'] ?? ''));
+
+    // First item should be fully paid; remaining items should be 0
+    $chkAfterPartial = $conn->query("SELECT id, amount, paid_amount FROM fee_invoice_items WHERE invoice_id = {$itemInvId} ORDER BY sort_order ASC, id ASC");
+    $itemsAfterPartial = $chkAfterPartial->fetch_all(MYSQLI_ASSOC);
+    fin_test_assert(
+        abs((float)$itemsAfterPartial[0]['paid_amount'] - $firstItemAmt) < 0.01,
+        "First item paid_amount mismatch after partial payment (expected {$firstItemAmt}, got {$itemsAfterPartial[0]['paid_amount']})."
+    );
+    if (count($itemsAfterPartial) > 1) {
+        fin_test_assert(
+            abs((float)$itemsAfterPartial[1]['paid_amount'] - 0.00) < 0.01,
+            "Second item should be 0.00 after partial payment filling only first item."
+        );
+    }
+    echo "  [PASS] Partial payment allocates to first item(s) in order\n";
+
+    // --- Full payment: pay the remaining balance ---
+    $remaining = round($totalItemBilled - $firstItemAmt, 2);
+    $fullRes = $feeServiceA->recordPayment($itemInvId, $remaining, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    fin_test_assert(($fullRes['status'] ?? '') === 'success', "Full item payment failed: " . ($fullRes['message'] ?? ''));
+
+    $chkAfterFull = $conn->query("SELECT SUM(paid_amount) as total_paid FROM fee_invoice_items WHERE invoice_id = {$itemInvId}");
+    $totalItemPaid = (float)($chkAfterFull->fetch_assoc()['total_paid'] ?? 0);
+    fin_test_assert(
+        abs($totalItemPaid - $totalItemBilled) < 0.01,
+        "Sum of item paid_amounts does not equal invoice total after full payment (got {$totalItemPaid}, expected {$totalItemBilled})."
+    );
+    $invHeaderAfterFull = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$itemInvId}")->fetch_assoc();
+    fin_test_assert($invHeaderAfterFull['status'] === 'paid', "Invoice header status not 'paid' after full payment.");
+    echo "  [PASS] Full payment clears all item paid_amounts and marks invoice paid\n";
+
+    // --- Overpayment is rejected (consistent with existing invoice-level guard) ---
+    $overpayItem = $feeServiceA->recordPayment($itemInvId, 1.00, 'cash', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    fin_test_assert(($overpayItem['status'] ?? '') === 'error', "Overpayment on fully-paid itemised invoice was accepted.");
+    echo "  [PASS] Overpayment on fully-paid itemised invoice is rejected\n";
+
+    // --- Void last payment: item paid_amounts should decrease ---
+    $lastItemPayStmt = $conn->prepare("SELECT id, amount FROM fee_payments WHERE invoice_id = ? AND status = 'captured' ORDER BY id DESC LIMIT 1");
+    $lastItemPayStmt->bind_param('i', $itemInvId);
+    $lastItemPayStmt->execute();
+    $lastItemPay = $lastItemPayStmt->get_result()->fetch_assoc();
+    $lastItemPayStmt->close();
+    fin_test_assert($lastItemPay !== null, "No captured payment found to void on item-alloc invoice.");
+
+    $voidItemRes = $feeServiceA->voidPayment((int)$lastItemPay['id'], $uEmailA);
+    fin_test_assert(($voidItemRes['status'] ?? '') === 'success', "Void of item payment failed: " . ($voidItemRes['message'] ?? ''));
+
+    $chkAfterVoid = $conn->query("SELECT SUM(paid_amount) as total_paid FROM fee_invoice_items WHERE invoice_id = {$itemInvId}");
+    $totalItemPaidAfterVoid = (float)($chkAfterVoid->fetch_assoc()['total_paid'] ?? 0);
+    $expectedAfterVoid = round($totalItemBilled - (float)$lastItemPay['amount'], 2);
+    fin_test_assert(
+        abs($totalItemPaidAfterVoid - $expectedAfterVoid) < 0.01,
+        "Item paid_amounts after void do not match expected {$expectedAfterVoid} (got {$totalItemPaidAfterVoid})."
+    );
+    $invHeaderAfterVoid = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$itemInvId}")->fetch_assoc();
+    fin_test_assert(
+        abs((float)$invHeaderAfterVoid['paid_amount'] - $expectedAfterVoid) < 0.01,
+        "Invoice header paid_amount out of sync with item totals after void."
+    );
+    echo "  [PASS] Void reverses item paid_amounts and keeps header in sync\n";
+
+    // --- Manual invoice (no item rows) still works unchanged ---
+    $manualInvRes = $feeServiceA->createInvoice(
+        $studentA2,
+        'DEV_TEST_Manual No Items',
+        100.00,
+        date('Y-m-d', strtotime('+5 days')),
+        null,
+        $adminUserA,
+        $uEmailA,
+        ['institution_name' => $nameA],
+        null   // no fee plan => no item rows
+    );
+    fin_test_assert(($manualInvRes['status'] ?? '') === 'success', "Manual invoice creation failed.");
+    $manualInvId = (int)$manualInvRes['invoice_id'];
+    $manualPayRes = $feeServiceA->recordPayment($manualInvId, 100.00, 'cash', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    fin_test_assert(($manualPayRes['status'] ?? '') === 'success', "Manual invoice payment failed: " . ($manualPayRes['message'] ?? ''));
+    $manualState = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$manualInvId}")->fetch_assoc();
+    fin_test_assert($manualState['status'] === 'paid', "Invoice without explicit plan did not close as paid.");
+    // Items may or may not exist (student may have an inherited plan); either way item sum must equal header paid_amount
+    $manualItemSum = (float)($conn->query("SELECT COALESCE(SUM(paid_amount),0) as s FROM fee_invoice_items WHERE invoice_id = {$manualInvId}")->fetch_assoc()['s'] ?? 0);
+    $manualHeaderPaid = (float)$manualState['paid_amount'];
+    fin_test_assert(
+        abs($manualItemSum - $manualHeaderPaid) < 0.01 || $manualItemSum === 0.0,
+        "Item paid_amount sum ({$manualItemSum}) out of sync with invoice header ({$manualHeaderPaid})."
+    );
+    echo "  [PASS] Invoice payment works and item/header paid_amounts stay in sync regardless of plan inheritance\n";
+
+    echo "  [PASS] All item-level payment allocation assertions passed\n";
+
+    echo "\n🎉 ALL 12 FINANCE & RECONCILIATION TEST CASES PASSED SUCCESSFULLY!\n";
+
 
 } catch (Throwable $e) {
     fwrite(STDERR, "\nFAIL: " . $e->getFile() . ":" . $e->getLine() . " - " . $e->getMessage() . "\n");

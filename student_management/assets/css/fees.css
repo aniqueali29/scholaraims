@@ -351,21 +351,27 @@
 .fees-plan-editor-head,
 .plan-item-row {
     display: grid !important;
-    grid-template-columns: minmax(220px, 1.35fr) minmax(140px, 0.75fr) minmax(240px, 1.2fr) 82px 34px;
+    grid-template-columns: minmax(140px, 1.1fr) minmax(130px, 1fr) minmax(95px, 0.75fr) minmax(95px, 0.7fr) minmax(85px, 0.6fr) 65px minmax(115px, 0.85fr) 55px 32px;
     gap: 8px;
-    min-width: 760px;
+    min-width: 960px;
 }
 .fees-plan-editor-head { background: #f8fafc; font-size: 0.68rem; letter-spacing: 0.5px; }
 .plan-item-label-cell,
+.plan-item-head-cell,
 .plan-item-amount-cell,
+.plan-item-period-cell,
+.plan-item-installment-cell,
+.plan-item-direct-cell,
 .plan-item-notes-cell,
 .plan-item-required-cell,
 .plan-item-remove-cell {
     min-width: 0;
 }
-.plan-item-row .form-control {
+.plan-item-row .form-control,
+.plan-item-row .form-select {
     width: 100%;
 }
+.plan-item-direct-cell,
 .plan-item-required-cell,
 .plan-item-remove-cell {
     display: flex;

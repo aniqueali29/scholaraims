@@ -272,8 +272,11 @@
                     <div class="rounded-4 overflow-hidden border fees-plan-editor-box">
                         <div class="d-flex align-items-center px-3 py-2 fw-bold small text-uppercase text-muted fees-plan-editor-head">
                             <div class="plan-item-label-cell">Fee Item Label</div>
+                            <div class="plan-item-head-cell">Fee Head</div>
                             <div class="plan-item-amount-cell">Amount (<?php echo INST_CURRENCY_CODE; ?>)</div>
-                            <div class="plan-item-notes-cell">Schedule</div>
+                            <div class="plan-item-period-cell">Period / Year</div>
+                            <div class="plan-item-installment-cell">Installment #</div>
+                            <div class="plan-item-direct-cell text-center" title="Exclude for Direct / Transfer Entry">Direct Skip</div>
                             <div class="plan-item-notes-cell">Notes</div>
                             <div class="plan-item-required-cell">Required</div>
                             <div class="plan-item-remove-cell"></div>

@@ -476,7 +476,12 @@ class FeeService {
             $plan_ids = array_keys($fee_plans);
             $placeholders = implode(',', array_fill(0, count($plan_ids), '?'));
             $types = str_repeat('i', count($plan_ids));
-            $q3 = "SELECT * FROM fee_plan_items WHERE plan_id IN ($placeholders) ORDER BY plan_id ASC, sort_order ASC";
+            $q3 = "SELECT pi.*, fh.title AS head_title, fh.head_code, fh.category_type AS head_category
+                   FROM fee_plan_items pi
+                   JOIN fee_plans fp ON pi.plan_id = fp.id
+                   LEFT JOIN fee_heads fh ON pi.fee_head_id = fh.id AND fh.institution_id = fp.institution_id
+                   WHERE pi.plan_id IN ($placeholders)
+                   ORDER BY pi.plan_id ASC, pi.sort_order ASC";
             $stmt3 = $this->conn->prepare($q3);
             $stmt3->bind_param($types, ...$plan_ids);
             $stmt3->execute();
@@ -508,15 +513,24 @@ class FeeService {
         $ps->close();
         if (!$plan) return ['status' => 'error', 'message' => 'Plan not found'];
 
-        $is = $this->conn->prepare("SELECT * FROM fee_plan_items WHERE plan_id = ? ORDER BY sort_order ASC");
-        $is->bind_param("i", $id);
+        $is = $this->conn->prepare("SELECT pi.*, fh.title AS head_title, fh.head_code, fh.category_type AS head_category
+            FROM fee_plan_items pi
+            LEFT JOIN fee_heads fh ON pi.fee_head_id = fh.id AND fh.institution_id = ?
+            WHERE pi.plan_id = ?
+            ORDER BY pi.sort_order ASC");
+        $is->bind_param("ii", $this->institutionId, $id);
         $is->execute();
         $items = [];
         $r = $is->get_result();
         while ($row = $r->fetch_assoc()) $items[] = $row;
         $is->close();
 
-        return ['status' => 'success', 'plan' => $plan, 'items' => $items];
+        return [
+            'status' => 'success',
+            'plan' => $plan,
+            'items' => $items,
+            'fee_heads' => $this->getFeeHeads(null, true)
+        ];
     }
 
     /**
@@ -586,6 +600,7 @@ class FeeService {
         $itemNotes = [];
         $itemMandatory = [];
         $userEmail = '';
+        $feeHeadIds = [];
 
         if (count($extraArgs) >= 6) {
             $installmentNos = is_array($extraArgs[0]) ? $extraArgs[0] : [];
@@ -594,6 +609,7 @@ class FeeService {
             $itemNotes = is_array($extraArgs[3]) ? $extraArgs[3] : [];
             $itemMandatory = is_array($extraArgs[4]) ? $extraArgs[4] : [];
             $userEmail = (string)($extraArgs[5] ?? '');
+            $feeHeadIds = isset($extraArgs[6]) && is_array($extraArgs[6]) ? $extraArgs[6] : [];
         } else {
             $itemNotes = isset($extraArgs[0]) && is_array($extraArgs[0]) ? $extraArgs[0] : [];
             $itemMandatory = isset($extraArgs[1]) && is_array($extraArgs[1]) ? $extraArgs[1] : [];
@@ -604,6 +620,31 @@ class FeeService {
         if (empty($name) || strlen($name) > 255) return ['status' => 'error', 'message' => 'Plan name is required (max 255 chars)'];
         if (!in_array($planType, $valid_types)) return ['status' => 'error', 'message' => 'Invalid plan type'];
         if (empty($itemLabels)) return ['status' => 'error', 'message' => 'Please add at least one fee item to this plan.'];
+
+        foreach ($itemLabels as $i => $label) {
+            $label = trim($label);
+            if (empty($label)) continue;
+            if (isset($installmentNos[$i]) && $installmentNos[$i] !== '' && $installmentNos[$i] !== null) {
+                $rawInst = trim((string)$installmentNos[$i]);
+                if (!ctype_digit($rawInst)) {
+                    return ['status' => 'error', 'message' => 'Installment number must be an integer between 1 and 14'];
+                }
+                $ino = intval($rawInst);
+                if ($ino < 1 || $ino > 14) {
+                    return ['status' => 'error', 'message' => 'Installment number must be between 1 and 14'];
+                }
+            }
+            if (isset($academicYearNos[$i]) && $academicYearNos[$i] !== '' && $academicYearNos[$i] !== null) {
+                $rawAy = trim((string)$academicYearNos[$i]);
+                if (!ctype_digit($rawAy)) {
+                    return ['status' => 'error', 'message' => 'Academic period must be an integer between 1 and 3'];
+                }
+                $ay = intval($rawAy);
+                if ($ay < 1 || $ay > 3) {
+                    return ['status' => 'error', 'message' => 'Academic period must be between 1 and 3'];
+                }
+            }
+        }
 
         $this->conn->begin_transaction();
         try {
@@ -635,18 +676,37 @@ class FeeService {
                 $log_msg = "Created fee plan: $name (ID: $planId)";
             }
 
-            $ins_item = $this->conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $ins_item = $this->conn->prepare("INSERT INTO fee_plan_items (plan_id, fee_head_id, label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $valid_items = 0;
             foreach ($itemLabels as $i => $label) {
                 $label = trim($label);
                 if (empty($label)) continue;
                 $amt = floatval($itemAmounts[$i] ?? 0);
-                $inst_no = (isset($installmentNos[$i]) && $installmentNos[$i] !== '' && $installmentNos[$i] !== null) ? intval($installmentNos[$i]) : null;
-                $acad_yr = (isset($academicYearNos[$i]) && $academicYearNos[$i] !== '' && $academicYearNos[$i] !== null) ? intval($academicYearNos[$i]) : null;
+                $rawHead = isset($feeHeadIds[$i]) ? trim((string)$feeHeadIds[$i]) : '';
+                if ($rawHead !== '' && !ctype_digit($rawHead)) {
+                    throw new Exception("Invalid fee head selected for item '" . htmlspecialchars($label) . "'.");
+                }
+                $fee_head_id = ($rawHead !== '') ? intval($rawHead) : null;
+                if ($fee_head_id !== null && $fee_head_id > 0) {
+                    $fhCheck = $this->conn->prepare("SELECT id FROM fee_heads WHERE id = ? AND institution_id = ? LIMIT 1");
+                    $fhCheck->bind_param("ii", $fee_head_id, $this->institutionId);
+                    $fhCheck->execute();
+                    if ($fhCheck->get_result()->num_rows === 0) {
+                        throw new Exception("Fee head ID $fee_head_id does not belong to this institution.");
+                    }
+                    $fhCheck->close();
+                } else {
+                    $fee_head_id = null;
+                }
+
+                $rawInst = isset($installmentNos[$i]) ? trim((string)$installmentNos[$i]) : '';
+                $inst_no = ($rawInst !== '' && ctype_digit($rawInst)) ? intval($rawInst) : null;
+                $rawAy = isset($academicYearNos[$i]) ? trim((string)$academicYearNos[$i]) : '';
+                $acad_yr = ($rawAy !== '' && ctype_digit($rawAy)) ? intval($rawAy) : null;
                 $skip_dir = !empty($skipForDirectEntry[$i]) ? 1 : 0;
                 $note = trim($itemNotes[$i] ?? '');
                 $mand = isset($itemMandatory[$i]) ? 1 : 0;
-                $ins_item->bind_param("isdiiisii", $planId, $label, $amt, $inst_no, $acad_yr, $skip_dir, $note, $mand, $i);
+                $ins_item->bind_param("iisdiiisii", $planId, $fee_head_id, $label, $amt, $inst_no, $acad_yr, $skip_dir, $note, $mand, $i);
                 $ins_item->execute();
                 $valid_items++;
             }
@@ -804,9 +864,10 @@ class FeeService {
             // Phase 4: Persist itemized line items into fee_invoice_items
             $planItems = [];
             if ($feePlanId && $feePlanId > 0) {
-                $piStmt = $this->conn->prepare("SELECT pi.id, pi.label, pi.amount, pi.skip_for_direct_entry, pi.sort_order
+                $piStmt = $this->conn->prepare("SELECT pi.id, pi.fee_head_id, pi.label, pi.amount, pi.skip_for_direct_entry, pi.sort_order, fh.category_type AS head_category
                                                 FROM fee_plan_items pi
                                                 JOIN fee_plans fp ON pi.plan_id = fp.id
+                                                LEFT JOIN fee_heads fh ON pi.fee_head_id = fh.id AND fh.institution_id = fp.institution_id
                                                 WHERE pi.plan_id = ? AND fp.institution_id = ?
                                                 ORDER BY pi.sort_order ASC, pi.id ASC");
                 if ($piStmt) {
@@ -839,7 +900,7 @@ class FeeService {
                         $itemAmt = $isLast ? round($amount - $totalAllocated, 2) : round(($rawAmt / $planSum) * $amount, 2);
                     }
                     $totalAllocated += $itemAmt;
-                    $itemCategory = self::classifyFeeCategory($pItem['label']);
+                    $itemCategory = !empty($pItem['head_category']) ? $pItem['head_category'] : self::classifyFeeCategory($pItem['label']);
                     $planItemId = (int)$pItem['id'];
                     $sortOrder = (int)($pItem['sort_order'] ?? $idx);
 
@@ -933,6 +994,40 @@ class FeeService {
             $upd_stmt->execute();
             $upd_stmt->close();
 
+            // Waterfall-allocate payment across fee_invoice_items (sort_order ASC, id ASC).
+            // Skipped gracefully when the invoice has no item rows (manual/legacy invoices).
+            $itm_sel = $this->conn->prepare(
+                "SELECT id, amount, discount_amount, paid_amount
+                 FROM fee_invoice_items
+                 WHERE invoice_id = ? AND institution_id = ?
+                 ORDER BY sort_order ASC, id ASC
+                 FOR UPDATE"
+            );
+            $itm_sel->bind_param("ii", $invoiceId, $this->institutionId);
+            $itm_sel->execute();
+            $inv_items = $itm_sel->get_result()->fetch_all(MYSQLI_ASSOC);
+            $itm_sel->close();
+            if (!empty($inv_items)) {
+                $itm_remaining = $amount;
+                $itm_upd = $this->conn->prepare(
+                    "UPDATE fee_invoice_items SET paid_amount = ? WHERE id = ? AND institution_id = ?"
+                );
+                foreach ($inv_items as $itm) {
+                    if ($itm_remaining <= 0) break;
+                    $item_balance = round(
+                        (float)$itm['amount'] - (float)$itm['discount_amount'] - (float)$itm['paid_amount'],
+                        2
+                    );
+                    if ($item_balance <= 0) continue;
+                    $apply = min($itm_remaining, $item_balance);
+                    $new_itm_paid = round((float)$itm['paid_amount'] + $apply, 2);
+                    $itm_upd->bind_param("dii", $new_itm_paid, $itm['id'], $this->institutionId);
+                    $itm_upd->execute();
+                    $itm_remaining = round($itm_remaining - $apply, 2);
+                }
+                $itm_upd->close();
+            }
+
             $actualPaymentDate = (!empty($paymentDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $paymentDate)) ? $paymentDate : date('Y-m-d');
             $pay_stmt = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, payment_date, recorded_by, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'captured')");
             $pay_stmt->bind_param("iiiidssi", $this->institutionId, $this->activeSessionId, $invoiceId, $invoice['student_id'], $amount, $method, $actualPaymentDate, $userId);
@@ -1015,6 +1110,36 @@ class FeeService {
             $upd_i->bind_param("dsii", $new_paid, $new_status, $invoice_id, $this->institutionId);
             $upd_i->execute();
             $upd_i->close();
+
+            // Reverse waterfall: reduce item paid_amounts in reverse sort_order/id order.
+            // Mirrors the forward allocation; skipped when invoice has no item rows.
+            $r_sel = $this->conn->prepare(
+                "SELECT id, paid_amount
+                 FROM fee_invoice_items
+                 WHERE invoice_id = ? AND institution_id = ?
+                 ORDER BY sort_order DESC, id DESC
+                 FOR UPDATE"
+            );
+            $r_sel->bind_param("ii", $invoice_id, $this->institutionId);
+            $r_sel->execute();
+            $r_items = $r_sel->get_result()->fetch_all(MYSQLI_ASSOC);
+            $r_sel->close();
+            if (!empty($r_items)) {
+                $r_remaining = $amount;
+                $r_upd = $this->conn->prepare(
+                    "UPDATE fee_invoice_items SET paid_amount = ? WHERE id = ? AND institution_id = ?"
+                );
+                foreach ($r_items as $itm) {
+                    if ($r_remaining <= 0) break;
+                    $reduce = min($r_remaining, (float)$itm['paid_amount']);
+                    if ($reduce <= 0) continue;
+                    $new_itm_paid = round((float)$itm['paid_amount'] - $reduce, 2);
+                    $r_upd->bind_param("dii", $new_itm_paid, $itm['id'], $this->institutionId);
+                    $r_upd->execute();
+                    $r_remaining = round($r_remaining - $reduce, 2);
+                }
+                $r_upd->close();
+            }
 
             $upd_p = $this->conn->prepare("UPDATE fee_payments SET status = 'voided' WHERE id = ? AND institution_id = ? AND status = 'captured'");
             $upd_p->bind_param("ii", $paymentId, $this->institutionId);
@@ -3503,9 +3628,10 @@ class FeeService {
                             $pPlaceholders = implode(',', array_fill(0, count($planIds), '?'));
                             $pTypes = str_repeat('i', count($planIds)) . 'i';
                             $pParams = array_merge($planIds, [$this->institutionId]);
-                            $pStmt = $this->conn->prepare("SELECT pi.id, pi.plan_id, pi.label, pi.amount, pi.skip_for_direct_entry, pi.sort_order
+                            $pStmt = $this->conn->prepare("SELECT pi.id, pi.plan_id, pi.label, pi.amount, pi.skip_for_direct_entry, pi.sort_order, fh.category_type AS head_category
                                                            FROM fee_plan_items pi
                                                            JOIN fee_plans fp ON pi.plan_id = fp.id
+                                                           LEFT JOIN fee_heads fh ON pi.fee_head_id = fh.id AND fh.institution_id = fp.institution_id
                                                            WHERE pi.plan_id IN ($pPlaceholders) AND fp.institution_id = ?
                                                            ORDER BY pi.sort_order ASC, pi.id ASC");
                             if ($pStmt) {
@@ -3552,7 +3678,7 @@ class FeeService {
                                             $itemAmt = $isLast ? round($invTotal - $totalAllocated, 2) : round(($rawAmt / $planSum) * $invTotal, 2);
                                         }
                                         $totalAllocated += $itemAmt;
-                                        $itemCat = self::classifyFeeCategory($pItem['label']);
+                                        $itemCat = !empty($pItem['head_category']) ? $pItem['head_category'] : self::classifyFeeCategory($pItem['label']);
                                         $pItemId = (int)$pItem['id'];
                                         $sOrder = (int)($pItem['sort_order'] ?? $idx);
 

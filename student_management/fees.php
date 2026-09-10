@@ -161,9 +161,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 !empty($_POST['plan_session_id']) ? intval($_POST['plan_session_id']) : null,
                 $_POST['item_label'] ?? [],
                 $_POST['item_amount'] ?? [],
+                $_POST['item_installment_no'] ?? [],
+                $_POST['item_academic_year_no'] ?? [],
+                $_POST['item_skip_for_direct_entry'] ?? [],
                 $_POST['item_notes'] ?? [],
                 $_POST['item_mandatory'] ?? [],
-                $userEmail
+                $userEmail,
+                $_POST['item_fee_head_id'] ?? []
             );
             break;
 
@@ -450,6 +454,7 @@ if (!$isAjax): ?>
 window.INST_CURRENCY_SYMBOL = <?= json_encode(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR') ?>;
 window.INST_CURRENCY_CODE = <?= json_encode(defined('INST_CURRENCY_CODE') ? INST_CURRENCY_CODE : 'PKR') ?>;
 window.currentCsrfToken = <?= json_encode($_SESSION['csrf_token'] ?? '') ?>;
+window.AVAILABLE_FEE_HEADS = <?= json_encode($feeService->getFeeHeads(null, true)) ?>;
 </script>
 <script nonce="<?= CSP_NONCE ?>" src="assets/js/fees.js?v=<?= time() ?>"></script>
 
