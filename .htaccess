@@ -13,7 +13,7 @@ Options -Indexes
 </FilesMatch>
 
 RewriteRule ^(docs|migrations|\.git)/ - [F,L,NC]
-RewriteCond %{REQUEST_URI} /license_server/ [NC]
+RewriteCond %{REQUEST_URI} /license_server/(?!api/) [NC]
 RewriteRule ^ - [F,L]
 
 # RewriteCond %{THE_REQUEST} ^[A-Z]{3,}\s/+index\.php [NC]

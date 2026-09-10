@@ -40,18 +40,22 @@ function setupEnv($envVerifyUrl, $envServerUrl, $httpHost) {
     // Clear and set environment
     if ($envVerifyUrl !== null) {
         $_ENV['LICENSE_VERIFY_URL'] = $envVerifyUrl;
+        $_SERVER['LICENSE_VERIFY_URL'] = $envVerifyUrl;
         putenv("LICENSE_VERIFY_URL=$envVerifyUrl");
     } else {
-        unset($_ENV['LICENSE_VERIFY_URL']);
-        putenv("LICENSE_VERIFY_URL");
+        $_ENV['LICENSE_VERIFY_URL'] = '';
+        $_SERVER['LICENSE_VERIFY_URL'] = '';
+        putenv("LICENSE_VERIFY_URL=");
     }
 
     if ($envServerUrl !== null) {
         $_ENV['LICENSE_SERVER_URL'] = $envServerUrl;
+        $_SERVER['LICENSE_SERVER_URL'] = $envServerUrl;
         putenv("LICENSE_SERVER_URL=$envServerUrl");
     } else {
-        unset($_ENV['LICENSE_SERVER_URL']);
-        putenv("LICENSE_SERVER_URL");
+        $_ENV['LICENSE_SERVER_URL'] = '';
+        $_SERVER['LICENSE_SERVER_URL'] = '';
+        putenv("LICENSE_SERVER_URL=");
     }
 
     if ($httpHost !== null) {

@@ -2,7 +2,7 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteCond %{THE_REQUEST} \s/+[^\s]*/license_server/ [NC]
+    RewriteCond %{THE_REQUEST} \s/+[^\s]*/license_server/(?!api/) [NC]
     RewriteRule ^ - [F,L]
     RewriteRule ^(?:cron|migrations)/ - [F,L]
 </IfModule>
