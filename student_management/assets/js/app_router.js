@@ -380,6 +380,11 @@
             setTimeout(window.scrollActiveSidebarItemIntoView, 80);
           }
 
+          // Prompt finance tour guide toast if switching into a finance module
+          if (typeof window.renderFinanceTourToastGuide === 'function') {
+            setTimeout(window.renderFinanceTourToastGuide, 1200);
+          }
+
           // Reset loader state after it fades out
           setTimeout(() => {
             $('#top-loader').removeClass('finished');

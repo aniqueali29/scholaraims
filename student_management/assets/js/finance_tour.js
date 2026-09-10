@@ -379,33 +379,19 @@
                 avoid: 'Deactivate obsolete fee types instead of deleting them if historical bills exist.'
             },
             {
-                element: '[data-tour="fees-tab-bank-scroll"], [data-bs-target="#bank_scroll"]',
-                activateTab: '[data-tour="fees-tab-bank-scroll"], [data-bs-target="#bank_scroll"]',
-                title: 'Bank Statement Reconciliation Tab',
-                purpose: 'Automated tool to bulk-match commercial bank daily deposit statements against student challans.',
-                usage: 'Upload bank statement CSV files to automatically mark hundreds of student fees as paid.',
-                avoid: 'Never upload the same bank file twice; verify statement dates before processing.'
+                element: '[data-fees-subview="concessions"], #subtab-concessions-btn',
+                activateTab: '[data-fees-subview="concessions"], #subtab-concessions-btn',
+                title: 'Concession Policies Workspace',
+                purpose: 'Defines institutional fee discount rules automatically applied to fee plans during invoice generation.',
+                usage: 'Click to configure percentage or fixed-amount concessions such as Sibling, Merit, or Staff child discounts.',
+                avoid: 'Ensure policy criteria match campus scholarship bylaws before setting them to active.'
             },
             {
-                element: '[data-tour="fees-scroll-kpis"], #scrollStatBatches, #bank_scroll .row.g-3',
-                title: 'Reconciliation Performance Summary',
-                purpose: 'Displays Total Batches, Total Rows Scanned, Cleared Fee Payments, and Unresolved Exceptions.',
-                usage: 'Verify that Unresolved Exceptions remain zero after processing bank statements.',
-                avoid: 'Do not leave exceptions uninspected; mismatched challans must be reviewed immediately.'
-            },
-            {
-                element: '[data-tour="fees-btn-import-scroll"], [data-tour="fees-btn-upload-scroll"], button[data-bs-target="#uploadBankScrollModal"]',
-                title: 'Upload Bank Scroll Button',
-                purpose: 'Opens the file uploader dialog to select the bank branch CSV deposit statement.',
-                usage: 'Click to select your bank statement file, choose the bank account, and start matching.',
-                avoid: 'Ensure the file format adheres to standard bank export columns (Date, Ref, Amount).'
-            },
-            {
-                element: '[data-tour="fees-scroll-history"], [data-tour="fees-scroll-table"], #bankScrollBatchesTable',
-                title: 'Bank Upload History Table',
-                purpose: 'Audit log of past bank uploads with row counts, matched totals, and processing statuses.',
-                usage: 'Click batch rows to inspect matched receipts or download exception error lists.',
-                avoid: 'Always download the exception file if any challans failed to reconcile automatically.'
+                element: '[data-fees-action="open-concession-modal"]',
+                title: 'Add Concession Policy Button',
+                purpose: 'Opens the slide-over offcanvas drawer to create a new auto-discount rule.',
+                usage: 'Specify the linked fee plan, deduction value, and rationale for student ledger transparency.',
+                avoid: 'Do not set fixed concession values higher than the total fee plan rate.'
             }
         ],
 
@@ -574,6 +560,35 @@
                 purpose: 'Safely dismisses the payment dialog without submitting any record or mutating financial data.',
                 usage: 'Click whenever payment cannot be verified or student requests to pay at a later time.',
                 avoid: 'Form inputs are reset upon closing to prevent accidental cross-student payments.'
+            },
+            {
+                element: '#tab-bank-scroll-btn, button[data-bs-target="#bank_scroll"]',
+                activateTab: '#tab-bank-scroll-btn, button[data-bs-target="#bank_scroll"]',
+                title: 'Bank Scroll Reconciliation Tab',
+                purpose: 'Automated tool to bulk-match commercial bank daily deposit statements against student challans.',
+                usage: 'Switch to this tab to upload bank statement CSV files and automatically reconcile hundreds of student payments.',
+                avoid: 'Never upload duplicate bank files; verify statement deposit dates before processing.'
+            },
+            {
+                element: '[data-tour="fees-scroll-kpis"], #scrollStatBatches, #bank_scroll .row.g-3',
+                title: 'Reconciliation Performance Summary',
+                purpose: 'Displays Total Batches, Total Rows Scanned, Cleared Fee Payments, and Flagged Exceptions.',
+                usage: 'Verify that Unresolved Exceptions remain zero after processing bank statements.',
+                avoid: 'Do not leave exceptions uninspected; mismatched challans must be resolved in the review workspace.'
+            },
+            {
+                element: '[data-tour="fees-btn-upload-scroll"], button[data-bs-target="#uploadBankScrollModal"]',
+                title: 'Upload Bank Scroll Button',
+                purpose: 'Opens the file uploader dialog to select the bank branch CSV deposit statement.',
+                usage: 'Click to select your bank statement file, choose the bank institution, and start staged matching.',
+                avoid: 'Ensure the file format adheres to standard bank export columns (Date, Ref, Amount).'
+            },
+            {
+                element: '[data-tour="fees-scroll-table"], #bankScrollBatchesTable',
+                title: 'Bank Statement Batches Table',
+                purpose: 'Audit log of past bank uploads with row counts, matched totals, and processing statuses.',
+                usage: 'Click Reconcile on any batch row to inspect matched receipts, view reasons, or download exception CSVs.',
+                avoid: 'Always download the exception file if any challans failed to reconcile automatically.'
             }
         ],
 
@@ -1649,12 +1664,117 @@
                 });
                 closeTourArtifacts();
                 currentDriverInstance = null;
+                showToastMessage(`🎉 You completed the ${getModuleFriendlyName(moduleKey)} Tour!`, 'success');
             }
         };
+
+        // Notify user of tour start
+        showToastMessage(`Starting ${getModuleFriendlyName(moduleKey)} Guided Tour...`, 'info');
 
         currentDriverInstance = DriverConstructor(driverConfig);
         currentDriverInstance.drive();
 
+    }
+
+    /**
+     * Resolve user-friendly module name for toast guide
+     */
+    function getModuleFriendlyName(moduleKey) {
+        const names = {
+            'fees': 'Fee Management & Structures',
+            'fee_invoices': 'Invoices & Bank Reconciliation',
+            'expense_management': 'Expense Management',
+            'payroll': 'Payroll & Salary',
+            'daybook': 'Accounting Daybook',
+            'fee_reports': 'Finance Reports',
+            'finance_settings': 'Finance Settings',
+            'finance_help': 'Finance Help'
+        };
+        return names[moduleKey] || 'Finance';
+    }
+
+    /**
+     * Non-intrusive interactive Toast Guide prompt for Finance workspaces
+     */
+    function renderFinanceTourToastGuide() {
+        // If a tour is currently active, do not show guide prompt
+        if (currentDriverInstance && currentDriverInstance.isActive && currentDriverInstance.isActive()) {
+            return;
+        }
+
+        const moduleKey = detectCurrentFinanceModule();
+        if (!moduleKey || !TOUR_REGISTRY[moduleKey]) {
+            const existing = document.getElementById('financeTourGuideToast');
+            if (existing) existing.remove();
+            return;
+        }
+
+        const sessionDismissKey = 'sa_tour_guide_dismissed_' + moduleKey;
+        try {
+            if (sessionStorage.getItem(sessionDismissKey)) return;
+        } catch (e) {}
+
+        const existing = document.getElementById('financeTourGuideToast');
+        if (existing) existing.remove();
+
+        const toast = document.createElement('div');
+        toast.id = 'financeTourGuideToast';
+        toast.className = 'tour-guide-toast';
+        toast.setAttribute('role', 'status');
+        toast.setAttribute('aria-live', 'polite');
+
+        const moduleName = getModuleFriendlyName(moduleKey);
+
+        toast.innerHTML = `
+            <div class="tour-guide-toast-inner">
+                <div class="tour-guide-toast-icon">
+                    <i class="fas fa-compass"></i>
+                </div>
+                <div class="tour-guide-toast-body">
+                    <div class="tour-guide-toast-title">
+                        <span>${moduleName} Tour</span>
+                        <span class="badge rounded-pill bg-primary-subtle text-primary tour-guide-kbd-badge">Alt + G</span>
+                    </div>
+                    <p class="tour-guide-toast-desc mb-0">Take a quick interactive walkthrough of this workspace.</p>
+                </div>
+                <div class="tour-guide-toast-actions">
+                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1 fw-bold tour-guide-start-btn" id="btnStartTourFromToast">
+                        <i class="fas fa-play me-1"></i>Start
+                    </button>
+                    <button type="button" class="btn-close btn-close-white tour-guide-close-btn" id="btnCloseTourGuideToast" aria-label="Dismiss guide"></button>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(toast);
+
+        const startBtn = document.getElementById('btnStartTourFromToast');
+        if (startBtn) {
+            startBtn.addEventListener('click', function() {
+                toast.classList.add('tour-guide-hiding');
+                setTimeout(() => toast.remove(), 250);
+                startFinanceTour();
+            });
+        }
+
+        const closeBtn = document.getElementById('btnCloseTourGuideToast');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', function() {
+                try {
+                    sessionStorage.setItem(sessionDismissKey, '1');
+                } catch (e) {}
+                toast.classList.add('tour-guide-hiding');
+                setTimeout(() => toast.remove(), 250);
+            });
+        }
+
+        // Auto-dismiss after 12 seconds
+        setTimeout(() => {
+            if (toast && toast.parentNode && !toast.classList.contains('tour-guide-hiding')) {
+                toast.classList.add('tour-guide-hiding');
+                setTimeout(() => toast.remove(), 250);
+            }
+        }, 12000);
     }
 
     /**
@@ -1701,11 +1821,19 @@
         }, false);
     }
 
-    // Initialize listener
+    // Initialize keyboard listener
     bindTourShortcut();
 
-    // Expose programmatic trigger for developer testing
+    // Auto-prompt guide toast on initial page load after short delay
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => setTimeout(renderFinanceTourToastGuide, 1500));
+    } else {
+        setTimeout(renderFinanceTourToastGuide, 1500);
+    }
+
+    // Expose programmatic triggers globally
     window.startFinanceTour = startFinanceTour;
     window.detectCurrentFinanceModule = detectCurrentFinanceModule;
+    window.renderFinanceTourToastGuide = renderFinanceTourToastGuide;
 
 })();
