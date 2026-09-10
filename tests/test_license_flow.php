@@ -123,19 +123,20 @@ $res2_json = json_decode($response2, true);
 assert_test(isset($res2_json['status']) && $res2_json['status'] === 'migration_required', "Collision did not fail as expected. Response: $response2");
 echo " -> Collision properly rejected with 'migration_required'.\n";
 
-echo "\n5b. Confirming activation cannot overwrite an existing assignment\n";
+echo "\n5b. Confirming explicit activation transfers an existing assignment\n";
+$post_data['domain'] = 'transferred-test-domain.com';
 $post_data['request_type'] = 'activate';
 curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post_data));
 $response2b = curl_exec($ch);
 $res2b_json = json_decode($response2b, true);
-assert_test(isset($res2b_json['status']) && $res2b_json['status'] === 'migration_required', "Activation collision was not rejected. Response: $response2b");
+assert_test(isset($res2b_json['status']) && $res2b_json['status'] === 'valid', "Activation transfer failed. Response: $response2b");
 $stmt = $l_conn->prepare("SELECT domain, instance_id FROM licenses WHERE id = ?");
 $stmt->bind_param('i', $license_id);
 $stmt->execute();
 $assignment = $stmt->get_result()->fetch_assoc();
 $stmt->close();
-assert_test(($assignment['domain'] ?? '') === 'test-domain.com' && ($assignment['instance_id'] ?? '') === $app_instance_id_1, "Collision overwrote the existing assignment.");
-echo " -> Existing assignment remained unchanged.\n";
+assert_test(($assignment['domain'] ?? '') === 'transferred-test-domain.com' && ($assignment['instance_id'] ?? '') === $app_instance_id_2, "Activation did not transfer the assignment.");
+echo " -> Existing assignment transferred to the new installation.\n";
 
 echo "\n6. Testing Reset assignment\n";
 $stmt = $l_conn->prepare("UPDATE licenses SET domain = NULL, instance_id = NULL, ip_address = NULL, is_flagged = 0, collision_count = 0 WHERE id = ?");

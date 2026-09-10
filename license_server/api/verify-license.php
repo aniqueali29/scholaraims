@@ -17,7 +17,7 @@ if (is_rate_limited($l_conn, $_SERVER['REMOTE_ADDR'] ?? '', 'verify', 20)) {
     die(json_encode(['status' => 'error', 'message' => 'Too many requests. Please slow down.']));
 }
 
-$license_key = trim($_POST['license_key'] ?? '');
+$license_key = strtoupper(preg_replace('/[^A-Z0-9-]/i', '', (string)($_POST['license_key'] ?? '')));
 $email = strtolower(trim($_POST['email'] ?? ''));
 $instance_id = trim($_POST['app_instance_id'] ?? '');
 
@@ -103,19 +103,17 @@ if (!in_array($request_type, ['activate', 'check'], true)) {
     die(json_encode(['status' => 'error', 'message' => 'Invalid license request type.']));
 }
 
-if (empty($license['domain'])) {
-    if ($request_type !== 'activate') {
-        http_response_code(403);
-        die(json_encode([
-            'status' => 'activation_required',
-            'message' => 'License must be activated before verification checks can bind an installation.',
-        ]));
-    }
-
+if ($request_type === 'activate') {
     $stmt = $l_conn->prepare("UPDATE licenses SET domain = ?, instance_id = ?, ip_address = ?, activation_date = NOW(), last_check = NOW(), institution_name = ? WHERE id = ?");
     $stmt->bind_param("ssssi", $domain, $instance_id, $ip, $institution_name, $license['id']);
     $stmt->execute();
     $stmt->close();
+} elseif (empty($license['domain'])) {
+    http_response_code(403);
+    die(json_encode([
+        'status' => 'activation_required',
+        'message' => 'License must be activated before verification checks can bind an installation.',
+    ]));
 } elseif (!hash_equals((string)$license['domain'], $domain)) {
     $collision_reason = $license['domain'];
     die(json_encode([
