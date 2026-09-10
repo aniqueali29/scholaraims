@@ -1059,7 +1059,7 @@ class DashboardService {
 
         // Outstanding receivables (all-time for non-paid invoices)
         $s3 = $conn->prepare(
-            "SELECT COALESCE(SUM(GREATEST(0, total_amount - paid_amount - COALESCE(discount_amount,0))),0) AS outstanding
+            "SELECT COALESCE(SUM(GREATEST(0, total_amount - paid_amount)),0) AS outstanding
              FROM fee_invoices
              WHERE institution_id=? AND status IN ('unpaid','partial','overdue')"
         );
@@ -1162,7 +1162,7 @@ class DashboardService {
                fi.status                                                                       AS invoice_status,
                fi.token,
                fi.consumer_number,
-               GREATEST(0, fi.total_amount - fi.paid_amount - COALESCE(fi.discount_amount,0)) AS balance,
+               GREATEST(0, fi.total_amount - fi.paid_amount) AS balance,
                DATEDIFF(CURDATE(), fi.due_date)                                                AS days_overdue,
                s.name       AS student_name,
                s.roll_no,

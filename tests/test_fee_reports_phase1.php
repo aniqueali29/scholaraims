@@ -220,18 +220,18 @@ try {
     // Invoices A and C were created 60 and 90 days ago, so old code would have returned 0.00 outstanding!
     // Correct behavior: Outstanding reflects open balances across the active session regardless of date range.
     // Invoice A balance: 5000.00 - 2000.00 = 3000.00
-    // Invoice C balance: 7000.00 - 0.00 - 1000.00 = 6000.00
-    // Total expected outstanding: 9000.00
-    if (abs($reportToday['total_outstanding'] - 9000.00) < 0.01) {
-        recordPass("Outstanding balance is 9000.00 across historical invoices (not limited by today's date filter)");
+    // Invoice C balance: 7000.00 - 0.00 = 7000.00; discount_amount is audit metadata because total_amount is already net/payable.
+    // Total expected outstanding: 10000.00
+    if (abs($reportToday['total_outstanding'] - 10000.00) < 0.01) {
+        recordPass("Outstanding balance is 10000.00 across historical invoices (not limited by today's date filter)");
     } else {
-        recordFail("Outstanding balance calculation", "Expected 9000.00, got {$reportToday['total_outstanding']}");
+        recordFail("Outstanding balance calculation", "Expected 10000.00, got {$reportToday['total_outstanding']}");
     }
 
-    if (abs($reportToday['total_pending'] - 9000.00) < 0.01) {
-        recordPass("Backwards-compatible total_pending key also returns 9000.00");
+    if (abs($reportToday['total_pending'] - 10000.00) < 0.01) {
+        recordPass("Backwards-compatible total_pending key also returns 10000.00");
     } else {
-        recordFail("Backwards-compatible total_pending key", "Expected 9000.00, got {$reportToday['total_pending']}");
+        recordFail("Backwards-compatible total_pending key", "Expected 10000.00, got {$reportToday['total_pending']}");
     }
 
     echo "\n--- Test 3: Defaulter rows are institution-scoped and session-scoped ---\n";

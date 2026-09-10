@@ -679,6 +679,25 @@ CREATE TABLE `expense_items` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `fee_concession_policies`
+--
+
+CREATE TABLE `fee_concession_policies` (
+  `id` int(11) NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `fee_plan_id` int(11) NOT NULL,
+  `name` varchar(150) NOT NULL,
+  `discount_type` enum('fixed','percent') NOT NULL DEFAULT 'fixed',
+  `discount_value` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `reason` varchar(255) NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `fee_invoices`
 --
 
@@ -821,6 +840,7 @@ CREATE TABLE `fee_plans` (
 CREATE TABLE `fee_plan_items` (
   `id` int(11) NOT NULL,
   `plan_id` int(11) NOT NULL,
+  `fee_head_id` int(11) DEFAULT NULL,
   `label` varchar(255) NOT NULL,
   `amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `installment_no` tinyint(3) unsigned DEFAULT NULL,
@@ -2567,6 +2587,15 @@ ALTER TABLE `expense_items`
   ADD KEY `idx_expense_id` (`expense_id`);
 
 --
+-- Indexes for table `fee_concession_policies`
+--
+ALTER TABLE `fee_concession_policies`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uk_fee_concession_policy_plan` (`institution_id`,`fee_plan_id`),
+  ADD KEY `idx_fee_concession_policy_plan` (`fee_plan_id`),
+  ADD KEY `idx_fee_concession_policy_active` (`institution_id`,`is_active`);
+
+--
 -- Indexes for table `fee_invoices`
 --
 ALTER TABLE `fee_invoices`
@@ -2632,6 +2661,7 @@ ALTER TABLE `fee_plans`
 ALTER TABLE `fee_plan_items`
   ADD PRIMARY KEY (`id`),
   ADD KEY `idx_plan_id` (`plan_id`),
+  ADD KEY `idx_fee_plan_items_fee_head_id` (`fee_head_id`),
   ADD KEY `idx_sort_order` (`sort_order`);
 
 --
@@ -3331,6 +3361,12 @@ ALTER TABLE `expense_items`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `fee_concession_policies`
+--
+ALTER TABLE `fee_concession_policies`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `fee_invoices`
 --
 ALTER TABLE `fee_invoices`
@@ -3774,6 +3810,13 @@ ALTER TABLE `departments`
 --
 ALTER TABLE `expenses`
   ADD CONSTRAINT `expenses_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `fee_concession_policies`
+--
+ALTER TABLE `fee_concession_policies`
+  ADD CONSTRAINT `fee_concession_policies_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fee_concession_policies_ibfk_2` FOREIGN KEY (`fee_plan_id`) REFERENCES `fee_plans` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `fee_invoices`

@@ -92,6 +92,11 @@
                 <i class="fas fa-sliders-h me-2"></i>Structures
             </button>
         </li>
+        <li class="nav-item">
+            <a class="nav-link rounded-pill" href="finance_settings.php?tab=salary_policy" data-module="finance_settings?tab=salary_policy">
+                <i class="fas fa-gear me-2"></i>Salary Policy
+            </a>
+        </li>
 
         <li class="nav-item">
             <button class="nav-link <?= $active_tab == 'loans' ? 'active' : '' ?> rounded-pill" data-bs-toggle="tab" data-bs-target="#tab-loans" data-payroll-tab="loans" data-tour="payroll-tab-loans">

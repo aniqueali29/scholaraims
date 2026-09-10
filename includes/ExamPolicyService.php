@@ -398,9 +398,9 @@ class ExamPolicyService {
         if ($feePlanItemId) {
             $stmt = $this->conn->prepare("
                 SELECT COUNT(*) AS invoice_count,
-                       COALESCE(SUM(GREATEST(0, i.total_amount - i.paid_amount - COALESCE(i.discount_amount, 0))), 0) AS outstanding,
-                       COALESCE(SUM(CASE WHEN i.due_date < CURDATE() AND GREATEST(0, i.total_amount - i.paid_amount - COALESCE(i.discount_amount, 0)) > 0 THEN 1 ELSE 0 END), 0) AS overdue_count,
-                       COALESCE(SUM(CASE WHEN i.status = 'paid' OR GREATEST(0, i.total_amount - i.paid_amount - COALESCE(i.discount_amount, 0)) <= 0 THEN 1 ELSE 0 END), 0) AS paid_count
+                       COALESCE(SUM(GREATEST(0, i.total_amount - i.paid_amount)), 0) AS outstanding,
+                       COALESCE(SUM(CASE WHEN i.due_date < CURDATE() AND GREATEST(0, i.total_amount - i.paid_amount) > 0 THEN 1 ELSE 0 END), 0) AS overdue_count,
+                       COALESCE(SUM(CASE WHEN i.status = 'paid' OR GREATEST(0, i.total_amount - i.paid_amount) <= 0 THEN 1 ELSE 0 END), 0) AS paid_count
                 FROM fee_invoices i
                 INNER JOIN fee_plan_items fpi ON fpi.plan_id = i.fee_plan_id AND fpi.id = ?
                 INNER JOIN fee_plans fp ON fp.id = fpi.plan_id AND fp.institution_id = i.institution_id
@@ -411,9 +411,9 @@ class ExamPolicyService {
             $like = '%' . $feeHeadLabel . '%';
             $stmt = $this->conn->prepare("
                 SELECT COUNT(*) AS invoice_count,
-                       COALESCE(SUM(GREATEST(0, total_amount - paid_amount - COALESCE(discount_amount, 0))), 0) AS outstanding,
-                       COALESCE(SUM(CASE WHEN due_date < CURDATE() AND GREATEST(0, total_amount - paid_amount - COALESCE(discount_amount, 0)) > 0 THEN 1 ELSE 0 END), 0) AS overdue_count,
-                       COALESCE(SUM(CASE WHEN status = 'paid' OR GREATEST(0, total_amount - paid_amount - COALESCE(discount_amount, 0)) <= 0 THEN 1 ELSE 0 END), 0) AS paid_count
+                       COALESCE(SUM(GREATEST(0, total_amount - paid_amount)), 0) AS outstanding,
+                       COALESCE(SUM(CASE WHEN due_date < CURDATE() AND GREATEST(0, total_amount - paid_amount) > 0 THEN 1 ELSE 0 END), 0) AS overdue_count,
+                       COALESCE(SUM(CASE WHEN status = 'paid' OR GREATEST(0, total_amount - paid_amount) <= 0 THEN 1 ELSE 0 END), 0) AS paid_count
                 FROM fee_invoices
                 WHERE institution_id = ? AND student_id = ? AND title LIKE ?
             ");

@@ -108,7 +108,7 @@ try {
 
     // 3. Create Invoices in Tenant 1 (September 2026):
     // Category 1: Tuition Fee Regular (Tuition & Academic)
-    // Billed: 30000.00, Discount: 2000.00, Paid: 20000.00, Net: 28000.00, Balance: 8000.00
+    // Net/payable: 30000.00, Discount: 2000.00, Paid: 20000.00, Gross: 32000.00, Balance: 10000.00
     $inv1Stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, discount_amount, paid_amount, status, created_at) VALUES (?, ?, ?, 'Annual Tuition Fee Regular', '2026-09-25', 30000.00, 2000.00, 20000.00, 'partial', '2026-09-02 10:00:00')");
     $inv1Stmt->bind_param('iii', $t1Id, $s1Id, $stud1Id);
     $inv1Stmt->execute();
@@ -126,7 +126,7 @@ try {
     $inv2Stmt->close();
 
     // Category 3: SBTE Board Examination Fee (SBTE & Board Exam)
-    // Billed: 2500.00, Discount: 500.00, Paid: 0.00, Net: 2000.00, Balance: 2000.00 (Unpaid)
+    // Net/payable: 2500.00, Discount: 500.00, Paid: 0.00, Gross: 3000.00, Balance: 2500.00 (Unpaid)
     $inv3Stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, discount_amount, paid_amount, status, created_at) VALUES (?, ?, ?, 'SBTE Annual Board Exam Fee', '2026-09-25', 2500.00, 500.00, 0.00, 'unpaid', '2026-09-04 12:00:00')");
     $inv3Stmt->bind_param('iii', $t1Id, $s1Id, $stud1Id);
     $inv3Stmt->execute();
@@ -197,14 +197,14 @@ try {
     fee_heads_test_assert($auxRow !== null, "Auxiliary category row missing");
     fee_heads_test_assert($sbteRow !== null, "SBTE category row missing");
 
-    // Tuition row checks: Billed=30000, Disc=2000, Net=28000, Paid=20000, Balance=8000, Rate=20000/28000=71.4%
-    fee_heads_test_assert(abs($tuitionRow['total_billed'] - 30000.00) < 0.01, "Tuition total_billed mismatch");
+    // Tuition row checks: Billed=32000, Disc=2000, Net=30000, Paid=20000, Balance=10000, Rate=20000/30000=66.7%
+    fee_heads_test_assert(abs($tuitionRow['total_billed'] - 32000.00) < 0.01, "Tuition total_billed mismatch");
     fee_heads_test_assert(abs($tuitionRow['total_discount'] - 2000.00) < 0.01, "Tuition total_discount mismatch");
-    fee_heads_test_assert(abs($tuitionRow['net_billed'] - 28000.00) < 0.01, "Tuition net_billed mismatch");
+    fee_heads_test_assert(abs($tuitionRow['net_billed'] - 30000.00) < 0.01, "Tuition net_billed mismatch");
     fee_heads_test_assert(abs($tuitionRow['total_paid'] - 20000.00) < 0.01, "Tuition total_paid mismatch");
-    fee_heads_test_assert(abs($tuitionRow['balance'] - 8000.00) < 0.01, "Tuition balance mismatch");
-    fee_heads_test_assert(abs($tuitionRow['collection_rate'] - 71.4) < 0.1, "Tuition collection_rate expected 71.4%, got {$tuitionRow['collection_rate']}%");
-    recordPass("Tuition category: gross (30000) - discount (2000) = net (28000), paid (20000) -> balance (8000), rate (71.4%)");
+    fee_heads_test_assert(abs($tuitionRow['balance'] - 10000.00) < 0.01, "Tuition balance mismatch");
+    fee_heads_test_assert(abs($tuitionRow['collection_rate'] - 66.7) < 0.1, "Tuition collection_rate expected 66.7%, got {$tuitionRow['collection_rate']}%");
+    recordPass("Tuition category: gross (32000) - discount (2000) = net (30000), paid (20000) -> balance (10000), rate (66.7%)");
 
     // Auxiliary row checks: Billed=4000, Disc=0, Net=4000, Paid=4000, Balance=0, Rate=100.0%
     fee_heads_test_assert(abs($auxRow['net_billed'] - 4000.00) < 0.01, "Auxiliary net_billed mismatch");
@@ -213,29 +213,31 @@ try {
     fee_heads_test_assert(abs($auxRow['collection_rate'] - 100.0) < 0.1, "Auxiliary collection_rate expected 100.0%, got {$auxRow['collection_rate']}%");
     recordPass("Auxiliary category: net (4000), paid (4000) -> settled balance (0.00), rate (100.0%)");
 
-    // SBTE row checks: Billed=2500, Disc=500, Net=2000, Paid=0, Balance=2000, Rate=0.0%
-    fee_heads_test_assert(abs($sbteRow['net_billed'] - 2000.00) < 0.01, "SBTE net_billed mismatch");
+    // SBTE row checks: Billed=3000, Disc=500, Net=2500, Paid=0, Balance=2500, Rate=0.0%
+    fee_heads_test_assert(abs($sbteRow['total_billed'] - 3000.00) < 0.01, "SBTE total_billed mismatch");
+    fee_heads_test_assert(abs($sbteRow['total_discount'] - 500.00) < 0.01, "SBTE total_discount mismatch");
+    fee_heads_test_assert(abs($sbteRow['net_billed'] - 2500.00) < 0.01, "SBTE net_billed mismatch");
     fee_heads_test_assert(abs($sbteRow['total_paid'] - 0.00) < 0.01, "SBTE total_paid mismatch");
-    fee_heads_test_assert(abs($sbteRow['balance'] - 2000.00) < 0.01, "SBTE balance mismatch");
+    fee_heads_test_assert(abs($sbteRow['balance'] - 2500.00) < 0.01, "SBTE balance mismatch");
     fee_heads_test_assert(abs($sbteRow['collection_rate'] - 0.0) < 0.1, "SBTE collection_rate expected 0.0%, got {$sbteRow['collection_rate']}%");
-    recordPass("SBTE category: gross (2500) - disc (500) = net (2000), paid (0) -> balance (2000), rate (0.0%)");
+    recordPass("SBTE category: gross (3000) - disc (500) = net (2500), paid (0) -> balance (2500), rate (0.0%)");
 
     // Test 4: Summary Totals Reconciliation
     echo "\n--- Test 4: Summary Totals Reconciliation ---\n";
     fee_heads_test_assert($summary !== null, "fee_heads_summary key missing from report");
-    // Gross = 30000 + 4000 + 2500 = 36500
-    fee_heads_test_assert(abs($summary['total_billed'] - 36500.00) < 0.01, "Summary total_billed expected 36500.00, got {$summary['total_billed']}");
+    // Gross = 32000 + 4000 + 3000 = 39000
+    fee_heads_test_assert(abs($summary['total_billed'] - 39000.00) < 0.01, "Summary total_billed expected 39000.00, got {$summary['total_billed']}");
     // Disc = 2000 + 500 = 2500
     fee_heads_test_assert(abs($summary['total_discount'] - 2500.00) < 0.01, "Summary total_discount expected 2500.00, got {$summary['total_discount']}");
-    // Net = 36500 - 2500 = 34000
-    fee_heads_test_assert(abs($summary['net_billed'] - 34000.00) < 0.01, "Summary net_billed expected 34000.00, got {$summary['net_billed']}");
+    // Net = 39000 - 2500 = 36500
+    fee_heads_test_assert(abs($summary['net_billed'] - 36500.00) < 0.01, "Summary net_billed expected 36500.00, got {$summary['net_billed']}");
     // Paid = 20000 + 4000 = 24000
     fee_heads_test_assert(abs($summary['total_paid'] - 24000.00) < 0.01, "Summary total_paid expected 24000.00, got {$summary['total_paid']}");
-    // Balance = 34000 - 24000 = 10000
-    fee_heads_test_assert(abs($summary['total_balance'] - 10000.00) < 0.01, "Summary total_balance expected 10000.00, got {$summary['total_balance']}");
-    // Rate = 24000 / 34000 = 70.6%
-    fee_heads_test_assert(abs($summary['collection_rate'] - 70.6) < 0.1, "Summary collection_rate expected 70.6%, got {$summary['collection_rate']}%");
-    recordPass("Fee heads summary totals reconcile: Gross (36500) - Disc (2500) = Net (34000), Paid (24000), Balance (10000), Rate (70.6%)");
+    // Balance = 36500 - 24000 = 12500
+    fee_heads_test_assert(abs($summary['total_balance'] - 12500.00) < 0.01, "Summary total_balance expected 12500.00, got {$summary['total_balance']}");
+    // Rate = 24000 / 36500 = 65.8%
+    fee_heads_test_assert(abs($summary['collection_rate'] - 65.8) < 0.1, "Summary collection_rate expected 65.8%, got {$summary['collection_rate']}%");
+    recordPass("Fee heads summary totals reconcile: Gross (39000) - Disc (2500) = Net (36500), Paid (24000), Balance (12500), Rate (65.8%)");
 
     // Test 5: Category Classification Tags
     echo "\n--- Test 5: Category Classification Tags ---\n";
@@ -355,11 +357,11 @@ try {
     $mixedSummary = $mixedReport['fee_heads_summary'] ?? [];
     fee_heads_test_assert($mixedSummary['is_line_itemized'] === 'mixed', "Report must declare is_line_itemized = 'mixed' when both itemized and legacy invoices exist");
     fee_heads_test_assert($mixedSummary['itemization_basis'] === 'mixed', "Report itemization_basis expected 'mixed'");
-    // Gross: 28000 + 10000 = 38000, Disc: 2000 + 1000 = 3000, Net: 35000, Paid: 13000 + 9000 = 22000, Balance: 13000
-    fee_heads_test_assert(abs($mixedSummary['total_billed'] - 38000.00) < 0.01, "Mixed total_billed expected 38000.00, got {$mixedSummary['total_billed']}");
-    fee_heads_test_assert(abs($mixedSummary['net_billed'] - 35000.00) < 0.01, "Mixed net_billed expected 35000.00, got {$mixedSummary['net_billed']}");
+    // Gross: 28000 + 11000 = 39000, Disc: 2000 + 1000 = 3000, Net: 36000, Paid: 13000 + 9000 = 22000, Balance: 14000
+    fee_heads_test_assert(abs($mixedSummary['total_billed'] - 39000.00) < 0.01, "Mixed total_billed expected 39000.00, got {$mixedSummary['total_billed']}");
+    fee_heads_test_assert(abs($mixedSummary['net_billed'] - 36000.00) < 0.01, "Mixed net_billed expected 36000.00, got {$mixedSummary['net_billed']}");
     fee_heads_test_assert(abs($mixedSummary['total_paid'] - 22000.00) < 0.01, "Mixed total_paid expected 22000.00, got {$mixedSummary['total_paid']}");
-    fee_heads_test_assert(abs($mixedSummary['total_balance'] - 13000.00) < 0.01, "Mixed total_balance expected 13000.00, got {$mixedSummary['total_balance']}");
+    fee_heads_test_assert(abs($mixedSummary['total_balance'] - 14000.00) < 0.01, "Mixed total_balance expected 14000.00, got {$mixedSummary['total_balance']}");
     recordPass("Mixed report: is_line_itemized = 'mixed', combines itemized rows with legacy title rows accurately");
 
     // Test 10: Multi-Tenant Isolation on fee_invoice_items

@@ -1,9 +1,18 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('child_process');
+const path = require('path');
 const { AuthHelper, getTestCredentials } = require('../helpers/auth.helper');
 const { ErrorMonitor } = require('../helpers/error-monitor');
 
 const credentials = getTestCredentials();
+const prefix = `E2E_TEST_CONCESSION_${Date.now().toString(36).toUpperCase()}_`;
+const fixtureScript = path.resolve(__dirname, '../setup_fee_concession_fixtures.php');
+const phpBinary = process.env.PHP_BINARY || 'C:\\xampp\\php\\php.exe';
+
+function runFixture(action) {
+  return JSON.parse(execFileSync(phpBinary, [fixtureScript, action, credentials.accountant.email, prefix], { encoding: 'utf8' }).trim());
+}
 
 test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Suite', () => {
   test.beforeEach(async ({ page }) => {
@@ -193,5 +202,42 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
     await page.screenshot({ path: mobileShot, fullPage: false });
 
     errorMonitor.assertNoErrors('49.04 Hero Cards Responsive QA');
+  });
+
+  test('49.05: Fee plan concession policy form saves through AJAX and refreshes list', async ({ page }) => {
+    test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
+    const fixture = runFixture('setup');
+    expect(fixture?.planId).toBeGreaterThan(0);
+
+    const errorMonitor = new ErrorMonitor(page);
+
+    try {
+      await page.goto('student_management/index.php?module=fees.php&tab=structures', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('form[data-fees-submit="save-concession-policy"]')).toBeVisible({ timeout: 15000 });
+
+      const form = page.locator('form[data-fees-submit="save-concession-policy"]');
+      const policyName = `${prefix}Sibling Policy`;
+      await form.locator('input[name="name"]').fill(policyName);
+      await form.locator('select[name="fee_plan_id"]').selectOption(String(fixture.planId));
+      await form.locator('select[name="discount_type"]').selectOption('percent');
+      await form.locator('input[name="discount_value"]').fill('10');
+      await form.locator('input[name="reason"]').fill(`${prefix}Sibling Concession`);
+
+      const saveResponse = page.waitForResponse(response =>
+        response.url().includes('fees.php?ajax=1')
+        && response.request().method() === 'POST'
+        && response.request().postData()?.includes('save_concession_policy')
+      );
+      await form.locator('button[type="submit"]').click();
+      expect((await saveResponse).ok()).toBeTruthy();
+
+      await expect(page.locator('body')).toContainText(policyName, { timeout: 15000 });
+      await expect(page.locator('body')).toContainText(fixture.planName);
+      await expect(page.locator('body')).toContainText('10.00%');
+
+      errorMonitor.assertNoErrors('49.05 Concession Policy Form');
+    } finally {
+      runFixture('cleanup');
+    }
   });
 });

@@ -85,7 +85,7 @@ try {
     $report = FeeService::getPaymentReport($conn, $institutionIds[0], $sessionIds[0], 'custom', $today, $today, new DateTimeZone('UTC'));
     report_assert(abs($report['total_collected'] - 2400000.00) < 0.01, 'Collected total included voided or foreign payments.');
     report_assert(abs($report['total_discount'] - 350000.00) < 0.01, 'Discount total did not match controlled invoices.');
-    report_assert(abs($report['total_pending'] - 3250000.00) < 0.01, 'Pending total did not reconcile discounts and payments.');
+    report_assert(abs($report['total_pending'] - 3600000.00) < 0.01, 'Pending total did not reconcile net invoice totals and payments.');
     report_assert(count($report['payments']) === 2, 'Detailed records included voided or foreign payments.');
     report_assert(abs(array_sum(array_column($report['payments'], 'amount')) - $report['total_collected']) < 0.01, 'Detailed payment total does not reconcile with collected KPI.');
 

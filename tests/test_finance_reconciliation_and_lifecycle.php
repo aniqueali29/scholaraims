@@ -152,6 +152,9 @@ try {
     // CASE 1: Fee Plan & Items Lifecycle with Automatic Total Rollup
     // -----------------------------------------------------------------
     echo "--- Case 1: Fee Plan Creation with Itemized Total Rollup ---\n";
+    $tuitionHeadRes = $feeServiceA->saveFeeHead('Tuition Fee', 'tuition_academic', 500.00, 'TUITION_' . $suffix, 'DEV_TEST linked tuition head');
+    fin_test_assert(($tuitionHeadRes['status'] ?? '') === 'success', "Failed to create tenant A fee head.");
+    $tuitionHeadId = (int)$tuitionHeadRes['head_id'];
     $planNameA = "Standard Plan A {$suffix}";
     $itemsA = ['Tuition Fee', 'Lab Charges', 'Examination Fee'];
     $amountsA = [500.00, 100.00, 50.00];
@@ -160,7 +163,7 @@ try {
 
     $createPlanA = $feeServiceA->savePlan(
         0, $planNameA, 'tuition', 'Standard grade 10 tuition', 'Grade 10',
-        null, null, $sessionA, $itemsA, $amountsA, [1, 2, 4], [1, 1, 2], [0, 0, 1], $notesA, $mandA, $uEmailA
+        null, null, $sessionA, $itemsA, $amountsA, [1, 2, 4], [1, 1, 2], [0, 0, 1], $notesA, $mandA, $uEmailA, [$tuitionHeadId, '', '']
     );
     fin_test_assert(($createPlanA['status'] ?? '') === 'success', "Failed to create fee plan A: " . ($createPlanA['message'] ?? ''));
 
@@ -173,7 +176,8 @@ try {
     fin_test_assert($planRowA !== null, "Fee plan A not found in database.");
     $planA = (int)$planRowA['id'];
     fin_test_assert(abs((float)$planRowA['total_amount'] - 650.00) < 0.01, "Fee plan total_amount was not rolled up (expected 650.00, got {$planRowA['total_amount']}).");
-    $scheduleRows = $conn->query("SELECT installment_no, academic_year_no, skip_for_direct_entry FROM fee_plan_items WHERE plan_id = {$planA} ORDER BY sort_order ASC")->fetch_all(MYSQLI_ASSOC);
+    $scheduleRows = $conn->query("SELECT fee_head_id, installment_no, academic_year_no, skip_for_direct_entry FROM fee_plan_items WHERE plan_id = {$planA} ORDER BY sort_order ASC")->fetch_all(MYSQLI_ASSOC);
+    fin_test_assert((int)$scheduleRows[0]['fee_head_id'] === $tuitionHeadId, "Fee plan item did not preserve linked fee head.");
     fin_test_assert((int)$scheduleRows[2]['installment_no'] === 4, "Fee plan item installment number was not saved.");
     fin_test_assert((int)$scheduleRows[2]['academic_year_no'] === 2, "Fee plan item academic year was not saved.");
     fin_test_assert((int)$scheduleRows[2]['skip_for_direct_entry'] === 1, "Direct-entry skip rule was not saved.");
@@ -183,7 +187,8 @@ try {
     $cloneRes = $feeServiceA->clonePlan($planA, $sessionA, "Clone Plan A {$suffix}", $uEmailA);
     fin_test_assert(($cloneRes['status'] ?? '') === 'success', "Failed to clone fee plan with schedule metadata.");
     $clonePlanId = (int)$cloneRes['new_plan_id'];
-    $cloneSchedule = $conn->query("SELECT installment_no, academic_year_no, skip_for_direct_entry FROM fee_plan_items WHERE plan_id = {$clonePlanId} ORDER BY sort_order ASC")->fetch_all(MYSQLI_ASSOC);
+    $cloneSchedule = $conn->query("SELECT fee_head_id, installment_no, academic_year_no, skip_for_direct_entry FROM fee_plan_items WHERE plan_id = {$clonePlanId} ORDER BY sort_order ASC")->fetch_all(MYSQLI_ASSOC);
+    fin_test_assert((int)$cloneSchedule[0]['fee_head_id'] === $tuitionHeadId, "Cloned fee plan did not preserve linked fee head.");
     fin_test_assert((int)$cloneSchedule[2]['installment_no'] === 4 && (int)$cloneSchedule[2]['skip_for_direct_entry'] === 1, "Cloned fee plan did not preserve schedule metadata.");
     echo "  [PASS] Fee plan created, cloned, and automatically rolled up total_amount to 650.00\n";
 
@@ -333,6 +338,16 @@ try {
     fin_test_assert(abs((float)$dRow['total_amount'] - 600.00) < 0.01, "Discount not deducted from total_amount (expected 600.00, got {$dRow['total_amount']}).");
     fin_test_assert(abs((float)$dRow['discount_amount'] - 50.00) < 0.01, "Discount amount not recorded (expected 50.00, got {$dRow['discount_amount']}).");
     fin_test_assert($dRow['discount_reason'] === 'Sibling Concession', "Discount reason not recorded.");
+    $discountReport = FeeService::getPaymentReport($conn, $tenantA, $sessionA, 'custom', date('Y-01-01'), date('Y-12-31'), new DateTimeZone('UTC'));
+    $discountInvoice = null;
+    foreach ($discountReport['ledger_analytics']['receivable_aging']['invoices'] as $agingInvoice) {
+        if ((int)$agingInvoice['invoice_id'] === $inv1Id) {
+            $discountInvoice = $agingInvoice;
+            break;
+        }
+    }
+    fin_test_assert($discountInvoice !== null, "Discounted invoice missing from receivable aging report.");
+    fin_test_assert(abs((float)$discountInvoice['balance'] - 600.00) < 0.01, "Discounted invoice balance was double-discounted in receivable aging.");
 
     // Split custom invoice inv2 (1000.00) into 2 installments of 500.00
     $invalidSplit = $feeServiceA->splitInvoice($inv2Id, 3, [$normalDueDate, 'not-a-date'], $uEmailA);
@@ -901,7 +916,76 @@ try {
 
     echo "  [PASS] All item-level payment allocation assertions passed\n";
 
-    echo "\n🎉 ALL 12 FINANCE & RECONCILIATION TEST CASES PASSED SUCCESSFULLY!\n";
+    // -----------------------------------------------------------------
+    // CASE 13: Non-Personalized Plan-Level Concession Policy
+    // -----------------------------------------------------------------
+    echo "--- Case 13: Plan-Level Concession Policy ---\n";
+
+    $policyPlanRes = $feeServiceA->savePlan(
+        0,
+        "DEV_TEST Concession Plan {$suffix}",
+        'scholarship',
+        'Reusable concession plan',
+        'Grade 10',
+        null,
+        null,
+        $sessionA,
+        ['Tuition Fee', 'Lab Charges'],
+        [800.00, 200.00],
+        [1, 1],
+        [1, 1],
+        [0, 0],
+        ['Policy tuition', 'Policy lab'],
+        [1, 1],
+        $uEmailA
+    );
+    fin_test_assert(($policyPlanRes['status'] ?? '') === 'success', "Failed to create concession test plan: " . ($policyPlanRes['message'] ?? ''));
+    $policyPlanId = (int)$conn->query("SELECT id FROM fee_plans WHERE institution_id = {$tenantA} AND name = 'DEV_TEST Concession Plan {$suffix}'")->fetch_row()[0];
+
+    $policyRes = $feeServiceA->saveConcessionPolicy($policyPlanId, 'Sibling Policy', 'percent', 10.00, 'Sibling Concession', true);
+    fin_test_assert(($policyRes['status'] ?? '') === 'success', "Failed to save concession policy: " . ($policyRes['message'] ?? ''));
+
+    $policyInvRes = $feeServiceA->createInvoice(
+        $studentA2,
+        '',
+        0,
+        date('Y-m-d', strtotime('+25 days')),
+        $policyPlanId,
+        $adminUserA,
+        $uEmailA,
+        ['institution_name' => $nameA],
+        null
+    );
+    fin_test_assert(($policyInvRes['status'] ?? '') === 'success', "Policy invoice creation failed: " . ($policyInvRes['message'] ?? ''));
+    $policyInvId = (int)$policyInvRes['invoice_id'];
+    $policyInv = $conn->query("SELECT total_amount, discount_amount, discount_reason FROM fee_invoices WHERE id = {$policyInvId}")->fetch_assoc();
+    fin_test_assert(abs((float)$policyInv['total_amount'] - 900.00) < 0.01, "Policy invoice net total mismatch.");
+    fin_test_assert(abs((float)$policyInv['discount_amount'] - 100.00) < 0.01, "Policy invoice discount amount mismatch.");
+    fin_test_assert($policyInv['discount_reason'] === 'Sibling Concession', "Policy invoice reason mismatch.");
+
+    $policyItems = $conn->query("SELECT SUM(amount) AS gross_sum, SUM(discount_amount) AS discount_sum, SUM(amount - discount_amount) AS net_sum FROM fee_invoice_items WHERE invoice_id = {$policyInvId}")->fetch_assoc();
+    fin_test_assert(abs((float)$policyItems['gross_sum'] - 1000.00) < 0.01, "Policy invoice item gross sum mismatch.");
+    fin_test_assert(abs((float)$policyItems['discount_sum'] - 100.00) < 0.01, "Policy invoice item discount sum mismatch.");
+    fin_test_assert(abs((float)$policyItems['net_sum'] - 900.00) < 0.01, "Policy invoice item net sum mismatch.");
+
+    $policyPayRes = $feeServiceA->recordPayment($policyInvId, 900.00, 'cash', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    fin_test_assert(($policyPayRes['status'] ?? '') === 'success', "Policy invoice full payment failed: " . ($policyPayRes['message'] ?? ''));
+    $policyPaid = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$policyInvId}")->fetch_assoc();
+    fin_test_assert(abs((float)$policyPaid['paid_amount'] - 900.00) < 0.01 && $policyPaid['status'] === 'paid', "Policy invoice did not close as paid.");
+    $policyBulkDate = date('Y-m-d', strtotime('+26 days'));
+    $policyBulkRes = $feeServiceA->bulkGenerateInvoices('plan', $policyPlanId, null, 0.00, 'Grade 10', null, null, $policyBulkDate, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
+    fin_test_assert(($policyBulkRes['status'] ?? '') === 'success' && (int)$policyBulkRes['count'] >= 1, "Bulk policy invoice generation failed.");
+    $policyBulkRows = $conn->query("SELECT id, total_amount, discount_amount, discount_reason FROM fee_invoices WHERE institution_id = {$tenantA} AND fee_plan_id = {$policyPlanId} AND due_date = '{$policyBulkDate}'")->fetch_all(MYSQLI_ASSOC);
+    fin_test_assert(count($policyBulkRows) >= 1, "Bulk policy invoice rows were not created.");
+    foreach ($policyBulkRows as $bulkPolicyInv) {
+        fin_test_assert(abs((float)$bulkPolicyInv['total_amount'] - 900.00) < 0.01, "Bulk policy invoice net total mismatch.");
+        fin_test_assert(abs((float)$bulkPolicyInv['discount_amount'] - 100.00) < 0.01, "Bulk policy invoice discount mismatch.");
+        $bulkItemNet = (float)$conn->query("SELECT COALESCE(SUM(amount - discount_amount), 0) FROM fee_invoice_items WHERE invoice_id = {$bulkPolicyInv['id']}")->fetch_row()[0];
+        fin_test_assert(abs($bulkItemNet - 900.00) < 0.01, "Bulk policy invoice item net mismatch.");
+    }
+    echo "  [PASS] Plan-level concession auto-applies without personalizing student invoices\n";
+
+    echo "\n🎉 ALL 13 FINANCE & RECONCILIATION TEST CASES PASSED SUCCESSFULLY!\n";
 
 
 } catch (Throwable $e) {
@@ -925,6 +1009,7 @@ try {
             $conn->query("DELETE FROM fee_payments WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_challan_sequences WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM fee_concession_policies WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_plan_items WHERE plan_id IN (SELECT id FROM fee_plans WHERE institution_id = {$tId})");
             $conn->query("DELETE FROM fee_plans WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM global_attendance_settings WHERE institution_id = {$tId}");

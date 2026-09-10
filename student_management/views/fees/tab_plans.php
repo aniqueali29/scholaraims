@@ -137,6 +137,98 @@
     </div>
     <?php endif; ?>
 
+    <?php if (!empty($fee_plans)): ?>
+    <div class="mb-5">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <span class="badge rounded-pill px-3 py-2 fw-bold badge-fee-plans">CONCESSION POLICIES</span>
+            <small class="text-muted fees-plans-desc">Reusable plan-level discounts applied automatically to generated invoices</small>
+        </div>
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-body p-3">
+                        <?php if (!empty($concession_policies)): ?>
+                            <div class="d-flex flex-column gap-2">
+                                <?php foreach ($concession_policies as $policy): ?>
+                                    <div class="d-flex justify-content-between align-items-center border-bottom pb-2">
+                                        <div class="min-w-0 pe-3">
+                                            <div class="fw-bold text-dark small"><?php echo htmlspecialchars($policy['name'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                            <div class="text-muted small">
+                                                <?php echo htmlspecialchars($policy['fee_plan_name'], ENT_QUOTES, 'UTF-8'); ?>
+                                                <span class="mx-1">•</span>
+                                                <?php echo htmlspecialchars($policy['reason'], ENT_QUOTES, 'UTF-8'); ?>
+                                            </div>
+                                        </div>
+                                        <div class="text-end flex-shrink-0">
+                                            <div class="fw-bold text-success small">
+                                                <?php echo $policy['discount_type'] === 'percent'
+                                                    ? number_format((float)$policy['discount_value'], 2) . '%'
+                                                    : INST_CURRENCY_SYMBOL . ' ' . number_format((float)$policy['discount_value'], 2); ?>
+                                            </div>
+                                            <span class="badge rounded-pill <?php echo !empty($policy['is_active']) ? 'bg-success-subtle text-success' : 'bg-light text-muted'; ?>">
+                                                <?php echo !empty($policy['is_active']) ? 'Active' : 'Inactive'; ?>
+                                            </span>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php else: ?>
+                            <div class="text-center text-muted small py-4">No concession policies configured.</div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <form class="card border-0 shadow-sm rounded-4 h-100" method="POST" data-ajax-self="true" data-fees-submit="save-concession-policy">
+                    <div class="card-body p-3">
+                        <input type="hidden" name="action" value="save_concession_policy">
+                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label fw-bold small text-secondary">POLICY NAME</label>
+                                <input type="text" name="name" class="form-control rounded-3 border-0 bg-light" maxlength="150" placeholder="Sibling Concession" required>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-bold small text-secondary">FEE PLAN</label>
+                                <select name="fee_plan_id" class="form-select rounded-3 border-0 bg-light" required>
+                                    <option value="">Select plan...</option>
+                                    <?php foreach ($fee_plans as $plan): ?>
+                                        <option value="<?php echo (int)$plan['id']; ?>"><?php echo htmlspecialchars($plan['name'], ENT_QUOTES, 'UTF-8'); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-5">
+                                <label class="form-label fw-bold small text-secondary">TYPE</label>
+                                <select name="discount_type" class="form-select rounded-3 border-0 bg-light">
+                                    <option value="fixed">Fixed</option>
+                                    <option value="percent">Percent</option>
+                                </select>
+                            </div>
+                            <div class="col-7">
+                                <label class="form-label fw-bold small text-secondary">VALUE</label>
+                                <input type="number" step="0.01" min="0.01" name="discount_value" class="form-control rounded-3 border-0 bg-light" placeholder="10.00" required>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-bold small text-secondary">REASON</label>
+                                <input type="text" name="reason" class="form-control rounded-3 border-0 bg-light" maxlength="255" placeholder="Sibling Concession" required>
+                            </div>
+                            <div class="col-12 d-flex justify-content-between align-items-center">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="is_active" value="1" id="concessionPolicyActive" checked>
+                                    <label class="form-check-label small fw-semibold" for="concessionPolicyActive">Active</label>
+                                </div>
+                                <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold">
+                                    <i class="fas fa-save me-2"></i>Save Policy
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
+
     <!-- ── QUICK FEE TYPES (fee_structures) ──────────────── -->
     <?php if (!empty($structures)): ?>
     <div class="mt-4" data-tour="fees-structures-list">

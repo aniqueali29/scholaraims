@@ -188,6 +188,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             );
             break;
 
+        case 'save_concession_policy':
+            $response = $feeService->saveConcessionPolicy(
+                intval($_POST['fee_plan_id'] ?? 0),
+                trim($_POST['name'] ?? ''),
+                $_POST['discount_type'] ?? 'fixed',
+                floatval($_POST['discount_value'] ?? 0),
+                trim($_POST['reason'] ?? ''),
+                !empty($_POST['is_active'])
+            );
+            break;
+
         // --- Invoicing & Payments ---
         case 'create_invoice':
             $response = $feeService->createInvoice(
@@ -394,6 +405,7 @@ $sessions           = $dashboardData['sessions'];
 $departments        = $dashboardData['departments'];
 $class_list         = $dashboardData['class_list'];
 $stats              = $dashboardData['stats'];
+$concession_policies = $feeService->getConcessionPolicies();
 
 if (!$isAjax): ?>
 <!DOCTYPE html>

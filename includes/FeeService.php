@@ -318,6 +318,63 @@ class FeeService {
         }
     }
 
+    public function getConcessionPolicies(bool $activeOnly = false): array {
+        $sql = "SELECT cp.*, fp.name AS fee_plan_name
+                FROM fee_concession_policies cp
+                JOIN fee_plans fp ON fp.id = cp.fee_plan_id AND fp.institution_id = cp.institution_id
+                WHERE cp.institution_id = ?";
+        if ($activeOnly) {
+            $sql .= " AND cp.is_active = 1";
+        }
+        $sql .= " ORDER BY cp.is_active DESC, cp.name ASC";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return [];
+        $stmt->bind_param("i", $this->institutionId);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows ?: [];
+    }
+
+    public function saveConcessionPolicy(int $feePlanId, string $name, string $discountType, float $discountValue, string $reason, bool $isActive = true): array {
+        $name = trim($name);
+        $reason = trim($reason);
+        if ($feePlanId <= 0 || $name === '' || strlen($name) > 150 || $reason === '' || strlen($reason) > 255) {
+            return ['status' => 'error', 'message' => 'Concession policy name, plan, and reason are required.'];
+        }
+        if (!in_array($discountType, ['fixed', 'percent'], true)) {
+            return ['status' => 'error', 'message' => 'Invalid concession type.'];
+        }
+        if ($discountValue <= 0 || $discountValue > 10000000 || ($discountType === 'percent' && $discountValue >= 100)) {
+            return ['status' => 'error', 'message' => 'Invalid concession value.'];
+        }
+
+        $planStmt = $this->conn->prepare("SELECT id FROM fee_plans WHERE id = ? AND institution_id = ? LIMIT 1");
+        $planStmt->bind_param("ii", $feePlanId, $this->institutionId);
+        $planStmt->execute();
+        $planExists = $planStmt->get_result()->num_rows > 0;
+        $planStmt->close();
+        if (!$planExists) {
+            return ['status' => 'error', 'message' => 'Fee plan not found.'];
+        }
+
+        $active = $isActive ? 1 : 0;
+        $stmt = $this->conn->prepare(
+            "INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value, reason, is_active)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE name = VALUES(name), discount_type = VALUES(discount_type),
+                 discount_value = VALUES(discount_value), reason = VALUES(reason), is_active = VALUES(is_active)"
+        );
+        if (!$stmt) return ['status' => 'error', 'message' => 'Database error: ' . $this->conn->error];
+        $stmt->bind_param("iissdsi", $this->institutionId, $feePlanId, $name, $discountType, $discountValue, $reason, $active);
+        $stmt->execute();
+        $policyId = (int)($this->conn->insert_id ?: 0);
+        $stmt->close();
+
+        return ['status' => 'success', 'policy_id' => $policyId, 'message' => 'Concession policy saved successfully.'];
+    }
+
     /**
      * Get Fee Structures
      */
@@ -771,14 +828,14 @@ class FeeService {
             $new_plan_id = $this->conn->insert_id;
             $ins->close();
 
-            $items_stmt = $this->conn->prepare("SELECT label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order FROM fee_plan_items WHERE plan_id = ?");
+            $items_stmt = $this->conn->prepare("SELECT fee_head_id, label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order FROM fee_plan_items WHERE plan_id = ?");
             $items_stmt->bind_param("i", $sourceId);
             $items_stmt->execute();
             $items_res = $items_stmt->get_result();
 
-            $ins_item = $this->conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $ins_item = $this->conn->prepare("INSERT INTO fee_plan_items (plan_id, fee_head_id, label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             while ($item = $items_res->fetch_assoc()) {
-                $ins_item->bind_param("isdiiisii", $new_plan_id, $item['label'], $item['amount'], $item['installment_no'], $item['academic_year_no'], $item['skip_for_direct_entry'], $item['notes'], $item['is_mandatory'], $item['sort_order']);
+                $ins_item->bind_param("iisdiiisii", $new_plan_id, $item['fee_head_id'], $item['label'], $item['amount'], $item['installment_no'], $item['academic_year_no'], $item['skip_for_direct_entry'], $item['notes'], $item['is_mandatory'], $item['sort_order']);
                 $ins_item->execute();
             }
             $items_stmt->close();
@@ -838,6 +895,20 @@ class FeeService {
             }
         }
 
+        $grossAmount = $amount;
+        $discountAmount = 0.0;
+        $discountReason = null;
+        if ($feePlanId && $feePlanId > 0) {
+            $policy = $this->getActiveConcessionPolicyForPlan($feePlanId);
+            if ($policy) {
+                $discountAmount = $this->calculateConcessionAmount($grossAmount, $policy);
+                if ($discountAmount > 0) {
+                    $amount = round($grossAmount - $discountAmount, 2);
+                    $discountReason = $policy['reason'];
+                }
+            }
+        }
+
         if (empty($title) || strlen($title) > 255) return ['status' => 'error', 'message' => 'Invoice title is required (max 255 chars)'];
         if ($amount <= 0 || $amount > 10000000) return ['status' => 'error', 'message' => 'Amount must be between 0 and 10,000,000'];
 
@@ -853,8 +924,8 @@ class FeeService {
         $this->conn->begin_transaction();
         try {
             $challan_seq = $this->getNextChallanSequenceNo($this->activeSessionId);
-            $stmt = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, challan_sequence_no, token, email_sent) VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?, 1)");
-            $stmt->bind_param("iiiissdsis", $this->institutionId, $this->activeSessionId, $studentId, $feePlanId, $title, $dueDate, $amount, $consumer_number, $challan_seq, $token);
+            $stmt = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token, email_sent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?, 1)");
+            $stmt->bind_param("iiiissddssis", $this->institutionId, $this->activeSessionId, $studentId, $feePlanId, $title, $dueDate, $amount, $discountAmount, $discountReason, $consumer_number, $challan_seq, $token);
             if (!$stmt->execute()) {
                 throw new Exception($stmt->error, $this->conn->errno);
             }
@@ -894,10 +965,10 @@ class FeeService {
                 foreach ($planItems as $idx => $pItem) {
                     $isLast = ($idx === $itemCount - 1);
                     $rawAmt = (float)$pItem['amount'];
-                    if (abs($planSum - $amount) < 0.005 || $planSum <= 0.001) {
-                        $itemAmt = $isLast ? round($amount - $totalAllocated, 2) : round($rawAmt, 2);
+                    if (abs($planSum - $grossAmount) < 0.005 || $planSum <= 0.001) {
+                        $itemAmt = $isLast ? round($grossAmount - $totalAllocated, 2) : round($rawAmt, 2);
                     } else {
-                        $itemAmt = $isLast ? round($amount - $totalAllocated, 2) : round(($rawAmt / $planSum) * $amount, 2);
+                        $itemAmt = $isLast ? round($grossAmount - $totalAllocated, 2) : round(($rawAmt / $planSum) * $grossAmount, 2);
                     }
                     $totalAllocated += $itemAmt;
                     $itemCategory = !empty($pItem['head_category']) ? $pItem['head_category'] : self::classifyFeeCategory($pItem['label']);
@@ -915,6 +986,9 @@ class FeeService {
                 $itemInsStmt->execute();
             }
             $itemInsStmt->close();
+            if ($discountAmount > 0) {
+                $this->allocateInvoiceDiscountToItems($new_invoice_id, $discountAmount);
+            }
 
             $get_sname = $this->conn->prepare("SELECT name FROM students WHERE id = ? AND institution_id = ?");
             $get_sname->bind_param("ii", $studentId, $this->institutionId);
@@ -949,6 +1023,53 @@ class FeeService {
             }
             return ['status' => 'error', 'message' => 'Database error: ' . $e->getMessage()];
         }
+    }
+
+    private function getActiveConcessionPolicyForPlan(int $feePlanId): ?array {
+        $stmt = $this->conn->prepare("SELECT * FROM fee_concession_policies WHERE institution_id = ? AND fee_plan_id = ? AND is_active = 1 LIMIT 1");
+        if (!$stmt) return null;
+        $stmt->bind_param("ii", $this->institutionId, $feePlanId);
+        $stmt->execute();
+        $policy = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $policy ?: null;
+    }
+
+    private function calculateConcessionAmount(float $grossAmount, array $policy): float {
+        $value = (float)($policy['discount_value'] ?? 0);
+        if ($grossAmount <= 0 || $value <= 0) return 0.0;
+        $discount = (($policy['discount_type'] ?? '') === 'percent')
+            ? round($grossAmount * ($value / 100), 2)
+            : round($value, 2);
+        return min($discount, round($grossAmount - 0.01, 2));
+    }
+
+    private function allocateInvoiceDiscountToItems(int $invoiceId, float $discountAmount): void {
+        if ($discountAmount <= 0) return;
+        $sel = $this->conn->prepare("SELECT id, amount FROM fee_invoice_items WHERE invoice_id = ? AND institution_id = ? ORDER BY sort_order ASC, id ASC FOR UPDATE");
+        if (!$sel) return;
+        $sel->bind_param("ii", $invoiceId, $this->institutionId);
+        $sel->execute();
+        $items = $sel->get_result()->fetch_all(MYSQLI_ASSOC);
+        $sel->close();
+        if (empty($items)) return;
+
+        $sum = (float)array_sum(array_column($items, 'amount'));
+        if ($sum <= 0.001) return;
+        $allocated = 0.0;
+        $count = count($items);
+        $upd = $this->conn->prepare("UPDATE fee_invoice_items SET discount_amount = ? WHERE id = ? AND institution_id = ?");
+        if (!$upd) return;
+        foreach ($items as $idx => $item) {
+            $isLast = ($idx === $count - 1);
+            $itemDiscount = $isLast
+                ? round(max(0.0, $discountAmount - $allocated), 2)
+                : round(((float)$item['amount'] / $sum) * $discountAmount, 2);
+            $allocated += $itemDiscount;
+            $upd->bind_param("dii", $itemDiscount, $item['id'], $this->institutionId);
+            $upd->execute();
+        }
+        $upd->close();
     }
 
     /**
@@ -2238,7 +2359,7 @@ class FeeService {
 
         // 4. Total outstanding / pending balance (all active unpaid/partial/overdue invoices, NOT limited by created_at)
         $outSql = "
-            SELECT SUM(GREATEST(0, total_amount - paid_amount - COALESCE(discount_amount, 0))) AS total_pending
+            SELECT SUM(GREATEST(0, total_amount - paid_amount)) AS total_pending
             FROM fee_invoices
             WHERE institution_id = ?
               AND status IN ('unpaid', 'partial', 'overdue')
@@ -2435,7 +2556,7 @@ class FeeService {
                     if (empty($headTitle)) $headTitle = 'General Fee';
                     $catType = self::classifyFeeCategory($headTitle);
 
-                    $itemBilled = $invTotal;
+                    $itemBilled = $invTotal + $invDisc;
                     $itemDisc = $invDisc;
                     $itemNet = round(max(0.0, $itemBilled - $itemDisc), 2);
                     $itemPaid = $invPaid;
@@ -2618,7 +2739,7 @@ class FeeService {
                 i.total_amount,
                 i.paid_amount,
                 COALESCE(i.discount_amount, 0) AS discount_amount,
-                GREATEST(0, i.total_amount - i.paid_amount - COALESCE(i.discount_amount, 0)) AS balance,
+                GREATEST(0, i.total_amount - i.paid_amount) AS balance,
                 DATEDIFF(CURRENT_DATE(), i.due_date) AS days_overdue,
                 i.status,
                 s.id            AS student_id,
@@ -2632,7 +2753,7 @@ class FeeService {
             LEFT JOIN academic_sessions sess ON i.session_id = sess.id AND sess.institution_id = i.institution_id
             WHERE i.institution_id = ?
               AND i.status IN ('unpaid', 'partial', 'overdue')
-              AND (i.total_amount - i.paid_amount - COALESCE(i.discount_amount, 0)) > 0
+              AND (i.total_amount - i.paid_amount) > 0
         ";
         $defParams = [$institutionId];
         $defTypes = "i";
@@ -2873,7 +2994,7 @@ class FeeService {
                    i.total_amount,
                    i.paid_amount,
                    COALESCE(i.discount_amount, 0) AS discount_amount,
-                   GREATEST(0, i.total_amount - i.paid_amount - COALESCE(i.discount_amount, 0)) AS balance,
+                   GREATEST(0, i.total_amount - i.paid_amount) AS balance,
                    i.due_date,
                    DATEDIFF(CURRENT_DATE(), i.due_date) AS days_overdue,
                    i.status,
@@ -2887,7 +3008,7 @@ class FeeService {
             LEFT JOIN academic_sessions sess ON sess.id = i.session_id AND sess.institution_id = i.institution_id
             WHERE i.institution_id = ?
               AND i.status IN ('unpaid', 'partial', 'overdue')
-              AND (i.total_amount - i.paid_amount - COALESCE(i.discount_amount, 0)) > 0
+              AND (i.total_amount - i.paid_amount) > 0
         ";
         $params = [$institutionId];
         $types = "i";
@@ -3565,11 +3686,11 @@ class FeeService {
         $now = new DateTime('now', $this->instTz);
         $year_prefix = $now->format('y');
         $month_prefix = $now->format('m');
-        $sql_base = "INSERT IGNORE INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, challan_sequence_no, token) VALUES ";
+        $sql_base = "INSERT IGNORE INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token) VALUES ";
 
         $process_batch = function($batch) use ($sql_base) {
             if (empty($batch)) return 0;
-            $placeholders = implode(',', array_fill(0, count($batch), "(?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?)"));
+            $placeholders = implode(',', array_fill(0, count($batch), "(?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?)"));
             $final_sql = $sql_base . $placeholders;
             $stmt = $this->conn->prepare($final_sql);
 
@@ -3580,7 +3701,7 @@ class FeeService {
 
             $b_types = ''; $b_params = [];
             foreach ($batch as $row) {
-                $b_types .= "iiiissdsis";
+                $b_types .= "iiiissddssis";
                 $b_params[] = $row['institution_id'];
                 $b_params[] = $row['session_id'];
                 $b_params[] = $row['student_id'];
@@ -3588,6 +3709,8 @@ class FeeService {
                 $b_params[] = $row['title'];
                 $b_params[] = $row['due_date'];
                 $b_params[] = $row['total_amount'];
+                $b_params[] = $row['discount_amount'];
+                $b_params[] = $row['discount_reason'];
                 $b_params[] = $row['consumer_number'];
                 $b_params[] = $row['challan_sequence_no'];
                 $b_params[] = $row['token'];
@@ -3653,6 +3776,8 @@ class FeeService {
                                 $invTitle = $inv['title'];
                                 $planId = (int)($inv['fee_plan_id'] ?? 0);
                                 $bMeta = $batchByToken[$inv['token']] ?? [];
+                                $grossTotal = (float)($bMeta['gross_amount'] ?? $invTotal);
+                                $discountTotal = (float)($bMeta['discount_amount'] ?? 0.0);
                                 $isDirect = (($bMeta['admission_type'] ?? '') === 'direct_2nd_year');
 
                                 $rawPlanItems = $planItemsByPlan[$planId] ?? [];
@@ -3672,10 +3797,10 @@ class FeeService {
                                     foreach ($applicableItems as $idx => $pItem) {
                                         $isLast = ($idx === $itemCount - 1);
                                         $rawAmt = (float)$pItem['amount'];
-                                        if (abs($planSum - $invTotal) < 0.005 || $planSum <= 0.001) {
-                                            $itemAmt = $isLast ? round($invTotal - $totalAllocated, 2) : round($rawAmt, 2);
+                                        if (abs($planSum - $grossTotal) < 0.005 || $planSum <= 0.001) {
+                                            $itemAmt = $isLast ? round($grossTotal - $totalAllocated, 2) : round($rawAmt, 2);
                                         } else {
-                                            $itemAmt = $isLast ? round($invTotal - $totalAllocated, 2) : round(($rawAmt / $planSum) * $invTotal, 2);
+                                            $itemAmt = $isLast ? round($grossTotal - $totalAllocated, 2) : round(($rawAmt / $planSum) * $grossTotal, 2);
                                         }
                                         $totalAllocated += $itemAmt;
                                         $itemCat = !empty($pItem['head_category']) ? $pItem['head_category'] : self::classifyFeeCategory($pItem['label']);
@@ -3694,6 +3819,13 @@ class FeeService {
                                 }
                             }
                             $itemInsStmt->close();
+                            foreach ($createdInvoices as $inv) {
+                                $bMeta = $batchByToken[$inv['token']] ?? [];
+                                $discountTotal = (float)($bMeta['discount_amount'] ?? 0.0);
+                                if ($discountTotal > 0) {
+                                    $this->allocateInvoiceDiscountToItems((int)$inv['id'], $discountTotal);
+                                }
+                            }
                         }
                     }
                 }
@@ -3717,6 +3849,20 @@ class FeeService {
                 }
 
                 if (empty($title) || $amount <= 0) continue;
+                $grossAmount = $amount;
+                $discountAmount = 0.0;
+                $discountReason = null;
+                $rowPlanId = !empty($row['fee_plan_id']) ? (int)$row['fee_plan_id'] : null;
+                if ($rowPlanId) {
+                    $policy = $this->getActiveConcessionPolicyForPlan($rowPlanId);
+                    if ($policy) {
+                        $discountAmount = $this->calculateConcessionAmount($grossAmount, $policy);
+                        if ($discountAmount > 0) {
+                            $amount = round($grossAmount - $discountAmount, 2);
+                            $discountReason = $policy['reason'];
+                        }
+                    }
+                }
 
                 $inst_p = str_pad($this->institutionId, 3, '0', STR_PAD_LEFT);
                 $std_p = str_pad($row['id'], 5, '0', STR_PAD_LEFT);
@@ -3733,6 +3879,9 @@ class FeeService {
                     'title'               => $title,
                     'due_date'            => $dueDate,
                     'total_amount'        => $amount,
+                    'gross_amount'        => $grossAmount,
+                    'discount_amount'     => $discountAmount,
+                    'discount_reason'     => $discountReason,
                     'consumer_number'     => $consumer_number,
                     'challan_sequence_no' => $challan_seq,
                     'token'               => $token,
@@ -4099,6 +4248,7 @@ class FeeService {
             $upd->bind_param("ddsii", $new_total, $amount, $reason, $id, $this->institutionId);
             $upd->execute();
             $upd->close();
+            $this->allocateInvoiceDiscountToItems($id, $amount);
 
             $this->conn->commit();
             logAdminAction($this->conn, $this->institutionId, $userEmail, "INVOICE_DISCOUNT_APPLIED", "Applied discount of $amount on invoice #$id. Reason: $reason");

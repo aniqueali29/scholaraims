@@ -430,7 +430,7 @@ class IdCardService {
      * Calculate student fee status for ID card back side.
      */
     public static function getStudentFeeStatus(mysqli $conn, int $studentId, int $institutionId, string $feeFilter = ''): array {
-        $fSql = "SELECT SUM(total_amount - IFNULL(discount_amount, 0)) as total_payable, SUM(paid_amount) as total_paid
+        $fSql = "SELECT SUM(total_amount) as total_payable, SUM(paid_amount) as total_paid
                  FROM fee_invoices WHERE student_id = ? AND institution_id = ?";
         if (!empty($feeFilter)) {
             $fSql .= " AND title = ?";

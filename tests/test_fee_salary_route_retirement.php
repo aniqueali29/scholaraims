@@ -91,6 +91,7 @@ try {
             ini_set("display_errors", "0");
             error_reporting(0);
             $_SERVER["REQUEST_METHOD"] = "POST";
+            $_SERVER["PHP_SELF"] = "/scholaraims/student_management/license_status.php";
             $_SERVER["REMOTE_ADDR"] = "127.0.0.1";
             $_SERVER["HTTP_X_REQUESTED_WITH"] = "xmlhttprequest";
             $_POST["action"] = "' . $retiredAction . '";
@@ -104,6 +105,7 @@ try {
 
             chdir("' . addslashes(realpath(__DIR__ . '/../student_management')) . '");
             require_once "../includes/session_config.php";
+            $_SERVER["PHP_SELF"] = "/scholaraims/student_management/fees.php";
             $_SESSION["user_id"] = ' . $userId . ';
             $_SESSION["email"] = "' . $instEmail . '";
             $_SESSION["role"] = "admin";

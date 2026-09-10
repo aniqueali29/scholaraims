@@ -1184,6 +1184,38 @@
         });
     };
 
+    window.saveConcessionPolicy = function(e) {
+        e.preventDefault();
+        const form = e.target;
+        const btn = form.querySelector('button[type="submit"]');
+        const originalText = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Saving...';
+        }
+
+        const fd = new FormData(form);
+        fd.set('csrf_token', window.currentCsrfToken);
+
+        fetch('fees.php?ajax=1', { method: 'POST', body: fd })
+        .then(parseFeeResponse)
+        .then(d => {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+            if (btn) { btn.disabled = false; btn.innerHTML = originalText; }
+            if (d.status === 'success') {
+                if (typeof showToast === 'function') showToast(d.message || 'Concession policy saved.', 'success');
+                if (typeof loadModule === 'function') loadModule('fees.php?tab=structures');
+                else window.location.reload();
+            } else {
+                if (typeof showToast === 'function') showToast(d.message || 'Error saving concession policy', 'danger');
+            }
+        })
+        .catch(() => {
+            if (btn) { btn.disabled = false; btn.innerHTML = originalText; }
+            if (typeof showToast === 'function') showToast('Network error. Please try again.', 'danger');
+        });
+    };
+
     // --- BULK INVOICING ---
     window.showBulkModal = function() {
         const modal = getModal('bulkModal');
@@ -2025,6 +2057,7 @@
             if (form.dataset.feesSubmit === 'submit-create-invoice') window.submitCreateInvoice(e);
             if (form.dataset.feesSubmit === 'find-invoice-by-ref') window.findInvoiceByRef(e);
             if (form.dataset.feesSubmit === 'submit-clone-plan') window.submitClonePlan(e);
+            if (form.dataset.feesSubmit === 'save-concession-policy') window.saveConcessionPolicy(e);
             if (form.dataset.feesSubmit === 'submit-split') window.submitSplit(e);
             if (form.dataset.feesSubmit === 'submit-discount') window.submitDiscount(e);
             if (form.dataset.feesSubmit === 'submit-late-fee') window.submitLateFee(e);
