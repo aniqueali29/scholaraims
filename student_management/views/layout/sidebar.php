@@ -347,6 +347,12 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                         <span class="hide-menu">Invoices</span>
                       </a>
                     </li>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="fee_invoices.php?tab=bank_scroll" data-module="fee_invoices.php?tab=bank_scroll">
+                        <span><i class="ti ti-building-bank"></i></span>
+                        <span class="hide-menu">Bank Reconciliation</span>
+                      </a>
+                    </li>
                   <?php endif; ?>
                   <?php if ($can_see_fee_reports): ?>
                     <li class="sidebar-item">

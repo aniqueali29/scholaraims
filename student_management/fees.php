@@ -51,9 +51,19 @@ if (isset($_GET['tab']) && $_GET['tab'] === 'expenses') {
     exit;
 }
 
-$active_tab = trim($_GET['tab'] ?? 'structures');
-if (!in_array($active_tab, ['structures', 'bank_scroll'], true)) {
-    $active_tab = 'structures';
+if (isset($_GET['tab']) && $_GET['tab'] === 'bank_scroll') {
+    if (!empty($isAjax)) {
+        header('Location: ' . getAppBaseUrl() . 'student_management/fee_invoices.php?tab=bank_scroll&ajax=1', true, 302);
+    } else {
+        header('Location: ' . getAppBaseUrl() . 'invoices?tab=bank_scroll', true, 302);
+    }
+    exit;
+}
+
+$active_tab = 'structures';
+$active_subview = trim($_GET['subview'] ?? 'plans');
+if (!in_array($active_subview, ['plans', 'concessions', 'catalog'], true)) {
+    $active_subview = 'plans';
 }
 $userEmail = $_SESSION['email'] ?? '';
 $userId = (int)($_SESSION['user_id'] ?? 0);
@@ -189,13 +199,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'save_concession_policy':
+            $policyId = !empty($_POST['policy_id']) ? intval($_POST['policy_id']) : null;
             $response = $feeService->saveConcessionPolicy(
                 intval($_POST['fee_plan_id'] ?? 0),
                 trim($_POST['name'] ?? ''),
                 $_POST['discount_type'] ?? 'fixed',
                 floatval($_POST['discount_value'] ?? 0),
                 trim($_POST['reason'] ?? ''),
-                !empty($_POST['is_active'])
+                !empty($_POST['is_active']),
+                $policyId
+            );
+            break;
+
+        case 'toggle_concession_policy':
+            $response = $feeService->toggleConcessionPolicy(
+                intval($_POST['policy_id'] ?? 0)
+            );
+            break;
+
+        case 'delete_concession_policy':
+            $response = $feeService->deleteConcessionPolicy(
+                intval($_POST['policy_id'] ?? 0)
             );
             break;
 
@@ -406,6 +430,7 @@ $departments        = $dashboardData['departments'];
 $class_list         = $dashboardData['class_list'];
 $stats              = $dashboardData['stats'];
 $concession_policies = $feeService->getConcessionPolicies();
+$fee_heads           = $feeService->getFeeHeads(null, true);
 
 if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -431,29 +456,21 @@ if (!$isAjax): ?>
 
 <div class="sa-module-page finance-container">
 
-    <!-- Overview Metrics & Chart Partial -->
+    <!-- Overview Metrics & Header Partial -->
     <?php include(__DIR__ . '/views/fees/overview_metrics.php'); ?>
 
     <!-- Tabs Navigation -->
     <ul class="nav nav-pills mb-4 payroll-tabbar finance-tabbar" id="financeTabs" role="tablist">
         <li class="nav-item">
             <button class="nav-link <?= $active_tab == 'structures' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#structures">
-                <i class="fas fa-layer-group me-2"></i>Fee Structures
-            </button>
-        </li>
-        <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'bank_scroll' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#bank_scroll">
-                <i class="fas fa-university me-2"></i>Bank Scroll
+                <i class="fas fa-layer-group me-2"></i>Fee Structures &amp; Plans
             </button>
         </li>
     </ul>
 
+    <!-- Fee Plans & Structures Workspace -->
     <div class="tab-content">
-        <!-- Fee Plans & Structures Tab -->
         <?php include(__DIR__ . '/views/fees/tab_plans.php'); ?>
-
-        <!-- Bank Scroll Reconciliation Tab -->
-        <?php if (file_exists(__DIR__ . '/views/fees/tab_bank_scroll.php')) include(__DIR__ . '/views/fees/tab_bank_scroll.php'); ?>
     </div>
 
 </div>

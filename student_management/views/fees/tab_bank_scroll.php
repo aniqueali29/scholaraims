@@ -7,32 +7,64 @@
 
     <!-- KPI Metric Cards for Bank Scroll -->
     <div class="row g-3 mb-4" data-tour="fees-scroll-kpis">
-        <div class="col-md-3">
-            <div class="stat-card">
-                <div class="stat-label">Total Batches</div>
-                <div class="stat-value text-primary" id="scrollStatBatches">--</div>
-                <div class="small text-muted mt-1">Uploaded statement batches</div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 h-100 p-3 bank-kpi-card">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-uppercase fw-bold text-muted bank-kpi-label">Total Batches</span>
+                    <div class="bank-kpi-icon-wrap bg-primary-subtle text-primary rounded-circle">
+                        <i class="fas fa-layer-group"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2">
+                    <h3 class="fw-bold mb-0 text-dark bank-kpi-val" id="scrollStatBatches">--</h3>
+                    <span class="small text-muted">files</span>
+                </div>
+                <div class="small text-muted mt-1 text-truncate">Uploaded statement batches</div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="stat-card">
-                <div class="stat-label">Total Rows Scanned</div>
-                <div class="stat-value text-dark" id="scrollStatTotalRows">--</div>
-                <div class="small text-muted mt-1">Total transaction entries</div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 h-100 p-3 bank-kpi-card">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-uppercase fw-bold text-muted bank-kpi-label">Rows Scanned</span>
+                    <div class="bank-kpi-icon-wrap bg-info-subtle text-info rounded-circle">
+                        <i class="fas fa-file-invoice"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2">
+                    <h3 class="fw-bold mb-0 text-dark bank-kpi-val" id="scrollStatTotalRows">--</h3>
+                    <span class="small text-muted">entries</span>
+                </div>
+                <div class="small text-muted mt-1 text-truncate">Total transaction entries</div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="stat-card">
-                <div class="stat-label">Reconciled &amp; Posted</div>
-                <div class="stat-value text-success" id="scrollStatPosted">--</div>
-                <div class="small text-muted mt-1">Cleared fee payments</div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 h-100 p-3 bank-kpi-card">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-uppercase fw-bold text-muted bank-kpi-label">Reconciled &amp; Posted</span>
+                    <div class="bank-kpi-icon-wrap bg-success-subtle text-success rounded-circle">
+                        <i class="fas fa-check-circle"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2">
+                    <h3 class="fw-bold mb-0 text-success bank-kpi-val" id="scrollStatPosted">--</h3>
+                    <span class="small text-muted">cleared</span>
+                </div>
+                <div class="small text-muted mt-1 text-truncate">Posted to student invoices</div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="stat-card">
-                <div class="stat-label">Unresolved Exceptions</div>
-                <div class="stat-value text-danger" id="scrollStatExceptions">--</div>
-                <div class="small text-muted mt-1">Mismatched or invalid rows</div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 h-100 p-3 bank-kpi-card">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-uppercase fw-bold text-muted bank-kpi-label">Exceptions</span>
+                    <div class="bank-kpi-icon-wrap bg-danger-subtle text-danger rounded-circle">
+                        <i class="fas fa-exclamation-triangle"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2">
+                    <h3 class="fw-bold mb-0 text-danger bank-kpi-val" id="scrollStatExceptions">--</h3>
+                    <span class="small text-muted">flagged</span>
+                </div>
+                <div class="small text-muted mt-1 text-truncate">Mismatched or invalid rows</div>
             </div>
         </div>
     </div>
@@ -147,43 +179,66 @@
     </div>
 
     <!-- Batch History & Management Card -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4" id="batchListCard">
-        <div class="card-header bg-white border-0 py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div>
-                <h5 class="mb-0 fw-bold"><i class="fas fa-file-invoice-dollar text-primary me-2"></i>Bank Statement Scrolls</h5>
-                <small class="text-muted">Upload and reconcile bulk bank payment scrolls against student invoices</small>
-            </div>
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-outline-secondary rounded-pill px-3" id="btnRefreshScrollBatches">
-                    <i class="fas fa-sync-alt me-1"></i>Refresh
-                </button>
-                <button type="button" class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#uploadBankScrollModal" data-tour="fees-btn-upload-scroll">
-                    <i class="fas fa-cloud-upload-alt me-2"></i>Upload Bank Scroll (CSV)
-                </button>
+    <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden" id="batchListCard">
+        <div class="card-header bg-white border-bottom py-3 px-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <div class="d-flex align-items-center gap-2">
+                        <h5 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
+                            <i class="fas fa-file-invoice-dollar text-primary"></i>
+                            <span>Bank Statement Scrolls</span>
+                        </h5>
+                        <span class="badge rounded-pill bg-light text-secondary border count-pill" id="batchCountBadge">0 batches</span>
+                    </div>
+                    <small class="text-muted">Upload and reconcile bulk bank payment scrolls against student invoices</small>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <!-- Quick Status Filters -->
+                    <div class="d-none d-lg-flex align-items-center gap-1.5 me-1" id="bankStatusFilters">
+                        <button type="button" class="btn bank-quick-filter-btn active" data-filter="">All</button>
+                        <button type="button" class="btn bank-quick-filter-btn" data-filter="reviewed">Reviewed</button>
+                        <button type="button" class="btn bank-quick-filter-btn" data-filter="posted">Posted</button>
+                        <button type="button" class="btn bank-quick-filter-btn" data-filter="uploaded">Uploaded</button>
+                    </div>
+                    <!-- Search Input -->
+                    <div class="input-group input-group-sm rounded-pill shadow-2xs bank-search-wrap">
+                        <span class="input-group-text bg-white border-end-0 text-muted ps-3">
+                            <i class="fas fa-search"></i>
+                        </span>
+                        <input type="text" id="searchBankBatches" class="form-control border-start-0 pe-3 rounded-end-pill" placeholder="Search bank or file..." aria-label="Search batches">
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3 shadow-2xs btn-sm d-inline-flex align-items-center gap-1.5" id="btnRefreshScrollBatches">
+                        <i class="fas fa-sync-alt"></i><span>Refresh</span>
+                    </button>
+                    <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm btn-sm d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#uploadBankScrollModal" data-tour="fees-btn-upload-scroll">
+                        <i class="fas fa-cloud-upload-alt"></i><span>Upload Bank Scroll (CSV)</span>
+                    </button>
+                </div>
             </div>
         </div>
         <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0" id="bankScrollBatchesTable" data-tour="fees-scroll-table">
-                    <thead class="table-light">
+            <div class="table-responsive bank-table-responsive">
+                <table class="table table-hover align-middle mb-0 bank-scroll-batches-table" id="bankScrollBatchesTable" data-tour="fees-scroll-table">
+                    <thead class="table-light sticky-top">
                         <tr>
-                            <th class="ps-4">Batch #</th>
-                            <th>Bank Name</th>
-                            <th>Statement Date</th>
-                            <th>File Name</th>
-                            <th class="text-center">Total Rows</th>
-                            <th class="text-center">Matched</th>
-                            <th class="text-center">Exceptions</th>
-                            <th class="text-center">Posted</th>
-                            <th>Status</th>
-                            <th>Uploaded At</th>
-                            <th class="text-end pe-4">Actions</th>
+                            <th class="ps-4 text-nowrap" style="width: 85px;">Batch ID</th>
+                            <th class="text-nowrap" style="min-width: 170px;">Bank Institution</th>
+                            <th class="text-nowrap" style="min-width: 120px;">Statement Date</th>
+                            <th class="text-nowrap" style="min-width: 190px;">Original File</th>
+                            <th class="text-center text-nowrap" style="width: 75px;">Total</th>
+                            <th class="text-center text-nowrap" style="width: 85px;">Matched</th>
+                            <th class="text-center text-nowrap" style="width: 95px;">Exceptions</th>
+                            <th class="text-center text-nowrap" style="width: 85px;">Posted</th>
+                            <th class="text-nowrap" style="width: 115px;">Status</th>
+                            <th class="text-nowrap" style="min-width: 120px;">Uploaded At</th>
+                            <th class="text-end pe-4 text-nowrap" style="min-width: 140px;">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="bankScrollBatchesTbody">
                         <tr>
-                            <td colspan="11" class="text-center py-4 text-muted">
-                                <i class="fas fa-spinner fa-spin me-2"></i>Loading bank statement batches...
+                            <td colspan="11" class="text-center py-5 text-muted">
+                                <i class="fas fa-spinner fa-spin fa-2x mb-2 text-primary opacity-50 d-block"></i>
+                                <span>Loading bank statement batches...</span>
                             </td>
                         </tr>
                     </tbody>
@@ -192,4 +247,64 @@
         </div>
     </div>
 
+    <!-- 15. BANK SCROLL UPLOAD MODAL -->
+    <div class="modal fade" id="uploadBankScrollModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 rounded-4 shadow-lg">
+                <div class="modal-header border-0 pb-0 px-4 pt-4">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="p-2 rounded-circle bg-primary bg-opacity-10 text-primary">
+                            <i class="fas fa-file-csv fa-lg"></i>
+                        </div>
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0">Upload Bank Statement Scroll</h5>
+                            <p class="text-muted small mb-0">Staged scan against student fee invoices without premature mutation</p>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <form id="bankScrollUploadForm" method="POST" enctype="multipart/form-data" data-ajax-self="true" data-fees-submit="upload-bank-scroll">
+                        <input type="hidden" name="action" value="upload_bank_scroll">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Bank Name (Optional)</label>
+                            <input type="text" class="form-control rounded-3" name="bank_name" placeholder="e.g. HBL, Meezan Bank, Main Campus Bank">
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Statement / Deposit Date (Optional)</label>
+                            <input type="date" class="form-control rounded-3" name="statement_date" value="<?= date('Y-m-d') ?>">
+                            <div class="form-text small">Used as fallback if individual rows do not contain a date column.</div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label small fw-bold">Bank Scroll File (CSV) <span class="text-danger">*</span></label>
+                            <input type="file" class="form-control rounded-3" name="scroll_file" accept=".csv" required>
+                            <div class="form-text small">Standard comma-separated file (.csv). Max 10MB.</div>
+                        </div>
+
+                        <div class="p-3 bg-light rounded-3 mb-4">
+                            <div class="fw-bold small mb-1"><i class="fas fa-info-circle text-primary me-1"></i>Supported Header Aliases</div>
+                            <ul class="small text-muted mb-0 ps-3">
+                                <li><strong>Reference:</strong> <code>consumer_number</code>, <code>challan_no</code>, <code>reference_no</code>, <code>voucher_no</code>, <code>ref</code></li>
+                                <li><strong>Amount:</strong> <code>amount</code>, <code>paid_amount</code>, <code>trans_amount</code>, <code>deposit_amount</code></li>
+                                <li><strong>Date:</strong> <code>date</code>, <code>paid_date</code>, <code>transaction_date</code>, <code>value_date</code></li>
+                            </ul>
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-primary rounded-pill px-4" id="btnSubmitBankScroll">
+                                <i class="fas fa-cloud-upload-alt me-1"></i>Upload &amp; Scan Scroll
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </div>
+

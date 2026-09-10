@@ -112,6 +112,12 @@
       }
     }
 
+    if (query.includes('tab=bank_scroll')) {
+      if (file === 'fees' || file === 'finance' || file === 'fees.php') {
+        return 'fee_invoices.php?tab=bank_scroll';
+      }
+    }
+
     if (REVERSE_SHORT_NAMES[file]) {
       return REVERSE_SHORT_NAMES[file] + query;
     }

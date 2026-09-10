@@ -38,9 +38,8 @@ test.describe('Phase 4.3 — Expense Management Separation QA Suite', () => {
     // Assert Expenses tab button does not exist in #financeTabs
     await expect(page.locator('button[data-bs-target="#expenses"]')).toHaveCount(0);
 
-    // Assert only Fee Structures and Bank Scroll remain
-    await expect(page.locator('button[data-bs-target="#structures"]')).toBeVisible();
-    await expect(page.locator('button[data-bs-target="#bank_scroll"]')).toBeVisible();
+    // Assert Fee Structures workspace remains
+    await expect(page.locator('#structures')).toBeVisible();
 
     // 2. Direct visit to fees.php?tab=expenses must redirect to expense-management or expense_management.php
     await page.goto('student_management/fees.php?tab=expenses', { waitUntil: 'domcontentloaded' });

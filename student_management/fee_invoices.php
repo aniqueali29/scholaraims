@@ -51,6 +51,11 @@ $is_email_enabled = !((isset($_ENV['SMTP_ENABLED']) && $_ENV['SMTP_ENABLED'] ===
 $is_sms_enabled = !empty($sms_settings['enable_sms']) && ($sms_settings['enable_sms_fees'] ?? 1);
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
+$active_tab = trim($_GET['tab'] ?? 'invoices');
+if (!in_array($active_tab, ['invoices', 'bank_scroll'], true)) {
+    $active_tab = 'invoices';
+}
+
 // Pagination Settings
 $page = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
 $limit = isset($_GET['limit']) ? max(5, min(200, intval($_GET['limit']))) : 25;
@@ -78,12 +83,13 @@ if (!$isAjax): ?>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Invoices - Students Portal</title>
+    <title>Invoices &amp; Bank Reconciliation - Students Portal</title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/fee_invoices.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/fees.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>
 <?php endif; ?>
@@ -91,23 +97,46 @@ if (!$isAjax): ?>
 <?php if (!$isAjax) include('../includes/layout/nav.php'); ?>
 
 <link rel="stylesheet" href="assets/css/fee_invoices.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/fees.css?v=<?php echo getAssetVersion(); ?>">
 
 <div class="sa-module-page finance-container">
 
     <!-- Page Header Partial -->
     <?php include(__DIR__ . '/views/fees/invoices_header.php'); ?>
 
-    <!-- Invoice Table Card -->
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-        <div class="card-body p-0">
-            <!-- Filter Toolbar Partial -->
-            <div class="p-4 pb-2">
-                <?php include(__DIR__ . '/views/fees/invoices_toolbar.php'); ?>
-            </div>
+    <!-- Segmented Navigation Tabs: Invoices vs Bank Reconciliation -->
+    <ul class="nav nav-pills mb-4 payroll-tabbar finance-tabbar" id="invoiceTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link <?= $active_tab !== 'bank_scroll' ? 'active' : '' ?> rounded-pill px-4" id="tab-invoices-btn" data-bs-toggle="tab" data-bs-target="#invoices_tab" type="button" role="tab" aria-controls="invoices_tab" aria-selected="<?= $active_tab !== 'bank_scroll' ? 'true' : 'false' ?>">
+                <i class="fas fa-file-invoice me-2"></i>Invoices &amp; Challans
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link <?= $active_tab === 'bank_scroll' ? 'active' : '' ?> rounded-pill px-4" id="tab-bank-scroll-btn" data-bs-toggle="tab" data-bs-target="#bank_scroll" type="button" role="tab" aria-controls="bank_scroll" aria-selected="<?= $active_tab === 'bank_scroll' ? 'true' : 'false' ?>">
+                <i class="fas fa-university me-2"></i>Bank Scroll Reconciliation
+            </button>
+        </li>
+    </ul>
 
-            <!-- Table and Pagination Partial -->
-            <?php include(__DIR__ . '/views/fees/invoices_table.php'); ?>
+    <div class="tab-content" id="invoiceTabContent">
+        <!-- Invoices Tab Pane -->
+        <div class="tab-pane fade <?= $active_tab !== 'bank_scroll' ? 'show active' : '' ?>" id="invoices_tab" role="tabpanel" aria-labelledby="tab-invoices-btn">
+            <!-- Invoice Table Card -->
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+                <div class="card-body p-0">
+                    <!-- Filter Toolbar Partial -->
+                    <div class="p-4 pb-2">
+                        <?php include(__DIR__ . '/views/fees/invoices_toolbar.php'); ?>
+                    </div>
+
+                    <!-- Table and Pagination Partial -->
+                    <?php include(__DIR__ . '/views/fees/invoices_table.php'); ?>
+                </div>
+            </div>
         </div>
+
+        <!-- Bank Scroll Reconciliation Tab Pane -->
+        <?php if (file_exists(__DIR__ . '/views/fees/tab_bank_scroll.php')) include(__DIR__ . '/views/fees/tab_bank_scroll.php'); ?>
     </div>
 
 </div><!-- end finance-container -->
@@ -130,8 +159,39 @@ window.currentLimit = <?php echo (int)$limit; ?>;
 window.institutionName = <?php echo json_encode($institution['institution_name'] ?? 'ScholarAIMS'); ?>;
 window.institutionAddress = <?php echo json_encode($institution['address'] ?? ''); ?>;
 window.institutionLogo = <?php echo json_encode(!empty($institution['logo_path']) ? '../' . ltrim($institution['logo_path'], '/') : ''); ?>;
+
+(function() {
+    function setupInvoiceTabs() {
+        const tabs = document.querySelectorAll('#invoiceTabs button[data-bs-toggle="tab"]');
+        tabs.forEach(btn => {
+            if (btn.dataset.tabListenerBound) return;
+            btn.dataset.tabListenerBound = 'true';
+            btn.addEventListener('shown.bs.tab', function(e) {
+                const target = e.target.getAttribute('data-bs-target');
+                const isScroll = (target === '#bank_scroll');
+                const url = new URL(window.location.href);
+                if (isScroll) {
+                    url.searchParams.set('tab', 'bank_scroll');
+                    if (typeof window.loadScrollBatches === 'function') {
+                        window.loadScrollBatches();
+                    }
+                } else {
+                    url.searchParams.delete('tab');
+                }
+                window.history.replaceState(window.history.state, '', url);
+            });
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', setupInvoiceTabs);
+    } else {
+        setupInvoiceTabs();
+    }
+})();
 </script>
 <script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/fee_invoices.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/bank_scroll.js?v=<?php echo getAssetVersion(); ?>.1"></script>
 
 <?php 
 if (!$isAjax): ?>

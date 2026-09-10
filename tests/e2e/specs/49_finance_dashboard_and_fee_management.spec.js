@@ -74,10 +74,8 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
     // Go to Invoices shortcut
     await expect(page.locator('.btn-go-invoices')).toBeVisible();
 
-    // Functional tabs: Fee Structures and Bank Scroll
-    await expect(page.locator('#financeTabs')).toBeVisible();
-    await expect(page.locator('button[data-bs-target="#structures"]')).toBeVisible();
-    await expect(page.locator('button[data-bs-target="#bank_scroll"]')).toBeVisible();
+    // Functional workspace: Fee Structures
+    await expect(page.locator('#structures')).toBeVisible();
 
     // /finance?tab=bank_scroll query parameter activates bank scroll
     await page.goto('finance?tab=bank_scroll', { waitUntil: 'domcontentloaded' });
@@ -213,6 +211,20 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
 
     try {
       await page.goto('student_management/index.php?module=fees.php&tab=structures', { waitUntil: 'domcontentloaded' });
+      await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+
+      // Ensure structures workspace sub-tabs are visible
+      await expect(page.locator('#structuresSubTabs')).toBeVisible({ timeout: 15000 });
+
+      // Switch to Concession Policies sub-view and open offcanvas drawer
+      const concessionsTab = page.locator('[data-fees-subview="concessions"]');
+      await expect(concessionsTab).toBeVisible({ timeout: 10000 });
+      await concessionsTab.click();
+
+      // Ensure Concessions panel is active and open offcanvas
+      await expect(page.locator('#subview-concessions')).toBeVisible({ timeout: 10000 });
+      await page.locator('#subview-concessions [data-fees-action="open-concession-modal"]').first().click();
+
       await expect(page.locator('form[data-fees-submit="save-concession-policy"]')).toBeVisible({ timeout: 15000 });
 
       const form = page.locator('form[data-fees-submit="save-concession-policy"]');
@@ -231,13 +243,74 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
       await form.locator('button[type="submit"]').click();
       expect((await saveResponse).ok()).toBeTruthy();
 
-      await expect(page.locator('body')).toContainText(policyName, { timeout: 15000 });
-      await expect(page.locator('body')).toContainText(fixture.planName);
-      await expect(page.locator('body')).toContainText('10.00%');
+      // Wait for table to reload with new policy
+      await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+      await expect(page.locator('#subview-concessions')).toBeVisible({ timeout: 15000 });
+
+      await expect(page.locator('#concessionsTableBody')).toContainText(policyName, { timeout: 15000 });
+      await expect(page.locator('#concessionsTableBody')).toContainText(fixture.planName);
+      await expect(page.locator('#concessionsTableBody')).toContainText('10.00%');
 
       errorMonitor.assertNoErrors('49.05 Concession Policy Form');
     } finally {
       runFixture('cleanup');
     }
   });
+
+  test('49.06: Fee Management & Structures UI responsive QA across Desktop, Laptop, Tablet, and Mobile', async ({ page }) => {
+    test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
+    const errorMonitor = new ErrorMonitor(page);
+
+    await page.goto('student_management/index.php?module=fees.php&tab=structures', { waitUntil: 'domcontentloaded' });
+    await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+
+    // 1. Desktop Viewport (1440x900)
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(300);
+
+    const toolbar = page.locator('.fees-section-toolbar');
+    await expect(toolbar).toBeVisible();
+    await expect(toolbar.locator('.fees-heading')).toContainText('Fee Structures & Academic Plans');
+
+    // Sub-view segmented tabs exist
+    const subtabs = page.locator('#structuresSubTabs');
+    await expect(subtabs).toBeVisible();
+    await expect(page.locator('#subtab-concessions-btn')).toContainText('Concession Policies');
+
+    // Save Desktop screenshot
+    const desktopPath = path.resolve(__dirname, '../../../playwright-screenshots/fee_management_desktop_1440px.png');
+    await page.screenshot({ path: desktopPath, fullPage: true });
+
+    // 2. Laptop Viewport (1280x800)
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(200);
+    const laptopPath = path.resolve(__dirname, '../../../playwright-screenshots/fee_management_laptop_1280px.png');
+    await page.screenshot({ path: laptopPath, fullPage: false });
+
+    // 3. Tablet Viewport (768x1024)
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.waitForTimeout(200);
+    const tabletPath = path.resolve(__dirname, '../../../playwright-screenshots/fee_management_tablet_768px.png');
+    await page.screenshot({ path: tabletPath, fullPage: false });
+
+    // 4. Mobile Viewport (390x844 - iPhone 12/13/14 standard)
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+
+    // Toolbar buttons are accessible on mobile
+    const createPlanBtn = page.locator('[data-tour="fees-btn-create-plan"]');
+    await expect(createPlanBtn).toBeVisible();
+
+    // Verify no horizontal overflow on page
+    const hasHorizontalOverflow = await page.evaluate(() => {
+      return document.documentElement.scrollWidth > window.innerWidth + 5;
+    });
+    expect(hasHorizontalOverflow).toBeFalsy();
+
+    const mobilePath = path.resolve(__dirname, '../../../playwright-screenshots/fee_management_mobile_390px.png');
+    await page.screenshot({ path: mobilePath, fullPage: true });
+
+    errorMonitor.assertNoErrors('49.06 Fee Management Responsive QA');
+  });
 });
+

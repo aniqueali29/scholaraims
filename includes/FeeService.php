@@ -337,7 +337,7 @@ class FeeService {
         return $rows ?: [];
     }
 
-    public function saveConcessionPolicy(int $feePlanId, string $name, string $discountType, float $discountValue, string $reason, bool $isActive = true): array {
+    public function saveConcessionPolicy(int $feePlanId, string $name, string $discountType, float $discountValue, string $reason, bool $isActive = true, ?int $policyId = null): array {
         $name = trim($name);
         $reason = trim($reason);
         if ($feePlanId <= 0 || $name === '' || strlen($name) > 150 || $reason === '' || strlen($reason) > 255) {
@@ -360,6 +360,39 @@ class FeeService {
         }
 
         $active = $isActive ? 1 : 0;
+
+        if ($policyId !== null && $policyId > 0) {
+            $checkStmt = $this->conn->prepare("SELECT id FROM fee_concession_policies WHERE id = ? AND institution_id = ? LIMIT 1");
+            $checkStmt->bind_param("ii", $policyId, $this->institutionId);
+            $checkStmt->execute();
+            $exists = $checkStmt->get_result()->num_rows > 0;
+            $checkStmt->close();
+            if (!$exists) {
+                return ['status' => 'error', 'message' => 'Concession policy not found.'];
+            }
+
+            $dupStmt = $this->conn->prepare("SELECT id FROM fee_concession_policies WHERE institution_id = ? AND fee_plan_id = ? AND id != ? LIMIT 1");
+            $dupStmt->bind_param("iii", $this->institutionId, $feePlanId, $policyId);
+            $dupStmt->execute();
+            if ($dupStmt->get_result()->num_rows > 0) {
+                $dupStmt->close();
+                return ['status' => 'error', 'message' => 'The selected fee plan already has another concession policy assigned.'];
+            }
+            $dupStmt->close();
+
+            $stmt = $this->conn->prepare(
+                "UPDATE fee_concession_policies 
+                 SET fee_plan_id = ?, name = ?, discount_type = ?, discount_value = ?, reason = ?, is_active = ?
+                 WHERE id = ? AND institution_id = ?"
+            );
+            if (!$stmt) return ['status' => 'error', 'message' => 'Database error: ' . $this->conn->error];
+            $stmt->bind_param("issdsiii", $feePlanId, $name, $discountType, $discountValue, $reason, $active, $policyId, $this->institutionId);
+            $stmt->execute();
+            $stmt->close();
+
+            return ['status' => 'success', 'policy_id' => $policyId, 'message' => 'Concession policy updated successfully.'];
+        }
+
         $stmt = $this->conn->prepare(
             "INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value, reason, is_active)
              VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -373,6 +406,53 @@ class FeeService {
         $stmt->close();
 
         return ['status' => 'success', 'policy_id' => $policyId, 'message' => 'Concession policy saved successfully.'];
+    }
+
+    public function toggleConcessionPolicy(int $policyId): array {
+        if ($policyId <= 0) {
+            return ['status' => 'error', 'message' => 'Invalid concession policy ID.'];
+        }
+        $stmt = $this->conn->prepare("UPDATE fee_concession_policies SET is_active = IF(is_active = 1, 0, 1) WHERE id = ? AND institution_id = ?");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Database error: ' . $this->conn->error];
+        }
+        $stmt->bind_param("ii", $policyId, $this->institutionId);
+        $stmt->execute();
+        $affected = $stmt->affected_rows;
+        $stmt->close();
+
+        if ($affected > 0) {
+            $statusStmt = $this->conn->prepare("SELECT is_active FROM fee_concession_policies WHERE id = ? AND institution_id = ? LIMIT 1");
+            $statusStmt->bind_param("ii", $policyId, $this->institutionId);
+            $statusStmt->execute();
+            $newActive = (int)($statusStmt->get_result()->fetch_row()[0] ?? 0);
+            $statusStmt->close();
+            return [
+                'status' => 'success',
+                'is_active' => $newActive,
+                'message' => $newActive ? 'Concession policy enabled.' : 'Concession policy disabled.'
+            ];
+        }
+        return ['status' => 'error', 'message' => 'Concession policy not found.'];
+    }
+
+    public function deleteConcessionPolicy(int $policyId): array {
+        if ($policyId <= 0) {
+            return ['status' => 'error', 'message' => 'Invalid concession policy ID.'];
+        }
+        $stmt = $this->conn->prepare("DELETE FROM fee_concession_policies WHERE id = ? AND institution_id = ?");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Database error: ' . $this->conn->error];
+        }
+        $stmt->bind_param("ii", $policyId, $this->institutionId);
+        $stmt->execute();
+        $affected = $stmt->affected_rows;
+        $stmt->close();
+
+        if ($affected > 0) {
+            return ['status' => 'success', 'message' => 'Concession policy deleted successfully.'];
+        }
+        return ['status' => 'error', 'message' => 'Concession policy not found or already deleted.'];
     }
 
     /**
@@ -525,6 +605,9 @@ class FeeService {
         $res = $stmt->get_result();
         while ($r = $res->fetch_assoc()) {
             $r['items'] = [];
+            $r['concession_policy'] = null;
+            $r['invoice_count'] = 0;
+            $r['student_count'] = 0;
             $fee_plans[$r['id']] = $r;
         }
         $stmt->close();
@@ -549,6 +632,42 @@ class FeeService {
                 }
             }
             $stmt3->close();
+
+            // Fetch attached concession policies in bulk
+            $qConc = "SELECT cp.* FROM fee_concession_policies cp WHERE cp.institution_id = ? AND cp.fee_plan_id IN ($placeholders)";
+            $stmtConc = $this->conn->prepare($qConc);
+            if ($stmtConc) {
+                $bindTypes = "i" . $types;
+                $stmtConc->bind_param($bindTypes, $this->institutionId, ...$plan_ids);
+                $stmtConc->execute();
+                $resConc = $stmtConc->get_result();
+                while ($c = $resConc->fetch_assoc()) {
+                    if (isset($fee_plans[$c['fee_plan_id']])) {
+                        $fee_plans[$c['fee_plan_id']]['concession_policy'] = $c;
+                    }
+                }
+                $stmtConc->close();
+            }
+
+            // Fetch invoice & student usage count in bulk
+            $qInv = "SELECT fee_plan_id, COUNT(id) AS invoice_count, COUNT(DISTINCT student_id) AS student_count 
+                     FROM fee_invoices 
+                     WHERE institution_id = ? AND fee_plan_id IN ($placeholders) 
+                     GROUP BY fee_plan_id";
+            $stmtInv = $this->conn->prepare($qInv);
+            if ($stmtInv) {
+                $bindTypes = "i" . $types;
+                $stmtInv->bind_param($bindTypes, $this->institutionId, ...$plan_ids);
+                $stmtInv->execute();
+                $resInv = $stmtInv->get_result();
+                while ($inv = $resInv->fetch_assoc()) {
+                    if (isset($fee_plans[$inv['fee_plan_id']])) {
+                        $fee_plans[$inv['fee_plan_id']]['invoice_count'] = (int)$inv['invoice_count'];
+                        $fee_plans[$inv['fee_plan_id']]['student_count'] = (int)$inv['student_count'];
+                    }
+                }
+                $stmtInv->close();
+            }
         }
         return array_values($fee_plans);
     }

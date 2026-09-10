@@ -204,12 +204,15 @@
 </div>
 
 <!-- 4. FEE PLAN MODAL -->
-<div class="modal fade" id="planModal">
-    <div class="modal-dialog modal-dialog-centered modal-xl">
-        <div class="modal-content border-0 rounded-4 shadow-lg">
-            <div class="modal-header border-0 bg-light py-3">
-                <h5 class="modal-title fw-bold" id="planModalTitle"><i class="fas fa-layer-group me-2 text-primary"></i>Create Fee Plan</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+<div class="modal fade" id="planModal" tabindex="-1" aria-labelledby="planModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+        <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
+            <div class="modal-header border-bottom py-3 px-4 bg-white">
+                <h5 class="modal-title fw-bold text-dark mb-0 d-flex align-items-center gap-2" id="planModalTitle">
+                    <i class="fas fa-layer-group text-primary"></i>
+                    <span>Create Fee Plan</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
                 <form id="planForm" method="POST" data-ajax-self="true">
@@ -220,11 +223,11 @@
                     <div class="row g-3 mb-4">
                         <div class="col-md-7">
                             <label class="form-label fw-bold small text-secondary">PLAN NAME <span class="text-danger">*</span></label>
-                            <input type="text" name="name" id="planName" class="form-control rounded-3 border-0 bg-light fw-bold" placeholder="e.g. Regular Admissions 2026, Monthly Fee - CS" required maxlength="255">
+                            <input type="text" name="name" id="planName" class="form-control rounded-3 fw-bold" placeholder="e.g. Regular Admissions 2026, Monthly Fee - CS" required maxlength="255">
                         </div>
                         <div class="col-md-5">
                             <label class="form-label fw-bold small text-secondary">PLAN TYPE</label>
-                            <select name="plan_type" id="planType" class="form-select rounded-3 border-0 bg-light fw-bold">
+                            <select name="plan_type" id="planType" class="form-select rounded-3 fw-bold">
                                 <option value="admission">🚪 Admission</option>
                                 <option value="tuition">🎓 Tuition</option>
                                 <option value="monthly">📅 Monthly</option>
@@ -235,7 +238,7 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold small text-secondary">ASSIGN TO DEPT / PROGRAM</label>
-                            <select name="department_technology" id="planDeptTech" class="form-select rounded-3 border-0 bg-light">
+                            <select name="department_technology" id="planDeptTech" class="form-select rounded-3">
                                 <option value="">All Program Groups &amp; Programs</option>
                                 <?php foreach ($departments as $dept): ?>
                                     <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
@@ -249,7 +252,7 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold small text-secondary">APPLIES TO CLASS (Optional)</label>
-                            <select name="applies_to_class" id="planClass" class="form-select rounded-3 border-0 bg-light">
+                            <select name="applies_to_class" id="planClass" class="form-select rounded-3">
                                 <option value="">All Classes</option>
                                 <?php foreach ($class_list as $cls): ?>
                                     <option value="<?php echo htmlspecialchars($cls); ?>"><?php echo htmlspecialchars($cls); ?></option>
@@ -258,18 +261,26 @@
                         </div>
                         <div class="col-12">
                             <label class="form-label fw-bold small text-secondary">DESCRIPTION (Optional)</label>
-                            <input type="text" name="description" id="planDesc" class="form-control rounded-3 border-0 bg-light" placeholder="Short description for admin reference" maxlength="500">
+                            <input type="text" name="description" id="planDesc" class="form-control rounded-3" placeholder="Short description for admin reference" maxlength="500">
                         </div>
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <label class="fw-bold text-dark mb-0">Fee Line Items <span class="text-danger">*</span></label>
-                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" data-fees-action="add-plan-item">
-                            <i class="fas fa-plus me-1"></i>Add Item
+                    <div class="d-flex justify-content-between align-items-center mb-2.5">
+                        <div>
+                            <label class="fw-bold text-dark mb-0 d-flex align-items-center gap-1.5 fs-6">
+                                <i class="fas fa-list-check text-primary"></i>
+                                <span>Fee Line Items</span>
+                                <span class="text-danger">*</span>
+                            </label>
+                            <small class="text-muted" style="font-size:0.75rem;">Define each breakdown head, scheduled installment, and amount.</small>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1.5 fw-semibold shadow-xs d-inline-flex align-items-center gap-1.5" data-fees-action="add-plan-item">
+                            <i class="fas fa-plus"></i>
+                            <span>Add Item</span>
                         </button>
                     </div>
 
-                    <div class="rounded-4 overflow-hidden border fees-plan-editor-box">
+                    <div class="rounded-4 overflow-hidden border fees-plan-editor-box mb-1">
                         <div class="d-flex align-items-center px-3 py-2 fw-bold small text-uppercase text-muted fees-plan-editor-head">
                             <div class="plan-item-label-cell">Fee Item Label</div>
                             <div class="plan-item-head-cell">Fee Head</div>
@@ -278,19 +289,24 @@
                             <div class="plan-item-installment-cell">Installment #</div>
                             <div class="plan-item-direct-cell text-center" title="Exclude for Direct / Transfer Entry">Direct Skip</div>
                             <div class="plan-item-notes-cell">Notes</div>
-                            <div class="plan-item-required-cell">Required</div>
+                            <div class="plan-item-required-cell text-center">Required</div>
                             <div class="plan-item-remove-cell"></div>
                         </div>
                         <div id="planItemsContainer"></div>
                     </div>
-
-                    <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
-                        <span class="fw-bold text-dark">Total: <span id="planTotal" class="text-primary"><?php echo INST_CURRENCY_SYMBOL; ?> 0.00</span></span>
-                        <button type="button" data-fees-action="submit-plan-form" class="btn btn-primary rounded-pill px-5 fw-bold">
-                            <i class="fas fa-save me-2"></i>Save Plan
-                        </button>
-                    </div>
                 </form>
+            </div>
+            <div class="modal-footer border-top bg-light py-2.5 px-4 d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-baseline gap-2">
+                    <span class="text-secondary small fw-bold text-uppercase" style="letter-spacing:0.5px;">Plan Total:</span>
+                    <span id="planTotal" class="text-primary fw-bolder fs-5" style="font-feature-settings:'tnum';"><?php echo INST_CURRENCY_SYMBOL; ?> 0.00</span>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-light rounded-pill px-4 fw-semibold border" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" data-fees-action="submit-plan-form" class="btn btn-primary rounded-pill px-5 fw-bold shadow-sm">
+                        <i class="fas fa-save me-2"></i>Save Plan
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -763,61 +779,3 @@
     </div>
 </div>
 
-<!-- 15. BANK SCROLL UPLOAD MODAL -->
-<div class="modal fade" id="uploadBankScrollModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 rounded-4 shadow-lg">
-            <div class="modal-header border-0 pb-0 px-4 pt-4">
-                <div class="d-flex align-items-center gap-2">
-                    <div class="p-2 rounded-circle bg-primary bg-opacity-10 text-primary">
-                        <i class="fas fa-file-csv fa-lg"></i>
-                    </div>
-                    <div>
-                        <h5 class="modal-title fw-bold mb-0">Upload Bank Statement Scroll</h5>
-                        <p class="text-muted small mb-0">Staged scan against student fee invoices without premature mutation</p>
-                    </div>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-4">
-                <form id="bankScrollUploadForm" method="POST" enctype="multipart/form-data" data-ajax-self="true" data-fees-submit="upload-bank-scroll">
-                    <input type="hidden" name="action" value="upload_bank_scroll">
-                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
-
-                    <div class="mb-3">
-                        <label class="form-label small fw-bold">Bank Name (Optional)</label>
-                        <input type="text" class="form-control rounded-3" name="bank_name" placeholder="e.g. HBL, Meezan Bank, Main Campus Bank">
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label small fw-bold">Statement / Deposit Date (Optional)</label>
-                        <input type="date" class="form-control rounded-3" name="statement_date" value="<?= date('Y-m-d') ?>">
-                        <div class="form-text small">Used as fallback if individual rows do not contain a date column.</div>
-                    </div>
-
-                    <div class="mb-4">
-                        <label class="form-label small fw-bold">Bank Scroll File (CSV) <span class="text-danger">*</span></label>
-                        <input type="file" class="form-control rounded-3" name="scroll_file" accept=".csv" required>
-                        <div class="form-text small">Standard comma-separated file (.csv). Max 10MB.</div>
-                    </div>
-
-                    <div class="p-3 bg-light rounded-3 mb-4">
-                        <div class="fw-bold small mb-1"><i class="fas fa-info-circle text-primary me-1"></i>Supported Header Aliases</div>
-                        <ul class="small text-muted mb-0 ps-3">
-                            <li><strong>Reference:</strong> <code>consumer_number</code>, <code>challan_no</code>, <code>reference_no</code>, <code>voucher_no</code>, <code>ref</code></li>
-                            <li><strong>Amount:</strong> <code>amount</code>, <code>paid_amount</code>, <code>trans_amount</code>, <code>deposit_amount</code></li>
-                            <li><strong>Date:</strong> <code>date</code>, <code>paid_date</code>, <code>transaction_date</code>, <code>value_date</code></li>
-                        </ul>
-                    </div>
-
-                    <div class="d-flex justify-content-end gap-2">
-                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary rounded-pill px-4" id="btnSubmitBankScroll">
-                            <i class="fas fa-cloud-upload-alt me-1"></i>Upload &amp; Scan Scroll
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>

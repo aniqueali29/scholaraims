@@ -922,7 +922,7 @@
         function buildHeadSelect(nameAttr, selectedId) {
             const sel = document.createElement('select');
             sel.name = nameAttr;
-            sel.className = 'form-select form-select-sm rounded-3 border-0 bg-light plan-item-head-select';
+            sel.className = 'form-select form-select-sm rounded-3 plan-item-head-select';
             sel.title = 'Link to fee head catalog (optional)';
             const blank = document.createElement('option');
             blank.value = '';
@@ -957,19 +957,19 @@
         row.className = 'd-flex align-items-center px-3 py-2 border-top plan-item-row';
         row.innerHTML = `
             <div class="plan-item-label-cell">
-                <input type="text" name="item_label[]" class="form-control form-control-sm rounded-3 border-0 bg-light" placeholder="e.g. Admission Fee" value="${(label||'').replace(/"/g,'&quot;')}" required>
+                <input type="text" name="item_label[]" class="form-control form-control-sm rounded-3" placeholder="e.g. Admission Fee" value="${(label||'').replace(/"/g,'&quot;')}" required>
             </div>
             <div class="plan-item-head-cell plan-item-head-container"></div>
             <div class="plan-item-amount-cell">
-                <input type="number" step="0.01" name="item_amount[]" class="form-control form-control-sm rounded-3 border-0 bg-light plan-item-amt" placeholder="0.00" value="${parseFloat(amount||0).toFixed(2)}">
+                <input type="number" step="0.01" name="item_amount[]" class="form-control form-control-sm rounded-3 plan-item-amt" placeholder="0.00" value="${parseFloat(amount||0).toFixed(2)}">
             </div>
             <div class="plan-item-period-cell">
-                <select name="item_academic_year_no[]" class="form-select form-select-sm rounded-3 border-0 bg-light text-secondary" title="Academic Period / Year">
+                <select name="item_academic_year_no[]" class="form-select form-select-sm rounded-3 text-secondary" title="Academic Period / Year">
                     ${periodOpts}
                 </select>
             </div>
             <div class="plan-item-installment-cell">
-                <select name="item_installment_no[]" class="form-select form-select-sm rounded-3 border-0 bg-light text-secondary" title="Installment Schedule">
+                <select name="item_installment_no[]" class="form-select form-select-sm rounded-3 text-secondary" title="Installment Schedule">
                     ${instOpts}
                 </select>
             </div>
@@ -979,7 +979,7 @@
                 </div>
             </div>
             <div class="plan-item-notes-cell">
-                <input type="text" name="item_notes[]" class="form-control form-control-sm rounded-3 border-0 bg-light" placeholder="Optional note" value="${(notes||'').replace(/"/g,'&quot;')}">
+                <input type="text" name="item_notes[]" class="form-control form-control-sm rounded-3" placeholder="Optional note" value="${(notes||'').replace(/"/g,'&quot;')}">
             </div>
             <div class="plan-item-required-cell">
                 <div class="form-check d-flex justify-content-center mb-0" title="Mandatory item">
@@ -987,8 +987,8 @@
                 </div>
             </div>
             <div class="plan-item-remove-cell">
-                <button type="button" class="btn btn-sm btn-light text-danger rounded-circle p-0 d-flex align-items-center justify-content-center plan-item-remove-btn" data-fees-action="remove-plan-item" title="Remove Item">
-                    <i class="fas fa-times plan-item-remove-icon"></i>
+                <button type="button" class="btn btn-sm plan-item-remove-btn" data-fees-action="remove-plan-item" title="Remove Item">
+                    <i class="fas fa-trash-can plan-item-remove-icon"></i>
                 </button>
             </div>`;
         // Inject the DOM-built head select safely (avoids innerHTML injection from admin-controlled titles)
@@ -1135,7 +1135,7 @@
 
         window.reindexPlanItems();
 
-        const saveBtn = form.parentElement.querySelector('[data-fees-action="submit-plan-form"]');
+        const saveBtn = document.querySelector('#planModal [data-fees-action="submit-plan-form"]') || form.parentElement.querySelector('[data-fees-action="submit-plan-form"]');
         const orig = saveBtn ? saveBtn.innerHTML : '';
         if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Saving...'; }
 
@@ -1204,7 +1204,12 @@
             if (btn) { btn.disabled = false; btn.innerHTML = originalText; }
             if (d.status === 'success') {
                 if (typeof showToast === 'function') showToast(d.message || 'Concession policy saved.', 'success');
-                if (typeof loadModule === 'function') loadModule('fees.php?tab=structures');
+                const offcanvasEl = document.getElementById('concessionPolicyOffcanvas');
+                if (offcanvasEl && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+                    const oc = bootstrap.Offcanvas.getInstance(offcanvasEl);
+                    if (oc) oc.hide();
+                }
+                if (typeof loadModule === 'function') loadModule('fees.php?tab=structures&subview=concessions');
                 else window.location.reload();
             } else {
                 if (typeof showToast === 'function') showToast(d.message || 'Error saving concession policy', 'danger');
@@ -1214,6 +1219,222 @@
             if (btn) { btn.disabled = false; btn.innerHTML = originalText; }
             if (typeof showToast === 'function') showToast('Network error. Please try again.', 'danger');
         });
+    };
+
+    window.openConcessionModal = function(policy = null) {
+        const offcanvasEl = document.getElementById('concessionPolicyOffcanvas');
+        if (!offcanvasEl) return;
+        const form = document.getElementById('concessionPolicyForm');
+        const titleEl = document.getElementById('concessionOffcanvasTitle');
+        const submitText = document.getElementById('concessionSubmitBtnText');
+
+        if (form) form.reset();
+
+        if (policy && policy.id) {
+            if (titleEl) titleEl.textContent = 'Edit Concession Policy';
+            if (submitText) submitText.textContent = 'Update Policy';
+            const idInput = document.getElementById('concessionPolicyId');
+            const nameInput = document.getElementById('concessionPolicyName');
+            const planSelect = document.getElementById('concessionPolicyPlanId');
+            const typeSelect = document.getElementById('concessionPolicyType');
+            const valInput = document.getElementById('concessionPolicyValue');
+            const reasonInput = document.getElementById('concessionPolicyReason');
+            const activeCheck = document.getElementById('concessionPolicyActive');
+
+            if (idInput) idInput.value = policy.id;
+            if (nameInput) nameInput.value = policy.name || '';
+            if (planSelect) planSelect.value = policy.fee_plan_id || '';
+            if (typeSelect) typeSelect.value = policy.discount_type || 'percent';
+            if (valInput) valInput.value = policy.discount_value || '';
+            if (reasonInput) reasonInput.value = policy.reason || '';
+            if (activeCheck) activeCheck.checked = (parseInt(policy.is_active, 10) === 1);
+        } else {
+            if (titleEl) titleEl.textContent = 'Add Concession Policy';
+            if (submitText) submitText.textContent = 'Save Policy';
+            const idInput = document.getElementById('concessionPolicyId');
+            if (idInput) idInput.value = '';
+            const activeCheck = document.getElementById('concessionPolicyActive');
+            if (activeCheck) activeCheck.checked = true;
+        }
+
+        if (typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+            let oc = bootstrap.Offcanvas.getInstance(offcanvasEl);
+            if (!oc) oc = new bootstrap.Offcanvas(offcanvasEl);
+            oc.show();
+        }
+    };
+
+    window.toggleConcessionPolicy = function(policyId, triggerEl) {
+        if (!policyId) return;
+        const fd = new FormData();
+        fd.append('action', 'toggle_concession_policy');
+        fd.append('policy_id', policyId);
+        fd.append('csrf_token', window.currentCsrfToken);
+
+        fetch('fees.php?ajax=1', { method: 'POST', body: fd })
+        .then(parseFeeResponse)
+        .then(d => {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+            if (d.status === 'success') {
+                if (typeof showToast === 'function') showToast(d.message || 'Policy status updated.', 'success');
+                const row = triggerEl ? triggerEl.closest('.concession-table-row') : document.querySelector(`.concession-table-row[data-policy-id="${policyId}"]`);
+                if (row) {
+                    const isActive = parseInt(d.is_active, 10) === 1;
+                    row.setAttribute('data-status', isActive ? 'active' : 'inactive');
+                    const badge = row.querySelector('.concession-status-badge');
+                    if (badge) {
+                        badge.className = 'badge rounded-pill ' + (isActive ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-light text-muted border') + ' concession-status-badge';
+                        badge.innerHTML = `<i class="fas ${isActive ? 'fa-check-circle' : 'fa-pause-circle'} me-1"></i><span>${isActive ? 'Active' : 'Inactive'}</span>`;
+                    }
+                    if (triggerEl) {
+                        const icon = triggerEl.querySelector('i');
+                        if (icon) {
+                            icon.className = `fas ${isActive ? 'fa-toggle-on text-success' : 'fa-toggle-off text-muted'}`;
+                        }
+                        triggerEl.title = isActive ? 'Disable Policy' : 'Enable Policy';
+                    }
+                }
+            } else {
+                if (typeof showToast === 'function') showToast(d.message || 'Failed to toggle policy status.', 'danger');
+            }
+        })
+        .catch(() => {
+            if (typeof showToast === 'function') showToast('Network error while toggling policy.', 'danger');
+        });
+    };
+
+    window.deleteConcessionPolicy = function(policyId, policyName) {
+        if (!policyId) return;
+        const confirmTitle = 'Delete Concession Policy';
+        const confirmMsg = `Are you sure you want to delete the concession policy "${escapeHtml(policyName)}"? This will detach the discount rule from its fee plan.`;
+
+        const doDelete = function() {
+            const fd = new FormData();
+            fd.append('action', 'delete_concession_policy');
+            fd.append('policy_id', policyId);
+            fd.append('csrf_token', window.currentCsrfToken);
+
+            fetch('fees.php?ajax=1', { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(d => {
+                if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+                if (d.status === 'success') {
+                    if (typeof showToast === 'function') showToast(d.message || 'Concession policy deleted.', 'success');
+                    const row = document.querySelector(`.concession-table-row[data-policy-id="${policyId}"]`);
+                    if (row) row.remove();
+                    const badge = document.querySelector('#subtab-concessions-btn .count-pill');
+                    if (badge) {
+                        const remaining = document.querySelectorAll('.concession-table-row').length;
+                        badge.textContent = remaining;
+                    }
+                } else {
+                    if (typeof showToast === 'function') showToast(d.message || 'Error deleting concession policy.', 'danger');
+                }
+            })
+            .catch(() => {
+                if (typeof showToast === 'function') showToast('Network error deleting policy.', 'danger');
+            });
+        };
+
+        if (typeof smartConfirm === 'function') {
+            smartConfirm(confirmTitle, confirmMsg, doDelete);
+        } else {
+            doDelete();
+        }
+    };
+
+    window.switchStructuresSubview = function(subview) {
+        if (!subview) subview = 'plans';
+        // Update nav buttons
+        document.querySelectorAll('#structuresSubTabs [data-fees-subview]').forEach(btn => {
+            if (btn.dataset.feesSubview === subview) {
+                btn.classList.add('active');
+            } else {
+                btn.classList.remove('active');
+            }
+        });
+
+        // Hide all subview panels, show active
+        document.querySelectorAll('.fees-subview-panel').forEach(panel => {
+            panel.classList.add('d-none');
+            panel.classList.remove('active');
+        });
+        const activePanel = document.getElementById('subview-' + subview);
+        if (activePanel) {
+            activePanel.classList.remove('d-none');
+            activePanel.classList.add('active');
+        }
+
+        // Update primary action button
+        const primaryBtn = document.getElementById('structuresPrimaryBtn');
+        const plansToggle = document.getElementById('feePlansLayoutToggle');
+
+        if (primaryBtn) {
+            if (subview === 'plans') {
+                primaryBtn.dataset.feesAction = 'open-plan-modal';
+                primaryBtn.setAttribute('data-tour', 'fees-btn-create-plan');
+                primaryBtn.className = 'btn btn-fee-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2';
+                primaryBtn.innerHTML = '<i class="fas fa-layer-group"></i><span id="structuresPrimaryBtnText">Create Fee Plan</span>';
+                if (plansToggle) plansToggle.classList.remove('d-none');
+            } else if (subview === 'concessions') {
+                primaryBtn.dataset.feesAction = 'open-concession-modal';
+                primaryBtn.removeAttribute('data-tour');
+                primaryBtn.className = 'btn btn-success rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 fw-bold';
+                primaryBtn.innerHTML = '<i class="fas fa-plus"></i><span id="structuresPrimaryBtnText">Add Policy</span>';
+                if (plansToggle) plansToggle.classList.add('d-none');
+            } else if (subview === 'catalog') {
+                primaryBtn.dataset.feesAction = 'open-structure-modal';
+                primaryBtn.removeAttribute('data-tour');
+                primaryBtn.className = 'btn btn-fee-outline rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2';
+                primaryBtn.innerHTML = '<i class="fas fa-bolt"></i><span id="structuresPrimaryBtnText">Quick Fee Type</span>';
+                if (plansToggle) plansToggle.classList.add('d-none');
+            }
+        }
+
+        if (typeof window.applyStructuresLiveFilter === 'function') {
+            window.applyStructuresLiveFilter();
+        }
+    };
+
+    window.applyStructuresLiveFilter = function() {
+        const searchInput = document.getElementById('structuresLiveSearch');
+        const statusSelect = document.getElementById('structuresStatusFilter');
+        const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+        const status = statusSelect ? statusSelect.value : 'all';
+
+        const activePanel = document.querySelector('.fees-subview-panel.active');
+        if (!activePanel) return;
+
+        if (activePanel.id === 'subview-plans') {
+            document.querySelectorAll('#plansTableBody .fees-plan-row').forEach(row => {
+                const textMatch = !query || (row.dataset.searchText && row.dataset.searchText.includes(query));
+                const statusMatch = (status === 'all') || (row.dataset.status === status);
+                row.style.display = (textMatch && statusMatch) ? '' : 'none';
+            });
+            document.querySelectorAll('#plansGridView .fees-plan-grid-col').forEach(col => {
+                const title = col.querySelector('.fees-plan-title')?.textContent.toLowerCase() || '';
+                const searchText = col.dataset.searchText || '';
+                const textMatch = !query || searchText.includes(query) || title.includes(query);
+                const statusMatch = (status === 'all') || (col.dataset.status === status);
+                col.style.display = (textMatch && statusMatch) ? '' : 'none';
+            });
+        } else if (activePanel.id === 'subview-concessions') {
+            document.querySelectorAll('#concessionsTableBody .concession-table-row').forEach(row => {
+                const textMatch = !query || (row.dataset.searchText && row.dataset.searchText.includes(query));
+                const statusMatch = (status === 'all') || (row.dataset.status === status);
+                row.style.display = (textMatch && statusMatch) ? '' : 'none';
+            });
+        } else if (activePanel.id === 'subview-catalog') {
+            const activeChip = document.querySelector('.btn-category-chip.active');
+            const activeCat = activeChip ? activeChip.dataset.filterCat : 'all';
+
+            document.querySelectorAll('#catalogStructuresGrid .fee-structure-catalog-col').forEach(col => {
+                const textMatch = !query || (col.dataset.searchText && col.dataset.searchText.includes(query));
+                const statusMatch = (status === 'all') || (col.dataset.status === status);
+                const catMatch = (activeCat === 'all') || (col.dataset.cat && col.dataset.cat.toUpperCase() === activeCat.toUpperCase());
+                col.style.display = (textMatch && statusMatch && catMatch) ? '' : 'none';
+            });
+        }
     };
 
     // --- BULK INVOICING ---
@@ -1978,7 +2199,59 @@
     if (!window.feesDelegatedEventsBound) {
         window.feesDelegatedEventsBound = true;
 
+        document.addEventListener('show.bs.collapse', function(e) {
+            if (e.target && e.target.classList.contains('fees-card-collapse')) {
+                const btn = e.target.closest('.fees-plan-card')?.querySelector('.fees-card-collapse-toggle');
+                if (btn) {
+                    btn.querySelector('.show-label')?.classList.add('d-none');
+                    btn.querySelector('.hide-label')?.classList.remove('d-none');
+                }
+            }
+        });
+        document.addEventListener('hide.bs.collapse', function(e) {
+            if (e.target && e.target.classList.contains('fees-card-collapse')) {
+                const btn = e.target.closest('.fees-plan-card')?.querySelector('.fees-card-collapse-toggle');
+                if (btn) {
+                    btn.querySelector('.show-label')?.classList.remove('d-none');
+                    btn.querySelector('.hide-label')?.classList.add('d-none');
+                }
+            }
+        });
+
         document.addEventListener('click', function(e) {
+            const subviewBtn = e.target.closest('[data-fees-subview]');
+            if (subviewBtn) {
+                const sub = subviewBtn.dataset.feesSubview;
+                if (typeof window.switchStructuresSubview === 'function') {
+                    window.switchStructuresSubview(sub);
+                }
+            }
+
+            const catChip = e.target.closest('.btn-category-chip');
+            if (catChip) {
+                document.querySelectorAll('.btn-category-chip').forEach(c => c.classList.remove('active'));
+                catChip.classList.add('active');
+                if (typeof window.applyStructuresLiveFilter === 'function') {
+                    window.applyStructuresLiveFilter();
+                }
+            }
+
+            const planViewBtn = e.target.closest('[data-plans-view]');
+            if (planViewBtn) {
+                document.querySelectorAll('[data-plans-view]').forEach(b => b.classList.remove('active'));
+                planViewBtn.classList.add('active');
+                const view = planViewBtn.dataset.plansView;
+                const tableWrap = document.getElementById('plansTableView');
+                const gridWrap = document.getElementById('plansGridView');
+                if (view === 'grid') {
+                    tableWrap?.classList.add('d-none');
+                    gridWrap?.classList.remove('d-none');
+                } else {
+                    gridWrap?.classList.add('d-none');
+                    tableWrap?.classList.remove('d-none');
+                }
+            }
+
             const el = e.target.closest('[data-fees-action]');
             if (!el) return;
 
@@ -1991,6 +2264,30 @@
             if (action === 'open-structure-modal') window.openStructureModal();
             if (action === 'open-clone-modal') window.openCloneModal(el.dataset.id, el.dataset.name || '');
             if (action === 'delete-plan') window.deletePlan(el.dataset.id);
+            if (action === 'open-concession-modal') window.openConcessionModal();
+            if (action === 'edit-concession-policy') {
+                try {
+                    window.openConcessionModal(JSON.parse(el.dataset.policy || '{}'));
+                } catch(err) {
+                    if (typeof showToast === 'function') showToast('Failed to load concession details.', 'danger');
+                }
+            }
+            if (action === 'toggle-concession-policy') window.toggleConcessionPolicy(el.dataset.id, el);
+            if (action === 'delete-concession-policy') window.deleteConcessionPolicy(el.dataset.id, el.dataset.name || '');
+            if (action === 'toggle-plan-breakdown') {
+                const targetSelector = el.dataset.target;
+                if (targetSelector) {
+                    const row = document.querySelector(targetSelector);
+                    if (row) {
+                        row.classList.toggle('d-none');
+                        const icon = el.querySelector('.toggle-icon');
+                        if (icon) {
+                            icon.classList.toggle('fa-chevron-down');
+                            icon.classList.toggle('fa-chevron-up');
+                        }
+                    }
+                }
+            }
             if (action === 'open-edit-structure-modal') {
                 try {
                     window.openEditStructureModal(JSON.parse(el.dataset.structure || '{}'));
@@ -2068,12 +2365,14 @@
             if (e.target.matches('#lateFeeType')) window.toggleLateFeeUnit();
             if (e.target.matches('#feeTypeSelect')) window.autoFillInvoice(e.target);
             if (e.target.matches('#splitParts')) window.updateSplitPreview();
+            if (e.target.matches('#structuresStatusFilter')) window.applyStructuresLiveFilter();
         });
 
         document.addEventListener('input', function(e) {
             if (e.target.matches('#planItemsContainer .plan-item-amt') && typeof window.recalcPlanTotal === 'function') window.recalcPlanTotal();
             if (e.target.matches('[data-fees-input="reset-fee-dropdown"]')) window.resetFeeDropdown(e.target);
             if (e.target.matches('#stdSearchInput')) window.filterStudents(e.target);
+            if (e.target.matches('#structuresLiveSearch')) window.applyStructuresLiveFilter();
         });
 
         document.addEventListener('keydown', function(e) {
@@ -2150,35 +2449,105 @@
                 if (statPostedEl) statPostedEl.textContent = totalPosted.toLocaleString();
                 if (statExceptionsEl) statExceptionsEl.textContent = totalExceptions.toLocaleString();
 
+                const countBadge = document.getElementById('batchCountBadge');
+                if (countBadge) countBadge.textContent = `${batches.length} batch${batches.length === 1 ? '' : 'es'}`;
+
                 if (batches.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted">No bank scrolls uploaded yet. Click "Upload Bank Scroll (CSV)" to get started.</td></tr>';
+                    tbody.innerHTML = `<tr>
+                        <td colspan="11" class="text-center py-5">
+                            <div class="py-4">
+                                <div class="mb-3">
+                                    <span class="p-3 rounded-circle bg-primary-subtle text-primary d-inline-flex align-items-center justify-content-center shadow-2xs" style="width: 56px; height: 56px;">
+                                        <i class="fas fa-university fa-2x"></i>
+                                    </span>
+                                </div>
+                                <h5 class="fw-bold text-dark mb-1">No Bank Scrolls Uploaded Yet</h5>
+                                <p class="text-muted small mb-3">Upload your bank statement CSV file to automatically reconcile challan payments against student records.</p>
+                                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#uploadBankScrollModal">
+                                    <i class="fas fa-cloud-upload-alt me-1.5"></i>Upload Bank Scroll (CSV)
+                                </button>
+                            </div>
+                        </td>
+                    </tr>`;
                     return;
                 }
 
                 let html = '';
                 batches.forEach(b => {
-                    const statusBadge = b.status === 'posted'
-                        ? '<span class="badge bg-success rounded-pill px-3 py-1">Posted</span>'
-                        : (b.status === 'reviewed' ? '<span class="badge bg-primary rounded-pill px-3 py-1">Reviewed</span>' : '<span class="badge bg-secondary rounded-pill px-3 py-1">Uploaded</span>');
+                    const totalRows = parseInt(b.total_rows || 0, 10);
+                    const matchedRows = parseInt(b.matched_rows || 0, 10);
+                    const excRows = parseInt(b.exception_rows || 0, 10);
+                    const postedRows = parseInt(b.posted_rows || 0, 10);
 
-                    html += `<tr>
-                        <td class="ps-4 fw-bold">#${b.id}</td>
-                        <td>${escapeHtml(b.bank_name || 'N/A')}</td>
-                        <td>${escapeHtml(b.statement_date || 'N/A')}</td>
-                        <td class="fw-semibold text-truncate bank-scroll-filename-cell" title="${escapeHtml(b.original_filename)}">${escapeHtml(b.original_filename)}</td>
-                        <td class="text-center fw-bold">${parseInt(b.total_rows || 0, 10)}</td>
-                        <td class="text-center text-success fw-bold">${parseInt(b.matched_rows || 0, 10)}</td>
-                        <td class="text-center text-danger fw-bold">${parseInt(b.exception_rows || 0, 10)}</td>
-                        <td class="text-center text-primary fw-bold">${parseInt(b.posted_rows || 0, 10)}</td>
+                    let statusBadge = '';
+                    if (b.status === 'posted') {
+                        statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 fw-semibold"><i class="fas fa-check-double me-1"></i>Posted</span>';
+                    } else if (b.status === 'reviewed') {
+                        statusBadge = '<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 fw-semibold"><i class="fas fa-tasks me-1"></i>Reviewed</span>';
+                    } else {
+                        statusBadge = '<span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2.5 py-1 fw-semibold"><i class="fas fa-clock me-1"></i>Uploaded</span>';
+                    }
+
+                    const excBadge = excRows > 0
+                        ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>${excRows}</span>`
+                        : `<span class="text-muted small fw-semibold">0</span>`;
+
+                    const postBadge = postedRows > 0
+                        ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 fw-bold"><i class="fas fa-check me-1"></i>${postedRows}</span>`
+                        : `<span class="text-muted small fw-semibold">0</span>`;
+
+                    const matchedBadge = matchedRows > 0
+                        ? `<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 fw-bold"><i class="fas fa-check-circle me-1"></i>${matchedRows}</span>`
+                        : `<span class="text-muted small fw-semibold">0</span>`;
+
+                    html += `<tr class="bank-batch-row" data-batch-status="${escapeHtml(b.status || '')}" data-search-text="${escapeHtml(b.bank_name || '')} ${escapeHtml(b.original_filename || '')} #${b.id}">
+                        <td class="ps-4">
+                            <span class="badge bg-light text-primary border font-monospace px-2.5 py-1.5 fw-bold">#${b.id}</span>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2.5">
+                                <div class="bank-avatar-sm rounded-circle d-flex align-items-center justify-content-center bg-primary-subtle text-primary flex-shrink-0">
+                                    <i class="fas fa-university"></i>
+                                </div>
+                                <div class="d-flex flex-column">
+                                    <span class="fw-bold text-dark d-block mb-0 bank-entity-title">${escapeHtml(b.bank_name || 'Bank Statement')}</span>
+                                    <span class="text-muted font-monospace small" style="font-size: 0.75rem;">Batch Ref #${b.id}</span>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="text-secondary small fw-semibold d-inline-flex align-items-center gap-1.5">
+                                <i class="far fa-calendar-alt opacity-75 text-primary"></i>${escapeHtml(b.statement_date || 'N/A')}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="fas fa-file-csv text-success fa-lg flex-shrink-0"></i>
+                                <span class="fw-semibold text-truncate bank-scroll-filename-cell text-dark" title="${escapeHtml(b.original_filename)}">${escapeHtml(b.original_filename)}</span>
+                            </div>
+                        </td>
+                        <td class="text-center">
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1 fw-bold font-monospace">${totalRows}</span>
+                        </td>
+                        <td class="text-center">${matchedBadge}</td>
+                        <td class="text-center">${excBadge}</td>
+                        <td class="text-center">${postBadge}</td>
                         <td>${statusBadge}</td>
-                        <td class="small text-muted">${escapeHtml((b.created_at || '').substring(0, 16))}</td>
+                        <td>
+                            <div class="d-flex flex-column">
+                                <span class="small fw-semibold text-dark">${escapeHtml((b.created_at || '').substring(0, 10))}</span>
+                                <span class="text-muted small" style="font-size:0.75rem;">${escapeHtml((b.created_at || '').substring(11, 16))}</span>
+                            </div>
+                        </td>
                         <td class="text-end pe-4">
-                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 me-1 btn-review-batch" data-batch-id="${b.id}">
-                                <i class="fas fa-tasks me-1"></i>Review
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 btn-export-exceptions" data-batch-id="${b.id}" title="Download Exceptions">
-                                <i class="fas fa-file-download"></i>
-                            </button>
+                            <div class="d-inline-flex align-items-center justify-content-end gap-1.5">
+                                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1.5 shadow-2xs d-inline-flex align-items-center gap-1.5 btn-review-batch" data-batch-id="${b.id}">
+                                    <i class="fas fa-tasks"></i><span>Reconcile</span>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-1.5 btn-export-exceptions" data-batch-id="${b.id}" title="Download Exceptions CSV">
+                                    <i class="fas fa-download"></i>
+                                </button>
+                            </div>
                         </td>
                     </tr>`;
                 });

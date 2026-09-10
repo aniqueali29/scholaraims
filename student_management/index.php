@@ -41,6 +41,14 @@ if (PHP_SAPI !== 'cli' && empty($_GET['ajax']) && (!isset($_SERVER['HTTP_X_REQUE
       exit;
     }
   }
+  // Legacy bank_scroll tab redirection
+  if (isset($_GET['tab']) && $_GET['tab'] === 'bank_scroll') {
+    $reqMod = basename($_GET['module'] ?? '');
+    if (in_array($reqMod, ['fees.php', 'fees'], true)) {
+      header('Location: ' . getAppBaseUrl() . 'invoices?tab=bank_scroll', true, 302);
+      exit;
+    }
+  }
   // Legacy finance-dashboard redirection
   $reqMod = basename($_GET['module'] ?? '');
   if (in_array($reqMod, ['finance_dashboard.php', 'finance_dashboard'], true)) {
