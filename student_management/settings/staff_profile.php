@@ -14,6 +14,8 @@ require_once('../../includes/StaffService.php');
 
 $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest';
 
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['success' => false, 'message' => 'Unauthorized']);
+
 if (!checkPermission('staff_management')) {
     if ($isAjax) {
         http_response_code(403);

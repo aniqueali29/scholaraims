@@ -6,12 +6,15 @@
 
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/QuizService.php');
 
 // Identify Student
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
+
 $student_id = getStudentIdForSession($conn);
 
 if (!$student_id) {
@@ -26,7 +29,7 @@ if (!$attempt_id) {
     die('<div class="alert alert-danger">Invalid Attempt ID.</div>');
 }
 
-$institution = requireInstitutionApproval($conn, '../auth/login.php');
+$institution = requireInstitutionApproval($conn, getLoginUrl());
 $institution_id = (int)$institution['id'];
 $active_session_id = (int)($institution['active_session_id'] ?? -1);
 

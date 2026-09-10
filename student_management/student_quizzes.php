@@ -6,12 +6,15 @@
 
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/QuizService.php');
 
-$institution = requireInstitutionApproval($conn, '../auth/login.php');
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
+
+$institution = requireInstitutionApproval($conn, getLoginUrl());
 $institution_id = (int)$institution['id'];
 
 if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'student' && (empty($_SESSION['is_demo']) || $_SESSION['is_demo'] !== true))) {

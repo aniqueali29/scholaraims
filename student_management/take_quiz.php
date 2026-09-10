@@ -14,6 +14,8 @@ require_once('../includes/app_context.php');
 require_once('../includes/QuizService.php');
 
 // 1. Identify Student
+requireLogin($_SERVER['REQUEST_URI'] ?? null, isset($_POST['action']), ['status' => 'error', 'message' => 'Access Denied']);
+
 $student_id = getStudentIdForSession($conn);
 if (!$student_id) {
     if (isset($_POST['action'])) {
@@ -26,7 +28,7 @@ if (!$student_id) {
 }
 
 // 2. Require Approved Institution
-$institution = requireInstitutionApproval($conn, '../auth/login.php');
+$institution = requireInstitutionApproval($conn, getLoginUrl());
 $institution_id = (int)$institution['id'];
 $active_session_id = (int)($institution['active_session_id'] ?? -1);
 
