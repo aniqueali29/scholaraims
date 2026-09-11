@@ -594,40 +594,15 @@ try {
     echo "  [PASS] Multi-tenant boundary isolation strictly enforced across all finance paths\n";
 
     // -----------------------------------------------------------------
-    // CASE 11: Bank Scroll Upload & Reconciliation Lifecycle (Phase 6)
+    // CASE 11: Bank Scroll Retirement Safety & Fallback Verification
     // -----------------------------------------------------------------
-    echo "--- Case 11: Bank Scroll Upload & Reconciliation Lifecycle (Phase 6) ---\n";
+    echo "--- Case 11: Bank Scroll Retirement Safety & Fallback Verification ---\n";
     $consA1 = "CONS-A1-{$suffix}";
-    $consA2 = "CONS-A2-{$suffix}";
-    $consA3 = "CONS-A3-{$suffix}";
-    $consA4 = "CONS-A4-{$suffix}";
-    $consB1 = "CONS-B1-{$suffix}";
 
-    // Seed Invoice A1: Exact match candidate (500.00)
-    $invA1Res = $feeServiceA->createInvoice($studentA1, 'Scroll Match Test 1', 500.00, $normalDueDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    // Seed Invoice A1: Exact candidate (500.00)
+    $invA1Res = $feeServiceA->createInvoice($studentA1, 'Retirement Test Invoice', 500.00, $normalDueDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA]);
     $invA1Id = (int)$invA1Res['invoice_id'];
     $conn->query("UPDATE fee_invoices SET consumer_number = '{$consA1}' WHERE id = {$invA1Id}");
-
-    // Seed Invoice A2: Partial match candidate (800.00)
-    $invA2Res = $feeServiceA->createInvoice($studentA2, 'Scroll Partial Test 2', 800.00, $normalDueDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA]);
-    $invA2Id = (int)$invA2Res['invoice_id'];
-    $conn->query("UPDATE fee_invoices SET consumer_number = '{$consA2}' WHERE id = {$invA2Id}");
-
-    // Seed Invoice A3: Fully paid candidate (300.00)
-    $invA3Res = $feeServiceA->createInvoice($studentA1, 'Scroll Paid Test 3', 300.00, $normalDueDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA]);
-    $invA3Id = (int)$invA3Res['invoice_id'];
-    $conn->query("UPDATE fee_invoices SET consumer_number = '{$consA3}' WHERE id = {$invA3Id}");
-    $feeServiceA->recordPayment($invA3Id, 300.00, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
-
-    // Seed Invoice A4: Overpayment candidate (250.00)
-    $invA4Res = $feeServiceA->createInvoice($studentA2, 'Scroll Overpay Test 4', 250.00, $normalDueDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA]);
-    $invA4Id = (int)$invA4Res['invoice_id'];
-    $conn->query("UPDATE fee_invoices SET consumer_number = '{$consA4}' WHERE id = {$invA4Id}");
-
-    // Seed Tenant B Invoice: for tenant isolation test
-    $invB1Res = $feeServiceB->createInvoice($studentB1, 'Scroll Tenant B Test', 500.00, $normalDueDate, null, $adminUserB, $uEmailB, ['institution_name' => $nameB]);
-    $invB1Id = (int)$invB1Res['invoice_id'];
-    $conn->query("UPDATE fee_invoices SET consumer_number = '{$consB1}' WHERE id = {$invB1Id}");
 
     // Seed Daybook chart of accounts for Tenant A so automated BRV hook posts real vouchers
     require_once __DIR__ . '/../includes/DaybookService.php';
@@ -654,66 +629,39 @@ try {
     $daybookA->saveAccountMapping('fee_bank', $bankAccA);
     $daybookA->saveAccountMapping('fee_income', $incAccA);
 
-    // Create CSV 1 in temporary storage
-    $csvPath1 = sys_get_temp_dir() . DIRECTORY_SEPARATOR . "bank_scroll_test_1_{$suffix}.csv";
-    $csvContent1 = "consumer_number,paid_amount,paid_date\n"
-        . "{$consA1},500.00,2026-09-01\n"
-        . "{$consA2},350.00,2026-09-02\n"
-        . "{$consA3},300.00,2026-09-03\n"
-        . "UNKNOWN_REF_99999,400.00,2026-09-04\n"
-        . "{$consA1},-50.00,2026-09-05\n"
-        . "{$consA4},600.00,2026-09-06\n"
-        . "{$consA1},500.00,2026-09-01\n";
-    file_put_contents($csvPath1, $csvContent1);
-
-    $fileUpload1 = [
+    // 1. Verify bank scroll upload fails safely with disabled message
+    $dummyFile = [
         'name'     => "bank_scroll_1.csv",
         'type'     => 'text/csv',
-        'tmp_name' => $csvPath1,
+        'tmp_name' => __FILE__,
         'error'    => UPLOAD_ERR_OK,
-        'size'     => strlen($csvContent1)
+        'size'     => 100
     ];
+    $uploadRes = $feeServiceA->uploadBankScroll($dummyFile, $adminUserA, 'Test Bank Alfalah', '2026-09-01');
+    fin_test_assert(($uploadRes['status'] ?? '') === 'error', "uploadBankScroll did not return error");
+    fin_test_assert(stripos($uploadRes['message'] ?? '', 'disabled') !== false, "uploadBankScroll error message missing 'disabled'");
+    echo "  [PASS] uploadBankScroll fails safely with disabled notification\n";
 
-    // 1. Upload scan
-    $uploadRes1 = $feeServiceA->uploadBankScroll($fileUpload1, $adminUserA, 'Test Bank Alfalah', '2026-09-01');
-    fin_test_assert(($uploadRes1['status'] ?? '') === 'success', "Failed to upload bank scroll: " . ($uploadRes1['message'] ?? ''));
-    $batch1Id = (int)$uploadRes1['batch_id'];
-    fin_test_assert((int)$uploadRes1['total_rows'] === 7, "Expected 7 total rows, got " . $uploadRes1['total_rows']);
-    fin_test_assert((int)$uploadRes1['matched_rows'] === 2, "Expected 2 matched rows (1 matched + 1 partial), got " . $uploadRes1['matched_rows']);
-    fin_test_assert((int)$uploadRes1['exception_rows'] === 5, "Expected 5 exception rows, got " . $uploadRes1['exception_rows']);
+    // 2. Verify bank scroll posting fails safely
+    $postRes = $feeServiceA->postBankScrollRows(1, [1], $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    fin_test_assert(($postRes['status'] ?? '') === 'error', "postBankScrollRows did not return error");
+    fin_test_assert(stripos($postRes['message'] ?? '', 'disabled') !== false, "postBankScrollRows error message missing 'disabled'");
+    echo "  [PASS] postBankScrollRows fails safely with disabled notification\n";
 
-    // 2. Verify Upload scan does NOT mutate invoice/payment balances
-    $chkA1 = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$invA1Id}")->fetch_assoc();
-    $chkA2 = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$invA2Id}")->fetch_assoc();
-    fin_test_assert((float)$chkA1['paid_amount'] === 0.0 && $chkA1['status'] === 'unpaid', "Upload scan prematurely mutated invoice A1 balance!");
-    fin_test_assert((float)$chkA2['paid_amount'] === 0.0 && $chkA2['status'] === 'unpaid', "Upload scan prematurely mutated invoice A2 balance!");
-    echo "  [PASS] Upload scan does not mutate invoice or payment balances\n";
+    // 3. Verify batch and exception listings return empty/null
+    $batchesRes = $feeServiceA->getBankScrollBatches();
+    fin_test_assert(empty($batchesRes['batches']) && $batchesRes['total'] === 0, "getBankScrollBatches should return 0 batches");
+    $excCsv = $feeServiceA->exportBankScrollExceptions(1);
+    fin_test_assert($excCsv === null, "exportBankScrollExceptions should return null");
+    echo "  [PASS] getBankScrollBatches and exportBankScrollExceptions return empty/null results\n";
 
-    // 3. Verify individual row match statuses
-    $rows1 = $feeServiceA->getBankScrollBatchRows($batch1Id);
-    fin_test_assert(count($rows1) === 7, "Expected 7 batch rows retrieved");
-    fin_test_assert($rows1[0]['match_status'] === 'matched' && (int)$rows1[0]['matched_invoice_id'] === $invA1Id, "Row 1 was not matched to Invoice A1");
-    fin_test_assert($rows1[1]['match_status'] === 'partial' && (int)$rows1[1]['matched_invoice_id'] === $invA2Id, "Row 2 was not flagged as partial for Invoice A2");
-    fin_test_assert($rows1[2]['match_status'] === 'duplicate', "Row 3 (already paid) was not flagged as duplicate");
-    fin_test_assert($rows1[3]['match_status'] === 'unmatched', "Row 4 (unknown reference) was not flagged as unmatched");
-    fin_test_assert($rows1[4]['match_status'] === 'invalid', "Row 5 (negative amount) was not flagged as invalid");
-    fin_test_assert($rows1[5]['match_status'] === 'invalid' && stripos($rows1[5]['exception_reason'] ?? '', 'Overpayment') !== false, "Row 6 (overpayment) was not flagged as overpayment exception");
-    fin_test_assert($rows1[6]['match_status'] === 'duplicate', "Row 7 (duplicate in batch) was not flagged as duplicate");
-    echo "  [PASS] Row matching engine accurately identified matched, partial, duplicate, unmatched, invalid, and overpayment rows\n";
+    // 4. Verify standard invoice payment via bank_transfer still works and triggers Daybook BRV
+    $payRes = $feeServiceA->recordPayment($invA1Id, 500.00, 'bank_transfer', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    fin_test_assert(($payRes['status'] ?? '') === 'success', "Standard bank_transfer fee payment failed");
+    $payRowA1 = $conn->query("SELECT id, payment_method FROM fee_payments WHERE invoice_id = {$invA1Id} AND status = 'captured'")->fetch_assoc();
+    fin_test_assert($payRowA1 !== null && $payRowA1['payment_method'] === 'bank_transfer', "Fee payment record not found or wrong method");
 
-    // 4. Posting matched row creates payment and updates invoice
-    $postRes1 = $feeServiceA->postBankScrollRows($batch1Id, [(int)$rows1[0]['id']], $adminUserA, $uEmailA, ['institution_name' => $nameA]);
-    fin_test_assert(($postRes1['status'] ?? '') === 'success', "Posting matched row failed: " . ($postRes1['message'] ?? ''));
-    fin_test_assert((int)$postRes1['posted_count'] === 1, "Expected 1 posted row");
-
-    $chkA1After = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$invA1Id}")->fetch_assoc();
-    fin_test_assert(abs((float)$chkA1After['paid_amount'] - 500.00) < 0.01 && $chkA1After['status'] === 'paid', "Invoice A1 was not marked as paid after posting");
-    $payRowA1 = $conn->query("SELECT id, payment_method, payment_date FROM fee_payments WHERE invoice_id = {$invA1Id} AND status = 'captured'")->fetch_assoc();
-    fin_test_assert($payRowA1 !== null, "No fee_payments record created for posted bank row");
-    fin_test_assert($payRowA1['payment_method'] === 'bank_transfer', "Payment method was not bank_transfer");
-    fin_test_assert($payRowA1['payment_date'] === '2026-09-01', "Payment date did not preserve bank statement date 2026-09-01");
-
-    // Verify Daybook BRV hook created a voucher
+    // Verify Daybook BRV voucher created
     $vChkRes = $conn->query("
         SELECT v.id, v.voucher_no, vt.type_code
         FROM accounting_vouchers v
@@ -721,77 +669,9 @@ try {
         WHERE v.institution_id = {$tenantA} AND v.source_module = 'fee_payment' AND v.source_id = {$payRowA1['id']}
     ");
     $vChk = $vChkRes ? $vChkRes->fetch_assoc() : null;
-    fin_test_assert($vChk !== null, "Automated accounting voucher record not found for posted bank payment");
-    fin_test_assert($vChk['type_code'] === 'BRV', "Automated accounting voucher for bank payment was not BRV");
-    echo "  [PASS] Posting matched row created bank_transfer payment with statement date, marked invoice paid, and triggered Daybook BRV\n";
+    fin_test_assert($vChk !== null && $vChk['type_code'] === 'BRV', "Automated BRV accounting voucher not found for bank payment");
+    echo "  [PASS] Standard fee payment via bank_transfer continues working and generates Daybook BRV vouchers\n";
 
-    // 5. Posting partial row creates partial payment and leaves balance
-    $postRes2 = $feeServiceA->postBankScrollRows($batch1Id, [(int)$rows1[1]['id']], $adminUserA, $uEmailA, ['institution_name' => $nameA]);
-    fin_test_assert(($postRes2['status'] ?? '') === 'success', "Posting partial row failed");
-    fin_test_assert((int)$postRes2['posted_count'] === 1, "Expected 1 partial row posted");
-    $chkA2After = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$invA2Id}")->fetch_assoc();
-    fin_test_assert(abs((float)$chkA2After['paid_amount'] - 350.00) < 0.01 && $chkA2After['status'] === 'partial', "Invoice A2 was not marked as partial with 350.00 paid");
-    echo "  [PASS] Posting partial row updated invoice paid_amount to 350.00 and left status as partial\n";
-
-    // 6. Idempotency test: Re-posting already posted rows
-    $repostRes = $feeServiceA->postBankScrollRows($batch1Id, [(int)$rows1[0]['id'], (int)$rows1[1]['id']], $adminUserA, $uEmailA, ['institution_name' => $nameA]);
-    fin_test_assert((int)$repostRes['posted_count'] === 0 && (int)$repostRes['skipped_count'] === 2, "Re-posting was not idempotent (did not skip already posted rows)");
-    $countPaymentsA1 = (int)$conn->query("SELECT COUNT(*) FROM fee_payments WHERE invoice_id = {$invA1Id} AND status = 'captured'")->fetch_row()[0];
-    fin_test_assert($countPaymentsA1 === 1, "Duplicate payments created on idempotent re-post!");
-    echo "  [PASS] Re-posting same row is idempotent and creates zero duplicate payments\n";
-
-    // 7. Duplicate bank reference detection across batches
-    $csvPath2 = sys_get_temp_dir() . DIRECTORY_SEPARATOR . "bank_scroll_test_2_{$suffix}.csv";
-    $csvContent2 = "reference_no,amount,date\n"
-        . "{$consA1},500.00,2026-09-01\n";
-    file_put_contents($csvPath2, $csvContent2);
-    $uploadRes2 = $feeServiceA->uploadBankScroll([
-        'name'     => 'bank_scroll_2.csv',
-        'type'     => 'text/csv',
-        'tmp_name' => $csvPath2,
-        'error'    => UPLOAD_ERR_OK,
-        'size'     => strlen($csvContent2)
-    ], $adminUserA, 'Test Bank', '2026-09-01');
-    $batch2Id = (int)$uploadRes2['batch_id'];
-    $rows2 = $feeServiceA->getBankScrollBatchRows($batch2Id);
-    fin_test_assert(count($rows2) === 1 && $rows2[0]['match_status'] === 'duplicate', "Transaction already posted in batch 1 was not detected as duplicate in batch 2");
-    echo "  [PASS] Duplicate transaction reference across batches detected and marked as duplicate\n";
-
-    // 8. Exception CSV export contains only exception rows
-    $exceptionCsv = $feeServiceA->exportBankScrollExceptions($batch1Id);
-    fin_test_assert($exceptionCsv !== null, "Exception CSV export returned null");
-    fin_test_assert(strpos($exceptionCsv, 'Row Number') !== false, "Exception CSV missing header");
-    fin_test_assert(strpos($exceptionCsv, 'UNKNOWN_REF_99999') !== false, "Exception CSV missing unmatched row");
-    fin_test_assert(strpos($exceptionCsv, 'Overpayment') !== false, "Exception CSV missing overpayment row");
-    fin_test_assert(strpos($exceptionCsv, "{$consA2},350.00") === false, "Exception CSV erroneously contains posted partial row 2!");
-    fin_test_assert(strpos($exceptionCsv, "1,{$consA1}") === false, "Exception CSV erroneously contains posted matched row 1!");
-    fin_test_assert(strpos($exceptionCsv, "7,{$consA1}") !== false, "Exception CSV missing duplicate exception row 7!");
-    echo "  [PASS] Exception CSV contains only exception rows and excludes posted/matched rows\n";
-
-    // 9. Multi-Tenant Isolation: Tenant B cannot match or post Tenant A invoice
-    $csvPathB = sys_get_temp_dir() . DIRECTORY_SEPARATOR . "bank_scroll_test_b_{$suffix}.csv";
-    $csvContentB = "challan_no,paid_amount,paid_date\n"
-        . "{$consA2},450.00,2026-09-07\n";
-    file_put_contents($csvPathB, $csvContentB);
-    $uploadResB = $feeServiceB->uploadBankScroll([
-        'name'     => 'bank_scroll_b.csv',
-        'type'     => 'text/csv',
-        'tmp_name' => $csvPathB,
-        'error'    => UPLOAD_ERR_OK,
-        'size'     => strlen($csvContentB)
-    ], $adminUserB, 'Tenant B Bank');
-    $batchBId = (int)$uploadResB['batch_id'];
-    $rowsB = $feeServiceB->getBankScrollBatchRows($batchBId);
-    fin_test_assert(count($rowsB) === 1 && $rowsB[0]['match_status'] === 'unmatched', "Tenant B was able to match Tenant A invoice!");
-
-    // Tenant B cannot post Tenant A batch
-    $crossPost = $feeServiceB->postBankScrollRows($batch1Id, [], $adminUserB, $uEmailB, ['institution_name' => $nameB]);
-    fin_test_assert(($crossPost['status'] ?? '') === 'error', "Tenant B was allowed to post Tenant A batch!");
-    echo "  [PASS] Multi-tenant isolation verified: Tenant B cannot match or post Tenant A bank scrolls\n";
-
-    @unlink($csvPath1);
-    @unlink($csvPath2);
-    @unlink($csvPathB);
 
     // -----------------------------------------------------------------
     // CASE 12: Item-Level Payment Allocation

@@ -23,10 +23,11 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/ui_typography.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/ui_components.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/finance_help.css?v=<?php echo getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/vendors/driverjs/driver.css?v=<?php echo getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/finance_tour.css?v=<?php echo getAssetVersion(); ?>">
+    <?php include __DIR__ . '/../layout/direct_entry_tour_head.php'; ?>
 </head>
 <body class="bg-light">
 <?php else: ?>
@@ -104,7 +105,7 @@ if (!$isAjax): ?>
             <a class="fh-nav-chip chip-dashboard" data-target="sec-dashboard"><i class="fas fa-chart-pie"></i> Dashboard</a>
             <a class="fh-nav-chip chip-fees" data-target="sec-fees"><i class="fas fa-receipt"></i> Fee Collection</a>
             <a class="fh-nav-chip chip-challan" data-target="sec-challan"><i class="fas fa-file-invoice"></i> Challan Printing</a>
-            <a class="fh-nav-chip chip-bank-scroll" data-target="sec-bank-scroll"><i class="fas fa-university"></i> Bank Scrolls</a>
+            <a class="fh-nav-chip chip-bank-scroll text-muted" data-target="sec-bank-scroll"><i class="fas fa-university"></i> Bank Scrolls (Disabled)</a>
             <a class="fh-nav-chip chip-expenses" data-target="sec-expenses"><i class="fas fa-shopping-cart"></i> Expenses &amp; Bills</a>
             <a class="fh-nav-chip chip-approvals" data-target="sec-approvals"><i class="fas fa-check-double"></i> Approvals</a>
             <a class="fh-nav-chip chip-payroll" data-target="sec-payroll"><i class="fas fa-money-check-alt"></i> Payroll &amp; Welfare</a>
@@ -364,20 +365,20 @@ if (!$isAjax): ?>
             </div>
         </div>
 
-        <!-- 4. Bank Scroll Import -->
+        <!-- 4. Bank Scroll Import (Temporarily Disabled) -->
         <div class="fh-accordion-item" id="sec-bank-scroll">
             <h2 class="fh-accordion-header" id="headingBankScroll">
                 <button class="fh-accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseBankScroll" aria-expanded="false" aria-controls="collapseBankScroll">
                     <span class="fh-header-title-group">
                         <span class="fh-section-badge">4</span>
-                        <span>Bank Scroll Batch Import &amp; Reconciliation</span>
+                        <span>Bank Scroll Batch Import &amp; Reconciliation <span class="badge bg-secondary ms-2 small">Temporarily Disabled</span></span>
                     </span>
                     <i class="fas fa-chevron-down ms-2"></i>
                 </button>
             </h2>
             <div id="collapseBankScroll" class="accordion-collapse collapse fh-accordion-collapse" aria-labelledby="headingBankScroll">
                 <div class="fh-accordion-body">
-                    <p>When the commercial bank provides daily collection spreadsheets, upload them here to mark hundreds of student fees as paid in seconds.</p>
+                    <div class="alert alert-warning mb-3"><i class="fas fa-info-circle me-1"></i><strong>Feature Temporarily Disabled:</strong> Bank Scroll Batch Import and Reconciliation has been temporarily retired from the user interface. Direct challan payments and manual entry remain fully active.</div>
                     <ul class="fh-steps-list">
                         <li class="fh-step-item">
                             <span class="fh-step-num">1</span>
@@ -687,7 +688,7 @@ if (!$isAjax): ?>
                     <p>Open <strong>Fee Reports</strong> in the sidebar to access financial statements:</p>
                     <ul class="fh-check-list">
                         <li><i class="fas fa-file-invoice"></i> <strong>Fee Collections &amp; Defaulters:</strong> Student-by-student collection records, overdue days, and outstanding balances.</li>
-                        <li><i class="fas fa-university"></i> <strong>Bank Reconciliation:</strong> Compares bank scroll collections with the accounting ledger.</li>
+                        <li><i class="fas fa-university text-muted"></i> <strong>Bank Reconciliation (Temporarily Retired):</strong> Bank scroll reconciliation is currently disabled.</li>
                         <li><i class="fas fa-layer-group"></i> <strong>Fee Heads Analysis:</strong> Categorizes revenues into Tuition, Auxiliary, and Examination funds.</li>
                         <li><i class="fas fa-scale-balanced"></i> <strong>Accounts Ledger &amp; Trial Balance:</strong> Proves arithmetic double-entry balance across all campus accounts.</li>
                         <li><i class="fas fa-chart-line"></i> <strong>Finance Rollup Dashboard:</strong> executive summary with cashflow surplus and posting checks.</li>
@@ -879,14 +880,10 @@ if (!$isAjax): ?>
     </div>
 </div>
 
-<?php if (!$isAjax): ?>
-<script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
-<?php endif; ?>
 <script src="assets/js/finance_help.js?v=<?php echo getAssetVersion(); ?>"></script>
-<script src="assets/vendors/driverjs/driver.js?v=<?php echo getAssetVersion(); ?>"></script>
-<script src="assets/js/finance_tour.js?v=<?php echo getAssetVersion(); ?>"></script>
 
 <?php if (!$isAjax): ?>
+<?php include __DIR__ . '/../layout/direct_entry_tour_footer.php'; ?>
 </body>
 </html>
 <?php endif; ?>

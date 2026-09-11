@@ -37,11 +37,11 @@ if (PHP_SAPI !== 'cli' && empty($_GET['ajax']) && (!isset($_SERVER['HTTP_X_REQUE
       exit;
     }
   }
-  // Legacy bank_scroll tab redirection
+  // Retired bank_scroll tab redirection -> fallback to clean invoices
   if (isset($_GET['tab']) && $_GET['tab'] === 'bank_scroll') {
     $reqMod = basename($_GET['module'] ?? '');
     if (in_array($reqMod, ['fees.php', 'fees'], true)) {
-      header('Location: ' . getAppBaseUrl() . 'invoices?tab=bank_scroll', true, 302);
+      header('Location: ' . getAppBaseUrl() . 'invoices', true, 302);
       exit;
     }
   }

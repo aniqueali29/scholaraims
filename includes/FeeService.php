@@ -778,6 +778,7 @@ class FeeService {
         $userEmail = '';
         $feeHeadIds = [];
 
+        $shortCode = null;
         if (count($extraArgs) >= 6) {
             $installmentNos = is_array($extraArgs[0]) ? $extraArgs[0] : [];
             $academicYearNos = is_array($extraArgs[1]) ? $extraArgs[1] : [];
@@ -786,10 +787,18 @@ class FeeService {
             $itemMandatory = is_array($extraArgs[4]) ? $extraArgs[4] : [];
             $userEmail = (string)($extraArgs[5] ?? '');
             $feeHeadIds = isset($extraArgs[6]) && is_array($extraArgs[6]) ? $extraArgs[6] : [];
+            if (isset($extraArgs[7])) {
+                $rawCode = trim((string)$extraArgs[7]);
+                $shortCode = ($rawCode !== '') ? strtoupper($rawCode) : null;
+            }
         } else {
             $itemNotes = isset($extraArgs[0]) && is_array($extraArgs[0]) ? $extraArgs[0] : [];
             $itemMandatory = isset($extraArgs[1]) && is_array($extraArgs[1]) ? $extraArgs[1] : [];
             $userEmail = isset($extraArgs[2]) ? (string)$extraArgs[2] : '';
+        }
+
+        if ($shortCode === null && class_exists('StudentService') && method_exists('StudentService', 'derivePlanShortCode')) {
+            $shortCode = StudentService::derivePlanShortCode(['name' => $name, 'plan_type' => $planType]);
         }
 
         $valid_types = ['admission', 'tuition', 'monthly', 'scholarship', 'supplementary', 'custom'];
@@ -831,8 +840,8 @@ class FeeService {
                 if ($chk->get_result()->num_rows === 0) throw new Exception("Fee plan not found or access denied.");
                 $chk->close();
 
-                $upd = $this->conn->prepare("UPDATE fee_plans SET name=?, plan_type=?, description=?, applies_to_class=?, department_id=?, technology_id=?, session_id=? WHERE id=? AND institution_id=?");
-                $upd->bind_param("ssssiiiii", $name, $planType, $description, $appliesClass, $deptId, $techId, $planSessionId, $planId, $this->institutionId);
+                $upd = $this->conn->prepare("UPDATE fee_plans SET name=?, short_code=?, plan_type=?, description=?, applies_to_class=?, department_id=?, technology_id=?, session_id=? WHERE id=? AND institution_id=?");
+                $upd->bind_param("sssssiiiii", $name, $shortCode, $planType, $description, $appliesClass, $deptId, $techId, $planSessionId, $planId, $this->institutionId);
                 $upd->execute();
                 $upd->close();
 
@@ -843,8 +852,8 @@ class FeeService {
                 $log_action = "FEE_PLAN_UPDATE";
                 $log_msg = "Updated fee plan: $name (ID: $planId)";
             } else {
-                $ins = $this->conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, description, applies_to_class, department_id, technology_id, session_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                $ins->bind_param("issssiii", $this->institutionId, $name, $planType, $description, $appliesClass, $deptId, $techId, $planSessionId);
+                $ins = $this->conn->prepare("INSERT INTO fee_plans (institution_id, name, short_code, plan_type, description, applies_to_class, department_id, technology_id, session_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins->bind_param("isssssiii", $this->institutionId, $name, $shortCode, $planType, $description, $appliesClass, $deptId, $techId, $planSessionId);
                 $ins->execute();
                 $planId = $this->conn->insert_id;
                 $ins->close();
@@ -2916,116 +2925,6 @@ class FeeService {
             'difference_amount'      => 0.0,
             'rows'                   => [],
         ];
-
-        $bankSql = "
-            SELECT
-                r.id,
-                r.batch_id,
-                r.row_number,
-                r.reference_no,
-                r.paid_amount,
-                COALESCE(r.paid_date, b.statement_date) AS statement_date,
-                r.match_status,
-                r.exception_reason,
-                r.matched_invoice_id,
-                r.posted_payment_id,
-                r.created_at AS row_created_at,
-                r.updated_at AS row_updated_at,
-                b.original_filename,
-                b.bank_name,
-                b.status AS batch_status,
-                b.created_at AS batch_created_at,
-                i.title AS invoice_title,
-                i.consumer_number AS invoice_consumer_number,
-                i.total_amount AS invoice_total,
-                i.status AS invoice_status,
-                s.id AS student_id,
-                s.name AS student_name,
-                s.roll_no AS student_roll_no,
-                s.class_name AS student_class,
-                p.id AS payment_id,
-                p.amount AS payment_amount,
-                p.transaction_ref AS payment_ref,
-                p.created_at AS payment_created_at
-            FROM fee_bank_scroll_rows r
-            JOIN fee_bank_scroll_batches b ON r.batch_id = b.id AND b.institution_id = r.institution_id
-            LEFT JOIN fee_invoices i ON r.matched_invoice_id = i.id AND i.institution_id = r.institution_id
-            LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = r.institution_id
-            LEFT JOIN fee_payments p ON r.posted_payment_id = p.id AND p.institution_id = r.institution_id AND p.status = 'captured' AND p.payment_method = 'bank_transfer'
-            WHERE r.institution_id = ?
-              AND COALESCE(r.paid_date, b.statement_date) BETWEEN ? AND ?
-        ";
-        $bankParams = [$institutionId, $startDate, $endDate];
-        $bankTypes = "iss";
-        if ($active_session_id !== null) {
-            $bankSql .= " AND (i.id IS NULL OR i.session_id = ? OR i.session_id IS NULL)";
-            $bankParams[] = $active_session_id;
-            $bankTypes .= "i";
-        }
-        $bankSql .= " ORDER BY COALESCE(r.paid_date, b.statement_date) DESC, r.id DESC";
-
-        $stmt = $conn->prepare($bankSql);
-        if ($stmt) {
-            $stmt->bind_param($bankTypes, ...$bankParams);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            $batchIds = [];
-            while ($row = $res->fetch_assoc()) {
-                $bankAmount = (float)$row['paid_amount'];
-                $isPosted = ($row['match_status'] === 'posted' && !empty($row['payment_id']));
-                $postedAmount = $isPosted ? (float)$row['payment_amount'] : 0.0;
-
-                $row['paid_amount'] = $bankAmount;
-                $row['bank_amount'] = $bankAmount;
-                $row['posted_amount'] = $postedAmount;
-                $row['is_posted'] = $isPosted;
-                $row['posting_status'] = $isPosted ? 'posted' : (in_array($row['match_status'], ['matched', 'partial'], true) ? 'pending_post' : 'exception');
-
-                $bankRecon['total_bank_amount'] += $bankAmount;
-                $bankRecon['total_posted_amount'] += $postedAmount;
-
-                if ($row['match_status'] === 'matched') {
-                    $bankRecon['matched_rows']++;
-                }
-                if ($isPosted) {
-                    $bankRecon['posted_rows']++;
-                }
-                if ($row['match_status'] === 'partial') {
-                    $bankRecon['partial_rows']++;
-                }
-                if ($row['match_status'] === 'duplicate') {
-                    $bankRecon['duplicate_rows']++;
-                }
-                if ($row['match_status'] === 'unmatched') {
-                    $bankRecon['unmatched_rows']++;
-                }
-                if ($row['match_status'] === 'invalid') {
-                    $bankRecon['invalid_rows']++;
-                }
-                if (in_array($row['match_status'], ['unmatched', 'duplicate', 'invalid'], true)) {
-                    $bankRecon['exception_rows']++;
-                }
-
-                $batchIds[$row['batch_id']] = true;
-                $bankRecon['rows'][] = $row;
-            }
-            $stmt->close();
-
-            $bankRecon['total_rows'] = count($bankRecon['rows']);
-            $bankRecon['total_batches'] = count($batchIds);
-
-            // If no rows with matching statement dates, count batches uploaded with statement_date in period
-            if ($bankRecon['total_batches'] === 0) {
-                $bStmt = $conn->prepare("SELECT COUNT(*) FROM fee_bank_scroll_batches WHERE institution_id = ? AND statement_date BETWEEN ? AND ?");
-                if ($bStmt) {
-                    $bStmt->bind_param('iss', $institutionId, $startDate, $endDate);
-                    $bStmt->execute();
-                    $bankRecon['total_batches'] = (int)$bStmt->get_result()->fetch_row()[0];
-                    $bStmt->close();
-                }
-            }
-            $bankRecon['difference_amount'] = round($bankRecon['total_bank_amount'] - $bankRecon['total_posted_amount'], 2);
-        }
 
         $result['bank_reconciliation'] = $bankRecon;
 
@@ -5190,6 +5089,7 @@ class FeeService {
      * Does NOT mutate invoice/payment balances during upload.
      */
     public function uploadBankScroll(array $file, int $uploadedBy, ?string $bankName = null, ?string $statementDate = null): array {
+        return ['status' => 'error', 'message' => 'Bank reconciliation is temporarily disabled.'];
         if (!isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
             return ['status' => 'error', 'message' => 'Upload failed or no valid file was provided.'];
         }
@@ -5452,6 +5352,7 @@ class FeeService {
      * Get paginated bank scroll batches for institution
      */
     public function getBankScrollBatches(int $limit = 20, int $offset = 0): array {
+        return ['total' => 0, 'limit' => $limit, 'offset' => $offset, 'batches' => []];
         $limit = max(1, min(100, $limit));
         $offset = max(0, $offset);
 
@@ -5484,6 +5385,7 @@ class FeeService {
      * Get single batch metadata
      */
     public function getBankScrollBatchDetails(int $batchId): ?array {
+        return null;
         $stmt = $this->conn->prepare("SELECT b.*, u.username as uploader_name, u.email as uploader_email
             FROM fee_bank_scroll_batches b
             LEFT JOIN users u ON b.uploaded_by = u.id
@@ -5500,6 +5402,7 @@ class FeeService {
      * Get rows for a batch with optional status filter
      */
     public function getBankScrollBatchRows(int $batchId, ?string $statusFilter = null): array {
+        return [];
         $allowedStatuses = ['matched', 'partial', 'duplicate', 'unmatched', 'invalid', 'posted'];
         $whereSql = "r.institution_id = ? AND r.batch_id = ?";
         $params = [$this->institutionId, $batchId];
@@ -5535,6 +5438,7 @@ class FeeService {
      * Idempotent: previously posted rows are skipped safely.
      */
     public function postBankScrollRows(int $batchId, array $rowIds = [], int $userId = 0, string $userEmail = '', array $institution = []): array {
+        return ['status' => 'error', 'message' => 'Bank reconciliation is temporarily disabled.'];
         $batch = $this->getBankScrollBatchDetails($batchId);
         if (!$batch) {
             return ['status' => 'error', 'message' => 'Bank scroll batch not found or access denied.'];
@@ -5649,6 +5553,7 @@ class FeeService {
      * Export exception rows as a CSV string
      */
     public function exportBankScrollExceptions(int $batchId): ?string {
+        return null;
         $batch = $this->getBankScrollBatchDetails($batchId);
         if (!$batch) {
             return null;

@@ -54,8 +54,8 @@ if (!defined('CSP_NONCE')) exit;
             <input type="hidden" name="page" id="export_page">
             <input type="hidden" name="limit" id="export_limit">
         </form>
-        <div class="dropdown">
-            <button class="btn btn-outline-primary rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap dropdown-toggle sa-btn-export" type="button" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="true" aria-expanded="false" data-tour="inv-btn-export">
+        <div class="dropdown sa-export-dropdown">
+            <button class="btn btn-outline-primary rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap dropdown-toggle sa-btn-export" type="button" data-fee-action="toggle-export-menu" aria-expanded="false" data-tour="inv-btn-export">
                 <i class="fas fa-file-export me-1.5"></i> Export
             </button>
             <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu">

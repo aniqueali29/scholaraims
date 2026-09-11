@@ -55,6 +55,11 @@
         if (typeof window.setEditPhone === 'function') {
             window.setEditPhone(data.phone, data.parent_phone);
         }
+
+        // Live FoxPro Concession Preview
+        if (typeof window.updateEditConcessionPreview === 'function') {
+            window.updateEditConcessionPreview();
+        }
     };
 
     window.previewImage = function(input, previewId) {
@@ -1437,6 +1442,7 @@
             floatingAddBtn.classList.add('is-open');
         }
     }
+
 })();
 
 

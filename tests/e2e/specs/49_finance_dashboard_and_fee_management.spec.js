@@ -53,6 +53,10 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
     await expect(feeManagementLink).toBeVisible();
     await expect(feeManagementLink).toContainText('Fee Management');
 
+    // Verify Bank Reconciliation is absent from sidebar
+    const bankReconSidebarLink = page.locator('#submenu-finance a[data-module*="bank_scroll"]');
+    await expect(bankReconSidebarLink).toHaveCount(0);
+
     errorMonitor.assertNoErrors('49.01 Sidebar Finance Links');
   });
 
@@ -67,7 +71,7 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
     await expect(heading).toContainText('Fee Management');
     await expect(heading).not.toContainText('Finance Dashboard');
 
-    // Subtitle must describe fee structures, plans, challans, bank scroll
+    // Subtitle must describe fee structures, plans, challans
     const subtitle = page.locator('.sa-page-subtitle');
     await expect(subtitle).toContainText('fee structures');
 
@@ -77,11 +81,11 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
     // Functional workspace: Fee Structures
     await expect(page.locator('#structures')).toBeVisible();
 
-    // /finance?tab=bank_scroll query parameter activates bank scroll
+    // /finance?tab=bank_scroll query parameter safely falls back to default fee workspace and retired tab button is absent
     await page.goto('finance?tab=bank_scroll', { waitUntil: 'domcontentloaded' });
     await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
     const bankScrollBtn = page.locator('button[data-bs-target="#bank_scroll"]');
-    await expect(bankScrollBtn).toHaveClass(/active/);
+    await expect(bankScrollBtn).toHaveCount(0);
 
     errorMonitor.assertNoErrors('49.02 Fee Management Workspace');
   });
@@ -202,7 +206,7 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
     errorMonitor.assertNoErrors('49.04 Hero Cards Responsive QA');
   });
 
-  test('49.05: Fee plan concession policy form saves through AJAX and refreshes list', async ({ page }) => {
+  test('49.05: Concession policies subview is retired; Fee plan modal supports short code and updates plan table', async ({ page }) => {
     test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
     const fixture = runFixture('setup');
     expect(fixture?.planId).toBeGreaterThan(0);
@@ -213,45 +217,48 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
       await page.goto('student_management/index.php?module=fees.php&tab=structures', { waitUntil: 'domcontentloaded' });
       await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
 
-      // Ensure structures workspace sub-tabs are visible
+      // 1. Assert retired Concession Policies subview tab and panel are absent
       await expect(page.locator('#structuresSubTabs')).toBeVisible({ timeout: 15000 });
+      await expect(page.locator('[data-fees-subview="concessions"]')).toHaveCount(0);
+      await expect(page.locator('#subview-concessions')).toHaveCount(0);
 
-      // Switch to Concession Policies sub-view and open offcanvas drawer
-      const concessionsTab = page.locator('[data-fees-subview="concessions"]');
-      await expect(concessionsTab).toBeVisible({ timeout: 10000 });
-      await concessionsTab.click();
+      // 2. Assert Fee Plans subview is active and table is displayed
+      await expect(page.locator('#subview-plans')).toBeVisible({ timeout: 10000 });
+      await expect(page.locator('#plansTableView')).toBeVisible({ timeout: 10000 });
 
-      // Ensure Concessions panel is active and open offcanvas
-      await expect(page.locator('#subview-concessions')).toBeVisible({ timeout: 10000 });
-      await page.locator('#subview-concessions [data-fees-action="open-concession-modal"]').first().click();
+      // 3. Open Fee Plan Edit modal for the fixture plan
+      const editBtn = page.locator(`tr.fees-plan-row[data-plan-id="${fixture.planId}"] [data-fees-action="open-plan-modal"]`);
+      await expect(editBtn).toBeVisible({ timeout: 10000 });
+      await editBtn.click();
 
-      await expect(page.locator('form[data-fees-submit="save-concession-policy"]')).toBeVisible({ timeout: 15000 });
+      // 4. Verify modal is visible, items loaded, and short_code field is available
+      const modal = page.locator('#planModal');
+      await expect(modal).toBeVisible({ timeout: 15000 });
+      await expect(modal.locator('#planItemsContainer .plan-item-row').first()).toBeVisible({ timeout: 10000 });
+      const shortCodeInput = modal.locator('#planShortCode');
+      await expect(shortCodeInput).toBeVisible({ timeout: 10000 });
 
-      const form = page.locator('form[data-fees-submit="save-concession-policy"]');
-      const policyName = `${prefix}Sibling Policy`;
-      await form.locator('input[name="name"]').fill(policyName);
-      await form.locator('select[name="fee_plan_id"]').selectOption(String(fixture.planId));
-      await form.locator('select[name="discount_type"]').selectOption('percent');
-      await form.locator('input[name="discount_value"]').fill('10');
-      await form.locator('input[name="reason"]').fill(`${prefix}Sibling Concession`);
+      // 5. Update short code to 'HF' and save plan
+      await shortCodeInput.fill('HF');
 
-      const saveResponse = page.waitForResponse(response =>
+      const saveResponsePromise = page.waitForResponse(response =>
         response.url().includes('fees.php?ajax=1')
         && response.request().method() === 'POST'
-        && response.request().postData()?.includes('save_concession_policy')
       );
-      await form.locator('button[type="submit"]').click();
-      expect((await saveResponse).ok()).toBeTruthy();
 
-      // Wait for table to reload with new policy
+      await modal.locator('[data-fees-action="submit-plan-form"]').click();
+      const res = await saveResponsePromise;
+      expect(res.ok()).toBeTruthy();
+      const resJson = await res.json();
+      expect(resJson.status).toBe('success');
+
+      // 6. Verify table refreshes and displays the updated short code badge
       await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
-      await expect(page.locator('#subview-concessions')).toBeVisible({ timeout: 15000 });
+      const updatedRow = page.locator(`tr.fees-plan-row[data-plan-id="${fixture.planId}"]`);
+      await expect(updatedRow).toBeVisible({ timeout: 15000 });
+      await expect(updatedRow.locator('.fees-plan-short-code')).toContainText('[HF]', { timeout: 10000 });
 
-      await expect(page.locator('#concessionsTableBody')).toContainText(policyName, { timeout: 15000 });
-      await expect(page.locator('#concessionsTableBody')).toContainText(fixture.planName);
-      await expect(page.locator('#concessionsTableBody')).toContainText('10.00%');
-
-      errorMonitor.assertNoErrors('49.05 Concession Policy Form');
+      errorMonitor.assertNoErrors('49.05 Fee Plan Short Code & Retired Concession Subview');
     } finally {
       runFixture('cleanup');
     }
@@ -268,14 +275,16 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(300);
 
-    const toolbar = page.locator('.fees-section-toolbar');
-    await expect(toolbar).toBeVisible();
-    await expect(toolbar.locator('.fees-heading')).toContainText('Fee Structures & Academic Plans');
+    const header = page.locator('.sa-page-header');
+    await expect(header).toBeVisible();
+    await expect(header.locator('.sa-page-title')).toContainText('Fee Management');
 
     // Sub-view segmented tabs exist
     const subtabs = page.locator('#structuresSubTabs');
     await expect(subtabs).toBeVisible();
-    await expect(page.locator('#subtab-concessions-btn')).toContainText('Concession Policies');
+    await expect(page.locator('#subtab-plans-btn')).toContainText('Fee Plans');
+    await expect(page.locator('#subtab-catalog-btn')).toContainText('Quick Fee Types');
+    await expect(page.locator('#subtab-concessions-btn')).toHaveCount(0);
 
     // Save Desktop screenshot
     const desktopPath = path.resolve(__dirname, '../../../playwright-screenshots/fee_management_desktop_1440px.png');

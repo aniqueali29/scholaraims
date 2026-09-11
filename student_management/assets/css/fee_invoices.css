@@ -550,8 +550,10 @@
     position: relative;
 }
 .invoice-filter-actions .dropdown-menu {
-    position: absolute !important;
     z-index: 1060 !important;
+}
+.sa-export-dropdown .dropdown-menu.show {
+    display: block;
 }
 
 .invoice-action-bar {

@@ -114,7 +114,7 @@
 
     if (query.includes('tab=bank_scroll')) {
       if (file === 'fees' || file === 'finance' || file === 'fees.php') {
-        return 'fee_invoices.php?tab=bank_scroll';
+        return 'fee_invoices.php';
       }
     }
 
@@ -380,9 +380,10 @@
             setTimeout(window.scrollActiveSidebarItemIntoView, 80);
           }
 
-          // Prompt finance tour guide toast if switching into a finance module
-          if (typeof window.renderFinanceTourToastGuide === 'function') {
-            setTimeout(window.renderFinanceTourToastGuide, 1200);
+          // Clean up any lingering tour guide toast from previous views
+          const existingTourToast = document.getElementById('financeTourGuideToast');
+          if (existingTourToast) {
+            existingTourToast.remove();
           }
 
           // Reset loader state after it fades out

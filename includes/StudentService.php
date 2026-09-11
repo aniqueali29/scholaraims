@@ -1218,11 +1218,91 @@ class StudentService {
     }
 
     /**
+     * Extracts or derives a concise short code for a fee plan or attached concession policy
+     */
+    public static function derivePlanShortCode(array $plan): string {
+        // 0. Explicit short code property takes highest priority
+        $explicitCode = trim((string)($plan['short_code'] ?? $plan['code'] ?? ''));
+        if ($explicitCode !== '' && strlen($explicitCode) <= 12) {
+            return $explicitCode;
+        }
+
+        $concName = $plan['concession_name'] ?? '';
+        $planName = $plan['name'] ?? '';
+
+        // 1. Strict canonical parenthesized tokens only (HF, QF, FF, Re-Adm, RADM, Sibling, Staff, KIN, HUFZ)
+        // Eliminates generic parentheticals like (Monthly), (Per Year), (Merit), (SBTE Registered)
+        $canonicalPattern = '/\((HF|QF|FF|Re-Adm|RADM|Sibling|Staff|KIN|HUFZ)\)/i';
+        if (!empty($concName) && preg_match($canonicalPattern, $concName, $m)) {
+            return self::normalizeCanonicalToken($m[1]);
+        }
+        if (preg_match($canonicalPattern, $planName, $m)) {
+            return self::normalizeCanonicalToken($m[1]);
+        }
+
+        // 2. Canonical FoxPro & institutional concession keyword matching
+        $combined = $concName . ' ' . $planName;
+        if (stripos($combined, 'Half Freeship') !== false || stripos($combined, 'Half Free') !== false) {
+            return 'HF';
+        }
+        if (stripos($combined, 'Quarter Freeship') !== false || stripos($combined, 'Quarter Free') !== false) {
+            return 'QF';
+        }
+        if (stripos($combined, 'Full Freeship') !== false || stripos($combined, 'Full Free') !== false) {
+            return 'FF';
+        }
+        if (stripos($combined, 'Re-Admission') !== false || stripos($combined, 'Re-Adm') !== false || stripos($combined, 'Readmission') !== false) {
+            return 'Re-Adm';
+        }
+        if (stripos($combined, 'Sibling') !== false) {
+            return 'Sibling';
+        }
+        if (stripos($combined, 'Staff') !== false) {
+            return 'Staff';
+        }
+        if (stripos($combined, 'Hafiz') !== false || stripos($combined, 'Huffaz') !== false) {
+            return 'HUFZ';
+        }
+        if (stripos($combined, 'Kinship') !== false) {
+            return 'KIN';
+        }
+
+        // 3. Fallback based strictly on standardized plan type
+        $type = strtolower($plan['plan_type'] ?? 'regular');
+        switch ($type) {
+            case 'admission': return 'ADM';
+            case 'tuition': return 'REG';
+            case 'supplementary': return 'SUPP';
+            case 'scholarship': return 'SCHOL';
+            case 'custom': return 'CUST';
+            case 'monthly': return 'MON';
+            default: return strtoupper(substr($type, 0, 4));
+        }
+    }
+
+    private static function normalizeCanonicalToken(string $token): string {
+        $upper = strtoupper($token);
+        if ($upper === 'HF' || $upper === 'QF' || $upper === 'FF' || $upper === 'RADM' || $upper === 'KIN' || $upper === 'HUFZ') {
+            return $upper;
+        }
+        if (strcasecmp($token, 'Re-Adm') === 0) {
+            return 'Re-Adm';
+        }
+        if (strcasecmp($token, 'Sibling') === 0) {
+            return 'Sibling';
+        }
+        if (strcasecmp($token, 'Staff') === 0) {
+            return 'Staff';
+        }
+        return $token;
+    }
+
+    /**
      * Get Filter Dropdown Lists (Classes, Sections, Technologies, Sessions, Subjects)
      */
     public function getFilterOptions(array $userTechIds, bool $isRestrictedRole): array {
         static $staticCache = [];
-        $cacheKey = "fo_" . $this->institutionId . "_" . $this->activeSessionId . "_" . ($isRestrictedRole ? '1' : '0') . "_" . implode(',', $userTechIds);
+        $cacheKey = "fo_v2_" . $this->institutionId . "_" . $this->activeSessionId . "_" . ($isRestrictedRole ? '1' : '0') . "_" . implode(',', $userTechIds);
         
         if (isset($staticCache[$cacheKey])) {
             return $staticCache[$cacheKey];
@@ -1360,15 +1440,62 @@ class StudentService {
             $d_stmt->close();
         }
 
-        // Fee Plans
+        // Fee Plans for student assignment. Plans carry the payable package; legacy
+        // concession policies are intentionally not shown or auto-applied.
         $all_fee_plans = [];
-        $p_stmt = $this->conn->prepare("SELECT id, name, plan_type FROM fee_plans WHERE institution_id = ? ORDER BY name ASC");
+        $p_stmt = $this->conn->prepare("
+            SELECT fp.id, fp.name, fp.short_code, fp.plan_type, fp.total_amount
+            FROM fee_plans fp
+            WHERE fp.institution_id = ?
+            ORDER BY fp.name ASC
+        ");
         if ($p_stmt) {
             $p_stmt->bind_param("i", $this->institutionId);
             $p_stmt->execute();
             $p_res = $p_stmt->get_result();
-            while ($r = $p_res->fetch_assoc()) $all_fee_plans[] = $r;
+            $seenPlanIds = [];
+            while ($r = $p_res->fetch_assoc()) {
+                $planId = (int)$r['id'];
+                if (isset($seenPlanIds[$planId])) {
+                    continue; // Strict guarantee: 1 dropdown option per fee plan ID
+                }
+                $seenPlanIds[$planId] = true;
+
+                $shortCode = self::derivePlanShortCode($r);
+                $r['short_code'] = $shortCode;
+
+                // Strip redundant parenthesized short code from name for clean display
+                $cleanName = preg_replace('/\s*\(' . preg_quote($shortCode, '/') . '\)\s*/i', ' ', $r['name']);
+                $cleanName = trim(preg_replace('/\s+/', ' ', $cleanName));
+                $r['clean_name'] = $cleanName ?: $r['name'];
+
+                $r['formatted_label'] = '[' . $shortCode . '] - ' . $r['clean_name'] . ' (' . ucfirst($r['plan_type']) . ')';
+                $all_fee_plans[] = $r;
+            }
             $p_stmt->close();
+
+            // Sort fee plans so short codes appear in an intuitive ERP order
+            usort($all_fee_plans, function ($a, $b) {
+                $order = [
+                    'REG' => 1,
+                    'ADM' => 2,
+                    'HF' => 10,
+                    'QF' => 11,
+                    'FF' => 12,
+                    'RE-ADM' => 13,
+                    'SIBLING' => 14,
+                    'STAFF' => 15,
+                    'SCHOL' => 20,
+                    'SUPP' => 30,
+                    'CUST' => 40
+                ];
+                $weightA = $order[strtoupper($a['short_code'])] ?? 50;
+                $weightB = $order[strtoupper($b['short_code'])] ?? 50;
+                if ($weightA !== $weightB) {
+                    return $weightA <=> $weightB;
+                }
+                return strcasecmp($a['formatted_label'], $b['formatted_label']);
+            });
         }
 
         // Sessions

@@ -221,9 +221,13 @@
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
 
                     <div class="row g-3 mb-4">
-                        <div class="col-md-7">
+                        <div class="col-md-5">
                             <label class="form-label fw-bold small text-secondary">PLAN NAME <span class="text-danger">*</span></label>
                             <input type="text" name="name" id="planName" class="form-control rounded-3 fw-bold" placeholder="e.g. Regular Admissions 2026, Monthly Fee - CS" required maxlength="255">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label fw-bold small text-secondary">CODE</label>
+                            <input type="text" name="short_code" id="planShortCode" class="form-control rounded-3 fw-bold text-uppercase" placeholder="HF" maxlength="12" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,11}" title="Use up to 12 letters, numbers, dashes, or underscores.">
                         </div>
                         <div class="col-md-5">
                             <label class="form-label fw-bold small text-secondary">PLAN TYPE</label>

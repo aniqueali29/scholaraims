@@ -47,16 +47,16 @@ if (isset($_GET['tab']) && $_GET['tab'] === 'expenses') {
 
 if (isset($_GET['tab']) && $_GET['tab'] === 'bank_scroll') {
     if (!empty($isAjax)) {
-        header('Location: ' . getAppBaseUrl() . 'student_management/fee_invoices.php?tab=bank_scroll&ajax=1', true, 302);
+        header('Location: ' . getAppBaseUrl() . 'student_management/fee_invoices.php?ajax=1', true, 302);
     } else {
-        header('Location: ' . getAppBaseUrl() . 'invoices?tab=bank_scroll', true, 302);
+        header('Location: ' . getAppBaseUrl() . 'invoices', true, 302);
     }
     exit;
 }
 
 $active_tab = 'structures';
 $active_subview = trim($_GET['subview'] ?? 'plans');
-if (!in_array($active_subview, ['plans', 'concessions', 'catalog'], true)) {
+if (!in_array($active_subview, ['plans', 'catalog'], true)) {
     $active_subview = 'plans';
 }
 $userEmail = $_SESSION['email'] ?? '';
@@ -171,7 +171,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $_POST['item_notes'] ?? [],
                 $_POST['item_mandatory'] ?? [],
                 $userEmail,
-                $_POST['item_fee_head_id'] ?? []
+                $_POST['item_fee_head_id'] ?? [],
+                trim($_POST['short_code'] ?? '')
             );
             break;
 
@@ -193,28 +194,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'save_concession_policy':
-            $policyId = !empty($_POST['policy_id']) ? intval($_POST['policy_id']) : null;
-            $response = $feeService->saveConcessionPolicy(
-                intval($_POST['fee_plan_id'] ?? 0),
-                trim($_POST['name'] ?? ''),
-                $_POST['discount_type'] ?? 'fixed',
-                floatval($_POST['discount_value'] ?? 0),
-                trim($_POST['reason'] ?? ''),
-                !empty($_POST['is_active']),
-                $policyId
-            );
+            $response = ['status' => 'error', 'message' => 'Concession policies are archived. Use fee plans to define payable packages.'];
             break;
 
         case 'toggle_concession_policy':
-            $response = $feeService->toggleConcessionPolicy(
-                intval($_POST['policy_id'] ?? 0)
-            );
+            $response = ['status' => 'error', 'message' => 'Concession policies are archived. Use fee plans to define payable packages.'];
             break;
 
         case 'delete_concession_policy':
-            $response = $feeService->deleteConcessionPolicy(
-                intval($_POST['policy_id'] ?? 0)
-            );
+            $response = ['status' => 'error', 'message' => 'Concession policies are archived. Use fee plans to define payable packages.'];
             break;
 
         // --- Invoicing & Payments ---
@@ -349,59 +337,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $feeService->exportInvoicesCsv($_POST);
             exit;
 
-
         // --- Finance Settings ---
         case 'save_settings':
             $response = $feeService->saveFinanceSettings($_POST);
             break;
 
-        // --- Bank Scroll Reconciliation ---
+        // --- Bank Scroll Reconciliation (Temporarily Retired) ---
         case 'upload_bank_scroll':
-            $bankName = trim($_POST['bank_name'] ?? '') ?: null;
-            $statementDate = trim($_POST['statement_date'] ?? '') ?: null;
-            if (!isset($_FILES['scroll_file'])) {
-                $response = ['status' => 'error', 'message' => 'Please select a CSV file to upload.'];
-            } else {
-                $response = $feeService->uploadBankScroll($_FILES['scroll_file'], $userId, $bankName, $statementDate);
-            }
-            break;
-
         case 'get_bank_scroll_batches':
-            $limit = intval($_POST['limit'] ?? 20);
-            $offset = intval($_POST['offset'] ?? 0);
-            $data = $feeService->getBankScrollBatches($limit, $offset);
-            $response = ['status' => 'success', 'data' => $data];
-            break;
-
         case 'get_bank_scroll_batch_rows':
-            $batchId = intval($_POST['batch_id'] ?? 0);
-            $statusFilter = !empty($_POST['status']) ? trim($_POST['status']) : null;
-            $batch = $feeService->getBankScrollBatchDetails($batchId);
-            if (!$batch) {
-                $response = ['status' => 'error', 'message' => 'Batch not found'];
-            } else {
-                $rows = $feeService->getBankScrollBatchRows($batchId, $statusFilter);
-                $response = ['status' => 'success', 'batch' => $batch, 'rows' => $rows];
-            }
-            break;
-
         case 'post_bank_scroll_rows':
-            $batchId = intval($_POST['batch_id'] ?? 0);
-            $rowIds = !empty($_POST['row_ids']) && is_array($_POST['row_ids']) ? $_POST['row_ids'] : [];
-            $response = $feeService->postBankScrollRows($batchId, $rowIds, $userId, $userEmail, $institution);
-            break;
-
         case 'export_bank_scroll_exceptions':
-            $batchId = intval($_POST['batch_id'] ?? 0);
-            $csv = $feeService->exportBankScrollExceptions($batchId);
-            if ($csv === null) {
-                $response = ['status' => 'error', 'message' => 'Batch not found.'];
-                break;
-            }
-            header('Content-Type: text/csv');
-            header('Content-Disposition: attachment; filename="bank_scroll_exceptions_batch_' . $batchId . '.csv"');
-            echo $csv;
-            exit;
+            $response = ['status' => 'error', 'message' => 'Bank reconciliation is temporarily disabled.'];
+            break;
     }
 
     $response['new_csrf'] = $_SESSION['csrf_token'] ?? '';
@@ -423,7 +371,7 @@ $sessions           = $dashboardData['sessions'];
 $departments        = $dashboardData['departments'];
 $class_list         = $dashboardData['class_list'];
 $stats              = $dashboardData['stats'];
-$concession_policies = $feeService->getConcessionPolicies();
+$concession_policies = [];
 $fee_heads           = $feeService->getFeeHeads(null, true);
 
 if (!$isAjax): ?>
@@ -437,6 +385,9 @@ if (!$isAjax): ?>
     <script src="assets/vendors/chart.js/chart.umd.js"></script>
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?= getAssetVersion() ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?= getAssetVersion() ?>">
+    <link rel="stylesheet" href="assets/css/ui_typography.css?v=<?= getAssetVersion() ?>">
+    <link rel="stylesheet" href="assets/css/ui_components.css?v=<?= getAssetVersion() ?>">
+    <?php include __DIR__ . '/views/layout/direct_entry_tour_head.php'; ?>
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
     <link rel="stylesheet" href="assets/css/fees.css?v=<?= getAssetVersion() ?>">
 </head>
@@ -452,15 +403,6 @@ if (!$isAjax): ?>
 
     <!-- Overview Metrics & Header Partial -->
     <?php include(__DIR__ . '/views/fees/overview_metrics.php'); ?>
-
-    <!-- Tabs Navigation -->
-    <ul class="nav nav-pills mb-4 payroll-tabbar finance-tabbar" id="financeTabs" role="tablist">
-        <li class="nav-item">
-            <button class="nav-link <?= $active_tab == 'structures' ? 'active' : '' ?> rounded-pill px-4" data-bs-toggle="tab" data-bs-target="#structures">
-                <i class="fas fa-layer-group me-2"></i>Fee Structures &amp; Plans
-            </button>
-        </li>
-    </ul>
 
     <!-- Fee Plans & Structures Workspace -->
     <div class="tab-content">
@@ -482,6 +424,7 @@ window.AVAILABLE_FEE_HEADS = <?= json_encode($feeService->getFeeHeads(null, true
 <script nonce="<?= CSP_NONCE ?>" src="assets/js/fees.js?v=<?= time() ?>"></script>
 
 <?php if (!$isAjax): ?>
+<?php include __DIR__ . '/views/layout/direct_entry_tour_footer.php'; ?>
 </body>
 </html>
 <?php endif; ?>

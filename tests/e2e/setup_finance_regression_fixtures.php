@@ -12,20 +12,27 @@ function fail(string $message): void {
 function cleanup(mysqli $conn, int $institutionId, string $prefix, ?string $csvPath = null): void {
     $like = $prefix . '%';
 
-    // 1. Delete Bank Scroll Rows & Batches
-    $stmt = $conn->prepare('
-        DELETE r FROM fee_bank_scroll_rows r
-        JOIN fee_bank_scroll_batches b ON b.id = r.batch_id
-        WHERE b.institution_id = ? AND (b.original_filename LIKE ? OR r.reference_no LIKE ?)
-    ');
-    $stmt->bind_param('iss', $institutionId, $like, $like);
-    $stmt->execute();
-    $stmt->close();
+    // 1. Delete Bank Scroll Rows & Batches if legacy tables exist
+    $tblCheck = $conn->query("SHOW TABLES LIKE 'fee_bank_scroll_batches'");
+    if ($tblCheck && $tblCheck->num_rows > 0) {
+        $stmt = $conn->prepare('
+            DELETE r FROM fee_bank_scroll_rows r
+            JOIN fee_bank_scroll_batches b ON b.id = r.batch_id
+            WHERE b.institution_id = ? AND (b.original_filename LIKE ? OR r.reference_no LIKE ?)
+        ');
+        if ($stmt) {
+            $stmt->bind_param('iss', $institutionId, $like, $like);
+            $stmt->execute();
+            $stmt->close();
+        }
 
-    $stmt = $conn->prepare('DELETE FROM fee_bank_scroll_batches WHERE institution_id = ? AND original_filename LIKE ?');
-    $stmt->bind_param('is', $institutionId, $like);
-    $stmt->execute();
-    $stmt->close();
+        $stmt = $conn->prepare('DELETE FROM fee_bank_scroll_batches WHERE institution_id = ? AND original_filename LIKE ?');
+        if ($stmt) {
+            $stmt->bind_param('is', $institutionId, $like);
+            $stmt->execute();
+            $stmt->close();
+        }
+    }
 
     // 2. Delete Fee Payments & Invoices
     $stmt = $conn->prepare('

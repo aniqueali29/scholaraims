@@ -161,11 +161,14 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                             <?php endif; ?>
                             <div class="col-12 col-md-12">
                                 <label class="form-label small text-muted fw-bold mb-1">Assigned Fee Plan</label>
-                                <select class="form-select rounded-pill border-primary border-opacity-50" name="fee_plan_id">
+                                <select class="form-select rounded-pill border-primary border-opacity-50" name="fee_plan_id" id="create_fee_plan_id">
                                     <option value="">-- No Fee Plan Assigned (Optional) --</option>
                                     <?php foreach ($all_fee_plans as $plan): ?>
-                                        <option value="<?= (int)$plan['id'] ?>" <?= (($formData['fee_plan_id'] ?? '') == $plan['id'] ? 'selected' : '') ?>>
-                                            <?= htmlspecialchars($plan['name'], ENT_QUOTES, 'UTF-8') ?> (<?= ucfirst($plan['plan_type']) ?>)
+                                        <option value="<?= (int)$plan['id'] ?>"
+                                            data-short-code="<?= htmlspecialchars($plan['short_code'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                            data-total-amount="<?= (float)($plan['total_amount'] ?? 0) ?>"
+                                            <?= (($formData['fee_plan_id'] ?? '') == $plan['id'] ? 'selected' : '') ?>>
+                                            <?= htmlspecialchars($plan['formatted_label'] ?? ($plan['name'] . ' (' . ucfirst($plan['plan_type']) . ')'), ENT_QUOTES, 'UTF-8') ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>

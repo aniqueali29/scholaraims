@@ -17,6 +17,9 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?= getAssetVersion() ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?= getAssetVersion() ?>">
+    <link rel="stylesheet" href="assets/css/ui_typography.css?v=<?= getAssetVersion() ?>">
+    <link rel="stylesheet" href="assets/css/ui_components.css?v=<?= getAssetVersion() ?>">
+    <?php include __DIR__ . '/../layout/direct_entry_tour_head.php'; ?>
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
     <link rel="stylesheet" href="assets/css/fees.css?v=<?= getAssetVersion() ?>">
     <link rel="stylesheet" href="assets/css/daybook.css?v=<?= getAssetVersion() ?>">
@@ -183,6 +186,7 @@ window.daybookVoucherTypes = <?= json_encode($voucher_types, JSON_HEX_TAG | JSON
 <script nonce="<?= CSP_NONCE ?>" src="assets/js/daybook.js?v=<?= time() ?>"></script>
 
 <?php if (!$isAjax): ?>
+<?php include __DIR__ . '/../layout/direct_entry_tour_footer.php'; ?>
 </body>
 </html>
 <?php endif; ?>

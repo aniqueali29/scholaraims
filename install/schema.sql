@@ -764,51 +764,6 @@ CREATE TABLE `fee_payments` (
 
 -- --------------------------------------------------------
 
---
--- Table structure for table `fee_bank_scroll_batches`
---
-
-CREATE TABLE `fee_bank_scroll_batches` (
-  `id` int(10) UNSIGNED NOT NULL,
-  `institution_id` int(10) UNSIGNED NOT NULL,
-  `uploaded_by` int(10) UNSIGNED NOT NULL,
-  `original_filename` varchar(255) NOT NULL,
-  `stored_filename` varchar(255) DEFAULT NULL,
-  `bank_name` varchar(100) DEFAULT NULL,
-  `statement_date` date DEFAULT NULL,
-  `status` enum('uploaded','reviewed','posted','failed') NOT NULL DEFAULT 'uploaded',
-  `total_rows` int(10) UNSIGNED NOT NULL DEFAULT 0,
-  `matched_rows` int(10) UNSIGNED NOT NULL DEFAULT 0,
-  `exception_rows` int(10) UNSIGNED NOT NULL DEFAULT 0,
-  `posted_rows` int(10) UNSIGNED NOT NULL DEFAULT 0,
-  `created_at` timestamp NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `fee_bank_scroll_rows`
---
-
-CREATE TABLE `fee_bank_scroll_rows` (
-  `id` int(10) UNSIGNED NOT NULL,
-  `institution_id` int(10) UNSIGNED NOT NULL,
-  `batch_id` int(10) UNSIGNED NOT NULL,
-  `row_number` int(10) UNSIGNED NOT NULL,
-  `reference_no` varchar(100) NOT NULL,
-  `paid_amount` decimal(10,2) NOT NULL,
-  `paid_date` date DEFAULT NULL,
-  `raw_payload` text DEFAULT NULL,
-  `matched_invoice_id` int(10) UNSIGNED DEFAULT NULL,
-  `match_status` enum('matched','partial','duplicate','unmatched','invalid','posted') NOT NULL DEFAULT 'unmatched',
-  `exception_reason` varchar(255) DEFAULT NULL,
-  `posted_payment_id` int(10) UNSIGNED DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT current_timestamp(),
-  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- --------------------------------------------------------
 
 --
 -- Table structure for table `fee_plans`
@@ -818,6 +773,7 @@ CREATE TABLE `fee_plans` (
   `id` int(11) NOT NULL,
   `institution_id` int(11) NOT NULL,
   `name` varchar(255) NOT NULL,
+  `short_code` varchar(12) DEFAULT NULL,
   `plan_type` enum('admission','tuition','monthly','scholarship','supplementary','custom') NOT NULL DEFAULT 'custom',
   `total_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `description` text DEFAULT NULL,
@@ -2628,23 +2584,6 @@ ALTER TABLE `fee_payments`
   ADD KEY `invoice_id` (`invoice_id`),
   ADD KEY `idx_fee_pay_inst_date` (`institution_id`,`payment_date`);
 
---
--- Indexes for table `fee_bank_scroll_batches`
---
-ALTER TABLE `fee_bank_scroll_batches`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `idx_inst_scroll_batch` (`institution_id`,`created_at`),
-  ADD KEY `idx_batch_status` (`institution_id`,`status`);
-
---
--- Indexes for table `fee_bank_scroll_rows`
---
-ALTER TABLE `fee_bank_scroll_rows`
-  ADD PRIMARY KEY (`id`),
-  ADD KEY `idx_inst_batch` (`institution_id`,`batch_id`),
-  ADD KEY `idx_batch_match_status` (`batch_id`,`match_status`),
-  ADD KEY `idx_inst_matched_inv` (`institution_id`,`matched_invoice_id`),
-  ADD KEY `idx_inst_dup_lookup` (`institution_id`,`reference_no`,`paid_amount`,`paid_date`);
 
 --
 -- Indexes for table `fee_plans`
@@ -2652,6 +2591,7 @@ ALTER TABLE `fee_bank_scroll_rows`
 ALTER TABLE `fee_plans`
   ADD PRIMARY KEY (`id`),
   ADD KEY `idx_institution` (`institution_id`),
+  ADD KEY `idx_fee_plans_short_code` (`institution_id`,`short_code`),
   ADD KEY `idx_type` (`plan_type`),
   ADD KEY `idx_active` (`is_active`);
 
@@ -3384,17 +3324,6 @@ ALTER TABLE `fee_challan_sequences`
 ALTER TABLE `fee_payments`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
---
--- AUTO_INCREMENT for table `fee_bank_scroll_batches`
---
-ALTER TABLE `fee_bank_scroll_batches`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
-
---
--- AUTO_INCREMENT for table `fee_bank_scroll_rows`
---
-ALTER TABLE `fee_bank_scroll_rows`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `fee_plans`
@@ -3832,18 +3761,6 @@ ALTER TABLE `fee_payments`
   ADD CONSTRAINT `fee_payments_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fee_payments_ibfk_2` FOREIGN KEY (`invoice_id`) REFERENCES `fee_invoices` (`id`) ON DELETE CASCADE;
 
---
--- Constraints for table `fee_bank_scroll_batches`
---
-ALTER TABLE `fee_bank_scroll_batches`
-  ADD CONSTRAINT `fk_fee_bank_scroll_batches_inst` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
-
---
--- Constraints for table `fee_bank_scroll_rows`
---
-ALTER TABLE `fee_bank_scroll_rows`
-  ADD CONSTRAINT `fk_fee_bank_scroll_rows_inst` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `fk_fee_bank_scroll_rows_batch` FOREIGN KEY (`batch_id`) REFERENCES `fee_bank_scroll_batches` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `fee_plan_items`

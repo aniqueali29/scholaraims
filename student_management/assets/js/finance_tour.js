@@ -560,35 +560,6 @@
                 purpose: 'Safely dismisses the payment dialog without submitting any record or mutating financial data.',
                 usage: 'Click whenever payment cannot be verified or student requests to pay at a later time.',
                 avoid: 'Form inputs are reset upon closing to prevent accidental cross-student payments.'
-            },
-            {
-                element: '#tab-bank-scroll-btn, button[data-bs-target="#bank_scroll"]',
-                activateTab: '#tab-bank-scroll-btn, button[data-bs-target="#bank_scroll"]',
-                title: 'Bank Scroll Reconciliation Tab',
-                purpose: 'Automated tool to bulk-match commercial bank daily deposit statements against student challans.',
-                usage: 'Switch to this tab to upload bank statement CSV files and automatically reconcile hundreds of student payments.',
-                avoid: 'Never upload duplicate bank files; verify statement deposit dates before processing.'
-            },
-            {
-                element: '[data-tour="fees-scroll-kpis"], #scrollStatBatches, #bank_scroll .row.g-3',
-                title: 'Reconciliation Performance Summary',
-                purpose: 'Displays Total Batches, Total Rows Scanned, Cleared Fee Payments, and Flagged Exceptions.',
-                usage: 'Verify that Unresolved Exceptions remain zero after processing bank statements.',
-                avoid: 'Do not leave exceptions uninspected; mismatched challans must be resolved in the review workspace.'
-            },
-            {
-                element: '[data-tour="fees-btn-upload-scroll"], button[data-bs-target="#uploadBankScrollModal"]',
-                title: 'Upload Bank Scroll Button',
-                purpose: 'Opens the file uploader dialog to select the bank branch CSV deposit statement.',
-                usage: 'Click to select your bank statement file, choose the bank institution, and start staged matching.',
-                avoid: 'Ensure the file format adheres to standard bank export columns (Date, Ref, Amount).'
-            },
-            {
-                element: '[data-tour="fees-scroll-table"], #bankScrollBatchesTable',
-                title: 'Bank Statement Batches Table',
-                purpose: 'Audit log of past bank uploads with row counts, matched totals, and processing statuses.',
-                usage: 'Click Reconcile on any batch row to inspect matched receipts, view reasons, or download exception CSVs.',
-                avoid: 'Always download the exception file if any challans failed to reconcile automatically.'
             }
         ],
 
@@ -1709,9 +1680,10 @@
             return;
         }
 
-        const sessionDismissKey = 'sa_tour_guide_dismissed_' + moduleKey;
         try {
-            if (sessionStorage.getItem(sessionDismissKey)) return;
+            if (sessionStorage.getItem('sa_tour_guide_dismissed_global') || sessionStorage.getItem('sa_tour_guide_dismissed_' + moduleKey)) {
+                return;
+            }
         } catch (e) {}
 
         const existing = document.getElementById('financeTourGuideToast');
@@ -1761,7 +1733,8 @@
         if (closeBtn) {
             closeBtn.addEventListener('click', function() {
                 try {
-                    sessionStorage.setItem(sessionDismissKey, '1');
+                    sessionStorage.setItem('sa_tour_guide_dismissed_global', '1');
+                    sessionStorage.setItem('sa_tour_guide_dismissed_' + moduleKey, '1');
                 } catch (e) {}
                 toast.classList.add('tour-guide-hiding');
                 setTimeout(() => toast.remove(), 250);
@@ -1824,12 +1797,17 @@
     // Initialize keyboard listener
     bindTourShortcut();
 
-    // Auto-prompt guide toast on initial page load after short delay
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => setTimeout(renderFinanceTourToastGuide, 1500));
-    } else {
-        setTimeout(renderFinanceTourToastGuide, 1500);
-    }
+    // Auto-prompt disabled: Tours are launched on-demand via Alt + G or Help Center.
+    window.dismissFinanceTourToast = function() {
+        const toast = document.getElementById('financeTourGuideToast');
+        if (toast) {
+            toast.classList.add('tour-guide-hiding');
+            setTimeout(() => toast.remove(), 250);
+        }
+        try {
+            sessionStorage.setItem('sa_tour_guide_dismissed_global', '1');
+        } catch (e) {}
+    };
 
     // Expose programmatic triggers globally
     window.startFinanceTour = startFinanceTour;

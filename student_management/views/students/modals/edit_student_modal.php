@@ -117,7 +117,11 @@
                             <select class="form-select rounded-3 border-primary" name="fee_plan_id" id="edit_fee_plan_id">
                                 <option value="">-- No Plan Assigned --</option>
                                 <?php foreach ($all_fee_plans as $plan): ?>
-                                    <option value="<?php echo $plan['id']; ?>"><?php echo htmlspecialchars($plan['name']); ?> (<?php echo ucfirst($plan['plan_type']); ?>)</option>
+                                    <option value="<?php echo (int)$plan['id']; ?>"
+                                        data-short-code="<?php echo htmlspecialchars($plan['short_code'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                        data-total-amount="<?php echo (float)($plan['total_amount'] ?? 0); ?>">
+                                        <?php echo htmlspecialchars($plan['formatted_label'] ?? ($plan['name'] . ' (' . ucfirst($plan['plan_type']) . ')')); ?>
+                                    </option>
                                 <?php endforeach; ?>
                             </select>
                         </div>

@@ -24,9 +24,59 @@ function escapeHtml(value) {
         .replace(/'/g, '&#039;');
 }
 
-function isCsrfError(data) {
-    return data && data.status === 'error' && /security token/i.test(data.message || '');
-}
+    function isCsrfError(data) {
+        return data && data.status === 'error' && /security token/i.test(data.message || '');
+    }
+
+    function resetExportMenuPosition(menu) {
+        menu.style.position = '';
+        menu.style.top = '';
+        menu.style.left = '';
+        menu.style.right = '';
+        menu.style.minWidth = '';
+        menu.style.zIndex = '';
+    }
+
+    function positionExportMenu(button, menu) {
+        const rect = button.getBoundingClientRect();
+        const viewportGap = 12;
+        const menuWidth = Math.max(menu.offsetWidth || 0, 190);
+        const left = Math.max(
+            viewportGap,
+            Math.min(window.innerWidth - menuWidth - viewportGap, rect.right - menuWidth)
+        );
+
+        menu.style.position = 'fixed';
+        menu.style.top = `${rect.bottom + 6}px`;
+        menu.style.left = `${left}px`;
+        menu.style.right = 'auto';
+        menu.style.minWidth = `${menuWidth}px`;
+        menu.style.zIndex = '2000';
+    }
+
+    function closeExportMenus() {
+        document.querySelectorAll('.sa-export-dropdown .dropdown-menu.show').forEach(menu => {
+            menu.classList.remove('show');
+            resetExportMenuPosition(menu);
+            menu.closest('.sa-export-dropdown')?.querySelector('.sa-btn-export')?.setAttribute('aria-expanded', 'false');
+        });
+    }
+
+    function toggleExportMenu(button) {
+        const wrap = button ? button.closest('.sa-export-dropdown') : null;
+        const menu = wrap ? wrap.querySelector('.dropdown-menu') : null;
+        if (!menu) return;
+        const willOpen = !menu.classList.contains('show');
+        closeExportMenus();
+        if (willOpen) {
+            menu.classList.add('show');
+            positionExportMenu(button, menu);
+        } else {
+            menu.classList.remove('show');
+            resetExportMenuPosition(menu);
+        }
+        button.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    }
 
 async function parseFeeResponse(response) {
     let text = '';
@@ -1280,12 +1330,19 @@ window.FinanceModule = window.FinanceModule || {};
 
     window.FinanceInvoiceClickHandler = function(e) {
         const trigger = e.target.closest('[data-fee-action]');
-        if (!trigger || !trigger.closest('.finance-container, .modal, #invoiceToolbar')) return;
+        if (!trigger) {
+            if (!e.target.closest('.sa-export-dropdown')) closeExportMenus();
+            return;
+        }
+        if (!trigger.closest('.finance-container, .modal, #invoiceToolbar')) return;
 
         const action = trigger.dataset.feeAction;
         if (action !== 'recalculate-plan-total') e.preventDefault();
 
         switch (action) {
+            case 'toggle-export-menu':
+                e.stopPropagation();
+                return toggleExportMenu(trigger);
             case 'open-voucher-ref': return window.openVoucherRefModal();
             case 'show-bulk-modal': return window.showBulkModal();
             case 'show-create-invoice-modal': return window.showCreateInvoiceModal();
@@ -1396,6 +1453,8 @@ window.FinanceModule = window.FinanceModule || {};
                 window.FinanceInvoiceInputHandler(e);
             }
         });
+        window.addEventListener('resize', closeExportMenus);
+        window.addEventListener('scroll', closeExportMenus, true);
     }
 
     // Restore focus if search is populated

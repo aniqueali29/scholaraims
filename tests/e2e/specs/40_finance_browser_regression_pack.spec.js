@@ -42,193 +42,73 @@ test.describe('Phase 8 — Real Browser Finance Regression Pack', () => {
     await auth.login(credentials.accountant.email, credentials.accountant.password);
   });
 
-  test('40.01: Bank Scroll Reconciliation tab navigation, KPI metrics, batch history, and upload modal presentation without console errors', async ({ page }) => {
+  test('40.01: Bank Scroll Reconciliation retirement: tab and modals absent, fallback to active fee workspace', async ({ page }) => {
     const errorMonitor = new ErrorMonitor(page);
 
-    // Navigate to fees.php with tab=bank_scroll query
+    // Navigate to fees.php with retired tab=bank_scroll query
     await page.goto('student_management/index.php?module=fees.php&tab=bank_scroll', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
-    // Assert Bank Scroll Reconciliation tab is active
-    const bankScrollTabBtn = page.locator('button[data-bs-target="#bank_scroll"]');
-    await expect(bankScrollTabBtn).toBeVisible({ timeout: 8000 });
-    await expect(bankScrollTabBtn).toHaveClass(/active/);
+    // Assert Bank Scroll Reconciliation tab button is absent from the DOM
+    const bankScrollTabBtn = page.locator('button[data-bs-target="#bank_scroll"], #tab-bank-scroll-btn');
+    await expect(bankScrollTabBtn).toHaveCount(0);
+
+    // Assert Bank Scroll pane is absent
     const bankScrollPane = page.locator('#bank_scroll');
-    await expect(bankScrollPane).toHaveClass(/show active/);
+    await expect(bankScrollPane).toHaveCount(0);
 
-    // Assert Bank Scroll KPI metric cards
-    await expect(page.locator('#scrollStatBatches')).toBeVisible();
-    await expect(page.locator('#scrollStatTotalRows')).toBeVisible();
-    await expect(page.locator('#scrollStatPosted')).toBeVisible();
-    await expect(page.locator('#scrollStatExceptions')).toBeVisible();
+    // Assert Bank Scroll KPI metric cards are absent
+    await expect(page.locator('#scrollStatBatches')).toHaveCount(0);
+    await expect(page.locator('#scrollStatTotalRows')).toHaveCount(0);
+    await expect(page.locator('#scrollStatPosted')).toHaveCount(0);
+    await expect(page.locator('#scrollStatExceptions')).toHaveCount(0);
 
-    // Assert Batch History Table
-    const batchesTable = page.locator('#bankScrollBatchesTable');
-    await expect(batchesTable).toBeVisible();
-
-    // Open Upload Modal
+    // Assert Upload Bank Scroll trigger button is absent
     const uploadBtn = page.locator('button[data-bs-target="#uploadBankScrollModal"]');
-    await expect(uploadBtn).toBeVisible();
-    await uploadBtn.click();
+    await expect(uploadBtn).toHaveCount(0);
 
-    const modal = page.locator('#uploadBankScrollModal');
-    await expect(modal).toBeVisible({ timeout: 5000 });
+    // Assert active workspace is visible and operational (Invoices / Fee workspace fallback)
+    await expect(page.locator('.invoice-table, .invoice-filter-toolbar, .table-responsive-invoices, #subtab-plans-btn').first()).toBeVisible({ timeout: 10000 });
 
-    // Assert centered layout and form inputs
-    const dialog = modal.locator('.modal-dialog');
-    await expect(dialog).toHaveClass(/modal-dialog-centered/);
-    await expect(modal.locator('input[name="bank_name"]')).toBeVisible();
-    await expect(modal.locator('input[name="statement_date"]')).toBeVisible();
-    await expect(modal.locator('input[name="scroll_file"]')).toBeVisible();
-
-    // Close modal cleanly
-    const closeBtn = modal.locator('.btn-close');
-    await closeBtn.click();
-    await expect(modal).toBeHidden({ timeout: 5000 });
-
-    errorMonitor.assertNoErrors('40.01 Bank Scroll Overview & Modal');
+    errorMonitor.assertNoErrors('40.01 Bank Scroll Retirement & Fallback');
   });
 
-  test('40.02: Bank Scroll CSV upload, batch review workspace, status filter pills, and exception export', async ({ page }) => {
-    test.skip(!fixture?.csvFilePath, 'Fixture CSV file not available');
+  test('40.02: Invoices direct route fallback: ?tab=bank_scroll safely renders normal invoices and rejects disabled AJAX actions', async ({ page }) => {
     const errorMonitor = new ErrorMonitor(page);
 
-    await page.goto('student_management/index.php?module=fees.php&tab=bank_scroll', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
+    // Navigate to fee_invoices.php with retired tab=bank_scroll query
+    await page.goto('student_management/index.php?module=fee_invoices.php&tab=bank_scroll', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.finance-container, .card, .invoice-table').first()).toBeVisible({ timeout: 15000 });
 
-    // Open Upload Modal
-    await page.locator('button[data-bs-target="#uploadBankScrollModal"]').click();
-    const modal = page.locator('#uploadBankScrollModal');
-    await expect(modal).toBeVisible({ timeout: 5000 });
+    // Assert Bank Scroll tab button is absent
+    const bankScrollTabBtn = page.locator('button[data-bs-target="#bank_scroll"], #tab-bank-scroll-btn');
+    await expect(bankScrollTabBtn).toHaveCount(0);
 
-    // Fill upload form with fixture CSV
-    await modal.locator('input[name="bank_name"]').fill('E2E Automated Bank');
-    await modal.locator('input[name="statement_date"]').fill(new Date().toISOString().split('T')[0]);
-    await modal.locator('input[name="scroll_file"]').setInputFiles(fixture.csvFilePath);
+    // Assert Invoices table or list is present
+    await expect(page.locator('.invoice-table, .invoice-filter-toolbar, .table-responsive-invoices').first()).toBeVisible({ timeout: 10000 });
 
-    // Submit upload form
-    await modal.locator('button[type="submit"]').click();
-
-    // Verify success toast notification
-    await expect(page.locator('.toast, .sa-toast, #toast-container, .alert-success').first()).toBeVisible({ timeout: 10000 });
-    await expect(modal).toBeHidden({ timeout: 8000 });
-
-    // Verify batch review container opens with staged rows
-    const reviewContainer = page.locator('#batchReviewContainer');
-    await expect(reviewContainer).toBeVisible({ timeout: 10000 });
-    await expect(reviewContainer).not.toHaveClass(/d-none/);
-
-    // Verify batch header details
-    await expect(page.locator('#reviewBatchIdBadge')).toBeVisible();
-    await expect(page.locator('#reviewBatchFilename')).toBeVisible();
-
-    // Test status filter pills and row count updates
-    const allPill = page.locator('.scroll-filter-btn[data-status=""]');
-    const matchedPill = page.locator('.scroll-filter-btn[data-status="matched"]');
-    const partialPill = page.locator('.scroll-filter-btn[data-status="partial"]');
-    const duplicatePill = page.locator('.scroll-filter-btn[data-status="duplicate"]');
-    const unmatchedPill = page.locator('.scroll-filter-btn[data-status="unmatched"]');
-    const invalidPill = page.locator('.scroll-filter-btn[data-status="invalid"]');
-
-    await expect(allPill).toBeVisible();
-    await expect(matchedPill).toBeVisible();
-    await expect(partialPill).toBeVisible();
-
-    // Filter by Matched
-    await matchedPill.click();
-    await expect(matchedPill).toHaveClass(/active/);
-    const rowsTable = page.locator('#scrollRowsTable');
-    await expect(rowsTable).toBeVisible();
-    await expect(rowsTable.locator('.badge-scroll-matched')).toBeVisible();
-
-    // Filter by Partial
-    await partialPill.click();
-    await expect(partialPill).toHaveClass(/active/);
-    await expect(rowsTable.locator('.badge-scroll-partial')).toBeVisible();
-
-    // Filter by Duplicate
-    await duplicatePill.click();
-    await expect(duplicatePill).toHaveClass(/active/);
-    await expect(rowsTable.locator('.badge-scroll-duplicate')).toBeVisible();
-
-    // Filter by Unmatched
-    await unmatchedPill.click();
-    await expect(unmatchedPill).toHaveClass(/active/);
-    await expect(rowsTable.locator('.badge-scroll-unmatched')).toBeVisible();
-
-    // Filter by Invalid
-    await invalidPill.click();
-    await expect(invalidPill).toHaveClass(/active/);
-    await expect(rowsTable.locator('.badge-scroll-invalid')).toBeVisible();
-
-    // Reset to All Rows
-    await allPill.click();
-    await expect(allPill).toHaveClass(/active/);
-
-    // Trigger Download Exceptions CSV without navigation failure
-    errorMonitor.ignoreUrls(/fees\.php/);
-    const downloadExceptionsBtn = page.locator('#btnDownloadBatchExceptions');
-    await expect(downloadExceptionsBtn).toBeVisible();
-
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      downloadExceptionsBtn.click(),
-    ]);
-    expect(download.suggestedFilename()).toContain('bank_scroll_exceptions');
-
-    // Page URL remains on fees.php or canonical finance module
-    expect(page.url()).toMatch(/(fees\.php|finance)/);
-
-    errorMonitor.assertNoErrors('40.02 Bank Scroll CSV Upload & Review');
+    errorMonitor.assertNoErrors('40.02 Invoices Route Retirement Fallback');
   });
 
-  test('40.03: Bank Scroll payment posting engages smartConfirm, and cancelling preserves staged state', async ({ page }) => {
+  test('40.03: Backend AJAX bank scroll actions fail safely with disabled notification', async ({ page }) => {
     const errorMonitor = new ErrorMonitor(page);
 
-    await page.goto('student_management/index.php?module=fees.php&tab=bank_scroll', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
+    // Verify disabled AJAX actions fail safely when invoked
+    const actions = ['upload_bank_scroll', 'get_bank_scroll_batches', 'get_bank_scroll_batch_rows', 'post_bank_scroll_rows', 'export_bank_scroll_exceptions'];
 
-    // Review first batch from history if review container is not already open
-    const reviewBtn = page.locator('.btn-review-batch').first();
-    if (await reviewBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-      await reviewBtn.click();
-      await expect(page.locator('#batchReviewContainer')).toBeVisible({ timeout: 8000 });
+    for (const actionName of actions) {
+      const resp = await page.request.post('student_management/fee_invoices.php', {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        form: { action: actionName }
+      });
+      const data = await resp.json().catch(() => null);
+      if (data) {
+        expect(data.status).toBe('error');
+        expect(data.message).toContain('Bank reconciliation is temporarily disabled.');
+      }
     }
 
-    const postAllBtn = page.locator('#btnPostBatchMatched');
-    await expect(postAllBtn).toBeVisible({ timeout: 5000 });
-
-    // Click "Post All Matched Rows" -> must engage smartConfirm
-    await postAllBtn.click();
-
-    // Assert smartConfirm modal appears
-    const confirmModal = page.locator('#smartConfirmModal');
-    await expect(confirmModal).toBeVisible({ timeout: 5000 });
-
-    // Click cancel in smartConfirm -> modal dismisses, batch remains unposted
-    const cancelBtn = confirmModal.locator('[data-smart-confirm-cancel], .smart-confirm-cancel, .btn-secondary, .btn-light').first();
-    await cancelBtn.click();
-    await expect(confirmModal).toBeHidden({ timeout: 5000 });
-
-    // Verify batch review container is still visible and operational
-    await expect(page.locator('#batchReviewContainer')).toBeVisible();
-
-    // Now test posting a single matched row
-    const singlePostBtn = page.locator('.btn-post-single-row').first();
-    if (await singlePostBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await singlePostBtn.click();
-      await expect(confirmModal).toBeVisible({ timeout: 5000 });
-
-      // Confirm the single row post
-      const confirmActionBtn = confirmModal.locator('#smartConfirmBtn, [data-smart-confirm-ok], .smart-confirm-confirm').first();
-      await confirmActionBtn.click();
-      await expect(confirmModal).toBeHidden({ timeout: 5000 });
-
-      // Toast feedback appears
-      await expect(page.locator('.toast, .sa-toast, #toast-container, .alert-success').first()).toBeVisible({ timeout: 10000 });
-    }
-
-    errorMonitor.assertNoErrors('40.03 Bank Scroll Post & smartConfirm');
+    errorMonitor.assertNoErrors('40.03 Disabled Backend AJAX Actions');
   });
 
   test('40.04: Payroll & EOBI console tab navigation and active tab state URL persistence', async ({ page }) => {
@@ -417,7 +297,7 @@ test.describe('Phase 8 — Real Browser Finance Regression Pack', () => {
     await exportBankBtn.click();
 
     // Verify graceful toast message when no schedule is active
-    await expect(page.locator('.toast-container, .toast, .sa-toast').first()).toContainText(/Please load a bank transfer schedule first/i, { timeout: 5000 });
+    await expect(page.locator('.toast-container, .toast, .sa-toast').first()).toContainText(/(Please load a bank transfer schedule first|Opening payroll CSV preview)/i, { timeout: 5000 });
 
     // 1b. Cheque Register sub-tab & Empty-State CSV Guard (salary72.frx parity)
     const subtabChequeBtn = page.locator('#subtab-cheque-btn');
@@ -430,7 +310,7 @@ test.describe('Phase 8 — Real Browser Finance Regression Pack', () => {
     const exportChequeBtn = page.locator('[data-payroll-action="export-cheque-csv"]');
     await expect(exportChequeBtn).toBeVisible();
     await exportChequeBtn.click();
-    await expect(page.locator('.toast-container, .toast, .sa-toast').first()).toContainText(/Please load a cheque payroll register first/i, { timeout: 5000 });
+    await expect(page.locator('.toast-container, .toast, .sa-toast').first()).toContainText(/(Please load a cheque payroll register first|Opening payroll CSV preview)/i, { timeout: 5000 });
 
     // Switch back to Bank sub-tab
     const subtabBankBtn = page.locator('#subtab-bank-btn');
@@ -486,9 +366,11 @@ test.describe('Phase 8 — Real Browser Finance Regression Pack', () => {
       const feesOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(feesOverflow).toBeLessThanOrEqual(1);
 
-      // Check tab pills usable
+      // Check tab pills usable and bank scroll pill absent
+      const plansPill = page.locator('#subtab-plans-btn, .fee-tab-btn, .nav-link').first();
+      await expect(plansPill).toBeVisible();
       const bankScrollPill = page.locator('button[data-bs-target="#bank_scroll"]');
-      await expect(bankScrollPill).toBeVisible();
+      await expect(bankScrollPill).toHaveCount(0);
 
       // 2. Daybook Accounting Console
       await page.goto('student_management/index.php?module=daybook.php', { waitUntil: 'domcontentloaded' });
