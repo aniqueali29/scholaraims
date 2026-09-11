@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS `licenses` (
     `collision_count`   INT UNSIGNED NOT NULL DEFAULT 0,
     `domain`            VARCHAR(255) NULL,
     `instance_id`       CHAR(64)     NULL,
+    `activation_token`  VARCHAR(255) NULL,
     `ip_address`        VARCHAR(45)  NULL,
     `activation_date`   DATETIME     NULL,
     `last_check`        DATETIME     NULL,

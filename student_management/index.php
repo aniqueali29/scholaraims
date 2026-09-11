@@ -5,14 +5,10 @@
  */
 
 ob_start();
-require_once('../includes/session_config.php');
-require_once('../includes/security_headers.php');
-include('../connection/db_config.php');
-require_once('../includes/security.php');
-require_once('../includes/app_context.php');
-require_once('../includes/license_helper.php');
-require_once('../includes/DashboardService.php');
-require_once('../includes/BackupService.php');
+require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/license_helper.php';
+require_once __DIR__ . '/../includes/DashboardService.php';
+require_once __DIR__ . '/../includes/BackupService.php';
 
 
 // REQUIRE LOGIN

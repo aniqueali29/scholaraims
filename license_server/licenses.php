@@ -26,16 +26,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $message_type = 'error';
         } else {
             $key = generate_secure_license_key();
-            $stmt = $l_conn->prepare("INSERT INTO licenses (license_key, email, license_type, expires, status) VALUES (?, ?, ?, ?, 'active')");
-            $stmt->bind_param("ssss", $key, $email, $type, $expires);
+            $custom_token = trim($_POST['activation_token'] ?? '');
+            $raw_activation_token = $custom_token !== '' ? $custom_token : ('ACT-' . strtoupper(bin2hex(random_bytes(6))));
+            $hashed_activation_token = password_hash($raw_activation_token, PASSWORD_DEFAULT);
+
+            $stmt = $l_conn->prepare("INSERT INTO licenses (license_key, email, license_type, expires, status, activation_token) VALUES (?, ?, ?, ?, 'active', ?)");
+            $stmt->bind_param("sssss", $key, $email, $type, $expires, $hashed_activation_token);
 
             if ($stmt->execute()) {
-                $message = "License generated: " . htmlspecialchars($key) . " (customer: " . htmlspecialchars($email) . ")";
-                log_admin_activity($l_conn, 'license_generated', "$key for $email");
+                $message = "License generated: " . htmlspecialchars($key)
+                    . " | Activation Secret: " . htmlspecialchars($raw_activation_token)
+                    . " (customer: " . htmlspecialchars($email) . ")";
+                log_admin_activity($l_conn, 'license_generated', "$key for $email (with activation secret)");
 
-                $subject = "Your " . APP_NAME . " License Key";
-                $body = "Hello,\n\nYour license key for " . APP_NAME . " has been generated:\n\n"
-                      . "Key: $key\nType: $type\nExpires: $expires\n\nPlease keep this key safe.\n\nThank you!";
+                $subject = "Your " . APP_NAME . " License Key & Activation Secret";
+                $body = "Hello,\n\nYour license for " . APP_NAME . " has been generated:\n\n"
+                      . "License Key: $key\n"
+                      . "Activation Secret: $raw_activation_token\n"
+                      . "Type: $type\n"
+                      . "Expires: $expires\n\n"
+                      . "Please keep both the License Key and Activation Secret safe. Both are required when activating your installation.\n\n"
+                      . "Thank you!";
                 $headers = "From: " . APP_MAIL_FROM . "\r\nReply-To: " . APP_MAIL_SUPPORT;
                 @mail($email, $subject, $body, $headers);
             } else {
@@ -72,11 +83,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $message = "Collision flag cleared.";
                     break;
                 case 'reset':
-                    $stmt = $l_conn->prepare("UPDATE licenses SET domain = NULL, instance_id = NULL, ip_address = NULL, activation_date = NULL, last_check = NULL, institution_name = NULL, is_flagged = 0, collision_count = 0 WHERE id = ?");
-                    $stmt->bind_param("i", $id);
+                    $new_raw_token = 'ACT-' . strtoupper(bin2hex(random_bytes(6)));
+                    $new_hashed_token = password_hash($new_raw_token, PASSWORD_DEFAULT);
+                    $stmt = $l_conn->prepare("UPDATE licenses SET domain = NULL, instance_id = NULL, ip_address = NULL, activation_date = NULL, last_check = NULL, institution_name = NULL, is_flagged = 0, collision_count = 0, activation_token = ? WHERE id = ?");
+                    $stmt->bind_param("si", $new_hashed_token, $id);
                     $stmt->execute();
-                    log_admin_activity($l_conn, 'license_assignment_reset', "License id $id assignment cleared");
-                    $message = "License assignment cleared. It can now be activated on a new portal.";
+                    log_admin_activity($l_conn, 'license_assignment_reset', "License id $id assignment reset (new activation secret generated)");
+                    $message = "License assignment cleared. New Activation Secret: " . htmlspecialchars($new_raw_token) . " (deliver to customer to authorize transfer).";
                     break;
                 case 'delete':
                     $stmt = $l_conn->prepare("DELETE FROM licenses WHERE id = ? AND (domain IS NULL OR domain = '' OR email LIKE 'DEV_TEST_%')");
@@ -230,6 +243,9 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
                                             <div class="text-faint" style="font-size:10px;"><?php echo htmlspecialchars($row['ip_address'] ?? ''); ?></div>
                                         <?php else: ?>
                                             <span class="badge badge-muted">Awaiting activation</span>
+                                            <?php if (!empty($row['activation_token'])): ?>
+                                                <div class="text-faint" style="font-size:10px; color:#10b981; margin-top:3px;"><i class="fas fa-shield-halved"></i> PIN Protected</div>
+                                            <?php endif; ?>
                                         <?php endif; ?>
                                     </td>
                                     <td style="text-align:right;">
@@ -311,6 +327,11 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
                                     <option value="6 months">6 Months</option>
                                 </select>
                             </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">Activation Secret / PIN (Optional)</label>
+                            <input type="text" name="activation_token" class="form-control rounded-3" placeholder="Leave blank to auto-generate (e.g. ACT-XXXXXX)">
+                            <div class="form-text" style="font-size:11px;">Out-of-band secret required to activate the license on customer server.</div>
                         </div>
                     </div>
                     <div class="modal-footer border-0 pt-0">

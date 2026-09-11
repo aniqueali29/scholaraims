@@ -53,14 +53,16 @@ if ($migrationConn) {
     echo "1. Migration checks skipped (set LICENSE_SERVER_TEST_MIGRATION_DB_USER for deployment-level tests).\n";
 }
 
-echo "\n3. Generating test license (DEV_TEST_...)\n";
+echo "\n3. Generating test license (DEV_TEST_...) with Hashed Activation Secret\n";
 $test_email = 'DEV_TEST_' . time() . '@example.com';
 $key = 'TEST-' . strtoupper(bin2hex(random_bytes(8)));
-$stmt = $l_conn->prepare("INSERT INTO licenses (license_key, email, license_type, expires, status) VALUES (?, ?, 'single', 'lifetime', 'active')");
-$stmt->bind_param("ss", $key, $test_email);
+$raw_token = 'ACT-' . strtoupper(bin2hex(random_bytes(6)));
+$hashed_token = password_hash($raw_token, PASSWORD_DEFAULT);
+$stmt = $l_conn->prepare("INSERT INTO licenses (license_key, email, license_type, expires, status, activation_token) VALUES (?, ?, 'single', 'lifetime', 'active', ?)");
+$stmt->bind_param("sss", $key, $test_email, $hashed_token);
 $stmt->execute();
 $license_id = $l_conn->insert_id;
-echo " -> Created license ID: $license_id with key: $key\n";
+echo " -> Created license ID: $license_id with key: $key and activation secret: $raw_token\n";
 
 // Real portal payload generates a 64 char SHA-256 hash for the app_instance_id
 $app_instance_id_1 = hash('sha256', 'test-app-instance-1');
@@ -78,11 +80,34 @@ $post_data = [
 
 $ch = curl_init('http://localhost/scholaraims/license_server/api/verify-license.php');
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+
+// 4a. Verify missing token fails
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post_data));
+$response_missing = curl_exec($ch);
+$res_missing = json_decode($response_missing, true);
+assert_test(($res_missing['status'] ?? '') === 'error', "Activation without token should fail. Response: $response_missing");
+
+// 4b. Verify wrong token fails
+$post_data['activation_token'] = 'WRONG-TOKEN-123';
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post_data));
+$response_wrong = curl_exec($ch);
+$res_wrong = json_decode($response_wrong, true);
+assert_test(($res_wrong['status'] ?? '') === 'error', "Activation with wrong token should fail. Response: $response_wrong");
+
+// 4c. Verify correct token succeeds
+$post_data['activation_token'] = $raw_token;
 curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post_data));
 $response = curl_exec($ch);
 $res_json = json_decode($response, true);
 assert_test(isset($res_json['status']) && $res_json['status'] === 'valid', "Activation failed. Response: $response");
-echo " -> First activation passed. Status valid.\n";
+echo " -> First activation passed with hashed token verification. Status valid.\n";
+
+// 4d. Confirm token was consumed (cleared in database)
+$res_check = $l_conn->query("SELECT activation_token, domain, instance_id FROM licenses WHERE id = $license_id");
+$row_check = $res_check->fetch_assoc();
+assert_test($row_check['activation_token'] === null, "Activation token should be consumed (NULL) after activation.");
+assert_test($row_check['domain'] === 'test-domain.com', "Domain binding recorded.");
+echo " -> Activation token safely consumed in database.\n";
 
 echo "\n4b. Upgrading a Legacy Same-Domain License to Instance Binding\n";
 $legacy_email = 'DEV_TEST_LEGACY_' . time() . '@example.com';
@@ -123,33 +148,75 @@ $res2_json = json_decode($response2, true);
 assert_test(isset($res2_json['status']) && $res2_json['status'] === 'migration_required', "Collision did not fail as expected. Response: $response2");
 echo " -> Collision properly rejected with 'migration_required'.\n";
 
-echo "\n5b. Confirming explicit activation transfers an existing assignment\n";
+echo "\n5b. Confirming unauthorized re-activation to another domain is rejected\n";
 $post_data['domain'] = 'transferred-test-domain.com';
 $post_data['request_type'] = 'activate';
 curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post_data));
 $response2b = curl_exec($ch);
 $res2b_json = json_decode($response2b, true);
-assert_test(isset($res2b_json['status']) && $res2b_json['status'] === 'valid', "Activation transfer failed. Response: $response2b");
+assert_test(isset($res2b_json['status']) && $res2b_json['status'] === 'migration_required', "Unauthorized re-activation should be rejected with migration_required. Response: $response2b");
 $stmt = $l_conn->prepare("SELECT domain, instance_id FROM licenses WHERE id = ?");
 $stmt->bind_param('i', $license_id);
 $stmt->execute();
 $assignment = $stmt->get_result()->fetch_assoc();
 $stmt->close();
-assert_test(($assignment['domain'] ?? '') === 'transferred-test-domain.com' && ($assignment['instance_id'] ?? '') === $app_instance_id_2, "Activation did not transfer the assignment.");
-echo " -> Existing assignment transferred to the new installation.\n";
+assert_test(($assignment['domain'] ?? '') === 'test-domain.com' && ($assignment['instance_id'] ?? '') === $app_instance_id_1, "Assignment was illegally overwritten by unauthorized activation.");
+echo " -> Unauthorized re-activation properly rejected with 'migration_required' and original domain preserved.\n";
 
-echo "\n6. Testing Reset assignment\n";
-$stmt = $l_conn->prepare("UPDATE licenses SET domain = NULL, instance_id = NULL, ip_address = NULL, is_flagged = 0, collision_count = 0 WHERE id = ?");
-$stmt->bind_param("i", $license_id);
+echo "\n6. Testing Reset assignment (Support-Approved Reset)\n";
+$reset_token = 'ACT-RESET-' . strtoupper(bin2hex(random_bytes(4)));
+$reset_hashed = password_hash($reset_token, PASSWORD_DEFAULT);
+$stmt = $l_conn->prepare("UPDATE licenses SET domain = NULL, instance_id = NULL, ip_address = NULL, is_flagged = 0, collision_count = 0, activation_token = ? WHERE id = ?");
+$stmt->bind_param("si", $reset_hashed, $license_id);
 $stmt->execute();
-echo " -> Assignment reset applied in database.\n";
+echo " -> Assignment reset applied in database with new activation secret.\n";
 
-echo "\n7. Simulating activation after reset\n";
+echo "\n7. Simulating activation after reset (Transfer to New Domain)\n";
+$post_data['domain'] = 'transfer-new-domain.com';
+$post_data['activation_token'] = $reset_token;
 curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post_data));
 $response3 = curl_exec($ch);
 $res3_json = json_decode($response3, true);
 assert_test(isset($res3_json['status']) && $res3_json['status'] === 'valid', "Post-reset activation failed. Response: $response3");
-echo " -> Post-reset activation passed. Status valid.\n";
+echo " -> Post-reset activation passed with new secret. Status valid.\n";
+
+echo "\n7b. Testing Out-of-Band Activation Secret Verification (Hashed PIN)\n";
+$sec_email = 'DEV_TEST_SEC_' . time() . '@example.com';
+$sec_key = 'TEST-SEC-' . strtoupper(bin2hex(random_bytes(6)));
+$sec_token = 'SECRET-PIN-7890';
+$sec_hashed = password_hash($sec_token, PASSWORD_DEFAULT);
+$stmt = $l_conn->prepare("INSERT INTO licenses (license_key, email, license_type, expires, status, activation_token) VALUES (?, ?, 'single', 'lifetime', 'active', ?)");
+$stmt->bind_param('sss', $sec_key, $sec_email, $sec_hashed);
+$stmt->execute();
+$sec_id = $l_conn->insert_id;
+$stmt->close();
+
+$sec_post = [
+    'license_key' => $sec_key,
+    'email' => $sec_email,
+    'domain' => 'secure-domain.edu',
+    'app_instance_id' => hash('sha256', 'secure-instance'),
+    'request_type' => 'activate',
+    'timestamp' => time(),
+];
+// 1. Missing activation_token -> should fail
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($sec_post));
+$res_sec1 = json_decode(curl_exec($ch), true);
+assert_test(($res_sec1['status'] ?? '') === 'error', "Missing activation secret should fail. Got: " . json_encode($res_sec1));
+
+// 2. Wrong activation_token -> should fail
+$sec_post['activation_token'] = 'WRONG-PIN';
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($sec_post));
+$res_sec2 = json_decode(curl_exec($ch), true);
+assert_test(($res_sec2['status'] ?? '') === 'error', "Wrong activation secret should fail. Got: " . json_encode($res_sec2));
+
+// 3. Correct activation_token -> should succeed
+$sec_post['activation_token'] = $sec_token;
+curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($sec_post));
+$res_sec3 = json_decode(curl_exec($ch), true);
+assert_test(($res_sec3['status'] ?? '') === 'valid', "Correct activation secret should succeed. Got: " . json_encode($res_sec3));
+echo " -> Out-of-band activation secret properly verified.\n";
+$l_conn->query("DELETE FROM licenses WHERE id = $sec_id");
 
 echo "\n8. Testing Rotation Logic\n";
 $l_conn->query("UPDATE licenses SET domain = 'test.com', instance_id = 'hash' WHERE id = $license_id");

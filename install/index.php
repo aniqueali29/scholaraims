@@ -369,6 +369,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
         // 2. License Inputs Validation
         $license_key = sanitize_env_input($_POST['license_key'] ?? '', 'License Key');
         $license_email = sanitize_env_input($_POST['license_email'] ?? '', 'License Email');
+        $activation_token = sanitize_env_input($_POST['activation_token'] ?? '', 'Activation Secret');
         
         if (!preg_match('/^(SAP|SLP)-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}$/i', $license_key)) {
             $errorStep = 3;
@@ -397,7 +398,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
         // 5. License Activation
         $app_key = read_install_env_value('APP_KEY') ?: 'SA_' . bin2hex(random_bytes(16));
         install_set_runtime_key($app_key);
-        LicenseHelper::activate($license_key, $license_email);
+        LicenseHelper::activate($license_key, $license_email, $activation_token);
 
         // 6. Create Institution & Admin Account
         $hashed_pass = password_hash($admin_pass, PASSWORD_DEFAULT);
@@ -1160,6 +1161,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
                                         <i class="fas fa-at input-icon"></i>
                                         <input type="email" name="license_email" id="license_email" class="field-input" placeholder="buyer@email.com" required>
                                     </div>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <div class="field-group">
+                                    <label class="field-label">Activation Secret (if provided)</label>
+                                    <div class="input-box">
+                                        <i class="fas fa-shield-halved input-icon"></i>
+                                        <input type="text" name="activation_token" id="activation_token" class="field-input font-monospace" placeholder="e.g. ACT-XXXXXX (or leave blank if none)">
+                                    </div>
+                                    <div class="form-text" style="font-size: 0.7rem; color: #64748b;">Out-of-band activation secret delivered with your license.</div>
                                 </div>
                             </div>
                             <div class="col-12">

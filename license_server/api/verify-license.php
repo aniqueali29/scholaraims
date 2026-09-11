@@ -103,12 +103,62 @@ if (!in_array($request_type, ['activate', 'check'], true)) {
     die(json_encode(['status' => 'error', 'message' => 'Invalid license request type.']));
 }
 
+$hasExistingDomain = !empty($license['domain']);
+
 if ($request_type === 'activate') {
-    $stmt = $l_conn->prepare("UPDATE licenses SET domain = ?, instance_id = ?, ip_address = ?, activation_date = NOW(), last_check = NOW(), institution_name = ? WHERE id = ?");
-    $stmt->bind_param("ssssi", $domain, $instance_id, $ip, $institution_name, $license['id']);
-    $stmt->execute();
-    $stmt->close();
-} elseif (empty($license['domain'])) {
+    if (!$hasExistingDomain) {
+        // First activation on an unassigned license
+        if (!empty($license['activation_token'])) {
+            $supplied_token = trim($_POST['activation_token'] ?? '');
+            $stored_token = (string)$license['activation_token'];
+            $token_valid = false;
+            if ($supplied_token !== '') {
+                $token_valid = password_verify($supplied_token, $stored_token)
+                    || hash_equals($stored_token, hash('sha256', $supplied_token))
+                    || hash_equals($stored_token, $supplied_token);
+            }
+            if (!$token_valid) {
+                http_response_code(403);
+                die(json_encode([
+                    'status' => 'error',
+                    'message' => 'Invalid or missing activation secret.',
+                ]));
+            }
+        }
+        $stmt = $l_conn->prepare("UPDATE licenses SET domain = ?, instance_id = ?, ip_address = ?, activation_date = NOW(), last_check = NOW(), institution_name = ?, activation_token = NULL WHERE id = ?");
+        $stmt->bind_param("ssssi", $domain, $instance_id, $ip, $institution_name, $license['id']);
+        $stmt->execute();
+        $stmt->close();
+    } else {
+        // Re-activation on an already-activated license:
+        // Must match already registered domain
+        if (!hash_equals((string)$license['domain'], $domain)) {
+            $collision_reason = $license['domain'];
+            die(json_encode([
+                'status' => 'migration_required',
+                'message' => 'This license is registered to another installation (' . $collision_reason . '). A support-approved reset is required before transfer.',
+            ]));
+        }
+
+        // Same domain: upgrade legacy instance binding or refresh
+        if (empty($license['instance_id'])) {
+            $stmt = $l_conn->prepare("UPDATE licenses SET instance_id = ?, ip_address = ?, last_check = NOW(), institution_name = ? WHERE id = ?");
+            $stmt->bind_param("sssi", $instance_id, $ip, $institution_name, $license['id']);
+            $stmt->execute();
+            $stmt->close();
+        } elseif (!hash_equals((string)$license['instance_id'], $instance_id)) {
+            die(json_encode([
+                'status' => 'migration_required',
+                'message' => 'This license is registered to another installation. A support-approved reset is required before transfer.',
+            ]));
+        } else {
+            $stmt = $l_conn->prepare("UPDATE licenses SET last_check = NOW(), ip_address = ?, institution_name = ? WHERE id = ?");
+            $stmt->bind_param("ssi", $ip, $institution_name, $license['id']);
+            $stmt->execute();
+            $stmt->close();
+        }
+    }
+} elseif (!$hasExistingDomain) {
     http_response_code(403);
     die(json_encode([
         'status' => 'activation_required',

@@ -145,7 +145,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             } catch (Throwable $e) {
                 try {
                     $l_conn->rollback();
-                } catch (Throwable $ignored) {}
+                } catch (Throwable $ignored) {
+                    error_log('[LICENSE_ADMIN_ROLLBACK_ERROR] ' . $ignored->getMessage());
+                }
                 $message = "Unable to update the admin account. Please try again.";
                 $message_type = 'error';
             }

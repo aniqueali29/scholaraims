@@ -79,6 +79,17 @@ function reencryptBackupContent($path, $oldKey, $newKey) {
         throw new RuntimeException("Unsupported backup format: " . basename($path));
     }
 
+    // Check if container uses BACKUP_RECOVERY_KEY
+    if (strlen($raw) >= 12 && (ord($raw[9]) & 1) === 1) {
+        $metaLen = unpack('n', substr($raw, 10, 2))[1] ?? 0;
+        $metaJson = substr($raw, 12, $metaLen);
+        $meta = json_decode($metaJson, true);
+        if (is_array($meta) && ($meta['k'] ?? '') === 'recovery') {
+            // Encrypted with separate BACKUP_RECOVERY_KEY; not tied to APP_KEY.
+            return null;
+        }
+    }
+
     [$oldEncKey, $oldMacKey] = backupKeys($oldKey);
     $iv = substr($raw, $magicLen, 16);
     $tag = substr($raw, $magicLen + 16, 32);
@@ -108,8 +119,14 @@ try {
     $licenseData = decodeLicenseFile($licensePath, $oldKey);
 
     $backupPayloads = [];
+    $skippedRecoveryCount = 0;
     foreach (glob($backupDir . '/*.slbackup') ?: [] as $backupPath) {
-        $backupPayloads[$backupPath] = reencryptBackupContent($backupPath, $oldKey, $newKey);
+        $payload = reencryptBackupContent($backupPath, $oldKey, $newKey);
+        if ($payload !== null) {
+            $backupPayloads[$backupPath] = $payload;
+        } else {
+            $skippedRecoveryCount++;
+        }
     }
 
     if ($licenseData !== null) {
@@ -122,7 +139,10 @@ try {
     $env = preg_replace('/^APP_KEY=.*$/m', 'APP_KEY=' . $newKey, $env);
     file_put_contents($envPath, $env);
 
-    echo "APP_KEY rotated. Re-encrypted license.key and " . count($backupPayloads) . " backup archive(s).\n";
+    echo "APP_KEY rotated. Re-encrypted license.key"
+        . (count($backupPayloads) > 0 ? " and " . count($backupPayloads) . " app-keyed backup archive(s)" : "")
+        . ($skippedRecoveryCount > 0 ? " ($skippedRecoveryCount recovery-keyed backup archive(s) preserved)" : "")
+        . ".\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "Rotation failed: " . $e->getMessage() . "\n");
     exit(1);

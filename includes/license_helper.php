@@ -201,8 +201,8 @@ class LicenseHelper {
     /**
      * Public Activation Entry Point (Used by forms)
      */
-    public static function activate($license_key, $email) {
-        $isValid = self::remoteVerify($license_key, $email, 'activate');
+    public static function activate($license_key, $email, $activation_token = '') {
+        $isValid = self::remoteVerify($license_key, $email, 'activate', $activation_token);
         if (!$isValid) {
             throw new Exception($_SESSION['sync_error'] ?? 'License activation failed. Please check your details or contact support.');
         }
@@ -212,7 +212,7 @@ class LicenseHelper {
     /**
      * Remote verification with the license server
      */
-    public static function remoteVerify($license_key, $email, $request_type = 'check') {
+    public static function remoteVerify($license_key, $email, $request_type = 'check', $activation_token = '') {
         $license_key = strtoupper(preg_replace('/[^A-Z0-9-]/i', '', (string)$license_key));
         $email = strtolower(trim((string)$email));
         $apiUrl = self::getApiUrl();
@@ -240,6 +240,10 @@ class LicenseHelper {
             'request_type' => $request_type,
             'institution_name' => $institution_name
         ];
+        $actToken = !empty($activation_token) ? trim((string)$activation_token) : trim((string)($_POST['activation_token'] ?? ''));
+        if ($actToken !== '') {
+            $postData['activation_token'] = $actToken;
+        }
         if ($token !== '') {
             $postData['token'] = $token;
         }

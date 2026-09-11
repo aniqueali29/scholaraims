@@ -63,8 +63,10 @@ class SecurityHelper {
                     return ($data['city'] ?? 'Unknown') . ', ' . ($data['country'] ?? 'Country');
                 }
             }
-        } catch (Exception $e) {}
-        
+        } catch (Throwable $e) {
+            error_log('[SECURITY_GEOIP_ERROR] GeoIP lookup failed for IP ' . $ip . ': ' . $e->getMessage());
+        }
+
         return 'Unknown';
     }
 

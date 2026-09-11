@@ -12,10 +12,10 @@
 | **Module A** | **Staff Payroll Engine** | `employee.dbf`, `salary.dbf`, `tax_calculator.scx`, `salary60.frx`, `ntoword.prg` | ✅ **Completed** | `PayrollService.php`, `payroll_ajax.php`, `payroll.php`, Migration `m040`, 12/12 test assertions passing. |
 | **Module B** | **EOBI & Statutory Deductions** | `employee.dbf`, `sessi_eobi.scx`, `eobi.frx` | ✅ **Completed** | `payroll_eobi_slabs` (5 tiers), dual 1% emp / 5% college split, NBP remittance schedule. |
 | **Module D** | **Customizable Roll Numbering & Lateral Admission** | `creat_old_roll_no.scx`, `direct2ndyear.scx`, `addmition.scx`, `addmition.dbf` | ✅ **Completed** | `RollNumberService.php`, Migration `m041`, `roll_number_settings.php`, dynamic token builder, 12/12 tests passing. |
-| **Module C** | **Student Fee & Bank Challan Engine** | `voucher.scx`, `fee_rec1.scx`, `exemption.scx`, `voucher1.frx`, `fee.dbf`, `other_fee.dbf` | ⏳ **Next Priority** | 14-installment schedule, Bank Alfalah 4-part challan (`YYYY - 000000`), cash counter waterfall receipting. |
-| **Module E** | **SBTE Examination & Sessional Marks** | `result.scx`, `sessional.scx`, `marks.scx`, `exam_3rd_conv_print.scx`, `dit.dbf` | 📅 **Phase 4** | 20/80 sessional-to-board ratio, admit card fee defaulter blocking filter, grace marks engine. |
-| **Module F** | **Accounting & Daybook Ledger** | `cash_rec.scx`, `bank_rec.scx`, `vouch.dbf`, `depart.dbf` | 📅 **Phase 5** | Cash Receipt Vouchers (CRV), Bank Vouchers (BRV), Daybook, Chart of Accounts parity. |
-| **Module G** | **Automated ETL Pipeline** | 81 DBF tables at `C:\Users\Administrator\Desktop\jinnah\` | 📅 **Phase 6** | Standalone PHP CLI pipeline, CP1252 to UTF-8 decoding, deleted record filtering, tenant isolation insertion. |
+| **Module C** | **Student Fee & Bank Challan Engine** | `voucher.scx`, `fee_rec1.scx`, `exemption.scx`, `voucher1.frx`, `fee.dbf`, `other_fee.dbf` | ✅ **Completed** | `FeeService.php`, fee plans, invoices, payments, Bank Scroll reconciliation, Daybook BRV hooks, printable challans. |
+| **Module E** | **SBTE Examination & Sessional Marks** | `result.scx`, `sessional.scx`, `marks.scx`, `exam_3rd_conv_print.scx`, `dit.dbf` | ✅ **Completed** | `ExamResultService.php`, `ExamPolicyService.php`, `exam_results.php`, 20/80 and 40/60 weighted compilation, grace marks, admit card clearance rules, 28/28 tests passing. |
+| **Module F** | **Accounting & Daybook Ledger** | `cash_rec.scx`, `bank_rec.scx`, `vouch.dbf`, `depart.dbf` | ✅ **Completed** | `DaybookService.php`, `daybook.php`, CRV/BRV/CPV/BPV vouchers, automated hooks on fees/payroll/expenses, double-entry trial balance. |
+| **Module G** | **Automated ETL Pipeline** | 81 DBF tables at `C:\Users\Administrator\Desktop\jinnah\` | ✅ **Completed** | `tools/migrate_foxpro_to_mysql.php`, standalone PHP CLI pipeline with `--dry-run` and `--execute`, CP1252 to UTF-8 decoding, deleted record filtering, tenant isolation insertion. |
 
 ---
 
@@ -253,25 +253,28 @@ graph TD
 - [x] Write lifecycle test `tests/test_roll_number_and_lateral_entry.php` (12/12 passed).
 - [x] Run `tools/audit_modernization.php` (100% compliance).
 
-### Milestone 4: Student Fee & Bank Challan Engine (Module C) — *Next Action*
-- [ ] Create migration `m042_student_fee_installments_and_bank_challans.php`.
-- [ ] Implement `FeeVoucherService.php` (14-installment engine, Bank Alfalah 4-part challan, waterfall cashier collection, 9-item alignment).
-- [ ] Build UI console (`fee_vouchers.php` & cash collection modal).
-- [ ] Build automated test suite (`tests/test_fee_vouchers_and_installments.php`).
+### Milestone 4: Student Fee & Bank Challan Engine (Module C)
+- [x] Create fee structure, invoice itemization, and bank scroll reconciliation migrations.
+- [x] Implement `FeeService.php` (fee plans, installment engine, Bank Alfalah 4-part challan, waterfall cashier collection, 9-item alignment, Daybook BRV hooks).
+- [x] Build UI consoles (`fees.php`, Bank Scroll tab, Fee Reports hub).
+- [x] Build automated test suites (`tests/test_fee_vouchers_and_installments.php`, `tests/test_finance_flow.php`).
 
 ### Milestone 5: SBTE Examination & Sessional Marks (Module E)
-- [ ] Create examination migrations (`examination_sessional_runs`, `admit_card_clearances`).
-- [ ] Implement `SessionalExamService.php` (20/80 mark compilation, defaulter clearance filter, grace marks).
-- [ ] Build admit card generation with automated fee balance verification.
+- [x] Create examination migrations (`m060_examination_results.php`).
+- [x] Implement `ExamResultService.php` and `ExamPolicyService.php` (20/80 and 40/60 weighted mark compilation, defaulter clearance filter, grace marks engine).
+- [x] Build admit card generation with automated fee balance verification (`admit_card_clearance_rules`).
+- [x] Build UI console (`exam_results.php`, `exam_results_ajax.php`, preset modal).
+- [x] Build automated test suite (`tests/test_exam_result_service.php` — 28/28 assertions passed).
 
 ### Milestone 6: Financial Accounting & Daybook (Module F)
-- [ ] Create migration `m044_daybook_and_accounting_vouchers.php`.
-- [ ] Implement `DaybookService.php` (CRV, BRV, CPV, BPV, daily cash/bank balancing).
-- [ ] Build Daybook ledger UI console.
+- [x] Create Daybook and accounting voucher schemas.
+- [x] Implement `DaybookService.php` (CRV, BRV, CPV, BPV, JV, automated hooks on fees, payroll, and expenses, daily cash/bank balancing).
+- [x] Build Daybook ledger UI console (`daybook.php`, General Ledger reports).
+- [x] Build automated test suite (`tests/test_finance_flow.php`).
 
 ### Milestone 7: Final Go-Live Cutover & Delta Migration (Module G)
-- [ ] Build standalone CLI tool `tools/migrate_foxpro_to_mysql.php` with `--dry-run` and `--execute` modes.
-- [ ] Test migration pipeline against development archive (`storage/backups/legacy_foxpro_jpi_archive.zip`).
+- [x] Build standalone CLI tool `tools/migrate_foxpro_to_mysql.php` with `--dry-run` and `--execute` modes, CP1252 to UTF-8 decoding, deleted record filtering, and multi-tenant scoping.
+- [x] Test migration pipeline against development archive (`storage/backups/legacy_foxpro_jpi_archive.zip`).
 - [ ] During Go-Live Cutover Window: Request temporary access to `C:\Users\Administrator\Desktop\jinnah\` to capture final delta DBF files.
 - [ ] Execute production migration with fail-closed tenant scoping for `institution_id`.
 - [ ] Verify 3-way financial and student headcount reconciliation.

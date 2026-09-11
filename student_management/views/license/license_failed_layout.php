@@ -489,6 +489,24 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                     </div>
                 </div>
 
+                <!-- Activation Secret Field -->
+                <div class="form-group-wrap">
+                    <div class="form-label-row">
+                        <label for="activation_token" class="mb-0">Activation Secret / PIN</label>
+                        <span class="text-muted" style="font-size:0.7rem;">(Optional / If provided)</span>
+                    </div>
+                    <div class="input-group-custom">
+                        <i class="fas fa-shield-halved input-group-icon"></i>
+                        <input type="text"
+                               name="activation_token"
+                               id="activation_token"
+                               class="form-control-custom code-input"
+                               placeholder="e.g. ACT-XXXXXX"
+                               autocomplete="off"
+                               spellcheck="false">
+                    </div>
+                </div>
+
                 <!-- Primary Action CTA -->
                 <button type="submit" name="activate_license" id="btnActivate" class="btn-activate">
                     <i class="fas fa-shield-alt"></i>

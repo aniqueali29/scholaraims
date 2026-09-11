@@ -45,10 +45,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     $license_key = trim($_POST['license_key'] ?? '');
     $email = trim($_POST['email'] ?? '');
+    $activation_token = trim($_POST['activation_token'] ?? '');
     
     try {
         if (file_exists('../connection/db_config.php')) require_once('../connection/db_config.php');
-        if (LicenseHelper::activate($license_key, $email)) {
+        if (LicenseHelper::activate($license_key, $email, $activation_token)) {
             $_SESSION['license_v_session'] = true;
             header("Location: ../dashboard?activated=1");
             exit;
