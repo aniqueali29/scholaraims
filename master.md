@@ -149,7 +149,7 @@ All genuine remaining issues, technical debt, and roadmap items are divided into
 
 *Status:*
 - **Step 2.1 (Secondary Auth Verification):** 100% of endpoints audited; all primary and secondary routes use canonical `requireLogin()`. Route security audit confirms 78/78 probes pass.
-- **Step 2.2 (Consolidated Bootstrap):** Created `includes/bootstrap.php` encapsulating sessions, security headers, database, security helpers, and context. Adopted across core orchestrators (`index.php`, `fees.php`).
+- **Step 2.2 (Consolidated Bootstrap):** Created `includes/bootstrap.php` encapsulating sessions, security headers, database, security helpers, and context. Adopted across core orchestrators and primary module controllers (`index.php`, `fees.php`, `student_admissions.php`, `student_attendance.php`, `students.php`, `exam_results.php`, `attendance.php`, `library_books.php`, `departments.php`, `timetables.php`, `daybook.php`, `payroll.php`).
 - **Step 2.4 (Error Handling & Empty Catch):** Cleaned up empty catch blocks in `includes/SecurityHelper.php:66` and `license_server/admins.php:148` with structured error logging.
 
 #### Step 2.1: Migrate Remaining Secondary Endpoints to Canonical `requireLogin()` (P2)

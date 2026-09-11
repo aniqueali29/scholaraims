@@ -6,11 +6,7 @@
  * and smart QR scanner integration.
  */
 
-require_once('../includes/security_headers.php');
-require_once('../includes/session_config.php');
-include('../connection/db_config.php');
-require_once('../includes/security.php');
-require_once('../includes/app_context.php');
+require_once __DIR__ . '/../includes/bootstrap.php';
 require_once('../includes/AttendanceService.php');
 
 // 1. Require Authentication

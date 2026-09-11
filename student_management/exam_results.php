@@ -6,16 +6,12 @@
 
 ob_start();
 
-require_once(__DIR__ . '/../includes/session_config.php');
-require_once(__DIR__ . '/../includes/security_headers.php');
-include(__DIR__ . '/../connection/db_config.php');
-require_once(__DIR__ . '/../includes/security.php');
+require_once __DIR__ . '/../includes/bootstrap.php';
 
 $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['success' => false, 'message' => 'Session expired. Please log in again.']);
 
-require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/ExamPolicyService.php');
 require_once(__DIR__ . '/../includes/ExamResultService.php');
 require_once(__DIR__ . '/../includes/SessionService.php');

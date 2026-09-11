@@ -6,14 +6,9 @@
 
 ob_start();
 
-require_once('../includes/session_config.php');
-require_once('../includes/security_headers.php');
-include('../connection/db_config.php');
-require_once('../includes/security.php');
+require_once __DIR__ . '/../includes/bootstrap.php';
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
-
-require_once('../includes/app_context.php');
 require_once('../includes/PayrollService.php');
 
 $institution = requireInstitutionApproval($conn);
