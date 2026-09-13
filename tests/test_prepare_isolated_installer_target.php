@@ -8,7 +8,7 @@ declare(strict_types=1);
 $expectedDir = 'C:\xampp\htdocs\scholaraims_release_installer_440rc1';
 $expectedDb = 'scholaraims_release_installer_440rc1';
 $zipPath = 'C:\xampp\htdocs\scholaraims\dist\scholaraims-v4.4.0-rc1-production.zip';
-$expectedSha256 = '570b77b42ddaec99b1dc52acc1ed8be417dba6e9feb9eb1655804b643cfa8113';
+$expectedSha256 = 'fea5998b031126c4fcb63d672ae7e9f836c85d86d43499bc716835e05b2378d5';
 
 echo "=================================================================\n";
 echo " SCHOLARAIMS v4.4.0-rc1 ISOLATED INSTALLER TARGET PREPARATION\n";

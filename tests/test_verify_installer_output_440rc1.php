@@ -51,6 +51,8 @@ $appKeyMatch = preg_match('/^APP_KEY=(.+)$/m', $envContent, $m) ? trim($m[1]) : 
 $isStrongKey = (str_starts_with($appKeyMatch, 'SA_') || strlen($appKeyMatch) >= 32) && !str_contains($appKeyMatch, 'placeholder') && !str_contains($appKeyMatch, 'your-secret');
 report("Cryptographically strong APP_KEY exists", $isStrongKey, "Length: " . strlen($appKeyMatch));
 
+$registrationInstitutionId = preg_match('/^REGISTRATION_INSTITUTION_ID=(\d+)$/m', $envContent, $m) ? (int)$m[1] : 0;
+
 // 6. install/install.lock was generated
 $lockFile = $targetDir . '/install/install.lock';
 report("install/install.lock was generated", is_file($lockFile), "Size: " . (is_file($lockFile) ? filesize($lockFile) : 0) . " bytes");
@@ -61,6 +63,17 @@ if ($conn->connect_error) {
     fwrite(STDERR, "[FATAL ERROR] Could not connect to {$targetDb}: {$conn->connect_error}\n");
     exit(1);
 }
+
+$registrationStmt = $conn->prepare("SELECT institution_name FROM institutions WHERE id = ? AND approval_status = 'approved'");
+$registrationStmt->bind_param('i', $registrationInstitutionId);
+$registrationStmt->execute();
+$registrationInstitution = $registrationStmt->get_result()->fetch_assoc();
+$registrationStmt->close();
+report(
+    ".env registration institution points to the approved school created by setup",
+    $registrationInstitutionId > 0 && $registrationInstitution !== null,
+    "ID: {$registrationInstitutionId}"
+);
 
 // 7. Expected base schema tables count
 $res = $conn->query("SHOW TABLES");

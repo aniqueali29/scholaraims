@@ -44,7 +44,11 @@ function sanitize_env_input($val, $fieldName) {
     return trim($val);
 }
 
-function build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key) {
+function build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key, $registration_institution_id = 0) {
+    $registrationLine = (int)$registration_institution_id > 0
+        ? 'REGISTRATION_INSTITUTION_ID=' . (int)$registration_institution_id . "\n"
+        : '';
+
     return "# Database Configuration
 DB_HOST=$db_host
 DB_NAME=$db_name
@@ -60,6 +64,7 @@ SESSION_NAME=$session_name
 APP_ENV=production
 APP_DEBUG=false
 
+$registrationLine
 # Licensing
 LICENSE_SERVER_URL=https://scholaraims.pro/
 LICENSE_VERIFY_URL=https://scholaraims.pro/api/verify-license.php
@@ -418,7 +423,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
         $stmt->close();
 
         // 7. Atomically write finalized .env file
-        $env_content = build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key);
+        $env_content = build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key, $inst_id);
         $temp_env = __DIR__ . '/../.env.tmp.' . bin2hex(random_bytes(8));
         if (file_put_contents($temp_env, $env_content) === false) {
             throw new Exception("Failed to write temporary configuration file.");

@@ -331,11 +331,11 @@ The following targeted verification was executed successfully against the curren
     - Verified migrations, 86-method `FeeService` facade compatibility, invoice-generated installment totals, payments, automatic BRV creation/voiding, reports, tenant isolation, retired Bank Scroll contracts, RBAC, and CSRF behavior.
 21. **Real customer-facing installer browser suite**: **8/8 passed**
     - Verified secret-backed license activation, installer locking, protected files, local assets, administrator session lifecycle, core SPA navigation, invoice installment controls, fee-report tabs, legacy Bank Scroll fallback, and fail-closed route guards.
-22. **Independent installed-output verification**: **18/18 passed**
-    - Verified production `.env`, generated application key, install lock, 106 installed tables, migration records through `m070`, invoice installment metadata, FoxPro snapshot tables, and absence of dormant Bank Scroll tables.
+22. **Independent installed-output verification**: **19/19 passed**
+    - Verified production `.env`, generated application key, the exact approved registration institution created by setup, install lock, 106 installed tables, migration records through `m070`, invoice installment metadata, FoxPro snapshot tables, and absence of dormant Bank Scroll tables.
 23. **Final release candidate archive**:
     - `dist/scholaraims-v4.4.0-rc1-production.zip`
-    - Size: `16,741,103` bytes; SHA-256: `570b77b42ddaec99b1dc52acc1ed8be417dba6e9feb9eb1655804b643cfa8113`.
+    - Size: `16,741,221` bytes; SHA-256: `fea5998b031126c4fcb63d672ae7e9f836c85d86d43499bc716835e05b2378d5`.
     - Isolated installer webroot, database, and disposable controller licenses were removed after verification. The development `.env` and `config/license.key` were restored and hash-verified unchanged.
 
 ## Resolved Legacy Parity Backlog
